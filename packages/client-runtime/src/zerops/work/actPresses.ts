@@ -1,10 +1,17 @@
 /**
- * The one answer to which HQ press each act of a change's steps sends, read by every surface that
- * draws them (the change card, its sheet), and which presses the sheet draws under its steps.
+ * The one answer to what a press of a change does (`pressRoute`) and which HQ press it sends, read by
+ * every surface that draws it (the change card, its page), and which presses the page draws under
+ * its steps.
  *
  * @module zerops/work/actPresses
  */
-import type { ProcessAct, ProcessPress, ProcessStepView } from "./processSteps.ts";
+import type {
+  PressedAct,
+  ProcessAct,
+  ProcessHold,
+  ProcessPress,
+  ProcessStepView,
+} from "./processSteps.ts";
 
 /**
  * The HQ press each act sends at its press, or none for an act that writes nothing there: total,
@@ -52,23 +59,113 @@ export function actPress(act: ProcessAct): ActPress | undefined {
   return ACT_PRESSES[act] ?? undefined;
 }
 
+/** The acts that send a press of HQ's. */
+type WriteAct = {
+  [Act in ProcessAct]: (typeof ACT_PRESSES)[Act] extends null ? never : Act;
+}[ProcessAct];
+
+const isWrite = (act: ProcessAct): act is WriteAct => ACT_PRESSES[act] !== null;
+
+/** What a press of a change does, whichever surface of it was pressed. */
+export type PressRoute =
+  /** HQ's press, and no other in its place: where HQ offers it no more, nothing is sent. */
+  | { readonly to: "hq"; readonly press: ActPress }
+  /**
+   * Its Mate's composer, aimed at the change: with the request to fix what holds it written there
+   * (`ask`), or (`sendsBack`) with HQ's Send back once the person's message is out.
+   */
+  | {
+      readonly to: "mate";
+      readonly ask?: string | undefined;
+      readonly sendsBack: boolean;
+    }
+  /** Its live release's own sheet. */
+  | { readonly to: "live-release"; readonly tag: string }
+  /** A page on GitHub, in a new tab. */
+  | { readonly to: "page"; readonly url: string }
+  /** HQ asks GitHub again for the repository's refused push, or the person frees it there. */
+  | {
+      readonly to: "check-github" | "reconnect-github" | "disconnect-github" | "unarchive-github";
+      readonly repo: string;
+    }
+  | {
+      readonly to:
+        | "drop"
+        | "release"
+        | "crew"
+        | "conversation"
+        | "sign-in"
+        | "what-changed"
+        | "nowhere";
+    };
+
+/** What the request to fix a held change says of its hold. */
+type FixedHold = Pick<ProcessHold, "reason" | "merge" | "clash">;
+
 /**
- * The write a press of the work's steps runs: HQ's offer for its act, pinned to what the sheet
- * read (a plain Accept falls back to HQ's first Accept). None for an act that writes nothing: a
- * step draws a write's act only where the same read offers it (`changeWorkProcess`).
+ * What "Ask <Mate> to fix it" leaves in the composer aimed at the change: what went wrong, as HQ says
+ * it, and what to do. A clash asks for main brought in and the clash alone settled, so the accepted
+ * version stays what the person accepted.
  */
-export function stepPressWrite<Write extends { readonly press: string }>(
-  act: ProcessAct,
-  writes: ReadonlyArray<Write>,
-  firstAccept: string | undefined,
-): Write | undefined {
-  const offer = actPress(act);
-  if (offer === undefined) return undefined;
-  const offered = writes.find(({ press }) => press === offer);
-  return (
-    offered ??
-    (act === "accept-draft" ? writes.find(({ press }) => press === firstAccept) : undefined)
-  );
+function fixAsk(hold: FixedHold | undefined): string {
+  if (hold?.clash === true)
+    return "It clashes with main. Bring main in and settle only the clash; change nothing else.";
+  const why = hold?.reason === undefined ? "" : `: ${hold.reason.trim().replace(/[.:]$/u, "")}`;
+  return `Its ${hold?.merge === true ? "merge didn’t go through" : "check failed"}${why}. Find out why and fix it.`;
+}
+
+/**
+ * The one reading of a press of a change, for its card and its page: each runs what this says with
+ * its own version, confirmation, way back and typed words. Total, so a new act says here what it
+ * does before either surface draws it.
+ */
+export function pressRoute(
+  { act, target, url }: PressedAct,
+  change: {
+    /** What holds it, where its work says. */
+    readonly hold: FixedHold | undefined;
+    /** The repository its GitHub hold is about (`changeHoldRepo`). */
+    readonly repo: string | undefined;
+  },
+): PressRoute {
+  if (isWrite(act)) return { to: "hq", press: ACT_PRESSES[act] };
+  switch (act) {
+    case "ask-to-change":
+      return { to: "mate", sendsBack: true };
+    case "ask-to-fix":
+      return { to: "mate", ask: fixAsk(change.hold), sendsBack: false };
+    case "drop":
+      return { to: "drop" };
+    case "open-release":
+      return { to: "release" };
+    case "open-live-release":
+      return target === undefined ? { to: "nowhere" } : { to: "live-release", tag: target };
+    case "open-review":
+      return url === undefined ? { to: "nowhere" } : { to: "page", url };
+    case "check-github":
+      return target === undefined ? { to: "nowhere" } : { to: act, repo: target };
+    case "reconnect-github":
+    case "disconnect-github":
+    case "unarchive-github":
+      return change.repo === undefined ? { to: "nowhere" } : { to: act, repo: change.repo };
+    case "tell-crew":
+      return { to: "crew" };
+    case "open-conversation":
+      return { to: "conversation" };
+    case "sign-in":
+      return { to: "sign-in" };
+    case "what-changed":
+      return { to: "what-changed" };
+    // Acts of a release, a run, a piece or a copy, never drawn on a change.
+    case "accept-piece":
+    case "release":
+    case "release-again":
+    case "run-again":
+    case "open-log":
+    case "rebuild-copy":
+    case "end":
+      return { to: "nowhere" };
+  }
 }
 
 /** What the block's person step holds, where the block draws the standing: the Accepts, Merge and Stop. */

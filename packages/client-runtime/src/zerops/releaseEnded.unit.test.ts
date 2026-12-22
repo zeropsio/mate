@@ -7,6 +7,8 @@ import type { FlowReleaseRow } from "./release.ts";
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | release.entries.every(({ service, commit }) => landed.get(service)?.sha === commit) → release.entries.some(({ service, commit }) => landed.get(service)?.sha === commit)
 it("ZV384: The conversation can replay a superseded release when successful deploy receipts cover every released entry, and names the target of a completed rollback", () => {
   const old: FlowReleaseRow = {
+    effects: [],
+    tags: [],
     tag: "v0.1.1",
     taggedAt: "2026-11-30T08:00:00.000Z",
     detail: undefined,
@@ -73,6 +75,8 @@ it("ZV394: A Mate's next turn hears which production version was restored by a r
 // witness: packages/client-runtime/src/zerops/releaseEnded.ts | const liveAt = historicalEnd ?? rolloutEnd(tag) ?? deploysEnd; → const liveAt = historicalEnd ?? rolloutEnd(tag) ?? deploysEnd ?? taggedAt;
 it("ZV-LIVEAT: A release Production runs went live when its own rollout ended, else when its own deploys of every entry it lists ended, and at no known moment otherwise, whatever a newer release's rollout does; breaks: while v0.1.11 rolls, or after it failed, Production reads Live v0.1.10 since the moment HQ made v0.1.10", () => {
   const live: FlowReleaseRow = {
+    effects: [],
+    tags: [],
     tag: "v0.1.10",
     taggedAt: "2026-12-17T09:00:00.000Z",
     detail: undefined,

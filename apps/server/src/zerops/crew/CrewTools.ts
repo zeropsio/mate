@@ -584,15 +584,23 @@ const ONLY_WHEN_ASKED =
 const TellLeadInput = Schema.Struct({
   words: TrimmedNonEmptyString.annotate({
     description:
-      "What the person wants the lead told, in their words. Add nothing of your own; leave out what concerns only you.",
+      "What the person wants the lead told, in their words, with nothing of your own added; or, with own, the fact itself: what changed, where it is, which piece it is for.",
+  }),
+  own: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "true when this is a fact of yours the person did not ask you to pass on: the lead reads it as from you, not as their words. In a turn the person's message did not start, it always is.",
   }),
 });
 const tellLead: CrewMateToolDefinition<typeof TellLeadInput.Type> = {
   name: "crew_tell_lead",
   description:
-    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a tool, service or connection you set up, an answer, a limit). Never to change its goal or plan on your own: that is the person's to ask.",
+    "Tell your crew's lead something, while a run is on or not: what the person asked you to tell it, as their Tell the crew does (their words, as a message from you on their behalf), or, unasked, a fact the crew works with that changed on your side (a file a piece asked you for, a tool, service or connection you set up, an answer, a limit), in any turn of yours, also one the crew's message started. Never to change its goal or plan on your own: that is the person's to ask.",
   input: TellLeadInput,
-  verb: (input) => ({ verb: "tell", words: input.words }),
+  verb: (input) => ({
+    verb: "tell",
+    words: input.words,
+    ...(input.own === true ? { own: true } : {}),
+  }),
 };
 
 const stopRun: CrewMateToolDefinition<object> = {

@@ -6,7 +6,7 @@ import {
   presentOutcomes,
   recoveryOutcome,
   recoveryPreparationFailure,
-  restartWay,
+  mateRestartIntent,
   type RecoveryOutcome,
 } from "@t3tools/client-runtime/data";
 import type { TargetKey } from "@t3tools/client-runtime/zerops/environments";
@@ -135,15 +135,13 @@ export function useRecoveryCommand(origin: RecoveryOrigin) {
       throw new Error("The account changed before the request was sent.");
     const result = await operations.submit(
       action === "restart"
-        ? // A failed container Zerops refuses to restart is HQ's to bring back.
-          restartWay(target.status) === "hq"
-          ? { kind: "start-mate-restart", orgId, projectId: target.projectId, id: requestId }
-          : {
-              kind: "mate-restart",
-              orgId,
-              projectId: target.projectId,
-              serviceId: target.serviceId,
-            }
+        ? mateRestartIntent({
+            orgId,
+            projectId: target.projectId,
+            serviceId: target.serviceId,
+            status: target.status,
+            id: requestId,
+          })
         : { kind: "start-mate-start", orgId, projectId: target.projectId, id: requestId },
       requestId,
     );

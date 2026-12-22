@@ -307,7 +307,7 @@ export function usePutLiveSheet(groupId: string) {
     release:
       production?.release == null
         ? undefined
-        : { tag: production.release.tag, steps: production.release.steps ?? [] },
+        : { tag: production.release.tag, steps: production.release.steps },
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
@@ -395,7 +395,7 @@ export function usePutLiveSheet(groupId: string) {
         : undefined;
   // The deploy its release stopped on, with HQ's reason (`ReleaseRollout.failed`), as a release's
   // sheet reads it.
-  const stoppedOn = production?.release?.failed?.[0];
+  const stoppedOn = production?.release?.failed[0];
   const stepPresses: ReadonlyArray<ProcessPress> = steps.some((step) => step.state === "failed")
     ? wayOutStepPresses(
         failedDeployWayOut(

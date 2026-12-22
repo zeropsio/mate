@@ -21,8 +21,10 @@ interface HqMateDetailValue {
   readonly inventory: MateInventoryValue;
   /** Its health as its summary relays it, with whether HQ hears the Mate now; none unsaid. */
   readonly health: { readonly health: MateHealth; readonly live: boolean } | null;
-  /** Its stage whole (wire 10); none from an HQ before it, or for a Mate in no application. */
+  /** Its stage whole (wire 10); none for a Mate in no application. */
   readonly stage: HqMateStage | null;
+  /** When one of its proposals was last decided or first ended; none before. */
+  readonly decidedAt?: string | null;
 }
 
 declare module "../model.ts" {

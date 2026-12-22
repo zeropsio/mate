@@ -215,14 +215,14 @@ export const Release = Schema.Struct({
   history: Schema.optionalKey(ReleaseHistory),
   /**
    * What the plan it was approved with does to its production besides its deploys, creations
-   * first; `[]` for none. Absent from an HQ before it: not known, never none.
+   * first; `[]` for none.
    */
-  effects: Schema.optionalKey(Schema.Array(ReleaseEffect)),
+  effects: Schema.Array(ReleaseEffect),
   /**
    * Its tag in each code repository it released, by repository name; `[]` for a release made before
-   * HQ tagged code repositories. Absent from an HQ before it: not known, never none.
+   * HQ tagged code repositories.
    */
-  tags: Schema.optionalKey(Schema.Array(ReleaseCodeTag)),
+  tags: Schema.Array(ReleaseCodeTag),
 }).check(Schema.makeFilter(releaseTargetMatches));
 export type Release = typeof Release.Type;
 
@@ -272,9 +272,9 @@ export const ReleaseRollout = Schema.Struct({
   /** The release it deploys. */
   tag: Schema.String,
   /** The Zerops user who approved the release, even if it created no delivery jobs. */
-  requestedBy: Schema.optionalKey(Schema.String),
-  /** Where it stands there; absent from an HQ before it said so: not known, never on its way. */
-  state: Schema.optionalKey(ReleaseRolloutState),
+  requestedBy: Schema.String,
+  /** Where it stands there. */
+  state: ReleaseRolloutState,
   /** When its last job there ended, or when it was planned where it asked for none; ISO 8601. */
   endedAt: Schema.NullOr(Schema.String),
   /** Each service it asked nothing for there, and why: the job of the commit under way, if any. */
@@ -294,32 +294,29 @@ export const ReleaseRollout = Schema.Struct({
   /**
    * Each of its deploys there that ended without going live, by service then job, whatever job
    * the service ran since, with the reason the job recorded: Zerops' own words for a build or
-   * deploy it failed, HQ's for its refusal, `null` where it recorded none. Absent from a Core
-   * before it said so: not known.
+   * deploy it failed, HQ's for its refusal, `null` where it recorded none.
    */
-  failed: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({
-        service: Schema.String,
-        sha: Schema.String,
-        job: Schema.String,
-        state: Schema.Literals(["failed", "refused", "unresolved"]),
-        reason: Schema.NullOr(Schema.String),
-      }),
-    ),
+  failed: Schema.Array(
+    Schema.Struct({
+      service: Schema.String,
+      sha: Schema.String,
+      job: Schema.String,
+      state: Schema.Literals(["failed", "refused", "unresolved"]),
+      reason: Schema.NullOr(Schema.String),
+    }),
   ),
   /**
    * Its steps there (`ReleaseStep`), every one `next` before it is planned; none for a Git
-   * production. Absent from a recording made before HQ said so: not known.
+   * production.
    */
-  steps: Schema.optionalKey(Schema.Array(ReleaseStep)),
+  steps: Schema.Array(ReleaseStep),
   /**
    * The id of each job of its rollout there its steps read, in id order: its own, those it reuses,
    * and a Run again HQ reads in place of a failed one. A reader takes the release's jobs from the
    * environment's `jobs` by these ids. `[]` for a Git production and a release live by what its
-   * production runs. A reader takes an absent one as `[]`: the release reads no job.
+   * production runs.
    */
-  jobs: Schema.optionalKey(Schema.Array(Schema.String)),
+  jobs: Schema.Array(Schema.String),
 }).check(Schema.makeFilter((value) => releaseTargetMatches({ ...value, entries: [] })));
 export type ReleaseRollout = typeof ReleaseRollout.Type;
 
@@ -410,8 +407,8 @@ export const ReleaseServicePlan = Schema.Struct({
     ]),
   ),
   notCarried: Schema.optionalKey(Schema.Array(HqNotCarried)),
-  /** The release's tag pushes to GitHub (`ReleaseTagPush`); absent from an HQ before them. */
-  tags: Schema.optionalKey(Schema.Array(ReleaseTagPush)),
+  /** The release's tag pushes to GitHub (`ReleaseTagPush`). */
+  tags: Schema.Array(ReleaseTagPush),
 });
 export type ReleaseServicePlan = typeof ReleaseServicePlan.Type;
 

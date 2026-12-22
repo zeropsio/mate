@@ -23,9 +23,6 @@ import type { ZeropsEnvironment } from "./zerops/ZeropsEnvironment.ts";
 
 export const DEFAULT_PORT = 3773;
 
-export const RuntimeMode = Schema.Literals(["web", "desktop"]);
-export type RuntimeMode = typeof RuntimeMode.Type;
-
 export const StartupPresentation = Schema.Literals(["browser", "headless"]);
 export type StartupPresentation = typeof StartupPresentation.Type;
 
@@ -85,7 +82,6 @@ export class ServerConfig extends Context.Service<
     readonly otlpLogsExport: SignalExport;
     readonly otlpServiceName: string;
     readonly otelEnvironment: OtelEnvironment.OtelEnvironment;
-    readonly mode: RuntimeMode;
     readonly port: number;
     readonly host: string | undefined;
     /** The listening socket zcp's supervisor holds and passed (`MATE_LISTEN_FD`); absent binds host and port. */
@@ -146,7 +142,6 @@ export const otlpResource = (config: ServerConfig["Service"]) => ({
   serviceName: config.otlpServiceName,
   attributes: {
     "service.runtime": "t3-server",
-    "service.mode": config.mode,
   },
 });
 
@@ -260,7 +255,6 @@ const makeTest = Effect.fn("ServerConfig.makeTest")(function* (
     baseDir,
     homeDir: path.join(baseDir, "home"),
     ...derivedPaths,
-    mode: "web",
     basePath: "",
     autoBootstrapProjectFromCwd: false,
     logWebSocketEvents: false,

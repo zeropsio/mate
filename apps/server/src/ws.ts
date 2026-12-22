@@ -87,6 +87,7 @@ import * as ZeropsMacStreamModule from "./zerops/ZeropsMacStream.ts";
 import { isZeropsEnvironment } from "./zerops/ZeropsEnvironment.ts";
 import * as ZeropsDataConsoleModule from "./zerops/ZeropsDataConsole.ts";
 import * as ZeropsFrameCheckModule from "./zerops/ZeropsFrameCheck.ts";
+import * as ZeropsMatePeersModule from "./zerops/ZeropsMatePeers.ts";
 import * as ZeropsGitRemoteProbeModule from "./zerops/ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./zerops/ZeropsLifecycle.ts";
 import { ZeropsMateUpdate } from "./zerops/ZeropsMateUpdate.ts";
@@ -207,6 +208,7 @@ const makeWsRpcLayer = (
       const zeropsDataConsole = yield* ZeropsDataConsoleModule.ZeropsDataConsole;
       const zeropsGitRemoteProbe = yield* ZeropsGitRemoteProbeModule.ZeropsGitRemoteProbe;
       const zeropsFrameCheck = yield* ZeropsFrameCheckModule.ZeropsFrameCheck;
+      const zeropsMatePeers = yield* ZeropsMatePeersModule.ZeropsMatePeers;
       // What a thread's agent wrote, read back; absent where no store backs it.
       const threadFileWrites = Option.getOrUndefined(yield* Effect.serviceOption(ThreadFileWrites));
       const crew = yield* CrewEngine;
@@ -295,6 +297,7 @@ const makeWsRpcLayer = (
           zeropsDataConsole,
           zeropsGitRemoteProbe,
           zeropsFrameCheck,
+          zeropsMatePeers,
           subject: SessionSubject.make(currentSession.subject),
           connection: { id: currentSessionId, scope: connectionScope },
           zeropsConnections,

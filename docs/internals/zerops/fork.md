@@ -24,7 +24,7 @@ The zcp↔mate release and environment contract belongs to `zeropsio/zcp:docs/ma
   Upstream changes are optional.
 - **Owned product** — `apps/server/src/zerops/**`, `apps/server/src/engine/**`,
   `packages/contracts/src/engine*.ts`, `apps/web/src/zerops/**`, `apps/web/src/components/zerops/**`,
-  `packages/client-runtime/src/zerops/**`,
+  `packages/client-runtime/src/zerops/**`, `apps/ios/**`,
   `packages/shared/src/{brand,threadStatus,crewHome,crewTemplates}.ts` and
   `docs/internals/zerops/**`. This code is ours only. Client code follows the [design guide](design-system.md).
 - **Removed** — delete retired code; do not disable it or preserve compatibility shims.
@@ -52,6 +52,16 @@ server, so a web release reaches it as it reaches a browser. It is released by h
 a full one: Mates and HQ read the latest release here for the server package. People download it, and
 it updates itself, from get.zerops.io.
 Do not offer upstream desktop or mobile packages to users.
+
+The iPhone app (`apps/ios`, Swift, no dependency) is a window over the hosted web client. It has no
+screen of a product feature, no product data type and no credential: a feature is built in the web,
+and the app has it at once. The shell does only what a page in Safari cannot: sign-in windows, the
+keyboard's edge, files out and in, a photo shared to a Mate, links into the app. `Origins.swift`
+decides where every address opens (here, a sign-in window, Safari, nowhere) and is its security
+boundary. The page asks the shell through `window.mateShell`
+(`packages/contracts/src/shellBridge.ts`), one shape for every shell: each member is optional, the
+page asks for the member and never for the app it runs in, and only our own origin gets it.
+`apps/ios/app.sh` puts it on a phone and into TestFlight.
 
 The mobile client (upstream's Expo and React Native app, the workspace's `mobile` app) was deleted
 on 2026-12-21: it was never released, its screen only sent people to the web, and every install,

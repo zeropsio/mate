@@ -13,6 +13,7 @@ import { linkKeys } from "../model.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
+import { landedRelease } from "./appWork.ts";
 import { sameValue } from "./equal.ts";
 import { placedInApplication, placementName } from "./hqNavigation.ts";
 import { applicationPlaces, placeRoutingsDemand } from "./place/applicationPlaces.ts";
@@ -165,12 +166,14 @@ function stopsOf(
   );
   const app = read.fact("hqApp", key.appId);
   const appName = app.kind === "known" ? app.value.name : "";
+  const landed = landedRelease(read, key.appId);
   const recorded = rows.map((row) => {
     const projectId = row.target.kind === "zerops" ? row.target.projectId : undefined;
     return {
       projectId,
       stop: {
         ...(projectId === undefined ? {} : platformOf(read, orgId, projectId)),
+        ...(row.tier === "production" && landed !== undefined ? { landed } : {}),
         id: row.id,
         name: row.name,
         tier: row.tier,

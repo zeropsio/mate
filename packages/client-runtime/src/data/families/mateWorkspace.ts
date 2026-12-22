@@ -13,6 +13,11 @@ export const WORKSPACE_READS = {
     tag: WS_METHODS.zeropsFrameCheck,
     suffix: "workspace-frameCheck",
   },
+  matePeers: {
+    family: "mateMatePeers",
+    tag: WS_METHODS.zeropsMatePeers,
+    suffix: "workspace-matePeers",
+  },
   workflowScript: {
     family: "mateWorkflowScript",
     tag: ORCHESTRATION_WS_METHODS.getWorkflowScript,

@@ -97,6 +97,7 @@ export function MatePageConversationStage({
           focusOnArrival={focusOnArrival ?? false}
           mate={mate}
           phase={signIn ? empty.phase : null}
+          standUpSince={empty.standUpSince}
           standUpFailure={signIn ? empty.standUpFailure : undefined}
           signIn={signIn ? empty.signIn : null}
           offer={offer}

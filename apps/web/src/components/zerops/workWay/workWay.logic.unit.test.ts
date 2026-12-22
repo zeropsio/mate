@@ -215,6 +215,14 @@ it("AB-WAYPLACEWORD: A place on the work's drawing says the version Production r
       }),
     ]),
   ).toEqual({ check: "Deploy failed" });
+  // The version is live only where the state read says it serves: not while it is read, not after a
+  // release that failed.
+  const production = (state: PlaceRowRead["state"]) =>
+    words([place({ id: "p", kind: "production", name: "Production", version: "v0.1.2", state })]);
+  expect([
+    production(undefined),
+    production({ word: "Release failed", tone: "danger", moving: false }),
+  ]).toEqual([{ p: undefined }, { p: "Release failed" }]);
 });
 
 // witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |           ? Math.max(last.y + WAY.pitch + WAY.branchGap, WAY.firstTag) →           ? last.y + WAY.pitch

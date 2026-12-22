@@ -354,6 +354,25 @@ const RESTART_CARDS: typeof CARDS = [
   { proposal: { ...AUTH_HOSTS, id: "auth-hosts-done" }, stage: "done" },
 ];
 
+/**
+ * An ask of a colleague's Mate HQ holds for a Send (Karel 12-21 22:13): zcp turns HQ's refusal
+ * project_not_reached into today's card, its reason HQ's words.
+ */
+const PEER_WAIT: ZeropsProposal = {
+  id: "peer-wait",
+  kind: "mate.message",
+  summary: "Ask Rossy when the invoices export lands",
+  reason:
+    "Jana N. cannot open Shop - Rossy's project in Zerops and would read the answer, so this question waits. Petr, or anyone else with Basic user on both projects, can send it.",
+  projectId: "p-shop",
+  projectName: "Shop",
+  params: {
+    to: { projectId: "p-shop", mateName: "Rossy" },
+    words:
+      "Hi Rossy, this is Nova from the Payroll project. The person I work with asks about the invoices export: November's invoices never reached Payroll's customers.\n\nPlease find out why they were not sent and when they will be. Tell a verified cause apart from a guess, and say whether it touches every customer or only some.\n\nOnly find out how it stands: change nothing and send nothing. Two or three sentences are enough; Finance asks for Friday.",
+  },
+};
+
 const MESSAGE: ZeropsProposal = {
   id: "message",
   kind: "mate.message",
@@ -466,6 +485,7 @@ const CARDS: ReadonlyArray<{
   { proposal: SECRET, stage: "open" },
   { proposal: PLAIN, stage: "open" },
   { proposal: MESSAGE, stage: "open" },
+  { proposal: PEER_WAIT, stage: "open" },
   { proposal: { ...RESTART, id: "r2" }, stage: "running" },
   { proposal: { ...MESSAGE, id: "m2" }, stage: "done" },
   { proposal: { ...PLAIN, id: "p2" }, stage: "done" },

@@ -45,6 +45,8 @@ const CREW_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/zerops/ZeropsLogins.ts",
   "apps/server/src/zerops/ZeropsMateState.ts",
   "apps/server/src/zerops/ZeropsRepositorySource.ts",
+  // The RAM a crewmate's service may grow to, which its check's Node heap follows.
+  "apps/server/src/zerops/ZeropsServiceMemory.ts",
   "apps/server/src/zerops/ZeropsTurnAdmission.ts",
   "apps/server/src/zerops/ZeropsWorkspaceAccess.ts",
   "apps/server/src/zerops/ZeropsWorkspaceObserver.ts",

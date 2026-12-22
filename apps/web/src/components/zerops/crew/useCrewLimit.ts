@@ -8,11 +8,17 @@ import {
   resolveZeropsProviderAvailability,
 } from "@t3tools/client-runtime/data";
 import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
 import { useCallback, useMemo } from "react";
 
+import { noticeDoor } from "~/lib/notices";
 import { useServerConfigs } from "~/state/entities";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { crewCommands } from "~/zerops/crew/crewCommands";
+import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useZeropsAgentAuth } from "~/zerops/useZeropsFeeds";
 import { useAgentLimitClock } from "../../chat/agentUsageLimit";
 import { crewOpenLogins, type CrewOpenLogin } from "./crewLimit.logic";
@@ -43,15 +49,29 @@ export function useCrewOpenLogins(
   }, [agentAuth, clock.now, providers]);
 }
 
-/** *Continue on* a login, for a crewmate of `crewId` its usage limit holds (`continueOn`). */
+/**
+ * *Continue on* a login, for a crewmate of `crewId` its usage limit holds (`continueOn`): a
+ * refusal says itself in a notice.
+ */
 export function useCrewContinueOn(
   environmentId: EnvironmentId | null,
 ): (crewId: string, handle: string, login: string) => void {
-  const run = useAtomCommand(crewCommands.command, "zerops crew command");
+  const run = useAtomCommand(crewCommands.command, { reportFailure: false });
   return useCallback(
     (crewId, handle, login) => {
       if (environmentId === null) return;
-      void run({ environmentId, input: { _tag: "continueOn", crewId, handle, login } });
+      void run({ environmentId, input: { _tag: "continueOn", crewId, handle, login } }).then(
+        (result) => {
+          if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+          noticeDoor.add(
+            noticeDoor.stacked({
+              type: "error",
+              title: "Couldn't continue on the other login",
+              description: crewFailureSentence(squashAtomCommandFailure(result)),
+            }),
+          );
+        },
+      );
     },
     [environmentId, run],
   );

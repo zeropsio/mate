@@ -3,7 +3,8 @@
  * the project page's: one line with one slot at its end (`productionSlotOf`). The slot holds, in
  * turn, *Put it live*; who can; nothing to put live yet; the run — its step, a meter and its clock,
  * the row opening the sheet; the release's review; the maker's Continue; *Put it live again*. It
- * adds nothing under the row, so the card never grows. Live, outside Mate or made with nothing
+ * adds nothing under the row, so the card never grows, but for HQ's reason why the reader may not: it
+ * stands whole, on a line of its own where the row has no room. Live, outside Mate or made with nothing
  * deployed, production's own line stands instead (`slot.kind === "place"`).
  *
  * The run belongs to the project: it is drawn wherever its production is, never in a Mate's
@@ -115,13 +116,13 @@ export function ProductionRowView({
       {label}
     </Button>
   );
-  // A note gives way before the row's words: HQ's sentence of who can is cut, never the state.
-  // On a phone the page's note wraps under its press instead: how Production comes is read whole
-  // there too (Karel 12-20 15:01), the row's words staying on their own first line.
+  // A note gives way before the row's words, which are never cut. On a phone the page's note, and on
+  // a card at any width the reason the reader may not, wrap under them instead: why there is no press
+  // reads whole (Karel 12-20 15:01), the row's words staying on their own first line.
+  const reasoned = !page && (slot.kind === "who-can" || (slot.kind === "again" && !slot.may));
+  const wraps = page ? "max-sm:whitespace-normal" : reasoned && "whitespace-normal";
   const quiet = (words: string) => (
-    <TooltipWhole
-      render={<span className={cn("min-w-0 truncate", page && "max-sm:whitespace-normal")} />}
-    >
+    <TooltipWhole render={<span className={cn("min-w-0 truncate", wraps)} />}>
       <Text render={<span />} variant="note">
         {words}
       </Text>
@@ -184,7 +185,15 @@ export function ProductionRowView({
   );
   const end =
     view.end === null ? null : (
-      <span className="relative -my-1 flex min-w-0 items-center gap-2">{view.end}</span>
+      <span
+        className={cn(
+          "relative -my-1 flex min-w-0 items-center gap-2",
+          // Wrapped, it stands under the words, past the mark's column.
+          reasoned && "grow justify-between pl-7",
+        )}
+      >
+        {view.end}
+      </span>
     );
   const row = cn(
     "flex min-w-0 items-center text-body",
@@ -195,7 +204,10 @@ export function ProductionRowView({
   if (!opens) {
     return (
       <div
-        className={cn(row, page && "max-sm:flex-wrap max-sm:gap-y-1")}
+        className={cn(
+          row,
+          page ? "max-sm:flex-wrap max-sm:gap-y-1" : slot.kind === "who-can" && "flex-wrap gap-y-2",
+        )}
         data-zerops-place="production"
         data-zerops-production-slot={slot.kind}
       >
@@ -207,7 +219,7 @@ export function ProductionRowView({
   // The whole row opens the steps, yet a press at its end is its own button beside it, never
   // inside it: the row's button stretches over the row (its ::after) and the end stands above.
   return (
-    <div className={cn(row, "relative w-full")}>
+    <div className={cn(row, "relative w-full", reasoned && "flex-wrap gap-y-2")}>
       <Button
         aria-label={`${view.words}: open its steps`}
         className={cn(

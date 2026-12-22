@@ -180,8 +180,13 @@ export function approveAuthority(
   proposal: ZeropsProposal,
   operatesHome: boolean | undefined,
   operatesTarget: boolean | undefined,
+  asked?: { readonly operates: boolean | undefined; readonly project: string },
 ): string | undefined {
   if (operatesHome === false) return "Only someone who can work in this Mate can decide this.";
+  // Another Mate's ask goes as the person who sends it, so HQ takes it from one who works in
+  // both projects (Basic user and up), whoever's Mate this is.
+  if (proposal.kind === "mate.message" && asked?.operates === false)
+    return `Waiting for someone who can open ${asked.project}`;
   if (RUNS_ON_TARGET.has(proposal.kind) && operatesTarget === false) {
     return `Only someone who can change ${proposal.projectName ?? "this project"} can approve this.`;
   }

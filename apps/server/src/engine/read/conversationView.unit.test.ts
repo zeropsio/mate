@@ -802,7 +802,7 @@ it.effect(
     }).pipe(Effect.provide(engine)),
 );
 
-// witness: apps/server/src/engine/read/conversationRow.ts |     return { kind: "waiting", on, words: askWords(asked), ...aboutOf(view) }; →     return { kind: "waiting", on, words: askWords(asked) };
+// witness: apps/server/src/engine/read/conversationRow.ts |     return { kind: "waiting", on: waits.on, words: askWords(waits.request), ...aboutOf(view) }; →     return { kind: "waiting", on: waits.on, words: askWords(waits.request) };
 it.effect(
   "RS-ROWWAITING: While a run waits on the person's approval, the row says what the runs at work are about, as a working one does: the run waiting is still that run at work; breaks: an aimed rework that asks to run a command offers its Draft's Accept until the person answers",
   () =>

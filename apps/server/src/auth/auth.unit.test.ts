@@ -42,7 +42,6 @@ it.effect(
               ServerConfig.ServerConfig,
               Effect.map(ServerConfig.ServerConfig, (config) => ({
                 ...config,
-                mode: "web" as const,
                 host: "127.0.0.1",
                 zerops: resolveZeropsEnvironment({
                   projectId: "TEST000000000000000023",
@@ -89,10 +88,10 @@ it.effect(
           ),
         );
 
-      const loopback = yield* descriptorUnder({ mode: "web", host: "127.0.0.1", port: 3773 });
+      const loopback = yield* descriptorUnder({ host: "127.0.0.1", port: 3773 });
       expect(loopback.bootstrapMethods).toEqual([]);
 
-      const wildcard = yield* descriptorUnder({ mode: "web", host: "0.0.0.0" });
+      const wildcard = yield* descriptorUnder({ host: "0.0.0.0" });
       expect(wildcard.bootstrapMethods).toEqual([]);
     }).pipe(Effect.provide(NodeServices.layer)),
 );
@@ -101,7 +100,6 @@ it.effect(
 it("AU3: A hosted web server's session cookie is `t3_session` whatever its port, host or state directory, while a development server's carries its port and a hash of its state directory, on loopback and on a wildcard host alike", () => {
   expect(
     resolveSessionCookieName({
-      mode: "web",
       port: 8080,
       host: "0.0.0.0",
       instanceKey: "/srv/release-a",
@@ -110,7 +108,6 @@ it("AU3: A hosted web server's session cookie is `t3_session` whatever its port,
   ).toBe("t3_session");
   expect(
     resolveSessionCookieName({
-      mode: "web",
       port: 9090,
       host: "app.example.com",
       instanceKey: "/srv/release-b",
@@ -119,14 +116,12 @@ it("AU3: A hosted web server's session cookie is `t3_session` whatever its port,
   ).toBe("t3_session");
 
   const first = resolveSessionCookieName({
-    mode: "web",
     port: 5775,
     host: "127.0.0.1",
     instanceKey: "/tmp/t3-agent-one",
     development: true,
   });
   const second = resolveSessionCookieName({
-    mode: "web",
     port: 5775,
     host: "127.0.0.1",
     instanceKey: "/tmp/t3-agent-two",
@@ -138,7 +133,6 @@ it("AU3: A hosted web server's session cookie is `t3_session` whatever its port,
 
   expect(
     resolveSessionCookieName({
-      mode: "web",
       port: 5775,
       host: "0.0.0.0",
       instanceKey: "/tmp/t3-wildcard-dev",

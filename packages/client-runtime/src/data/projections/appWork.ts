@@ -4,12 +4,11 @@ import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3to
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
-import { changePastActor, stageWorkStatus } from "../../zerops/changeStatus.ts";
-import type { FlowPullRequest } from "../../zerops/projectFlow.ts";
+import { changePastActor } from "../../zerops/changeStatus.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
-import type { Projection } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
 import { hqAppDetail } from "./hqAppDetail.ts";
@@ -57,6 +56,14 @@ function unreadRow(key: string, live?: HqWork["live"]): AppWorkRow {
   };
 }
 
+/** The last release that landed, by HQ's Work answer; `undefined` unread, or before the first. */
+export function landedRelease(read: ProjectionReads, appId: string): string | undefined {
+  const work = read.fact("hqAppWork", appWorkRecordId(appId, "work"));
+  return work.kind === "known" && work.value.kind === "summary"
+    ? work.value.value.live?.tag
+    : undefined;
+}
+
 export interface AppWorkRead {
   readonly answer?: HqWork;
   readonly rows: ReadonlyMap<string, AppWorkRow>;
@@ -85,28 +92,6 @@ export function workReleaseStanding(row: WorkStanding | undefined): ReleaseStand
     return "final";
   if (row.stands?.release === "carried" || row.stands?.release === "pending") return "waiting";
   return "merged";
-}
-
-/** Where a merged change stands, by the Work verdict on its own record. */
-export function mergedWorkPlace(
-  change: Pick<FlowPullRequest, "repos" | "number" | "title" | "work">,
-) {
-  const { work } = change;
-  const release = workReleaseStanding(work);
-  if (release === "live") {
-    const tag = work?.stands?.liveIn;
-    return tag == null
-      ? { kind: "live" as const }
-      : { kind: "released" as const, tag, live: true as const };
-  }
-  if (release === "final") return { kind: "on-main" as const };
-  const stage = stageWorkStatus({ ...change, work }, {});
-  if (stage?.kind === "failed") return { kind: "failed-on-stage" as const };
-  if (stage?.kind === "building") return { kind: "deploying-to-stage" as const };
-  if (stage?.kind === "arrived") return { kind: "on-stage" as const };
-  return release === "waiting"
-    ? { kind: "waits-for-production" as const }
-    : { kind: "merged" as const };
 }
 
 /** A change's Work by its key, as far as the reader holds that change's own record or its listed row. */

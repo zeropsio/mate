@@ -72,6 +72,9 @@ function join(input: {
         gate: { allow: false, reason: RELEASE_NO_PRODUCTION },
         inFlight: null,
         summary: { total: 0, changeCount: 0, atLeast: false },
+        releaser: { allow: true },
+        fromRoot: false,
+        repos: [],
       },
     },
     review: input.review,
@@ -109,12 +112,14 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
       name: "appdev",
       mainHead: MERGED,
       updatedAt: "2026-09-24T09:30:00Z",
+      main: { branch: "main", head: MERGED, movedAt: null, movedBy: null },
     },
     {
       role: "setup" as const,
       name: "group",
       mainHead: GROUP_MAIN,
       updatedAt: "2026-09-24T09:30:00Z",
+      main: { branch: "main", head: GROUP_MAIN, movedAt: null, movedBy: null },
     },
   ];
   const recipe: AppRecipe = {
@@ -153,6 +158,8 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
     state: "approved",
     reason: null,
     rollbackOf: null,
+    effects: [],
+    tags: [],
   };
   const release = join({
     review: true,
@@ -167,6 +174,9 @@ it("PJ52: Nothing is offered for release against a production the grant withhold
           changeCount: 1,
           atLeast: false,
         },
+        releaser: { allow: true },
+        fromRoot: false,
+        repos: [],
       },
     },
     stops: new Map([["g1", stopsOf([production])]]),
@@ -205,12 +215,14 @@ it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy close
       name: "appdev",
       mainHead: "2".repeat(40),
       updatedAt: "2026-09-24T09:30:00Z",
+      main: { branch: "main", head: "2".repeat(40), movedAt: null, movedBy: null },
     },
     {
       role: "setup" as const,
       name: "group",
       mainHead: GROUP_MAIN,
       updatedAt: "2026-09-24T09:30:00Z",
+      main: { branch: "main", head: GROUP_MAIN, movedAt: null, movedBy: null },
     },
   ];
   const databaseOnly: AppRecipe = {
@@ -233,6 +245,9 @@ it("PJ-EMPTYOFFER: An offer whose production setup names no part to deploy close
           changeCount: 1,
           atLeast: false,
         },
+        releaser: { allow: true },
+        fromRoot: false,
+        repos: [],
       },
     },
     stops: new Map([["g1", stopsOf([production])]]),
@@ -275,6 +290,7 @@ const GIT_REPOS = [
     mainHead: GIT_SHA,
     updatedAt: GIT_AT,
     remote: GIT_REMOTE,
+    main: { branch: "main", head: GIT_SHA, movedAt: null, movedBy: null },
   },
   {
     role: "project" as const,
@@ -282,14 +298,22 @@ const GIT_REPOS = [
     mainHead: GIT_OLD,
     updatedAt: GIT_AT,
     remote: { ...GIT_REMOTE, url: "https://github.com/acme/web.git" },
+    main: { branch: "main", head: GIT_OLD, movedAt: null, movedBy: null },
   },
-  { role: "setup" as const, name: "group", mainHead: "9".repeat(40), updatedAt: GIT_AT },
+  {
+    role: "setup" as const,
+    name: "group",
+    mainHead: "9".repeat(40),
+    updatedAt: GIT_AT,
+    main: { branch: "main", head: "9".repeat(40), movedAt: null, movedBy: null },
+  },
   {
     role: "project" as const,
     name: "not-connected",
     mainHead: GIT_SHA,
     updatedAt: GIT_AT,
     remote: null,
+    main: { branch: "main", head: GIT_SHA, movedAt: null, movedBy: null },
   },
 ];
 /** HQ's ready preflight of what the Git offer lists: each repository's head on its remote branch. */
@@ -310,6 +334,9 @@ const GIT_OFFER = {
   inFlight: null,
   summary: { total: 1, changeCount: 1, atLeast: false },
   releaseTarget: GIT_ATTACHMENT,
+  releaser: { allow: true },
+  fromRoot: false,
+  repos: [],
 } as const;
 const pushed = (repo: string, sha: string): HqPushNavigationJob => ({
   id: repo,
@@ -435,6 +462,7 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     standing: { draft: null, change: null },
     may: [],
     asks: false,
+    open: null,
   };
   const landed: HqChange = {
     appId: "merge-lab",
@@ -462,6 +490,7 @@ it("PJ94: A change HQ's held detail says merged is listed only as merged, never 
     standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
     may: [],
     asks: false,
+    open: null,
   };
   const changes = groupChangesOf(
     { "merge-lab": [listed] },

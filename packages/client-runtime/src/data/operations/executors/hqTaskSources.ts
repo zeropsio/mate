@@ -121,9 +121,6 @@ function boardRefusal(cause: HqError, write: TaskSourceWrite["kind"]): string | 
   // The permission's own words (`hq/refusals`), before a conflict's general ones.
   if (cause.reason === "task_started" || cause.reason === "not_editor") return cause.message;
   if (write === "task-message") return cause.message;
-  // An HQ older than the edit answers its route as an unknown path.
-  if (write === "task-edit" && cause.status === 404 && cause.reason === undefined)
-    return "HQ can't edit tasks yet. Try again once it is updated.";
   if (write === "task-edit" && cause.status === 400)
     return "A title holds 1 to 120 characters and a brief 1 to 8,000.";
   if (cause.status === 409) return "That task moved meanwhile. Look at the Board again.";

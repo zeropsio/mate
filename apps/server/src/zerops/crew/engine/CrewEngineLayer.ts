@@ -102,6 +102,7 @@ import { CrewWorkspace } from "../CrewWorkspace.ts";
 import { subscribeUpdateChanges } from "../../../update/subscribeChanges.ts";
 import { CrewEngine, type CrewEngineService } from "../CrewEngine.ts";
 import { CrewHome, nextCrewId, refusalOf } from "../CrewHome.ts";
+import { crewActivation } from "./crewActivation.ts";
 import { copyHeldOnlyAcquired } from "./copyHeld.ts";
 import {
   crewWriteRefusal,
@@ -1568,7 +1569,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             }
             const claimed = yield* claimAttachments(current, press);
             // Apply from a card can queue the lead's first turn in the same decision.
-            if (press._tag === "apply") yield* activate;
+            if (press._tag === "apply") yield* activation.atApply;
             const id = yield* commandId("Press");
             const placed = yield* placedFrom(press, engine.lastDrawn);
             yield* askAs(
@@ -1796,7 +1797,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         yield* readShippedOnce;
         const booted = yield* state;
         if (booted.applied !== null) {
-          yield* activate;
+          yield* activation.atBoot;
         }
 
         // Each login's sign-in as last seen: only a login whose state or signer moved is told.
@@ -2077,23 +2078,16 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         Effect.flatMap(Effect.flatMap(shownCrew, frontOf), (front) => front.steer(threadId, verb)),
     };
 
-    let installed = false;
-    const activate: Effect.Effect<void> = Effect.suspend(() =>
-      installed
-        ? Effect.void
-        : installer.pipe(
-            Effect.provideService(CrewThreadDirectory, directory),
-            Effect.provideService(CrewToolHost, toolHost),
-            Effect.provideService(CrewMateHost, mateHost),
-            Effect.provideService(ThreadToolPolicyRegistry, policies),
-            Effect.provideService(ClaudeThreadExtensionRegistry, extensions),
-            Scope.provide(scope),
-            Effect.tap(() =>
-              Effect.sync(() => {
-                installed = true;
-              }),
-            ),
-          ),
+    const activation = crewActivation(
+      installer.pipe(
+        Effect.provideService(CrewThreadDirectory, directory),
+        Effect.provideService(CrewToolHost, toolHost),
+        Effect.provideService(CrewMateHost, mateHost),
+        Effect.provideService(ThreadToolPolicyRegistry, policies),
+        Effect.provideService(ClaudeThreadExtensionRegistry, extensions),
+        Scope.provide(scope),
+      ),
+      engine.replaceTools,
     );
 
     yield* Deferred.succeed(link, {

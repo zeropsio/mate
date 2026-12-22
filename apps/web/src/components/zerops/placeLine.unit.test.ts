@@ -61,4 +61,17 @@ it("MN-RELEASEFOLD: A release on its way with its meter folds what follows its v
   expect(
     placeLineView({ ...releasing, words: ["Rolling back to v0.1.0"] }).pill?.folds,
   ).toBeUndefined();
+  // The pill's version is the only one: what runs meanwhile, or the same one named early, is not said.
+  expect(
+    placeLineView({
+      ...releasing,
+      addressVersion: {
+        kind: "production",
+        environmentId: undefined,
+        projectId: "prod",
+        label: undefined,
+        line: ["Production", "v0.1.0"],
+      },
+    }).addressLine,
+  ).toEqual(["Production"]);
 });

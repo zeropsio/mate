@@ -15,13 +15,13 @@ export function useActivePendingUserInputProgress({
   activePendingUserInput,
   pendingUserInputAnswersByRequestId,
   pendingUserInputQuestionIndexByRequestId,
-  respondingUserInputRequestIds,
+  respondingRequestIds,
   questionAttachments,
 }: {
   activePendingUserInput: PendingUserInput | null;
   pendingUserInputAnswersByRequestId: Record<string, Record<string, PendingUserInputDraftAnswer>>;
   pendingUserInputQuestionIndexByRequestId: Record<string, number>;
-  respondingUserInputRequestIds: ApprovalRequestId[];
+  respondingRequestIds: ReadonlyArray<ApprovalRequestId>;
   questionAttachments: ReturnType<typeof useQuestionAttachments>;
 }) {
   const activePendingDraftAnswers = useMemo(
@@ -37,7 +37,14 @@ export function useActivePendingUserInputProgress({
                 attachmentCount: questionAttachments.entries.filter(
                   (entry) => entry.questionId === question.id,
                 ).length,
-                attachmentsBlocked: questionAttachments.blocked,
+                // Its own files only: another question's failed one is removed where it is shown.
+                attachmentsBlocked:
+                  questionAttachments.pending > 0 ||
+                  questionAttachments.entries.some(
+                    ({ questionId, attachment }) =>
+                      questionId === question.id &&
+                      questionAttachments.uploads[attachment.id]?.status !== "ready",
+                  ),
               },
             ]),
           )
@@ -46,7 +53,8 @@ export function useActivePendingUserInputProgress({
       activePendingUserInput,
       pendingUserInputAnswersByRequestId,
       questionAttachments.entries,
-      questionAttachments.blocked,
+      questionAttachments.pending,
+      questionAttachments.uploads,
     ],
   );
   const activePendingQuestionIndex = activePendingUserInput
@@ -71,7 +79,7 @@ export function useActivePendingUserInputProgress({
     [activePendingDraftAnswers, activePendingUserInput],
   );
   const activePendingIsResponding = activePendingUserInput
-    ? respondingUserInputRequestIds.includes(activePendingUserInput.requestId)
+    ? respondingRequestIds.includes(activePendingUserInput.requestId)
     : false;
   return {
     activePendingDraftAnswers,

@@ -135,6 +135,11 @@ import {
   HqScheduleView,
   HqAppTasksView,
   HqSnoozesView,
+  HqBellDeviceKept,
+  type HqBellMate,
+  HqBellMatesView,
+  HqBellView,
+  type HqBellDeviceRequest,
   HqPlanAnswer,
   HqTaskAnswer,
   type HqEditTaskRequest,
@@ -205,6 +210,12 @@ export interface HqEndpoint {
   readonly projectId: string;
   readonly address: string;
 }
+
+/**
+ * Who may ask a Mate: `people`, any Mate of its organization whose people all open its project (one
+ * whose people do not waits for a person's Send); `owner`, its owner's own Mates only.
+ */
+export type MateAsks = "people" | "owner";
 
 /** A Mate's record in HQ: its face in the grammar `readMateFace` reads. */
 interface HqMateRecord {
@@ -836,15 +847,19 @@ export interface RepoGovernanceEntry {
 
 export type WebFailureKind = "descriptor-unreachable" | "identity-failed" | "opening-deadline";
 
-export interface WebRenderFailure {
-  readonly projectId?: string | undefined;
-  readonly surface: "route" | "right-panel";
-  readonly error: string;
+/** An error the page met, with nothing a person wrote: HQ logs it (spec/sign-in.md, browser error). */
+export interface BrowserError {
+  readonly source: "uncaught" | "rejection" | "render";
+  readonly name: string;
+  /** Up to four `file:line:column` of the build's own files, nearest first, space-separated. */
+  readonly place: string;
+  /** The route's pattern (`/_chat/mate/$projectId`), never the address. */
+  readonly route: string;
 }
 
 type WebFailureReport =
   | { readonly kind: WebFailureKind; readonly projectId: string }
-  | (WebRenderFailure & { readonly kind: "render-failed" });
+  | (BrowserError & { readonly kind: "browser-error" });
 
 export interface HqApi {
   readonly gitTargetWrite: (
@@ -900,13 +915,11 @@ export interface HqApi {
     signal: AbortSignal,
   ) => Promise<HqSocket>;
   /**
-   * A Mate's face, or whether its stage follows main, as HQ records it (`PATCH
-   * /api/mates/{projectId}`).
+   * A Mate's face, as HQ records it (`PATCH /api/mates/{projectId}`).
    */
-  readonly updateMate: (
-    projectId: string,
-    change: { readonly face: string } | { readonly stageFollowsMain: boolean },
-  ) => Promise<void>;
+  readonly updateMate: (projectId: string, change: { readonly face: string }) => Promise<void>;
+  /** Who may ask a Mate, set by its owner only (`PUT /api/mates/{projectId}/asks`). */
+  readonly setMateAsks: (projectId: string, asks: MateAsks) => Promise<void>;
   /** Deploys today's main on a held stage (`POST /api/mates/{projectId}/stage-update`). */
   readonly updateMateStage: (projectId: string) => Promise<void>;
   /** One use of the person's session to open the support console. */
@@ -1267,6 +1280,15 @@ export interface HqApi {
   ) => Promise<void>;
   /** What the person set aside until it changes, on every device (`GET /api/me/snoozes`). */
   readonly snoozes: () => Promise<ReadonlyArray<HqSnooze>>;
+  /** HQ's push key and the devices it rings for the person (`GET /api/me/bell`). */
+  readonly bell: () => Promise<HqBellView>;
+  /** Has HQ ring this device, seen now; its id (`PUT /api/me/bell/devices`). */
+  readonly keepBellDevice: (request: HqBellDeviceRequest) => Promise<string>;
+  readonly forgetBellDevice: (id: string) => Promise<void>;
+  /** The organization's Mates that are the person's own or ring them (`GET /api/me/bell/mates`). */
+  readonly bellMates: () => Promise<ReadonlyArray<HqBellMate>>;
+  /** Whether the Mate rings the person, on every device of theirs (`PUT /api/me/bell/mates/:id`). */
+  readonly setBellMate: (projectId: string, rings: boolean) => Promise<void>;
   /** The organization's limits on each task (`GET /api/org/task-limits`). */
   readonly taskLimits: () => Promise<HqTaskLimitsView>;
   readonly setTaskLimits: (limits: HqTaskLimitsRequest) => Promise<HqTaskLimitsView>;
@@ -1862,6 +1884,9 @@ const readAppTasks = decoded(HqAppTasksView, "a project's tasks");
 const readTaskAnswer = decoded(HqTaskAnswer, "a task");
 const readPlanAnswer = decoded(HqPlanAnswer, "a plan's tasks");
 const readSnoozes = decoded(HqSnoozesView, "what you set aside");
+const readBell = decoded(HqBellView, "your devices");
+const readBellDevice = decoded(HqBellDeviceKept, "this device");
+const readBellMates = decoded(HqBellMatesView, "the Mates that ring you");
 
 /**
  * The Board's opt-in on a read of an application's tasks: an HQ that knows the Board answers its
@@ -2717,6 +2742,13 @@ export function makeHqApi(input: {
         true,
       );
     },
+    setMateAsks: async (projectId, asks) => {
+      await authorized(
+        `/api/mates/${encodeURIComponent(projectId)}/asks`,
+        { method: "PUT", body: JSON.stringify({ asks }) },
+        true,
+      );
+    },
     updateMateStage: async (projectId) => {
       await authorized(
         `/api/mates/${encodeURIComponent(projectId)}/stage-update`,
@@ -2735,12 +2767,16 @@ export function makeHqApi(input: {
         {
           method: "POST",
           body: JSON.stringify({
-            projectId: report.projectId,
             kind: report.kind,
             ...(build === undefined ? {} : { build }),
-            ...(report.kind === "render-failed"
-              ? { surface: report.surface, error: report.error }
-              : {}),
+            ...(report.kind === "browser-error"
+              ? {
+                  source: report.source,
+                  name: report.name,
+                  place: report.place,
+                  route: report.route,
+                }
+              : { projectId: report.projectId }),
           }),
         },
         true,
@@ -3230,6 +3266,32 @@ export function makeHqApi(input: {
       );
     },
     snoozes: async () => (await readSnoozes(await authorized("/api/me/snoozes"))).snoozes,
+    bell: async () => readBell(await authorized("/api/me/bell")),
+    keepBellDevice: async (request) =>
+      (
+        await readBellDevice(
+          await authorized(
+            "/api/me/bell/devices",
+            { method: "PUT", body: JSON.stringify(request satisfies HqBellDeviceRequest) },
+            true,
+          ),
+        )
+      ).id,
+    forgetBellDevice: async (id) => {
+      await authorized(
+        `/api/me/bell/devices?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+        true,
+      );
+    },
+    bellMates: async () => (await readBellMates(await authorized("/api/me/bell/mates"))).mates,
+    setBellMate: async (projectId, rings) => {
+      await authorized(
+        `/api/me/bell/mates/${encodeURIComponent(projectId)}`,
+        { method: "PUT", body: JSON.stringify({ rings }) },
+        true,
+      );
+    },
     taskLimits: async () => readTaskLimits(await authorized("/api/org/task-limits")),
     setTaskLimits: async (limits) =>
       readTaskLimits(

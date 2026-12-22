@@ -768,6 +768,14 @@ it("SNM-LIMITED: A Mate at its usage limit reads limited with when it resumes on
   ).toContain(clock.upcoming(resetsAt));
 });
 
+// witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     bell: action("bell"), →     bell: undefined,
+it("SNM-BELL-MENU: A Mate page's ⋯ says whether the Mate notifies the reader, a colleague's Mate with no other verb too; breaks: a person finds no way to hear a colleague's Mate", () => {
+  const menu = matePageMenu(matePageOffers([{ id: "bell", label: "Turn on notifications" }]));
+  expect(menu.map((group) => group.map(({ label, pressable }) => [label, pressable]))).toEqual([
+    [["Turn on notifications", true]],
+  ]);
+});
+
 // witness: apps/web/src/components/settingsNext/mates/mates.logic.ts |     (offers.stage ?? []).flatMap((action) => entry(action, action.label ?? action.id)), →     [],
 it("SNM-STAGEMENU: A Mate page's ⋯ offers its main preview's presses, in their menu's words, between Hand over and Delete; breaks: a person cannot hold or update a Mate's main preview from its page", () => {
   const menu = matePageMenu(

@@ -73,7 +73,7 @@ export function useTaskSession(
   const { projectId, placements } = useMatePlacement(environmentId);
   const working = use(TaskAtWorkContext) === (brief ?? task.title);
   const placement = projectId === undefined ? undefined : placements?.get(projectId);
-  // Not known while the Mate, HQ's placements or its record's task (an older HQ) are not read.
+  // Not known while the Mate, HQ's placements or its record's task are not read.
   const current =
     projectId === undefined || placements === null ? undefined : placement?.mate?.task;
   const taskId = sessionTaskId({ brief, conversationId, current });

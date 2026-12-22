@@ -1,8 +1,11 @@
-import { mergedChangeWords } from "./system/ChangeRow.logic";
 import { projectProduction } from "@t3tools/client-runtime/data/projections/project";
 import { type SetupMerged, workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workLiveStop } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { changeCard, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import { handedMarks } from "@t3tools/client-runtime/data/projections/work/__fixtures__/handedWork";
+import { mateBar } from "@t3tools/client-runtime/zerops/mateBar";
+import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -26,6 +29,8 @@ import {
   changeReviewActions,
   changeStandingWords,
   currentWorkLine,
+  flowStandingLine,
+  markedLine,
 } from "@t3tools/client-runtime/zerops";
 import { mateAddressSites } from "@t3tools/client-runtime/data";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -47,11 +52,9 @@ import {
 } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
-import { cardChanges } from "./projects/projectCard.logic";
-import { menuStandingItem } from "./SidebarProjectReview.logic";
+import { overviewSections } from "./projectAutomation/boardChanges.logic";
 import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { lineMarkOf } from "./system/projectLine.logic";
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
 it("MN274: A completed rollback appears in the conversation of work that it removes", () => {
@@ -189,6 +192,9 @@ it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offer
     inFlight: undefined,
     waiting: 2,
     git: false,
+    releaser: { allow: true },
+    fromRoot: false,
+    repos: [],
   };
   const cold = releaseOfferView({
     ...base,
@@ -258,6 +264,9 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
     inFlight,
     waiting: 0,
     git: false,
+    releaser: { allow: true },
+    fromRoot: false,
+    repos: [],
   });
   const input = {
     params: { head: "f".repeat(40), suggestion: "v0.1.1" },
@@ -454,38 +463,18 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
   }
 });
 
-function menuItem(
-  change: (typeof navigationStandingLiterals)[number],
-  withReader: typeof reader = reader,
-) {
-  return menuStandingItem({
-    change,
-    groupId,
-    by: undefined,
-    reader: withReader,
-  });
-}
-
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,
-it("MN182: The menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the menu says ready to merge above a strip that says it conflicts.", () => {
-  const menus = navigationStandingLiterals.map((change) => menuItem(change));
+it("MN182: The chat uses the strip's standing phrase and offers for each HQ answer; breaks: the chat says ready to merge above a strip that says it conflicts.", () => {
   const chats = navigationStandingLiterals.map((change) =>
     chatStandingRow(change, groupId, reader),
   );
-  expect(menus.map((row) => row?.standingLine?.number)).toEqual(
-    navigationStandingLiterals.map((row) => row.number),
-  );
   for (const [index, change] of navigationStandingLiterals.entries()) {
     const standing = changeStandingLine(change, reader)!;
-    const menu = menus[index];
     const chat = chats[index];
-    expect(menu?.standingLine).toMatchObject({ step: standing.step, words: standing.words });
     expect(chat?.words).toBe(standing.words ?? null);
     if (standing.button === undefined) {
-      expect(menu?.standingLine?.button).toBeUndefined();
       expect(chat?.action).toBeNull();
     } else {
-      expect(menu?.standingLine?.button).toBe(standing.button);
       // An ended change's box offers nothing in the chat: its number in the words opens it.
       if (["ended", "merged", "live"].includes(standing.step.state ?? ""))
         expect(chat?.action).toBeNull();
@@ -604,7 +593,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const titled = reader;
   const overview = changeStandingLine(change, titled)!;
   const named = { ...titled, person: () => "Dana" };
-  const menu = menuItem(change, titled)!;
   const yourApp = { runs: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
     projectId: "mate",
@@ -620,17 +608,15 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
         url: lease.repo!,
         mainHead: null,
         updatedAt: firstAt,
+        main: { branch: "main", head: null, movedAt: null, movedBy: null },
       },
     ],
     leases: [lease],
     yourApp,
   });
   const site = sites.find((service) => service.url === lease.devServers![0]!.url);
-  const doors = [overview, menu.standingLine];
-  // Its title is HQ's Work title, which only its detail record carries: these doors read navigation.
-  for (const door of doors) {
-    expect(door).toMatchObject({ number: change.number, button: "View" });
-  }
+  // Its title is HQ's Work title, which only its detail record carries: this door reads navigation.
+  expect(overview).toMatchObject({ number: change.number, button: "View" });
   expect(site?.kind).toBe("draft");
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({
     action: { label: "View", target: { number: change.number } },
@@ -652,12 +638,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
       {},
     ),
   ).toMatchObject({ number: change.number, title: change.title, tone: "quiet", asks: false });
-  expect(
-    lineMarkOf(
-      { pull: flowChange(detail, "https://hq.example"), tone: "off", standing: overview },
-      new Set(),
-    ),
-  ).toBe("work");
   const look = changeReviewLook(detail, undefined, false);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
   expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).ready).toContain(
@@ -667,7 +647,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     card.tone === "failed" || card.waits →     card.tone === "failed" || card.waits || step.cell === "C8"
-it("MN557: A change wears the ink its card stands it in on every compact row: the menu's review row, the project card, and the chat's result row, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
+it("MN557: A change wears the ink its card stands it in on every compact row: a list's row and the chat's result row, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
   const changes = [
     navigationStandingLiteral(5, "Footer links", {
       ...L.conflictReader,
@@ -679,14 +659,13 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
   const surfaces = changes.map((change) => {
     const pull = flowChange(changeDetailLiteral(change), "https://hq.example");
     return {
-      menu: menuItem(change)?.standingLine.ink,
-      card: cardChanges({ open: [pull], merged: [], limit: 1, production: undefined })[0]?.tone,
+      list: flowStandingLine(pull)?.ink,
       chat: chatStandingRow(change, groupId, reader)?.tone,
     };
   });
   expect(surfaces).toEqual([
-    { menu: "busy", card: "busy", chat: "busy" },
-    { menu: "attention", card: "attention", chat: "failed" },
+    { list: "busy", chat: "busy" },
+    { list: "attention", chat: "failed" },
   ]);
 });
 
@@ -723,7 +702,7 @@ const setupCardSays = (
 };
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |       ? `Production gets ${listWords(adds)} with its next release` →       ? "Production takes it with its next release"
-it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on the project card, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears beside it what no release changes on its running services; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache reads that Production takes it with its next release, one that makes a database highly available drops that it goes out or never says no release can make it so, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
+it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears beside it what no release changes on its running services; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache reads that Production takes it with its next release, one that makes a database highly available drops that it goes out or never says no release can make it so, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
   // HQ's navigation record of the application, as far as its environments go.
   const told = (environments: ReadonlyArray<{ tier: string; target: { kind: string } }>) =>
     projectProduction.derive(
@@ -753,7 +732,6 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     },
   };
   const surfaces = (app: (typeof reads)[keyof typeof reads], merged?: SetupMerged) => ({
-    project: mergedChangeWords({ kind: "setup", production: app, merged }),
     ...setupCardSays(app, merged),
   });
   const steps = [workCellText("S5", { mate: "Wren" }), workCellText("S3", { mate: "Wren" })].map(
@@ -780,29 +758,24 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     live: workLiveStop("merged", { production: false, reason: "not-production" }),
   }).toEqual({
     stands: {
-      project: "Production takes it with its next release",
       card: "Production takes it with its next release",
       tip: "Adds it to the merged code: Production takes it with its next release",
     },
     adds: {
-      project: "Production gets cache with its next release",
       card: "Production gets cache with its next release",
       tip: "Adds it to the merged code: Production takes it with its next release",
     },
     ha: {
-      project:
-        "Production takes it with its next release; a release can't make its running db highly available",
       card: "Production takes it with its next release; a release can't make its running db highly available",
       tip: "Adds it to the merged code: Production takes it with its next release",
     },
     both: "Production gets cache and queue with its next release; a release can't make its running db highly available",
     none: {
-      project: "Production starts with it at its first release",
       card: "Production starts with it at its first release",
       tip: "Adds it to the merged code: Production starts with it at its first release",
     },
-    untold: { project: "Merged", card: "Merged", tip: "Adds it to the merged code" },
-    outside: { project: "Merged", card: "Merged", tip: "Adds it to the merged code" },
+    untold: { card: "Merged", tip: "Adds it to the merged code" },
+    outside: { card: "Merged", tip: "Adds it to the merged code" },
     steps: false,
     stage: false,
     live: false,
@@ -814,12 +787,10 @@ it("MN-SETUP-UNTOUCHED: A merged setup change HQ judged to leave the production 
   const stands = "stands" as const;
   const untouched = { setup: { adds: [], uncarried: [], untouched: true } };
   expect({
-    project: mergedChangeWords({ kind: "setup", production: stands, merged: untouched }),
     card: setupCardSays(stands, untouched).card,
     none: setupCardSays("none", untouched).card,
     unjudged: setupCardSays(stands, {}).card,
   }).toEqual({
-    project: "Production doesn't change",
     card: "Production doesn't change",
     none: "Merged",
     unjudged: "Production takes it with its next release",
@@ -845,7 +816,106 @@ it("MN-SETUP-REACH: A merged setup change whose Production no release carries se
     reach: { production: false, reason: "not-production" as const },
   };
   expect({
-    project: mergedChangeWords({ kind: "setup", production: stands, merged: git }),
     card: setupCardSays(stands, git).card,
-  }).toEqual({ project: "Merged", card: "Merged" });
+  }).toEqual({ card: "Merged" });
+});
+
+const LARK = "lark-project";
+
+/** HQ's one answer on change #7, as each surface that draws it reads it: its stop and its word. */
+function readersOf(answer: keyof typeof L, stood?: DraftMark) {
+  const row = navigationStandingLiteral(7, "Opening hours", L[answer]);
+  const detail = changeDetailLiteral(row);
+  const key = changeWorkKey(7);
+  const marks =
+    stood === undefined
+      ? handedMarks({
+          rows: [row],
+          ended: [detail],
+          mate: { id: LARK, name: "Lark", tint: "violet" },
+          userId: "lee",
+        })
+      : { [key]: stood };
+  const mark = marks[key];
+  const pull = flowChange(detail, "https://hq.example");
+  const line = flowStandingLine(pull);
+  if (mark === undefined || line === undefined || row.work === undefined)
+    throw new Error("no card");
+  const { state, title } = row.work;
+  if (state !== "making" && state !== "checked") throw new Error("not open");
+  const pill = mateBar({
+    mateProjectId: LARK,
+    tasks: [],
+    openWork: [{ task: null, change: 7, title, state, ask: null, mate: LARK, failed: [] }],
+    marks,
+    asks: new Map(),
+    builderWork: [],
+    crews: [],
+    live: "v0.4.1",
+    release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
+  });
+  const board = overviewSections({
+    changes: [pull],
+    marks,
+    reader: { userId: "lee", person: () => undefined, clock: (at) => at },
+  });
+  const group = (one: ReadonlyArray<unknown>, two: ReadonlyArray<unknown>) =>
+    one.length === 1 && two.length === 0 ? 1 : one.length === 0 && two.length === 1 ? 2 : 0;
+  return {
+    card: { stop: mark.stop, word: mark.word },
+    stops: {
+      token: changeTokenFace(7, row.work, mark).stop,
+      pill: group(pill.inProgress ?? [], pill.inReview ?? []),
+      board: group(board.inProgress, board.inReview),
+    },
+    words: {
+      board: [...board.inProgress, ...board.inReview][0]?.status.word,
+      list: markedLine(line, mark).status.word,
+    },
+  };
+}
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts |     ...(line.button !== undefined && goesOnAlone(now) ? { button: "View" as const } : {}), →
+it("MN-MARKEDROW: A change's row in a list offers View and wears busy ink while its card says it goes on by itself, whatever HQ's record alone would ask, and before its card is read it stands as the record says; breaks: the Git browser asks for a review of a change its Mate or the check still works on", () => {
+  const pull = flowChange(
+    changeDetailLiteral(navigationStandingLiteral(7, "Opening hours", L.rebuildFailedAuthor)),
+    "https://hq.example",
+  );
+  const line = flowStandingLine(pull);
+  if (line === undefined) throw new Error("no line");
+  const row = markedLine(line, {
+    stop: 2,
+    now: "worked-on",
+    rung: "busy",
+    word: "Lark is fixing it",
+  });
+  expect([line.button, markedLine(line, undefined)]).toEqual(["Review", line]);
+  expect([row.button, row.ink, row.status.word]).toEqual(["View", "busy", "Lark is fixing it"]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts |   return told !== undefined && (mark?.stop === 1 || mark?.stop === 2) ? mark.stop : told; →   return told;
+it("MN-ONESTOP: One answer of HQ's on an open change stands at one stop and says one word wherever it is drawn, its card's: its token, its pill's group, its Board row and its row in a list, a crew's run in an accepted change included, which every one of them stands a Draft; breaks: a change stands In review in the pill or on the Board while its card says a crew is changing it, or its row says a step its card does not", () => {
+  const crew: DraftMark = {
+    title: "Opening hours",
+    stop: 1,
+    now: "worked-on",
+    tone: "busy",
+    rung: "busy",
+    waits: false,
+    word: "Night shift is working on it",
+  };
+  const cases = [
+    readersOf("working"),
+    readersOf("mergeWaitsChecks"),
+    readersOf("conflictReader"),
+    readersOf("rebuildFailedReader"),
+    readersOf("mergeWaitsChecks", crew),
+  ];
+  expect(cases.map(({ stops, words }) => ({ stops, words }))).toEqual(
+    cases.map(({ card: { stop, word } }) => ({
+      stops: { token: stop, pill: stop, board: stop },
+      words: { board: word, list: word },
+    })),
+  );
+  expect(new Set(cases.map(({ card }) => card.word)).size, "each its own word").toBe(cases.length);
 });

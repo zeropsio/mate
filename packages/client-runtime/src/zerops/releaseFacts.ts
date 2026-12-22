@@ -460,7 +460,7 @@ function failedReason(
   commit: string,
 ): string | undefined {
   const job = rollout?.failed
-    ?.filter((entry) => entry.service === service && sameCommit(commit, entry.sha))
+    .filter((entry) => entry.service === service && sameCommit(commit, entry.sha))
     .at(-1);
   return wordsOf(job?.reason ?? undefined);
 }

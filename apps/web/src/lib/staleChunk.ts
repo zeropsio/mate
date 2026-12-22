@@ -178,7 +178,8 @@ export function watchBootFiles(): void {
   );
 }
 
-function sayBootFailed(files: readonly string[]): void {
+/** The line and the Reload press of a page that could not open, in its boot frame. */
+export function sayBootFailed(files: readonly string[]): void {
   const slot = document.getElementById("boot-shell-page");
   if (slot === null || document.documentElement.dataset.bootFailed !== undefined) return;
   const line = document.createElement("p");

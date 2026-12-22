@@ -47,7 +47,7 @@ import { crewSnapshotFixture } from "../../zerops/crew/testing/fixtures.ts";
 import { makeAccountStore, readsOfState, type AccountStore, type Projection } from "../store.ts";
 import { changeWaitsOnYou, needsYou } from "./viewer/index.ts";
 import { mateTurnsAtWork } from "./work/atWork.ts";
-import { draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
+import { appsChangesNamed, draftMark, draftMarks, mateWorkMarks } from "./work/index.ts";
 
 const orgId = "org";
 const appId = "shop";
@@ -161,6 +161,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
     may: ["review", "accept"],
     next: { move: "accept", who: [viewer] },
     updatedAt: at,
+    open: null,
   } as const;
   const current = {
     task: null,
@@ -409,7 +410,9 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
               order: 1,
               keyHeld: true,
               keyInvalid: false,
-              jobs: [],
+              services: [],
+              inFlight: false,
+              creationsFailed: [],
               birth: null,
               release: {
                 id: "rollout",
@@ -418,6 +421,9 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
                 endedAt: at,
                 leftOut: [],
                 requestedBy: viewer,
+                failed: [],
+                steps: [],
+                jobs: [],
               },
             },
           ],
@@ -549,6 +555,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
         asks: true,
         may: ["review", "accept"],
         updatedAt: at,
+        open: null,
       },
     ],
   });
@@ -723,7 +730,7 @@ function wrenAsks() {
   const marks = () =>
     [3, 4].map((number) => {
       const mark = readsOfState(store.state()).derived(draftMark, { orgId, appId, number });
-      return { number, word: mark?.word, atWork: mark?.atWork === true };
+      return { number, word: mark?.word, now: mark?.now };
     });
   /** Which Drafts' cards wear the reader's mark on their stop (`changeWaitsOnYou`). */
   const cardWaits = () =>
@@ -807,7 +814,7 @@ it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says its
   expect(marks()[0], "waits, claiming no change").toEqual({
     number: 3,
     word: "Wren is working",
-    atWork: true,
+    now: "worked-on",
   });
   turn({ ...free, about: [d(3)] }, 2);
   expect(marks()[0]?.word, "known to be about it").toBe("Wren is working");
@@ -822,7 +829,7 @@ it("PJ-ATWORKPAUSED: A Draft whose rework a usage limit paused asks the reader n
   expect(marks()[0], "waits until it resumes").toEqual({
     number: 3,
     word: "Wren resumes at 2026-12-06T19:00:00.000Z",
-    atWork: true,
+    now: "paused",
   });
   turn({ kind: "paused" }, 2, { about: [], resetsAt: null });
   expect(waiting(), "paused, about none").toEqual(["c:3", "c:4"]);
@@ -967,18 +974,18 @@ it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft asks the reader
     );
   const marked = () => {
     const mark = registry.get(store.data.project(draftMark, { orgId, appId, number: 3 }));
-    return { atWork: mark?.atWork, word: mark?.word, waits: mark?.waits };
+    return { now: mark?.now, word: mark?.word, waits: mark?.waits };
   };
   const waiting = () => read().items.map((item) => ("sourceKey" in item ? item.sourceKey : null));
   expect(waiting()).toEqual(["question:task-14", "c:3", "c:4"]);
   runIn3("running", 1);
   expect([waiting(), marked()]).toEqual([
     ["question:task-14", "c:4"],
-    { atWork: true, word: "game is working on it", waits: false },
+    { now: "worked-on", word: "game is working on it", waits: false },
   ]);
   runIn3("stopped", 2);
   expect(waiting()).toEqual(["question:task-14", "c:3", "c:4"]);
-  expect(marked().atWork).toBeUndefined();
+  expect(marked().now).not.toBe("worked-on");
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts |     if (held.some((snapshot) => snapshot.crewId === run.crew)) continue; →     if (!held.some((snapshot) => snapshot.crewId === run.crew)) continue;
@@ -1048,18 +1055,18 @@ it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest
   });
   const marked = () => {
     const mark = registry.get(store.data.project(draftMark, { orgId, appId, number: 3 }));
-    return { atWork: mark?.atWork, word: mark?.word, waits: mark?.waits };
+    return { now: mark?.now, word: mark?.word, waits: mark?.waits };
   };
   const waiting = () => read().items.map((item) => ("sourceKey" in item ? item.sourceKey : null));
   expect(waiting()).toEqual(["c:3", "c:4"]);
   seed([{ crew: "night", name: "Night shift", draft: 3 }]);
   expect([waiting(), marked()]).toEqual([
     ["c:4"],
-    { atWork: true, word: "Night shift is working on it", waits: false },
+    { now: "worked-on", word: "Night shift is working on it", waits: false },
   ]);
   seed();
   expect(waiting()).toEqual(["c:3", "c:4"]);
-  expect(marked().atWork).toBeUndefined();
+  expect(marked().now).not.toBe("worked-on");
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     const waits = ask !== undefined; →     const waits = ask !== undefined || mark?.tone === "failed";
@@ -1231,6 +1238,57 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/work/index.ts |           ...(open ? { motion: moves ? (word ?? null) : null } : {}), →           ...(open ? { motion: null } : {}),
+it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itself says its card's word once the card is read, and says no motion where the card says a person's or its Mate's step; breaks: the menu says a change is checking in other words than its card, or while its card waits on someone", () => {
+  const motionOf = (answer: "mergeWaitsChecks" | "conflictReader" | "working") => {
+    const { store, registry } = account();
+    const row = {
+      ...navigationStandingLiteral(44, "Contact page", standingLiterals[answer]),
+      repos: [{ repo: "shop", hasHead: true }],
+      mateProjectId: projectId,
+    };
+    const placed = {
+      key: "c:44",
+      state: row.work!.state,
+      standing: row.standing,
+      title: "Contact page",
+      liveTag: null,
+      busy: [],
+      failed: [],
+    };
+    app(store, { asks: {}, changes: [row] });
+    baseline(store, placementsScope(orgId), [
+      {
+        family: "placement",
+        id: projectId,
+        revision,
+        value: { projectId, appId, kind: "mate", mate: { face: "wren", work: placed } },
+      },
+    ]);
+    baseline(store, hqAppDetailScope(orgId, appId), [
+      {
+        family: "hqAppDetail",
+        id: appId + "/changes",
+        revision,
+        value: { kind: "changes", value: [changeDetailLiteral(row, appId)], unread: 0 },
+      },
+    ]);
+    const project = <Key, Value>(projection: Projection<Key, Value>, key: Key) =>
+      registry.get(store.data.project(projection, key));
+    const line = currentWorkLine(
+      { work: placed },
+      [row],
+      {},
+      { mark: project(mateWorkMarks, orgId)[projectId] },
+    );
+    const card = project(draftMark, { orgId, appId, repo: "shop", number: 44 });
+    return { busy: line?.tone === "busy", cards: line?.word === card?.word };
+  };
+  expect(motionOf("mergeWaitsChecks")).toEqual({ busy: true, cards: true });
+  expect(motionOf("conflictReader").busy).toBe(false);
+  expect(motionOf("working").busy).toBe(false);
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | changes: waits.flatMap((item) → changes: waits.slice(0, 1).flatMap((item)
 it("PJ376: A Mate's changes that wait on the reader's review are read from its Needs you even when a question of its asks first; breaks: a Mate with a question first and a change in review shows no review wait on its rail tile", () => {
   const { store, read } = account();
@@ -1284,6 +1342,7 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
         may: ["review", "accept"],
         next: { move: "accept", who: [viewer] },
         updatedAt: at,
+        open: null,
       },
     ],
   };
@@ -1306,7 +1365,7 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
   expect(mate?.changes).toEqual([3]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn) → ...(false
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ...(!startsFirst && mateSignIn !== undefined && mateSignInWaitsOnViewer(mateSignIn) → ...(false
 it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign in while that Mate needs their sign-in, and an ask the reader answers alone does not; breaks: Needs you offers Fix on a change whose Mate cannot be woken", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
@@ -1338,6 +1397,7 @@ it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign
       asks: true,
       may: ["review", "accept"],
       updatedAt: at,
+      open: null,
     }) as const;
   // HQ's applications, again after the seed: the application its Mate's changes wait in.
   const apps = hqAppChangesScope(orgId);
@@ -1386,6 +1446,7 @@ it("PJ-STOPPEDASK: A change whose ask would have its Mate act (Fix, Try again) a
       asks: true,
       may: ["review", "accept"],
       updatedAt: at,
+      open: null,
     }) as const;
   const apps = hqAppChangesScope(orgId);
   store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
@@ -1422,7 +1483,7 @@ it("PJ-STOPPEDASK: A change whose ask would have its Mate act (Fix, Try again) a
   expect(cardWaits).toEqual([3]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (item) => item.kind !== "sign-in" || !signedInByWork.has(item.projectId), → (item) => item.kind !== "sign-in" || !signedInByWork.has(""),
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | (item) => item.kind !== "sign-in" || !ledByWork.has(item.projectId) → (item) => item.kind !== "sign-in" || !ledByWork.has("")
 it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by its own row, or by its change's row where that change's ask ends in its Sign in; breaks: Needs you asks the same sign-in twice", () => {
   const { store, read } = account();
   for (const input of membershipInputs("OWNER")) store.dispatch(input);
@@ -1476,6 +1537,7 @@ it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by i
               asks: true,
               may: ["review" as const, "accept" as const],
               updatedAt: at,
+              open: null,
             })),
           },
         },
@@ -1498,12 +1560,12 @@ it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by i
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | const work = ask.mate === undefined ? found : { ...found, projectId: ask.mate }; → const work = found;
-it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to take it, with that Mate and whoever put it, and ends in its Sign in while that Mate needs the reader's sign-in; breaks: a task put for my Mate waits on the Board where its owner never looks, or its Take lands in a Mate that cannot start it", () => {
-  const { store, read } = account();
-  for (const input of membershipInputs("OWNER")) store.dispatch(input);
-  wrenOnZerops("ACTIVE").forEach(store.dispatch);
-  seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
-  const signIn = (needed: boolean) =>
+it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to take it, with that Mate and whoever put it, and ends in its Sign in while that Mate needs the reader's sign-in, or is asked to start alone while it is stopped; breaks: a task put for my Mate waits on the Board where its owner never looks, or its Take lands in a Mate that cannot start it", () => {
+  const asked = (status: "ACTIVE" | "STOPPED", signedOut: boolean) => {
+    const { store, read } = account();
+    for (const input of membershipInputs("OWNER")) store.dispatch(input);
+    wrenOnZerops(status).forEach(store.dispatch);
+    seedMembers(store, orgId, { [colleague]: { name: "Kim Lane" } });
     seedHqNavigation(store, orgId, {
       mates: {
         [projectId]: {
@@ -1511,7 +1573,7 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
           identity: {
             environmentId: EnvironmentId.make("wren-environment"),
             serverVersion: "0.16.400",
-            signIn: needed ? "needed" : "not-needed",
+            signIn: signedOut ? "needed" : "not-needed",
             runsWithoutSignIn: false,
           },
           logins: {},
@@ -1519,39 +1581,37 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
       },
       person,
     });
-  signIn(false);
-  const apps = hqAppChangesScope(orgId);
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
-  store.dispatch({
-    kind: "baseline-commit",
-    scope: apps,
-    generation: store.state().streams.get(apps)?.generation ?? 0,
-    via: "hq-stream",
-    members: [appId],
-    rows: [
-      {
-        family: "hqAppChanges",
-        id: appId,
-        revision,
-        value: {
+    const apps = hqAppChangesScope(orgId);
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "handshake" }, now: 0 });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope: apps,
+      generation: store.state().streams.get(apps)?.generation ?? 0,
+      via: "hq-stream",
+      members: [appId],
+      rows: [
+        {
+          family: "hqAppChanges",
           id: appId,
-          asks: {
-            "t:docs": {
-              kind: "take",
-              since: at,
-              title: "Fix the docs header",
-              mate: projectId,
-              by: colleague,
+          revision,
+          value: {
+            id: appId,
+            asks: {
+              "t:docs": {
+                kind: "take",
+                since: at,
+                title: "Fix the docs header",
+                mate: projectId,
+                by: colleague,
+              },
             },
           },
         },
-      },
-    ],
-  });
-  store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
-  const given = () =>
-    read().items.map((item) =>
+      ],
+    });
+    store.dispatch({ kind: "stream", key: apps, event: { kind: "baseline-committed" }, now: 0 });
+    return read().items.map((item) =>
       item.kind === "work"
         ? {
             key: item.sourceKey,
@@ -1560,10 +1620,12 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
             by: item.by?.called,
             title: item.title,
             signIn: item.signIn === true,
+            stopped: item.stopped === true,
           }
         : { key: item.kind },
     );
-  expect(given()).toEqual([
+  };
+  expect(asked("ACTIVE", false)).toEqual([
     {
       key: "t:docs",
       ask: "take",
@@ -1571,10 +1633,10 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
       by: "Kim",
       title: "Fix the docs header",
       signIn: false,
+      stopped: false,
     },
   ]);
-  signIn(true);
-  expect(given()).toEqual([
+  expect(asked("ACTIVE", true)).toEqual([
     {
       key: "t:docs",
       ask: "take",
@@ -1582,7 +1644,12 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
       by: "Kim",
       title: "Fix the docs header",
       signIn: true,
+      stopped: false,
     },
+  ]);
+  // Stopped, it starts before it signs in or takes anything, as the Board draws it off.
+  expect(asked("STOPPED", true).map((item) => [item.key, item.stopped, item.signIn])).toEqual([
+    ["t:docs", true, false],
   ]);
 });
 
@@ -1625,5 +1692,58 @@ it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one 
       by: [{ called: "Kim", avatarUrl: null }],
       titles: ["Gift cards", "VAT prices"],
     },
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/work/index.ts |             asks?.[key]?.title ?? →             undefined ??
+it("PJ-CHANGESNAMED: An open change the reader can open is named by its Work title wherever HQ's ask or its Mate's current Work says one, with its own title kept beside it, and by its own where none does; breaks: a change of a Board task is not found by the title Needs you shows, or one whose press leads nowhere is listed", () => {
+  const { store, registry } = account();
+  const own = (number: number, title: string) => ({
+    ...navigationStandingLiteral(number, title, standingLiterals.working),
+    mateProjectId: projectId,
+  });
+  const strip = ({ work: _work, ...listed }: ReturnType<typeof own>) => listed;
+  app(store, {
+    asks: { "c:44": { kind: "accept", since: at, title: "Checkout redesign" } },
+    changes: [
+      strip(own(44, "Replace payment form")),
+      strip(own(45, "Add forecast widget")),
+      strip(own(46, "Fix the footer")),
+      // This client cannot read how it stands: nothing of it opens.
+      strip({
+        ...own(47, "Rename the logo"),
+        ...standingLiterals.unknownDraft,
+      }),
+    ],
+  });
+  baseline(store, placementsScope(orgId), [
+    {
+      family: "placement",
+      id: projectId,
+      revision,
+      value: {
+        projectId,
+        appId,
+        kind: "mate",
+        mate: {
+          face: "wren",
+          work: {
+            key: "c:45",
+            state: "making",
+            standing: null,
+            title: "Weather dashboard",
+            liveTag: null,
+            busy: [],
+            failed: [],
+          },
+        },
+      },
+    },
+  ]);
+  const named = registry.get(store.data.project(appsChangesNamed, { orgId, appIds: [appId] }));
+  expect(named[appId]?.map(({ title, ownTitle }) => [title, ownTitle])).toEqual([
+    ["Checkout redesign", "Replace payment form"],
+    ["Weather dashboard", "Add forecast widget"],
+    ["Fix the footer", undefined],
   ]);
 });

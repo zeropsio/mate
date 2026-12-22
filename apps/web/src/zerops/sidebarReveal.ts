@@ -1,12 +1,11 @@
 /**
- * A surface's ask to show something in the left menu, and where the menu's
+ * A surface's ask to show a Mate in the left menu, and where the menu's
  * eye is.
  *
- * `reveal` is how a surface outside the tree asks it to show something: the
- * header's waiting faces a Mate, and the jump box a Mate, a project or a
- * change. Its project opens — and the quiet Mates or the list of changes it is
- * folded into — then its row takes the focus and flashes once where it stands. Each ask is its own, so asking for the same thing twice shows it
- * twice, and the tree answers each once (`answerReveal`): an ask never
+ * `reveal` is how a surface outside the tree asks it to show a Mate: the
+ * header's waiting faces do. Its project opens, then its row takes the focus
+ * and flashes once where it stands. Each ask is its own, so asking for the same
+ * Mate twice shows it twice, and the tree answers each once (`answerReveal`): an ask never
  * outlives the menu that answered it, so a menu drawn again later does not
  * show it again.
  *
@@ -15,21 +14,9 @@
  */
 import { create } from "zustand";
 
-/** What a surface outside the tree asks it to show. */
-export type SidebarRevealTarget =
-  | { readonly kind: "mate"; readonly projectId: string }
-  | { readonly kind: "project"; readonly groupId: string }
-  | {
-      readonly kind: "change";
-      readonly groupId: string;
-      /** `repository#number`, the change's row's key. */
-      readonly key: string;
-      /** The Mate it hangs under, whose list may be folded. */
-      readonly mateProjectId: string | undefined;
-    };
-
 interface SidebarRevealState {
-  readonly revealing: { readonly target: SidebarRevealTarget; readonly seq: number } | null;
+  /** The Mate to show, by project. */
+  readonly revealing: { readonly projectId: string; readonly seq: number } | null;
   /**
    * Every Mate the menu holds, in the order it draws them — collapsed
    * projects included — so "the next one" means the one under it.
@@ -37,7 +24,7 @@ interface SidebarRevealState {
   readonly mateOrder: ReadonlyArray<string>;
   /** The Mate the eye is on: the row that last took the focus. */
   readonly cursor: string | null;
-  readonly reveal: (target: SidebarRevealTarget) => void;
+  readonly reveal: (projectId: string) => void;
   /** The tree showed ask `seq`; nothing is left to show. */
   readonly answerReveal: (seq: number) => void;
   readonly setMateOrder: (order: ReadonlyArray<string>) => void;
@@ -51,9 +38,9 @@ export const useSidebarReveal = create<SidebarRevealState>((set, get) => ({
   revealing: null,
   mateOrder: [],
   cursor: null,
-  reveal: (target) => {
+  reveal: (projectId) => {
     revealSeq += 1;
-    set({ revealing: { target, seq: revealSeq } });
+    set({ revealing: { projectId, seq: revealSeq } });
   },
   answerReveal: (seq) => {
     if (get().revealing?.seq === seq) set({ revealing: null });

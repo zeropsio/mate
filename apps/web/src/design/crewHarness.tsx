@@ -133,7 +133,7 @@ import {
   type TabCrew,
 } from "./crew-tab.fixtures";
 import { CrewChat, crewCardFence } from "./crewHarnessChats";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 
 const params = new URLSearchParams(location.search);
 const pooled = params.get("pool") === "1";

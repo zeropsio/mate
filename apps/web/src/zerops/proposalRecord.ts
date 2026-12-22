@@ -17,20 +17,29 @@
  * Which approvals this tab carries out itself (a value's vault write) is memory only: one a reload
  * interrupted is not running here, and its card says its end was not seen.
  */
-import { PROPOSAL_DECIDED_ELSEWHERE, readProposalDecisions } from "@t3tools/client-runtime/data";
+import {
+  mateProposalsDecidedAt,
+  PROPOSAL_DECIDED_ELSEWHERE,
+  readProposalDecisions,
+} from "@t3tools/client-runtime/data";
+import { Atom } from "effect/reactivity";
 import type { PlatformSignals } from "@t3tools/client-runtime/zerops/knowledge";
 import type {
   HqProposalApproval,
   HqProposalDecision,
   HqProposalDecisionWrite,
 } from "@t3tools/client-runtime/zerops/hq";
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { browserPlatformSignals } from "./browserSignals";
 import { useOfficialHq } from "./accountHq";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "./accountOperations";
 import { useZeropsSessionOptional } from "./ZeropsSessionProvider";
+import { useProjection } from "./ZeropsAccountData";
+
+/** No decision heard yet: the Mate's detail unread, or from an HQ that says none. */
+const NOT_DECIDED_YET = Atom.make<string | undefined>(undefined);
 
 /**
  * What the person decided of one proposal, and how what they approved ended; `by` is who decided
@@ -209,6 +218,8 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
   let unlisten: (() => void) | null = null;
   /** Asked for in this task: read together, in one call, once it ends. */
   let pending: { at: ProposalDecisionsAt; ids: Set<string> } | null = null;
+  /** Asked for again in this task: read together, in one call, once it ends. */
+  let again: { at: ProposalDecisionsAt; ids: Set<string>; done: Promise<void> } | null = null;
   const runningHere = new Set<string>();
   const sending = new Set<string>();
   const listeners = new Set<() => void>();
@@ -404,23 +415,38 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
         }
       }
     },
-    /** Reads what HQ holds of `id` again: the operation carrying out its approval moved. */
-    async reread(at: ProposalDecisionsAt, id: string): Promise<void> {
-      const asOf = generation;
-      try {
-        const records = await at.read([id]);
-        if (generation !== asOf) return;
-        adopt(records);
-        answered.add(id);
-        changed();
-      } catch {
-        // HQ did not answer: the card stays as it is drawn, and the next move reads again.
+    /**
+     * Reads what HQ holds of `id` again: the operation carrying out its approval moved, or a
+     * decision was heard. Every card asking in one task is read in one call.
+     */
+    reread(at: ProposalDecisionsAt, id: string): Promise<void> {
+      if (again !== null && again.at === at) {
+        again.ids.add(id);
+        return again.done;
       }
+      const ids = new Set([id]);
+      const asOf = generation;
+      const done = Promise.resolve().then(async () => {
+        if (again?.ids === ids) again = null;
+        if (generation !== asOf) return;
+        try {
+          const records = await at.read([...ids]);
+          if (generation !== asOf) return;
+          adopt(records);
+          for (const each of ids) answered.add(each);
+          changed();
+        } catch {
+          // HQ did not answer: the cards stay as they are drawn, and the next move reads again.
+        }
+      });
+      again = { at, ids, done };
+      return done;
     },
     forget() {
       generation += 1;
       decisions = {};
       pending = null;
+      again = null;
       answered.clear();
       asking.clear();
       unread.clear();
@@ -515,7 +541,10 @@ export function useProposalOperationId(id: string): string | undefined {
 /**
  * One card's decision, under the project of the conversation it is in. `moved` names how the
  * operation carrying out its approval stands in navigation: while it runs, each change of it reads
- * HQ's decision again, so every tab draws the end HQ recorded.
+ * HQ's decision again, so every tab draws the end HQ recorded. When a proposal of the
+ * conversation's Mate was last decided (`mateProposalsDecidedAt`, HQ's mate-detail) moves, an
+ * undecided or running card reads again, so another person's Send or Not now reaches every open tab.
+ * Never on a timer: a repeated read hides a missing event and loads HQ.
  */
 export function useProposalDecision(
   id: string,
@@ -524,6 +553,7 @@ export function useProposalDecision(
   moved?: string,
 ): ProposalDecisionHandle {
   const at = useDecisionsAt();
+  const decided = useProjection(mateProposalsDecidedAt, projectId ?? null, NOT_DECIDED_YET);
   const drawn = useSyncExternalStore(record.subscribe, record.drawing, record.drawing);
   // Asked again once an account change took back what was read.
   useEffect(() => {
@@ -533,6 +563,16 @@ export function useProposalDecision(
   useEffect(() => {
     if (at !== null && running && moved !== undefined) void record.reread(at, id);
   }, [at, id, running, moved]);
+  // Another person's decision, heard: an undecided or running card reads HQ again once when the
+  // Mate's `decidedAt` moves past what it first saw.
+  const settled = drawn.entry(id).decision;
+  const waits = settled === undefined || settled.state === "running";
+  const firstHeard = useRef(decided);
+  useEffect(() => {
+    if (at === null || decided === firstHeard.current) return;
+    firstHeard.current = decided;
+    if (waits && decided !== undefined) void record.reread(at, id);
+  }, [at, id, waits, decided]);
   const approve = useCallback(
     async (
       operationId: string,

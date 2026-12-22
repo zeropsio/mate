@@ -25,6 +25,7 @@ const FACE = <MateFace size={24} state="needs" tint="sky" />;
 
 const QUESTION = {
   requestId: ApprovalRequestId.make("question-harness"),
+  turnId: null,
   createdAt: "2026-10-12T09:00:00.000Z",
   questions: [
     {

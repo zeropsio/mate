@@ -196,14 +196,13 @@ export function pickerRepositories(input: {
   const rows = account.reach.map(({ repository, app, installation }): PickerRepository => {
     const usedBy = repository.usedBy;
     const mine = usedBy !== null && usedBy.application === project && usedBy.repo === repo;
-    const inactive =
-      repository.archived === true
-        ? "Archived on GitHub"
-        : usedBy === null || mine
-          ? null
-          : usedBy.application === null || usedBy.repo === null
-            ? "A project you can't open uses it"
-            : `${projectNameOf(usedBy.application) ?? "Another project"} · ${usedBy.repo} uses it`;
+    const inactive = repository.archived
+      ? "Archived on GitHub"
+      : usedBy === null || mine
+        ? null
+        : usedBy.application === null || usedBy.repo === null
+          ? "A project you can't open uses it"
+          : `${projectNameOf(usedBy.application) ?? "Another project"} · ${usedBy.repo} uses it`;
     return {
       repository,
       app,
@@ -267,7 +266,7 @@ export function openingAccount(
     has(
       (repository) =>
         repository.usedBy === null &&
-        repository.archived !== true &&
+        !repository.archived &&
         nameOf(repository.fullName) === input.repo.toLowerCase(),
     ) ??
     accounts[0]?.account ??

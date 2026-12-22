@@ -653,7 +653,19 @@ export interface CrewEffectValues {
     | { readonly _tag: "failed"; readonly tail: string }
     /** What the command printed before its timeout or a signal stopped it. */
     | { readonly _tag: "timed-out"; readonly tail: string }
-    | { readonly _tag: "killed"; readonly signal: number; readonly tail: string }
+    /** `oom`: the container ran out of memory, and the kernel killed it. */
+    | {
+        readonly _tag: "killed";
+        readonly signal: number;
+        readonly oom?: true;
+        readonly tail: string;
+      }
+    /** Node's heap ran out; `heap` is the limit the check gave it and the service's RAM it follows. */
+    | {
+        readonly _tag: "out-of-heap";
+        readonly heap: { readonly limitMb: number; readonly serviceGb: number } | null;
+        readonly tail: string;
+      }
     | { readonly _tag: "lane-missing" | "setup-failed" }
     /** The copy is no longer the tree the check was asked for: nothing was checked. */
     | { readonly _tag: "moved" };

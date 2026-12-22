@@ -30,6 +30,7 @@ import {
 import { randomUUID } from "~/lib/utils";
 import type { ComposerPromptEditorHandle } from "../ComposerPromptEditor";
 import type { ComposerFileView } from "./ComposerFile";
+import { insertionPoint } from "./insertionPoint";
 
 /** How many files taken out of the text are kept, the latest last, for an undo. */
 const HELD_FILES = 12;
@@ -47,6 +48,8 @@ interface ComposerFilesInput {
   readonly files: ReadonlyArray<ComposerFileAttachment>;
   readonly uploadsByImageId: Readonly<Record<string, AttachmentUploadState>>;
   readonly editorRef: RefObject<ComposerPromptEditorHandle | null>;
+  /** The draft's words as they are now, whatever the editor shows (`insertionPoint`). */
+  readonly draftWords: () => string;
   readonly promptRef: RefObject<string>;
   /** The prompt was written here (a file's place came or went): the caret goes to `cursor`. */
   readonly onPromptWritten: (prompt: string, cursor: number) => void;
@@ -105,15 +108,20 @@ export function useComposerFiles(input: ComposerFilesInput): ComposerFiles {
   const add = useCallback(
     (picked: ReadonlyArray<File>) => {
       if (picked.length === 0) return;
-      const { refusal, onError, draftTarget: target, editorRef, promptRef } = latest.current;
+      const {
+        refusal,
+        onError,
+        draftTarget: target,
+        editorRef,
+        draftWords,
+        promptRef,
+      } = latest.current;
       const refused = refusal();
       if (refused) {
         onError(refused);
         return;
       }
-      const snapshot = editorRef.current?.readSnapshot();
-      let prompt = snapshot?.value ?? promptRef.current;
-      let cursor = snapshot?.expandedCursor ?? prompt.length;
+      let { prompt, cursor } = insertionPoint(draftWords(), editorRef.current);
       let added = false;
       for (const bytes of picked) {
         const draft = draftOf(target);
@@ -154,12 +162,12 @@ export function useComposerFiles(input: ComposerFilesInput): ComposerFiles {
 
   const remove = useCallback(
     (id: string) => {
-      const { draftTarget: target, promptRef, onPromptWritten } = latest.current;
+      const { draftTarget: target, draftWords, promptRef, onPromptWritten } = latest.current;
       const files = draftOf(target)?.files ?? [];
       const index = files.findIndex((file) => file.id === id);
       if (index < 0) return;
       releaseAttachmentUpload(id);
-      const removal = removeInlineFilePlaceholder(promptRef.current, index);
+      const removal = removeInlineFilePlaceholder(draftWords(), index);
       syncFiles(
         target,
         files.filter((file) => file.id !== id).map((file) => file.id),

@@ -307,10 +307,14 @@ export const NEED_WORDS = {
   accept: "Accept",
   merge: "Merge",
   answer: "Answer",
+  /** A change to look at first: HQ offers no Accept there. */
+  review: "Review",
   fix: "Fix",
   /** A failed release: its sheet's way out depends on why, so the row opens it to see why. */
   seeWhy: WORK_PRESS_WORDS.seeWhy,
   signIn: SIGN_IN_WORDS.press,
+  /** A task given to a stopped Mate: nothing takes it there until the Mate starts. */
+  start: "Start",
   add: "Add",
   putOnBoard: "Put on board",
   /** A task its Mate answered without a change: the reply is read before Mark done. */

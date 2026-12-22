@@ -20,6 +20,8 @@ export interface PendingApproval {
 
 export interface PendingUserInput {
   readonly requestId: ApprovalRequestId;
+  /** The turn it was asked in: the same when a restarted Mate asks it again under a new request. */
+  readonly turnId: string | null;
   readonly createdAt: string;
   readonly questions: ReadonlyArray<UserInputQuestion>;
   /** Async questions can be dismissed without a reply; native callbacks cannot. */
@@ -166,6 +168,7 @@ export function derivePendingRequests(activities: ReadonlyArray<OrchestrationThr
       if (questions.length === 0) continue;
       userInputs.set(requestId, {
         requestId,
+        turnId: activity.turnId,
         createdAt: activity.createdAt,
         questions,
         dismissible: payload.responseMode === "message",

@@ -19,7 +19,7 @@ import {
   reviewGithubCheck,
   reviewGithubRecovery,
 } from "@t3tools/client-runtime/zerops/work/changeSheetWords";
-import { sheetFootPresses, stepPressWrite } from "@t3tools/client-runtime/zerops/work/actPresses";
+import { sheetFootPresses } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { sheetFilesOpen } from "./ZeropsChangeReview.logic.ts";
 import {
   crewLandCommand,
@@ -786,26 +786,6 @@ it("RV43: A wide change sheet opens the first two files that change lines of the
     sheetFilesOpen({ wide: false, files }),
     sheetFilesOpen({ wide: false, files: files.slice(1, 2) }),
   ]).toEqual([["web/src/cart/Cart.tsx", "api/src/orders/total.ts"], [], ["web/src/cart/Cart.tsx"]]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/actPresses.ts |   merge: "merge", →   merge: "rebuild",
-it("RV50: A press of a change's steps runs HQ's pinned offer for its act, Merge its Merge, a plain Accept HQ's first Accept, and an act that writes nothing none; breaks: Merge pressed in the sheet does nothing", () => {
-  const merge = { press: "merge", label: "Merge" } as const;
-  const stop = { press: "stop", label: "Stop" } as const;
-  const acceptMerge = { press: "accept-merge", label: "Accept and merge" } as const;
-  expect([
-    stepPressWrite("merge", [stop, merge], undefined),
-    stepPressWrite("accept-draft", [stop, acceptMerge], "accept-merge"),
-    stepPressWrite("what-changed", [stop, merge], undefined),
-  ]).toEqual([merge, acceptMerge, undefined]);
-});
-
-// witness: packages/client-runtime/src/zerops/work/actPresses.ts |   "force-merge": "force-merge", →   "force-merge": null,
-it("RV-FORCE: Merge now, unchecked pressed in a Draft's sheet runs HQ's Force offer, as on its card; breaks: Merge now, unchecked in the change's sheet does nothing while the card's merges", () => {
-  const stop = { press: "stop", label: "Stop" } as const;
-  const accept = { press: "accept", label: "Accept" } as const;
-  const force = { press: "force-merge", label: "Merge now, unchecked" } as const;
-  expect(stepPressWrite("force-merge", [stop, accept, force], "accept")).toEqual(force);
 });
 
 // witness: apps/web/src/zerops/useReleaseSheet.ts |   if (recorded === undefined) return input.submitted ?? input.offer; →   return input.submitted ?? input.offer;

@@ -8,7 +8,6 @@ import {
   HqStreamMessage,
   type HqCoreProtocol,
   type HqStreamRequest,
-  APP_DEPLOYS_PROTOCOL,
   APP_WORK_PROTOCOL,
 } from "@t3tools/shared/hqStream";
 import * as Deferred from "effect/Deferred";
@@ -29,7 +28,6 @@ export const HQ_CORE: HqCoreProtocol = {
   autoUpdatePolicy: AUTO_UPDATE_POLICY_PROTOCOL,
   agentUsage: AGENT_USAGE_REPORT_PROTOCOL,
   appWork: APP_WORK_PROTOCOL,
-  appDeploys: APP_DEPLOYS_PROTOCOL,
 };
 
 /** Credential-free source facts shared by the Git wire/consumer witnesses. */

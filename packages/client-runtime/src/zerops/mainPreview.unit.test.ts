@@ -10,6 +10,7 @@ import {
   mainPreviewStanding,
   mergedMainStanding,
   mainPreviewCodeWithoutPart,
+  mainPreviewUnrun,
 } from "./mainPreview.ts";
 import { MAIN_BRANCH_WORDS, mainBranchesOf } from "./repoState.ts";
 
@@ -181,21 +182,20 @@ it("ZV-MAINIS: A Mate's main preview says what it runs and where, the app's merg
   expect(MAIN_PREVIEW_WORDS.is("Kit")).toBe("Your app's merged code, running in Kit's workspace.");
 });
 
-// witness: packages/client-runtime/src/zerops/repoState.ts |       const branch = mirror == null ? undefined : (main?.branch ?? mirror.branch); →       const branch = mirror == null ? undefined : "main";
-it("ZV-FOLLOWS: Connecting GitHub names the default branch Mate's main follows for each repository HQ mirrors, as HQ names it, and says a push there counts as a merge; a repository kept on no GitHub, or by an HQ that names no branch, names none and says the rule alone; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
+// witness: packages/client-runtime/src/zerops/repoState.ts | mirror == null ? [] : [{ repo: name, branch: main.branch }] → mirror == null ? [] : [{ repo: name, branch: "main" }]
+it("ZV-FOLLOWS: Connecting GitHub names the default branch Mate's main follows for each repository HQ mirrors, as HQ names it, and says a push there counts as a merge; a repository kept on no GitHub names none and says the rule alone; breaks: a repository whose default branch is press reads as following a main GitHub never had", () => {
   const follows = mainBranchesOf([
-    { name: "app", mirror: { branch: "press" } },
-    { name: "docs", mirror: null },
-    { name: "web" },
-    { name: "old", mirror: {} },
+    { name: "app", mirror: {}, main: { branch: "press" } },
+    { name: "docs", mirror: null, main: { branch: "main" } },
+    { name: "web", main: { branch: "main" } },
   ]);
   expect([
     follows,
     MAIN_BRANCH_WORDS.follows(follows),
     MAIN_BRANCH_WORDS.follows(
       mainBranchesOf([
-        { name: "web", mirror: { branch: "main" } },
-        { name: "api", mirror: { branch: "old" }, main: { branch: "master" } },
+        { name: "web", mirror: {}, main: { branch: "main" } },
+        { name: "api", mirror: {}, main: { branch: "master" } },
       ]),
     ),
     MAIN_BRANCH_WORDS.follows(mainBranchesOf(undefined)),
@@ -209,7 +209,7 @@ it("ZV-FOLLOWS: Connecting GitHub names the default branch Mate's main follows f
 
 // witness: packages/client-runtime/src/zerops/mainPreview.ts |       (mirror != null || follows !== undefined || mainMergesOf(changes, name).length > 0), →       mirror != null,
 it("ZV-NO-PART: A Mate's merged app with nothing running says main has code and the Draft that adds its setup starts it, where a project repository's main is kept on GitHub, follows one, or holds a merged change; a repository HQ made with only its first commit, or the setup repository, says nothing is merged yet; breaks: a repository with merges reads as having nothing merged", () => {
-  const kept = { syncedAt: null, divergedSince: null, branch: "press" };
+  const kept = { syncedAt: null, divergedSince: null };
   const merged = [
     { number: 3, mergedAt: "2026-12-20T10:00:00Z", repos: [{ repo: "app", mergedSha: "b1" }] },
   ];
@@ -249,5 +249,38 @@ it("ZV-NO-PART: A Mate's merged app with nothing running says main has code and 
     false,
     false,
     "Main has code, with nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/mainPreview.ts |   if (tier === undefined) return "notYet"; →   if (tier === undefined) return "noPart";
+it("ZV-UNRUN: A Mate's merged app with nothing running over main's code says a setup is missing only where main's Mate tier is known to name no part to run; where the tier names one, or is not read, it says only that the Mate doesn't run it yet; breaks: an automated Mate's settings ask for a setup Draft in an app whose setup is merged and released", () => {
+  const repos = [{ name: "app", role: "project", mirror: null, mainHead: "b1" }];
+  const merged = [
+    { number: 3, mergedAt: "2026-12-20T10:00:00Z", repos: [{ repo: "app", mergedSha: "b1" }] },
+  ];
+  const present = (importYaml: string) =>
+    ({ state: "present", importYaml, mainHead: "b1" }) as const;
+  expect([
+    mainPreviewUnrun(repos, merged, { state: "absent" }),
+    mainPreviewUnrun(
+      repos,
+      merged,
+      present("services:\n  - hostname: db\n    type: postgresql@16\n"),
+    ),
+    mainPreviewUnrun(
+      repos,
+      merged,
+      present("services:\n  - hostname: appstage\n    type: nodejs@22\n    zeropsSetup: prod\n"),
+    ),
+    mainPreviewUnrun(repos, merged, undefined),
+    mainPreviewUnrun(repos, [], { state: "absent" }),
+    MAIN_PREVIEW_WORDS.notYet("Otto"),
+  ]).toEqual([
+    "noPart",
+    "noPart",
+    "notYet",
+    "notYet",
+    undefined,
+    "Main has code, and Otto doesn't run it yet.",
   ]);
 });

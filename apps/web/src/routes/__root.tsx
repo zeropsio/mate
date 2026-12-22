@@ -52,7 +52,6 @@ import { ChiefSetupHost } from "../components/zerops/chief/ChiefSetupHost";
 import { Button } from "../components/ui/button";
 import { Failure } from "../components/ui/failure";
 import { AnchoredToastProvider, ToastProvider } from "../components/ui/toast";
-import { reportRenderFailure } from "../connection/platform";
 import { resolveAndPersistPreferredEditor } from "../editorPreferences";
 import { applyAppearanceFontVariables } from "~/appearanceFonts";
 import { applyAppearanceContrast } from "~/appearanceContrast";
@@ -96,7 +95,6 @@ import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewPro
 import { validatePipelineSearch } from "~/zerops/pipelineSearch";
 import { PipelineDialogHost } from "~/components/zerops/pipeline/PipelineDialogHost";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
-import { useAccountOrgId } from "~/zerops/accountData";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
@@ -517,14 +515,8 @@ function HostedStaticEnvironmentBootstrap() {
 
 function RootRouteErrorView({ error }: ErrorComponentProps) {
   const router = useRouter();
-  const orgId = useAccountOrgId();
-  const { projectId } = useOpenMateFromRouter();
   // A lazy surface whose code a deploy replaced reloads to the new build instead.
   const [reloading] = useState(() => staleChunkRecovery.recover(error));
-  useEffect(() => {
-    if (!reloading)
-      reportRenderFailure(orgId, { surface: "route", projectId: projectId ?? undefined, error });
-  }, [error, orgId, projectId, reloading]);
   if (reloading) return null;
   const message = errorMessage(error);
   const details = errorDetails(error);

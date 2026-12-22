@@ -110,6 +110,42 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // HQ rings a person's devices (Karel 12-21): whether this one rings, which Mates do and what
+    // the settings page presses are told here, so no surface asks HQ or the browser again.
+    concept: "whether a Mate rings the person, and where",
+    owner: [
+      `${WEB}/zerops/bellDevice.ts`,
+      `${WEB}/zerops/bellMates.ts`,
+      `${WEB}/zerops/bellSettings.ts`,
+      `${WEB}/threadNotifications.ts`,
+    ],
+    answer: [
+      "useRingsHere",
+      "useBellHere",
+      "useBellMates",
+      "setBellMate",
+      "mateRings",
+      "useBellDevices",
+      "useRingingMates",
+      "RingingOrganization",
+      "useOtherChatsNotice",
+      "hasDesktopNotifications",
+      "hasNotificationSound",
+    ],
+    derive: [],
+  },
+  {
+    // What was asked, and the files begun for its answer, outlive the question's own id: the Mate
+    // asks the same one anew when it goes on.
+    concept: "a question's half-made answer",
+    owner: [
+      `${WEB}/components/chat/questionDraft.logic.ts`,
+      `${WEB}/components/chat/useQuestionAttachments.ts`,
+    ],
+    answer: ["askedKey", "keptFilesFor", "useQuestionAttachments"],
+    derive: [],
+  },
+  {
     // A Mate's run that stopped, named where nothing beside it names the Mate (a Needs you row):
     // who stopped and why, in the words its status owner gives every surface.
     concept: "a Mate's stopped run, named",
@@ -123,6 +159,30 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "a task its Mate answered: its reply and Mark done",
     owner: [`${WEB}/zerops/useTaskSession.ts`],
     answer: ["useTaskMarkDone", "useTaskReply"],
+    derive: [],
+  },
+  {
+    // A photo shared from the phone's Photos: it waits for its Mate, then for that Mate's message.
+    // The palette asks, the jump box gives and the composer takes from this one answer.
+    concept: "files shared to the app from another one",
+    owner: [
+      `${WEB}/sharedFiles.ts`,
+      `${WEB}/zerops/useMatesToGive.ts`,
+      `${WEB}/components/zerops/JumpBox.logic.ts`,
+      `${WEB}/zerops/useGivenFiles.ts`,
+    ],
+    answer: [
+      "useSharedFiles",
+      "useFilesAskForMate",
+      "filesWait",
+      "dropWaitingFiles",
+      "giveWaitingFiles",
+      "takeGivenFiles",
+      "useGivenFiles",
+      "useMatesToGive",
+      "jumpIndexOfMates",
+      "sharedFilesWords",
+    ],
     derive: [],
   },
   {
@@ -378,6 +438,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "conversation open timing",
     owner: [`${RUNTIME}/openTiming.ts`, `${WEB}/zerops/openMarks.ts`],
     answer: ["openTiming", "markOpens"],
+    derive: [],
+  },
+  {
+    // What broke in the page, told to HQ's log with nothing a person wrote: one module says what
+    // may be told and how often; the page's entry and the account only plug it in.
+    concept: "browser error",
+    owner: [`${WEB}/zerops/browserErrors.ts`],
+    answer: ["hearBrowserErrors", "hearCaughtRender", "bindAccountBrowserErrors"],
     derive: [],
   },
   {
@@ -1218,11 +1286,40 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A waiting ask's Mate as zcp names it ("Billing - Vera"): its own name and its project's.
+    concept: "the Mate a waiting ask goes to, by name",
+    owner: [`${RUNTIME}/model/mateMessage.ts`],
+    answer: ["askedMateNames"],
+    derive: [],
+  },
+  {
+    // Who may ask a Mate (Karel 12-21 22:13): HQ's navigation says it, its owner sets it in place.
+    concept: "who may ask a Mate",
+    owner: [`${WEB}/zerops/useMateAsks.ts`],
+    answer: ["useMateAsksSetting"],
+    derive: [],
+  },
+  {
+    // The Mates a conversation names with `@`: the person's own from navigation, colleagues'
+    // as the conversation's Mate hears them from HQ, each with why an ask of it may wait.
+    concept: "the Mates a conversation may name",
+    owner: [`${WEB}/zerops/mateMentions.ts`],
+    answer: ["useMentionableMates", "useMatePeersReadAgain"],
+    derive: [],
+  },
+  {
     // Who a page draws as signed in: Zerops' answer, and until it comes the person this browser
     // keeps for the account the session host opened. The session provider draws from this answer.
     concept: "the person a page draws",
     owner: [`${WEB}/zerops/personMemory.ts`],
     answer: ["drawnPerson", "rememberPerson"],
+    derive: [],
+  },
+  {
+    // The jump box's order (⌘K): the Mates this person opened last in this browser.
+    concept: "Mates last opened here",
+    owner: [`${WEB}/zerops/matesOpened.ts`],
+    answer: ["useMatesOpened", "useRecordMateOpened"],
     derive: [],
   },
   {
@@ -1318,11 +1415,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws; `useOwnMateDelete(projectId)`: a Stage's own Mate, its name, its deletion and its press, for the Stage's Remove dialog whose press deletes that Mate",
   },
   {
-    concept: "a press too late to go on with the run that broke off",
+    concept: "what a failed send says of its message",
     owner: [`${WEB}/zerops/sendRefusal.ts`],
-    answer: ["continueTooLate"],
+    answer: ["continueTooLate", "sendUnanswered"],
     derive: [],
-    read: "`continueTooLate` from `zerops/sendRefusal.ts`: a queued Try again or Continue the engine refused, as a run already went on with it or newer work came after it, is dropped with its words, never held to be sent again",
+    read: "`continueTooLate` from `zerops/sendRefusal.ts`: a queued Try again or Continue the engine refused, as a run already went on with it or newer work came after it, is dropped with its words, never held to be sent again; `sendUnanswered`: no answer came, so it goes again with its own ids",
   },
   {
     concept: "Mate version row",
@@ -1985,6 +2082,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: ["changeTokenFace", "ChangeTokenFace", "useChangeTokenFace"],
     derive: [],
     read: "`useChangeTokenFace` from `zerops/useChangeTokenFace.ts`",
+  },
+  {
+    concept: "a change's line in a list, as its card stands it",
+    owner: [`${RUNTIME}/mateNextStep.ts`, `${WEB}/zerops/useMarkedLine.ts`],
+    answer: ["markedLine", "useMarkedLine"],
+    derive: [],
+    read: "`useMarkedLine` from `zerops/useMarkedLine.ts`",
   },
   {
     concept: "change and release press consequences",

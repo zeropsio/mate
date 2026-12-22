@@ -403,7 +403,7 @@ export function useTaskLife(
 } {
   const projectId = row?.holder?.projectId ?? null;
   const { state, mood } = useHolderMood(projectId, face);
-  // Its change's card says whether HQ withholds its Accept until its Mate is updated.
+  // Up for review, its line says what its change's card says.
   const orgId = useAccountOrgId();
   const work = row?.change?.work;
   const mark = useProjection(
@@ -428,7 +428,7 @@ export function useTaskLife(
       mood,
       stage,
       crewOn,
-      mateUpdate: mark?.mateUpdate === true,
+      card: mark,
       stopped: projectId !== null && stopped[projectId] === true,
     }),
     state,

@@ -51,7 +51,13 @@ export function pictureOriginalUploadKey(imageId: string): string {
   return `${imageId}~original`;
 }
 
-function keptOriginal(image: ComposerImageAttachment): File | null {
+/** What an upload reads of an image. */
+type UploadableImage = Pick<
+  ComposerImageAttachment,
+  "id" | "name" | "mimeType" | "file" | "picture"
+>;
+
+function keptOriginal(image: UploadableImage): File | null {
   return image.picture?.source ?? null;
 }
 
@@ -60,7 +66,7 @@ export function attachmentUploadKeys(image: ComposerImageAttachment): string[] {
   return keptOriginal(image) ? [image.id, pictureOriginalUploadKey(image.id)] : [image.id];
 }
 
-function imageUploadItem(image: ComposerImageAttachment): UploadItem {
+function imageUploadItem(image: UploadableImage): UploadItem {
   return {
     key: image.id,
     kind: "image",
@@ -70,7 +76,7 @@ function imageUploadItem(image: ComposerImageAttachment): UploadItem {
   };
 }
 
-function originalUploadItem(image: ComposerImageAttachment, original: File): UploadItem {
+function originalUploadItem(image: UploadableImage, original: File): UploadItem {
   return {
     key: pictureOriginalUploadKey(image.id),
     kind: "file",
@@ -348,7 +354,7 @@ function pumpUploads(): void {
  */
 export function startAttachmentUpload(input: {
   readonly environmentId: EnvironmentId;
-  readonly image: ComposerImageAttachment;
+  readonly image: UploadableImage;
 }): void {
   startUpload(input.environmentId, imageUploadItem(input.image));
   const original = keptOriginal(input.image);
@@ -491,7 +497,7 @@ function releaseUpload(imageId: string): void {
 /** Tries an image's upload again, and its original's when that one failed. */
 export function retryAttachmentUpload(input: {
   readonly environmentId: EnvironmentId;
-  readonly image: ComposerImageAttachment;
+  readonly image: UploadableImage;
 }): void {
   retryUpload(input.environmentId, imageUploadItem(input.image));
   const original = keptOriginal(input.image);

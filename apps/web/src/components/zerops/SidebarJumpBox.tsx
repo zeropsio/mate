@@ -1,11 +1,8 @@
 /**
  * The jump box in the app (`JumpBox.tsx`): the menu's index and what finding and writing do.
  *
- * Finding goes to the thing found. A Mate, or words in its conversation, open
- * that conversation, as its row does (`useOpenMate`). A project, a place or a
- * change is shown where it is in the menu — its project opened, its row
- * focused and flashed — or, on the settings pages, whose menu is their own,
- * that thing's own page. The overview, a settings section or a setting opens.
+ * Finding opens the thing found: a Mate its conversation, as its row does (`useOpenMate`); a
+ * project, a place, a change, the overview, a settings section or a setting its own page.
  *
  * Writing sends without opening anything, with what a send from the Mate's
  * own composer carries: the conversation's own model and modes, and what the
@@ -20,21 +17,35 @@
  * with the words sent from there (`requestSend`), since a first message is
  * the conversation's to send. A Mate another member signed in is theirs
  * (D6): it is not offered at all.
+ *
+ * An action does what it says from where the person is (`useJumpActions`): a Mate's file finder
+ * and code search take the box's place, and the Mate's tools or persona open beside its
+ * conversation.
  */
+import { appsChangesNamed } from "@t3tools/client-runtime/data/projections/work";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useMemo } from "react";
+import { Atom } from "effect/reactivity";
+import { useEffect, useMemo, useState } from "react";
+
+import { useConversationToolsStore } from "~/conversationToolsStore";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { zeropsMateAt } from "~/zerops/mateIdentities";
+import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { holdMateWords, setWritingTo, useHeldWords } from "~/zerops/heldWords";
+import { useMateReach, useMateReadOnly, useReadOnlyMates } from "~/zerops/useMateReadOnly";
+import type { SearchOverlayMode } from "../CommandPalette.logic";
+import { panelDraws } from "./panelDoors.logic";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { spokenUpcomingTimestamp } from "~/timestampFormat";
-import { useSidebarJump } from "./sidebarJump";
-import { holdMateWords, setWritingTo, useHeldWords } from "~/zerops/heldWords";
-import { useMateReadOnly } from "~/zerops/useMateReadOnly";
 import { useMateWrite } from "~/zerops/useMateWrite";
+import { useOpenMate as useShownMate } from "~/threadRoutes";
+import { useMatesOpened } from "~/zerops/matesOpened";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
-import { mateEnvironmentOf } from "~/zerops/useZeropsMates";
+import { mateEnvironmentOf, zeropsMatesAtom } from "~/zerops/useZeropsMates";
 
 import {
   chooseJumpItem,
@@ -46,44 +57,64 @@ import {
 } from "./JumpBox";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 
-const NO_READ_ONLY: ReadonlySet<string> = new Set();
 import {
+  jumpActions,
+  jumpChangesOf,
   jumpWritePlan,
   withLiveMates,
+  type JumpAction,
+  type JumpActionId,
   type JumpMate,
   type JumpWriteAction,
-  type SidebarJumpIndex,
+  type SidebarMenuIndex,
 } from "./JumpBox.logic";
 import { useMateFaceViews } from "./mateFaceLine";
 import { mateDecision } from "~/zerops/mateDecision.logic";
 
-/** Enter's word in the keys row, for what Enter does now. */
+/** What Enter does now, in a word. */
 const ENTER_WORD: Record<JumpWriteAction, string | undefined> = {
-  send: "Send without opening",
+  send: "Send",
   answer: "Answer",
-  "open-and-send": "Open and send",
+  "open-and-send": "Send",
   open: "Open",
-  wait: "Send without opening",
+  wait: "Send",
   none: undefined,
 };
 
+const NO_CHANGES = Atom.make<ReturnType<typeof appsChangesNamed.derive>>({});
+
 export function SidebarJumpBox({
   index: drawn,
+  reading,
+  open,
   setOpen,
-  onCommands,
+  openOverlayMode,
 }: {
-  readonly index: SidebarJumpIndex;
+  readonly index: SidebarMenuIndex;
+  /** The menu has not drawn its Mates yet. */
+  readonly reading: boolean;
+  readonly open: boolean;
   readonly setOpen: (open: boolean) => void;
-  readonly onCommands: (value: string) => void;
+  /** Hands the palette to the file finder or the code search. */
+  readonly openOverlayMode: (mode: SearchOverlayMode) => void;
 }) {
   const state = useJumpBoxState();
   // What each Mate is doing now, as its row reads it, over what the menu
   // last drew: a phone's menu is put away while the box is open.
   const activity = useMatesActivity();
   const faceOf = useMateFaceViews();
+  // Read of the account, not of the menu: a phone's menu put away reads no project's changes.
+  const orgId = useAccountOrgId();
+  const appIds = useMemo(() => drawn.projects.map(({ groupId }) => groupId), [drawn.projects]);
+  const changes = useProjection(
+    appsChangesNamed,
+    orgId === null ? null : { orgId, appIds },
+    NO_CHANGES,
+  );
   const index = useMemo(
-    () =>
-      withLiveMates(
+    () => ({
+      changes: jumpChangesOf(drawn, changes),
+      ...withLiveMates(
         drawn,
         (mate) =>
           activity.ofProject(mate.projectId) ??
@@ -92,24 +123,31 @@ export function SidebarJumpBox({
             : undefined),
         (ask) => faceOf(ask).view.face,
       ),
-    [activity, drawn, faceOf],
+    }),
+    [activity, changes, drawn, faceOf],
   );
-  const model = useJumpBoxModel(state, index, NO_READ_ONLY);
-  const showable = useSidebarJump((store) => store.showable);
-  const pages = useJumpPages();
   const close = () => {
     setOpen(false);
   };
-  const write = useJumpWrite(model.target, close);
+  const { here: hereNow, actions: actionsNow, act } = useJumpActions(close, openOverlayMode);
+  // A box fading out still offers what it was opened from, not what its last press opened.
+  const [{ here, actions }, setFrom] = useState({ here: hereNow, actions: actionsNow });
+  if (open && (here !== hereNow || actions !== actionsNow))
+    setFrom({ here: hereNow, actions: actionsNow });
+  const readOnly = useReadOnlyMates();
+  const opened = useMatesOpened();
+  const model = useJumpBoxModel(state, index, { readOnly, actions, here, opened });
+  const pages = useJumpPages(act);
+  const write = useJumpWrite(model.target, close, pages.openMate);
 
   return (
     <JumpBoxView
       model={model}
       onChoose={(item) => {
-        chooseJumpItem(item, { model, showable, close, pages });
+        chooseJumpItem(item, { model, close, pages });
       }}
-      onCommands={onCommands}
       onSend={write.send}
+      reading={reading}
       write={write.line}
     />
   );
@@ -119,7 +157,7 @@ export function SidebarJumpBox({
  * Where a find goes on its own: a Mate's conversation — or its own view while that cannot be
  * opened, the listing not holding it yet included (`useOpenMate`) — and every other thing's page.
  */
-function useJumpPages(): JumpPages {
+function useJumpPages(act: (id: JumpActionId) => void): JumpPages {
   const router = useRouter();
   const openMateOf = useOpenMate();
   return useMemo(
@@ -151,9 +189,65 @@ function useJumpPages(): JumpPages {
       newProject: () => {
         void router.navigate({ to: "/zerops/new" });
       },
+      act,
     }),
-    [openMateOf, router],
+    [act, openMateOf, router],
   );
+}
+
+/**
+ * The box's actions from where the person is: the Mate whose conversation the page shows, and
+ * what of it the viewer's reach draws (`panelDraws`); its persona for a Mate's own conversation,
+ * never the Chief's.
+ */
+function useJumpActions(
+  close: () => void,
+  openOverlayMode: (mode: SearchOverlayMode) => void,
+): {
+  /** The project of the Mate whose conversation is open. */
+  readonly here: string | undefined;
+  readonly actions: ReadonlyArray<JumpAction>;
+  readonly act: (id: JumpActionId) => void;
+} {
+  const { threadRef } = useShownMate();
+  const environmentId = threadRef?.environmentId ?? null;
+  const reach = useMateReach(environmentId);
+  const mates = useAtomValue(zeropsMatesAtom);
+  const at = environmentId === null ? null : zeropsMateAt(mates, environmentId);
+  const mate = at?.kind === "mate" ? at.mate : undefined;
+  const actions = useMemo(
+    () =>
+      jumpActions(
+        mate === undefined
+          ? undefined
+          : {
+              name: mate.name,
+              files: panelDraws({ kind: "files" }, reach),
+              tools: panelDraws({ kind: "tools" }, reach),
+              persona: mate.chief !== true && panelDraws({ kind: "persona" }, reach),
+            },
+      ),
+    [mate, reach],
+  );
+  const act = (id: JumpActionId) => {
+    switch (id) {
+      case "find-file":
+        openOverlayMode("files");
+        return;
+      case "search-code":
+        openOverlayMode("content");
+        return;
+      case "tools":
+        close();
+        if (threadRef !== null) useConversationToolsStore.getState().open(threadRef);
+        return;
+      case "persona":
+        close();
+        if (threadRef !== null) useRightPanelStore.getState().openVisit(threadRef, "persona");
+        return;
+    }
+  };
+  return { here: mate?.projectId, actions, act };
 }
 
 /**
@@ -168,6 +262,7 @@ function useJumpPages(): JumpPages {
 function useJumpWrite(
   target: JumpMate | undefined,
   close: () => void,
+  openMate: (mate: JumpMate) => void,
 ): { readonly line: JumpWriteLine | undefined; readonly send: (text: string) => void } {
   // As HQ names it: the menu's row knows its own only once this tab is connected to the Mate.
   const environmentId = useAtomValue(mateEnvironmentOf(target?.projectId ?? "")) ?? null;
@@ -227,8 +322,13 @@ function useJumpWrite(
   /** What Enter does with the words, as the plan reads now. */
   const send = (raw: string) => {
     const text = raw.trim();
-    if (text.length === 0 || sending) return;
-    if (target === undefined || plan === undefined || plan.action === "none") return;
+    if (sending || target === undefined || plan === undefined || plan.action === "none") return;
+    if (text.length === 0) {
+      if (plan.action !== "open") return;
+      close();
+      openMate(target);
+      return;
+    }
     if (threadId === null) return;
     // From here they are this Mate's, whatever the box shows next: `useHeldWordsSend` sends them
     // once its conversation is read, or opens it with them where they are not to be sent from here.
@@ -242,6 +342,7 @@ function useJumpWrite(
         : {
             hint: plan.hint,
             enter: ENTER_WORD[action],
+            opens: action === "open",
             error: write.act.view.failure ?? undefined,
             sending,
             line: write.act.view.line,

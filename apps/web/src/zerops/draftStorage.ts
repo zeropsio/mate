@@ -151,14 +151,24 @@ export const accountEntryStorage = createEntryStorage(accountLocalStorage);
 
 /**
  * How far the person answered the agent's open question in one conversation
- * (`components/chat/usePendingUserInputDraft.ts`), under the signed-in account: raw JSON for its
+ * (`components/chat/usePendingUserInputDraft.ts`, its files `useQuestionAttachments.ts`), under the signed-in account: raw JSON for its
  * owner to judge; `null` for none or an unreadable one. Storage that throws reads as none, and a
  * write that throws leaves the question working without its answers kept.
  */
-const questionDraftKey = (environmentId: string, threadId: string) =>
-  `t3code:question-draft:v1:${environmentId}:${threadId}`;
+type QuestionDraftPart = "answers" | "files";
+const QUESTION_DRAFT_KEYS: Record<QuestionDraftPart, string> = {
+  answers: "t3code:question-draft:v1",
+  files: "mate:question-files",
+};
+const questionDraftKeyOf = (part: QuestionDraftPart) => (environmentId: string, threadId: string) =>
+  `${QUESTION_DRAFT_KEYS[part]}:${environmentId}:${threadId}`;
 
-export function readQuestionDraft(environmentId: string, threadId: string): unknown {
+export function readQuestionDraft(
+  part: QuestionDraftPart,
+  environmentId: string,
+  threadId: string,
+): unknown {
+  const questionDraftKey = questionDraftKeyOf(part);
   try {
     const raw = accountLocalStorage.getItem(questionDraftKey(environmentId, threadId));
     return raw === null ? null : JSON.parse(raw);
@@ -168,11 +178,16 @@ export function readQuestionDraft(environmentId: string, threadId: string): unkn
 }
 
 /** Keeps `draft` for the conversation, or forgets it with `null`. */
-export function writeQuestionDraft(environmentId: string, threadId: string, draft: unknown): void {
+export function writeQuestionDraft(
+  part: QuestionDraftPart,
+  environmentId: string,
+  threadId: string,
+  draft: unknown,
+): void {
+  const key = questionDraftKeyOf(part)(environmentId, threadId);
   try {
-    if (draft === null) accountLocalStorage.removeItem(questionDraftKey(environmentId, threadId));
-    else
-      accountLocalStorage.setItem(questionDraftKey(environmentId, threadId), JSON.stringify(draft));
+    if (draft === null) accountLocalStorage.removeItem(key);
+    else accountLocalStorage.setItem(key, JSON.stringify(draft));
   } catch {
     // The question still works without its answers kept.
   }
@@ -192,9 +207,21 @@ const HeldWords = Schema.Struct({
 export type HeldWords = typeof HeldWords.Type;
 export type HeldWordsByProject = Readonly<Record<string, HeldWords>>;
 
-/** This tab's only: a reload goes on with them, and no other tab sends them a second time. */
-export const storedHeldWords = storedValue.tab(
-  "mate:held-words",
-  Schema.Record(Schema.String, HeldWords),
-  {},
-);
+const HELD_WORDS_KEY = "mate:held-words:";
+const HeldWordsOfPage = Schema.Record(Schema.String, HeldWords);
+
+/** The words one page holds, under its own key: they outlive its tab, and no page writes another's. */
+export const storedHeldWords = {
+  pages: (): string[] =>
+    accountLocalStorage
+      .keys()
+      .filter((key) => key.startsWith(HELD_WORDS_KEY))
+      .map((key) => key.slice(HELD_WORDS_KEY.length)),
+  read: (page: string): HeldWordsByProject =>
+    storedValue(`${HELD_WORDS_KEY}${page}`, HeldWordsOfPage, {}).read(),
+  write(page: string, byProject: HeldWordsByProject): void {
+    const key = `${HELD_WORDS_KEY}${page}`;
+    if (Object.keys(byProject).length === 0) accountLocalStorage.removeItem(key);
+    else storedValue(key, HeldWordsOfPage, {}).write(byProject);
+  },
+};

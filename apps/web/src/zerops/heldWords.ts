@@ -4,14 +4,22 @@
  * the page reloaded changes nothing of where they go. `HeldWordsSender` sends them once that Mate's
  * conversation is read; words that cannot go wait in that conversation's composer, and a notice says so.
  *
- * Kept per account in this tab's session storage, so a reload goes on with them and no other tab does.
+ * Kept per account in this browser under the page that holds them: a closed tab leaves them, and the
+ * next page of the account, or another tab open already, takes them over once that page is gone. A
+ * page alive holds its Web Lock, so no two pages send the same words.
  *
  * @module zerops/heldWords
  */
 import { create } from "zustand";
 
-import { onAccountLifetimeClose, onAccountLifetimeOpen } from "./accountLifetime";
+import { randomUUID } from "~/lib/utils";
+import {
+  captureAccountLifetime,
+  onAccountLifetimeClose,
+  onAccountLifetimeOpen,
+} from "./accountLifetime";
 import { storedHeldWords, type HeldWords, type HeldWordsByProject } from "./draftStorage";
+import { webLocks } from "./keptSessions";
 import type { MateDecision } from "./mateDecision.logic";
 
 /** The words held now, one per Mate, by its project. */
@@ -19,7 +27,7 @@ export const useHeldWords = create<{ readonly byProject: HeldWordsByProject }>((
   byProject: {},
 }));
 
-/** What an earlier page of this tab left: what it was sending has lost its answer. */
+/** What a page that is gone left: what it was sending has lost its answer. */
 export function heldWordsAfterReload(kept: HeldWordsByProject): HeldWordsByProject {
   return Object.fromEntries(
     Object.entries(kept).map(([projectId, held]) => [
@@ -29,11 +37,15 @@ export function heldWordsAfterReload(kept: HeldWordsByProject): HeldWordsByProje
   );
 }
 
+/** This page as the holder of its words, while an account is open: its key, and its lock's end. */
+let page: { readonly id: string; readonly leave: () => void } | null = null;
+const pageLock = (id: string) => `mate:held-words:${id}`;
+
 function put(projectId: string, held: HeldWords | null): void {
   const { [projectId]: _gone, ...rest } = useHeldWords.getState().byProject;
   const byProject = held === null ? rest : { ...rest, [projectId]: held };
   useHeldWords.setState({ byProject });
-  storedHeldWords.write(byProject);
+  if (page !== null) storedHeldWords.write(page.id, byProject);
 }
 
 export const holdMateWords = (held: Omit<HeldWords, "at" | "sending">): void =>
@@ -49,11 +61,41 @@ export function dropHeldWords(held: HeldWords): boolean {
   return true;
 }
 
+/** Takes over a gone page's words. A Mate this page holds words for keeps its older ones stored. */
+function takeOver(gone: string): void {
+  const left: Record<string, HeldWords> = {};
+  for (const [projectId, held] of Object.entries(
+    heldWordsAfterReload(storedHeldWords.read(gone)),
+  )) {
+    if (useHeldWords.getState().byProject[projectId] === undefined) put(projectId, held);
+    else left[projectId] = held;
+  }
+  storedHeldWords.write(gone, left);
+}
+
 onAccountLifetimeOpen(() => {
-  const kept = heldWordsAfterReload(storedHeldWords.read());
-  useHeldWords.setState((state) => ({ byProject: { ...kept, ...state.byProject } }));
+  const locks = webLocks();
+  const sameAccount = captureAccountLifetime();
+  const others = storedHeldWords.pages();
+  const id = randomUUID();
+  let leave = () => {};
+  const here = new Promise<void>((resolve) => {
+    leave = resolve;
+  });
+  page = { id, leave };
+  void locks?.request(pageLock(id), () => here).catch(() => undefined);
+  for (const other of others) {
+    const take = () => {
+      if (sameAccount()) takeOver(other);
+    };
+    // Granted once that page is gone, at once where it already is.
+    if (locks === undefined) take();
+    else void locks.request(pageLock(other), take).catch(() => undefined);
+  }
 });
 onAccountLifetimeClose(() => {
+  page?.leave();
+  page = null;
   useHeldWords.setState({ byProject: {} });
 });
 

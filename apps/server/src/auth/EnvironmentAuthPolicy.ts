@@ -23,15 +23,7 @@ export const make = Effect.gen(function* () {
   // remote-reachable by construction.
   const isZerops = isZeropsEnvironment(config);
 
-  const policy = isZerops
-    ? "remote-reachable"
-    : config.mode === "desktop"
-      ? isRemoteReachable
-        ? "remote-reachable"
-        : "desktop-managed-local"
-      : isRemoteReachable
-        ? "remote-reachable"
-        : "loopback-browser";
+  const policy = isZerops || isRemoteReachable ? "remote-reachable" : "loopback-browser";
 
   const bootstrapMethods: ServerAuthDescriptor["bootstrapMethods"] = isZerops ? ["ticket"] : [];
 
@@ -40,7 +32,6 @@ export const make = Effect.gen(function* () {
     bootstrapMethods,
     sessionMethods: ["bearer-access-token"],
     sessionCookieName: resolveSessionCookieName({
-      mode: config.mode,
       port: config.port,
       host: config.host,
       instanceKey: config.stateDir,

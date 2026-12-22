@@ -41,6 +41,7 @@ import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
 import * as ZeropsFrameCheckModule from "./ZeropsFrameCheck.ts";
+import * as ZeropsMatePeersModule from "./ZeropsMatePeers.ts";
 import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
 import { ZEROPS_WORKSPACE_ROOT } from "./ZeropsRepositorySource.ts";
@@ -450,6 +451,7 @@ const liveLayer = Layer.mergeAll(
   ZeropsDataConsoleModule.layer,
   ZeropsGitRemoteProbeModule.layer,
   ZeropsFrameCheckModule.layer,
+  ZeropsMatePeersModule.layer,
 ).pipe(
   // Startup's one read of why running turns were interrupted, over the same own-key reader.
   Layer.provideMerge(ZeropsRestartReadModule.layer),

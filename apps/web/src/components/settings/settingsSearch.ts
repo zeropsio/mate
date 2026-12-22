@@ -1,9 +1,11 @@
+import { wordStarts } from "~/lib/wordStart";
+
 export type SettingsPath =
   | "/settings/general"
+  | "/settings/notifications"
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
-  | "/settings/connections"
   | "/settings/zerops"
   | "/settings/automation"
   | "/settings/team"
@@ -27,6 +29,7 @@ export interface SettingsSearchItem {
  */
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
+  "/settings/notifications": "Notifications",
   "/settings/appearance": "Appearance",
   "/settings/keybindings": "Keybindings",
   "/settings/archived": "Archive",
@@ -36,8 +39,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/activity": "Activity",
   "/settings/automation": "Automation",
   "/settings/personas": "Personas",
-  "/settings/providers": "Providers",
-  "/settings/connections": "Environments",
+  "/settings/providers": "Coding agents",
 };
 
 /**
@@ -52,6 +54,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
     label: "You",
     sections: [
       "/settings/general",
+      "/settings/notifications",
       "/settings/appearance",
       "/settings/keybindings",
       "/settings/archived",
@@ -70,7 +73,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   },
   {
     label: "Mates and code",
-    sections: ["/settings/providers", "/settings/connections"],
+    sections: ["/settings/providers"],
   },
 ];
 
@@ -108,6 +111,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "color-scheme",
     title: "Color scheme",
     to: "/settings/appearance",
+    searchTerms: ["dark light system mode theme appearance"],
   },
   {
     // Prefixed because the slider control already owns the `appearance-contrast` id.
@@ -163,16 +167,22 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
-    id: "thread-notifications",
-    title: "Notifications",
-    to: "/settings/general",
-    searchTerms: ["notification sound alert completion input approval desktop"],
+    id: "notify-me-here",
+    title: "Notify me when a Mate needs me",
+    to: "/settings/notifications",
+    searchTerms: ["notification alert push phone iphone browser desktop question approval"],
   },
   {
-    id: "in-app-notifications",
-    title: "In-app notifications",
-    to: "/settings/general",
-    searchTerms: ["notification toast popup completion input approval failure"],
+    id: "mates-that-notify",
+    title: "Mates that notify you",
+    to: "/settings/notifications",
+    searchTerms: ["notification mute silence"],
+  },
+  {
+    id: "other-chats",
+    title: "When another chat needs you or finishes",
+    to: "/settings/notifications",
+    searchTerms: ["notification sound toast popup in-app completion"],
   },
   {
     id: "time-format",
@@ -218,11 +228,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
-    id: "diagnostics",
-    title: "Diagnostics",
-    to: "/settings/general",
-  },
-  {
     id: "legacy-plan-mode",
     title: "Plan mode (legacy)",
     to: "/settings/general",
@@ -234,7 +239,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "providers",
-    title: "Providers",
+    title: "Coding agents",
     to: "/settings/providers",
     searchTerms: [
       "agents cli codex claude cursor grok opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory endpoint arguments environment variables display name accent color custom favorite hidden auto compact",
@@ -249,14 +254,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "remote-environments",
-    title: "Remote environments",
-    to: "/settings/connections",
-  },
-  {
     id: "zerops-account",
     title: "Zerops account",
     to: "/settings/zerops",
+    searchTerms: ["sign in sign out log in log out login logout"],
   },
   {
     id: "zerops-auto-update",
@@ -290,6 +291,18 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "zerops-hq",
     title: "HQ",
     to: "/settings/zerops",
+  },
+  {
+    id: "team",
+    title: "Team",
+    to: "/settings/team",
+    searchTerms: ["invite people members users colleagues roles"],
+  },
+  {
+    id: "billing",
+    title: "Billing & spend",
+    to: "/settings/billing",
+    searchTerms: ["credit top up payment invoice cost money price"],
   },
   {
     id: "automation-model-key",
@@ -374,6 +387,13 @@ function normalizeSearchText(value: string): string {
     .trim();
 }
 
+/** Shorter than this, a query would find most settings by some word's start. */
+const TERMS_FROM = 3;
+
+/**
+ * The settings for what was typed: those with it at the start of a word of the title, then those people may remember by
+ * another word (`searchTerms`), each typed word starting one of its words.
+ */
 export function searchSettings(
   query: string,
   items: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS,
@@ -381,5 +401,17 @@ export function searchSettings(
   const normalizedQuery = normalizeSearchText(query);
   if (normalizedQuery.length === 0) return [];
 
-  return items.filter((item) => normalizeSearchText(item.title).includes(normalizedQuery));
+  const titled = items.filter((item) =>
+    wordStarts(normalizeSearchText(item.title), normalizedQuery),
+  );
+  if (normalizedQuery.length < TERMS_FROM) return titled;
+  const typed = normalizedQuery.split(" ");
+  const remembered = items.filter((item) => {
+    if (titled.includes(item)) return false;
+    const words = normalizeSearchText([item.title, ...(item.searchTerms ?? [])].join(" ")).split(
+      " ",
+    );
+    return typed.every((part) => words.some((word) => word.startsWith(part)));
+  });
+  return [...titled, ...remembered];
 }

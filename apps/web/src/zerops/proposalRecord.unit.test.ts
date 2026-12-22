@@ -90,3 +90,15 @@ it("CDS-DECISIONWAKE: The tab's visible wake asks HQ again every decision it lef
     asked: [["mcp-flora"], ["mcp-hidden"], ["mcp-flora", "mcp-shown"], ["mcp-later"]],
   });
 });
+
+// witness: apps/web/src/zerops/proposalRecord.ts | if (again !== null && again.at === at) { → if (false) {
+it("CDS-DECISIONHEARD: A decision heard has every undecided card of the conversation read HQ in one call, and the next one heard reads again; breaks: each open card asks HQ apart at every decision, in every open tab", async () => {
+  const hq = hqThatMisses(0, [DONE]);
+  const record = makeProposalRecord(tab().listen);
+  await Promise.all([record.reread(hq.at, "mcp-flora"), record.reread(hq.at, "mcp-other")]);
+  await record.reread(hq.at, "mcp-other");
+  expect({ flora: entryOf(record, "mcp-flora"), asked: hq.asked }).toEqual({
+    flora: { known: true, unread: false, state: "done" },
+    asked: [["mcp-flora", "mcp-other"], ["mcp-other"]],
+  });
+});

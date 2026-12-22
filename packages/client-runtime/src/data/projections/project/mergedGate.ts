@@ -14,7 +14,7 @@ import { releaseOfProject } from "./projectRelease.ts";
 /**
  * `project.release`, `work.release`, `zeropsPeople` · HQ's release offer for the reader, the
  * application's Work answer and who people are · the Merged gate's one state, drawn by
- * `mergedGateView`. Holds the application's Work while drawn.
+ * `mergedGateView`. Holds the application's Work, and what the offer reads, while drawn.
  */
 export const gateOfMerged: Projection<
   { readonly orgId: string; readonly appId: string },
@@ -35,5 +35,8 @@ export const gateOfMerged: Projection<
     );
   },
   equals: sameValue,
-  demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],
+  demand: (read, key) => [
+    { family: "hqAppWork", ownerId: key.appId },
+    ...releaseOfProject.demand(read, key),
+  ],
 };

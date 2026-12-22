@@ -44,6 +44,7 @@ import { conversationOfBranch, type ConversationLease } from "@t3tools/shared/pr
 import { useRouter } from "@tanstack/react-router";
 import { useCallback } from "react";
 
+import { noticeDoor } from "../lib/notices";
 import { newCommandId, newMessageId } from "../lib/utils";
 import { useThreadShells } from "../state/entities";
 import { buildThreadRouteParams } from "../threadRoutes";
@@ -89,18 +90,8 @@ export type AskMate = (
      * it" sends the change back then), never if they clear the aim.
      */
     readonly onSent?: (() => void) | undefined;
-    /**
-     * The Draft it is about failed its check, for these words of why: in place of `ask`, the
-     * composer is given the request to fix it ("Ask <Mate> to fix it").
-     */
-    readonly failedCheck?: { readonly reason: string | undefined } | undefined;
   },
 ) => void;
-
-/** What "Ask <Mate> to fix it" leaves in the composer aimed at the Draft whose check failed. */
-function failedCheckAsk(reason: string | undefined): string {
-  return `Its check failed${reason === undefined ? "" : `: ${reason.trim().replace(/[.:]$/u, "")}`}. Find out why and fix it.`;
-}
 
 /**
  * What the composer holds once a request is left in it unsent: the request alone in an empty box;
@@ -163,6 +154,15 @@ function askMateTarget(
   return environmentId === undefined ? { kind: "mate" } : { kind: "environment", environmentId };
 }
 
+/** Said where a send joined words the person had typed in that composer, and waits for them. */
+export function notSentBesideDraft(name?: string) {
+  return noticeDoor.stacked({
+    type: "info",
+    title: name === undefined ? "Not sent yet" : `Not sent to ${name} yet`,
+    description: "The composer already held words of yours. Read them together, then send.",
+  });
+}
+
 /**
  * The ids a page's ask is sent with: its asker's, or new ones — marked as the page's, so the
  * conversation is never named by words the person did not type.
@@ -176,8 +176,8 @@ function pageSendIds(
 
 /**
  * Writes an ask in a conversation's composer: sent where the person already decided (spec §5.4
- * retired for those surfaces by the owner, 2026-09-19); a request left to be read joins what they
- * had typed; one about a Draft left to the person aims the composer at it.
+ * retired for those surfaces by the owner, 2026-09-19), unless words they had typed there still
+ * wait; a request left to be read joins what they had typed; one about a Draft left to the person aims the composer at it.
  */
 function askIn(
   threadRef: ScopedThreadRef,
@@ -194,7 +194,9 @@ function askIn(
       drafts.setPrompt(threadRef, askedDraft(drafts.getComposerDraft(threadRef)?.prompt, ask));
   } else {
     const sent = pageSendIds(ids, () => ({ commandId: newCommandId(), messageId: newMessageId() }));
-    drafts.requestSend(threadRef, ask, about === undefined ? sent : { ...sent, about });
+    if (drafts.requestSend(threadRef, ask, about === undefined ? sent : { ...sent, about })) return;
+    if (about !== undefined) drafts.aimComposer(threadRef, about, onSent);
+    noticeDoor.add(notSentBesideDraft());
   }
 }
 
@@ -210,8 +212,6 @@ export function useAskMate(
   return useCallback<AskMate>(
     (mateProjectId, ask, options) => {
       const send = options?.send !== false;
-      const words =
-        options?.failedCheck === undefined ? ask : failedCheckAsk(options.failedCheck.reason);
       if (mateProjectId === undefined) {
         void router.navigate({ to: "/zerops" });
         return;
@@ -231,12 +231,12 @@ export function useAskMate(
       if (target.kind === "mate" || chat === undefined) {
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
         openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
-          askIn(opened, words, send, options?.ids, options?.about, options?.onSent);
+          askIn(opened, ask, send, options?.ids, options?.about, options?.onSent);
         });
         return;
       }
       const threadRef = scopeThreadRef(target.environmentId, chat.id);
-      askIn(threadRef, words, send, options?.ids, options?.about, options?.onSent);
+      askIn(threadRef, ask, send, options?.ids, options?.about, options?.onSent);
       void router.navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(threadRef),

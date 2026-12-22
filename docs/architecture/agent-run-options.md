@@ -41,7 +41,7 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   200,000-token context it pays back only after seven or more further requests. Compaction is a
   cost and focus decision, never a speed one.
 - **The compaction point has one owner: the Mate's setting.** It is the Claude setting
-  `autoCompactWindow` ("Auto-compact after" in Settings → Providers; empty is 400,000), held in
+  `autoCompactWindow` ("Auto-compact after" in Settings → Coding agents; empty is 400,000), held in
   the Mate's `settings.json` and so shared by everyone on that Mate, or a crew profile's
   `contextWindow`, capped by the chosen model window in `resolveClaudeRunWindows`. Claude Code
   compacts at that window less 33,000 tokens; the adapter sends that point as

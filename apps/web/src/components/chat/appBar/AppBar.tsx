@@ -400,6 +400,10 @@ function ReleasePart({
   const words = (
     <>
       {glyph}
+      {/* A failed release says so at every width: its mark alone names nothing. */}
+      {release.look === "failed" ? (
+        <span className="@md/app-bar:hidden">{MATE_BAR_WORDS.releaseFailedShort}</span>
+      ) : null}
       <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
       {/* What just went live, quietly beside the word; the card names it whole. */}
       {release.version === undefined ? null : (

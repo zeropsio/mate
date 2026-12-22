@@ -6,13 +6,15 @@
  * for the person whose own message runs the calling turn, as that person's press: the same
  * command, judged at the same door and decided the same way as their press on the crew's card. A
  * turn nobody at the keyboard asked for (a crew's report, another Mate's message, a task, a wake)
- * never steers the crew, and neither does the crew's own work: a crewmate's thread has no verb.
+ * never stops or finishes the crew, and neither does the crew's own work: a crewmate's thread has
+ * no verb.
  * Reading the crew's plan presses nothing, so any turn may read it (`crewPlanWords`). And every
  * turn hears each crew's open run in a line (`crewOpenRunLine`), whoever opened it, since a run the
  * person started from the Board or the crew's card tells the Mate nothing until its report.
  *
- * Two verbs are the Mate's own, which the crew's own turn in the Mate's conversation carries:
- * answering a piece that asked it for its copy's environment (`asks`), as the person's answer press
+ * Three verbs are the Mate's own, which the crew's own turn in the Mate's conversation carries:
+ * telling the lead a fact of its own (a file it made for a piece, a tool it set up), marked as the
+ * Mate's and never as the person's words, also from the Mate's own wakes; answering a piece that asked it for its copy's environment (`asks`), as the person's answer press
  * does, for whom that turn runs, and only a piece that asks the Mate; and sending on a start that
  * waited on it to clear a builder's copy (`startAgain`), which the engine refuses where none waits.
  *
@@ -28,6 +30,7 @@ import {
   type CrewCommand,
   type CrewLandingMode,
   type CrewSnapshot,
+  recordedPersonId,
 } from "@t3tools/contracts";
 
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
@@ -59,6 +62,10 @@ export interface CrewMateAsk {
 /** The Mate's answer as its crewmate reads it: what the Mate did for its copy. */
 const mateAnswered = (words: string): string => `From your Mate, about your copy:\n\n${words}`;
 
+/** A fact of the Mate's own as the lead reads it: nobody asked for it, so it redirects nothing. */
+const ownFact = (words: string): string =>
+  `From your Mate, on its own; the person didn't ask for it, so your goal and plan stand:\n\n${words}`;
+
 /** The person's words as the lead reads them: from the Mate, on the person's behalf. */
 const relayed = (words: string): string =>
   `From your Mate, passing on what the person asked in its conversation:\n\n${words}`;
@@ -87,6 +94,9 @@ export const crewMatePress = (
       done: "The crew's start goes on: its builders' copies go to the run's code again. If one still holds work, you are asked again.",
     };
   }
+  if (verb.verb === "tell" && (verb.own === true || asker?.kind !== "session")) {
+    return mateTells(verb.words, asker);
+  }
   if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED };
   switch (verb.verb) {
     case "tell":
@@ -114,6 +124,26 @@ export const crewMatePress = (
             : "The crew's run is finishing. Its report, with what landed, comes to the conversation that started it.",
       };
   }
+};
+
+/**
+ * The Mate's own words for the lead, as the crew's turn for whom the calling turn runs, never as
+ * that person's press: they answer no question the lead has with the person. A task's or another
+ * Mate's turn runs for nobody here, so it tells the crew nothing.
+ */
+const mateTells = (words: string, asker: TurnPrincipal | null): CrewMatePress => {
+  if (asker === null || asker.kind === "task" || asker.kind === "mate") {
+    return { kind: "refused", text: NOBODY_ASKED };
+  }
+  return {
+    kind: "press",
+    press: { _tag: "tell", text: ownFact(words), mentions: [] },
+    as: {
+      kind: "crew",
+      startedBy: asker.kind === "session" ? recordedPersonId(asker.subject) : asker.startedBy,
+    },
+    done: "The lead has it, as from you. Its answer reaches the crew's card and its report.",
+  };
 };
 
 /** The Mate's own answer to a piece that asked it, in the crew's turn or the person's. */

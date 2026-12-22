@@ -59,6 +59,7 @@ const CHANGE = {
   standing: { draft: null, change: null },
   may: [],
   asks: false,
+  open: null,
 } as const;
 const person = {
   mine: true,
@@ -225,15 +226,17 @@ const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(sta
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) → if (release !== undefined && release.requestedBy === viewer)
 it("PJ198: A production release HQ says failed or refused asks the requester even when it created no delivery jobs, a failed deploy followed by a refused attempt too; breaks: the Board asks about a release still on its way or live", () => {
-  const withoutRequester = {
+  const failed = {
     id: "rollout",
     tag: "v1.0.0",
     state: "failed",
     endedAt: "2026-12-03T08:00:00Z",
     leftOut: [],
+    requestedBy: "user",
+    failed: [],
+    steps: [],
+    jobs: [],
   } satisfies ReleaseRollout;
-  const failed = { ...withoutRequester, requestedBy: "user" };
-  const { state: _unsaid, ...older } = failed;
   const cases: ReadonlyArray<readonly [ReleaseRollout, boolean]> = [
     [failed, true],
     [{ ...failed, failed: failedThenRefused.failed }, true],
@@ -242,8 +245,6 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
     [{ ...failed, state: "rolling", endedAt: null }, false],
     [{ ...failed, state: "planned", endedAt: null }, false],
     [{ ...failed, state: "live" }, false],
-    [older, false],
-    [withoutRequester, false],
   ];
   for (const [release, asksReader] of cases) {
     const app = hqAppDeploysFamily.hq!.decode(
@@ -261,7 +262,9 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
             order: 1,
             keyHeld: true,
             keyInvalid: false,
-            jobs: [],
+            services: [],
+            inFlight: false,
+            creationsFailed: [],
             release,
             birth: null,
           },
@@ -306,6 +309,9 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
     endedAt: "2026-12-03T08:00:00Z",
     leftOut: [],
     requestedBy: "colleague",
+    failed: [],
+    steps: [],
+    jobs: [],
   } satisfies ReleaseRollout;
   const app = hqAppDeploysFamily.hq!.decode(
     {
@@ -322,7 +328,9 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
           order: 1,
           keyHeld: true,
           keyInvalid: false,
-          jobs: [],
+          services: [],
+          inFlight: false,
+          creationsFailed: [],
           release,
           birth: null,
         },
@@ -796,11 +804,12 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
   ).toBeNull();
 });
 
-// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null →   return release.firstProduction && release.putLive && release.putLiveBy === null && release.count > 0
-it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where it says nothing is merged; breaks: the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null && release.merged →   return release.firstProduction && release.putLive && release.putLiveBy === null
+it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where nothing is merged but the project's own setup; breaks: a new project's menu row says a release waits before anyone merged a change, or the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
   const waitsWith = (
     changeCount: number,
     putLive: { allow: boolean; reason?: string; code?: string },
+    outside = 0,
   ) => {
     const releases = hqAppReleasesFamily.hq!.decode(
       {
@@ -816,6 +825,12 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
             code: "first-setup",
           },
           inFlight: null,
+          releaser: { allow: true },
+          fromRoot: false,
+          repos: [
+            { repo: "web", inProduction: true, changeCount },
+            { repo: "api", inProduction: false, changeCount: outside },
+          ],
         },
         putLive,
       },
@@ -842,7 +857,8 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
     return releaseWaits.derive(readsOfState(state), ORG);
   };
   expect(waitsWith(1, { allow: true })).toEqual([["shop", { count: 1, first: true }]]);
-  expect(waitsWith(0, { allow: true })).toEqual([["shop", { count: 0, first: true }]]);
+  expect(waitsWith(0, { allow: true }, 1)).toEqual([["shop", { count: 0, first: true }]]);
+  expect(waitsWith(0, { allow: true })).toEqual([]);
   expect(
     waitsWith(0, {
       allow: false,

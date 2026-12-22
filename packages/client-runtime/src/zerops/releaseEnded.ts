@@ -19,7 +19,7 @@ import type { ReleaseFailure } from "./releaseFacts.ts";
  */
 interface ReleaseCreationFailed {
   readonly tag: string;
-  /** The services it was to create, by hostname; none from an HQ that does not name them. */
+  /** The services it was to create, by hostname; none where its job names none. */
   readonly services: ReadonlyArray<string>;
   readonly endedAt: string | undefined;
 }

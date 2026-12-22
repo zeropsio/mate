@@ -172,7 +172,7 @@ it("AD88: Operator sign-in asks HQ's operator exchange route with the session be
 });
 
 // witness: packages/client-runtime/src/zerops/hq/client.ts | ...(build === undefined ? {} : { build }) → build: input[DOOR_BUILD_KEY]
-it("AD91: The web failure request sends its kind, any project and client build, and the surface and error only for a render failure. Other browser data stays out of operator History", async () => {
+it("AD91: The web failure request sends its kind, any project and client build, and for a browser error its source, name, place and route in the project's stead. Other browser data never leaves the page", async () => {
   const requests: Array<{ url: string; method: string | undefined; body: unknown }> = [];
   const api = (clientBuild?: string, status = 204, hasSession = true) =>
     makeHqApi({
@@ -213,13 +213,15 @@ it("AD91: The web failure request sends its kind, any project and client build, 
   await api("invalid/build").webFailure(report);
   await expect(api(undefined, 401).webFailure(report)).rejects.toBeInstanceOf(HqError);
   await expect(api(undefined, 204, false).webFailure(report)).rejects.toBeInstanceOf(HqError);
-  const render = {
-    kind: "render-failed",
-    surface: "route",
-    error: "Cannot draw the route",
+  const met = {
+    kind: "browser-error",
+    source: "render",
+    name: "TypeError",
+    place: "index-Cv0REFxQ.js:1:204",
+    route: "/_chat/mate/$projectId",
   } as const;
-  await api().webFailure(render);
-  await api("0.0.21+f1325c7").webFailure({ ...render, projectId: "project-1" });
+  const more = { ...met, projectId: "project-1", message: "private" };
+  await api("0.0.21+f1325c7").webFailure(more);
   expect(requests).toEqual([
     {
       url: "https://hq.invalid/api/web-failure",
@@ -241,11 +243,10 @@ it("AD91: The web failure request sends its kind, any project and client build, 
       method: "POST",
       body: { projectId: "project-1", kind: "opening-deadline" },
     },
-    { url: "https://hq.invalid/api/web-failure", method: "POST", body: render },
     {
       url: "https://hq.invalid/api/web-failure",
       method: "POST",
-      body: { ...render, projectId: "project-1", build: "0.0.21+f1325c7" },
+      body: { ...met, build: "0.0.21+f1325c7" },
     },
   ]);
 });
@@ -366,7 +367,7 @@ it.effect(
           }),
         ),
       );
-      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?ticket=t%201&wire=11"]);
+      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?ticket=t%201&wire=12"]);
       expect(reloads).toBe(1);
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "reload_required" });
     }),

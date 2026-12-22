@@ -4,15 +4,18 @@ import { MateFace, STATUS_BADGE_TONE } from "./primitives";
 import { Dot } from "~/components/ui/dot";
 import { Row } from "~/components/ui/row";
 import { agoWords } from "@t3tools/shared/timeWords";
+import { useMarkedLine } from "~/zerops/useMarkedLine";
 import { useMateLook } from "~/zerops/useMateLook";
 
 /** The same projected change and review action in the overview and repository detail. */
 export function ZeropsGitChangeRow({
-  change: { pull, line, standing },
+  appId,
+  change: { pull, line, standing: told },
   title,
   project,
   onOpen,
 }: {
+  readonly appId: string;
   readonly change: GitOverviewChange;
   /** The change's Work title (`workTitleOf`). */
   readonly title: string;
@@ -20,6 +23,7 @@ export function ZeropsGitChangeRow({
   readonly onOpen?: (() => void) | undefined;
 }) {
   const look = useMateLook(pull.mateProjectId);
+  const standing = useMarkedLine(appId, told);
   return (
     <Row
       lead={<MateFace size={32} state="idle" {...look} />}

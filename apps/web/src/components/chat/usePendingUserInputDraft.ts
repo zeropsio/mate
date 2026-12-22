@@ -5,14 +5,17 @@ import type { PendingUserInput } from "@t3tools/client-runtime/pending-requests"
 
 import type { PendingUserInputDraftAnswer } from "../../pendingUserInput";
 import { readQuestionDraft, writeQuestionDraft } from "../../zerops/draftStorage";
+import { askedKey } from "./questionDraft.logic";
 
 /**
  * One conversation's half-answer to the agent's open question, kept in this browser under the
- * signed-in account: the part the person was on and the picks made. Attachment counts are not
- * kept; `useActivePendingUserInputProgress` derives them from the files in memory.
+ * signed-in account: the part the person was on and the picks made. Its files are kept beside it
+ * (`useQuestionAttachments`); `useActivePendingUserInputProgress` counts them.
  */
 const QuestionDraft = Schema.Struct({
   requestId: Schema.String,
+  /** What was asked (`askedKey`); a record kept before December 2026 has none. */
+  asked: Schema.optionalKey(Schema.String),
   questionIndex: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   answers: Schema.Record(
     Schema.String,
@@ -25,7 +28,9 @@ const QuestionDraft = Schema.Struct({
 const decodeQuestionDraft = Schema.decodeUnknownOption(QuestionDraft);
 
 function storedDraft(environmentId: string, threadId: string) {
-  return Option.getOrNull(decodeQuestionDraft(readQuestionDraft(environmentId, threadId)));
+  return Option.getOrNull(
+    decodeQuestionDraft(readQuestionDraft("answers", environmentId, threadId)),
+  );
 }
 
 function keptAnswers(
@@ -70,6 +75,7 @@ export function usePendingUserInputDraft({
     {},
   );
   const requestId = activePendingUserInput?.requestId ?? null;
+  const asked = activePendingUserInput === null ? null : askedKey(activePendingUserInput);
   const draftScope = requestId === null ? null : `${environmentId}:${threadId}:${requestId}`;
 
   // The kept record seeds a question the person has not touched here yet, during the render that
@@ -83,7 +89,7 @@ export function usePendingUserInputDraft({
       questionIndexByRequestId[requestId] === undefined
     ) {
       const stored = storedDraft(environmentId, threadId);
-      if (stored !== null && stored.requestId === requestId) {
+      if (stored !== null && (stored.requestId === requestId || stored.asked === asked)) {
         setAnswersByRequestId((existing) => ({
           ...existing,
           [requestId]: keptAnswers(stored.answers),
@@ -102,21 +108,22 @@ export function usePendingUserInputDraft({
   const answers = requestId === null ? undefined : answersByRequestId[requestId];
   const questionIndex = requestId === null ? undefined : questionIndexByRequestId[requestId];
   useEffect(() => {
-    if (requestId === null || forgottenRequestIds.current.has(requestId)) return;
+    if (requestId === null || asked === null || forgottenRequestIds.current.has(requestId)) return;
     // An untouched question writes nothing, so it never replaces a kept record.
     if (answers === undefined && questionIndex === undefined) return;
-    writeQuestionDraft(environmentId, threadId, {
+    writeQuestionDraft("answers", environmentId, threadId, {
       requestId,
+      asked,
       questionIndex: questionIndex ?? 0,
       answers: keptAnswers(answers ?? {}),
     });
-  }, [answers, environmentId, questionIndex, requestId, threadId]);
+  }, [answers, asked, environmentId, questionIndex, requestId, threadId]);
 
   const forget = useCallback(
     (answeredRequestId: string) => {
       forgottenRequestIds.current.add(answeredRequestId);
       if (storedDraft(environmentId, threadId)?.requestId === answeredRequestId) {
-        writeQuestionDraft(environmentId, threadId, null);
+        writeQuestionDraft("answers", environmentId, threadId, null);
       }
     },
     [environmentId, threadId],

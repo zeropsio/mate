@@ -9,11 +9,9 @@ import * as HttpServerRespondable from "effect/http/HttpServerRespondable";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import {
-  AuthAccessTokenResult,
   AuthClientSession,
   AuthRevokeClientSessionInput,
   AuthEnvironmentScope,
-  AuthTokenExchangeRequest,
   AuthSessionState,
   AuthWebSocketTicketResult,
   ServerAuthSessionMethod,
@@ -25,13 +23,6 @@ import { OrchestrationShellSnapshot } from "./orchestration.ts";
 const OptionalBearerHeaders = Schema.Struct({
   authorization: Schema.optionalKey(Schema.String),
 });
-
-export const EnvironmentRequestInvalidReason = Schema.Literals([
-  "invalid_scope",
-  "scope_not_granted",
-  "invalid_command",
-]);
-export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
 
 export const EnvironmentAuthInvalidReason = Schema.Literals([
   "missing_credential",
@@ -59,14 +50,9 @@ export const EnvironmentOperationForbiddenReason = Schema.Literals([
 export type EnvironmentOperationForbiddenReason = typeof EnvironmentOperationForbiddenReason.Type;
 
 export const EnvironmentInternalErrorReason = Schema.Literals([
-  "bootstrap_validation_failed",
   "browser_session_issuance_failed",
   "browser_session_cookie_failed",
-  "access_token_issuance_failed",
   "websocket_ticket_issuance_failed",
-  "pairing_credential_issuance_failed",
-  "pairing_links_load_failed",
-  "pairing_link_revoke_failed",
   "client_sessions_load_failed",
   "client_session_revoke_failed",
   "orchestration_snapshot_failed",
@@ -76,24 +62,6 @@ export const EnvironmentInternalErrorReason = Schema.Literals([
   "internal_error",
 ]);
 export type EnvironmentInternalErrorReason = typeof EnvironmentInternalErrorReason.Type;
-
-export class EnvironmentRequestInvalidError extends Schema.TaggedError<EnvironmentRequestInvalidError>()(
-  "EnvironmentRequestInvalidError",
-  {
-    code: Schema.Literal("invalid_request"),
-    reason: EnvironmentRequestInvalidReason,
-    traceId: TrimmedNonEmptyString,
-  },
-  { httpApiStatus: 400 },
-) {
-  [HttpServerRespondable.symbol]() {
-    return HttpServerResponse.schemaJson(EnvironmentRequestInvalidError)(this, { status: 400 });
-  }
-
-  override get message(): string {
-    return `The environment rejected the request (${this.reason}).`;
-  }
-}
 
 export class EnvironmentAuthInvalidError extends Schema.TaggedError<EnvironmentAuthInvalidError>()(
   "EnvironmentAuthInvalidError",
@@ -201,7 +169,6 @@ export class EnvironmentResourceNotFoundError extends Schema.TaggedError<Environ
 }
 
 export const EnvironmentHttpCommonError = Schema.Union([
-  EnvironmentRequestInvalidError,
   EnvironmentAuthInvalidError,
   EnvironmentScopeRequiredError,
   EnvironmentOperationForbiddenError,
@@ -215,11 +182,6 @@ const EnvironmentAuthenticationErrors = [
   EnvironmentInternalError,
 ] as const;
 
-const EnvironmentTokenExchangeErrors = [
-  EnvironmentRequestInvalidError,
-  EnvironmentAuthInvalidError,
-  EnvironmentInternalError,
-] as const;
 const EnvironmentScopedOperationErrors = [
   EnvironmentScopeRequiredError,
   EnvironmentInternalError,
@@ -254,11 +216,6 @@ export class EnvironmentAuthenticatedAuth extends HttpApiMiddleware.Service<
   error: EnvironmentAuthenticationErrors,
 }) {}
 
-export const AuthPairingLinkRevokeResult = Schema.Struct({
-  revoked: Schema.Boolean,
-});
-export type AuthPairingLinkRevokeResult = typeof AuthPairingLinkRevokeResult.Type;
-
 export const AuthClientSessionRevokeResult = Schema.Struct({
   revoked: Schema.Boolean,
 });
@@ -291,13 +248,6 @@ class EnvironmentAuthHttpApi extends HttpApiGroup.make("auth")
     }).middleware(EnvironmentAuthenticatedAuth),
   )
 
-  .add(
-    HttpApiEndpoint.post("token", "/oauth/token", {
-      payload: AuthTokenExchangeRequest,
-      success: AuthAccessTokenResult,
-      error: EnvironmentTokenExchangeErrors,
-    }),
-  )
   .add(
     HttpApiEndpoint.post("webSocketTicket", "/api/auth/websocket-ticket", {
       headers: OptionalBearerHeaders,

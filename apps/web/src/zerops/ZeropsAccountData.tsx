@@ -45,7 +45,7 @@ import {
   AccountOperationsContext,
   type AccountOperations,
 } from "./accountOperations";
-import { hqProjectIdOf, hqWritesOf } from "./hqWrites";
+import { hqWritesOf } from "./hqWrites";
 import { useMateResultsSeen } from "./mateAttentionLinks";
 import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { useZeropsSession, type ZeropsSessionValue } from "./ZeropsSessionProvider";
@@ -205,7 +205,6 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
       hq: makeHqExecutor({
         apiOf: hqWritesOf,
         active,
-        hqProjectIdOf,
         gitStore: store,
         store,
       }),

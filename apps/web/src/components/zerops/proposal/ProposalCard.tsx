@@ -8,9 +8,11 @@
  * approved domain says how far it is from answering, and opens the project's addresses. Nothing
  * ran before the person approved it. Props only: the container carries out the approval.
  */
-import type { ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
+import { askedMateNames, type ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { CheckIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
+import { cn } from "~/lib/utils";
+import { FOLD_FADE_MASK, foldsLikeAMessage } from "../../chat/messageFold";
 import { useState } from "react";
 
 import { isProduction } from "../../ask/ask.logic";
@@ -22,10 +24,10 @@ import { Button, InlineButton } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { Spinner } from "../../ui/spinner";
-import { MateFace } from "../primitives";
 import { ZeropsOperationEnd } from "../ZeropsOperationEnd";
 import { OperationPressSaid } from "../OperationPressSaid";
 import type { OperationPresses } from "~/zerops/useOperationPresses";
+import { peerAskWhy } from "~/zerops/peerAskWords";
 import { blockedNote } from "./BlockedNote";
 import {
   chiefMessageTarget,
@@ -67,6 +69,11 @@ export interface ProposalCardProps {
   readonly readOnlyReason?: string | undefined;
   readonly onApprove: () => void;
   readonly onDecline: () => void;
+  /**
+   * The reader may put this ask away and read what it asks though another must send it: a waiting
+   * ask of another Mate, read by one who works in this Mate but not in the asked one's project.
+   */
+  readonly declines?: boolean | undefined;
   /** Running, HQ's operation waits for the approver's fresh sign-in: theirs to continue. */
   readonly onContinue?: (() => void) | undefined;
   /** Ends the waiting effect; given only where HQ offers this reader its end. */
@@ -124,6 +131,15 @@ const notRunningWords = (hosts: ReadonlyArray<string>): string =>
 /** A secret value is never drawn: the card says it is hidden. */
 const HIDDEN_VALUE = "••••••••";
 
+/**
+ * A message's title names the asked Mate as the person knows it: zcp's summary may carry its
+ * "Project - Mate" listing name, which the menu says as "Project · Mate".
+ */
+function askedTitle(summary: string, listed: string, known: string | undefined): string {
+  const name = known ?? askedMateNames({ mateName: listed }).mate;
+  return name === listed ? summary : summary.replace(listed, name);
+}
+
 export function ProposalCard(props: ProposalCardProps) {
   const { proposal, stage } = props;
   const tier = props.tier ?? null;
@@ -153,14 +169,27 @@ export function ProposalCard(props: ProposalCardProps) {
         ? "Finding this Mate's Chief…"
         : stage === "open" && restartNames.length > 0
           ? `${proposalTitle(proposal)}, then restart ${listWords(restartNames)}`
-          : proposalTitle(proposal);
+          : proposal.kind === "mate.message"
+            ? askedTitle(
+                proposalTitle(proposal),
+                proposal.params.to.mateName,
+                props.recipient?.name,
+              )
+            : proposalTitle(proposal);
+  // A waiting ask of another Mate: whoever may send it presses here, reading along or not.
+  const readerPresses =
+    proposal.kind === "mate.message" &&
+    (props.readOnlyReason === undefined || props.declines === true);
   const main =
     props.onSetUpChief !== undefined
       ? { label: "Set up Chief", onPress: props.onSetUpChief }
       : chiefTarget !== undefined && chiefTarget.kind !== "chief"
         ? null
         : {
-            label: proposalPress(proposal, tier),
+            label:
+              proposal.kind === "mate.message"
+                ? `Send to ${props.recipient?.name ?? askedMateNames(proposal.params.to).mate}`
+                : proposalPress(proposal, tier),
             onPress: props.onApprove,
             disabled: props.approveBlocked !== undefined,
           };
@@ -204,7 +233,6 @@ export function ProposalCard(props: ProposalCardProps) {
   const body = proposalBody({
     access: props.access,
     proposal,
-    recipient: props.recipient,
     chiefTarget: stage === "open" ? chiefTarget : undefined,
   });
   return (
@@ -214,6 +242,7 @@ export function ProposalCard(props: ProposalCardProps) {
         onNotNow={props.onDecline}
         footer={
           <AskFooter
+            readerPresses={readerPresses}
             action={action}
             // Production carries the risk, where the ask acts on it (an application's access is no
             // one environment's); stopping takes a service offline anywhere.
@@ -232,15 +261,30 @@ export function ProposalCard(props: ProposalCardProps) {
         }
         details={body ?? undefined}
         kind={proposal.kind}
+        readerPresses={readerPresses}
+        mayWithdraw={readerPresses}
         state={state.kind}
         title={title}
         where={where}
         why={
-          proposal.reason === undefined || proposal.reason.trim() === ""
+          proposal.reason === undefined ||
+          proposal.reason.trim() === "" ||
+          proposal.kind === "mate.message"
             ? null
             : { who: props.mateName, words: proposal.reason }
         }
       >
+        {proposal.kind === "mate.message" && stage === "open" ? (
+          <PeerAskWords
+            attachment={proposal.params.attachment}
+            why={
+              proposal.reason === undefined || proposal.reason.trim() === ""
+                ? undefined
+                : peerAskWhy(proposal.reason)
+            }
+            words={proposal.params.words}
+          />
+        ) : null}
         {stage === "open" && (props.restarts?.notRunning.length ?? 0) > 0 ? (
           <Text render={<p />} variant="note" data-proposal-not-running>
             {notRunningWords(props.restarts?.notRunning ?? [])}
@@ -264,12 +308,10 @@ export function ProposalCard(props: ProposalCardProps) {
 function proposalBody({
   access,
   proposal,
-  recipient,
   chiefTarget,
 }: {
   readonly access: ProposalCardProps["access"];
   readonly proposal: ZeropsProposal;
-  readonly recipient: ProposalRecipient | undefined;
   readonly chiefTarget: ProposalCardProps["chiefTarget"];
 }) {
   if (proposal.kind === "access.set") {
@@ -340,28 +382,64 @@ function proposalBody({
       </Text>
     );
   }
-  if (proposal.kind !== "mate.message") return null;
-  const { to, words, attachment } = proposal.params;
+  return null;
+}
+
+/**
+ * A question to another Mate, while it waits on the reader: its own words first, read without a
+ * press and folded past a message's length as every message is (Show more opens the rest in
+ * place), then why it waits on one short line, then the presses.
+ */
+function PeerAskWords({
+  words,
+  attachment,
+  why,
+}: {
+  readonly words: string;
+  readonly attachment: { readonly title: string; readonly text: string } | undefined;
+  readonly why: string | undefined;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const folds = foldsLikeAMessage(words);
+  const folded = folds && !expanded;
   return (
-    <div className="grid min-w-0 gap-2">
-      <div className="flex min-w-0 items-center gap-2 text-caption" data-proposal-recipient>
-        <span className="text-muted-foreground">To</span>
-        {recipient === undefined ? null : (
-          // The Mate it goes to wears its own face, even where every face is the mark.
-          <MateFace
-            mark={false}
-            shape={recipient.shape}
-            size={20}
-            state="idle"
-            tint={recipient.tint}
-          />
-        )}
-        <span className="min-w-0 truncate font-medium text-foreground">
-          {recipient?.name ?? to.mateName}
-        </span>
-      </div>
-      <Words words={words} />
+    <div className="grid min-w-0 gap-2" data-proposal-question>
+      <Card className="min-w-0" variant="inset">
+        <p
+          className={cn(
+            "min-w-0 px-3 py-2 text-body whitespace-pre-wrap wrap-anywhere text-foreground",
+            folded && "max-h-44 overflow-hidden",
+          )}
+          data-proposal-words
+          data-proposal-words-folded={folded ? "true" : "false"}
+          style={
+            folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
+          }
+        >
+          {words}
+        </p>
+      </Card>
+      {folds ? (
+        <Text className="flex min-w-0" render={<div />} variant="voice">
+          <InlineButton
+            aria-expanded={expanded}
+            onClick={() => setExpanded((shown) => !shown)}
+            tone="muted"
+          >
+            {expanded ? "Show less" : "Show more"}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
+            />
+          </InlineButton>
+        </Text>
+      ) : null}
       {attachment === undefined ? null : <Attachment {...attachment} />}
+      {why === undefined ? null : (
+        <Text render={<p />} variant="remark" data-ask-why>
+          {why}
+        </Text>
+      )}
     </div>
   );
 }

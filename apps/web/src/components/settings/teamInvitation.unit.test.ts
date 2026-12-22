@@ -146,7 +146,7 @@ it("TI4: the shortcut list omits commands the hosted web does not bind", () => {
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | const minutes = Math.round((Date.parse(endedAt) - Date.parse(at)) / 60_000); → const minutes = Math.round((Date.parse(endedAt) - Date.parse(at)) / 1000);
 it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate, how long it went on from its first command to the end of its last, and what it read, while a restart between sessions stays its own line; breaks: an hour of reads shows as 60 h, or as a line per command", () => {
   const at = "2026-12-19T08:00:00.000Z";
-  const entry = (id: string, action: string, label: string, endedAt?: string) => ({
+  const entry = (id: string, action: string, label: string, endedAt: string | null = null) => ({
     id,
     at,
     action,
@@ -158,7 +158,7 @@ it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate,
     subjectId: "mate-wren",
     subjectLabel: label,
     sha: null,
-    ...(endedAt === undefined ? {} : { endedAt }),
+    endedAt,
   });
   const entries = [
     entry("short", "diagnostic_session", "journal", "2026-12-19T08:00:20.000Z"),
@@ -213,6 +213,7 @@ it("TI-MAIN-SWITCH: GitHub's switch of a repository's default branch is told onc
                 subjectId: null,
                 subjectLabel: "main → trunk",
                 sha: null,
+                endedAt: null,
               },
             ],
           },

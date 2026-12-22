@@ -2,7 +2,7 @@ import type { CrewHost, Crewmate } from "@t3tools/contracts";
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import type { Answers, AppAddress } from "./placeAddresses.ts";
-import { crewTryOf } from "./crew/crewTry.ts";
+import { crewTryOf, crewTryWait } from "./crew/crewTry.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
@@ -80,7 +80,11 @@ export function crewCopyAddress(
     ],
     versionKey: crewmate.lane?.branch,
   });
-  return { tries, address };
+  return {
+    tries,
+    address,
+    wait: crewTryWait(tries, crewmate, host),
+  };
 }
 
 /** The crew action can open a serving copy before there is an HQ Draft for it. */

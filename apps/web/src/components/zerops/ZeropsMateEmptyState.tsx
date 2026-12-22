@@ -120,6 +120,7 @@ export function ZeropsMateEmptyState({
       mate={mate}
       offer={offer}
       phase={state.phase}
+      standUpSince={state.standUpSince}
       standUpFailure={state.standUpFailure}
       runtimes={state.runtimes}
       signIn={state.signIn}
@@ -145,6 +146,8 @@ export interface MateEmptyState {
   /** The stand-up's phase for this viewer, or `null` where it is not theirs. */
   readonly phase: MateStandUpPhase | null;
   readonly standUpFailure?: MateStandUpFailure | undefined;
+  /** Since when it stands up, wall ms, as its Mate says; undefined where it does not. */
+  readonly standUpSince?: number | undefined;
   /** The sign-in, once the agents' sign-in is known; null before. */
   readonly signIn: ReactNode | null;
   /** The one sign-in verdict the menu, page, composer and Crew render. */
@@ -241,6 +244,7 @@ export function useMateEmptyState({
 
   return {
     phase: phase === "sign-in" && !offersSignIn ? null : phase,
+    standUpSince: standUp.since,
     standUpFailure:
       stoppedBy === undefined
         ? undefined
@@ -351,6 +355,7 @@ const SIGN_IN_KINDS: ReadonlySet<ArrivalKind> = new Set([
 export function MateEmptyStateView({
   mate: named,
   phase,
+  standUpSince,
   standUpFailure,
   signIn,
   signInStanding,
@@ -369,6 +374,8 @@ export function MateEmptyStateView({
   /** Null while the directory has not named the Mate: its places held, empty. */
   readonly mate: DrawnMate | null;
   readonly phase: MateStandUpPhase | null;
+  /** Since when it stands up (`MateEmptyState.standUpSince`): the bar's clock. */
+  readonly standUpSince?: number | undefined;
   /** Its setup never started: that is what the stage says, whatever else is on its way. */
   readonly standUpFailure?: MateStandUpFailure | undefined;
   /** The sign-in, once the agents' sign-in is known; null before. */
@@ -481,7 +488,7 @@ export function MateEmptyStateView({
             caption={sentence}
             label={`${mate.name} standing up`}
             paceMs={STAND_UP_PACE_MS}
-            since={undefined}
+            since={standUpSince}
             steps={[`${clauses.join(" ").replace(/\.$/, "")}…`]}
           />
         ) : undefined

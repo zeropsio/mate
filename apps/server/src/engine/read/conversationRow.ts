@@ -182,11 +182,10 @@ const workOf = (view: ConversationView): BackgroundWork => {
 /** What the runs at work are known to work on (`ConversationView.about`); none known, nothing said. */
 const aboutOf = (view: ConversationView) => (view.about.length === 0 ? {} : { about: view.about });
 
-/**
- * The row's state: a question first, then the run on, an ask on a card, the queue, a
- * pause, a failure, rest.
- */
-export const rowStateOf = (view: ConversationView): ConversationRowState => {
+/** The open request the conversation waits on its person for, and what its row says it waits on. */
+export const waitedOn = (
+  view: ConversationView,
+): { readonly request: ViewRequest; readonly on: WaitsOn } | undefined => {
   const active = view.activeRun;
   const asked = view.openRequests.find(
     (request) =>
@@ -195,8 +194,28 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
   );
   // A secret for stage or production waits on a key, as a value for the Mate's own vault does.
   const on = asked?.ask.kind === "secret" ? "vault" : asked?.ask.kind;
-  if (asked !== undefined && on !== undefined && waitsOn(on)) {
-    return { kind: "waiting", on, words: askWords(asked), ...aboutOf(view) };
+  if (asked !== undefined && on !== undefined && waitsOn(on)) return { request: asked, on };
+  if (active !== null && (active.state === "running" || active.state === "waiting"))
+    return undefined;
+  const card = cardAsk(view);
+  // A plan for the Board waits on the person as a board ask does: older readers know that word.
+  const cardOn = card?.ask.kind === "board-plan" ? "board" : card?.ask.kind;
+  if (card !== undefined && cardOn !== undefined && waitsOn(cardOn))
+    return { request: card, on: cardOn };
+  // Nothing runs on: a question a restart left open waits on the person as a card's ask does.
+  const reasked = active === null ? restartQuestion(view) : undefined;
+  return reasked === undefined ? undefined : { request: reasked, on: "question" };
+};
+
+/**
+ * The row's state: a question first, then the run on, an ask on a card, the queue, a
+ * pause, a failure, rest.
+ */
+export const rowStateOf = (view: ConversationView): ConversationRowState => {
+  const active = view.activeRun;
+  const waits = waitedOn(view);
+  if (waits !== undefined) {
+    return { kind: "waiting", on: waits.on, words: askWords(waits.request), ...aboutOf(view) };
   }
   // A person's Stop in force says so on the row, whichever control or device sent it.
   const stopping = view.stopping === true ? { stopping: true as const } : {};
@@ -210,17 +229,6 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
       ...stopping,
       ...aboutOf(view),
     };
-  }
-  const card = cardAsk(view);
-  // A plan for the Board waits on the person as a board ask does: older readers know that word.
-  const cardOn = card?.ask.kind === "board-plan" ? "board" : card?.ask.kind;
-  if (card !== undefined && cardOn !== undefined && waitsOn(cardOn)) {
-    return { kind: "waiting", on: cardOn, words: askWords(card), ...aboutOf(view) };
-  }
-  // Nothing runs on: a question a restart left open waits on the person as a card's ask does.
-  const reasked = active === null ? restartQuestion(view) : undefined;
-  if (reasked !== undefined) {
-    return { kind: "waiting", on: "question", words: askWords(reasked), ...aboutOf(view) };
   }
   if (view.pausedUntil !== null) {
     return { kind: "paused", ...aboutOf(view) };

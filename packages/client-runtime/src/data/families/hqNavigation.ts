@@ -142,14 +142,14 @@ const Project = navigationRecord({
 
 export type HqAppValue = typeof App.Type;
 /**
- * An application's environments and recent rollouts, as its `deploys:<appId>` carries them; each
- * absent while unsaid.
+ * An application's environments, as navigation's `deploys:<appId>` carries them; its rollouts are
+ * on its `app-deploys` alone. Each absent while unsaid.
  */
-export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments"> & {
+export type HqAppDeploysValue = Omit<typeof AppDeploys.Type, "environments" | "rollouts"> & {
   /**
-   * The readable environments in HQ's order, the outside production among them, each with its
-   * jobs' brief, and its jobs while HQ still sends them here (before wire 7; `knownAppDeliveries`
-   * holds them after); absent while unsaid.
+   * The readable environments in HQ's order, the outside production among them, a Zerops one
+   * with its jobs' brief (`knownAppDeliveries` holds the jobs), a Git one with its push jobs;
+   * absent while unsaid.
    */
   readonly environments?: ReadonlyArray<HqNavigationDeliveryEnvironment | HqOutsideEnvironment>;
   /** The environments HQ sent that this build cannot read; absent when none. */
@@ -302,7 +302,18 @@ export const decodeMateDetail = (raw: unknown) =>
     })),
     health: Option.some(mateSummaryHealthOf(raw)),
     stage: Option.some(stageOf(raw)),
+    decidedAt: Option.some(decidedAtOf(raw)),
   });
+
+/**
+ * When a proposal of the Mate was last decided, or its first outcome recorded (an ISO instant), as
+ * its `mate-detail` carries it: it moves on each, so an open card hears another person's decision.
+ * None before the first.
+ */
+function decidedAtOf(raw: unknown): string | null {
+  if (typeof raw !== "object" || raw === null || !("decidedAt" in raw)) return null;
+  return typeof raw.decidedAt === "string" && raw.decidedAt !== "" ? raw.decidedAt : null;
+}
 
 const decodeStage = Schema.decodeUnknownOption(HqMateStage);
 /** A Mate's stage whole as its `mate-detail` carries it (wire 10); none unsaid. */

@@ -1,18 +1,10 @@
-import type { ResolvedKeybindingsConfig } from "@t3tools/contracts";
-import { ChevronRightIcon } from "lucide-react";
-import { shortcutLabelForCommand } from "../keybindings";
-import type {
-  CommandPaletteActionItem,
-  CommandPaletteGroup,
-  CommandPaletteSubmenuItem,
-} from "./CommandPalette.logic";
+import type { CommandPaletteActionItem, CommandPaletteGroup } from "./CommandPalette.logic";
 import {
   CommandCollection,
   CommandGroup,
   CommandGroupLabel,
   CommandItem,
   CommandList,
-  CommandShortcut,
 } from "./ui/command";
 import { Text } from "~/components/ui/text";
 
@@ -21,23 +13,17 @@ interface CommandPaletteResultsProps {
   statusMessage?: string | null;
   groups: ReadonlyArray<CommandPaletteGroup>;
   highlightedItemValue?: string | null;
-  isActionsOnly: boolean;
-  keybindings: ResolvedKeybindingsConfig;
-  onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
+  onExecuteItem: (item: CommandPaletteActionItem) => void;
 }
 
+/** The file picker's list: a file's name over its path, Enter opens it. */
 export function CommandPaletteResults(props: CommandPaletteResultsProps) {
   if (props.groups.length === 0) {
-    const message =
-      props.statusMessage ??
-      props.emptyStateMessage ??
-      (props.isActionsOnly
-        ? "No matching actions."
-        : "No matching commands, projects, or threads.");
+    const message = props.statusMessage ?? props.emptyStateMessage ?? "Nothing matches.";
     return (
       <Text className="py-10 text-center" render={<div />} variant="description">
-        {/* Nothing to say yet (`paletteNoMatchMessage`): the line's room is held, so the box never
-            grows when the sentence comes. */}
+        {/* Nothing to say yet: the line's room is held, so the box never grows when the sentence
+            comes. */}
         {message === "" ? <span aria-hidden="true">{"\u00a0"}</span> : message}
       </Text>
     );
@@ -55,19 +41,14 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
           <CommandGroup items={group.items} key={group.value}>
             <CommandGroupLabel>{group.label}</CommandGroupLabel>
             <CommandCollection>
-              {(item) =>
-                item.disabled ? (
-                  <DisabledCommandPaletteResultRow item={item} key={item.value} />
-                ) : (
-                  <CommandPaletteResultRow
-                    item={item}
-                    key={item.value}
-                    keybindings={props.keybindings}
-                    isActive={props.highlightedItemValue === item.value}
-                    onExecuteItem={props.onExecuteItem}
-                  />
-                )
-              }
+              {(item) => (
+                <CommandPaletteResultRow
+                  item={item}
+                  key={item.value}
+                  isActive={props.highlightedItemValue === item.value}
+                  onExecuteItem={props.onExecuteItem}
+                />
+              )}
             </CommandCollection>
           </CommandGroup>
         ))}
@@ -76,45 +57,11 @@ export function CommandPaletteResults(props: CommandPaletteResultsProps) {
   );
 }
 
-function DisabledCommandPaletteResultRow(props: {
-  item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
-}) {
-  return (
-    <div className="flex min-h-8 select-none items-center gap-2 rounded-control px-2 py-1.5 text-body opacity-64 sm:min-h-7">
-      {props.item.icon}
-      {props.item.description ? (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1.5 text-body text-foreground">
-            {props.item.titleLeadingContent}
-            <span className="truncate">{props.item.title}</span>
-          </span>
-          {props.item.description ? (
-            <span className="min-w-0 text-muted-foreground/70 text-caption">
-              {props.item.description}
-            </span>
-          ) : null}
-        </span>
-      ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-body text-foreground">
-          {props.item.titleLeadingContent}
-          <span className="truncate">{props.item.title}</span>
-        </span>
-      )}
-      {props.item.titleTrailingContent}
-    </div>
-  );
-}
-
 function CommandPaletteResultRow(props: {
-  item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
+  item: CommandPaletteActionItem;
   isActive: boolean;
-  keybindings: ResolvedKeybindingsConfig;
-  onExecuteItem: (item: CommandPaletteActionItem | CommandPaletteSubmenuItem) => void;
+  onExecuteItem: (item: CommandPaletteActionItem) => void;
 }) {
-  const shortcutLabel = props.item.shortcutCommand
-    ? shortcutLabelForCommand(props.keybindings, props.item.shortcutCommand)
-    : null;
-
   return (
     <CommandItem
       value={props.item.value}
@@ -129,32 +76,16 @@ function CommandPaletteResultRow(props: {
       {props.item.icon}
       {props.item.description ? (
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1.5 text-body text-foreground">
-            {props.item.titleLeadingContent}
-            <span className="truncate">{props.item.title}</span>
+          <span className="truncate text-body text-foreground">{props.item.title}</span>
+          <span className="min-w-0 text-muted-foreground/70 text-caption">
+            {props.item.description}
           </span>
-          {props.item.description ? (
-            <span className="min-w-0 text-muted-foreground/70 text-caption">
-              {props.item.description}
-            </span>
-          ) : null}
         </span>
       ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-body text-foreground">
-          {props.item.titleLeadingContent}
-          <span className="truncate">{props.item.title}</span>
+        <span className="flex min-w-0 flex-1 items-center truncate text-body text-foreground">
+          {props.item.title}
         </span>
       )}
-      {props.item.titleTrailingContent}
-      {props.item.timestamp ? (
-        <span className="min-w-12 shrink-0 text-right text-caption tabular-nums text-muted-foreground/70">
-          {props.item.timestamp}
-        </span>
-      ) : null}
-      {shortcutLabel ? <CommandShortcut>{shortcutLabel}</CommandShortcut> : null}
-      {props.item.kind === "submenu" ? (
-        <ChevronRightIcon className="-me-0.5 ms-auto size-4 shrink-0 text-muted-foreground/70" />
-      ) : null}
     </CommandItem>
   );
 }

@@ -106,7 +106,7 @@ import type { MessagesTimeline } from "~/components/chat/MessagesTimeline";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import type { TimelineEntry, WorkLogEntry } from "~/session-logic";
 import { RegistryContext } from "@effect/atom-react";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import { AtomRegistry } from "effect/reactivity";
 import { hqPeopleAtom } from "~/state/zerops";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";

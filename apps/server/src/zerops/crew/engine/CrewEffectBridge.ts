@@ -600,7 +600,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
             case "timed-out":
               return settle({ _tag: outcome._tag, tail: outcome.tail });
             case "killed":
-              return settle({ _tag: "killed", signal: outcome.signal, tail: outcome.tail });
+            case "out-of-heap":
+              return settle(outcome);
             case "lane-missing":
               return settle({ _tag: "lane-missing" });
           }
@@ -693,7 +694,13 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 env: asked.env,
               },
         ),
-      verdict: (value) => Effect.succeed(appState(value)),
+      // Asked to run, a copy that is gone is why nothing started; asked to stop, it is an app stopped.
+      verdict: (value) =>
+        Effect.succeed(
+          value.state === "lane-missing"
+            ? { state: "stopped", failure: "its copy of the code is missing" }
+            : appState(value),
+        ),
     },
   );
 

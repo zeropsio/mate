@@ -16,6 +16,7 @@ const repo = {
   name: "api",
   mainHead: SHA,
   updatedAt: "2026-10-06T00:00:00Z",
+  main: { branch: "main", head: SHA, movedAt: null, movedBy: null },
 };
 const tier = {
   state: "present",

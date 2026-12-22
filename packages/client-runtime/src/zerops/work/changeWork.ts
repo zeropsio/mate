@@ -12,6 +12,7 @@ import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
 import { isRecipeChange } from "../projectFlow.ts";
 import type { StandingReader } from "../standingReader.ts";
+import { mergedByOf } from "./changeByline.ts";
 import { standingFacts } from "../standingTable.ts";
 import type {
   ProcessCrew,
@@ -24,6 +25,7 @@ import type {
 } from "./processSteps.ts";
 import {
   draftAccepts,
+  namedPerson,
   openedPullRequest,
   previewCheck,
   workHold,
@@ -61,7 +63,7 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
         readonly landedOutside?: boolean | undefined;
       }>
     | undefined;
-  readonly merge?: Pick<NonNullable<HqChange["merge"]>, "repos"> | undefined;
+  readonly merge?: Pick<NonNullable<HqChange["merge"]>, "repos" | "state" | "by"> | undefined;
   /** Why HQ refused its last Merge, and in which repository. */
   readonly mergeRefusal?: Pick<NonNullable<HqChange["mergeRefusal"]>, "repo"> | undefined;
   readonly mergedAt?: string | null | undefined;
@@ -168,6 +170,22 @@ function mergeRefusedRepo(change: ChangeWorkRecord): string | undefined {
 }
 
 /**
+ * Who merged it, as HQ's standing says: GitHub only where it was merged there, outside Mate (a
+ * Merge pressed in Mate may travel through GitHub, which is no merger); else the person HQ
+ * recorded, and nobody where a rule merged it.
+ */
+function mergedWhoOf(
+  change: ChangeWorkRecord,
+  names: Parameters<typeof namedPerson>[1],
+): Pick<WorkChangeFacts, "mergedOnGithub" | "mergedBy"> {
+  const ended = change.standing?.change;
+  if (ended?.kind !== "merged") return {};
+  if (ended.reason === "on GitHub") return { mergedOnGithub: true };
+  const by = ended.note === "by rule" ? undefined : mergedByOf(change.merge);
+  return by === undefined ? {} : { mergedBy: namedPerson(by, names) };
+}
+
+/**
  * The one moment a change stands at, for its Mate and the reader: its Accepts as HQ offers them in
  * HQ's order, its pull request, its Preview check, its hold, its merge, Stage and release.
  */
@@ -259,9 +277,7 @@ export function changeWorkProcess(
     mergeSays: local.mergeSays,
     merging: local.merging,
     mergedAt: change.mergedAt,
-    ...(change.merge?.repos.some(({ via }) => via === "github") === true
-      ? { mergedOnGithub: true }
-      : {}),
+    ...mergedWhoOf(change, reader),
     ...mainChecksOf(change),
     ...(change.nextRelease === undefined ? {} : { nextRelease: change.nextRelease }),
     ...(change.releases === undefined ? {} : { releases: change.releases }),

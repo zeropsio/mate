@@ -18,6 +18,7 @@ import {
   standUpVerdictHandsOver,
   type RunRecord,
   type StandUpRow,
+  type StandUpHandedOver,
   type StandUpRowKind,
   type StandUpVerdict,
 } from "@t3tools/contracts";
@@ -203,6 +204,19 @@ export function mateSetupFailure(verdict: StandUpVerdict | null): MateSetupFailu
       cause === "" ? [] : [`${copy.charAt(0).toUpperCase()}${copy.slice(1)}: ${cause}`],
     ),
   };
+}
+
+/**
+ * Where the hand-over stands on every screen: the Mate says it (`record`), in any tab and after a
+ * reload. A press of this tab adds only what no run says: on its way, refused, or never answered.
+ */
+export function mateSetupHandOver(
+  record: StandUpHandedOver | null,
+  pressed: MateSetupHandOver | { readonly kind: "went" } | undefined,
+): MateSetupHandOver | { readonly kind: "went" } | undefined {
+  if (record?.kind === "went") return record;
+  if (pressed !== undefined && pressed.kind !== "went") return pressed;
+  return record ?? pressed;
 }
 
 /**

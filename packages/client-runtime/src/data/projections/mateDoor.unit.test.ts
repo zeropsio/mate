@@ -11,6 +11,7 @@ import { mateLinkScope } from "../families/mateLink.ts";
 import { makeAccountStore } from "../store.ts";
 import {
   matePage,
+  mateAsksSetting,
   mateRow,
   mateTakers,
   mentionableMates,
@@ -182,6 +183,25 @@ it("PJ258: A Mate reads automated on its row by HQ's mark, so the menu, its card
   });
   const rows = registry.get(store.data.project(orgMateRows, "org"));
   expect([rows.auto?.automated, rows.rw?.automated]).toEqual([true, false]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | if (placement.value.mate.automated === true) return undefined; →
+it("PJ-ASKSAUTOMATED: A person's Mate says who may ask it and an automated one says nothing, since HQ lets no Mate ask it; breaks: an automated Mate's page offers a setting that changes nothing", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  seedHqNavigation(store, "org", {
+    structure: {
+      apps: [],
+      ungrouped: [
+        { projectId: "auto", name: "Auto", mate: { face: "", automated: true } },
+        { projectId: "rw", name: "Rw", mate: { face: "" } },
+      ],
+    },
+  });
+  const asks = (projectId: string) =>
+    registry.get(store.data.project(mateAsksSetting, { orgId: "org", projectId }))?.asks;
+  expect([asks("auto"), asks("rw")]).toEqual([undefined, "owner"]);
   registry.dispose();
 });
 

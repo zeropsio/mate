@@ -38,7 +38,7 @@ import { SidebarContent, SidebarProvider } from "~/components/ui/sidebar";
 import { openAccountLifetime } from "~/zerops/accountLifetime";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import { RegistryContext } from "@effect/atom-react";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";

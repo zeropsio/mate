@@ -17,6 +17,7 @@ const readyDraft = {
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,
+  open: null,
 } satisfies Omit<HqNavigationChange, "number" | "title" | "updatedAt">;
 
 const DRAFTS = [

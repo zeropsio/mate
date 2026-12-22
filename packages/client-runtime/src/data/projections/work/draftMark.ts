@@ -10,8 +10,9 @@
 import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
 import { workPhaseLine } from "../../../zerops/phaseWords.ts";
 import { changeCard } from "../../../zerops/work/changeCard.ts";
+import { changeNow } from "../../../zerops/work/changeNow.ts";
 import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
-import { cardStanding, type DraftMotion } from "../../../zerops/work/workCard.ts";
+import { cardStanding } from "../../../zerops/work/workCard.ts";
 import { changeHoldRepo, sharedHold } from "../../../zerops/work/workStep.ts";
 import { standingRungTone } from "../../../zerops/work/workLadder.ts";
 import type { DraftMark, WorkReading } from "./index.ts";
@@ -82,23 +83,14 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
     repo !== undefined
       ? sharedHold(action.kind, repo)
       : undefined;
-  // Its card's moment: an Accept's check that runs, or a merge under way before main holds it.
-  const motion: DraftMotion | undefined =
-    process.at === "checking"
-      ? "checking"
-      : (process.at === "checked" || process.at === "setup") && process.merging === true
-        ? "merging"
-        : undefined;
   return {
     title: line.title,
     stop,
     tone,
+    now: (card?.now ?? changeNow(process, cardReader)).is,
     rung: standingRungTone(standing),
     waits,
     ...(word === "" ? {} : { word }),
-    ...(change.atWork === undefined ? {} : { atWork: true as const }),
-    ...(motion === undefined ? {} : { motion }),
-    ...(line.step.cell === "D12" ? { mateUpdate: true as const } : {}),
     ...(hold === undefined ? {} : { hold }),
   };
 }

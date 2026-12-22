@@ -84,7 +84,7 @@ export type ComposerCommandItem =
       description: string;
     }
   | {
-      /** Another of the person's Mates, by its face, name and project: a pick writes `@Name`. */
+      /** Another of the person's Mates, by its face, name and project: a pick writes `@name` (`mateMentionName`). */
       id: string;
       type: "mate";
       projectId: string;
@@ -93,6 +93,8 @@ export type ComposerCommandItem =
       shape: MateShapeId;
       label: string;
       description: string;
+      /** A colleague's Mate whose owner lets only their own Mates ask it: listed with why, never picked. */
+      blocked: boolean;
     };
 
 export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
@@ -251,8 +253,10 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       onMouseDown={(event) => {
         event.preventDefault();
       }}
+      aria-disabled={blockedItem(props.item) || undefined}
+      className={blockedItem(props.item) ? "opacity-60" : undefined}
       onClick={() => {
-        props.onSelect(props.item);
+        if (!blockedItem(props.item)) props.onSelect(props.item);
       }}
     >
       {props.item.type === "path" ? (
@@ -306,6 +310,11 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     </CommandItem>
   );
 });
+
+/** An item the menu lists for its reason but a pick does nothing with. */
+function blockedItem(item: ComposerCommandItem): boolean {
+  return item.type === "mate" && item.blocked;
+}
 
 /** A suggestion's option id: apart for every item, and for every composer on the page. */
 export function composerSuggestionOptionId(listId: string, itemId: string): string {

@@ -13,14 +13,6 @@ import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { isRecipeChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import {
-  changeStandingLine,
-  type ChangeStandingLine,
-  type StandingReader,
-} from "@t3tools/client-runtime/zerops";
-
-import type { ReviewTarget } from "~/zerops/review";
 
 /**
  * The changes the application menu lists and counts: its code changes, a part-adding one among
@@ -32,41 +24,6 @@ export function applicationChangeStandings<
   Change extends { readonly repos: ReadonlyArray<{ readonly repo: string }> },
 >(changes: ReadonlyArray<Change> | undefined): ReadonlyArray<Change> | undefined {
   return changes?.filter((change) => !isRecipeChange(change));
-}
-
-/** A change the menu's jump box finds: its standing line where the reader has a press on it. */
-export interface MenuStandingItem {
-  /** `#number`. */
-  readonly key: string;
-  readonly target: Extract<ReviewTarget, { readonly kind: "change" }>;
-  /** "#12": its number alone names it in the project. */
-  readonly label: string;
-  /** Its Mate, by name. */
-  readonly by: { readonly name: string } | undefined;
-  readonly mateProjectId?: string | undefined;
-  readonly standingLine: ChangeStandingLine;
-}
-
-export function menuStandingItem(input: {
-  readonly change: HqNavigationChange;
-  readonly groupId: string;
-  readonly by: MenuStandingItem["by"];
-  readonly reader: StandingReader;
-  readonly mateProjectId?: string | null | undefined;
-}): MenuStandingItem | undefined {
-  const { change, groupId, by, reader } = input;
-  const line = changeStandingLine(change, reader);
-  if (line === undefined) return undefined;
-  const reference = `#${String(change.number)}`;
-  return {
-    key: reference,
-    target: { kind: "change", groupId, number: change.number },
-    label: reference,
-    by,
-    mateProjectId:
-      input.mateProjectId === null ? undefined : (input.mateProjectId ?? change.mateProjectId),
-    standingLine: line,
-  };
 }
 
 /** What waits for production, as the menu's release mark tells it (`releaseWaits`). */

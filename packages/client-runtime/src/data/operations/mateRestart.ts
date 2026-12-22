@@ -9,6 +9,7 @@
  */
 import { platformWord } from "../../zerops/platformStatus.ts";
 import { platformTone, type ServiceStatus } from "../../zerops/platformStatus.ts";
+import type { OperationIntent } from "../model.ts";
 import type { OperationKind } from "./kind.ts";
 import {
   effectsByProcess,
@@ -36,6 +37,24 @@ declare module "../model.ts" {
  */
 export function restartWay(status: ServiceStatus | undefined): "restart" | "hq" {
   return status !== undefined && platformTone(status) === "failed" ? "hq" : "restart";
+}
+
+/**
+ * The one intent that brings a Mate's container back, in the way its status asks for
+ * (`restartWay`): every restart of a Mate, whichever screen offers it, submits this one. `id` is
+ * the press's own, which HQ keeps.
+ */
+export function mateRestartIntent(input: {
+  readonly orgId: string;
+  readonly projectId: string;
+  readonly serviceId: string;
+  readonly status: ServiceStatus | undefined;
+  readonly id: string;
+}): OperationIntent {
+  const { orgId, projectId, serviceId, status, id } = input;
+  return restartWay(status) === "hq"
+    ? { kind: "start-mate-restart", orgId, projectId, id }
+    : { kind: "mate-restart", orgId, projectId, serviceId };
 }
 
 export const mateRestart: OperationKind<"mate-restart"> = {

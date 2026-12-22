@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
 import {
+  accountStorageKeyOf,
+  closeAccountLifetime,
+  openAccountLifetime,
+} from "./accountLifetime.ts";
+import {
   dropHeldWords,
   heldWordsAfterReload,
   heldWordsGoing,
@@ -83,5 +88,68 @@ it("CDS-HELDWORDS-STEP: held words go once their Mate's conversation is read, an
   ] as const;
   for (const [change, does] of cases) {
     expect({ change, does: heldWordsStep({ ...read, ...change }) }).toEqual({ change, does });
+  }
+});
+
+// witness: apps/web/src/zerops/heldWords.ts | if (locks === undefined) take(); → if (locks !== undefined) take();
+it("CDS-HELDWORDS-TAB: words a closed tab still held go on in the tab left open, and a living tab's are its own; breaks: words sent from the jump box vanish with their tab, or go twice", async () => {
+  const owner = "held-words-tab";
+  const keyOf = (page: string) => accountStorageKeyOf(owner, `mate:held-words:${page}`);
+  const una: HeldWords = { ...words("Una", "For Una"), at: 1_000, sending: "no" };
+  const vera: HeldWords = { ...words("Vera", "For Vera"), at: 1_000, sending: "yes" };
+  const values = new Map([
+    [keyOf("closed"), JSON.stringify({ "p-Una": una })],
+    [keyOf("living"), JSON.stringify({ "p-Vera": vera })],
+  ]);
+  const living = Promise.withResolvers<void>();
+  const settled = () => new Promise((resolve) => setImmediate(resolve));
+  const globals = ["window", "navigator"] as const;
+  const originals = globals.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
+  const stub = (name: (typeof globals)[number], value: unknown) =>
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  stub("window", {
+    dispatchEvent: () => true,
+    CustomEvent,
+    localStorage: {
+      get length() {
+        return values.size;
+      },
+      key: (index: number) => [...values.keys()][index] ?? null,
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    },
+  });
+  stub("navigator", {
+    locks: {
+      request: async (name: string, ...rest: ReadonlyArray<unknown>) => {
+        if (name.endsWith(":living")) await living.promise;
+        return (rest.at(-1) as () => unknown)();
+      },
+    },
+  });
+  try {
+    openAccountLifetime(owner);
+    await settled();
+    expect(values.has(keyOf("closed"))).toBe(false);
+    expect(useHeldWords.getState().byProject).toEqual({ "p-Una": una });
+    expect(values.has(keyOf("living"))).toBe(true);
+
+    living.resolve();
+    await settled();
+    expect(values.has(keyOf("living"))).toBe(false);
+    expect(useHeldWords.getState().byProject["p-Vera"]).toEqual({ ...vera, sending: "lost" });
+
+    // This page holds both now under its own key, for whoever comes after it.
+    const [own, ...more] = [...values.values()].map((raw) => JSON.parse(raw));
+    expect(more).toEqual([]);
+    expect(Object.keys(own)).toEqual(["p-Una", "p-Vera"]);
+  } finally {
+    await closeAccountLifetime();
+    globals.forEach((name, index) => {
+      const original = originals[index];
+      if (original === undefined) Reflect.deleteProperty(globalThis, name);
+      else Object.defineProperty(globalThis, name, original);
+    });
   }
 });

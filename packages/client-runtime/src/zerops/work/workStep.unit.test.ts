@@ -13,6 +13,7 @@ import {
 import {
   changeWorkStep,
   previewFailedRepo,
+  WORK_ASK_PRESSES,
   workNeedWord,
   workStep,
   type WorkStepRow,
@@ -887,8 +888,14 @@ it("WSA80: An accepted run suppresses a lingering review ask while the check is 
   );
 });
 
+// witness: packages/client-runtime/src/zerops/work/workStep.ts |     phrase: (what: string) => `Review ${what}`, →     phrase: (what: string) => `Accept ${what}`,
+it("WSA-ASKREVIEW: A review HQ asks for says Review and never Accept, which HQ does not offer there; breaks: Needs you and the pill ask the reader to accept a change whose card offers no Accept", () => {
+  const { word, label, phrase } = WORK_ASK_PRESSES.review;
+  expect([word, label(), phrase("Menu")]).toEqual(["Review", "Review", "Review Menu"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |     word: RECONNECT_GITHUB, →     word: NEED_WORDS.fix,
-it("WSA146: Every Work ask's need word is said by the press that answers it on the work's own step; breaks: a change GitHub's lost connection holds reads Fix on the Board, in Needs you and in the pill while its press is Reconnect GitHub…", () => {
+it("WSA146: Every Work ask a press of the work's own step answers says its need in that press's word; breaks: a change GitHub's lost connection holds reads Fix on the Board, in Needs you and in the pill while its press is Reconnect GitHub…", () => {
   const rebuildFailed = { ...accepted, ...standingLiterals.rebuildFailedAuthor };
   const asked = (kind: HqWorkAsk["kind"], row: WorkStepRow, press: string) => ({
     kind,
@@ -916,7 +923,6 @@ it("WSA146: Every Work ask's need word is said by the press that answers it on t
       { ...change, state: "making", detail: { ...draft, ...standingLiterals.readyMergeFirst } },
       "accept-merge",
     ),
-    asked("review", { ...change, state: "making", detail: ready }, "accept"),
     asked("merge", { ...change, detail: mergeable }, "merge"),
     asked(
       "try-again",

@@ -542,7 +542,8 @@ export const message = (
   const member = b.member(handle);
   const sent = { text, card };
   // A person's own words, not a crew's card or the Mate's.
-  if (member.kind === "lead" && mate === undefined && card === null) leadHears(b, handle);
+  const persons = as.kind === "person" && mate === undefined && card === null;
+  if (member.kind === "lead" && persons) leadHears(b, handle);
   if (member.active !== null) {
     sendTurn(
       b,

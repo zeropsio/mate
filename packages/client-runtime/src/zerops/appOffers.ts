@@ -19,8 +19,8 @@ import {
 import type { HqDecision } from "@t3tools/shared/hqOffers";
 
 /**
- * A closed decision's code: HQ's `code` beside the sentence it sends as `reason`; an HQ before the code
- * sends only the sentence, which is then what is read.
+ * A closed decision's code: HQ's `code` beside the sentence it sends as `reason`; a refusal without a code is read
+ * by its sentence.
  */
 function codeOf(decision: Extract<HqDecision, { readonly allow: false }>): string {
   return decision.code ?? decision.reason;
@@ -38,12 +38,10 @@ const NOBODY_NAMED: ReleaseMergers = { mergers: undefined, nameOf: () => undefin
  * Whether this reader may release or roll back the application's Production at all, whatever the
  * offer holds (HQ's `releaseOffer.releaser`): who may act on a release or a roll back, and a
  * refusal in HQ's words, naming who releases where the application's limit on who merges holds
- * it. `undefined` while HQ has not said: nothing is claimed, and HQ decides at the press.
+ * it. `undefined` while the application is not read: nothing is claimed, and HQ decides at the press.
  */
 export function releaserOf(
-  app:
-    | { readonly releaseOffer?: { readonly releaser?: HqDecision } | null | undefined }
-    | undefined,
+  app: { readonly releaseOffer?: { readonly releaser: HqDecision } | null | undefined } | undefined,
   { mergers, nameOf }: ReleaseMergers = NOBODY_NAMED,
   verb: Exclude<LimitedVerb, "merge"> = "release",
 ): ReleaseGate | undefined {
@@ -89,6 +87,12 @@ export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): 
   return decisionWords(gate, mergers);
 }
 
+/** HQ's from-root note, as HQ words it and as the web does: the fact is `fromRoot`, never these words. */
+const FROM_ROOT_NOTES = [
+  "Mate can't tell which of these Production already has · a release takes all of main",
+  RELEASE_FROM_ROOT,
+] as const;
+
 /**
  * What HQ's open gate says beside its from-root note, which `fromRoot` carries as a fact: each change
  * it carries merged in only some of its repositories ("#5 merged in web, not in api"), joined by
@@ -98,9 +102,8 @@ export function openGateHalves(offer: GatedOffer): string | undefined {
   const { gate } = offer;
   if (!gate.allow) return undefined;
   const said = gate.reason?.trim() ?? "";
-  const rest = said.startsWith(RELEASE_FROM_ROOT)
-    ? said.slice(RELEASE_FROM_ROOT.length).replace(/^\s*·\s*/u, "")
-    : said;
+  const note = FROM_ROOT_NOTES.find((words) => said.startsWith(words));
+  const rest = note === undefined ? said : said.slice(note.length).replace(/^\s*·\s*/u, "");
   return rest === "" ? undefined : rest;
 }
 
@@ -211,7 +214,7 @@ export function releaseOthersOf(
 export function rollbackOthersOf(
   offer:
     | {
-        readonly releaser?: HqDecision | undefined;
+        readonly releaser: HqDecision;
         readonly releasers?: ReadonlyArray<string> | undefined;
       }
     | null

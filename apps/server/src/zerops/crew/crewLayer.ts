@@ -20,6 +20,7 @@ import { ServerConfig } from "../../config.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
 import { isZeropsEnvironment } from "../ZeropsEnvironment.ts";
+import * as ZeropsServiceMemory from "../ZeropsServiceMemory.ts";
 import * as CrewApp from "./CrewApp.ts";
 import * as CrewChecks from "./CrewChecks.ts";
 import { CrewEngine, inertCrewEngine } from "./CrewEngine.ts";
@@ -63,7 +64,7 @@ const crewServicesLayer = Layer.mergeAll(
   CrewHome.layer,
   CrewRuntime.layer,
 ).pipe(
-  Layer.provideMerge(CrewChecks.layer),
+  Layer.provideMerge(CrewChecks.layer.pipe(Layer.provide(ZeropsServiceMemory.layer))),
   Layer.provideMerge(CrewShell.layer),
   Layer.provideMerge(CrewStore.layer),
 );

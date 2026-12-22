@@ -38,6 +38,7 @@ import {
   type PathStop,
 } from "@t3tools/client-runtime/zerops/work/changeCard";
 import type {
+  PressedAct,
   ProcessAct,
   ProcessReader,
   WorkProcess,
@@ -107,7 +108,7 @@ export interface ChangeCardProps {
   readonly onMinimised: (minimised: boolean) => void;
   /** Opens the change's detail. */
   readonly onOpen: () => void;
-  readonly onPress: (act: ProcessAct) => void;
+  readonly onPress: (press: PressedAct) => void;
   readonly onCopyLink?: (() => void) | undefined;
   /** Drop's confirmation, where HQ offers the reader Drop. */
   readonly onDrop?: (() => void) | undefined;
@@ -651,7 +652,7 @@ function MinimisedCard({
               aria-describedby={press.does === undefined ? undefined : tipId}
               aria-disabled={typeof standing === "object" || undefined}
               disabled={pressing || standing === "waits"}
-              onClick={() => onPress(press.act)}
+              onClick={() => onPress(press)}
               size="xs"
               variant={press.look === "quiet" ? "ghost" : press.look}
             >
@@ -1026,7 +1027,7 @@ function OpenCard({
           standingOf={standingOf}
           number={number}
           onHover={setHovered}
-          onPress={(press) => onPress(press.act)}
+          onPress={onPress}
           presses={presses}
           // Its sheet or the side panel shows it: their press is the one that stands out.
           quiet={picked}
@@ -1070,7 +1071,7 @@ function OpenCard({
               <Button
                 aria-label={askPress(builder ?? mate).label}
                 disabled={pressing}
-                onClick={() => onPress("ask-to-change")}
+                onClick={() => onPress({ act: "ask-to-change" })}
                 size="xs"
                 variant="ghost-muted"
               >
@@ -1089,7 +1090,7 @@ function OpenCard({
               </Button>
             ) : (
               <CardMenu
-                onStop={model.mayStop ? () => onPress("stop-check") : undefined}
+                onStop={model.mayStop ? () => onPress({ act: "stop-check" }) : undefined}
                 onMinimise={() => onMinimised(true)}
                 onCopyLink={number === undefined ? undefined : onCopyLink}
                 onDrop={number === undefined ? undefined : onDrop}

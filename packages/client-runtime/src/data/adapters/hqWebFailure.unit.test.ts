@@ -51,16 +51,16 @@ it("AD90: A report HQ refuses, cannot take or has no account for changes nothing
   const reporter = webFailureReporter(() => hq);
   const first = { orgId: "org-1", projectId: "project-1" };
   const second = { orgId: "org-1", projectId: "project-2" };
-  const render = { surface: "route", error: new Error("Cannot draw the route") } as const;
+  const met = { source: "render", name: "TypeError", place: "a.js:1:2", route: "/" } as const;
   expect(() => reporter.failed(first, "descriptor-unreachable")).not.toThrow();
-  expect(() => reporter.renderFailed(first.orgId, render)).not.toThrow();
+  expect(() => reporter.browserError(first.orgId, met)).not.toThrow();
   expect(reports).toEqual([]);
 
   hq = {
     webFailure: (report) => {
       reports.push(report);
       const cause =
-        report.projectId === first.projectId
+        report.kind !== "browser-error" && report.projectId === first.projectId
           ? new HqError({ kind: "refused", code: "too_many_requests", status: 429, message: "429" })
           : new Error("network");
       const rejection = Promise.reject<void>(cause);
@@ -81,14 +81,15 @@ it("AD90: A report HQ refuses, cannot take or has no account for changes nothing
   expect(() => reporter.failed(first, "descriptor-unreachable")).not.toThrow();
   expect(() => reporter.failed(second, "identity-failed")).not.toThrow();
   expect(() => reporter.failed(second, "identity-failed")).not.toThrow();
-  expect(() => reporter.renderFailed(first.orgId, render)).not.toThrow();
-  expect(() => reporter.renderFailed(first.orgId, render)).not.toThrow();
+  expect(() => reporter.browserError(first.orgId, met)).not.toThrow();
+  expect(() => reporter.browserError(first.orgId, met)).not.toThrow();
   await Promise.allSettled(pending);
-  expect(handled).toEqual([undefined, undefined, undefined]);
+  expect(handled).toEqual([undefined, undefined, undefined, undefined]);
   expect(reports).toEqual([
     { projectId: "project-1", kind: "descriptor-unreachable" },
     { projectId: "project-2", kind: "identity-failed" },
-    { kind: "render-failed", surface: "route", error: "Cannot draw the route" },
+    { kind: "browser-error", ...met },
+    { kind: "browser-error", ...met },
   ]);
 
   const throwing = webFailureReporter(() => ({
@@ -97,56 +98,5 @@ it("AD90: A report HQ refuses, cannot take or has no account for changes nothing
     },
   }));
   expect(() => throwing.failed(first, "opening-deadline")).not.toThrow();
-  expect(() => throwing.renderFailed(first.orgId, render)).not.toThrow();
-});
-
-// witness: packages/client-runtime/src/data/adapters/hqWebFailure.ts | if (reportedRenders.has(key)) return null; →
-it("AD135: A failed render sends one HQ report per page for its surface and first 200 characters of the error's first line. Repeated renders of the same failure would flood operator History", () => {
-  const reports: Array<{ readonly orgId: string; readonly report: Report }> = [];
-  const reporter = webFailureReporter((orgId) => ({
-    webFailure: async (report) => {
-      reports.push({ orgId, report });
-    },
-  }));
-  const mate = { orgId: "org-1", projectId: "project-1" };
-  const line = "🧩".repeat(200);
-  const first = {
-    surface: "right-panel",
-    error: new Error(`${line} extra\r\nFirst stack`),
-    projectId: mate.projectId,
-  } as const;
-  reporter.renderFailed(mate.orgId, first);
-  reporter.renderFailed(mate.orgId, first);
-  reporter.opened(mate);
-  reporter.renderFailed("org-2", { surface: "right-panel", error: `${line} other\nOther stack` });
-  reporter.renderFailed(mate.orgId, {
-    surface: "right-panel",
-    error: new Error("Cannot draw the view\r\nStack"),
-    projectId: mate.projectId,
-  });
-  reporter.renderFailed(mate.orgId, { surface: "route", error: "Cannot draw the view\nStack" });
-  expect(reports).toEqual([
-    {
-      orgId: mate.orgId,
-      report: {
-        kind: "render-failed",
-        projectId: mate.projectId,
-        surface: "right-panel",
-        error: line,
-      },
-    },
-    {
-      orgId: mate.orgId,
-      report: {
-        kind: "render-failed",
-        projectId: mate.projectId,
-        surface: "right-panel",
-        error: "Cannot draw the view",
-      },
-    },
-    {
-      orgId: mate.orgId,
-      report: { kind: "render-failed", surface: "route", error: "Cannot draw the view" },
-    },
-  ]);
+  expect(() => throwing.browserError(first.orgId, met)).not.toThrow();
 });

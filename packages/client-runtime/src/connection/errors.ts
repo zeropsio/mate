@@ -91,12 +91,6 @@ export function mapRemoteEnvironmentError(
         detail: "The environment credential does not grant the required access.",
         traceId: error.traceId,
       });
-    case "EnvironmentRequestInvalidError":
-      return new ConnectionBlockedError({
-        reason: "configuration",
-        detail: "The environment rejected the authentication request.",
-        traceId: error.traceId,
-      });
     case "EnvironmentResourceNotFoundError":
       // Not expected during connection authorization, but the shared request
       // error type now includes it (used by resource fetches like the thread

@@ -17,6 +17,8 @@ const row = (
   standing: FlowReleaseRow["standing"],
   verdict: FlowReleaseRow["verdict"] = "approved",
 ): FlowReleaseRow => ({
+  effects: [],
+  tags: [],
   tag,
   verdict,
   detail: undefined,
@@ -161,6 +163,9 @@ it("ZV584: A release whose deploys failed says each failed service's reason as i
             { service: "api", sha, job: "41", state: "failed", reason: "build: npm ci exited 1" },
             { service: "web", sha, job: "42", state: "failed", reason: "deploy: port 3000 closed" },
           ],
+          requestedBy: "user-1",
+          steps: [],
+          jobs: [],
         },
       },
     ],

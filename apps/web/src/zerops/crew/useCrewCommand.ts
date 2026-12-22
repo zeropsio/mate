@@ -12,9 +12,9 @@ import type { MateCrewmate } from "@t3tools/shared/crewHome";
  * (`crewRefusalSentence`): the engine's detail, or its reason's own words.
  *
  * A press may name its `origin` — the row or button it came from — so its
- * failure shows there (`errorAt`), not in a line of its own. A failure lasts
- * until the next request or for {@link CREW_FAILURE_SHOWN_MS}, whichever comes
- * first: a refusal is news about a press, not a state of the crew.
+ * failure shows there (`errorAt`), not in a line of its own. A failure stands
+ * until the surface's next request: no clock takes it from someone who has not
+ * read it yet.
  */
 import { crewRefusalSentence } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
@@ -33,7 +33,7 @@ import {
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import * as Schema from "effect/Schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import { useAtomCommand } from "../../state/use-atom-command";
 import { crewCommands, crewFilesAtom } from "./crewCommands";
@@ -60,9 +60,6 @@ export function crewFailureCauseOf(cause: unknown): CrewFailureCause {
     ? { reason: cause.reason, detail: cause.detail }
     : { reason: null, detail: pressFailureWords(cause) };
 }
-
-/** How long a refused press says so. */
-const CREW_FAILURE_SHOWN_MS = 10_000;
 
 interface CrewFailure {
   readonly sentence: string;
@@ -285,12 +282,6 @@ export function useCrewCommand(
     },
     [],
   );
-
-  useEffect(() => {
-    if (failure === null) return;
-    const timer = setTimeout(() => setFailure(null), CREW_FAILURE_SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [failure]);
 
   const send = useCallback(
     async (command: CrewCommand, origin?: string) => {

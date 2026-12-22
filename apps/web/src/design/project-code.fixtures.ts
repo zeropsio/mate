@@ -11,6 +11,7 @@ export const weather: RepoListEntry = {
   mainHead: null,
   updatedAt: syncedAt,
   remote: null,
+  main: { branch: "main", head: null, movedAt: null, movedBy: null },
 };
 
 const remote = {
@@ -102,6 +103,17 @@ export const gone = {
   ...synced,
   name: "harbor-old",
   remote: { ...lostRemote, url: "https://github.com/acme/harbor-old.git", githubState: "gone" },
+} satisfies RepoListEntry;
+
+export const productionBranch = {
+  ...synced,
+  name: "harbor-shop",
+  remote: {
+    ...remote,
+    url: "https://github.com/acme/harbor-shop.git",
+    githubState: "present",
+    pauseReason: "production_branch",
+  },
 } satisfies RepoListEntry;
 
 export const mainRefused = {

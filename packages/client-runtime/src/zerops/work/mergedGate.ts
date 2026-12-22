@@ -25,8 +25,8 @@ export interface MergedGateRelease {
   /** Who may release now under the application's limit, by Zerops user id; `null`: HQ names nobody. */
   readonly releasers: ReadonlyArray<string> | null;
   /**
-   * HQ records nothing some Production part runs, so its candidate counts that part from the root
-   * and nobody can tell which merged changes Production already has (HQ's `fromRoot`).
+   * Production runs a version HQ records no deploy of, so nobody can tell which merged changes it
+   * already has (`projectRelease.fromRoot`).
    */
   readonly fromRoot: boolean;
   /** Production is a project Zerops does not list to the reader (HQ's `hiddenEnvironments`). */
@@ -40,6 +40,8 @@ export interface MergedGateRelease {
   readonly putLiveByOthers?: boolean;
   /** Nothing is merged for the first release to take (HQ's `nothing_merged`), whatever the count. */
   readonly putLiveEmpty?: boolean;
+  /** A merged change waits, in a part Production runs or in one it leaves out, whatever the count. */
+  readonly merged: boolean;
   /** Why that verdict waits for more than a merge or who releases, in HQ's words (`firstReleaseRefusal`). */
   readonly putLiveSays?: string | null;
 }
@@ -140,12 +142,12 @@ export type MergedGateState =
 
 /**
  * Who makes the first release, before Production exists, as HQ's Put it live verdict and its
- * offer's `releasers` say: the reader (`yours`); someone else, named where HQ names them
- * (`theirs`); nobody may now (`nobody`); or it waits (`waits`: nothing merged, or HQ refuses
+ * offer's `releasers` say: the reader (`yours`; `empty`: only the application's own setup is
+ * merged, so no change waits for it); someone else, named where HQ names them (`theirs`); nobody may now (`nobody`); or it waits (`waits`: nothing merged, or HQ refuses
  * the reader for more than who releases, `says` why where it does: its setup not merged yet, …).
  */
 export type FirstReleaser =
-  | { readonly kind: "yours" }
+  | { readonly kind: "yours"; readonly empty: boolean }
   | { readonly kind: "theirs"; readonly releasers: ReadonlyArray<GatePerson> | null }
   | { readonly kind: "nobody" }
   | { readonly kind: "waits"; readonly empty: boolean; readonly says?: string };
@@ -221,7 +223,7 @@ function firstReleaseOf(
   person: (id: string) => GatePerson,
 ): FirstReleaser {
   // HQ's start takes it: the count may leave out changes outside production's setup.
-  if (release.putLive === true) return { kind: "yours" };
+  if (release.putLive === true) return { kind: "yours", empty: !release.merged };
   // Refused, nothing merged comes before any can't (HQ answers permission first): there is no
   // first release yet for anyone.
   const empty = release.putLiveEmpty ?? count === 0;

@@ -10,6 +10,7 @@ import {
 import type { FlowPullRequest } from "./projectFlow.ts";
 import { flowStandingLine } from "./mateNextStep.ts";
 import { standingLiterals } from "./standingLiterals.ts";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { codeStanding, type CodeStanding } from "./codeStanding.ts";
 
 const pull = (repository: string, number: number, failed = false): FlowPullRequest => ({
@@ -162,19 +163,29 @@ it("ZV184: A repository's open changes are said as their count, each status with
       },
     }),
   });
-  expect(gitChangesStatus([])).toBeUndefined();
-  expect(gitChangesStatus([row(pull("app", 3))])).toEqual({
+  expect(gitChangesStatus([], {})).toBeUndefined();
+  expect(gitChangesStatus([row(pull("app", 3))], {})).toEqual({
     open: 1,
     words: "ready to merge",
     tone: "off",
   });
   expect(
-    gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))]),
+    gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))], {}),
   ).toEqual({
     open: 3,
     words: "2 ready to merge, 1 doesn’t build on today’s merged code",
     tone: "attention",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/gitOverview.ts | standing === undefined ? undefined : markedLine(standing, marks[changeWorkKey(pull.number)]), → standing,
+it("ZV-MARKEDCOUNT: A repository's open changes are counted as their cards stand them; breaks: the Git page says a change is ready to merge while its card says Checking", () => {
+  const change = pull("app", 3);
+  expect(
+    gitChangesStatus([{ pull: change, line: "", standing: flowStandingLine(change) }], {
+      [changeWorkKey(3)]: { stop: 2, now: "checking", rung: "busy", word: "Checking" },
+    }),
+  ).toEqual({ open: 1, words: "Checking", tone: "busy" });
 });
 
 // witness: packages/client-runtime/src/zerops/gitOverview.ts | tab === "open" || → false ||

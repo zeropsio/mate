@@ -1,10 +1,8 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Atom } from "effect/reactivity";
 import {
-  changeWorkKey,
   type ApplicationFlow,
   UNREAD_APPLICATION_FLOW,
-  workReference,
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
@@ -89,8 +87,6 @@ import {
 } from "react";
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { changeStandingLine } from "@t3tools/client-runtime/zerops";
-import { formatShortTimestamp } from "~/timestampFormat";
 import type { SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
@@ -111,7 +107,7 @@ import { MateUnit } from "./SidebarMateUnit";
 import { MateSignInLine } from "./SidebarMateSignInLine";
 import { MateComingLine } from "./SidebarMateComingLine";
 import { useTagsRoom } from "./useTagsRoom";
-import { flashOnce, focusOnceFree, revealLanding } from "./sidebarRevealLanding";
+import { flashOnce, focusOnceFree, revealedMateRow } from "./sidebarRevealLanding";
 import { ProjectNameMarks, type ProjectReviewData, RowMarksScope } from "./SidebarRowMarks";
 import { MateDeletingLine } from "./SidebarMateDeletingLine";
 import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
@@ -134,12 +130,7 @@ import {
 } from "~/zerops/useZeropsMateOwners";
 import { SidebarCrewMinis, useCrewRows } from "./crew/SidebarCrewMinis";
 import { ProjectSites, type ProjectSitesInput } from "./SidebarProjectSites";
-import {
-  applicationChangeStandings,
-  menuStandingItem,
-  type MenuStandingItem,
-  type ReleaseWaiting,
-} from "./SidebarProjectReview.logic";
+import { applicationChangeStandings, type ReleaseWaiting } from "./SidebarProjectReview.logic";
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
@@ -194,15 +185,14 @@ import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine"
 import { useSidebarJump } from "./sidebarJump";
 import { useMateFaceLine, useMateFaceViews } from "./mateFaceLine";
 import { mateRunOf } from "./mateFaceLine.logic";
-import { useSidebarReveal, type SidebarRevealTarget } from "~/zerops/sidebarReveal";
+import { useSidebarReveal } from "~/zerops/sidebarReveal";
 import {
   EMPTY_JUMP_INDEX,
   jumpMateOf,
-  type JumpChange,
   type JumpMate,
   type JumpProject,
   type JumpStop,
-  type SidebarJumpIndex,
+  type SidebarMenuIndex,
 } from "./JumpBox.logic";
 import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
@@ -232,18 +222,6 @@ type RosterCandidate = CandidateRow & {
 };
 
 type Entry<T> = { readonly item: T; readonly role: ZeropsEnvironmentRole | undefined };
-
-/** Whether this menu holds what a reveal asks to show: another menu's ask is not its to answer. */
-function holdsRevealTarget(
-  candidates: ReadonlyArray<RosterCandidate>,
-  rows: Readonly<Record<string, MateRowFacts>>,
-  target: SidebarRevealTarget,
-): boolean {
-  if (target.kind === "mate") {
-    return candidates.some((candidate) => candidate.project.id === target.projectId);
-  }
-  return candidates.some((candidate) => rowAppId(rows, candidate.project.id) === target.groupId);
-}
 
 /**
  * The group of the project whose conversation is open, when it has one — a Mate still being made
@@ -286,15 +264,6 @@ export interface SidebarProjectFlow {
   readonly stageEnvironments?: ReadonlyArray<CanonicalProjectFlow["stageEnvironments"][number]>;
   /** The release that waits in it, as its mark says it (`releaseWaits`); none while none waits. */
   readonly releaseWaits?: ReleaseWaiting | undefined;
-  /**
-   * Opens a change's own page — what it carries, what is stopping it, and the
-   * verb that moves it.
-   *
-   * `#4` used to be a link into Gitea, and Gitea was a sign-in page for
-   * everybody: the app held the only token. "This links to gitea as well, no
-   * built in interface for PR" (the owner, 2026-09-19).
-   */
-  readonly onOpenChange?: ((change: { readonly number: number }) => void) | undefined;
 }
 
 export interface SidebarZeropsTreeProps<T extends RosterCandidate> {
@@ -544,7 +513,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     lendComing(comingByGroup);
   });
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
-  const viewer = useZeropsSessionOptional()?.user?.id;
   const person = useHqPersonNames(accountOrgId ?? undefined);
   const { items: needsItems } = useNeedsYou();
   const needsByMate = useNeedsYouByMate();
@@ -799,19 +767,16 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // every time in the menu.
   const [altHeld, setAltHeld] = useState(false);
   const numbersShown = useHeldFor(altHeld, OPTION_NUMBERS_MS);
-  // A surface's ask to show something (`sidebarReveal.ts`): the header's
-  // waiting faces a Mate, the jump box a Mate, a project, a stop or a change.
-  // Its project opens — and the quiet Mates or the list of changes it is
-  // folded into — then, on the draw that sets off, the row takes the focus
-  // and flashes once where it stands (`landingAfterDraw`). A stop is its
-  // chip, on the heading folded or not: its project stays as it is.
+  // The header's waiting faces ask to show a Mate (`sidebarReveal.ts`). Its
+  // project opens, then, on the draw that sets off, its row takes the focus
+  // and flashes once where it stands (`landingAfterDraw`).
   const revealing = useSidebarReveal((state) => state.revealing);
-  const focusAfterDraw = useRef<PendingLanding<SidebarRevealTarget> | null>(null);
+  const focusAfterDraw = useRef<PendingLanding<string> | null>(null);
   // The Mates in the order drawn — collapsed projects included — for the
   // header's "next one that waits", and everything the jump box finds here;
   // written after each render, not during it.
   const mateOrder = useRef<ReadonlyArray<string>>([]);
-  const jumpIndex = useRef<SidebarJumpIndex>(EMPTY_JUMP_INDEX);
+  const jumpIndex = useRef<SidebarMenuIndex | null>(null);
   // While the pointer is over the list, a project's Mates keep the places they were drawn in
   // (`heldOrder`): a press lands on the row it was aimed at. The order they wait for is drawn once
   // the pointer leaves.
@@ -866,39 +831,30 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   });
   const [, setRevealDraw] = useState(0);
   useEffect(() => {
-    if (revealing === null || !holdsRevealTarget(candidates, mateFacts, revealing.target)) return;
-    const { target, seq } = revealing;
+    // Another menu's ask is not this one's to answer.
+    if (
+      revealing === null ||
+      !candidates.some((candidate) => candidate.project.id === revealing.projectId)
+    )
+      return;
+    const { projectId, seq } = revealing;
     useSidebarReveal.getState().answerReveal(seq);
-    const groupId =
-      target.kind === "mate"
-        ? groupIdOf(candidates, mateFacts, target.projectId, menu)
-        : target.groupId;
+    const groupId = groupIdOf(candidates, mateFacts, projectId, menu);
     if (groupId !== undefined) {
       foldProject(groupId, true);
     }
-    focusAfterDraw.current = { target, drawn: false };
+    focusAfterDraw.current = { target: projectId, drawn: false };
     setRevealDraw((draws) => draws + 1);
   }, [menu, candidates, mateFacts, revealing, foldProject]);
   useEffect(() => {
     const { land, next } = landingAfterDraw(focusAfterDraw.current);
     focusAfterDraw.current = next;
     if (land === undefined) return;
-    const landing = revealLanding(treeRef.current, land);
-    if (landing === null) {
-      // The popover is closed: open the same review from the jump.
-      if (land.kind !== "change") return;
-      const flow = getFlow?.(land.groupId);
-      const change = flow?.changeStandings?.find(
-        (entry) => `#${String(entry.number)}` === land.key,
-      );
-      if (change !== undefined && changeStandingLine(change)?.button !== undefined) {
-        flow?.onOpenChange?.({ number: change.number });
-      }
-      return;
-    }
-    focusOnceFree(landing.focus, () => {
-      landing.flash.scrollIntoView({ block: "nearest" });
-      flashOnce(landing.flash);
+    const row = revealedMateRow(treeRef.current, land);
+    if (row === null) return;
+    focusOnceFree(row, () => {
+      row.scrollIntoView({ block: "nearest" });
+      flashOnce(row);
     });
   });
   // The list's keys that belong to no one row: Option shows the numbers and
@@ -976,8 +932,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       window.removeEventListener("blur", onBlur);
     };
   }, [activeProjectId]);
-  // Until the rows below are drawn, the jump box finds nothing here.
-  jumpIndex.current = EMPTY_JUMP_INDEX;
+  // Until the rows below are drawn, the jump box has no menu to find in.
+  jumpIndex.current = null;
 
   // A Mate HQ is making is one to draw, whatever the listing holds yet. An application of HQ's
   // alone is drawn only once the listing is complete: before, its Mates are still read, and a
@@ -1002,6 +958,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
 
   // A whole list that draws no Mate: what its place offers, or nothing (`menuEmptyOffer`).
   if (nothing !== undefined) {
+    jumpIndex.current = EMPTY_JUMP_INDEX;
     return (
       <SidebarEmptyPlace
         className={className}
@@ -1109,18 +1066,16 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   // own.
   const jumpMates: JumpMate[] = [];
   const jumpProjects: JumpProject[] = [];
-  const jumpChanges: JumpChange[] = [];
   const jumpStops: JumpStop[] = [];
   const indexSection = (input: {
     readonly id: string;
     readonly group: CanonicalGroup | undefined;
     readonly groupName: string | undefined;
     readonly mateEntries: ReadonlyArray<Entry<T>>;
-    readonly changeItems: ReadonlyArray<MenuStandingItem>;
     /** Its production and stages, each as the chip and its menu say it. */
     readonly stops: ReadonlyArray<JumpStop>;
   }) => {
-    const { id, group, groupName, mateEntries, changeItems } = input;
+    const { id, group, groupName, mateEntries } = input;
     if (group !== undefined) {
       jumpProjects.push({ groupId: id, name: group.name, mates: mateEntries.length });
     }
@@ -1147,18 +1102,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           activity,
         }),
       );
-    }
-    for (const item of changeItems) {
-      if (item.mateProjectId === undefined || item.standingLine.button === undefined) continue;
-      jumpChanges.push({
-        key: item.key,
-        groupId: id,
-        number: item.target.number,
-        projectName: groupName,
-        label: item.label,
-        mateProjectId: item.mateProjectId,
-        whose: item.by?.name,
-      });
     }
     jumpStops.push(...input.stops);
   };
@@ -1300,15 +1243,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       setFolds((moving) => new Map(moving).set(id, opening ? "opening" : "closing"));
     };
     const shownMates = new Map(ordered.map(({ item, projectId }) => [projectId, item]));
-    const allMateIds = new Set(everyMate.map(({ item }) => item.project.id));
     const appWaits = needsByApp.get(id) ?? [];
-    const changeWaits = new Map(
-      appWaits.flatMap((item) => {
-        if (item.kind !== "work") return [];
-        const change = workReference(item.sourceKey).change;
-        return change === null ? [] : [[item.sourceKey, { change, projectId: item.projectId }]];
-      }),
-    );
     const standings = applicationChangeStandings(flow?.changeStandings) ?? [];
     const changesByMate = new Map<string, HqNavigationChange[]>();
     for (const standing of standings) {
@@ -1318,37 +1253,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       if (mateChanges === undefined) changesByMate.set(projectId, [standing]);
       else mateChanges.push(standing);
     }
-    const changes = standings.filter((change) => {
-      const wait = changeWaits.get(changeWorkKey(change.number));
-      const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
-      return projectId == null || !allMateIds.has(projectId) || shownMates.has(projectId);
-    });
-    const changeItems = changes.flatMap((change) => {
-      const wait = changeWaits.get(changeWorkKey(change.number));
-      const projectId = wait === undefined ? change.mateProjectId : wait.projectId;
-      const mate = projectId == null ? undefined : shownMates.get(projectId);
-      const by = mate === undefined ? undefined : { name: rowName(mateFacts, mate.project.id) };
-      const item = menuStandingItem({
-        change,
-        groupId: id,
-        by,
-        mateProjectId: wait?.projectId,
-        reader: {
-          mateName: by?.name ?? "Mate",
-          userId: viewer,
-          person,
-          clock: (at) => formatShortTimestamp(at, timestampFormat),
-        },
-      });
-      return item === undefined ? [] : [item];
-    });
     const reviewWaits = (item: T) => inReview(item) > 0;
     indexSection({
       id,
       group,
       groupName,
       mateEntries,
-      changeItems,
       stops: jumpStopsHere,
     });
     const dragOf =
@@ -1894,7 +1804,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   jumpIndex.current = {
     mates: jumpMates,
     projects: jumpProjects,
-    changes: jumpChanges,
     stops: jumpStops,
   };
 

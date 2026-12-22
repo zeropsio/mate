@@ -31,6 +31,7 @@ function rowWithBuild(buildId: string, reason: string): HqNavigationChange {
       reason,
       at: "2026-12-09T08:00:00Z",
     },
+    open: null,
   };
 }
 

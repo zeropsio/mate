@@ -90,8 +90,9 @@ import {
   setupDocument,
   standUpCommandIds,
   standUpDecision,
+  neverStartedWords,
   verdictAsk,
-  verdictWakeKey,
+  verdictHandOver,
   standUpAgents,
   standUpWaitOf,
   type GitAccess,
@@ -701,7 +702,8 @@ const makeZeropsSetup = Effect.gen(function* () {
   /**
    * zcp's failed verdict handed to an agent: one turn in the Mate's conversation, for `userId`,
    * carrying every row as zcp wrote it, admitted like any run (D6). Once per verdict: its wake key
-   * is the verdict's (`verdictWakeKey`), and a run it started already answers as gone. The
+   * is the verdict's, and a run it started already answers as gone; one that ended before it
+   * reached the agent handed nothing over, and a press starts the next (`verdictHandOver`). The
    * conversation keeps its own agent; one with none is given the caller's, as the stand-up gives
    * one (`mainConversationAgent`). Refused (false) before anything
    * is armed where no agent may run it for the caller; once armed, answered by the run: it reached
@@ -712,9 +714,9 @@ const makeZeropsSetup = Effect.gen(function* () {
       const main = yield* engineConversation();
       if (main === "unknown") return false;
       const conversationId = main?.conversationId ?? ConversationId.make(yield* crypto.uuidV4());
-      const key = verdictWakeKey(startedAt, verdict);
-      const wakeId = standUpWakeIdOf(conversationId, "standup", key);
-      if ((yield* engine.runOf({ wakeId })) !== undefined) return true;
+      const stands = yield* verdictHandOver(engine.runOf, conversationId, startedAt, verdict);
+      if (stands.kind === "went") return true;
+      const { key, wakeId } = stands.next;
       // Whether the Mate is automated is HQ's: silent, nobody's agent is chosen for it.
       const mate = yield* reads.mate;
       if (mate === null) return false;
@@ -780,12 +782,10 @@ const makeZeropsSetup = Effect.gen(function* () {
         });
         return true;
       }
-      const end = outcome.value.end;
+      const { end } = outcome.value;
       return yield* Effect.fail(
         new OrchestrationDispatchCommandError({
-          message: `The agent's turn ended before it started: ${
-            "reason" in end && typeof end.reason === "string" ? end.reason : end.kind
-          }`,
+          message: neverStartedWords(end),
         }),
       );
     }).pipe(Effect.scoped);
@@ -827,18 +827,65 @@ const makeZeropsSetup = Effect.gen(function* () {
         ),
       );
 
-  const verdictReading = Effect.map(status, (read): StandUpVerdictReading => ({
-    verdict: read?.standup?.verdict ?? null,
-  }));
+  /**
+   * A failed verdict with where its hand-over stands, read again as the engine moves until its run
+   * reached the agent: from then on nothing about it changes.
+   */
+  const handOverReadings = (startedAt: string, verdict: StandUpVerdict) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const moved = yield* subscribeChanges([engine.changes]);
+        const look = Effect.gen(function* () {
+          const main = yield* engineConversation();
+          if (main === "unknown") return { settled: false, reading: { verdict, startedAt } };
+          const stands =
+            main === undefined
+              ? undefined
+              : yield* verdictHandOver(engine.runOf, main.conversationId, startedAt, verdict);
+          const handedOver =
+            stands?.kind === "went"
+              ? { kind: "went" as const }
+              : stands?.kind === "open" && stands.words !== null
+                ? { kind: "failed" as const, words: stands.words }
+                : null;
+          return {
+            settled: stands?.kind === "went" && stands.settled,
+            reading: { verdict, startedAt, handedOver },
+          };
+        });
+        return Stream.concat(
+          Stream.fromEffect(look),
+          Stream.fromEffectRepeat(Effect.andThen(moved, look)),
+        ).pipe(
+          Stream.takeUntil(({ settled }) => settled),
+          Stream.map(({ reading }): StandUpVerdictReading => reading),
+        );
+      }),
+    );
+  const verdictNow = Effect.map(status, (read) => read?.standup);
   // Armed before the first read, so a change between the two is heard.
   const verdictChanges = Stream.unwrap(
     Effect.map(statusSource.changes, (watch) =>
       Stream.concat(
-        Stream.fromEffect(verdictReading),
-        Stream.fromEffectRepeat(Effect.andThen(watch.next, verdictReading)),
+        Stream.fromEffect(verdictNow),
+        Stream.fromEffectRepeat(Effect.andThen(watch.next, verdictNow)),
       ),
     ),
-  ).pipe(Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)));
+  ).pipe(
+    Stream.changesWith(
+      (a, b) =>
+        a?.startedAt === b?.startedAt && JSON.stringify(a?.verdict) === JSON.stringify(b?.verdict),
+    ),
+    Stream.switchMap((standup): Stream.Stream<StandUpVerdictReading> => {
+      const verdict = standup?.verdict;
+      return standup === undefined || verdict === undefined
+        ? Stream.succeed({ verdict: null })
+        : standUpVerdictHandsOver(verdict)
+          ? handOverReadings(standup.startedAt, verdict)
+          : Stream.succeed({ verdict, startedAt: standup.startedAt });
+    }),
+    Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+  );
 
   return ZeropsSetup.of({
     document,

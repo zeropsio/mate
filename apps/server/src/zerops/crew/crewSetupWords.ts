@@ -53,7 +53,13 @@ export const setupCause = (setup: Exclude<CheckOutcome, { readonly _tag: "passed
     case "timed-out":
       return "it ran past its time limit";
     case "killed":
-      return "it was stopped before it finished";
+      return setup.oom === true
+        ? "the container ran out of memory"
+        : "it was stopped before it finished";
+    case "out-of-heap":
+      return setup.heap === null
+        ? "it ran out of memory"
+        : `it needs more memory than the service's ${setup.heap.serviceGb} GB`;
     case "failed":
       if (NO_MANIFEST.test(setup.tail)) return "no package.json in this copy";
       return failingLine(setup.tail) ?? `it ended with exit code ${setup.code}`;

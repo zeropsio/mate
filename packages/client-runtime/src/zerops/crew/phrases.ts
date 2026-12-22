@@ -1924,6 +1924,25 @@ export function crewTryOffWords(why: "no-address" | "dev-taken" | "working", nam
   }
 }
 
+/**
+ * Why a press waiting on a crewmate's work ended without opening it: dev could not take its copy
+ * (`missing-server`, `unreadable`), or its start ended and said nothing.
+ */
+export function crewTryEndedWords(
+  why: "missing-server" | "unreadable" | "ended",
+  name: string,
+  host = "dev",
+): string {
+  switch (why) {
+    case "missing-server":
+      return `The dev server on ${host} needs to be set up before ${name}'s work can open there.`;
+    case "unreadable":
+      return `Couldn't read the dev server on ${host}.`;
+    case "ended":
+      return `${crewPossessive(name)} work stopped before it could open. Try it again.`;
+  }
+}
+
 /** A refused press of a crewmate's menu, as its toast is titled. */
 export function crewMenuFailureWord(press: "try" | "stop" | "clear", name: string): string {
   switch (press) {

@@ -25,6 +25,7 @@ const shop: RepoListEntry = {
   mainHead: "1".repeat(40),
   updatedAt: "2026-11-02T08:00:00Z",
   remote: shopRemote,
+  main: { branch: "main", head: "1".repeat(40), movedAt: null, movedBy: null },
 };
 const api: RepoListEntry = {
   role: "project",
@@ -32,12 +33,14 @@ const api: RepoListEntry = {
   mainHead: "2".repeat(40),
   updatedAt: "2026-11-02T08:00:00Z",
   remote: apiRemote,
+  main: { branch: "main", head: "2".repeat(40), movedAt: null, movedBy: null },
 };
 const recipe: RepoListEntry = {
   role: "setup",
   name: RECIPE_REPO,
   mainHead: "3".repeat(40),
   updatedAt: "2026-11-02T08:00:00Z",
+  main: { branch: "main", head: "3".repeat(40), movedAt: null, movedBy: null },
 };
 
 function reviewOf(repo: RepoListEntry, branch: string): HqGitAdoption {

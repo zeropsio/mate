@@ -26,7 +26,7 @@ import {
 import { LANE_WORDS, WORK_CARD_WORDS, type WorkStop } from "./phaseWords.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
-import type { DraftMotion, WorkStanding } from "./work/workCard.ts";
+import type { WorkStanding } from "./work/workCard.ts";
 import {
   sameHold,
   workAskPress,
@@ -238,8 +238,9 @@ export function mateBarRelease(
       // Nobody can tell which merged changes Production has: a number would claim it.
       return { look: "offered", said, opens: card, waits: { can: true, count: null } };
     case "noProduction":
-      // HQ's Put it live verdict says the first release is the reader's, whatever the count.
-      if (gate.first.kind === "yours")
+      // HQ's Put it live verdict says the first release is the reader's, whatever the count; with
+      // only the application's own setup merged it is an offer nobody's work waits on.
+      if (gate.first.kind === "yours" && !gate.first.empty)
         return {
           look: "offered",
           said,
@@ -288,15 +289,14 @@ export interface MateBarInput {
    */
   readonly asks: ReadonlyMap<string, Pick<HqWorkAsk, "kind">>;
   /**
-   * Where each open Draft's card stands (`draftMarks`), by Work key: the one answer to whether its
-   * row failed. A Draft not yet marked has not failed.
+   * Where each open Draft's card stands (`draftMarks`), by Work key: its row's stop, and the one
+   * answer to whether it failed. One not yet marked stands at HQ's state and has not failed.
    */
   readonly marks?:
     | Readonly<
         Record<
           string,
-          Pick<WorkStanding, "tone"> & {
-            readonly motion?: DraftMotion;
+          Pick<WorkStanding, "stop" | "tone"> & {
             readonly hold?: SharedHold | undefined;
           }
         >
@@ -373,11 +373,6 @@ export interface MateBarRow {
   /** The crew's run works it: its row ends in the run, as the run's card counts it. */
   readonly crewRun?: true | undefined;
   readonly failed?: boolean | undefined;
-  /**
-   * A Draft on its way by itself, as its card stands it (`DraftMark.motion`): its check runs, or its
-   * merge is under way. A checking one is no Draft to accept and not ready to merge yet.
-   */
-  readonly motion?: DraftMotion | undefined;
   readonly number?: number | undefined;
   /**
    * What a row with no number is known by, the mark where a Draft's #N stands (`DraftlessName`):
@@ -427,7 +422,7 @@ export interface MateBar {
   readonly backlog: ReadonlyArray<MateBarRow>;
   /**
    * Every other Mate's work under way (Drafts, Pull requests), as the Board's lanes hold it, each
-   * row naming its Mate; HQ's asks of the reader stay on the Board.
+   * row naming its Mate, marked where Needs you asks the reader about it, its press on the Board.
    */
   readonly others: ReadonlyArray<MateBarRow>;
   /** The project's merged work the next release carries, then what the latest release brought live. */
@@ -452,6 +447,14 @@ export interface MateBar {
 
 /** Where HQ's Work state stands a work on the pill. */
 const STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { making: 1, checked: 2 };
+/** An open change's stop: its card's where that reads it open, else HQ's state's. */
+const openStopOf = (
+  state: MateBarHqWork["state"],
+  mark: Pick<WorkStanding, "stop"> | undefined,
+): BarStop | undefined => {
+  const told = STOP_OF[state];
+  return told !== undefined && (mark?.stop === 1 || mark?.stop === 2) ? mark.stop : told;
+};
 /** Where HQ's Work state stands a landed work in the list. */
 const LANDED_STOP_OF: Partial<Record<MateBarHqWork["state"], BarStop>> = { merged: 3, live: 4 };
 
@@ -640,10 +643,11 @@ export function mateBar(input: MateBarInput): MateBar {
   // The Mate's Drafts and changes are the open Work rows HQ lists as its own, at their state's stop,
   // with what Needs you asks of the reader on them.
   const listed = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
-    const stop = STOP_OF[work.state];
     const change = work.change;
-    if (stop === undefined || change === null || work.mate !== mateProjectId) return [];
+    if (change === null || work.mate !== mateProjectId) return [];
     const mark = input.marks?.[changeWorkKey(change)];
+    const stop = openStopOf(work.state, mark);
+    if (stop === undefined) return [];
     const failed = mark?.tone === "failed";
     const ask = input.asks.get(changeWorkKey(change));
     const waits = ask !== undefined;
@@ -655,7 +659,6 @@ export function mateBar(input: MateBarInput): MateBar {
       number: change,
       ...(act === undefined ? {} : { act }),
       ...(failed ? { failed: true } : {}),
-      ...(mark?.motion === undefined ? {} : { motion: mark.motion }),
       open: { kind: "change", number: change },
     } as const;
     if (runDraft === change) return [runRow(row, waits)];
@@ -773,12 +776,15 @@ export function mateBar(input: MateBarInput): MateBar {
   // Every other Mate's work under way, each row naming its Mate: a Draft opens its review, a task
   // with no Draft yet its card on the Board.
   const others = (input.openWork ?? []).flatMap((work): ReadonlyArray<MateBarRow> => {
-    const stop = STOP_OF[work.state];
+    const key = work.change === null ? undefined : changeWorkKey(work.change);
+    const mark = key === undefined ? undefined : input.marks?.[key];
+    const stop = openStopOf(work.state, mark);
     if (stop === undefined || work.mate === mateProjectId) return [];
     const row = {
       title: work.title,
       stop,
-      waits: false,
+      waits: key !== undefined && input.asks.has(key),
+      ...(mark?.tone === "failed" ? { failed: true } : {}),
       ...(work.mate == null ? {} : { mate: work.mate }),
     } as const;
     if (work.change !== null)
@@ -1000,6 +1006,8 @@ export const MATE_BAR_WORDS = {
     current: "Release",
     failed: "Release failed",
   },
+  /** The failed word where a phone's bar has no room for the whole; its card and name say it all. */
+  releaseFailedShort: "Failed",
   /** What the Release button's mark says to a screen reader, after the button's word. */
   releaseWaits: ({ can, count }: ReleaseWaitMark) => {
     const what = count === null ? "Merged changes" : countWords(count, "change");

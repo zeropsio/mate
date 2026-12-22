@@ -1,36 +1,10 @@
 /**
- * What a project's page says: its recent changes from the reads its overview card already takes,
- * and its places in their order. Pure: no React.
+ * What a project's page says: its places in their order, and what its automated Mates spent. Pure: no React.
  */
-import type { EnvironmentSlotRow, GroupFlow } from "@t3tools/client-runtime/zerops";
-import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
-
-import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
+import type { EnvironmentSlotRow } from "@t3tools/client-runtime/zerops";
 
 import { costWords } from "../projectAutomation/taskBoard.logic";
-import { cardChanges, type CardChange, type PlaceLine } from "../projects/projectCard.logic";
-
-/** How many recent changes the page holds for *All changes*. */
-const CHANGES_HELD = 40;
-
-/**
- * The page's recent changes: the open ones first, then the merged ones newest first, each by where
- * it went — "Merged · waits for production", "Live in v0.1.3".
- */
-export function pageChanges(input: {
-  readonly flow: Pick<GroupFlow, "pullRequests">;
-  readonly read: ZeropsProjectFlow | undefined;
-  /** The application's Production (`appProductionOf`). */
-  readonly production: AppProduction | undefined;
-}): ReadonlyArray<CardChange> {
-  const { flow, read, production } = input;
-  return cardChanges({
-    open: flow.pullRequests.map((change) => change.pull),
-    merged: read?.merged ?? [],
-    limit: CHANGES_HELD,
-    production,
-  });
-}
+import type { PlaceLine } from "../projects/projectCard.logic";
 
 /** Production's slot, then every stage's — the order the project's card says them in. */
 export function productionFirst(

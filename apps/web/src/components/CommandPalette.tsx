@@ -1,6 +1,5 @@
 "use client";
 
-import { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   Suspense,
@@ -15,8 +14,10 @@ import { useAtomValue } from "@effect/atom-react";
 
 import { useTheme } from "../hooks/useTheme";
 import { appLazy } from "../lib/appChunks";
+import { useRecordMateOpened } from "../zerops/matesOpened";
 import { useMateReach } from "../zerops/useMateReadOnly";
 import { onOpenCommandPalette } from "../commandPaletteBus";
+import { dropWaitingFiles, filesWait, useFilesAskForMate } from "../sharedFiles";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
@@ -53,7 +54,6 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduceCommandPaletteUiState, {
     open: false,
     mode: "command",
-    openIntent: null,
   });
   const setOpen = useCallback((open: boolean) => dispatch({ _tag: "SetOpen", open }), []);
   // The palette's code loads on its first opening, and stays for the closing's animation.
@@ -63,16 +63,8 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     (mode: SearchOverlayMode) => dispatch({ _tag: "ToggleMode", mode }),
     [],
   );
+  useRecordMateOpened();
   const navigate = useNavigate();
-  const openAddProject = useCallback(
-    (_environmentId?: EnvironmentId) => {
-      setOpen(false);
-      void navigate({ to: "/zerops/new" });
-    },
-    [navigate, setOpen],
-  );
-  const openNewThreadIn = useCallback(() => dispatch({ _tag: "OpenNewThreadIn" }), []);
-  const clearOpenIntent = useCallback(() => dispatch({ _tag: "ClearOpenIntent" }), []);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();
   const composerHandleRef = useRef<ChatComposerHandle | null>(null);
@@ -91,8 +83,10 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       : false,
   );
 
+  // On Escape the finder and the search go back to the jump box; everything else closes.
+  const backToBox = state.mode === "files" || state.mode === "content";
   useEffect(() => {
-    if (!state.open || state.mode === "command") return;
+    if (!state.open || !backToBox) return;
     const onEscapeKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.isComposing || event.key !== "Escape") return;
       event.preventDefault();
@@ -101,7 +95,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onEscapeKeyDown, true);
     return () => window.removeEventListener("keydown", onEscapeKeyDown, true);
-  }, [state.mode, state.open, toggleMode]);
+  }, [backToBox, state.open, toggleMode]);
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -167,22 +161,23 @@ export function CommandPalette({ children }: { children: ReactNode }) {
     toggleMode,
   ]);
 
+  // Files shared to the app wait until the Mates can be listed and nothing else is open here (words
+  // to a Mate may be half written), then ask which one gets them. Any way out of that drops them,
+  // and with none left to ask about (given, the account closed) it closes.
+  const filesAsk = useFilesAskForMate();
+  const asking = state.open && state.mode === "share";
+  useEffect(() => {
+    if (filesAsk === "now" && !state.open && filesWait()) toggleMode("share");
+    if (asking && filesAsk === "no") setOpen(false);
+  }, [asking, filesAsk, setOpen, state.open, toggleMode]);
+  useEffect(() => (asking ? dropWaitingFiles : undefined), [asking]);
+
   useEffect(
     () =>
-      onOpenCommandPalette((detail) => {
-        if (detail.open === "new-thread-in") {
-          openNewThreadIn();
-        } else if (detail.open === "add-project") {
-          openAddProject(
-            detail.environmentId !== undefined
-              ? EnvironmentId.make(detail.environmentId)
-              : undefined,
-          );
-        } else {
-          setOpen(true);
-        }
+      onOpenCommandPalette(() => {
+        setOpen(true);
       }),
-    [openAddProject, openNewThreadIn, setOpen],
+    [setOpen],
   );
 
   return (
@@ -190,7 +185,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
       <CommandDialog
         open={state.open}
         onOpenChange={(open, eventDetails) => {
-          if (!open && eventDetails.reason === "escape-key" && state.mode !== "command") {
+          if (!open && eventDetails.reason === "escape-key" && backToBox) {
             eventDetails.cancel();
             toggleMode("command");
             return;
@@ -206,10 +201,9 @@ export function CommandPalette({ children }: { children: ReactNode }) {
           <Suspense fallback={null}>
             <CommandPaletteDialog
               mode={state.mode}
-              openIntent={state.openIntent}
+              open={state.open}
               setOpen={setOpen}
               openOverlayMode={toggleMode}
-              clearOpenIntent={clearOpenIntent}
             />
           </Suspense>
         ) : null}

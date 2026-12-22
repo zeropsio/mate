@@ -41,6 +41,7 @@ import {
   probeZeropsPrincipal,
   unavailableVerdict,
 } from "@t3tools/client-runtime/data";
+import { organizationInPath } from "../appShell/bell.logic";
 import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 import { rememberBootFrame } from "./bootFrame";
 import { browserPlatformSignals } from "./browserSignals";
@@ -407,7 +408,8 @@ export function ZeropsSessionProvider({
     void loadZeropsSelection(storage, userId).then(async (selection) => {
       if (cancelled) return;
       const selected = resolveActiveZeropsOrganization(organizations, {
-        preferredClientId: null,
+        // An address opened from outside names its organization: that one, not the last one used.
+        preferredClientId: organizationInPath(window.location.pathname),
         storedClientUserId: selection.clientUserId,
       });
       setSelectedMembershipId(selected?.membershipId ?? null);

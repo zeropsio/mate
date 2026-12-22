@@ -114,6 +114,16 @@ interface AskCardProps {
    */
   readonly waits?: boolean | undefined;
   /**
+   * Its press writes nothing into the conversation (another Mate's ask a person sends), so one who
+   * reads the conversation along and may press it keeps its presses and Not now.
+   */
+  readonly readerPresses?: boolean | undefined;
+  /**
+   * While another must answer it (`othersToAnswer`), the reader still unfolds what it asks and
+   * keeps Not now: a waiting ask of another Mate, whose sender must work in both projects.
+   */
+  readonly mayWithdraw?: boolean | undefined;
+  /**
    * What it became opens over it (a put task, its sheet over the page). Its title
    * is that press, named `name` ("Open task …"), and so is the card wherever nothing else is.
    */
@@ -196,14 +206,15 @@ function bodyOf(children: ReactNode): ReactNode | undefined {
  */
 export function AskCard(props: AskCardProps) {
   const { title, why, where } = props;
-  const watching = use(ConversationWatchContext);
+  const watching = use(ConversationWatchContext) && props.readerPresses !== true;
   const body = bodyOf(props.children);
   const kind = askKind(props.kind);
   const Icon = kind.icon;
   const standing = askStanding(props.state);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
-  const asking = standing === "asking";
+  const asking =
+    standing === "asking" || (props.mayWithdraw === true && props.state === "othersToAnswer");
   const production = productionWords(where, title);
   const note = asking && props.note !== undefined && props.note !== null ? props.note : null;
   const details = asking && props.details !== null ? props.details : undefined;
@@ -630,6 +641,8 @@ export function AskDock(props: {
 
 export interface AskFooterProps {
   readonly state: AskState;
+  /** Its press writes nothing into the conversation: a reader along who may press it keeps it. */
+  readonly readerPresses?: boolean | undefined;
   /** The main press, named for its result: "Save to vault", "Set on production". */
   readonly main?:
     | {
@@ -659,7 +672,7 @@ export interface AskFooterProps {
  * placed.
  */
 export function AskFooter(props: AskFooterProps) {
-  const watching = use(ConversationWatchContext);
+  const watching = use(ConversationWatchContext) && props.readerPresses !== true;
   const state: AskState = !watching
     ? props.state
     : props.state.kind === "waiting"

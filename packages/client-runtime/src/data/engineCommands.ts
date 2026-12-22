@@ -119,6 +119,21 @@ export function engineRefusalCode(failure: unknown): string | null {
   return isEngineFailure(cause) ? (cause.code ?? null) : null;
 }
 
+const isUnavailable = Schema.is(EnvironmentRpcUnavailableError);
+
+/**
+ * Whether a command's failure is the connection's and no answer of the engine: it never left, or
+ * its answer never came. Sent again with its own ids, the engine takes it once.
+ */
+export function engineGaveNoAnswer(failure: unknown): boolean {
+  if (isUnavailable(failure)) return true;
+  return (
+    isDispatchFailure(failure) &&
+    isEngineFailure(failure.cause) &&
+    failure.cause.outcome !== "refused"
+  );
+}
+
 /**
  * A picture already in the Mate's asset store, or a file already uploaded: the engine takes
  * pictures by reference and files by their upload id only.

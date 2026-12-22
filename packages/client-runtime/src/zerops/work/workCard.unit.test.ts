@@ -33,7 +33,7 @@ import {
   previewCheck,
 } from "./workCard.ts";
 import { changeCard, cardRun, sheetSendsBack, type CardFacts } from "./changeCard.ts";
-import { sheetFootPresses } from "./actPresses.ts";
+import { pressRoute, sheetFootPresses } from "./actPresses.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
@@ -2350,7 +2350,7 @@ it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of draws Open the 
         githubReview: { state: "changes_requested", said: "Use capitals.", url },
       },
     },
-  } as Parameters<typeof navigationStandingLiteral>[2];
+  } as unknown as Parameters<typeof navigationStandingLiteral>[2];
   const change = navigationStandingLiteral(22, "Show opening hours", literal);
   const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
   const step = changeWorkStep(change, standingReader);
@@ -2563,6 +2563,62 @@ it("WSA-CLASHNEXT: A change that clashes with main says its Mate is fixing it, i
     face: undefined,
     reply: false,
     waits: true,
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     ...(step.cell === "C8" ? { clash: true } : {}), →     ...(step.cell === "C9" ? { clash: true } : {}),
+it("WSA-CLASHFIX: An accepted version that clashes with main, its Mate taking no notice, which HQ asks its author to have fixed, says the clash with Ask its Mate to fix it on its card and its sheet and no Reply or Send back beside it, and the press asks the Mate to bring main in and settle only the clash, taking no Accept back; breaks: the Mate is told a check failed that never did, or the kept Accept ends", () => {
+  const answer = standingLiterals.conflictAuthor;
+  const listed = navigationStandingLiteral(38, "Footer contacts", {
+    ...answer,
+    next: { who: ["dana"], move: "review" },
+  });
+  if (listed.work === undefined) throw new Error("no Work");
+  const change = {
+    ...listed,
+    authorUserId: "dana",
+    work: { ...listed.work, ask: { kind: "fix" as const, since: "2026-12-10T08:00:00Z" } },
+  };
+  const names = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+  const step = changeWorkStep(change, names);
+  const presses = answer.may.flatMap((press) => (press === "drop" ? [] : [press]));
+  const people = changeWorkPeople(
+    change,
+    { accept: false, merge: false, waits: step.waits },
+    names,
+  );
+  const { process, hold } = changeWorkProcess(
+    change,
+    { step, people, presses },
+    { ...names, mate: lark },
+  );
+  if (process === null) throw new Error("no moment");
+  const sheetReader = reader(people.reader);
+  const card = cardSeen(process, sheetReader);
+  const { steps } = processSteps(process, sheetReader);
+  expect({
+    wrong: card.wrong,
+    reply: card.reply,
+    presses: card.presses.map(({ act, label }) => [act, label]),
+    sheet: steps
+      .flatMap((item) => ("presses" in item ? item.presses.map(({ act }) => act) : []))
+      .filter((act) => act !== "what-changed"),
+    foot: sheetFootPresses(
+      presses.map((press) => ({ press })),
+      { unmapped: false, steps, sendsBack: sheetSendsBack(process, sheetReader) },
+    ).filter(({ press }) => press === "send-back"),
+    does: pressRoute({ act: "ask-to-fix" }, { hold, repo: undefined }),
+  }).toEqual({
+    wrong: CLASHES,
+    reply: false,
+    presses: [["ask-to-fix", "Ask Lark to fix it"]],
+    sheet: ["ask-to-fix"],
+    foot: [],
+    does: {
+      to: "mate",
+      ask: "It clashes with main. Bring main in and settle only the clash; change nothing else.",
+      sendsBack: false,
+    },
   });
 });
 
@@ -2937,6 +2993,42 @@ it("WSA-MERGEDWHERE: A merged change whose home repository GitHub merged outside
       landedOutside: false,
     }).find(([key]) => key === "in-main"),
   ).toEqual(["in-main", "eval2 merged on GitHub · tst123 merged in Mate", undefined]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   if (ended.reason === "on GitHub") return { mergedOnGithub: true }; →   if (change.merge?.repos.some(({ via }) => via === "github") === true) return { mergedOnGithub: true };
+it("WSA-MERGEDWHO: A merged change says on In main who merged it: the person whose Merge landed it, also where that Merge travelled through GitHub; GitHub only where it was merged there; nobody where a rule merged it; breaks: a change its reader merged in Mate reads Merged · GitHub", () => {
+  const inMainBy = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
+    const change = {
+      ...navigationStandingLiteral(10, "Goal", answer),
+      merge: {
+        id: "merge-10",
+        version: 1,
+        state: "merged" as const,
+        by: "dana",
+        repos: [{ repo: "app", via: "github" as const, state: "merged" as const }],
+      },
+    };
+    const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+    const step = changeWorkStep(change, standingReader);
+    const people = changeWorkPeople(
+      change,
+      { accept: false, merge: false, waits: step.waits },
+      standingReader,
+    );
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: [] },
+      { ...standingReader, mate: lark },
+    );
+    if (process === null) throw new Error("no moment");
+    const inMain = processSteps(process, reader(dana)).steps.find(({ key }) => key === "in-main");
+    return inMain?.kind === "step" ? inMain.actor?.name : undefined;
+  };
+  expect([
+    inMainBy(standingLiterals.mergedInMate),
+    inMainBy(standingLiterals.mergedOnGitHub),
+    inMainBy(standingLiterals.mergedByRule),
+  ]).toEqual(["You", "GitHub", undefined]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (main !== undefined) return { ...main, ...press }; → if (main !== undefined) return { ...main };

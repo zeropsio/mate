@@ -1,4 +1,4 @@
-import { restartWay } from "../data/operations/mateRestart.ts";
+import { mateRestartIntent, restartWay } from "../data/operations/mateRestart.ts";
 import { expect, it } from "vite-plus/test";
 
 import { buildCancelable } from "../data/projections/pipeline.ts";
@@ -65,6 +65,19 @@ it("ZV-FAILEDWAY: A Mate's container Zerops says failed, in any of its failed wo
   expect([restartWay(serviceStatusOf("HIBERNATING")), restartWay(undefined)]).toEqual([
     "restart",
     "restart",
+  ]);
+});
+
+// witness: packages/client-runtime/src/data/operations/mateRestart.ts | return restartWay(status) === "hq" → return restartWay(undefined) === "hq"
+it("ZV-RESTARTINTENT: Every screen's restart of a Mate submits one intent, HQ's restart under the press's own id for a failed container and Zerops' restart of the service for any other; breaks: the restart offered on an upgrade stuck on a failed container goes to Zerops, which refuses it every time", () => {
+  const press = { orgId: "org", projectId: "project", serviceId: "service", id: "press" };
+  expect(
+    ["REPAIR_FAILED", "ACTIVE"].map((word) =>
+      mateRestartIntent({ ...press, status: serviceStatusOf(word) }),
+    ),
+  ).toEqual([
+    { kind: "start-mate-restart", orgId: "org", projectId: "project", id: "press" },
+    { kind: "mate-restart", orgId: "org", projectId: "project", serviceId: "service" },
   ]);
 });
 

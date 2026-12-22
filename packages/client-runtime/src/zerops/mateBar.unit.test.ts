@@ -319,7 +319,7 @@ describe("mateBar", () => {
     expect(mateBar(input({ mateProjectId: "rhea-project" })).inProgress).toEqual([]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || change === null || work.mate !== mateProjectId) return []; →     if (stop === undefined || change === null) return [];
+  // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (change === null || work.mate !== mateProjectId) return []; →     if (change === null) return [];
   it("ZV578: A Mate's open work is the open Work rows HQ lists for it: its Drafts stand at their Work state's stop, waiting on the reader where HQ asks them, and another Mate's Draft stands nowhere on its pill; breaks: the pill counts a colleague's Mate's Draft as this Mate's and says In review 2 while the Board's In review holds 1", () => {
     const bar = mateBar(
       input({
@@ -364,7 +364,7 @@ describe("mateBar", () => {
             failed: ["preview"],
           }),
         ],
-        marks: { "c:44": { tone: "busy" }, "c:45": { tone: "failed" } },
+        marks: { "c:44": { stop: 2, tone: "busy" }, "c:45": { stop: 1, tone: "failed" } },
       }),
     );
     expect(
@@ -440,9 +440,9 @@ describe("mateBar", () => {
       input({
         openWork: work,
         marks: {
-          "c:44": { tone: "ok", hold: disconnected },
-          "c:45": { tone: "ok", hold: disconnected },
-          "c:46": { tone: "busy" },
+          "c:44": { stop: 1, tone: "ok", hold: disconnected },
+          "c:45": { stop: 2, tone: "ok", hold: disconnected },
+          "c:46": { stop: 1, tone: "busy" },
         },
       }),
     );
@@ -455,7 +455,7 @@ describe("mateBar", () => {
       ],
     });
     const alone = mateBar(
-      input({ openWork: work, marks: { "c:44": { tone: "ok", hold: disconnected } } }),
+      input({ openWork: work, marks: { "c:44": { stop: 1, tone: "ok", hold: disconnected } } }),
     );
     expect({ hold: alone.hold, rows: heldRows(alone) }).toEqual({
       hold: undefined,
@@ -765,7 +765,7 @@ it("ZV-NOTHINGWAITS: With nothing merged that Production lacks, Release says so 
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts | view.tone !== "ok" || (gate.count === 0 && wentBackTo === undefined) → view.tone !== "ok"
-it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged work waits and whose it is to release: a count the reader may release now (a first release where HQ's Put it live verdict allows, even uncounted), a team's count where it waits for someone else's release, no number where nobody can tell what Production has, nothing where nothing is merged; and a release that carried no change (a new project's first Production) reads as at rest, never as Released; breaks: a new project reads Released, or merged work that waits for Ana reads as nothing to release", () => {
+it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged work waits and whose it is to release: a count the reader may release now (a first release where HQ's Put it live verdict allows, even uncounted, but none where only the project's own setup is merged), a team's count where it waits for someone else's release, no number where nobody can tell what Production has, nothing where nothing is merged; and a release that carried no change (a new project's first Production) reads as at rest, never as Released; breaks: a new project reads Released, a project nobody has merged a change in says its release waits, or merged work that waits for Ana reads as nothing to release", () => {
   const release = (gate: MergedGateState) => mateBarRelease(gate, { head: "said", tone: "ok" }, {});
   const pick = (gate: MergedGateState) => {
     const bar = release(gate);
@@ -773,7 +773,8 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
   };
   expect({
     start: pick({ g: "noProduction", count: 0, first: { kind: "waits", empty: true } }),
-    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours" } }),
+    firstYours: pick({ g: "noProduction", count: 0, first: { kind: "yours", empty: false } }),
+    firstSetup: pick({ g: "noProduction", count: 0, first: { kind: "yours", empty: true } }),
     firstTeam: pick({ g: "noProduction", count: 2, first: { kind: "theirs", releasers: null } }),
     ready: pick({ g: "ready", next: "v0.4.2", count: 3, runs: null, halves: null }),
     unknown: pick({
@@ -789,6 +790,7 @@ it("ZV-RELEASEWAITS: The Release button says, with no version, whether merged wo
   }).toEqual({
     start: { look: "rest", waits: null, word: "Release" },
     firstYours: { look: "offered", waits: { can: true, count: null }, word: "Release" },
+    firstSetup: { look: "rest", waits: null, word: "Release" },
     firstTeam: { look: "rest", waits: { can: false, count: 2 }, word: "Release" },
     ready: { look: "offered", waits: { can: true, count: 3 }, word: "Release" },
     unknown: { look: "offered", waits: { can: true, count: null }, word: "Release" },
@@ -813,10 +815,7 @@ it("ZV-TASKGROUPS: A Mate's work files each of its rows once, in the Board's lan
       row("building", {}),
       row("draft", { waits: true, act: { press: "accept", word: "Accept" } }),
     ],
-    inReview: [
-      row("checking", { stop: 2, motion: "checking" }),
-      row("red", { stop: 2, failed: true, waits: true }),
-    ],
+    inReview: [row("checking", { stop: 2 }), row("red", { stop: 2, failed: true, waits: true })],
     backlog: [row("next", { stop: 0, word: WORK_CARD_WORDS.upNext }), row("idea", { stop: 0 })],
     others: [row("wren's", { stop: 2, mate: "wren" })],
     merged: [],
@@ -892,7 +891,7 @@ it("ZV-LANDEDLANES: A Mate's work lists the project's changes HQ's Work stands M
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     if (stop === undefined || work.mate === mateProjectId) return []; →     if (stop === undefined) return [];
-it("ZV-OTHERS: A Mate's work lists every other Mate's work HQ's Work stands In progress or In review, each naming its Mate, a Draft opening its review and a task with no Draft its card, never asking the reader for a press and never this Mate's own; breaks: this Mate's Draft stands again among the other Mates', or another Mate's Draft offers its Accept in this Mate's panel", () => {
+it("ZV-OTHERS: A Mate's work lists every other Mate's work HQ's Work stands In progress or In review, each naming its Mate, a Draft opening its review and a task with no Draft its card, marked where Needs you asks the reader about it, never with a press of its own and never this Mate's own; breaks: this Mate's Draft stands again among the other Mates', another Mate's Draft offers its Accept in this Mate's panel, or reads as nobody's step while Needs you asks the reader for it", () => {
   const bar = mateBar(
     input({
       openWork: [
@@ -911,7 +910,7 @@ it("ZV-OTHERS: A Mate's work lists every other Mate's work HQ's Work stands In p
   expect(
     bar.others.map(({ key, stop, mate, waits, act, open }) => [key, stop, mate, waits, act, open]),
   ).toEqual([
-    ["#9", 2, "wren", false, undefined, { kind: "change", number: 9 }],
+    ["#9", 2, "wren", true, undefined, { kind: "change", number: 9 }],
     ["task:ivy", 1, "ivy", false, undefined, { kind: "task", taskId: "ivy" }],
   ]);
   expect(bar.inProgress?.map(({ key }) => key)).toEqual(["#3"]);

@@ -113,7 +113,12 @@ import {
   useJumpBoxModel,
   useJumpBoxState,
 } from "~/components/zerops/JumpBox";
-import { jumpWritePlan, type SidebarJumpIndex } from "~/components/zerops/JumpBox.logic";
+import {
+  jumpActions as offeredJumpActions,
+  jumpChangesOf,
+  jumpWritePlan,
+  type SidebarMenuIndex,
+} from "~/components/zerops/JumpBox.logic";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
@@ -142,7 +147,7 @@ import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { harnessAppBar } from "./app-bar.fixtures";
-import { emptyInventoryRegistry } from "./harnessKit";
+import { emptyInventoryRegistry } from "./mount";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
@@ -2429,21 +2434,59 @@ const JUMP_KEY = isMacPlatform(navigator.platform) ? "⌘K" : "Ctrl+K";
  */
 const READ_ONLY_MATES: ReadonlySet<string> = new Set(["todo-vera"]);
 
+/** The box's actions as in Nova's open conversation, with every panel drawn. */
+const HARNESS_ACTIONS = offeredJumpActions({
+  name: "Nova",
+  files: true,
+  tools: true,
+  persona: true,
+});
+
+const NO_MATE_OPENED: ReadonlyArray<string> = [];
+
 /** What the harness's jump box did, for the audit browser to read. */
 const jumpActions: string[] = [];
 (window as unknown as { __jumpActions?: string[] }).__jumpActions = jumpActions;
+
+/** Open changes of the menu's first project: a Mate's, a Draft its Board task names, one of nobody. */
+const harnessChanges = (index: SidebarMenuIndex) => {
+  const [project] = index.projects;
+  const mateProjectId = index.mates[0]?.projectId ?? null;
+  return project === undefined
+    ? []
+    : jumpChangesOf(index, {
+        [project.groupId]: [
+          { number: 12, title: "Contact form on the home page", mateProjectId },
+          {
+            number: 14,
+            title: "Weather dashboard",
+            ownTitle: "Add forecast widget",
+            mateProjectId,
+          },
+          { number: 15, title: "Set up the app's environments", mateProjectId: null },
+        ],
+      });
+};
 
 /** The jump box over the harness's menu: its index and a send that is recorded. */
 function HarnessJumpBox({
   index,
   onClose,
 }: {
-  readonly index: SidebarJumpIndex;
+  readonly index: SidebarMenuIndex;
   readonly onClose: () => void;
 }) {
-  const showable = useSidebarJump((store) => store.showable);
   const state = useJumpBoxState();
-  const model = useJumpBoxModel(state, index, READ_ONLY_MATES);
+  const model = useJumpBoxModel(
+    state,
+    { ...index, changes: harnessChanges(index) },
+    {
+      readOnly: READ_ONLY_MATES,
+      actions: HARNESS_ACTIONS,
+      here: index.mates.find((mate) => mate.name === "Nova")?.projectId,
+      opened: NO_MATE_OPENED,
+    },
+  );
   const { target } = model;
   const plan =
     target?.conversation === undefined
@@ -2461,11 +2504,11 @@ function HarnessJumpBox({
           decision: DECISIONS.get(target.projectId),
         });
   const enter: Record<string, string | undefined> = {
-    send: "Send without opening",
+    send: "Send",
     answer: "Answer",
-    "open-and-send": "Open and send",
+    "open-and-send": "Send",
     open: "Open",
-    wait: "Send without opening",
+    wait: "Send",
     none: undefined,
   };
   const pages = {
@@ -2487,16 +2530,16 @@ function HarnessJumpBox({
     newProject: () => {
       jumpActions.push("new project");
     },
+    act: (id: string) => {
+      jumpActions.push(`act ${id}`);
+    },
   };
   return (
     <JumpBoxView
       model={model}
       onChoose={(item) => {
         jumpActions.push(`choose ${item.value}`);
-        chooseJumpItem(item, { model, showable, close: onClose, pages });
-      }}
-      onCommands={(value) => {
-        jumpActions.push(`commands ${value}`);
+        chooseJumpItem(item, { model, close: onClose, pages });
       }}
       onSend={(text) => {
         if (target === undefined || plan === undefined || plan.action === "none") return;
@@ -2510,6 +2553,7 @@ function HarnessJumpBox({
           : {
               hint: plan.hint,
               enter: enter[plan.action],
+              opens: plan.action === "open",
               error: undefined,
               sending: false,
               line: null,
@@ -2846,9 +2890,6 @@ useComposerDraftStore
     );
   useComposerDraftStore.getState().setPrompt(rhea, "set up a staging for the notes app");
 }
-
-// The menu is always on screen here: a find is shown in it, as on a desktop.
-useSidebarJump.getState().setShowable(true);
 
 // The menu asks the account's projects which environments an application has: none here, the
 // fixtures' own structure says them.

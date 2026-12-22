@@ -25,6 +25,7 @@ const repo = (name: string) => ({
     invalidSince: null,
   },
   mirror: { syncedAt, divergedSince: null },
+  main: { branch: "main", head: null, movedAt: null, movedBy: null },
 });
 
 // witness: packages/client-runtime/src/data/projections/hqRepoGovernance.ts | entry?.url === url && entry.synced === synced → entry?.url === url || entry?.synced === synced

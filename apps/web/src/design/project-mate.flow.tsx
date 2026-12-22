@@ -4,6 +4,7 @@ import { MateHowItWorks, MatePageView } from "~/components/settingsNext/mates/Ma
 import { ObserveNoticeBody } from "~/components/settingsNext/mates/ObserveCredentialControl";
 import { MatePageLink } from "~/components/settingsNext/SettingsSubPage";
 import { MateServiceList } from "~/components/settingsNext/mates/MateServices";
+import { MateAsksSettingView } from "~/components/settingsNext/mates/MateAsksSetting";
 import { Page } from "~/components/ui/page";
 import { Section } from "~/components/ui/section";
 import {
@@ -130,6 +131,19 @@ export function MateFlowView({ record }: { readonly record: MatePageRecord }) {
           )
         }
         whose={record.whose}
+        asks={
+          !record.automated ? (
+            <MateAsksSettingView
+              asks={record.whose === "Yours" ? "people" : "owner"}
+              mine={record.whose === "Yours"}
+              name={record.name}
+              onPick={noop}
+              project={record.whose === "Yours" ? "Kanboard" : undefined}
+              saving={false}
+              trouble={null}
+            />
+          ) : undefined
+        }
       />
     </Page>
   );

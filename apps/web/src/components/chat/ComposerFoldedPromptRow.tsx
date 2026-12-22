@@ -1,8 +1,10 @@
+import type { TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
 import { AvailabilityDot, availabilityName } from "./AgentAvailability";
+import { ComposerFoldedAim, foldedAimName } from "./ComposerAim";
 import { COMPOSER_PROMPT_TYPE_CLASS_NAME } from "./composerTypography";
 import type { ProviderAvailability } from "./providerAvailability.logic";
 
@@ -11,6 +13,7 @@ const collapsedComposerPrimaryActionLabel = "Send message";
 export function ComposerFoldedPromptRow({
   words,
   placeholder,
+  aim,
   availability,
   onExpand,
   tasksBadge,
@@ -21,6 +24,8 @@ export function ComposerFoldedPromptRow({
 }: {
   readonly words: string;
   readonly placeholder: string;
+  /** The Draft the next message goes about (the draft store's aim): its number stands first. */
+  readonly aim?: TurnDraft | undefined;
   readonly availability: ProviderAvailability | null;
   readonly onExpand: () => void;
   readonly tasksBadge: ReactNode;
@@ -38,7 +43,7 @@ export function ComposerFoldedPromptRow({
         className="-my-2 -ms-3 min-w-0 flex-1 self-stretch"
         onPointerDown={(event) => event.preventDefault()}
         onClick={onExpand}
-        aria-label={availabilityName("Expand composer", availability)}
+        aria-label={foldedAimName(availabilityName("Expand composer", availability), aim)}
       >
         {/* The editor's own type (16 px under a finger): opening it changes no letter's size. */}
         <span
@@ -49,6 +54,7 @@ export function ComposerFoldedPromptRow({
           )}
         >
           {availability === null ? null : <AvailabilityDot availability={availability} />}
+          {aim === undefined ? null : <ComposerFoldedAim draft={aim} />}
           {words || placeholder}
         </span>
       </Button>

@@ -117,12 +117,12 @@ export function CrewChangeSheet({
             facts={change.facts}
             note={who}
             number={change.number}
-            onPress={(press) => change.onPress(press.act)}
+            onPress={change.onPress}
             process={change.process}
             reader={reader}
             steps={(checks, yours) => (
               <ProcessLine
-                onPress={(press) => change.onPress(press.act)}
+                onPress={change.onPress}
                 process={change.process}
                 reader={reader}
                 run={checks}

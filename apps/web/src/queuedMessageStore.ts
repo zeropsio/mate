@@ -45,6 +45,11 @@ export interface QueuedComposerMessage {
   holdUntilUserAction?: boolean;
   /** Why its send was refused, in the refusal's own words; its bubble says it. */
   heldReason?: string;
+  /**
+   * The composer's send it began as: its words stand saved under this id (`pendingSends`) until it
+   * lands or is taken back, so a tab closed while it waits still has them on the next open.
+   */
+  savedSend?: ComposerSendIds["messageId"];
   /** How many times its send was interrupted and it went back for the drain to retry. */
   retries?: number;
   /**
@@ -90,9 +95,17 @@ interface QueuedMessageStoreState {
   remove: (threadKey: string, id: string) => QueuedComposerMessage | null;
   /**
    * Puts a message back at the head, held for user action. Used when its
-   * send failed: the queue keeps its order and nothing behind it overtakes.
+   * send failed: the queue keeps its order and nothing behind it overtakes. One the Mate refused
+   * is retried with fresh ids, since a refusal remembered by command id never returns; one it
+   * never answered keeps those it went with (`unanswered`), since the Mate may have taken it and
+   * takes the same ids once.
    */
-  holdAtFront: (threadKey: string, message: QueuedComposerMessage, reason?: string) => void;
+  holdAtFront: (
+    threadKey: string,
+    message: QueuedComposerMessage,
+    reason?: string,
+    unanswered?: ComposerSendIds,
+  ) => void;
   /**
    * Puts a message whose send was interrupted back at the head, unheld and counted: the drain
    * sends it again once the link and the gates allow.
@@ -183,11 +196,12 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
       });
       return entry;
     },
-    holdAtFront: (threadKey, message, reason) => {
-      const { heldReason: _was, ...rest } = message;
+    holdAtFront: (threadKey, message, reason, unanswered) => {
+      const { heldReason: _was, sendIds: _ids, ...rest } = message;
       putAtFront(threadKey, {
         ...rest,
         holdUntilUserAction: true,
+        ...(unanswered === undefined ? {} : { sendIds: unanswered }),
         ...(reason === undefined ? {} : { heldReason: reason }),
       });
     },
@@ -198,8 +212,8 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
     release: (threadKey, id) => {
       const entry = get().queuesByThreadKey[threadKey]?.find((message) => message.id === id);
       if (!entry) return null;
-      // A person's Retry goes with fresh ids: a refusal remembered by command id never returns.
-      const { holdUntilUserAction: _held, heldReason: _reason, sendIds: _ids, ...released } = entry;
+      // The ids stay only where no answer came (`holdAtFront`): the Mate may have taken it.
+      const { holdUntilUserAction: _held, heldReason: _reason, ...released } = entry;
       set((state) => ({
         queuesByThreadKey: {
           ...state.queuesByThreadKey,
@@ -249,14 +263,14 @@ export function isQueuedMessageDue(
  * else fresh ones, minted here so a failure knows which ids it was. A page's ask stays the page's.
  */
 export function queuedSendAttemptIds(input: {
-  readonly given: ComposerSendIds | undefined;
+  readonly given: QueuedComposerMessage["sendIds"];
   /**
    * The queued message: the ids its interrupted attempt went with, and a page's ask and what it
    * was written about, which its ids carry whichever they are.
    */
   readonly message: Pick<QueuedComposerMessage, "sendIds" | "fromPanel" | "about" | "continues">;
   readonly mint: () => ComposerSendIds;
-}): ComposerSendIds {
+}): NonNullable<QueuedComposerMessage["sendIds"]> {
   const { sendIds, fromPanel, about, continues } = input.message;
   const ids = input.given ?? sendIds ?? input.mint();
   const asked = fromPanel === true ? { ...ids, fromPanel: true as const } : ids;

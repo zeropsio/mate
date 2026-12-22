@@ -217,6 +217,14 @@ const overview = (title: string): MateOverview => ({
 /** The admission of the project's key HQ names in each welcome. */
 const ADMISSION = "6d0c2f4e-3b1a-4c8d-9e7f-5a2b1c0d9e8f";
 
+/** HQ's welcome, with a ping period no case outlives unless it names its own. */
+const WELCOME = {
+  type: "welcome",
+  admission: ADMISSION,
+  pingIntervalMs: 1_000_000_000,
+  relinkSpreadMs: 0,
+} as const;
+
 /** The server run the rig's link names. */
 const RUN = "run-1";
 
@@ -242,7 +250,7 @@ const hqHolds = (socket: FakeSocket, values: Readonly<Record<string, number>> = 
 
 /** HQ admits the key: its welcome on the link, then what it holds of this run (nothing). */
 const admit = (socket: FakeSocket, values: Readonly<Record<string, number>> = {}) => {
-  socket.hear({ type: "welcome", admission: ADMISSION });
+  socket.hear(WELCOME);
   hqHolds(socket, values);
 };
 
@@ -466,7 +474,7 @@ it.effect(
       Effect.gen(function* () {
         const { sockets, observations } = yield* inventoryRig();
         const first = yield* opened(sockets, 0);
-        first.hear({ type: "welcome", admission: ADMISSION });
+        first.hear(WELCOME);
         yield* TestClock.adjust(Duration.zero);
         expect(first.sent.map(({ type }) => type)).toEqual(["hello"]);
         hqHolds(first);
@@ -685,7 +693,7 @@ const keyRig = Effect.gen(function* () {
 
 /** HQ's welcome on a link whose key is read from the env store, naming `admission`. */
 const hearWelcome = (socket: FakeSocket, admission: string) =>
-  socket.hear({ type: "welcome", admission });
+  socket.hear({ ...WELCOME, admission });
 
 const decodeShell = Schema.decodeUnknownSync(OrchestrationThreadShell);
 
@@ -1117,7 +1125,7 @@ it.effect(
       Effect.gen(function* () {
         const { sockets } = yield* rig({ run: "run-2", attention: Stream.make(ATTENTION) });
         const socket = yield* opened(sockets, 0);
-        socket.hear({ type: "welcome", admission: ADMISSION });
+        socket.hear(WELCOME);
         hqHolds(socket, { summary: 1, attention: 1 }, "run-1");
         yield* TestClock.adjust(Duration.zero);
         expect(socket.sent.slice(1)).toEqual([
@@ -1281,7 +1289,7 @@ it.effect(
             const { sockets } = yield* rig({ everyMs: 10_000_000 });
             yield* TestClock.adjust(Duration.zero);
             const socket = yield* opened(sockets, 0);
-            socket.hear({ type: "welcome", admission: ADMISSION, pingIntervalMs });
+            socket.hear({ ...WELCOME, pingIntervalMs });
             yield* TestClock.adjust(Duration.millis(3 * pingIntervalMs - 1));
             assert.isFalse(socket.closed);
             assert.lengthOf(sockets, 1);
@@ -1297,12 +1305,12 @@ it.effect(
         Effect.gen(function* () {
           const { sockets } = yield* rig({ everyMs: 10_000_000 });
           const first = yield* opened(sockets, 0);
-          first.hear({ type: "welcome", admission: ADMISSION, pingIntervalMs: 20_000 });
+          first.hear({ ...WELCOME, pingIntervalMs: 20_000 });
           yield* TestClock.adjust(Duration.seconds(10));
           first.closeWith(4409);
           yield* TestClock.adjust(Duration.millis(30));
           const successor = yield* opened(sockets, 1);
-          successor.hear({ type: "welcome", admission: ADMISSION, pingIntervalMs: 30_000 });
+          successor.hear({ ...WELCOME, pingIntervalMs: 30_000 });
           yield* TestClock.adjust(Duration.zero);
           assert.isTrue(first.closed);
           // The old deadline passes while the successor has its own longer budget.
@@ -1529,7 +1537,7 @@ it.effect(
         Effect.gen(function* () {
           const { sockets } = yield* rig({ reconnectDelaysMs: [1_000, 10_000] });
           const first = yield* opened(sockets, 0);
-          first.hear({ type: "welcome", admission: ADMISSION, relinkSpreadMs: spread });
+          first.hear({ ...WELCOME, relinkSpreadMs: spread });
           hqHolds(first);
           yield* TestClock.adjust(Duration.zero);
           return { sockets, first };
@@ -2117,12 +2125,12 @@ it.effect(
         const { sockets } = yield* rig({ usage: { open: () => Effect.succeed(lane) } });
         const sender = { capture: 3, report: 2, mateId: "mate-1", orgId: "org-1" };
         const first = yield* opened(sockets, 0);
-        first.hear({ type: "welcome", admission: ADMISSION, usage: sender });
+        first.hear({ ...WELCOME, usage: sender });
         yield* TestClock.adjust(Duration.zero);
         first.emit("close");
         yield* TestClock.adjust(Duration.millis(30));
         const second = yield* opened(sockets, 1);
-        second.hear({ type: "welcome", admission: ADMISSION });
+        second.hear(WELCOME);
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(senders, [sender, undefined]);
       }),
@@ -2337,7 +2345,13 @@ it.effect(
         const { file, mateState } = stateFile();
         const { sockets } = yield* rig({ mateState });
         const socket = yield* linked(sockets, 0);
-        socket.hear({ type: "wake", number: 15, delivery: deliveryIdOf(7) });
+        socket.hear({
+          type: "wake",
+          number: 15,
+          previews: "asleep",
+          branch: "mate/15",
+          delivery: deliveryIdOf(7),
+        });
         socket.hear({
           type: "wake",
           number: 14,
@@ -2347,14 +2361,20 @@ it.effect(
         });
         yield* TestClock.adjust(Duration.zero);
         file.failing = true;
-        socket.hear({ type: "wake", number: 16, delivery: deliveryIdOf(8) });
+        socket.hear({
+          type: "wake",
+          number: 16,
+          previews: "asleep",
+          branch: "mate/16",
+          delivery: deliveryIdOf(8),
+        });
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(
           { writes: file.writes, acks: acksOf(socket) },
           {
             writes: [
               "linked",
-              `wake #15 ${deliveryIdOf(7)} - -`,
+              `wake #15 ${deliveryIdOf(7)} asleep mate/15`,
               `wake #14 ${deliveryIdOf(6)} run mate/14`,
             ],
             acks: [
@@ -2604,7 +2624,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | return Effect.andThen(ended, ackDelivery(frame.delivery)); → return ended;
 it.effect(
-  "HL37: A session HQ closes has its connections ended and the close acknowledged after, and an older HQ's close that names no delivery is ended unacknowledged; breaks: HQ tells a closed session again on every link, or a signed-out person keeps their connection",
+  "HL37: A session HQ closes has its connections ended and the close acknowledged after; breaks: HQ tells a closed session again on every link, or a signed-out person keeps their connection",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2615,11 +2635,10 @@ it.effect(
         });
         const socket = yield* linked(sockets, 0);
         socket.hear({ type: "close-session", sessionId: "s-1", delivery: deliveryIdOf(7) });
-        socket.hear({ type: "close-session", sessionId: "s-2" });
         yield* TestClock.adjust(Duration.zero);
         assert.deepStrictEqual(
           { events, acks: acksOf(socket) },
-          { events: ["s-1", "s-2"], acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }] },
+          { events: ["s-1"], acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }] },
         );
       }),
     ),

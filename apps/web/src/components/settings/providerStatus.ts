@@ -11,6 +11,7 @@ import type { BadgeTone } from "../ui/badge";
  * default-driver card and per-instance cards share the same language.
  */
 export const PROVIDER_STATUS_TONE = {
+  checking: "neutral",
   disabled: "neutral",
   error: "danger",
   ready: "success",
@@ -35,6 +36,7 @@ export function agentInstall(provider: {
 }
 
 const CHECKING = {
+  status: "checking" as const,
   headline: "Checking",
   detail: "Finding out whether it is installed and signed in.",
 };
@@ -50,16 +52,17 @@ export function getProviderSummary(provider: ServerProvider | undefined) {
   if (!provider) return CHECKING;
   if (!provider.enabled) {
     return {
+      status: "disabled" as const,
       headline: "Disabled",
-      detail:
-        provider.message ??
-        "This provider is installed but disabled for new sessions in Zerops Mate.",
+      detail: provider.message ?? "This coding agent is installed but turned off.",
     };
   }
   const install = agentInstall(provider);
   if (install === "checking") return CHECKING;
+  const { status } = provider;
   if (install === "missing") {
     return {
+      status,
       headline: "Not found",
       detail: provider.message ?? "CLI not detected on PATH.",
     };
@@ -67,30 +70,34 @@ export function getProviderSummary(provider: ServerProvider | undefined) {
   if (provider.auth.status === "authenticated") {
     const authLabel = provider.auth.label ?? provider.auth.type;
     return {
-      headline: authLabel ? `Authenticated · ${authLabel}` : "Authenticated",
+      status,
+      headline: authLabel ? `Signed in · ${authLabel}` : "Signed in",
       detail: provider.message ?? null,
     };
   }
   if (provider.auth.status === "unauthenticated") {
     return {
-      headline: "Not authenticated",
+      status,
+      headline: "Not signed in",
       detail: provider.message ?? null,
     };
   }
   if (provider.status === "warning") {
     return {
+      status,
       headline: "Needs attention",
-      detail:
-        provider.message ?? "The provider is installed, but the server could not fully verify it.",
+      detail: provider.message ?? "It is installed, but its check did not fully pass.",
     };
   }
   if (provider.status === "error") {
     return {
+      status,
       headline: "Unavailable",
-      detail: provider.message ?? "The provider failed its startup checks.",
+      detail: provider.message ?? "It failed the check made when it starts.",
     };
   }
   return {
+    status,
     headline: "Available",
     detail: provider.message ?? "Installed and ready, but authentication could not be verified.",
   };
@@ -167,7 +174,7 @@ export function getProviderVersionAdvisoryPresentation(
       advisory.message ??
       (versionLabel
         ? `${label}: install ${versionLabel}.`
-        : `${label}: install the latest provider version.`),
+        : `${label}: install the latest version.`),
     updateCommand: advisory.updateCommand,
     emphasis: "normal" as const,
     targetVersion: null,

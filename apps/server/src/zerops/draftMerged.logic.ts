@@ -73,6 +73,8 @@ export const followedMergesOf = (draft: MergedDraft, repos: HqMateState["repos"]
  * Where a merged Draft's main's previews stand: each one of its repositories runs `main` since its
  * merge (`runs`), one failed building the Draft's own merge (`failed`), its repositories have none
  * (`none`), or they are still on their way (`waiting`), while zcp's runs could not be read too.
+ * A repository that runs elsewhere on the Mate and has no main's preview yet waits for its first:
+ * an imported app's is born by the very merge, and zcp keeps what the Draft ran on until it runs.
  * A row runs the Draft when the commit of its active version holds it ({@link runsMainSince}), a
  * failed row included: a later merge's failed build leaves it serving the Draft. It failed the
  * Draft only where zcp names the Draft's merge as its failed version's commit (`failedCommit`), so
@@ -99,8 +101,10 @@ export const mainPreviewVerdict = (
   if (runs === undefined) return { kind: "waiting", unnamed: [] };
   if (draft.merges.size === 0 && draft.held !== undefined && draft.held.length > 0)
     return { kind: "held", repos: draft.held };
-  const mains = runs.filter((run) => run.slot === "main" && draft.merges.has(run.repo));
-  if (mains.length === 0) return { kind: "none" };
+  const merged = runs.filter((run) => draft.merges.has(run.repo));
+  if (merged.length === 0) return { kind: "none" };
+  const mains = merged.filter((run) => run.slot === "main");
+  const unborn = merged.some((run) => !mains.some((main) => main.repo === run.repo));
   // The Mate's state names no merge order, so main is known as the Draft's merge and its head.
   const since = (run: HqRun) => {
     const merge = draft.merges.get(run.repo);
@@ -117,7 +121,7 @@ export const mainPreviewVerdict = (
       since(run) !== true &&
       run.failedCommit === draft.merges.get(run.repo),
   );
-  if (ran.length + failed.length === mains.length) {
+  if (!unborn && ran.length + failed.length === mains.length) {
     return failed.length === 0
       ? { kind: "runs", hosts: ran.map((run) => run.host) }
       : { kind: "failed", hosts: failed.map((run) => run.host) };

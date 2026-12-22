@@ -142,6 +142,7 @@ const weatherChange: HqChange = {
   standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
   may: ["review"],
   asks: false,
+  open: null,
 };
 const weatherDraft: HqChange = {
   ...weatherChange,
@@ -175,13 +176,23 @@ function navigationChange(change: HqChange): HqNavigationChange {
     standing: change.standing,
     may: change.may,
     asks: change.asks,
+    open: null,
   };
 }
 
 const detail = projectDetail(appId, [
   {
     kind: "repos",
-    value: [{ role: "project", name: "weather", mainHead: sha, updatedAt: liveAt, remote: null }],
+    value: [
+      {
+        role: "project",
+        name: "weather",
+        mainHead: sha,
+        updatedAt: liveAt,
+        remote: null,
+        main: { branch: "main", head: sha, movedAt: null, movedBy: null },
+      },
+    ],
   },
   { kind: "recipe", tier: "stage", value: { state: "absent" } },
   {
@@ -210,6 +221,8 @@ const detail = projectDetail(appId, [
         state: "approved",
         reason: null,
         rollbackOf: null,
+        effects: [],
+        tags: [],
       },
     ],
   },
@@ -731,6 +744,8 @@ function stoppedOverview(
                 state: "approved",
                 reason: null,
                 rollbackOf: null,
+                effects: [],
+                tags: [],
               },
               {
                 tag: version.name,
@@ -741,6 +756,8 @@ function stoppedOverview(
                 state: "approved",
                 reason: null,
                 rollbackOf: null,
+                effects: [],
+                tags: [],
               },
             ],
           },
@@ -750,6 +767,7 @@ function stoppedOverview(
               role: "project",
               name: repo,
               mainHead: sha,
+              main: { branch: "main", head: sha, movedAt: null, movedBy: null },
               updatedAt: liveAt,
               remote:
                 at === 2
@@ -1288,7 +1306,14 @@ function almanac(
           {
             kind: "repos",
             value: [
-              { role: "project", name: "almanac", mainHead: head, updatedAt: liveAt, remote: null },
+              {
+                role: "project",
+                name: "almanac",
+                mainHead: head,
+                updatedAt: liveAt,
+                remote: null,
+                main: { branch: "main", head: head, movedAt: null, movedBy: null },
+              },
             ],
           },
           {
@@ -1307,6 +1332,8 @@ function almanac(
                     state: "approved",
                     reason: null,
                     rollbackOf: null,
+                    effects: [],
+                    tags: [],
                   },
                 ]
               : [],

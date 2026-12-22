@@ -388,11 +388,13 @@ it.effect(
         yield* tell!.run({ words: "Keep going with the original plan." });
         yield* stop!.run({});
         yield* finish!.run({});
+        yield* tell!.run({ words: "The models are in.", own: true });
         expect((yield* tell!.run({ words: "  " })).isError).toBe(true);
         expect(yield* Ref.get(calls)).toEqual([
           ["steer", PERSON_THREAD, { verb: "tell", words: "Keep going with the original plan." }],
           ["steer", PERSON_THREAD, { verb: "stop" }],
           ["steer", PERSON_THREAD, { verb: "finish" }],
+          ["steer", PERSON_THREAD, { verb: "tell", words: "The models are in.", own: true }],
         ]);
       }),
     ),

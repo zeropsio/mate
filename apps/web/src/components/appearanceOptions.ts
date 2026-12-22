@@ -1,15 +1,10 @@
-/**
- * The appearance modes the palette offers and cycles, and the notice when one is not saved: shared by
- * the palette's host (`CommandPalette.tsx`) and the palette itself (`CommandPaletteDialog.tsx`).
- */
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
-
+/** The appearance modes ⌥⇧⌘A cycles (`CommandPalette.tsx`), and the notice when one is not saved. */
 import { noticeDoor } from "~/lib/notices";
 
 export const APPEARANCE_OPTIONS = [
-  { mode: "system", label: "System", icon: MonitorIcon },
-  { mode: "light", label: "Light", icon: SunIcon },
-  { mode: "dark", label: "Dark", icon: MoonIcon },
+  { mode: "system", label: "System" },
+  { mode: "light", label: "Light" },
+  { mode: "dark", label: "Dark" },
 ] as const;
 
 export function notifyThemeSaveFailure(): void {

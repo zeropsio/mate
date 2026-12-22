@@ -242,9 +242,11 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
     identity: { ...overview.identity, later: { protocol: 9 } },
     laterSection: [{ id: "x" }],
   };
-  expect(readLinkUp(JSON.stringify({ type: "overview", full: true, overview: newer }))).toEqual({
+  expect(
+    readLinkUp(JSON.stringify({ type: "values", overview: { full: true, overview: newer } })),
+  ).toEqual({
     kind: "message",
-    message: { type: "overview", full: true, overview },
+    message: { type: "values", overview: { full: true, overview } },
   });
   // A newer HQ's welcome, read the same way down the link.
   const welcome = decodeDown(
@@ -252,6 +254,7 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
       type: "welcome",
       admission: "admission",
       pingIntervalMs: 30_000,
+      relinkSpreadMs: 0,
       laterExtra: 1,
     }),
   );
@@ -259,6 +262,7 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
     type: "welcome",
     admission: "admission",
     pingIntervalMs: 30_000,
+    relinkSpreadMs: 0,
   });
 
   // A frame of a type this build does not know is passed by, the link kept.
@@ -271,9 +275,9 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
   const long = { ...overview, main: { ...overview.main, title: "x".repeat(121) } };
   const { crew: _crew, ...partial } = overview;
   for (const frame of [
-    JSON.stringify({ type: "overview", full: true, overview: long }),
-    JSON.stringify({ type: "overview", full: true, overview: partial }),
-    JSON.stringify({ type: "overview", full: false, overview }),
+    JSON.stringify({ type: "values", overview: { full: true, overview: long } }),
+    JSON.stringify({ type: "values", overview: { full: true, overview: partial } }),
+    JSON.stringify({ type: "values", overview: { full: false, overview } }),
     JSON.stringify({ kind: "overview" }),
     JSON.stringify(["pong"]),
     "not a frame",
@@ -281,7 +285,12 @@ it("SH1: A link frame from a newer HQ or Mate is read by the keys this build kno
     expect(readLinkUp(frame), frame.slice(0, 60)).toEqual({ kind: "invalid" });
   }
   const broken = decodeDown(
-    JSON.stringify({ type: "welcome", admission: "admission", pingIntervalMs: 0 }),
+    JSON.stringify({
+      type: "welcome",
+      admission: "admission",
+      pingIntervalMs: 0,
+      relinkSpreadMs: 0,
+    }),
   );
   expect(broken._tag).toBe("Failure");
 });

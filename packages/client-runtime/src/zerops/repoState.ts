@@ -18,24 +18,22 @@ export interface MainBranch {
 }
 
 /**
- * The GitHub branch each repository's `main` follows, as HQ names it (`main.branch`, else the
- * mirror's `branch` from an older HQ), by repository name; none where no repository is kept on
- * GitHub or HQ names no branch.
+ * The GitHub branch each repository's `main` follows, as HQ names it (`main.branch`), by
+ * repository name; none where no repository is kept on GitHub.
  */
 export function mainBranchesOf(
   repos:
     | ReadonlyArray<{
         readonly name: string;
-        readonly mirror?: { readonly branch?: string } | null;
-        readonly main?: { readonly branch: string } | undefined;
+        readonly mirror?: object | null;
+        readonly main: { readonly branch: string };
       }>
     | undefined,
 ): ReadonlyArray<MainBranch> {
   return (repos ?? [])
-    .flatMap(({ name, mirror, main }) => {
-      const branch = mirror == null ? undefined : (main?.branch ?? mirror.branch);
-      return branch === undefined || branch === "" ? [] : [{ repo: name, branch }];
-    })
+    .flatMap(({ name, mirror, main }) =>
+      mirror == null ? [] : [{ repo: name, branch: main.branch }],
+    )
     .sort((left, right) => left.repo.localeCompare(right.repo));
 }
 
@@ -105,7 +103,7 @@ export const remoteGithubAppId = (remote: NonNullable<RepoListEntry["remote"]>):
 
 /**
  * When HQ last pushed the repository's main to its remote: `null` before it ever has, `undefined`
- * where HQ does not say (an HQ before it told it).
+ * with no mirrored remote.
  */
 export const remoteSyncedAt = (repo: Pick<RepoListEntry, "mirror">): string | null | undefined =>
   repo.mirror == null ? undefined : repo.mirror.syncedAt;
@@ -156,6 +154,13 @@ function pausedWords(
     case null:
     case "main_diverged":
       return undefined;
+    // HQ's own rule, not GitHub's: only a release writes a branch a Git production deploys from.
+    case "production_branch":
+      return {
+        line: "Paused · Production deploys from the branch Mate would push. Release to production to update it",
+        tone: "warn",
+        fix: null,
+      };
     case "main_refused":
       return {
         line: "Paused · GitHub refused Mate's push of main (branch rules). Allow the app on main there, then Check again",
@@ -225,7 +230,7 @@ export interface RepoStateApps {
  * stop is said without naming why.
  */
 export function repoState(
-  repo: Pick<RepoListEntry, "remote" | "follows" | "mirror">,
+  repo: Pick<RepoListEntry, "remote" | "follows" | "mirror" | "main">,
   context: {
     readonly apps: RepoStateApps | null;
     readonly orgName: string | undefined;
@@ -337,7 +342,7 @@ export function repoState(
   const paused = pausedWords(remote.pauseReason);
   if (paused !== undefined) return { destination, ...paused };
   const synced = remoteSyncedAt(repo);
-  const branch = repo.mirror?.branch === "" ? undefined : repo.mirror?.branch;
+  const branch = repo.mirror == null ? undefined : repo.main.branch;
   const inSync = MAIN_BRANCH_WORDS.inSync(branch);
   const branchWords = branch === undefined ? undefined : `follows ${branch}`;
   if (synced === null) return { destination, line: "Pushing main…", tone: "busy", fix: null };

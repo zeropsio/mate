@@ -87,6 +87,8 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
   };
   const web: HqJob = { ...api, id: "job-web", service: "web", state: "live", reason: null };
   const release: FlowReleaseRow = {
+    effects: [],
+    tags: [],
     tag,
     verdict: "approved",
     detail: undefined,
@@ -118,6 +120,8 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
             { name: "check" as const, state: "next" as const, at: null },
             { name: "live" as const, state: "next" as const, at: null },
           ],
+          requestedBy: "user-1",
+          jobs: [],
         },
       },
     ],
@@ -430,6 +434,7 @@ it("RV-NOTCARRIED: A reviewed release's sheet names before its press each settin
       { service: "api", field: "variables.SENTRY_DSN", from: null, to: "x", why: "unsupported" },
       { service: "api", field: "variables.LOG_LEVEL", from: null, to: "info", why: "unsupported" },
     ],
+    tags: [],
   });
   expect(said.map(({ words }) => words)).toEqual([
     "Changes cache's eviction policy from allkeys-lru to noeviction and maximum containers from the default to 3.",
@@ -460,6 +465,7 @@ it("RV-UNREAD: A reviewed release that can't tell what the setup changed, becaus
         why: "unread",
       },
     ],
+    tags: [],
   });
   expect(said.map(({ words }) => words)).toEqual([
     "HQ can't tell whether the setup changed api's minimum containers and maximum containers, so this release leaves them as Production runs them. If they should change, set them on api in the Platform.",
@@ -483,6 +489,7 @@ it("RV-UNITS: A reviewed release's sheet says a setting's value in the unit it i
       },
     ],
     notCarried: [],
+    tags: [],
   });
   expect(said.map(({ words }) => words)).toEqual([
     "Changes api's minimum RAM from 0.5 GB to 1 GB and free RAM kept from the default to 20%.",
@@ -510,6 +517,7 @@ it("RV-OWED: A reviewed release's sheet says in a line of its own each setting i
       },
     ],
     notCarried: [],
+    tags: [],
   });
   expect(said.map(({ words }) => words)).toEqual([
     "Changes cache's maximum containers from the default to 3.",
@@ -535,6 +543,7 @@ const effectsPlan = {
     { kind: "deploy" as const, service: "app", sha: "a".repeat(40) },
   ],
   notCarried: [],
+  tags: [],
 };
 
 const recordedEffects = (state?: string) => [

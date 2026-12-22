@@ -281,8 +281,7 @@ table keeps the decisions.
     only for environments that are not Zerops. The visible adoptions (mermaid, shell
     highlighting, usage anatomy) wait for the owner.
   - _Open security candidates:_ `rev-parse --verify <rev>` sites take no `--end-of-options` (git
-    learned it there in 2.30); the dead desktop bootstrap grant (`PairingGrantStore.ts`, nothing
-    sends one in a Mate); `28ce9d1c1`'s split of `settings:write`/`providers:manage` out of
+    learned it there in 2.30); `28ce9d1c1`'s split of `settings:write`/`providers:manage` out of
     `orchestration:operate`; undici 6.28.1 unaudited (`pnpm audit`); upstream's mermaid SVG
     hardening if `5e35272fd` is ever ported
 - `e2a781477afd2aea1741f720afa9067294e7a1b7` (`upstream/main`, 2026-11-11)
@@ -483,7 +482,7 @@ table keeps the decisions.
     - **Security.**
       - The crew's ACP gate judges a call that names an MCP tool in its input also by the command,
         files or address it carries (a fork defect found during triage).
-      - HttpApi request bodies stop at 1 MiB (`/oauth/token` answers before sign-in).
+      - HttpApi request bodies stop at 1 MiB.
       - A project favicon must resolve to an image when issued and when served.
       - A repository identity carries no login or query from its git remote.
       - An unfinished terminal escape sequence no longer costs quadratic CPU on the Mate.

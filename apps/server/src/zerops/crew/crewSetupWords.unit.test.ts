@@ -28,7 +28,7 @@ const NOT_FOUND = [
   "",
 ].join("\n");
 
-// witness: apps/server/src/zerops/crew/CrewChecks.ts |       : code > 128 && code <= 128 + HIGHEST_SIGNAL →       : code > 128
+// witness: apps/server/src/zerops/crew/CrewChecks.ts |         : code > 128 && code <= 128 + HIGHEST_SIGNAL →         : code > 128
 it('CM-SETUPCAUSE: A builder\'s setup that failed says its command\'s own failing line: npm finding no package.json (its exit 254) is "no package.json in this copy", another failure its error line, and only a death by signal is a stop; breaks: the copy\'s row says "killed" and a log path inside the container, and nobody sees that the copy holds no app', () => {
   expect([
     causeOf(254, NO_PACKAGE),

@@ -3,13 +3,12 @@
  * task's panel — every read already done and handed in, so the harness can draw it with no account.
  */
 import type { BoardTaskOffer, MonthSpend } from "@t3tools/client-runtime/data";
-import type { LiveVersion } from "@t3tools/client-runtime/zerops";
+import type { FlowPullRequest, LiveVersion } from "@t3tools/client-runtime/zerops";
 import type { CrewOnTask } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { HqEditTaskRequest } from "@t3tools/shared/hqIntake";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 import type { GitLink } from "~/components/zerops/gitBrowser/GitBrowserLink";
 
-import type { OpenLineChange } from "../system/ProjectLineParts";
 import type { BoardChangeMateOf, BoardChangeOverview } from "./boardChanges.logic";
 
 import type { RowPress, SourceKind, SourceRow } from "./projectAutomation.logic";
@@ -183,7 +182,7 @@ export interface BoardChangesView {
   /** The application whose changes they are. */
   readonly appId: string;
   readonly mateOf: BoardChangeMateOf;
-  readonly onOpenChange: OpenLineChange;
+  readonly onOpenChange: (pull: FlowPullRequest, from: HTMLElement) => void;
   /** Opens where GitHub is connected again for a repository (`boardHold`'s press). */
   /** Frees a change GitHub holds: reconnect, or the repository's page to disconnect or unarchive. */
   readonly onReconnectGithub: (hold: { readonly need: string; readonly repo: string }) => void;

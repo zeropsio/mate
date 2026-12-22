@@ -40,7 +40,6 @@ function operationsOf(store: AccountStore, api: Partial<HqWrites>) {
         store,
         apiOf: () => api as HqWrites,
         active: () => true,
-        hqProjectIdOf: () => "hq",
       }),
     },
   });
@@ -201,6 +200,48 @@ it.effect(
             }).text,
           ).toBe("HQ accepted the start request.");
       }
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/executors/hq.ts | value: intent.follows ? "every-push" : "manual" → value: "every-push"
+it.effect(
+  "OP-STAGESWITCH: Holding a Mate's stage, or letting it follow main again, writes the Mate's own After merge at HQ; breaks: a stage a person holds is still deployed at every merge",
+  () =>
+    Effect.gen(function* () {
+      const sent: Array<unknown> = [];
+      const own = (value: "every-push" | "manual") => ({
+        set: value,
+        value,
+        from: "mate",
+        setBy: "Ada",
+        setAt: "2026-12-22T00:00:00.000Z",
+        choices: ["every-push", "manual"],
+      });
+      const operations = operationsOf(
+        account(),
+        hqDoor(async (url, init) => {
+          sent.push([init?.method, new URL(url).pathname, JSON.parse(String(init?.body))]);
+          return Response.json({
+            afterAccept: own("manual"),
+            afterMerge: own("manual"),
+            may: ["set"],
+          });
+        }),
+      );
+      for (const follows of [false, true])
+        yield* operations.submit(
+          {
+            kind: "set-mate-stage-follows",
+            orgId: ORG,
+            projectId: "mate-1",
+            follows,
+          },
+          String(follows),
+        );
+      expect(sent).toEqual([
+        ["PUT", "/api/mates/mate-1/follow", { setting: "afterMerge", value: "manual" }],
+        ["PUT", "/api/mates/mate-1/follow", { setting: "afterMerge", value: "every-push" }],
+      ]);
     }),
 );
 

@@ -471,8 +471,8 @@ export const HqAppTask = Schema.Struct({
   /** Where to follow it in Mate (its own conversation, or its Mate's page). */
   link: Schema.NullOr(Schema.String),
   /**
-   * The Board's fields, answered only to a read that opts in (`HQ_BOARD_READ`); an HQ that answers
-   * without them names none of a task's sources, takers or linked changes, and no `taken` state.
+   * The Board's fields, answered only to a read that opts in (`HQ_BOARD_READ`); without it a task
+   * names no source, taker or linked change, and no `taken` state.
    * Where it came from (a person's Put on board is `conversation`; their New task on the Board
    * itself, `board`).
    */
@@ -502,18 +502,16 @@ export const HqAppTask = Schema.Struct({
   /**
    * What its automated Mate said it did: the closing words of its latest done, which the Mate
    * wrote for everyone where the task came from. `null` while it is not done, and for a task a
-   * person took; absent from an HQ that keeps none.
+   * person took.
    */
   result: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /**
    * Its Mate's latest word on the crew run for it (`HqTaskProgress`), kept while a person has it
-   * taken and after it ended; `null` for a task nobody took or whose Mate told none; absent from an
-   * HQ that keeps none.
+   * taken and after it ended; `null` for a task nobody took or whose Mate told none.
    */
   progress: Schema.optionalKey(KnownTaskProgress),
   /**
    * The Mate its put named to take it (`HqPutTaskRequest.forMate`), by project id; `null`: any Mate.
-   * Absent from an HQ that keeps none.
    */
   forMate: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Whether its put made it urgent: in line before every task that is not. */
@@ -740,7 +738,7 @@ export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
  * `PATCH /api/apps/:appId/tasks/:taskId` `{title?, brief?}`, at least one, bounded as a put: a
  * person's put's words changed by its putter or an owner or admin while no Mate works on it
  * (`editTaskPermission`); HQ answers {@link HqTaskAnswer}, the task with its new words. Another
- * state is refused `409 task_started`; an HQ older than the route answers `404`.
+ * state is refused `409 task_started`.
  */
 export const HqEditTaskRequest = Schema.Struct({
   title: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_TITLE_MAX))),
@@ -761,7 +759,7 @@ export type HqTaskStartedRequest = typeof HqTaskStartedRequest.Type;
  * `POST /api/mate/tasks/:taskId/progress` `{seq, state, done, total}` → `204` (the Mate's project
  * key): its Mate's latest word on the crew run for a task its person took on this Mate, `done` of
  * `total` the run's pieces. HQ keeps it only while the task is taken here and only above the `seq`
- * it holds; a `seq` not above answers `204` and changes nothing. An older HQ answers `404`.
+ * it holds; a `seq` not above answers `204` and changes nothing.
  */
 export const HqTaskProgressRequest = Schema.Struct({
   seq: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -791,6 +789,62 @@ export type HqSnooze = typeof HqSnooze.Type;
 
 export const HqSnoozesView = Schema.Struct({ snoozes: Schema.Array(HqSnooze) });
 export type HqSnoozesView = typeof HqSnoozesView.Type;
+
+/**
+ * A device HQ rings for the person when a Mate waits for them (`spec/bell.md` in mate-hq), theirs in
+ * every organization:
+ *
+ * - `GET /api/me/bell` → {@link HqBellView};
+ * - `PUT /api/me/bell/devices` {@link HqBellDeviceRequest} → {@link HqBellDeviceKept}: the device
+ *   as it is now, seen now, in place of the one it `replaces`; HQ forgets one not seen for 60 days;
+ * - `DELETE /api/me/bell/devices?id=…` → `204`;
+ * - `GET /api/me/bell/mates` → {@link HqBellMatesView}, the session's organization's;
+ * - `PUT /api/me/bell/mates/:projectId` `{rings}` → `204`.
+ */
+export const HqBellDevice = Schema.Struct({
+  id: Schema.String,
+  /** `web`: a browser. */
+  kind: Schema.String,
+  label: Schema.String,
+  addedAt: Schema.String,
+  seenAt: Schema.String,
+});
+export type HqBellDevice = typeof HqBellDevice.Type;
+
+export const HqBellView = Schema.Struct({
+  /** The key a browser subscribes with; `null` where this HQ rings no browser. */
+  key: Schema.NullOr(Schema.String),
+  devices: Schema.Array(HqBellDevice),
+});
+export type HqBellView = typeof HqBellView.Type;
+
+/** A Mate the person's bell has to do with: their own, or another's they set to ring them. */
+export const HqBellMate = Schema.Struct({
+  projectId: Schema.String,
+  /** `""` while HQ knows none. */
+  name: Schema.String,
+  face: Schema.String,
+  own: Schema.Boolean,
+  rings: Schema.Boolean,
+});
+export type HqBellMate = typeof HqBellMate.Type;
+
+export const HqBellMatesView = Schema.Struct({ mates: Schema.Array(HqBellMate) });
+
+export const HqBellDeviceKept = Schema.Struct({ id: Schema.String });
+
+/** The longest name HQ keeps for a device. */
+export const BELL_LABEL_MAX = 100;
+
+export const HqBellDeviceRequest = Schema.Struct({
+  kind: Schema.Literal("web"),
+  address: TrimmedNonEmptyString,
+  keys: Schema.Struct({ p256dh: TrimmedNonEmptyString, auth: TrimmedNonEmptyString }),
+  label: TrimmedNonEmptyString.check(Schema.isMaxLength(BELL_LABEL_MAX)),
+  /** The id this browser was kept under before its address changed. */
+  replaces: Schema.optionalKey(Schema.String),
+});
+export type HqBellDeviceRequest = typeof HqBellDeviceRequest.Type;
 
 /** The longest item key and revision HQ keeps for a snooze. */
 export const SNOOZE_ITEM_MAX = 300;

@@ -29,3 +29,12 @@ export function againVerdict(
     ? { state: "cut", commit: own.commit }
     : { state: "superseded", by: latest.name };
 }
+
+/**
+ * Whether a release CI started may cut a newer green commit than its own. Started again (`rerun`) with a
+ * tag that already holds its commit (`heldBy`), it names that tag: its watch deploys the failed build
+ * again, which a newer commit that changes no web input would never do.
+ */
+export function mayAdvance(rerun: boolean, heldBy: string | undefined): boolean {
+  return !(rerun && heldBy !== undefined);
+}

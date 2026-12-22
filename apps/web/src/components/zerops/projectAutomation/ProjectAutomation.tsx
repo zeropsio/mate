@@ -66,7 +66,7 @@ import { Button } from "../../ui/button";
 import { Loading } from "../../ui/loading";
 import { appReaching } from "../../settings/automationSettings.logic";
 import { MateFace } from "../primitives";
-import { lineChangeKey } from "../system/projectLine.logic";
+import { lineChangeKey } from "../system/ChangeRow.logic";
 import { mateAutomation, type MateAutomationLine } from "../SidebarMateRow.logic";
 import { BoardLanes, type BoardWayFacts } from "./BoardList";
 import type { NewTaskAt } from "./NewBoardTask";

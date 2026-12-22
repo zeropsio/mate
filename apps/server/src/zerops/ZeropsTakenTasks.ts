@@ -6,7 +6,7 @@
  * `POST {hqOrigin}/api/mate/tasks/:taskId/progress {seq, state, done, total}`, the progress of the
  * crew run for it.
  * HQ answers `204` once kept (a start it holds already included) and refuses a task not taken on
- * this Mate; an HQ from before a route answers it `404`, a refusal like any other.
+ * this Mate; a `404` is a refusal like any other.
  *
  * @module ZeropsTakenTasks
  */

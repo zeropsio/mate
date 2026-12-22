@@ -1078,8 +1078,8 @@ export const HqChangeLifecycleFields = {
   may: HqChangeOffers,
   asks: Schema.Boolean,
   next: Schema.optionalKey(Schema.NullOr(HqChangeNext)),
-  /** The address the change offers to open, `null` for none; absent from an HQ that names none. */
-  open: Schema.optionalKey(Schema.NullOr(HqOpen)),
+  /** The address the change offers to open, `null` for none. */
+  open: Schema.NullOr(HqOpen),
 };
 
 export function withoutUnknownStandingOffers<
@@ -1364,8 +1364,8 @@ export const HqRepoRemote = Schema.Struct({
    */
   githubState: Schema.optionalKey(Schema.String),
   /**
-   * Why the mirror stands still: `main_diverged` (with `divergedSince`), `main_refused`,
-   * `github_unreachable` or `github_refused`; `null` or absent while it follows. Open, as above.
+   * Why the mirror stands still: `main_diverged` (with `divergedSince`), `production_branch` (HQ's own
+   * rule), `main_refused`, `github_unreachable` or `github_refused`; `null` or absent while it follows. Open, as above.
    */
   pauseReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
@@ -1497,16 +1497,14 @@ export const RepoListEntry = Schema.Struct({
   follows: Schema.optionalKey(HqRemoteUrl),
   /**
    * How HQ's mirror last followed its remote: when it last pushed or fetched (`syncedAt`, `null`
-   * before it has), since when the histories split, and the branch there HQ's `main` follows
-   * (`branch`, GitHub's default branch when the remote was kept; absent from an older HQ). Absent
-   * or `null` with no mirrored remote.
+   * before it has), and since when the histories split. Absent or `null` with no mirrored
+   * remote.
    */
   mirror: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({
         syncedAt: Schema.NullOr(Schema.String),
         divergedSince: Schema.NullOr(Schema.String),
-        branch: Schema.optionalKey(Schema.String),
       }),
     ),
   ),
@@ -1514,10 +1512,9 @@ export const RepoListEntry = Schema.Struct({
   /**
    * The repository's `main` as one fact (`zeropsio/mate-hq:spec/git.md`, `main`): the branch Mate
    * calls main (GitHub's default branch of a followed repository, else `"main"`), its head, when it
-   * last moved and what moved it. Unborn, `head`, `movedAt` and `movedBy` are `null`. Absent from
-   * an older HQ.
+   * last moved and what moved it. Unborn, `head`, `movedAt` and `movedBy` are `null`.
    */
-  main: Schema.optionalKey(HqRepoMain),
+  main: HqRepoMain,
   updatedAt: Instant,
   branchChanges: Schema.optionalKey(Schema.Record(Schema.String, RepoChangeRef)),
   commitChanges: Schema.optionalKey(Schema.Record(Sha, RepoChangeRef)),
@@ -1534,7 +1531,7 @@ export const RepoListEntry = Schema.Struct({
   url: Schema.optionalKey(Schema.String),
   /**
    * HQ's offer to this person to delete it, with the reason it does not (`group_repository`,
-   * `in_use:<holder>`, a permission's). Absent from an HQ that does not offer deletion.
+   * `in_use:<holder>`, a permission's). Absent from a Mate's listing.
    */
   canDelete: Schema.optionalKey(
     Schema.Union([
@@ -1795,8 +1792,8 @@ export const RecordedChangeFile = Schema.Struct({
   added: Schema.NullOr(Schema.Number),
   deleted: Schema.NullOr(Schema.Number),
   binary: Schema.Boolean,
-  /** Added, modified, deleted or type-changed; absent from an HQ that does not record it. */
-  status: Schema.optionalKey(Schema.Literals(["A", "M", "D", "T"])),
+  /** Added, modified, deleted or type-changed. */
+  status: Schema.Literals(["A", "M", "D", "T"]),
 });
 export type RecordedChangeFile = typeof RecordedChangeFile.Type;
 

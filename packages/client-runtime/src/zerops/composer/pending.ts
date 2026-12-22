@@ -38,8 +38,11 @@ export function insertionRefused(facts: InputFacts): boolean {
 export function sendRefusal(input: {
   providerPicked: boolean;
   sendBlocked: boolean;
+  /** What stops it passes by itself: the conversation loading, the link or the catalog on its way. */
+  waits: boolean;
   compressing: boolean;
-}): Refusal {
+}): Refusal | "waits" {
+  if (input.waits) return "waits";
   if (!input.providerPicked || input.sendBlocked) return "blocked";
   return input.compressing ? "compressing" : null;
 }

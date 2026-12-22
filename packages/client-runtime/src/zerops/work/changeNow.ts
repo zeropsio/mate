@@ -130,6 +130,26 @@ export type ChangeNow =
   | { readonly is: "goes-out-elsewhere" }
   | { readonly is: "live"; readonly tag?: string | undefined; readonly again: boolean };
 
+/** What goes on, by name alone: what a mark beside a change's number carries of it. */
+export type ChangeSituation = ChangeNow["is"];
+
+const IN_MATES_HANDS: ReadonlySet<ChangeSituation> = new Set(["worked-on", "paused", "unfinished"]);
+
+/** Its Mate or a crew has it in hand, or owes it: nobody accepts or merges it until they are done. */
+export const inMatesHands = (now: ChangeSituation): boolean => IN_MATES_HANDS.has(now);
+
+const ON_ITS_WAY: ReadonlySet<ChangeSituation> = new Set([
+  "pressed",
+  "told",
+  "queued",
+  "retries",
+  "checking",
+]);
+
+/** It goes on with no press of anybody: in its Mate's hands, or on its way by itself. */
+export const goesOnAlone = (now: ChangeSituation): boolean =>
+  inMatesHands(now) || ON_ITS_WAY.has(now);
+
 /** The steps the card says in HQ's own words. */
 type SaidCell =
   | `C6${"" | "b" | "c" | "d"}`

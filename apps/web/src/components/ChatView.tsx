@@ -14,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAgentAdmissionPlacement } from "../zerops/AgentAdmissionComposition";
 import { AgentAdmissionExplanation } from "./chat/AgentAdmissionExplanation";
+import { conversationStillRead } from "./chat/conversationSend.logic";
 import { RUN_END_PRESSES } from "./chat/runCard.logic";
 import {
   resolveZeropsProviderAvailability,
@@ -25,6 +26,7 @@ import { useThreadLeases } from "../zerops/useThreadLeases";
 import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "../zerops/useZeropsMateOwners";
 import { useEngineRunCards } from "./chat/useEngineCardPaging";
+import { askedKey } from "./chat/questionDraft.logic";
 import { useQuestionAttachments } from "./chat/useQuestionAttachments";
 import { usePendingUserInputDraft } from "./chat/usePendingUserInputDraft";
 import { agentContext } from "@t3tools/client-runtime/data";
@@ -178,6 +180,7 @@ import { CrewAskSignInContext } from "./ask/CrewAsk";
 import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { expressAvailable } from "./express/expressSdk";
+import { whenShown } from "../zerops/browserSignals";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
 import { useZeropsMateStanding } from "~/components/zerops/SidebarProjectReview.logic";
@@ -375,6 +378,7 @@ import { rememberTimelineInset, rememberedTimelineInset } from "./chat/timelineI
 import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.logic";
 import { ChatHeader, headerLead } from "./chat/ChatHeader";
 import { useAlsoWorkingHint } from "./chat/alsoWorking";
+import { answerOnce, releaseAnswered } from "./chat/answerOnce";
 import { PanelLayoutControls } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useOptimisticMessages } from "./chat/useOptimisticMessages";
@@ -652,7 +656,9 @@ function ConversationView(props: ChatViewProps) {
   const withdrawMessage = useAtomCommand(threadEnvironment.withdrawMessage, {
     reportFailure: false,
   });
-  const continueAfterLimit = useAtomCommand(threadEnvironment.continueAfterLimit);
+  const continueAfterLimit = useAtomCommand(threadEnvironment.continueAfterLimit, {
+    reportFailure: false,
+  });
   const respondToThreadApproval = useAtomCommand(threadEnvironment.respondToApproval, {
     reportFailure: false,
   });
@@ -701,11 +707,24 @@ function ConversationView(props: ChatViewProps) {
   // One model selection per thread: the composer shows and sends the thread's,
   // and a pick goes to the thread at once.
   const writeThreadModelSelection = useCallback(
-    (modelSelection: ModelSelection) => {
-      void updateThreadMetadata({
+    async (modelSelection: ModelSelection) => {
+      const result = await updateThreadMetadata({
         environmentId,
         input: { threadId: routeThreadRef.threadId, modelSelection },
       });
+      if (result._tag === "Success") return true;
+      if (!isAtomCommandInterrupted(result))
+        noticeDoor.add(
+          noticeDoor.stacked({
+            type: "error",
+            title: "Couldn't change the model",
+            description: failureWords(
+              squashAtomCommandFailure(result),
+              "The conversation stays on the one it had.",
+            ),
+          }),
+        );
+      return false;
     },
     [environmentId, routeThreadRef, updateThreadMetadata],
   );
@@ -859,15 +878,11 @@ function ConversationView(props: ChatViewProps) {
   const [maximizedRightPanelThreadKey, setMaximizedRightPanelThreadKey] = useState<string | null>(
     null,
   );
-  const [respondingRequestIds, setRespondingRequestIds] = useState<ApprovalRequestId[]>([]);
-  const [respondingUserInputRequestIds, setRespondingUserInputRequestIds] = useState<
-    ApprovalRequestId[]
+  // What this page answered, held from the press (`answerOnce`); the state mirrors it for rendering.
+  const heldRequestIdsRef = useRef<Set<ApprovalRequestId>>(new Set());
+  const [respondingRequestIds, setRespondingRequestIds] = useState<
+    ReadonlyArray<ApprovalRequestId>
   >([]);
-  // The synchronous owner of the hold: a question this page has answered or
-  // dismissed is never sent again, from the moment it is sent until the answer
-  // is refused. On success the id stays held; the question leaves with its
-  // answered event. The state above mirrors it for rendering.
-  const heldUserInputRequestIdsRef = useRef<Set<ApprovalRequestId>>(new Set());
 
   useEffect(() => {
     if (!isWorkspaceFileDragActive) return;
@@ -1205,10 +1220,11 @@ function ConversationView(props: ChatViewProps) {
   // stamped at the turn's completion time — not now/updatedAt — so it clears
   // exactly the completion the user is looking at: a wake or completion that
   // lands later still gets its signal (markThreadVisited never moves the
-  // timestamp backwards).
+  // timestamp backwards). A hidden tab reads nothing: the visit waits until
+  // it is shown, or the result would be seen on every device by nobody.
   useEffect(() => {
     if (serverThreadKey === null || !completedAt) return;
-    markThreadVisited(serverThreadKey, completedAt);
+    return whenShown(() => markThreadVisited(serverThreadKey, completedAt));
   }, [completedAt, markThreadVisited, serverThreadKey]);
   useEffect(() => {
     setMountedTerminalThreadKeys((currentThreadIds) => {
@@ -1285,6 +1301,11 @@ function ConversationView(props: ChatViewProps) {
     activeThread ? environmentShell.stateAtom(activeThread.environmentId) : null,
   );
   const activeEnvironmentBootstrapComplete = activeEnvironmentShell.data?.snapshot._tag === "Some";
+  const conversationReading = conversationStillRead({
+    messagesLoading: threadDetailLoading,
+    projectKnown: activeProject !== null,
+    projectsRead: activeEnvironmentBootstrapComplete,
+  });
   useEffect(() => {
     if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
     useRightPanelStore.getState().reconcileFiles(activeThreadRef, activeProject !== null);
@@ -1573,6 +1594,13 @@ function ConversationView(props: ChatViewProps) {
     () => derivePendingRequests(threadActivities),
     [threadActivities],
   );
+  useEffect(() => {
+    releaseAnswered(
+      heldRequestIdsRef.current,
+      new Set([...pendingApprovals, ...pendingUserInputs].map(({ requestId }) => requestId)),
+      setRespondingRequestIds,
+    );
+  }, [pendingApprovals, pendingUserInputs]);
   // Native subagent fold: memoized by activity-list identity, shared by the
   // Agents surface, live strip, and workflow cards. v2Projection is null
   // until orchestration-v2 lands (source precedence lives in the derive).
@@ -1619,8 +1647,9 @@ function ConversationView(props: ChatViewProps) {
     [activeThreadId, threadErrorIn],
   );
   const questionAttachments = useQuestionAttachments({
-    scope: activePendingUserInput ? `${activeThreadKey}:${activePendingUserInput.requestId}` : null,
     environmentId,
+    threadId,
+    asked: activePendingUserInput ? askedKey(activePendingUserInput) : null,
     questionId:
       activePendingUserInput?.questions[
         pendingUserInputQuestionIndexByRequestId[activePendingUserInput.requestId] ?? 0
@@ -1637,7 +1666,7 @@ function ConversationView(props: ChatViewProps) {
     activePendingUserInput,
     pendingUserInputAnswersByRequestId,
     pendingUserInputQuestionIndexByRequestId,
-    respondingUserInputRequestIds,
+    respondingRequestIds,
     questionAttachments,
   });
   const activePlan = useMemo(
@@ -1863,6 +1892,7 @@ function ConversationView(props: ChatViewProps) {
   const mentionableMates = useMentionableMates(
     ownMate.kind === "mate" ? ownMate.mate.projectId : undefined,
     (activeThreadShell?.crew ?? null) === null,
+    environmentId,
   );
   // Fitted to the bound a send takes: the Mates the words name first, then a vault change a line,
   // the rest counted and told later.
@@ -2406,7 +2436,7 @@ function ConversationView(props: ChatViewProps) {
   /**
    * Take it back: the message no agent has yet ends unsent and its words come back to the composer
    * (`engineWordsBack`). Once an agent has it the engine refuses, and nothing is stopped: the
-   * message is its turn's now, and its tag says so.
+   * message is its turn's now, and the refusal says so.
    */
   const onWithdrawHeldMessage = async (messageId: string, runId: string) => {
     if (!activeThread) return;
@@ -2416,7 +2446,14 @@ function ConversationView(props: ChatViewProps) {
       environmentId: activeThread.environmentId,
       input: { threadId: activeThread.id, runId },
     });
-    if (result._tag === "Failure") takenBack.delete(messageId);
+    if (result._tag === "Failure") {
+      takenBack.delete(messageId);
+      if (!isAtomCommandInterrupted(result))
+        setThreadError(
+          activeThread.id,
+          failureWords(squashAtomCommandFailure(result), "Taking it back failed."),
+        );
+    }
   };
   /**
    * A message the person's Stop left unread: Take it back gives its words back to the composer
@@ -4586,7 +4623,7 @@ function ConversationView(props: ChatViewProps) {
       pageMateName,
       pendingQuestion: activePendingProgress !== null,
       pendingSend: pendingSend !== undefined,
-      threadDetailLoading,
+      conversationReading,
       activeEnvironmentUnavailable,
       linkNoticeSpeaks: mateLinkVoice.surface !== "header" && mateVoiceSpeaks(mateLinkVoice),
       compactDisabled,
@@ -4702,14 +4739,14 @@ function ConversationView(props: ChatViewProps) {
     pendingRequest: queueBlockedByPendingRequest,
   });
   // onSend bails early on transient gates (environment offline, checkpoint
-  // rewinding, messages loading, no provider yet, zerops D6 block) and
+  // rewinding, conversation still read, no provider yet, zerops D6 block) and
   // leaves the message queued. Re-run when any of them clear so a due
   // message does not wait for an unrelated phase change.
   const queueSendGate =
     sendInFlight ||
     queuedSendInFlightAwaitsServer ||
     activeEnvironmentUnavailable ||
-    threadDetailLoading ||
+    conversationReading ||
     activeProviderStatus === null ||
     !admission.canSend;
   useEffect(() => {
@@ -4774,22 +4811,20 @@ function ConversationView(props: ChatViewProps) {
     async (requestId: ApprovalRequestId, decision: ProviderApprovalDecision) => {
       if (!activeThreadId) return;
 
-      setRespondingRequestIds((existing) =>
-        existing.includes(requestId) ? existing : [...existing, requestId],
+      const result = await answerOnce(
+        heldRequestIdsRef.current,
+        requestId,
+        setRespondingRequestIds,
+        () =>
+          respondToThreadApproval({
+            environmentId,
+            input: { threadId: activeThreadId, requestId, decision },
+          }),
       );
-      const result = await respondToThreadApproval({
-        environmentId,
-        input: {
-          threadId: activeThreadId,
-          requestId,
-          decision,
-        },
-      });
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         setThreadError(activeThreadId, failureWords(error, "Failed to submit approval decision."));
       }
-      setRespondingRequestIds((existing) => existing.filter((id) => id !== requestId));
       return result;
     },
     [activeThreadId, environmentId, respondToThreadApproval, setThreadError],
@@ -4798,35 +4833,25 @@ function ConversationView(props: ChatViewProps) {
   const onRespondToUserInput = useCallback(
     async (requestId: ApprovalRequestId, answers: Record<string, unknown>) => {
       if (!activeThreadId) return;
-      const held = heldUserInputRequestIdsRef.current;
-      if (held.has(requestId)) return;
-
       const attachmentsByQuestionId = questionAttachments.forResponse();
       if (attachmentsByQuestionId === null) return;
-      held.add(requestId);
-      setRespondingUserInputRequestIds((existing) =>
-        existing.includes(requestId) ? existing : [...existing, requestId],
+      const result = await answerOnce(
+        heldRequestIdsRef.current,
+        requestId,
+        setRespondingRequestIds,
+        () =>
+          respondToThreadUserInput({
+            environmentId,
+            input: { threadId: activeThreadId, requestId, answers, attachmentsByQuestionId },
+          }),
       );
-      const result = await respondToThreadUserInput({
-        environmentId,
-        input: {
-          threadId: activeThreadId,
-          requestId,
-          answers,
-          attachmentsByQuestionId,
-        },
-      });
-      if (result._tag === "Success") {
+      if (result?._tag === "Success") {
         questionAttachments.clear();
         forgetPendingUserInputDraft(requestId);
       }
-      if (result._tag === "Failure") {
-        if (!isAtomCommandInterrupted(result)) {
-          const error = squashAtomCommandFailure(result);
-          setThreadError(activeThreadId, failureWords(error, "Failed to submit user input."));
-        }
-        held.delete(requestId);
-        setRespondingUserInputRequestIds((existing) => existing.filter((id) => id !== requestId));
+      if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        setThreadError(activeThreadId, failureWords(error, "Failed to submit user input."));
       }
       return result;
     },
@@ -4845,28 +4870,20 @@ function ConversationView(props: ChatViewProps) {
   const onDismissUserInput = useCallback(
     async (requestId: ApprovalRequestId) => {
       if (!activeThreadId) return;
-      const held = heldUserInputRequestIdsRef.current;
-      if (held.has(requestId)) return;
-
-      held.add(requestId);
-      setRespondingUserInputRequestIds((existing) =>
-        existing.includes(requestId) ? existing : [...existing, requestId],
+      const result = await answerOnce(
+        heldRequestIdsRef.current,
+        requestId,
+        setRespondingRequestIds,
+        () =>
+          dismissThreadUserInput({ environmentId, input: { threadId: activeThreadId, requestId } }),
       );
-      const result = await dismissThreadUserInput({
-        environmentId,
-        input: { threadId: activeThreadId, requestId },
-      });
-      if (result._tag === "Success") {
+      if (result?._tag === "Success") {
         questionAttachments.clear();
         forgetPendingUserInputDraft(requestId);
       }
-      if (result._tag === "Failure") {
-        if (!isAtomCommandInterrupted(result)) {
-          const error = squashAtomCommandFailure(result);
-          setThreadError(activeThreadId, failureWords(error, "Failed to dismiss the question."));
-        }
-        held.delete(requestId);
-        setRespondingUserInputRequestIds((existing) => existing.filter((id) => id !== requestId));
+      if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        setThreadError(activeThreadId, failureWords(error, "Failed to dismiss the question."));
       }
       return result;
     },
@@ -5053,15 +5070,28 @@ function ConversationView(props: ChatViewProps) {
       pending.turnId ?? undefined,
     );
   };
+  // The Mate goes on with the limited work itself, on the agent picked where one was: a refusal is
+  // said in the conversation it was pressed in.
+  const goOnAfterLimit = (on?: Parameters<typeof continueAfterLimit>[0]["input"]["on"]) => {
+    if (activeThread === undefined) return;
+    const { environmentId, id: threadId } = activeThread;
+    void continueAfterLimit({
+      environmentId,
+      input: { threadId, ...(on === undefined ? {} : { on }) },
+    }).then((result) => {
+      if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+      setThreadError(
+        threadId,
+        failureWords(squashAtomCommandFailure(result), "The work did not go on."),
+      );
+    });
+  };
   const usageContinue = () => {
     if (activeThreadKey === null || activeThread === undefined) return;
     // The engine tries the provider itself: the held message, else the
     // limited work's resume. V1 continues by a message.
     if (engineConversation) {
-      void continueAfterLimit({
-        environmentId: activeThread.environmentId,
-        input: { threadId: activeThread.id },
-      });
+      goOnAfterLimit();
       return;
     }
     sendAsPerson(activeThreadKey, "Continue the work that was paused.");
@@ -5094,13 +5124,7 @@ function ConversationView(props: ChatViewProps) {
   const usageContinueOn = (target: NonNullable<typeof continueOnTarget>) => {
     if (activeThread === undefined) return;
     // The Mate picks the agent and goes on with it in one step.
-    void continueAfterLimit({
-      environmentId: activeThread.environmentId,
-      input: {
-        threadId: activeThread.id,
-        on: { instanceId: target.instanceId, model: target.model },
-      },
-    });
+    goOnAfterLimit({ instanceId: target.instanceId, model: target.model });
   };
   // A run that broke off, tried again: the person's message asking for it, sent as a press that
   // goes on with that run.
@@ -5855,6 +5879,14 @@ function ConversationView(props: ChatViewProps) {
                                     ? "Messages loading"
                                     : // Out of reach, the send says why in the Mate's own words.
                                       mateAwayWords)
+                              }
+                              sendWaits={
+                                activeEnvironmentUnavailable ||
+                                conversationReading ||
+                                pendingSend !== undefined ||
+                                feedbackUploading ||
+                                isSendBusy ||
+                                admission.sendWaits
                               }
                               zeropsSendBlockReason={zeropsSendBlockReason ?? null}
                               onSendableChange={setComposerSendable}

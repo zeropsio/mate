@@ -1,11 +1,11 @@
 /**
- * Search, in the menu's logo row: a quiet 32 px square with the magnifier, its words and its key
- * (⌘K) in its tooltip — the row is the logo's, and a field across it was "a waste of space"
- * (the owner, 2026-10-11), as round outlined buttons were copied from another app.
+ * Search, in the menu's logo row: a quiet 32 px press with the magnifier and, in the open menu, its
+ * key (⌘K) in quiet ink beside it, which is how a person learns of it. In the closed menu's rail and
+ * under a finger it is the magnifier alone, a square. The row is the logo's, and a field across it
+ * was "a waste of space" (the owner, 2026-10-11).
  *
- * It opens the jump box, which finds a Mate, a project, a change, a stop or
- * words in a conversation, writes to a Mate after `@`, and starts a new
- * project (`JumpBox.tsx`); `/` opens it too.
+ * It opens the jump box, which finds a Mate, a project, a change, a stop or a setting,
+ * and writes to a Mate (`JumpBox.tsx`); `/` opens it too.
  */
 import {
   ArrowBigUpIcon,
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "../ui/button";
+import { Kbd } from "../ui/kbd";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 export function SidebarJumpButton({
@@ -36,12 +37,21 @@ export function SidebarJumpButton({
             aria-label="Search"
             data-zerops-surface="sidebar-jump"
             onClick={onJump}
-            size="icon-md"
+            size="icon-md-key"
             variant="sidebar"
           />
         }
       >
         <SearchIcon aria-hidden="true" className="size-5" />
+        {shortcut === undefined ? null : (
+          <Kbd
+            className="hidden @3xs/sidebar-header:inline-flex pointer-coarse:hidden"
+            size="sm"
+            tone="plain"
+          >
+            <KeyLabel label={shortcut} />
+          </Kbd>
+        )}
       </TooltipTrigger>
       <TooltipPopup
         shortcut={shortcut === undefined ? undefined : <KeyLabel label={shortcut} />}

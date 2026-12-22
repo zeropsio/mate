@@ -4,7 +4,8 @@ import { cn } from "~/lib/utils";
 
 /**
  * A key or a chord's key. `muted` stands on the page, a menu or a sentence; `ink` sits inside a
- * press or a tooltip, a chip in its own ink (a primary's ⌘↵), so it reads on any of its grounds.
+ * press or a tooltip, a chip in its own ink (a primary's ⌘↵), so it reads on any of its grounds;
+ * `plain` is the key alone in the ink around it, beside a quiet press's glyph (the menu's Search).
  * `sm` fits a line of caption type, as a tooltip's key does.
  */
 function Kbd({
@@ -13,7 +14,7 @@ function Kbd({
   size = "default",
   ...props
 }: React.ComponentProps<"kbd"> & {
-  readonly tone?: "muted" | "ink";
+  readonly tone?: "muted" | "ink" | "plain";
   readonly size?: "default" | "sm";
 }) {
   return (
@@ -23,7 +24,8 @@ function Kbd({
         size === "sm"
           ? "h-4 min-w-4 gap-px px-1 text-2xs tabular-nums"
           : "h-5 min-w-5 px-1 text-caption",
-        tone === "muted" ? "bg-muted text-muted-foreground" : "bg-current/18",
+        tone === "muted" && "bg-muted text-muted-foreground",
+        tone === "ink" && "bg-current/18",
         className,
       )}
       data-slot="kbd"

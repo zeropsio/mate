@@ -6,9 +6,9 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
-import { githubApi, releaseVerdict } from "./ci-blame.ts";
+import { githubApi, newestGreen, releaseVerdict } from "./ci-blame.ts";
 import { buildGateGraph, webBuildInputs } from "./gate-changed.ts";
-import { againVerdict, workflowsChangedSince } from "./lib/web-release.ts";
+import { againVerdict, mayAdvance, workflowsChangedSince } from "./lib/web-release.ts";
 import { nextVersion, parseVersion } from "./release-mate.ts";
 
 const repository = "zeropsio/mate";
@@ -20,6 +20,8 @@ const options = NodeUtil.parseArgs({
     "dry-run": { type: "boolean" },
     "from-sha": { type: "string" },
     minor: { type: "boolean" },
+    // A release run started again (mayAdvance).
+    rerun: { type: "boolean" },
   },
 }).values;
 
@@ -183,9 +185,22 @@ function main(): void {
       return;
     }
     const { main: mainHead, tags } = remote();
-    const source = options["from-sha"] ?? mainHead;
+    let source = options["from-sha"] ?? mainHead;
+    let ciRunId = options["ci-run-id"];
     if (!/^[0-9a-f]{40}$/u.test(source)) throw new Error("--from-sha requires a full commit SHA");
     if (!isAncestor(source, mainHead)) throw new Error(`source ${source} is not on origin/main`);
+    if (
+      ciRunId !== undefined &&
+      mayAdvance(options.rerun === true, releasedBy(source, tags)?.name)
+    ) {
+      const newer = git("rev-list", "--first-parent", `${source}..${mainHead}`)
+        .split("\n")
+        .filter(Boolean);
+      const newest = newestGreen(githubApi(root), repository, source, ciRunId, newer);
+      if (newest.source !== source)
+        console.log(`newer: CI of ${newest.source} is green too, releasing it for ${source}`);
+      ({ source, runId: ciRunId } = newest);
+    }
     const released = releasedBy(source, tags);
     if (released) {
       console.log(`already released: ${released.name} includes source ${source}`);
@@ -201,7 +216,7 @@ function main(): void {
       return;
     }
 
-    const verdict = releaseVerdict(githubApi(root), repository, source, options["ci-run-id"]);
+    const verdict = releaseVerdict(githubApi(root), repository, source, ciRunId);
     if ("refusal" in verdict) throw new Error(verdict.refusal);
 
     const latest = tags.at(-1);
@@ -243,6 +258,11 @@ function main(): void {
     } catch (error) {
       const winner = releasedBy(source, remote().tags);
       if (!winner) throw error;
+      // The push landed and only its answer was lost: this run cut the tag and watches it.
+      if (winner.name === tag && winner.commit === source) {
+        console.log(`RELEASED ${tag} ${source}`);
+        return;
+      }
       console.log(`already released: ${winner.name} includes source ${source}`);
       return;
     }

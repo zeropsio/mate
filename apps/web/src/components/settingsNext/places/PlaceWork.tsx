@@ -9,6 +9,7 @@
  * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows. What a
  * row says is `projectFlow.ts`'s and `groupHistory.ts`'s (rule R5).
  */
+import { useMarkedLine } from "~/zerops/useMarkedLine";
 import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { ProjectId } from "@t3tools/contracts";
@@ -52,7 +53,7 @@ import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerop
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -680,13 +681,11 @@ function usePlaceWork({
 
   const changeRows = nextChanges.map((pull) => {
     const open = !pull.merged;
-    // A merged change waiting for a release is calm: its row says no word. An open one says
-    // where it stands.
-    const words = open ? (flowStandingLine(pull)?.words ?? "Open") : undefined;
     const mateName = mates.get(pull.mateProjectId)?.name;
     const mate = mates.get(pull.mateProjectId);
     return (
-      <ChangeRow
+      <PlaceChangeRow
+        appId={groupId}
         at={open ? pull.updatedAt : pull.mergedAt}
         face={
           mate === undefined ? undefined : (
@@ -694,7 +693,7 @@ function usePlaceWork({
           )
         }
         key={String(pull.number)}
-        line={words === undefined ? undefined : changeRowLine(mateName, words)}
+        mateName={mateName}
         onOpen={(from) => {
           openReview({ kind: "change", groupId, number: pull.number }, { from });
         }}
@@ -999,5 +998,35 @@ export function PlaceReleaseHistory({
         </ReleaseList>
       </Card>
     </Section>
+  );
+}
+
+/** One change of the Stage's list: an open one says where its card stands it. */
+function PlaceChangeRow({
+  appId,
+  mateName,
+  pull,
+  open,
+  ...row
+}: {
+  readonly at: string | undefined;
+  readonly face: ReactNode;
+  readonly onOpen: (from: HTMLElement) => void;
+  readonly title: string;
+  readonly appId: string;
+  readonly mateName: string | undefined;
+  readonly pull: NonNullable<ComponentProps<typeof ChangeRow>["pull"]>;
+  readonly open: boolean;
+}) {
+  const standing = useMarkedLine(appId, open ? flowStandingLine(pull) : undefined);
+  return (
+    <ChangeRow
+      {...row}
+      // A merged change waiting for a release is calm: its row says no word.
+      line={open ? changeRowLine(mateName, standing?.words ?? "Open") : undefined}
+      open={open}
+      pull={pull}
+      standing={standing}
+    />
   );
 }

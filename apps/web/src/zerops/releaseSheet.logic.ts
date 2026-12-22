@@ -77,7 +77,7 @@ export const servicePlanUnanswered = (failure: string | undefined): boolean =>
 export type Words = NamingWords;
 
 /** What a release does to Production besides its deploys, as HQ records it (`Release.effects`). */
-export type ReleaseSheetEffects = FlowRelease["effects"];
+export type ReleaseSheetEffects = FlowRelease["effects"] | undefined;
 
 type RecordedEffect = NonNullable<ReleaseSheetEffects>[number];
 
@@ -112,7 +112,7 @@ function planEffects(
 export function pressedEffects(input: {
   /** The release the sheet follows. */
   readonly tag: string;
-  /** HQ's record of it; absent until read, or from an HQ that does not say. */
+  /** HQ's record of it; absent until read. */
   readonly recorded: ReleaseSheetEffects;
   /** The release this sheet pressed, and the plan it pressed it with. */
   readonly pressed?:

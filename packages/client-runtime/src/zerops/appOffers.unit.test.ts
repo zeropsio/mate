@@ -10,21 +10,19 @@ import {
 } from "./appOffers.ts";
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts | const releaser = app?.releaseOffer?.releaser; → const releaser = app?.releaseOffer?.gate;
-it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for the reader, whatever the offer holds, its refusal in HQ's words; while HQ says nothing of it nothing is claimed; breaks: a reader who may roll back is told someone else must, because nothing new waits to release", () => {
+it("ZV-RELEASER: Who may release or roll back Production is HQ's releaser for the reader, whatever the offer holds, its refusal in HQ's words; with no offer read nothing is claimed; breaks: a reader who may roll back is told someone else must, because nothing new waits to release", () => {
   const nothingNew = { allow: false, reason: "Production already runs what is merged." } as const;
   // The offer as HQ sends it: its gate closed for the release itself, which says nothing of the reader.
-  const read = (releaser?: { allow: true } | { allow: false; reason: string }) => {
-    const app = {
-      releaseOffer: { gate: nothingNew, ...(releaser === undefined ? {} : { releaser }) },
-    };
-    return releaserOf(app);
+  const read = (releaser: { allow: true } | { allow: false; reason: string }) => {
+    const releaseOffer = { gate: nothingNew, releaser };
+    return releaserOf({ releaseOffer });
   };
   const may = read({ allow: true });
   const mayNot = read({
     allow: false,
     reason: "Your role does not allow releasing to Production.",
   });
-  const unsaid = read();
+  const unsaid = releaserOf({ releaseOffer: null });
   expect([may, mayNot, unsaid]).toEqual([
     { allowed: true },
     {
@@ -83,7 +81,7 @@ it("ZV-GATE-CODE: A release HQ refuses reads in the web's words from the code HQ
   expect(releaseOfferWords(closed("a-later-code", "A later HQ's sentence."))).toBe(
     "A later HQ's sentence.",
   );
-  // An HQ before the code sends its sentence alone, which is read as it is.
+  // A refusal HQ gives no code is read as HQ says it.
   expect(
     releaseOfferWords({
       gate: { allow: false, reason: "Production already runs what is merged." },

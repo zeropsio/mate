@@ -65,7 +65,7 @@ import {
 } from "~/zerops/taskStatus";
 import { recordStatus } from "@t3tools/client-runtime/zerops/work/taskWork";
 
-import { lineChangeKey } from "../system/projectLine.logic";
+import { lineChangeKey } from "../system/ChangeRow.logic";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { BoardChangeOverview, BoardChangeRow, WorkRows } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";

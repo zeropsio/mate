@@ -48,6 +48,8 @@ import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { MateServiceList, useMateServices } from "./MateServices";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
+
+import { MateAsksSetting } from "./MateAsksSetting";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
@@ -488,6 +490,7 @@ function ExistingMatePage({
       services={reach.live ? <MateServiceList services={services} /> : undefined}
       mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
       follow={<FollowSettingsBlock advanced level={{ level: "mate", projectId }} />}
+      asks={<MateAsksSetting name={name} projectId={projectId} />}
     />
   );
 }

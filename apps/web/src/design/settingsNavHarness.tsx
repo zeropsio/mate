@@ -7,12 +7,12 @@
  * `?page=` another section's path (`/settings/zerops`). `?jump=appear` opens ⌘K's jump box over
  * it with that typed, over a made-up menu (Tea Shop's Mate Nova, its Production and Stage):
  * what it finds of the settings, the account menu's pages and the places.
+ * `?share=1` opens the box as files shared to the app do: which Mate gets the photo.
  * Fixtures only: no route imports this module.
  */
 import { StrictMode, useEffect, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 
-import { ConnectionsSettings } from "~/components/settings/ConnectionsSettings";
 import { DiagnosticsSettingsPanel } from "~/components/settings/DiagnosticsSettings";
 import { KeybindingsSettingsPanel } from "~/components/settings/KeybindingsSettings";
 import { ProviderSettingsPanel } from "~/components/settings/ProviderSettingsPanel";
@@ -30,12 +30,14 @@ import { CommandDialog, CommandDialogPopup } from "~/components/ui/command";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import {
   chooseJumpItem,
+  JumpBoxSharing,
   JumpBoxView,
   useJumpBoxModel,
   useJumpBoxState,
 } from "~/components/zerops/JumpBox";
 import {
   EMPTY_JUMP_INDEX,
+  JUMP_FROM_NOWHERE,
   jumpMateOf,
   type SidebarJumpIndex,
 } from "~/components/zerops/JumpBox.logic";
@@ -51,7 +53,6 @@ const sections = {
   providers: ProviderSettingsPanel,
   diagnostics: DiagnosticsSettingsPanel,
   keybindings: KeybindingsSettingsPanel,
-  connections: ConnectionsSettings,
   zerops: ZeropsSettings,
 };
 const requested = params.get("page")?.split("/").at(-1);
@@ -70,6 +71,7 @@ const VIEWER = {
 } as unknown as ZeropsSessionValue;
 
 const JUMP = params.get("jump");
+const SHARE = params.has("share");
 
 const INDEX: SidebarJumpIndex = {
   ...EMPTY_JUMP_INDEX,
@@ -110,6 +112,9 @@ const INDEX: SidebarJumpIndex = {
   ],
 };
 
+const NONE_OPENED: ReadonlyArray<string> = [];
+const READ_ONLY: ReadonlySet<string> = new Set();
+
 /** ⌘K's jump box with `?jump=` typed; what a choice does is logged, as nothing navigates here. */
 function HarnessJump({ text }: { readonly text: string }) {
   const state = useJumpBoxState();
@@ -117,7 +122,7 @@ function HarnessJump({ text }: { readonly text: string }) {
   useEffect(() => {
     setRawValue(text);
   }, [setRawValue, text]);
-  const model = useJumpBoxModel(state, INDEX, new Set());
+  const model = useJumpBoxModel(state, INDEX, { ...JUMP_FROM_NOWHERE, opened: NONE_OPENED });
   const log = (what: string) => {
     console.info(`jump: ${what}`);
   };
@@ -129,7 +134,6 @@ function HarnessJump({ text }: { readonly text: string }) {
           onChoose={(item) => {
             chooseJumpItem(item, {
               model,
-              showable: false,
               close: () => {},
               pages: {
                 openMate: (mate) => log(mate.name),
@@ -138,12 +142,29 @@ function HarnessJump({ text }: { readonly text: string }) {
                 openChange: (change) => log(change.key),
                 openPage: (page) => log(`${page.to}#${page.hash ?? ""}`),
                 newProject: () => log("new project"),
+                act: (id) => log(`act ${id}`),
               },
             });
           }}
-          onCommands={undefined}
           onSend={() => {}}
           write={undefined}
+        />
+      </CommandDialogPopup>
+    </CommandDialog>
+  );
+}
+
+function HarnessSharing() {
+  return (
+    <CommandDialog open>
+      <CommandDialogPopup aria-label="Jump to" data-command-palette="true" id={COMMAND_PALETTE_ID}>
+        <JumpBoxSharing
+          mates={INDEX}
+          onChoose={(item) => {
+            console.info(`share: ${item.value}`);
+          }}
+          readOnlyMates={READ_ONLY}
+          sharing="the photo"
         />
       </CommandDialogPopup>
     </CommandDialog>
@@ -166,6 +187,7 @@ function HarnessPage() {
         </main>
       </SidebarProvider>
       <ProviderUpdatePrimaryNotification />
+      {SHARE ? <HarnessSharing /> : null}
       {JUMP === null ? null : <HarnessJump text={JUMP} />}
     </>
   );

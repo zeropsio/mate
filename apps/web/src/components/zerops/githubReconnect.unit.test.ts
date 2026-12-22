@@ -43,6 +43,7 @@ const installation = (account: string, repositories: ReadonlyArray<string>) =>
       private: true,
       defaultBranch: "main",
       usedBy: null,
+      archived: false,
     })),
   }) as const;
 
@@ -69,7 +70,7 @@ it("MN-REACHAGAIN: Reconnecting a repository whose account no longer gives Mate'
   });
 });
 
-// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts |       repository.archived === true →       repository.archived === false
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | const inactive = repository.archived → const inactive = !repository.archived
 it("MN-ARCHIVEDINACTIVE: A repository archived on GitHub is listed inactive with its reason, last, and never suggested, even named like the code; breaks: the picker suggests or lets the person press a repository HQ will refuse to connect", () => {
   const repository = (name: string, archived: boolean) => ({
     id: name.length,
@@ -111,6 +112,7 @@ const archived = (mirror: RepoListEntry["mirror"]): RepoListEntry => ({
   role: "project",
   name: "appdev",
   mainHead: null,
+  main: { branch: "main", head: null, movedAt: null, movedBy: null },
   updatedAt: "2026-12-01T08:00:00.000Z",
   remote: {
     url: "https://github.com/tea-co/shop.git",

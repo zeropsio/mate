@@ -298,7 +298,12 @@ export const boardPreviewChanges: ReadonlyArray<HqChange> = [
   },
 ];
 
-const intake = { repo: "studio/postcards", label: "mate", waiting: 1 } satisfies HqNavigationIntake;
+const intake = {
+  repo: "studio/postcards",
+  label: "mate",
+  waiting: 1,
+  health: null,
+} satisfies HqNavigationIntake;
 const schedule = {
   id: "weekly-summary",
   name: "Review incoming reports",

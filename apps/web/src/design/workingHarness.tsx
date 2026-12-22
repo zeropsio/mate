@@ -47,7 +47,6 @@ import { foldSteps, stepOf } from "~/zerops/runSteps/steps";
 import type { WorkLogEntry } from "~/session-logic";
 import type { ChatMessage } from "~/types";
 import { RegistryContext } from "@effect/atom-react";
-import { emptyInventoryRegistry } from "./harnessKit";
 import { StandupReadings } from "~/zerops/activity/useStandupReading";
 import {
   standupReadingOf,
@@ -56,7 +55,7 @@ import {
 } from "@t3tools/client-runtime/zerops/activity/standupReading";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
-import { legacyStateElement } from "./mount";
+import { emptyInventoryRegistry, legacyStateElement } from "./mount";
 
 const SPEAKER: ConversationSpeaker = { name: "Nova", tint: "sky" };
 const NOW = Date.now();

@@ -259,12 +259,14 @@ const CREATION_PLAN: ReleasePlan = {
   hash: "a".repeat(64),
   vault: { state: "known", gaps: [] },
   operations: [CREATE_DB, { kind: "deploy", service: "app", sha: SEVEN_E }],
+  tags: [],
 };
 /** The same plan read again once the database stands: it only deploys. */
 const DEPLOY_PLAN: ReleasePlan = {
   hash: "b".repeat(64),
   vault: { state: "known", gaps: [] },
   operations: [{ kind: "deploy", service: "app", sha: SEVEN_E }],
+  tags: [],
 };
 /** A release that moves the app alone: the api stays as it is. */
 const APP_ALONE = {
@@ -381,6 +383,7 @@ const KEY_PLAN: ReleasePlan = {
     { kind: "deploy", service: "api", sha: SEVEN_E },
     { kind: "deploy", service: "shop", sha: SEVEN_E },
   ],
+  tags: [],
 };
 
 /** What stands the same in every state of that release. */
@@ -542,6 +545,8 @@ const tagged57 = (over: Partial<FlowReleaseRow> = {}): FlowReleaseRow => ({
   standing: undefined,
   word: "Approved",
   rollBack: false,
+  effects: [],
+  tags: [],
   failedEntries: [],
   ...over,
 });

@@ -99,12 +99,12 @@ const COMING_SOON_DRIVER_OPTIONS: readonly ComingSoonDriverOption[] = [
  * Returns a user-facing error string, or `null` if valid.
  */
 function validateInstanceId(id: string, existing: ReadonlySet<string>): string | null {
-  if (id.length === 0) return "Instance ID is required.";
-  if (id.length > 64) return "Instance ID must be 64 characters or fewer.";
+  if (id.length === 0) return "Give it an ID.";
+  if (id.length > 64) return "The ID can have at most 64 characters.";
   if (!INSTANCE_ID_PATTERN.test(id)) {
-    return "Instance ID must start with a letter and use only letters, digits, '-', or '_'.";
+    return "The ID starts with a letter and holds only letters, digits, '-' or '_'.";
   }
-  if (existing.has(id)) return `An instance named '${id}' already exists.`;
+  if (existing.has(id)) return `A coding agent with the ID '${id}' already exists.`;
   return null;
 }
 
@@ -208,14 +208,14 @@ export function AddProviderInstanceDialog({
       updateSettings({ providerInstances: nextMap });
       noticeDoor.add({
         type: "success",
-        title: "Provider instance added",
-        description: `${driverOption.label} instance '${instanceId}' was added.`,
+        title: "Coding agent added",
+        description: `${previewLabel} was added.`,
       });
       onOpenChange(false);
     } catch (error) {
       noticeDoor.add({
         type: "error",
-        title: "Could not add provider instance",
+        title: "Could not add the coding agent",
         description: failureWords(error, "Update failed."),
       });
     }
@@ -225,10 +225,10 @@ export function AddProviderInstanceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-xl overflow-hidden">
         <DialogHeader className="shrink-0">
-          <DialogTitle>Add provider instance</DialogTitle>
+          <DialogTitle>Add coding agent</DialogTitle>
           <DialogDescription>
-            Configure an additional provider instance on {environmentLabel} — for example, a second
-            Codex install pointed at a different workspace.
+            Add another coding agent on {environmentLabel}, for example a second Codex signed in
+            with a different account.
           </DialogDescription>
           <AddProviderInstanceWizardSteps
             currentStep={wizardStep}
@@ -242,7 +242,7 @@ export function AddProviderInstanceDialog({
           <AnimatedHeight>
             <div className={cn("grid gap-2", wizardStep !== 0 && "hidden")}>
               <Text render={<div />} variant="heading" id="add-instance-driver-label">
-                Driver
+                Coding agent
               </Text>
               <RadioGroup
                 value={driver}
@@ -293,19 +293,19 @@ export function AddProviderInstanceDialog({
             </div>
 
             <label className={cn("grid gap-2", wizardStep !== 1 && "hidden")}>
-              <span className="text-caption font-medium text-foreground">Label</span>
+              <span className="text-caption font-medium text-foreground">Name</span>
               <Input
                 placeholder="e.g. Work"
                 value={label}
                 onChange={(event) => setLabel(event.target.value)}
               />
               <span className="text-2xs text-muted-foreground">
-                Shown in the provider list. Optional.
+                Shown in the coding agent list. Optional.
               </span>
             </label>
 
             <label className={cn("grid gap-2", wizardStep !== 1 && "hidden")}>
-              <span className="text-caption font-medium text-foreground">Instance ID</span>
+              <span className="text-caption font-medium text-foreground">ID</span>
               <Input
                 placeholder={`${driver}_work`}
                 value={instanceId}
@@ -320,14 +320,14 @@ export function AddProviderInstanceDialog({
                 </Text>
               ) : (
                 <span className="text-2xs text-muted-foreground">
-                  Routing key used by threads and sessions. Letters, digits, '-', or '_'.
+                  Its conversations are kept under this ID. Letters, digits, '-' or '_'.
                 </span>
               )}
             </label>
 
             <div className={cn(wizardStep !== 1 && "hidden")}>
               <ProviderAccentColorPicker
-                description="Optional marker shown in the picker."
+                description="Marks it where you choose a model. Optional."
                 displayName={previewLabel}
                 onCommit={setAccentColor}
                 value={accentColor === "" ? undefined : accentColor}
@@ -347,7 +347,7 @@ export function AddProviderInstanceDialog({
             ) : wizardStep === 2 ? (
               <div className="grid gap-2">
                 <Text render={<p />} variant="description">
-                  This driver has no required configuration. You can add the instance now.
+                  Nothing more to set. You can add it now.
                 </Text>
               </div>
             ) : null}
@@ -374,7 +374,7 @@ export function AddProviderInstanceDialog({
             </Button>
           ) : (
             <Button size="sm" onClick={handleSave}>
-              Add instance
+              Add coding agent
             </Button>
           )}
         </DialogFooter>

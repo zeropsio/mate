@@ -250,7 +250,7 @@ const broughtOver = [
   [46, "The stock test holds on a busy build"],
 ].map(([number, title]) => {
   const work = { state: "checked", title: String(title), failed: ["preview"] } as const;
-  const face = changeTokenFace(Number(number), work, { tone: "busy" });
+  const face = changeTokenFace(Number(number), work, { stop: 2, tone: "busy" });
   return (
     <ChangeTokenView
       face={face}
@@ -280,7 +280,7 @@ function BroughtOverAnswer() {
 const holder = changeTokenFace(
   5,
   { state: "making", title: "Weather dashboard" },
-  { tone: "busy" },
+  { stop: 1, tone: "busy" },
 );
 const foldedTokens = [
   changeTokenFace(4, { state: "making", title: "Set up development in Mate" }, undefined, {

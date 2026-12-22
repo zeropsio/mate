@@ -331,10 +331,6 @@
       "types": "./src/stableStringify.ts",
       "import": "./src/stableStringify.ts"
     },
-    "./oauthScope": {
-      "types": "./src/oauthScope.ts",
-      "import": "./src/oauthScope.ts"
-    },
     "./searchRanking": {
       "types": "./src/searchRanking.ts",
       "import": "./src/searchRanking.ts"

@@ -5,6 +5,11 @@ export function attachmentRefusal(waits: ComposerWaits): "question-waits" | null
   return waits.questions ? "question-waits" : null;
 }
 
+/** Can files that come on their own (shared to the app) land now? Only the message keeps them. */
+export function attachmentsLand(waits: ComposerWaits): boolean {
+  return attachmentDestination(waits) === "message" && attachmentRefusal(waits) === null;
+}
+
 /** Which attachment holds the send while its picture or upload is preparing? */
 export function attachmentSendBlock<R>(input: {
   picturesBlock: R | null;

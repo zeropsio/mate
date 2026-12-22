@@ -15,7 +15,12 @@ import { useMemo } from "react";
 import type { ComposerTrigger } from "../../composer-logic";
 import { basenameOfPath } from "../../pierre-icons";
 import { searchProviderSkills } from "../../providerSkillSearch";
-import { mateMenuMatches, type MentionableMate } from "../../zerops/mateMentions";
+import {
+  mateMentionName,
+  mateMenuDescription,
+  mateMenuMatches,
+  type MentionableMate,
+} from "../../zerops/mateMentions";
 import { crewmateMenuItems } from "../zerops/crew/CrewTellComposer.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
 import {
@@ -68,11 +73,12 @@ export function useComposerMenuItems({
               id: `mate:${mate.projectId}`,
               type: "mate" as const,
               projectId: mate.projectId,
-              name: mate.name,
+              name: mateMentionName(mate, mentionMates),
               tint: mate.tint,
               shape: mate.shape,
               label: mate.name,
-              description: mate.project ?? "",
+              description: mateMenuDescription(mate),
+              blocked: mate.waits?.reason === "owner_only",
             }));
       const fileItems = workspaceEntries.entries
         .filter((entry) => pathMatchesQuery(entry.path, composerTrigger.query))

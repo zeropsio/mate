@@ -1463,7 +1463,7 @@ it("CD18: A discard while the check runs is refused as busy, and the check is no
   expect([refused, w.task(1).state]).toEqual(["wrong-state", "ready"]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | output: endedWith(checked.tail, endedBySignal(checked.signal)), → output: endedWith("", endedBySignal(checked.signal)),
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |                   endedBySignal(checked.signal, checked.oom === true), →                   "",
 it("CD-KILLEDEVIDENCE: A check a signal killed stops its piece with what the check printed before it died and the signal that ended it as its output's last line; breaks: a killed check's piece reads an empty output and nobody can tell what killed it", () => {
   const w = new CrewWorld();
   w.apply(home(writer("backend")));
@@ -1481,6 +1481,43 @@ it("CD-KILLEDEVIDENCE: A check a signal killed stops its piece with what the che
   expect([w.task(1).state, w.task(1).check?.output]).toEqual([
     "parked",
     " RUN  v3.2.4\n ✓ src/app.test.ts (12 tests)\nEnded by signal 9 (SIGKILL).",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | : `its check needs more memory than the service's ${checked.heap.serviceGb} GB`, → : "a signal killed its check",
+it("CD-HEAPNAMED: A check whose Node heap ran out stops its piece naming the memory it lacked: the service's RAM where the heap followed it, else the heap's own limit, and a KILL by the kernel names the container's memory; breaks: a build too big for its service reads as killed by a signal and nobody knows to raise its RAM", () => {
+  const stopped = (value: CrewEffectValues["crew.check"]) => {
+    const w = new CrewWorld();
+    w.apply(home(writer("backend")));
+    newTask(w, "backend", "First");
+    w.start("backend");
+    w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+    w.end("backend");
+    w.checkpoint("backend");
+    w.settle("crew.mergeIn", "backend", { _tag: "merged", head: "h".repeat(40) });
+    w.settle("crew.check", "backend", value);
+    return [w.task(1).state, w.task(1).wait?.reason, w.task(1).check?.output];
+  };
+  expect([
+    stopped({ _tag: "out-of-heap", heap: { limitMb: 1536, serviceGb: 2 }, tail: "building\n" }),
+    stopped({ _tag: "out-of-heap", heap: null, tail: "building\n" }),
+    stopped({ _tag: "killed", signal: 9, oom: true, tail: "building\n" }),
+  ]).toEqual([
+    [
+      "parked",
+      "its check needs more memory than the service's 2 GB",
+      "building\nRan out of memory: Node's heap reached its limit of 1536 MB, set from the service's RAM maximum of 2 GB.",
+    ],
+    [
+      "parked",
+      "its check ran out of memory",
+      "building\nRan out of memory: Node's heap reached the limit set for it.",
+    ],
+    [
+      "parked",
+      "the container ran out of memory during its check",
+      "building\nEnded by signal 9 (SIGKILL): the container ran out of memory.",
+    ],
   ]);
 });
 
@@ -4933,6 +4970,26 @@ it("CD-TRYFAIL: Try it on a built piece whose app can't start says why on its bu
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts | set: { appFailure: "every try to start it failed" }, → set: { appFailure: null },
+it("CD-TRYGIVENUP: Try it whose start the Mate gave up on says so on the crewmate's app, each time anew: a new press drops it and the next give-up says it again; breaks: a start that failed for good leaves Try it off until the page is loaded again", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend", { run: "npm run dev" })));
+  const failure = () => w.state.members["backend"]?.appFailure ?? null;
+  const said: Array<string | null> = [];
+  for (let press = 0; press < 2; press += 1) {
+    w.press({ _tag: "appRun", handle: "backend" });
+    said.push(failure());
+    w.fail("crew.app.run", "backend", "ssh: connection refused");
+    said.push(failure());
+  }
+  expect(said).toEqual([
+    null,
+    "every try to start it failed",
+    null,
+    "every try to start it failed",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMachines.ts | return from === "working" || from === "blocked" || BUILT_STATES.has(from) → return from === "working" || from === "blocked"
 it("CD-BUILTSTAYS: A person's message to a builder whose piece waits for Accept reaches it as a turn and leaves the piece waiting, its Accept held while that turn runs; only the builder's report done again merges and checks it anew; breaks: a note reopens a built piece to building with no turn running and no Accept", () => {
   const w = new CrewWorld();
@@ -5394,7 +5451,7 @@ it("CD160: A crewmate's question, and the lead's own, offers the person the answ
   ]).toEqual([["Per plant", "Per order"], null, ["Flat", "Per item"]]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (member.kind === "lead" && mate === undefined && card === null) leadHears(b, handle); →   if (member.kind === "lead" && mate === undefined && card === null) countLeadWakesAfresh(b);
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   if (member.kind === "lead" && persons) leadHears(b, handle); →   if (member.kind === "lead" && persons) countLeadWakesAfresh(b);
 it("CD-LEADHEARS: A person's message to the lead answers the question the lead has with them, as a message to a builder answers its own; breaks: the lead goes on with the answer while every surface still asks the person for it", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
@@ -5407,6 +5464,26 @@ it("CD-LEADHEARS: A person's message to the lead answers the question the lead h
   const before = asked();
   w.press({ _tag: "message", handle: "lead", text: "Yes, I will.", attachments: [] });
   expect([before, asked()]).toEqual([["question"], []]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |   const persons = as.kind === "person" && mate === undefined && card === null; →   const persons = mate === undefined && card === null;
+it("CD-MATESFACT: A fact the Mate tells the lead on its own reaches the lead, yet answers no question the lead has with the person and counts none of its wakes afresh; breaks: the Mate's note takes the lead's question off the person's card unanswered", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  asks(w, "lead", "Can you measure it on a real Mac?");
+  w.end("lead");
+  w.state = { ...w.state, run: { ...w.state.run!, leadWakes: 3 } };
+  const text = "From your Mate: the models are in the copy.";
+  w.press({ _tag: "tell", text, mentions: [] }, { kind: "crew", startedBy: "user-2" });
+  const sent = w.pending("crew.deliver", "lead");
+  expect([
+    JSON.stringify(sent).includes(text),
+    crewNeedsYou(w.state, w.now).map((row) => row.kind),
+    w.state.run?.leadWakes,
+  ]).toEqual([true, ["question"], 3]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts |       ...(words === null ? {} : { lastSaid: { words, at: event.at } }), →       lastSaid: words === null ? null : { words, at: event.at },

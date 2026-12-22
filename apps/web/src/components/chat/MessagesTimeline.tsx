@@ -884,7 +884,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const nobody = whoLivesHere.kind === "nobody";
   // The person's other Mates their messages name with `@`: one matcher for the list, none in a
   // crewmate's conversation, where `@` names none.
-  const mentionableMates = useMentionableMates(mate?.projectId, crew === null);
+  const mentionableMates = useMentionableMates(
+    mate?.projectId,
+    crew === null,
+    activeThreadEnvironmentId,
+  );
   const mateMentions = useMemo(() => mateMentionMatcher(mentionableMates), [mentionableMates]);
   const speaker = useMemo(
     () => conversationSpeaker({ crewmate, mate: mate ?? null, nobody }),

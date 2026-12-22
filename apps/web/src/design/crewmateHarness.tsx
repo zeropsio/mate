@@ -71,6 +71,7 @@ import "../index.css";
 import { harnessAppBar } from "./app-bar.fixtures";
 import { CREW_AGENTS } from "./crew-logins.fixtures";
 import { harnessFramed } from "./harnessPage";
+import { legacyStateElement } from "./mount";
 
 const params = new URLSearchParams(location.search);
 const pooled = params.get("pool") === "1";
@@ -632,7 +633,7 @@ const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Harness />
+      {legacyStateElement(<Harness />, { viewer: { activeOrganization: null, user: null } })}
     </StrictMode>,
   );
 }

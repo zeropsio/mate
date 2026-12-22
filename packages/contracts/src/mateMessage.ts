@@ -57,8 +57,8 @@ export type MateMessageFrom = typeof MateMessageFrom.Type;
 
 /**
  * HQ's mark that a person approved sending an ask, named by its approval's id, and who approved it
- * (`by`, their Zerops user id; absent from an HQ that names none): shown, never acted on; it grants
- * nothing.
+ * (`by`, their Zerops user id; absent from an approval kept without one): shown, never acted on; it
+ * grants nothing.
  */
 export const MateMessageApproval = Schema.Struct({
   id: Schema.String,
@@ -86,7 +86,7 @@ const CheckNotice = Schema.Struct({
   ...noticeChangeFields,
   failed: Schema.Array(Schema.Literals(["preview-build", "github"])),
   buildId: Schema.optionalKey(Schema.String),
-  /** The failing checks of a GitHub failure, in HQ's order; absent from an older HQ. */
+  /** The failing checks of a GitHub failure, in HQ's order; absent without any. */
   checks: Schema.optionalKey(Schema.Array(MateNoticeCheck)),
 });
 export const MateConflictNotice = Schema.Struct({
@@ -151,7 +151,7 @@ const messageFields = {
   hop: Schema.Int,
   words: Schema.String,
   attachment: Schema.optionalKey(Schema.Struct({ title: Schema.String, text: Schema.String })),
-  /** The Zerops user id of the asking Mate's owner when it was sent; absent from an older HQ. */
+  /** The Zerops user id of the asking Mate's owner when it was sent; absent while it had none. */
   fromOwner: Schema.optionalKey(Schema.String),
   sentAt: Schema.String,
 };

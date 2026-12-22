@@ -202,10 +202,12 @@ export const WORK_ASK_PRESSES = {
     label: () => changePressWords("accept-merge").label,
     phrase: (what: string) => `Accept and merge ${what}`,
   },
+  // HQ asks for a review where it offers no Accept: a clash its Mate won't repair, a merge that
+  // did not land, a Draft that did not pass.
   review: {
-    word: NEED_WORDS.accept,
-    label: () => changePressWords("accept").label,
-    phrase: (what: string) => `Accept ${what}`,
+    word: NEED_WORDS.review,
+    label: () => NEED_WORDS.review,
+    phrase: (what: string) => `Review ${what}`,
   },
   merge: {
     word: NEED_WORDS.merge,

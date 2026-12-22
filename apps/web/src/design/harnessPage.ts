@@ -1,6 +1,7 @@
 import { holdAppearance } from "~/hooks/useTheme";
 import { flowFramedOf, flowThemeOf } from "~/kit/flowAddress";
 import { KIT_FLOWS } from "~/kit/kitFlows";
+import { sayBootFailed, staleChunkRecovery } from "~/lib/staleChunk";
 
 import type { DesignFlow } from "./mount";
 
@@ -30,36 +31,51 @@ const here = KIT_FLOWS.find(({ href }) => href === location.pathname);
 const load = here === undefined ? undefined : modules[here.module];
 const loadFlow = here === undefined ? undefined : flows[here.module];
 
+/**
+ * What the page draws comes in modules it asks for once it runs: one that does not arrive reloads
+ * the page once, by the app's rule (`lib/staleChunk.ts`), and a second failure says so.
+ */
+const drawn = (page: Promise<unknown>) =>
+  page.catch((error: unknown) => {
+    if (staleChunkRecovery.recover(error)) return;
+    sayBootFailed([]);
+    throw error;
+  });
+
 if (here !== undefined && (loadFlow !== undefined || load !== undefined)) {
   document.title = `Mate — ${here.title}`;
   holdAppearance(harnessAppearance);
   if (loadFlow !== undefined) {
-    void Promise.all([
-      loadFlow(),
-      import("./mount"),
-      import("react-dom/client"),
-      import("../index.css"),
-    ]).then(([{ default: flow }, { pageElement }, { createRoot }]) => {
-      const host = document.getElementById("design");
-      if (host === null) throw new Error("The design page has no mount point");
-      const root = createRoot(host);
-      // A flow draws each state from its address, so Back and Forward redraw in place. Its rail is
-      // its state switch, beside the frame: a floating chip over the frame covered what it shows
-      // (the composer's Send).
-      const draw = () => {
-        const state = new URLSearchParams(location.search).get("state");
-        root.render(pageElement(flow, state ?? flow.defaultState));
-      };
-      window.addEventListener("popstate", draw);
-      draw();
-    });
+    void drawn(
+      Promise.all([
+        loadFlow(),
+        import("./mount"),
+        import("react-dom/client"),
+        import("../index.css"),
+      ]).then(([{ default: flow }, { pageElement }, { createRoot }]) => {
+        const host = document.getElementById("design");
+        if (host === null) throw new Error("The design page has no mount point");
+        const root = createRoot(host);
+        // A flow draws each state from its address, so Back and Forward redraw in place. Its rail is
+        // its state switch, beside the frame: a floating chip over the frame covered what it shows
+        // (the composer's Send).
+        const draw = () => {
+          const state = new URLSearchParams(location.search).get("state");
+          root.render(pageElement(flow, state ?? flow.defaultState));
+        };
+        window.addEventListener("popstate", draw);
+        draw();
+      }),
+    );
   } else {
     // A legacy harness reads its state from the address once, as it starts: a pick opens it anew.
-    void Promise.all([load?.(), import("~/kit/flows/StateSwitch"), import("../index.css")]).then(
-      ([, { mountStateSwitch }]) =>
-        mountStateSwitch(here, (address) => location.assign(address)).show(location.search),
+    void drawn(
+      Promise.all([load?.(), import("~/kit/flows/StateSwitch"), import("../index.css")]).then(
+        ([, { mountStateSwitch }]) =>
+          mountStateSwitch(here, (address) => location.assign(address)).show(location.search),
+      ),
     );
   }
 } else {
-  void import("./harnessKit").then(({ mountHarnessKit }) => mountHarnessKit());
+  void drawn(import("./harnessKit").then(({ mountHarnessKit }) => mountHarnessKit()));
 }

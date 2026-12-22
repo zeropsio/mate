@@ -14,10 +14,11 @@ import {
   type HqRun,
   type MergedChange,
 } from "@t3tools/shared/hqChanges";
+import type { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 
 import { mateMainSites, type ChangeSites, type StageHold } from "./changeSites.ts";
 import { LINK_WORDS, PLACE_WORDS } from "./phaseWords.ts";
-import { partName } from "./recipeTier.ts";
+import { partName, recipeTierServices } from "./recipeTier.ts";
 
 /** The parts whose main preview did not build, each by the name people read it by. */
 export interface MainPreviewFailure {
@@ -130,11 +131,13 @@ export const MAIN_PREVIEW_WORDS = {
   /** Nothing merged yet, so nothing of it runs. */
   none: LINK_WORDS.nothing,
   /**
-   * Nothing runs, though main holds code (`mainPreviewCodeWithoutPart`): main has no setup to run
-   * until a Draft adds one, and its merge starts it.
+   * Nothing runs, though main holds code, and main's setup names no part to run
+   * (`mainPreviewUnrun`): a Draft adds one, and its merge starts it.
    */
   noPart:
     "Main has code, with nothing set up to run it yet: the Draft that adds the setup starts it once it merges.",
+  /** Nothing runs, though main holds code and no setup is known to lack: only what is known. */
+  notYet: (mate: string) => `Main has code, and ${mate} doesn't run it yet.`,
   /** It runs main, but no part of it has a public address to open (`MainPreviewReport.runs`). */
   noAddress: "It runs, with no address to open.",
 } as const;
@@ -162,6 +165,27 @@ export function mainPreviewCodeWithoutPart(
       mainHead != null &&
       (mirror != null || follows !== undefined || mainMergesOf(changes, name).length > 0),
   );
+}
+
+/**
+ * Why a main preview with nothing running has main's code beside it: the Mate tier on `main` is
+ * known to name no part to run (`noPart`), or it names one, or is not read (`notYet`).
+ * `undefined` while main holds no code: nothing is merged yet.
+ */
+export function mainPreviewUnrun(
+  repos: Parameters<typeof mainPreviewCodeWithoutPart>[0],
+  changes: Parameters<typeof mainPreviewCodeWithoutPart>[1],
+  tier: RecipeTierResponse | undefined,
+): "noPart" | "notYet" | undefined {
+  if (!mainPreviewCodeWithoutPart(repos, changes)) return undefined;
+  if (tier === undefined) return "notYet";
+  const runtimes =
+    tier.state === "present"
+      ? (recipeTierServices(tier.importYaml) ?? []).filter(
+          ({ role }) => role === "dev" || role === "stage",
+        )
+      : [];
+  return runtimes.length === 0 ? "noPart" : "notYet";
 }
 
 /** A Mate's main preview as its runs report says: its tiles, what did not build, whether it runs. */

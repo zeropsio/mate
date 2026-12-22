@@ -18,7 +18,7 @@ export interface ProductionRollout {
    */
   readonly state: ReleaseRolloutState;
   /** The Zerops user who approved it, as HQ names them. */
-  readonly requestedBy: string | undefined;
+  readonly requestedBy: string;
   /** Its rollout in each production that names it. */
   readonly rollouts: ReadonlyArray<ReleaseRollout>;
 }
@@ -29,8 +29,7 @@ export const rolloutOpen = (state: ReleaseRolloutState): boolean =>
 
 /**
  * The standing of `tag` — by default the release the first production names — over each
- * production's rollout; `undefined` where none names it, or where an HQ says nothing of its
- * state: what HQ has not said is never on its way, live nor failed.
+ * production's rollout; `undefined` where none names it.
  */
 export function productionRolloutOf(
   rollouts: ReadonlyArray<ReleaseRollout | null | undefined>,
@@ -41,15 +40,10 @@ export function productionRolloutOf(
     (rollout): rollout is ReleaseRollout => rollout != null && rollout.tag === named,
   );
   if (named === undefined || its.length === 0) return undefined;
-  const states: Array<ReleaseRolloutState> = [];
-  for (const rollout of its) {
-    if (rollout.state === undefined) return undefined;
-    states.push(rollout.state);
-  }
   return {
     tag: named,
-    state: joined(states),
-    requestedBy: its.find((rollout) => rollout.requestedBy !== undefined)?.requestedBy,
+    state: joined(its.map(({ state }) => state)),
+    requestedBy: its[0]!.requestedBy,
     rollouts: its,
   };
 }

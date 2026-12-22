@@ -46,6 +46,7 @@ export const DRAFT_CHANGE = {
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,
+  open: null,
 };
 
 export const LATER_DRAFT_CHANGE = {
@@ -69,6 +70,7 @@ const groupChange = {
   standing: { draft: null, change: { kind: "merged", reason: "in Mate" } },
   may: [],
   asks: false,
+  open: null,
 };
 
 const acceptance = { acceptanceId: "acceptance-3", buildId: "build-4" };

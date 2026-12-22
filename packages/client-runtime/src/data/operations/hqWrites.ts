@@ -18,6 +18,7 @@ import type {
   HqEnvironmentStart,
   HqProjectMoveStart,
   HqPutLiveStart,
+  MateAsks,
 } from "../../zerops/hq/client.ts";
 import { removedForViewer, type OperationIntent } from "../model.ts";
 import { operationById } from "../projections/placeOperations.ts";
@@ -54,6 +55,12 @@ declare module "../model.ts" {
       readonly orgId: string;
       readonly projectId: string;
       readonly follows: boolean;
+    };
+    /** Who may ask the Mate (`MateAsks`), set by its owner. */
+    readonly "set-mate-asks": {
+      readonly orgId: string;
+      readonly projectId: string;
+      readonly asks: MateAsks;
     };
     /** Today's main on the Mate's held stage (HQ's Update). */
     readonly "update-mate-stage": { readonly orgId: string; readonly projectId: string };
@@ -548,6 +555,13 @@ const setMateStageFollows = shown(
   (read, intent) => placementOf(read, intent.projectId)?.mate?.stage?.follows === intent.follows,
 );
 
+/** Navigation showing the Mate asked as set adopts a lost answer. */
+const setMateAsks = shown(
+  "set-mate-asks",
+  (intent) => intent.projectId,
+  (read, intent) => (placementOf(read, intent.projectId)?.mate?.asks ?? "owner") === intent.asks,
+);
+
 /** HQ's answer is its end: the stage's row reads the deploy from the Mate's runs report. */
 const updateMateStage: OperationKind<"update-mate-stage"> = {
   kind: "update-mate-stage",
@@ -599,6 +613,7 @@ export const HQ_WRITE_KINDS = [
   setAutoUpdatePolicy,
   updateMateFace,
   setMateStageFollows,
+  setMateAsks,
   updateMateStage,
   answeredByHq("set-stage-rule"),
   answeredByHq("set-stage-source"),

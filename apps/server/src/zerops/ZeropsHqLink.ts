@@ -91,7 +91,7 @@ import * as NodeNet from "node:net";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import type { CrewTaskHold, MateAttention, MateHealth, MateHqKey } from "@t3tools/contracts";
 import {
-  InventoryUp,
+  InventoryValue,
   KeyLinkDown,
   type UpValueKind,
   KeyLinkUp,
@@ -108,7 +108,7 @@ import {
   MATE_OVERVIEW_EVERY_MS,
   MateLinkClosed,
   MateOperator,
-  RunsUp,
+  RunsValue,
   type ValuesUp,
 } from "@t3tools/shared/mateLink";
 import { PAGES_UNKNOWN, ServicePages, type HqRun } from "@t3tools/shared/hqChanges";
@@ -559,7 +559,7 @@ const valuesFrames = Effect.fnUntraced(function* (values: UpValues) {
   return frames;
 });
 const encodeOperator = Schema.encodeSync(Schema.fromJsonString(MateOperator));
-const encodeRuns = Schema.encodeSync(Schema.fromJsonString(RunsUp.fields.runs));
+const encodeRuns = Schema.encodeSync(Schema.fromJsonString(RunsValue.fields.runs));
 const encodePages = Schema.encodeSync(Schema.fromJsonString(ServicePages));
 
 /** A run whose pages are sent as left out for size, with no commit they were read at. */
@@ -592,7 +592,10 @@ const runsWithin = (
   return undefined;
 };
 const sameInventoryContents = Schema.toEquivalence(
-  Schema.Struct({ lines: InventoryUp.fields.lines, unobserved: InventoryUp.fields.unobserved }),
+  Schema.Struct({
+    lines: InventoryValue.fields.lines,
+    unobserved: InventoryValue.fields.unobserved,
+  }),
 );
 
 /** What HQ holds of this run's up values on one link, by kind: filled from its `acked`. */
@@ -866,10 +869,8 @@ export const makeZeropsHqLink = (
         const frame = decodeDown(raw);
         if (Result.isSuccess(frame) && frame.success.type === "welcome") {
           Deferred.doneUnsafe(handshake.welcomed, Effect.void);
-          if (frame.success.pingIntervalMs !== undefined) {
-            // The first announcement owns this generation's cadence; older HQs never arm it.
-            Deferred.doneUnsafe(pingInterval, Effect.succeed(frame.success.pingIntervalMs));
-          }
+          // The first announcement owns this generation's cadence.
+          Deferred.doneUnsafe(pingInterval, Effect.succeed(frame.success.pingIntervalMs));
         }
         Queue.offerUnsafe(events, {
           _tag: "message",
@@ -1003,7 +1004,7 @@ export const makeZeropsHqLink = (
        * zcp's runs, whole, unless HQ holds them; over a frame, the largest pages go as left out
        * (`runsWithin`), and a report that fits no frame even so is not sent.
        */
-      const runsValue = (runs: RunsUp["runs"] | undefined) =>
+      const runsValue = (runs: RunsValue["runs"] | undefined) =>
         Effect.gen(function* () {
           if (runs === undefined) return undefined;
           const json = encodeRuns(runs);
@@ -1176,7 +1177,7 @@ export const makeZeropsHqLink = (
         // another is a new admission, even of the same key, and lifts the fence.
         Effect.sync(() => {
           admitted = { admission: frame.admission, key };
-          relinkSpreadMs = Math.min(frame.relinkSpreadMs ?? 0, RELINK_SPREAD_BOUND_MS);
+          relinkSpreadMs = Math.min(frame.relinkSpreadMs, RELINK_SPREAD_BOUND_MS);
           reportTo = send;
           if (fenced !== frame.admission) fenced = undefined;
           return fenced !== undefined;
@@ -1321,8 +1322,8 @@ export const makeZeropsHqLink = (
               options.mateState?.wake({
                 delivery,
                 number,
-                ...(previews === undefined ? {} : { previews }),
-                ...(branch === undefined ? {} : { branch }),
+                previews,
+                branch,
               }) ?? Effect.succeed(true)
             ).pipe(Effect.flatMap((woken) => (woken ? ackDelivery(delivery) : Effect.void)));
           }
@@ -1398,7 +1399,7 @@ export const makeZeropsHqLink = (
           case "message-ack":
             return messages?.ack(frame.id) ?? Effect.void;
           case "close-session": {
-            // Acknowledged once the session's connections closed; an older HQ's names no delivery.
+            // Acknowledged once the session's connections closed.
             const ended = options.end?.({ session: frame.sessionId }) ?? Effect.void;
             return Effect.andThen(ended, ackDelivery(frame.delivery));
           }

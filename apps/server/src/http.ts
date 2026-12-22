@@ -58,7 +58,6 @@ import { mateActingOf } from "./zerops/mateActing.ts";
 
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces";
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"]);
-const DESKTOP_RENDERER_ORIGINS = ["t3code://app", "t3code-dev://app"];
 const SVG_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 // Workspace HTML runs as a document from the server's own origin, so it is
 // sandboxed into an opaque origin: scripts run, but same-origin cookies,
@@ -204,8 +203,8 @@ const assetFileResponse = Effect.fn("assetFileResponse")(function* (
   return yield* HttpServerResponse.file(asset.path, { status, offset, bytesToRead, headers });
 });
 
-// Effect reads a request body without a limit unless one is set, and `/oauth/token` is answered
-// before sign-in: the environment API's bodies are small JSON, so they stop at 1 MiB.
+// Effect reads a request body without a limit unless one is set: the environment API's bodies are
+// small JSON, so they stop at 1 MiB.
 const API_MAX_BODY_BYTES = 1024 * 1024;
 export const apiBodyLimitLayer = HttpRouter.middleware(
   Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(API_MAX_BODY_BYTES)),
@@ -223,17 +222,16 @@ export const browserApiCorsLayer = Layer.unwrap(
     // signed ticket, never a cookie, so a foreign page holds nothing a browser would
     // attach for it and `credentials` stays off.
     const devOrigin = config.zerops === undefined ? config.devUrl?.origin : undefined;
-    // Dev uses credentialed requests from Vite or the Electron custom origin, so both must be
-    // explicit. Packaged desktop omits credentials and uses Effect's default wildcard origin.
+    // Dev uses credentialed requests from Vite, so its origin is explicit.
     //
     // T3CODE_DEV_ALLOWED_ORIGINS covers dev servers reached from a second
     // origin — a tailnet name, a LAN IP, a phone. Browser dev normally proxies
     // through Vite and is same-origin (no preflight at all), so this is a
-    // safety net for the desktop renderer and any direct-to-backend caller.
+    // safety net for any direct-to-backend caller.
     return HttpRouter.cors({
       ...(devOrigin
         ? {
-            allowedOrigins: [devOrigin, ...DESKTOP_RENDERER_ORIGINS, ...config.devAllowedOrigins],
+            allowedOrigins: [devOrigin, ...config.devAllowedOrigins],
             credentials: true,
           }
         : {}),

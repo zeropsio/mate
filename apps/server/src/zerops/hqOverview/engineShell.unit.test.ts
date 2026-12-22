@@ -485,7 +485,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/engineOverview.ts | view === undefined || view.archived ? Option.none() : Option.some(engineChatOf(view)), → view === undefined ? Option.none() : Option.some(engineChatOf(view)),
 it.effect(
-  "HO28: The attention reads the engine's conversations as one project's chats: a request waits, keyed by its conversation and its run; an archived conversation is none, one that cannot be read is a failed read, and a moved record is its thread's event",
+  "HO28: The attention reads the engine's conversations as one project's chats: a request waits, keyed by its conversation, its run and its own id; an archived conversation is none, one that cannot be read is a failed read, and a moved record is its thread's event",
   () =>
     Effect.gen(function* () {
       const reads = engineAttentionReads(
@@ -501,7 +501,7 @@ it.effect(
       assert.strictEqual(attention.mainThreadId, thread);
       assert.strictEqual(attention.waiting, 1);
       assert.deepStrictEqual(attention.questions, [
-        { threadId: thread, kind: "approval", turnId: turn(1) },
+        { threadId: thread, kind: "approval", turnId: turn(1), id: "q1" },
       ]);
 
       const done = view({ lastEnded: ended(1, { kind: "completed" }) });

@@ -47,8 +47,10 @@ How mate reaches users. Each step names the file that owns its detail.
   never a commit of its own, so a landing pushes only the branch's commits and the gate covers
   that tip; a landing that does not land leaves its branch on its own rebased commit.
 - **Hosted web client.** A `web-v*` tag deploys https://mate.zerops.io through `zerops.yml`'s `prod`
-  setup. A successful CI run on `main` runs the release cutter for its commit automatically.
-  The cutter verifies the triggering run and its jobs by run ID. For a minor release or a chosen
+  setup. A successful CI run on `main` runs the release cutter automatically. It releases the newest
+  `main` commit at or after that run's own whose CI is green by then: CI runs end out of order and
+  GitHub keeps one waiting release run, so an older commit's run may replace a newer one's.
+  The cutter verifies the chosen commit's run and its jobs by run ID. For a minor release or a chosen
   green `main` commit, run **Release hosted web** on `main` in GitHub
   Actions or use `node scripts/release-web.ts` with `--minor` or `--from-sha <sha>` (`--dry-run`
   prints the plan).
@@ -67,7 +69,8 @@ How mate reaches users. Each step names the file that owns its detail.
   production. A build Zerops' platform broke (its process failed `containerAction`) is deployed
   again after 10 s, 1 min and 5 min: Zerops builds a tag only when it is pushed, so the watch cuts
   the next tag at the same commit (`release-web.ts --again`, only while the newest web tag is at
-  that commit) and follows it; a build whose own command failed fails the run. A re-run of a red
+  that commit) and follows it; a build whose own command failed fails the run. Only the run that cut
+  the tag watches it, unless a person starts a release. A re-run of a red
   release deploys its newest tag again whatever broke it, once, then follows the same rule; a
   cancelled build is never deployed again
   (`scripts/watch-web-release.ts`). Both production steps read the repository secret

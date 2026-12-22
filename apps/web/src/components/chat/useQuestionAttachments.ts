@@ -3,17 +3,16 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   type EnvironmentId,
+  type ThreadId,
   type UserInputAttachments,
   type ChatImageAttachment,
   type ChatFileAttachment,
 } from "@t3tools/contracts";
 import { useStableHandlers } from "../../hooks/useStableHandlers";
 import { randomUUID } from "../../lib/utils";
-import type { ComposerImageAttachment } from "../../composerDraftStore";
 import { composerAttachmentRoute, type ComposerFileAttachment } from "../../lib/composerFiles";
 import { prepareImageForAttachment } from "../../lib/imageCompression";
 import {
-  getUploadedAttachments,
   releaseAttachmentUploads,
   retryAttachmentUpload,
   retryFileUpload,
@@ -21,45 +20,109 @@ import {
   startFileUpload,
   useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
+import { readQuestionDraft, writeQuestionDraft } from "../../zerops/draftStorage";
+import { keptFilesFor, type KeptQuestionFile } from "./questionDraft.logic";
 
 interface QuestionFile {
   readonly questionId: string;
-  readonly attachment: ComposerImageAttachment | ComposerFileAttachment;
+  /** `image`: a picture the agent looks at. Its bytes are gone after a reload, as a file's are. */
+  readonly attachment: Omit<ComposerFileAttachment, "type"> & { readonly type: "image" | "file" };
 }
 
 const NO_FILES: ReadonlyArray<QuestionFile> = [];
 
-/** An answer's files belong to its request and question, never the next chat draft. */
+function upload(environmentId: EnvironmentId, attachment: QuestionFile["attachment"]): void {
+  const { file } = attachment;
+  if (attachment.type === "image" && file !== null)
+    startAttachmentUpload({ environmentId, image: { ...attachment, file } });
+  else startFileUpload({ environmentId, file: { ...attachment, type: "file" } });
+}
+
+/**
+ * An answer's files belong to its question, never the next chat draft. Once uploaded, they are kept
+ * in this browser under the signed-in account, so a reload brings them back, and they stay with the
+ * question when the Mate asks it again after a restart (`askedKey`).
+ */
 export function useQuestionAttachments({
-  scope,
   environmentId,
+  threadId,
+  asked,
   questionId,
   onError,
 }: {
-  readonly scope: string | null;
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  /** The open question (`askedKey`), `null` while none is open. */
+  readonly asked: string | null;
   readonly questionId: string | null;
   readonly onError: (message: string) => void;
 }) {
+  const scope = asked === null ? null : `${environmentId}:${threadId}:${asked}`;
   const [byScope, setByScope] = useState<Record<string, ReadonlyArray<QuestionFile>>>({});
   const [preparing, setPreparing] = useState<Record<string, number>>({});
   const uploads = useAttachmentUploadStore((state) => state.uploadsByImageId);
   const owned = useRef(new Map<string, QuestionFile["attachment"]>());
   const mounted = useRef(true);
   const reserved = useRef(new Map<string, number>());
-  const retired = useRef(new Set<string>());
+  /** How many times a question's files were cleared: a picture still being read then is dropped. */
+  const clears = useRef(new Map<string, number>());
+  const uploadedAt = useRef(new Map<string, number>());
   useEffect(() => {
     mounted.current = true;
     const files = owned.current;
     return () => {
       mounted.current = false;
-      releaseAttachmentUploads([...files.values()]);
-      for (const file of files.values())
-        if (file.type === "image") URL.revokeObjectURL(file.previewUrl);
+      // What is uploaded is kept with the question; the rest goes with the page.
+      const { uploadsByImageId } = useAttachmentUploadStore.getState();
+      releaseAttachmentUploads(
+        [...files.values()].filter(({ id }) => uploadsByImageId[id]?.status !== "ready"),
+      );
       files.clear();
     };
   }, []);
-  const entries = scope === null ? NO_FILES : (byScope[scope] ?? NO_FILES);
+  const shown = scope === null ? undefined : byScope[scope];
+  const entries = shown ?? NO_FILES;
+  const touched = shown !== undefined;
+
+  useEffect(() => {
+    if (scope === null || asked === null || touched) return;
+    const kept = keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked);
+    if (kept.length === 0) return;
+    const files = kept.map(({ questionId: of, ...file }): QuestionFile => {
+      const attachment = { ...file, file: null };
+      owned.current.set(file.id, attachment);
+      upload(environmentId, attachment);
+      return { questionId: of, attachment };
+    });
+    reserved.current.set(scope, files.length);
+    setByScope((state) => (state[scope] === undefined ? { ...state, [scope]: files } : state));
+  }, [asked, environmentId, scope, threadId, touched]);
+
+  useEffect(() => {
+    if (asked === null || !touched) return;
+    const files = entries.flatMap(({ questionId: of, attachment }): KeptQuestionFile[] => {
+      const { file: _bytes, uploaded: before, ...file } = attachment;
+      const state = uploads[file.id];
+      if (before === null && state?.status !== "ready") return [];
+      if (!uploadedAt.current.has(file.id)) uploadedAt.current.set(file.id, Date.now());
+      const uploaded =
+        before ??
+        (state?.status === "ready"
+          ? {
+              environmentId: state.environmentId,
+              attachmentId: state.attachmentId,
+              uploadedAt: uploadedAt.current.get(file.id) ?? 0,
+            }
+          : null);
+      return uploaded === null ? [] : [{ ...file, questionId: of, uploaded }];
+    });
+    writeQuestionDraft(
+      "files",
+      environmentId,
+      threadId,
+      files.length > 0 ? { asked, files } : null,
+    );
+  }, [asked, entries, environmentId, threadId, touched, uploads]);
   const pending = scope === null ? 0 : (preparing[scope] ?? 0);
   const blocked =
     pending > 0 || entries.some((entry) => uploads[entry.attachment.id]?.status !== "ready");
@@ -76,6 +139,7 @@ export function useQuestionAttachments({
         `Attach up to ${PROVIDER_SEND_TURN_MAX_ATTACHMENTS} files to a question response.`,
       );
     reserved.current.set(scope, count + files.length);
+    const clearsBefore = clears.current.get(scope);
     let accepted = 0;
     setPreparing((state) => ({ ...state, [scope]: (state[scope] ?? 0) + files.length }));
     try {
@@ -92,7 +156,7 @@ export function useQuestionAttachments({
             source,
             PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
           );
-          if (!mounted.current || retired.current.has(scope)) return;
+          if (!mounted.current || clears.current.get(scope) !== clearsBefore) return;
           if (!prepared.ok) {
             onError(`Could not attach ${source.name}: ${prepared.reason}.`);
             continue;
@@ -105,9 +169,8 @@ export function useQuestionAttachments({
             name: file.name,
             mimeType: file.type,
             sizeBytes: file.size,
-            previewUrl: URL.createObjectURL(file),
+            uploaded: null,
           };
-          startAttachmentUpload({ environmentId, image: attachment });
         } else {
           attachment = {
             type: "file",
@@ -118,8 +181,8 @@ export function useQuestionAttachments({
             sizeBytes: source.size,
             uploaded: null,
           };
-          startFileUpload({ environmentId, file: attachment });
         }
+        upload(environmentId, attachment);
         accepted += 1;
         owned.current.set(id, attachment);
         const row = { questionId, attachment };
@@ -140,7 +203,6 @@ export function useQuestionAttachments({
     const attachment = owned.current.get(id);
     if (!attachment || inScope === null) return;
     releaseAttachmentUploads([attachment]);
-    if (attachment.type === "image") URL.revokeObjectURL(attachment.previewUrl);
     owned.current.delete(id);
     reserved.current.set(inScope, Math.max(0, (reserved.current.get(inScope) ?? 0) - 1));
     setByScope((state) => ({
@@ -154,25 +216,27 @@ export function useQuestionAttachments({
   const retry = (id: string) => {
     const attachment = owned.current.get(id);
     if (!attachment) return;
-    if (attachment.type === "image") retryAttachmentUpload({ environmentId, image: attachment });
-    else retryFileUpload({ environmentId, file: attachment });
+    const { file } = attachment;
+    if (attachment.type === "image" && file !== null)
+      retryAttachmentUpload({ environmentId, image: { ...attachment, file } });
+    else retryFileUpload({ environmentId, file: { ...attachment, type: "file" } });
   };
   const forResponse = (): UserInputAttachments | null => {
     if (blocked) return null;
     const result: Record<string, ReadonlyArray<ChatImageAttachment | ChatFileAttachment>> = {};
     for (const { questionId, attachment } of entries) {
-      const ready = getUploadedAttachments({
-        environmentId,
-        images: attachment.type === "image" ? [attachment] : [],
-        files: attachment.type === "file" ? [attachment] : [],
-      });
-      if (ready === null) return null;
+      const state = uploads[attachment.id];
+      if (state?.status !== "ready" || state.environmentId !== environmentId) return null;
+      const { type, name, mimeType, sizeBytes } = attachment;
       result[questionId] = [
         ...(result[questionId] ?? []),
-        ...ready.filter(
-          (file): file is ChatImageAttachment | ChatFileAttachment =>
-            file.type === "image" || file.type === "file",
-        ),
+        {
+          type,
+          id: state.attachmentId,
+          name,
+          mimeType: mimeType || "application/octet-stream",
+          sizeBytes,
+        },
       ];
     }
     return result;
@@ -181,9 +245,13 @@ export function useQuestionAttachments({
   // a wait in which the person may have opened another conversation's question — it clears the
   // question that was answered, never the one open by then.
   const clear = useCallback(() => {
-    if (scope !== null) retired.current.add(scope);
+    if (scope === null || asked === null) return;
+    clears.current.set(scope, (clears.current.get(scope) ?? 0) + 1);
     for (const entry of entries) removeIn(scope, entry.attachment.id);
-  }, [entries, removeIn, scope]);
+    // Written here too: the person may have left the conversation while its answer was on the way.
+    if (keptFilesFor(readQuestionDraft("files", environmentId, threadId), asked).length > 0)
+      writeQuestionDraft("files", environmentId, threadId, null);
+  }, [asked, entries, environmentId, removeIn, scope, threadId]);
   // Called from the press itself, these act on the question open at that press.
   const act = useStableHandlers({ add, remove, retry, forResponse });
   // The same object while what it says stands: the composer it is handed to is drawn again for a

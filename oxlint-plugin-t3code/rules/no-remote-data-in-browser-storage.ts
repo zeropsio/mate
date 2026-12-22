@@ -53,6 +53,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/personMemory.ts",
   // Drafts: unsent composer text and stashed prompts.
   "apps/web/src/zerops/draftStorage.ts",
+  // The person turned notifications on in this browser, and the id this browser is kept under.
+  "apps/web/src/zerops/bellDevice.ts",
   "apps/web/src/composerDraftStore.ts",
   "apps/web/src/promptStashStore.ts",
   // Preferences: layout, theme, order, filters, dismissed hints, settings.
@@ -81,17 +83,20 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/composerReviewDismissal.ts",
   "apps/web/src/zerops/mateScope.ts",
   "apps/web/src/zerops/platformProjects.ts",
-  "apps/web/src/zerops/mutedMates.ts",
   "apps/web/src/zerops/projectOrderPreference.ts",
   // Own-action records: what this browser itself did or owes, never a copy of a source's answer.
   "apps/web/src/lib/backgroundActivityReporter.ts",
   "apps/web/src/lib/newVersion.ts",
   "apps/web/src/lib/staleChunk.ts",
+  // Which of its own errors this tab told HQ's log of (name and place in our code, no words).
+  "apps/web/src/zerops/browserErrors.ts",
   // What each conversation's agent was told its production and stage answer on, as digests: what
   // this browser said, never the addresses a source answered.
   "apps/web/src/zerops/addressTurnMemory.ts",
   // The names an inviter typed for invitations not joined yet, and whether a welcome was said.
   "apps/web/src/zerops/invitationMemory.ts",
+  // Which Mates' conversations this browser opened last, by id: what the person did here.
+  "apps/web/src/zerops/matesOpened.ts",
   "apps/web/src/zerops/diagnostics.ts",
 ]);
 

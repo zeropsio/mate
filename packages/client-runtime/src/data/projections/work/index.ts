@@ -36,13 +36,14 @@ import {
 import {
   mainPreviewReport,
   mainPreviewBehindBy,
-  mainPreviewCodeWithoutPart,
   mainPreviewStanding,
+  mainPreviewUnrun,
   mergedMainStanding,
   type MergedMainStanding,
   type MainPreviewReport,
   type MainPreviewStanding,
 } from "../../../zerops/mainPreview.ts";
+import { changeStandingLine } from "../../../zerops/mateNextStep.ts";
 import { nextReleaseStanding, type NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
 import type { ChangePlacement } from "../../../zerops/changeStatus.ts";
 import type { ZeropsOrganization } from "../../../zerops/api/account.ts";
@@ -59,7 +60,6 @@ import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 import type { ChangeReleaseHistory } from "../../../zerops/changeHistory.ts";
 import {
   stepStanding,
-  type DraftMotion,
   type WorkNextRelease,
   type WorkStanding,
 } from "../../../zerops/work/workCard.ts";
@@ -68,6 +68,7 @@ import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
+import { type ChangeSituation, inMatesHands } from "../../../zerops/work/changeNow.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import {
   hqAppChangesScope,
@@ -759,8 +760,8 @@ export interface MateMainPreviewRead {
   readonly mayUpdate: boolean;
   /** Behind main: the merged changes it lacks (`mainPreviewBehindBy`); none where not counted. */
   readonly behindBy?: number | undefined;
-  /** Nothing runs, though main holds code (`mainPreviewCodeWithoutPart`). */
-  readonly codeWithoutPart?: boolean | undefined;
+  /** Nothing runs, though main holds code, and why (`mainPreviewUnrun`). */
+  readonly unrun?: "noPart" | "notYet" | undefined;
 }
 
 /**
@@ -782,13 +783,14 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
     const main = mateMainRead(read, orgId, appId, mateProjectId);
     if (main.kind === "unread") {
       if (main.reading) return { name, standing: "reading", sites: undefined, mayUpdate };
-      const { repos, changes } = read.derived(hqAppDetail, { orgId, appId });
+      const { repos, changes, recipes } = read.derived(hqAppDetail, { orgId, appId });
+      const unrun = mainPreviewUnrun(repos, changes, recipes.mate);
       return {
         name,
         standing: "none",
         sites: undefined,
         mayUpdate,
-        ...(mainPreviewCodeWithoutPart(repos, changes) ? { codeWithoutPart: true } : {}),
+        ...(unrun === undefined ? {} : { unrun }),
       };
     }
     const behindRepos = stageBehindRepos(main.stage);
@@ -801,6 +803,10 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
       failure: main.part.failure,
       builds: mainPreviewBuilds(main.runs),
     });
+    const unrun =
+      standing === "none"
+        ? mainPreviewUnrun(detail.repos, detail.changes, detail.recipes.mate)
+        : undefined;
     return {
       name,
       standing,
@@ -810,9 +816,7 @@ export const mateMainPreviewOf: Projection<MateMainPreviewKey, MateMainPreviewRe
         standing === "behind"
           ? mainPreviewBehindBy(behindRepos, main.runs, detail.changes)
           : undefined,
-      ...(standing === "none" && mainPreviewCodeWithoutPart(detail.repos, detail.changes)
-        ? { codeWithoutPart: true }
-        : {}),
+      ...(unrun === undefined ? {} : { unrun }),
     };
   },
   equals: sameValue,
@@ -1255,6 +1259,8 @@ export interface DraftMark {
   readonly title: string;
   /** Its card's stop: 1 Draft, 2 Pull request, 3 main, 4 Production. */
   readonly stop: WorkStop;
+  /** What goes on with it, as its card reads it (`changeNow`): its Mate's, on its way, or somebody's step. */
+  readonly now: ChangeSituation;
   /** Its phase's ink, failed included: the one answer to whether it failed, wherever it is drawn. */
   readonly tone: WorkStanding["tone"];
   /** Its row's ink on a ladder of rows (the Board): failed, the reader's turn, busy or quiet. */
@@ -1266,19 +1272,6 @@ export interface DraftMark {
    * none where its step is the reader's and its card says it with a press alone.
    */
   readonly word?: string;
-  /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
-  readonly atWork?: true;
-  /**
-   * What happens to it now where its card says it moves on its own: its Accept's check runs
-   * (`checking`, a retry and a rebuild included) or its merge is under way (`merging`). The Tasks
-   * panel files a checking one apart from the ones ready to merge, and the menu row names it.
-   */
-  readonly motion?: DraftMotion;
-  /**
-   * HQ withholds its Accept until its Mate is updated (the step's `D12`): its word says so, and
-   * it asks nobody, so its task's line offers no Accept.
-   */
-  readonly mateUpdate?: true;
   /**
    * What holds it where the reader's one press frees every Draft the same hold holds
    * (`SharedHold`): a list of several says it once, and their rows keep their mark alone.
@@ -1465,7 +1458,13 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       const card =
         change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
       if (card !== undefined) {
-        marks[projectId] = { failed: card.tone === "failed" };
+        const { stop, rung, now, word } = card;
+        const open = stop === 1 || stop === 2;
+        const moves = rung === "busy" && !inMatesHands(now);
+        marks[projectId] = {
+          failed: card.tone === "failed",
+          ...(open ? { motion: moves ? (word ?? null) : null } : {}),
+        };
         continue;
       }
       const told =
@@ -1485,6 +1484,72 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       marks[projectId] = { failed: step.tone === "failed" };
     }
     return marks;
+  },
+  equals: sameValue,
+};
+
+/** An open change as a list that finds it names it. */
+export interface NamedChange {
+  readonly number: number;
+  /** Its Work title, as every surface names it, where any record held says it; else its own. */
+  readonly title: string;
+  /** The change's own title, where its Work goes by another (its Board task's). */
+  readonly ownTitle: string | undefined;
+  readonly mateProjectId: string | null;
+  /** Its Mate is gone: HQ says so of the change. */
+  readonly mateGone: boolean;
+}
+
+/**
+ * Facts: each application's open changes (`appOpenChanges`), the asks for them and each Mate's
+ * current Work, with the held detail's Work verdicts. Question: what the open changes and Drafts of
+ * these applications are called and whose they are, by application; an application HQ has said none
+ * of is absent. Demand: navigation, whose change carries no Work title: one that nobody is asked
+ * about and no Mate works on now goes by its own.
+ */
+export const appsChangesNamed: Projection<
+  { readonly orgId: string; readonly appIds: ReadonlyArray<string> },
+  Readonly<Record<string, ReadonlyArray<NamedChange>>>
+> = {
+  name: "appsChangesNamed",
+  keyOf: ({ orgId, appIds }) => JSON.stringify([orgId, appIds]),
+  derive: (read, { orgId, appIds }) => {
+    const worked = new Map(
+      read.members(placementsScope(orgId)).ids.flatMap((projectId) => {
+        const placement = read.fact("placement", projectId);
+        if (placement.kind !== "known") return [];
+        const { appId, mate } = placement.value;
+        return appId == null || mate?.work == null
+          ? []
+          : [[`${appId}/${mate.work.key}`, mate.work.title] as const];
+      }),
+    );
+    return Object.fromEntries(
+      appIds.flatMap((appId) => {
+        const open = read.derived(appOpenChanges, { orgId, appId });
+        if (open === undefined) return [];
+        const asks = knownAppChanges(read, appId)?.asks;
+        const detail = read.derived(hqAppDetail, { orgId, appId }).changes;
+        // One whose standing offers this reader no press leads nowhere from a list.
+        const opens = open.filter((change) => changeStandingLine(change)?.button !== undefined);
+        const named = opens.map((change): NamedChange => {
+          const key = changeWorkKey(change.number);
+          const work = detail?.find(({ number }) => number === change.number)?.work;
+          const title =
+            asks?.[key]?.title ??
+            worked.get(`${appId}/${key}`) ??
+            (work === undefined || work.state === "unknown" ? change.title : work.title);
+          return {
+            number: change.number,
+            title,
+            ownTitle: title === change.title ? undefined : change.title,
+            mateProjectId: change.mateProjectId ?? null,
+            mateGone: change.mateGone === true,
+          };
+        });
+        return [[appId, named] as const];
+      }),
+    );
   },
   equals: sameValue,
 };

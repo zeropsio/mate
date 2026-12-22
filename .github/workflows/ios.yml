@@ -1,0 +1,36 @@
+# The iPhone app builds and its address rules hold. Its own run, only when it changed: nothing waits
+# for it, since the app is not released with the web it shows.
+name: iPhone app
+run-name: iPhone app · ${{ github.ref_name }}
+
+on:
+  pull_request:
+    paths: ["apps/ios/**", ".github/workflows/ios.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: apps/ios
+
+      - name: Build and test on a simulator
+        working-directory: apps/ios
+        run: >-
+          xcodebuild test -project ZeropsMate.xcodeproj -scheme ZeropsMate
+          -destination "platform=iOS Simulator,name=iPhone 17" CODE_SIGNING_ALLOWED=NO

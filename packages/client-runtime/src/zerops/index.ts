@@ -71,7 +71,6 @@ export {
   type RecipeRuntime,
   type RecipeTier,
 } from "./recipeTier.ts";
-export { recipeReach, type RecipeReach } from "./recipeReach.ts";
 export { unionAgents } from "./agentSelection.ts";
 export {
   isGenericPlatformError,
@@ -190,6 +189,7 @@ export {
   canOpenNamedChange,
   canViewChange,
   flowStandingLine,
+  markedLine,
   flowWorkStep,
   mateStartQuestion,
   newerWorkTitle,

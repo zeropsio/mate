@@ -20,9 +20,11 @@ import { appBasePath } from "./basePath";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
 import { markOpens } from "./zerops/openMarks";
+import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
 import { preloadChatView } from "./components/ChatViewBoundary";
 import { preloadMateStage } from "./components/zerops/MateLinkStageLazy";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
+import { pathToOpen } from "./appShell/bell.logic";
 import { isHostedStaticApp } from "./hostedPairing";
 
 // Every Zerops link and the sign-in hand-over go to this build's Zerops app.
@@ -38,6 +40,8 @@ if (window.location.pathname.replace(/\/+$/u, "") === `${appBasePath()}/chat-lin
 githubReturn();
 
 const router = getRouter(createBrowserHistory());
+// What breaks from here on is told to HQ's log, with nothing of what a person wrote.
+hearBrowserErrors(() => router.state.matches.at(-1)?.routeId);
 // Each conversation open, timed from here to its painted messages, for HQ's open line.
 markOpens(router);
 
@@ -96,12 +100,19 @@ startAppShellWorker(
   }),
 );
 
+// A pressed notification opens its conversation in this page (`appShell/sw.ts`).
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.addEventListener("message", ({ data }: MessageEvent<unknown>) => {
+    const path = pathToOpen(data);
+    if (path !== null) router.history.push(path);
+  });
+
 const root = document.getElementById("root") as HTMLElement;
 // index.html's first frame stands until the app draws into #root.
 keepBootFrame(root);
 rememberBootPageOnLeave();
 
-ReactDOM.createRoot(root).render(
+ReactDOM.createRoot(root, { onCaughtError: hearCaughtRender }).render(
   <React.StrictMode>
     <AppRoot router={router} />
   </React.StrictMode>,

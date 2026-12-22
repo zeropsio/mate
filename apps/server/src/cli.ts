@@ -21,7 +21,7 @@ const CliRuntimeLayer = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, Net
 const makeCli = () =>
   Command.make("mate", { ...sharedServerCommandFlags }).pipe(
     Command.withDescription("Run the Zerops Mate server."),
-    Command.withHandler(runDefaultServerCommand),
+    Command.withHandler((flags) => runDefaultServerCommand(flags)),
     Command.withSubcommands([
       Command.make("help").pipe(
         Command.withDescription("Show command help."),

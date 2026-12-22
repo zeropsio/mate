@@ -531,7 +531,8 @@ export function MateAnswerWait({
           </span>
         </span>
       </div>
-      <ul className={cn(RUN_BAND, "grid")}>
+      {/* One column no wider than the tray: a long question truncates, its state stays whole. */}
+      <ul className={cn(RUN_BAND, "grid min-w-0 grid-cols-[minmax(0,1fr)]")}>
         {awaited.map((entry) => (
           <AwaitedAnswerRow awaited={entry} key={entry.id} named={several} />
         ))}

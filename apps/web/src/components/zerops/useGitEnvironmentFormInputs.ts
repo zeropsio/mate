@@ -8,7 +8,6 @@ import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 
 import type { GitEnvironmentFormProps } from "./GitEnvironmentForm";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
-import { hqProjectIdOf } from "~/zerops/hqWrites";
 import { gitEnvironmentSetup } from "~/zerops/setUpEnvironment";
 import { useHqAppDetail } from "~/zerops/useHqAppDetail";
 import { hqOfferWords } from "@t3tools/client-runtime/zerops/hq";
@@ -30,9 +29,7 @@ export function useGitEnvironmentFormInputs(
   const navigation = useAtomValue(shownHqListNavigationAtom);
   const detail = useHqAppDetail(appId);
   const operations = useAccountOperationsOptional();
-  const hqProjectId = orgId == null ? null : hqProjectIdOf(orgId);
-  if (orgId == null || appId === null || hqProjectId === null || operations === null)
-    return undefined;
+  if (orgId == null || appId === null || operations === null) return undefined;
   const app = navigation.structure?.apps.find((entry) => entry.id === appId);
   const add = hqOffer(app?.can, "add_git_environment");
   const offered = (verb: string) => hqOffer(app?.can, verb).kind === "allowed";
@@ -48,6 +45,6 @@ export function useGitEnvironmentFormInputs(
       replace: offered(HQ_REMOTE_WRITE_VERB),
     },
     unavailableReason: hqOfferWords(add),
-    setup: gitEnvironmentSetup({ orgId, appId, hqProjectId, operations }),
+    setup: gitEnvironmentSetup({ orgId, appId, operations }),
   };
 }

@@ -131,7 +131,6 @@ export {
   taskReleaseStanding,
   taskStageStanding,
   workReleaseStanding,
-  mergedWorkPlace,
   namedWork,
   workReference,
   type AppWorkRead,
@@ -334,6 +333,7 @@ export {
   PROPOSAL_EFFECT,
   proposalEffectMoved,
   proposalEffectOf,
+  mateProposalsDecidedAt,
   proposalOperationOf,
   type ProposalOperation,
 } from "./projections/proposalEffect.ts";
@@ -379,7 +379,7 @@ export {
   type FlowWriteIntent,
 } from "./operations/flowWrites.ts";
 export { flowAnswer } from "./projections/flowAnswer.ts";
-export { restartWay } from "./operations/mateRestart.ts";
+export { mateRestartIntent, restartWay } from "./operations/mateRestart.ts";
 export { OperationStopped, runToEnd, type RunToEnd } from "./operations/runToEnd.ts";
 export { REVEAL_UNRECORDABLE, PROPOSAL_DECIDED_ELSEWHERE } from "./operations/hqChief.ts";
 export { readProposalDecisions } from "./adapters/hqProposalDecisions.ts";
@@ -757,7 +757,7 @@ export {
 export { hqProjectPerson } from "./projections/hqProjectPeople.ts";
 export * from "./families/mateEngine.ts";
 export * from "./adapters/mateEngine.ts";
-export { ENGINE_BRANCH_REFUSAL, engineRefusalCode } from "./engineCommands.ts";
+export { ENGINE_BRANCH_REFUSAL, engineGaveNoAnswer, engineRefusalCode } from "./engineCommands.ts";
 export * from "./engineLive.ts";
 export * from "./engineHost.ts";
 export * from "./operations/mateEngine.ts";
@@ -847,6 +847,7 @@ export { supportEntry, supportEntryOf, type SupportEntry } from "./adapters/hqSu
 export {
   webFailureKindOf,
   webFailureReporter,
+  type BrowserError,
   type WebFailureKind,
 } from "./adapters/hqWebFailure.ts";
 

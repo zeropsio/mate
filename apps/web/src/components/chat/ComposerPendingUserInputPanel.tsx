@@ -59,7 +59,7 @@ function pendingUserInputKeyAction(
 
 interface PendingUserInputPanelBaseProps {
   pendingUserInputs: PendingUserInput[];
-  respondingRequestIds: ApprovalRequestId[];
+  respondingRequestIds: ReadonlyArray<ApprovalRequestId>;
   answers: Record<string, PendingUserInputDraftAnswer>;
   questionIndex: number;
   /** The asking Mate's face (`ComposerAskFace`); a plain agent's mark without one. */

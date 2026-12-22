@@ -61,6 +61,8 @@ export interface MateSetup {
    * `send_failed` offers the server's manual retry.
    */
   readonly standupFailure?: MateSetupStandUpFailure;
+  /** Since when it runs, wall ms, where its server says; its clock on every screen. */
+  readonly standupSince?: number;
   readonly standup?: "none" | "waiting" | "running" | "done" | "failed" | "unknown";
 }
 
@@ -87,6 +89,10 @@ export function parseMateSetup(body: unknown): MateSetup | undefined {
     const { id, state } = step as { id?: unknown; state?: unknown };
     if (!isStepId(id) || typeof state !== "string" || !STATES[id].has(state)) continue;
     read[id] = state;
+    if (id === "standup" && state === "running") {
+      const since = Date.parse(String((step as { at?: unknown }).at));
+      if (Number.isFinite(since)) read["standupSince"] = since;
+    }
     if (id === "standup" && state === "failed") {
       const reason = (step as { reason?: unknown }).reason;
       if (typeof reason === "string" && STAND_UP_FAILURES.has(reason))

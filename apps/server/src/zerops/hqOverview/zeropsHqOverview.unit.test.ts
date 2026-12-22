@@ -212,21 +212,18 @@ it.effect(
         yield* Ref.set(extras, rows);
         const overview = Option.getOrThrow(yield* feed.report).summary;
         const frame = decodeFrame(
-          encodeFrame(
-            full
-              ? { type: "overview", full, overview }
-              : {
-                  type: "overview",
-                  full,
-                  sections: { identity: overview.identity, logins: overview.logins },
-                },
-          ),
+          encodeFrame({
+            type: "values",
+            overview: full
+              ? { full, overview }
+              : { full, sections: { identity: overview.identity, logins: overview.logins } },
+          }),
         );
         const identity =
-          frame.type === "overview"
-            ? frame.full
-              ? frame.overview.identity
-              : frame.sections.identity
+          frame.type === "values" && frame.overview !== undefined
+            ? frame.overview.full
+              ? frame.overview.overview.identity
+              : frame.overview.sections.identity
             : undefined;
         expect(identity, scenario).toStrictEqual({ ...IDENTITY, engine, ...answer });
       }
@@ -925,8 +922,8 @@ it("HO46: A Mate whose engine has no conversation rows sends an empty list in it
     auth: NO_LOGINS,
     crew: CREW_OFF_SNAPSHOT,
   });
-  const frame = decodeFrame(encodeFrame({ type: "overview", full: true, overview }));
-  expect(frame).toMatchObject({ type: "overview", full: true, overview: { conversations: [] } });
+  const frame = decodeFrame(encodeFrame({ type: "values", overview: { full: true, overview } }));
+  expect(frame).toMatchObject({ overview: { full: true, overview: { conversations: [] } } });
 });
 
 // witness: apps/server/src/zerops/hqOverview/zeropsHqOverview.ts | .slice(0, MATE_OVERVIEW_CONVERSATIONS_MAX) → .slice(0, MATE_OVERVIEW_CONVERSATIONS_MAX - 1)

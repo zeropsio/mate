@@ -13,7 +13,10 @@ it("SH43: An HQ release offer includes its change count even while the summary i
     summary,
     summaryRead: "pending",
     gate: { allow: false, reason: "Reading what a release would carry…" },
+    releaser: { allow: true },
     inFlight: null,
+    fromRoot: false,
+    repos: [],
   };
   expect(() => decode(offer)).toThrow(/changeCount/);
   expect(decode({ ...offer, summary: { ...summary, changeCount: 0 } }).summary.changeCount).toBe(0);
@@ -31,6 +34,7 @@ it("SH34: HQ can name an accepted change's running Rebuild without clearing its 
     standing: { draft: null, change: { kind: "rebuilding" } },
     may: ["review", "stop", "drop"],
     asks: false,
+    open: null,
   };
   const read = Schema.decodeUnknownSync(HqNavigationChange);
   expect(read(building)).toEqual(building);
@@ -66,6 +70,7 @@ it("SH-SETUP-WAIT: Change navigation keeps HQ's wait for setup, the change that 
     standing: { draft: null, change: { kind: "merge-waits", reason: "setup", with: 12 } },
     may: ["review", "merge", "drop"],
     asks: false,
+    open: null,
     next: { who: null, move: "wait-setup" },
   };
   expect(Schema.decodeUnknownSync(HqNavigationChange)(waiting)).toEqual(waiting);
@@ -117,6 +122,7 @@ it("SH26: Change navigation keeps HQ's declared base, holdings, carrier and omis
     standing: { draft: null, change: null },
     may: [],
     asks: false,
+    open: null,
   };
   const read = Schema.decodeUnknownSync(HqNavigationChange);
   expect(read(change)).toEqual(change);

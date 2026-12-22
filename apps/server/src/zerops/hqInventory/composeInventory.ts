@@ -1,5 +1,5 @@
 import type { ConversationId } from "@t3tools/contracts";
-import type { InventoryUp } from "@t3tools/shared/mateLink";
+import type { InventoryValue } from "@t3tools/shared/mateLink";
 
 import type { ZcpInventory } from "../ZeropsCli.ts";
 
@@ -31,12 +31,12 @@ export interface InventoryWriters {
   readonly crew: ReadonlyArray<InventoryCrewCopy>;
 }
 
-type Line = InventoryUp["lines"][number];
+type Line = InventoryValue["lines"][number];
 
 export function composeInventory(
   observed: ZcpInventory,
   { bindings, runs, crew }: InventoryWriters,
-): Pick<InventoryUp, "lines" | "unobserved"> {
+): Pick<InventoryValue, "lines" | "unobserved"> {
   const runsByChat = new Map(runs.map((run) => [run.conversationId, run]));
   const lines = observed.lines.map((line): Line => {
     if (line.kind === "worktree") {

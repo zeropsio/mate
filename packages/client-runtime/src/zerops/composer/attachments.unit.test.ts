@@ -1,5 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import { attachmentDestination, attachmentRefusal, attachmentSendBlock } from "./attachments.ts";
+import {
+  attachmentDestination,
+  attachmentRefusal,
+  attachmentSendBlock,
+  attachmentsLand,
+} from "./attachments.ts";
 import type { ComposerWaits } from "./facts.ts";
 
 const noWaits: ComposerWaits = {
@@ -46,4 +51,14 @@ it("CP27: A file attached while a question takes only a listed choice goes nowhe
       openQuestion: "choice-only",
     }),
   ).toBe("nowhere");
+});
+
+// witness: packages/client-runtime/src/zerops/composer/attachments.ts | "message" && attachmentRefusal(waits) === null → "message"
+it("CP-SHAREWAITS: Files shared to the app wait while a question waits, and land in the message, also under an approval; breaks: a photo shared to a Mate that asks a question is refused, or goes into an answer that forgets it", () => {
+  expect(attachmentsLand(noWaits)).toBe(true);
+  expect(attachmentsLand({ ...noWaits, approval: true })).toBe(true);
+  expect(attachmentsLand({ ...noWaits, questions: true })).toBe(false);
+  const answering = { ...noWaits, questions: true, answering: true };
+  expect(attachmentsLand({ ...answering, openQuestion: "own-words" })).toBe(false);
+  expect(attachmentsLand({ ...answering, openQuestion: "choice-only" })).toBe(false);
 });

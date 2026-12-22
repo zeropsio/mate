@@ -111,7 +111,7 @@ it("OASK-SHEET-SUSPENDED: Where GitHub suspended the app's installation on the a
   );
 });
 
-// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     return reach.repository.archived === true →     return false
+// witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |     return reach.repository.archived →     return false
 it("OASK-SHEET-ARCHIVED: A repository the app sees but GitHub archived says it takes no pushes and offers no connect; breaks: the person connects it and every push fails (audit 9)", () => {
   const on = [{ ...installation("krls2020", "accepted", "krls2020/jouda") }];
   on[0]!.repositories = [{ ...on[0]!.repositories[0]!, archived: true } as never];
