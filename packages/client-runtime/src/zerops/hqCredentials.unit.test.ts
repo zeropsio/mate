@@ -500,3 +500,35 @@ itEffect.effect(
       ]);
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | ...(write && outlivesTab(init.body) ? { keepalive: true } : {}), → ...{},
+it("ZV-KEPTPRESS: A press HQ carries is sent so the browser finishes it after its tab closed, a long body and a read the ordinary way; breaks: a tab closed right after the press loses it", async () => {
+  const sent: Array<readonly [string, boolean]> = [];
+  const api = makeHqApi({
+    reloadRequired: () => {},
+    address: ADDRESS,
+    orgId: ORG,
+    openSocket: noSocket,
+    accessToken: async () => ({ token: "person-token", expiresAt: "2099-01-01T00:00:00.000Z" }),
+    fetch: async (url, init) => {
+      const path = new URL(url).pathname;
+      if (path === "/api/door")
+        return answer(200, { session: "session-1", expiresAt: "2099-01-01T00:00:00.000Z" });
+      sent.push([`${init?.method ?? "GET"} ${path}`, init?.keepalive === true]);
+      return answer(201, {});
+    },
+  });
+  const change = (userId: string) =>
+    api.startAccessChanges([{ id: "op-3", change: { kind: "remove", userId } }]);
+  for (const call of [
+    () => change("user-bob"),
+    () => change("u".repeat(70_000)),
+    () => api.structure(),
+  ])
+    await call().catch(() => undefined);
+  expect(sent).toEqual([
+    ["POST /api/access-changes", true],
+    ["POST /api/access-changes", false],
+    ["GET /api/structure", false],
+  ]);
+});

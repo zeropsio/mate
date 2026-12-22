@@ -1732,6 +1732,14 @@ async function answered(response: Response, write: boolean, ask: CallAsk): Promi
   throw error;
 }
 
+/**
+ * A press HQ carries reaches it although the tab closes with it: the browser finishes a `keepalive`
+ * request by itself. It holds 64 KiB of such bodies at once, so a long one goes the ordinary way.
+ */
+const KEPT_BODY_MAX = 8_000;
+const outlivesTab = (body: RequestInit["body"]): boolean =>
+  body === undefined || body === null || (typeof body === "string" && body.length <= KEPT_BODY_MAX);
+
 /** One call to HQ, ending with its answer or a visible failure; another call is the caller's ask. */
 async function send(
   fetch: FetchImplementation,
@@ -1747,7 +1755,12 @@ async function send(
   };
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal, headers });
+    response = await fetch(url, {
+      ...init,
+      signal,
+      headers,
+      ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
+    });
   } catch (cause) {
     if (write) throw uncertain();
     // A read past its deadline is HQ taking long, not HQ gone: a screen still reading says so
