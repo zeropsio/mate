@@ -98,8 +98,8 @@ export type BirthDelete = "birth" | "project" | "held" | null;
 /**
  * An application's births as its deletion reads them: each by its project, once it has one, and the
  * Mate's and the Zerops project's names its plan carries. HQ's deletion of the application takes
- * them itself, except an adoption under way, which it refuses beside (app_has_mate): that one carries
- * the Delete the person is offered on it now (`adoption`, the menu's own verdict).
+ * them itself. An adoption under way (`adoption`) goes first by its own Delete, which HQ starts in the
+ * same write: `held` while HQ still sets it up and would refuse that Delete.
  */
 export function appBirthsOf(
   births: ReadonlyArray<SharedBirth>,
@@ -109,7 +109,7 @@ export function appBirthsOf(
   readonly projectId: string | null;
   readonly name: string | undefined;
   readonly projectName: string | undefined;
-  readonly adoption?: "birth" | "project" | null;
+  readonly adoption?: "goes" | "held";
 }> {
   return births
     .filter((birth) => birth.appId === appId)
@@ -119,7 +119,7 @@ export function appBirthsOf(
       name: birth.intent?.placement.name,
       projectName: birth.intent?.projectName,
       ...(birth.adopted === true
-        ? { adoption: birth.deletes === "held" ? null : birth.deletes }
+        ? { adoption: birth.deletes === "held" ? ("held" as const) : ("goes" as const) }
         : {}),
     }));
 }

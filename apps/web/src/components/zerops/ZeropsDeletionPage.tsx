@@ -72,7 +72,6 @@ import {
   deletionReturn,
   deletionStandingWords,
   deletionWaitingPerson,
-  firstMatesStanding,
   partStateWords,
   type ApplicationHoldings,
   type DeletionChoice,
@@ -499,11 +498,6 @@ export function ZeropsDeletionPageContainer({
   const candidates = heldCandidates(listing).rows;
   const births = useAppBirths(appId);
   const project = deletionProjectOf(structure, appId, deletion, environmentRead, births);
-  // The births as they stand now, so an adoption's Delete sent after the review still meets its offer.
-  const birthsNow = useRef(births);
-  useEffect(() => {
-    birthsNow.current = births;
-  }, [births]);
   const mateId = deletionPageMate({ project, address });
   const candidate = candidates.find((row) => row.project.id === mateId);
   const holding = useCandidateHolding(mateId);
@@ -625,74 +619,9 @@ export function ZeropsDeletionPageContainer({
       },
     );
   };
-  /**
-   * What a press waits for before the project's one deletion (`review.first`): an adoption under
-   * way, deleted by its own Delete, or a Mate HQ deletes already. Every other Mate, and every one
-   * being born, goes in HQ's deletion itself, so leaving the tab here leaves at most an adoption
-   * gone and the project standing.
-   */
-  const [chain, setChain] = useState<{
-    readonly orgId: string;
-    readonly formId: string | undefined;
-    readonly mates: ReadonlyArray<{
-      readonly id: string;
-      readonly name: string;
-      readonly started?: string;
-    }>;
-    readonly review: ReturnType<typeof deletionReview>;
-  }>();
   const confirm = (review: ReturnType<typeof deletionReview>) => {
-    if (
-      orgId === undefined ||
-      state.kind !== "form" ||
-      pressingRef.current ||
-      formAccepted ||
-      chain !== undefined
-    )
-      return;
-    if (review.first.length === 0) {
-      sendStart(review, formId);
-      return;
-    }
-    if (!review.ready) return;
-    settle(
-      (async () => {
-        const mates: Array<{
-          readonly id: string;
-          readonly name: string;
-          readonly started?: string;
-        }> = [];
-        for (const mate of review.first) {
-          if (mate.body === undefined) {
-            mates.push({
-              id: mate.id,
-              name: mate.name,
-              ...(mate.running === undefined ? {} : { started: mate.running }),
-            });
-            continue;
-          }
-          const { body } = mate;
-          if (
-            body.kind === "delete-birth" &&
-            birthsNow.current.find((birth) => birth.id === body.birthId)?.adoption !== "birth"
-          )
-            throw new Error(
-              `${mate.name} can no longer be deleted on its own. ${state.project.name} stays.`,
-            );
-          const id = randomUUID();
-          try {
-            await submit({ ...body, orgId, id });
-          } catch (cause) {
-            throw new Error(
-              `${mate.name} was not deleted · ${zeropsErrorMessage(cause)} ${state.project.name} stays.`,
-              { cause },
-            );
-          }
-          mates.push({ id: mate.id, name: mate.name, started: id });
-        }
-        if (active.current) setChain({ orgId, formId, mates, review });
-      })(),
-    );
+    if (orgId === undefined || state.kind !== "form" || pressingRef.current || formAccepted) return;
+    sendStart(review, formId);
   };
   const sendStart = (
     review: ReturnType<typeof deletionReview>,
@@ -756,17 +685,6 @@ export function ZeropsDeletionPageContainer({
     else void navigate({ to });
   };
   const back = () => goTo(canGoBack ? "back" : "/zerops");
-  const chainStanding =
-    chain === undefined || chain.orgId !== orgId || structure === null
-      ? undefined
-      : firstMatesStanding(project, chain.mates);
-  useEffect(() => {
-    if (chain === undefined || chainStanding === undefined || chainStanding.kind === "waiting")
-      return;
-    setChain(undefined);
-    if (chainStanding.kind === "failed") setError(chainStanding.line);
-    else sendStart(chain.review, chain.formId);
-  }, [back, chain, chainStanding, sendStart]);
   return (
     <ZeropsHostedFrame
       pill={<ProjectPagePill groupId={appId} page="delete" projectName={projectName} />}
@@ -792,7 +710,7 @@ export function ZeropsDeletionPageContainer({
         tintOf={tintOf}
         holdings={holdings}
         holdingsFailure={holdingsFailure}
-        pending={pressing || chain !== undefined || (state.kind === "form" && formAccepted)}
+        pending={pressing || (state.kind === "form" && formAccepted)}
         error={error}
         held={held}
         waiting={waiting}
