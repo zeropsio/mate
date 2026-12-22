@@ -13,7 +13,7 @@ import type {
   VaultView,
   VaultWrite,
 } from "@t3tools/client-runtime/data";
-import { vaultRemoval } from "@t3tools/client-runtime/data";
+import { isUnderway, vaultRemoval, type Underway } from "@t3tools/client-runtime/data";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   CheckIcon,
@@ -111,7 +111,7 @@ interface VaultRowProps {
   readonly actor: "mate" | "environment";
   readonly mateName: string | null;
   readonly nowMs: number;
-  readonly restarting: ReadonlySet<string>;
+  readonly restarts: Readonly<Record<string, Underway>>;
   readonly impactOf: (write: VaultWrite) => VaultImpact;
   readonly onToggle: () => void;
   readonly onWrite: (write: VaultWrite) => void;
@@ -498,14 +498,23 @@ function RowBody(props: VaultRowProps) {
           <div className="flex flex-wrap gap-1.5 pt-1">
             {restarts.map((reader) => (
               <Button
-                disabled={props.restarting.has(reader.serviceId)}
+                disabled={isUnderway(props.restarts[reader.serviceId])}
                 key={reader.serviceId}
                 onClick={() => props.onRestart(reader.serviceId, reader.hostname)}
                 size="sm"
                 variant="secondary"
               >
-                {props.restarting.has(reader.serviceId) ? <Spinner size="xs" /> : <RotateCwIcon />}
-                Restart {reader.hostname}
+                {isUnderway(props.restarts[reader.serviceId]) ? (
+                  <>
+                    <Spinner size="xs" />
+                    Restarting {reader.hostname}…
+                  </>
+                ) : (
+                  <>
+                    <RotateCwIcon />
+                    Restart {reader.hostname}
+                  </>
+                )}
               </Button>
             ))}
           </div>

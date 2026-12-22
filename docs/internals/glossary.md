@@ -25,6 +25,8 @@ the working tree and the branch's commits not yet on main. Nothing per turn is s
 - **Projection**: A read view derived from authoritative facts.
 - **Read model**: A materialized view of domain state.
 - **Receipt**: A typed record of an operation’s outcome or an async milestone.
+- **Underway**: One piece of work an owner records as running on an object (an HQ operation, a Zerops
+  process), in one closed set of display states every surface reads.
 - **Quiesced**: All relevant follow-up work has settled.
 - **Provider**: The agent runtime that performs work.
 - **Session**: A live provider runtime attached to a thread.

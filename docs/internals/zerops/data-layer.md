@@ -507,6 +507,11 @@ For locally mirrored verbs, each offer comes from one pure rule. HQ mirrors live
 `packages/client-runtime/src/zerops`. `viewerOffers` in `teamRoles.ts` names the client's role
 offers, and `projectAccess.ts` owns member and grant decisions. The owner decides at the write.
 
+What runs on an object now is read, never kept by the tab that started it: `restartsUnderway` says a
+service's restart in the display states of `zerops/underway.ts` from Zerops' process, so every tab and
+person sees one restart; the pressing tab's operation speaks only until its process is read, by its
+handles and never a clock, and keeps a refusal's words. A further owner's record gets an adapter there.
+
 Resolve a lost answer by its original request identity, handle or uniquely attributable owner
 evidence. Never blindly repeat a write that may have been accepted. A disappearing process or an
 observation deadline cannot manufacture success or failure. When the outcome cannot be recovered,

@@ -249,6 +249,8 @@ export { agentContext, fitContextLine } from "./projections/agentContext.ts";
 export type { ZeropsServiceDeployedVersion } from "../zerops/serviceVersion.ts";
 export { usageOwnerOf } from "./families/usage.ts";
 export { projectProcesses, projectsProcesses, type ProjectKey } from "./projections/processes.ts";
+export { restartsUnderway } from "./projections/underway.ts";
+export { isUnderway, type Underway } from "../zerops/underway.ts";
 export type { ProjectProcesses } from "../zerops/projectProcesses.ts";
 export type { HistoryRead } from "../zerops/activity/historyRead.ts";
 export {

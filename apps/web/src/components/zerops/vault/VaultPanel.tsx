@@ -12,6 +12,7 @@
  * harness (`/design-vault.html`) draws it over the fixture.
  */
 import type {
+  Underway,
   VaultImpact,
   VaultRestarts,
   VaultRevealed,
@@ -131,7 +132,9 @@ export interface VaultPanelBodyProps {
     save: VaultSave,
     writeAll: () => Promise<boolean>,
   ) => Promise<RestartsEnded | null>;
-  readonly onRestart: (serviceId: string) => Promise<void>;
+  readonly onRestart: (serviceId: string) => void;
+  /** Each service's restart under way or not done, by service, whoever pressed it; none without. */
+  readonly restarts?: Readonly<Record<string, Underway>>;
   /** A link to an app's deploy config, drawn by whoever knows the workspace; none without one. */
   readonly renderDeployConfig?: (hostname: string) => ReactNode;
   /** Decrypts a secret for the person who asks to see it; no Show without it. */
@@ -210,6 +213,7 @@ interface Local {
   >;
 }
 
+const NO_RESTARTS: Readonly<Record<string, Underway>> = {};
 const EMPTY_LOCAL: Local = { sending: new Set(), refused: new Map(), settled: new Map() };
 
 export function VaultPanelBody(props: VaultPanelBodyProps) {
@@ -229,7 +233,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   const [mode, setMode] = useState<Mode>(() => startMode(view.scopes, start));
   const [applying, setApplying] = useState(false);
   const [local, setLocal] = useState<Local>(EMPTY_LOCAL);
-  const [restarting, setRestarting] = useState<ReadonlySet<string>>(() => new Set());
+  const restarts = props.restarts ?? NO_RESTARTS;
   // A removal's restarts, said on the panel since its row is gone: held while they run.
   const [notice, setNotice] = useState<{ readonly line: string; readonly held: boolean } | null>(
     null,
@@ -423,17 +427,6 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     });
   };
 
-  const restart = (serviceId: string) => {
-    setRestarting((current) => new Set(current).add(serviceId));
-    void props.onRestart(serviceId).finally(() =>
-      setRestarting((current) => {
-        const next = new Set(current);
-        next.delete(serviceId);
-        return next;
-      }),
-    );
-  };
-
   /** Opens a value in place and brings it into view. */
   const reveal = (scope: VaultScope, valueId: string, key: string) => {
     setQuery("");
@@ -607,7 +600,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
         label={entry.label}
         mateName={mateName}
         nowMs={nowMs}
-        onRestart={(serviceId) => restart(serviceId)}
+        onRestart={props.onRestart}
         onReveal={revealOf(entry.value)}
         onToggle={() => setOpenRow((current) => (current === rowKey ? null : rowKey))}
         onWrite={(change) => {
@@ -616,7 +609,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
           });
         }}
         open={openRow === rowKey}
-        restarting={restarting}
+        restarts={restarts}
         scope={entry.scope}
         summary={props.renderValueSummary?.(entry.scope, entry.value)}
         value={entry.value}
@@ -759,9 +752,9 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
               if (scope !== undefined && value !== undefined) reveal(scope, value.id, value.key);
             }}
             onOpenUnset={(entry) => reveal(entry.scope, entry.value.id, entry.value.key)}
-            onRestart={(serviceId) => restart(serviceId)}
+            onRestart={props.onRestart}
             onWrite={(entry, change) => write(entry.scope, change)}
-            restarting={restarting}
+            restarts={restarts}
           />
         ) : null}
         {sections.filter((section) => section.scope.kind !== "mate").map(sectionOf)}

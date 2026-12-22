@@ -420,15 +420,31 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // The restarts after a vault change: one `service-restart` per running reader, one after
-    // another and each to its end, one lane per service in the tab, so every surface that
-    // restarts readers (the Vault, an ask's card, a proposal, a result row) shares them.
+    // What runs on an object now, in one closed set of display words: each owner's record has one
+    // adapter, and a surface asks for the object, never for the record.
+    concept: "what is underway on an object",
+    owner: [
+      `${RUNTIME}/underway.ts`,
+      `${PROJECTIONS}/underway.ts`,
+      `${WEB}/zerops/useServiceRestarts.ts`,
+    ],
+    answer: [
+      "Underway",
+      "UnderwayState",
+      "underwayOfProcess",
+      "isUnderway",
+      "restartsUnderway",
+      "useServiceRestarts",
+    ],
+    derive: ["processUnderwayState"],
+  },
+  {
+    // The restarts an ask for a value makes: one `service-restart` per running reader, one after
+    // another and each to its end, one lane per service in the tab.
     concept: "the restarts after a vault change",
     owner: [`${WEB}/components/zerops/vault/readerRestarts.ts`, `${WEB}/zerops/vaultRun.ts`],
     answer: [
       "restartInTurn",
-      "restartLane",
-      "useRestartLanes",
       "notRestartedWords",
       "restartedWords",
       "restartingWords",

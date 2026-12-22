@@ -237,7 +237,7 @@ function Harness() {
           <VaultPanelBody
             actor={ACTOR}
             impactOf={(scope, write) => vaultFixtureImpact(VIEW, scope, write)}
-            onRestart={() => new Promise((resolve) => setTimeout(resolve, 1200))}
+            onRestart={noop}
             {...(REVEAL_SLOW
               ? {
                   onReveal: () =>

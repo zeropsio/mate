@@ -7,7 +7,7 @@
  * Beside a Mate's conversation it is the Mate's project, and each write the person makes is kept
  * for the Mate's next message (`recordVaultWrite`); on an environment's own page (stage, prod) it
  * is that environment's project. Either way a save restarts the running services that read what
- * it wrote, once each (`readerRestarts.ts`).
+ * it wrote, once each, at HQ (`useRestartReadersAtHq`).
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -39,10 +39,11 @@ import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProjec
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { VaultPanelBody, type VaultPanelBodyProps, type VaultWriteOutcome } from "./VaultPanel";
 import { vaultOutcome } from "./vaultOutcome.logic";
-import { restartInTurn } from "./readerRestarts";
+import { useServiceRestarts } from "~/zerops/useServiceRestarts";
 import { useRestartReadersAtHq, type VaultSave } from "~/zerops/vaultRestartsAtHq";
 
 const UNREAD = Atom.make(NOT_READ_VAULT);
+const NOT_YET = () => undefined;
 
 /** Which Zerops project a vault is, with the organization that lists it. */
 interface VaultProject {
@@ -235,22 +236,19 @@ export function ProjectVaultPanel({
       }),
     [onWritten, restartAtHq],
   );
-  const onRestart = useCallback(
-    async (serviceId: string): Promise<void> => {
-      if (project === undefined) return;
-      const hostname = shown.scopes.find((scope) => scope.id === serviceId)?.hostname ?? serviceId;
-      await restartInTurn(run, project, [{ serviceId, hostname }]);
-    },
-    [project, run, shown],
+  const { restarts, restart } = useServiceRestarts(
+    project,
+    shown.scopes.flatMap((scope) => (scope.ref.kind === "service" ? [scope.ref.serviceId] : [])),
   );
   return (
     <Body
       actor={actor}
       impactOf={(scope, write) => vaultImpact(shown, scope, write)}
-      onRestart={onRestart}
+      onRestart={restart ?? NOT_YET}
       onRestartReaders={onRestartReaders}
       onRetry={onRetry}
       onWrite={onWrite}
+      restarts={restarts}
       restartsOf={restartsOf}
       view={shown}
       who={who}

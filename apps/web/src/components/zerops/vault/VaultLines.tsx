@@ -6,7 +6,7 @@
  * one press.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import type { VaultWrite } from "@t3tools/client-runtime/data";
+import { isUnderway, type Underway, type VaultWrite } from "@t3tools/client-runtime/data";
 import { EyeOffIcon, KeyRoundIcon, RotateCwIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -14,10 +14,12 @@ import { cn } from "~/lib/utils";
 
 import { PanelGroup, PanelRowEnd, PanelRows } from "../../sidePanel/PanelPageParts";
 import { Button } from "../../ui/button";
+import { Failure } from "../../ui/failure";
 import { LogoTile } from "../../ui/logo-tile";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
+import { notRestartedWords } from "./readerRestarts";
 import { RESTART_CONFIRM, type notLiveLine } from "./vault.logic";
 import { unsetTitle, type VaultEntry, type vaultNeeds } from "./vaultGroups.logic";
 import { VAULT_UNDER_NAME } from "./VaultRow";
@@ -26,7 +28,7 @@ interface VaultLinesProps {
   readonly actor: "mate" | "environment";
   readonly notLive: ReturnType<typeof notLiveLine>;
   readonly needs: ReturnType<typeof vaultNeeds>;
-  readonly restarting: ReadonlySet<string>;
+  readonly restarts: Readonly<Record<string, Underway>>;
   readonly busy: (entry: VaultEntry) => boolean;
   readonly onOpenNotLive: () => void;
   readonly onOpenUnset: (entry: VaultEntry) => void;
@@ -81,7 +83,7 @@ export function VaultLines(props: VaultLinesProps) {
                     hostname={item.hostname}
                     key={item.serviceId}
                     onRestart={() => props.onRestart(item.serviceId)}
-                    restarting={props.restarting.has(item.serviceId)}
+                    restart={props.restarts[item.serviceId]}
                   />
                 ))}
               </div>
@@ -147,24 +149,32 @@ export function VaultLines(props: VaultLinesProps) {
 /** Without a Mate: a restart per app, said out loud before it happens. */
 function RestartLine(props: {
   readonly hostname: string;
-  readonly restarting: boolean;
+  readonly restart: Underway | undefined;
   readonly onRestart: () => void;
 }) {
   const [asking, setAsking] = useState(false);
+  const restarting = isUnderway(props.restart);
+  const failure = restarting ? undefined : props.restart?.failure;
   return (
     <div className="grid w-full gap-1.5" data-vault-restart={props.hostname}>
       <div>
         <Button
-          disabled={props.restarting || asking}
+          disabled={restarting || asking}
           onClick={() => setAsking(true)}
           size="sm"
           variant="secondary"
         >
-          {props.restarting ? <Spinner size="xs" /> : <RotateCwIcon />}
-          {props.restarting ? `Restarting ${props.hostname}…` : `Restart ${props.hostname}`}
+          {restarting ? <Spinner size="xs" /> : <RotateCwIcon />}
+          {restarting ? `Restarting ${props.hostname}…` : `Restart ${props.hostname}`}
         </Button>
       </div>
-      {asking ? (
+      {failure === undefined ? null : (
+        <Failure
+          cause={notRestartedWords({ hostname: props.hostname, reason: failure })}
+          size="line"
+        />
+      )}
+      {asking && !restarting ? (
         <div
           aria-label={`Restart ${props.hostname}`}
           className="flex flex-wrap items-center gap-2"
