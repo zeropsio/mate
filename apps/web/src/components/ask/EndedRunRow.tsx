@@ -23,6 +23,26 @@ const SEGMENT_INK: Readonly<Record<CrewRunSegment, string>> = {
   left: "bg-muted-foreground/15",
 };
 
+/** The most pieces the meter draws one by one: past them its gaps would leave no ink to see. */
+const SINGLE_SEGMENTS = 12;
+
+/**
+ * The meter's stretches in order, each its ink and how many pieces it stands for: a piece each, or
+ * for a large plan one stretch per ink.
+ */
+function stretches(
+  segments: ReadonlyArray<CrewRunSegment>,
+): ReadonlyArray<{ readonly ink: CrewRunSegment; readonly pieces: number }> {
+  if (segments.length <= SINGLE_SEGMENTS) return segments.map((ink) => ({ ink, pieces: 1 }));
+  const drawn: Array<{ ink: CrewRunSegment; pieces: number }> = [];
+  for (const ink of segments) {
+    const last = drawn.at(-1);
+    if (last?.ink === ink) last.pieces += 1;
+    else drawn.push({ ink, pieces: 1 });
+  }
+  return drawn;
+}
+
 /** The card's one meter: a segment per piece of work, then pieces done of pieces planned. */
 export function PiecesMeter({
   meter,
@@ -34,12 +54,13 @@ export function PiecesMeter({
   return (
     <span className="flex shrink-0 items-center gap-2">
       <span aria-hidden="true" className="flex h-1 w-18 gap-0.5">
-        {meter.segments.map((segment, index) => (
+        {stretches(meter.segments).map(({ ink, pieces }, index) => (
           <span
             className={cn(
-              "h-full min-w-0 flex-1 rounded-full transition-colors duration-200 ease-out",
-              SEGMENT_INK[segment],
+              "h-full min-w-0 basis-0 rounded-full transition-colors duration-200 ease-out",
+              SEGMENT_INK[ink],
             )}
+            style={{ flexGrow: pieces }}
             // A segment stands for its piece by place; the order says done, yours, then the rest.
             // oxlint-disable-next-line react/no-array-index-key
             key={index}
