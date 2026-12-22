@@ -11,6 +11,8 @@
 import type { ActivityProcess } from "../../zerops/activity/dto.ts";
 import { placementsScope } from "../families/hqNavigation.ts";
 import type { HqOperation } from "../../zerops/hq/client.ts";
+import { processRunning } from "../../zerops/platformStatus.ts";
+import type { ProjectProcesses } from "../../zerops/projectProcesses.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
@@ -77,6 +79,26 @@ export interface ServiceRestartsRead<Service extends RestartedService> {
   } | null;
   /** A restart Zerops still runs or HQ has yet to ask for. */
   readonly running: boolean;
+}
+
+/**
+ * The restarts Zerops listed before a vault change's own, by process id; `null` while the project's
+ * history is still being read. Read at the start (`atStart`), they are all it lists; read later,
+ * only the ones over by then, for the change's own may run already.
+ */
+export function restartsBefore(
+  { history, processes }: Pick<ProjectProcesses, "history" | "processes">,
+  atStart: boolean,
+): ReadonlySet<string> | null {
+  if (history !== "read" && history !== "failed") return null;
+  return new Set(
+    (processes ?? [])
+      .filter(
+        (process) =>
+          process.actionName === "stack.restart" && (atStart || !processRunning(process.status)),
+      )
+      .map((process) => process.id),
+  );
 }
 
 /**

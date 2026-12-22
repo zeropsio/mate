@@ -9,6 +9,7 @@ import {
   readsOfState,
   recordedEnvironment,
   projectProcesses,
+  restartsBefore,
   runToEnd,
   serviceRestartsRead,
   serviceRestartsShown,
@@ -162,9 +163,11 @@ export interface AccountOperations {
   ) => Promise<{ readonly name: string; readonly keyed: boolean }>;
   /**
    * The restarts Zerops lists on the project now: what a vault change's restarts started after
-   * this are read against (`untilServiceRestarts`). The caller holds the project's history.
+   * this are read against (`untilServiceRestarts`). Pressed before the project's history is read,
+   * it waits for it, or the restarts of an earlier change would pass for this one's. The caller
+   * holds the project's history.
    */
-  readonly restartsListed: (orgId: string, projectId: string) => ReadonlySet<string>;
+  readonly restartsListed: (orgId: string, projectId: string) => Promise<ReadonlySet<string>>;
   /**
    * How HQ's restarts `id` ended on the project, service by service, once Zerops lists each
    * service's restart after `before` or HQ's navigation no longer shows them: they run on at HQ
@@ -235,11 +238,30 @@ export function accountOperations(
       if (ended) cancel();
     });
   const restartsListed: AccountOperations["restartsListed"] = (orgId, projectId) =>
-    new Set(
-      (registry.get(store.data.project(projectProcesses, { orgId, projectId })).processes ?? [])
-        .filter((process) => process.actionName === "stack.restart")
-        .map((process) => process.id),
-    );
+    new Promise((resolve) => {
+      const atom = store.data.project(projectProcesses, { orgId, projectId });
+      const now = restartsBefore(registry.get(atom), true);
+      if (now !== null) return resolve(now);
+      let cancel: () => void = () => {};
+      const settle = (before: ReadonlySet<string>) => {
+        clearTimeout(clock);
+        cancel();
+        resolve(before);
+      };
+      // A history not read in a minute is waited for no more: only what is held is known.
+      const clock = setTimeout(
+        () =>
+          settle(
+            restartsBefore({ ...registry.get(atom), history: "failed" }, false) ??
+              new Set<string>(),
+          ),
+        60_000,
+      );
+      cancel = registry.subscribe(atom, (read) => {
+        const before = restartsBefore(read, false);
+        if (before !== null) settle(before);
+      });
+    });
   const untilServiceRestarts: AccountOperations["untilServiceRestarts"] = (
     orgId,
     projectId,

@@ -29,7 +29,7 @@ import { EllipsisIcon, KeyRoundIcon, PlusIcon, TextIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useNowMs } from "~/zerops/useNowMs";
-import type { VaultSave } from "~/zerops/vaultRestartsAtHq";
+import type { VaultSave, VaultSaved } from "~/zerops/vaultRestartsAtHq";
 
 import { RightPanelPageEdge } from "../../RightPanelPage";
 import {
@@ -123,14 +123,14 @@ export interface VaultPanelBodyProps {
    */
   readonly restartsOf?: (scope: VaultScopeRef, writes: ReadonlyArray<VaultWrite>) => VaultRestarts;
   /**
-   * Restarts them around the save: starts their restarts, writes through `writeAll` (called once;
-   * `false` where nothing was written), and says which restarted and which did not, and why;
-   * `null` where nothing was written, so nothing restarts.
+   * Restarts them around the save: starts their restarts, writes through `writeAll` (called
+   * once), and says which restarted and which did not, and why; `null` where Zerops refused it
+   * all, so nothing restarts. An `unsure` save restarts them only where the value stands.
    */
   readonly onRestartReaders?: (
     plan: VaultRestarts,
     save: VaultSave,
-    writeAll: () => Promise<boolean>,
+    writeAll: () => Promise<VaultSaved>,
   ) => Promise<RestartsEnded | null>;
   readonly onRestart: (serviceId: string) => void;
   /** Each service's restart under way or not done, by service, whoever pressed it; none without. */
@@ -316,7 +316,8 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
   /**
    * Restarts what a save's values reach around its writes (`writeAll`: the rows it saved and the
    * removal it names, `null` where none was written), then says on the saved rows how it ended —
-   * a removal, whose row is gone, on the panel.
+   * a removal, whose row is gone, on the panel. An `unsure` save is said saved once its readers
+   * restarted: they do only where the value stands.
    */
   const restartAround = async (
     plan: VaultRestarts,
@@ -324,6 +325,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     writeAll: () => Promise<{
       readonly rowKeys: ReadonlyArray<string>;
       readonly removed: string | null;
+      readonly unsure?: true;
     } | null>,
   ) => {
     if (props.onRestartReaders === undefined || plan.restart.length === 0) {
@@ -332,16 +334,28 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     }
     let rowKeys: ReadonlyArray<string> = [];
     let removed: string | null = null;
+    let unsure = false;
     const ended = await props.onRestartReaders(plan, save, async () => {
       const written = await writeAll();
-      if (written === null) return false;
+      if (written === null) return "refused";
       ({ rowKeys, removed } = written);
+      unsure = written.unsure === true;
+      if (unsure) return "unsure";
       if (removed === null) settleRows(rowKeys, restartingWords(plan.restart), true);
       else setNotice({ line: `Removed ${removed} · ${restartingWords(plan.restart)}`, held: true });
-      return true;
+      return "written";
     });
     if (ended === null) return;
     const { restarted, failed } = ended;
+    if (unsure) {
+      // Not found by HQ either: the rows go on saying that Zerops did not answer.
+      if (restarted.length === 0) return;
+      setLocal((current) => {
+        const refused = new Map(current.refused);
+        for (const rowKey of rowKeys) refused.delete(rowKey);
+        return { ...current, refused };
+      });
+    }
     const said =
       failed === null
         ? restartedWords(restarted, plan.notRunning, plan.deploying)
@@ -367,7 +381,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     scope: VaultScope,
     change: VaultWrite,
     restart: boolean,
-  ): Promise<boolean> => {
+  ): Promise<VaultSaved> => {
     const rowKey = vaultRowKey(scope.id, change.key);
     const impact = props.impactOf(scope.ref, change);
     const plan = props.restartsOf?.(scope.ref, [change]);
@@ -402,7 +416,7 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
       }
       return { sending, refused, settled };
     });
-    return outcome.ok;
+    return outcome.ok ? "written" : outcome.unsure === true ? "unsure" : "refused";
   };
 
   /** Writes one value with its readers' restarts around it; resolves once it is written. */
@@ -411,18 +425,20 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     change: Parameters<typeof writeOne>[1],
   ): Promise<boolean> => {
     const plan = props.restartsOf?.(scope.ref, [change]);
-    if (plan === undefined || plan.restart.length === 0) return writeOne(scope, change, true);
+    if (plan === undefined || plan.restart.length === 0)
+      return writeOne(scope, change, true).then((saved) => saved === "written");
     // Busy from the press: a second save of the row waits for this one's restarts to start.
     const rowKey = vaultRowKey(scope.id, change.key);
     setLocal((current) => ({ ...current, sending: new Set(current.sending).add(rowKey) }));
     return new Promise<boolean>((resolve) => {
       void restartAround(plan, { scope: scope.ref, keys: [change.key] }, async () => {
-        const ok = await writeOne(scope, change, true);
-        resolve(ok);
-        if (!ok) return null;
+        const saved = await writeOne(scope, change, true);
+        resolve(saved === "written");
+        if (saved === "refused") return null;
+        const unsure = saved === "unsure" ? { unsure: true as const } : {};
         return change.kind === "remove"
-          ? { rowKeys: [], removed: change.key }
-          : { rowKeys: [vaultRowKey(scope.id, change.key)], removed: null };
+          ? { rowKeys: [], removed: change.key, ...unsure }
+          : { rowKeys: [rowKey], removed: null, ...unsure };
       });
     });
   };
@@ -650,13 +666,27 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
               const writeAll = async () => {
                 const saved: string[] = [];
                 const removed: string[] = [];
-                for (const change of writes)
-                  if (await writeOne(editScope, change, false))
-                    if (change.kind === "remove") removed.push(change.key);
-                    else saved.push(vaultRowKey(editScope.id, change.key));
+                const unsure: VaultWrite[] = [];
+                for (const change of writes) {
+                  const one = await writeOne(editScope, change, false);
+                  if (one === "unsure") unsure.push(change);
+                  if (one !== "written") continue;
+                  if (change.kind === "remove") removed.push(change.key);
+                  else saved.push(vaultRowKey(editScope.id, change.key));
+                }
                 setApplying(false);
                 setMode({ kind: "list" });
-                if (saved.length === 0 && removed.length === 0) return null;
+                if (saved.length === 0 && removed.length === 0) {
+                  const [only] = unsure;
+                  if (only === undefined) return null;
+                  // Of several, which one HQ found is not told: each row keeps its own words.
+                  const rowKeys =
+                    unsure.length === 1 && only.kind !== "remove"
+                      ? [vaultRowKey(editScope.id, only.key)]
+                      : [];
+                  const gone = unsure.length === 1 && only.kind === "remove" ? only.key : null;
+                  return { rowKeys, removed: gone, unsure: true as const };
+                }
                 return {
                   rowKeys: saved,
                   removed: saved.length === 0 ? listWords(removed) : null,

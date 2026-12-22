@@ -341,6 +341,7 @@ export {
 } from "./projections/proposalEffect.ts";
 export {
   SERVICE_RESTARTS,
+  restartsBefore,
   serviceRestartsRead,
   serviceRestartsOf,
   serviceRestartsShown,

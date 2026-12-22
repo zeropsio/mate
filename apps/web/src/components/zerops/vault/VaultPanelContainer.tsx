@@ -32,6 +32,7 @@ import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useProjectFilePickerQuery, useProjectFileQuery } from "../../files/projectFilesQueryState";
 import { deployConfigPath, setupLine } from "./vaultGroups.logic";
+import { readWhetherItStands } from "./vaultLostAnswer";
 import { useAccountOperations } from "~/zerops/accountOperations";
 import { useAccountDataOptional, useDetailDemand } from "~/zerops/ZeropsAccountData";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -60,21 +61,29 @@ const CHANGE_OF: Readonly<Record<VaultWrite["kind"], VaultChange["kind"]>> = {
 /**
  * Writes to one project's vault as `vault-write` operations, each waited to its end: how it ended,
  * and — when the platform took it — the change as the Mate is told it, read off the vault as it
- * stood (a removed value's readers are gone from the view once it is).
+ * stood (a removed value's readers are gone from the view once it is). A write with no answer is
+ * looked for in the vault before it is said not known (`readWhetherItStands`).
  */
 export function useVaultWriter(project: VaultProject | undefined, view: VaultView) {
   const operations = useAccountOperations();
+  const retryDetail = useAccountDataOptional()?.retryDetail;
   const run = useCallback(
     async (
       intent: Parameters<typeof operations.submit>[0] & { readonly orgId: string },
     ): Promise<VaultWriteOutcome> => {
       const { requestId, progress } = await operations.submit(intent);
-      return (
-        vaultOutcome(progress) ??
-        vaultOutcome(await operations.untilEnd(requestId, intent.orgId)) ?? { ok: true }
+      const outcome = vaultOutcome(progress) ??
+        vaultOutcome(await operations.untilEnd(requestId, intent.orgId)) ?? { ok: true };
+      if (intent.kind !== "vault-write") return outcome;
+      const { projectId, scope } = intent;
+      return readWhetherItStands(operations, requestId, outcome, () =>
+        retryDetail?.({
+          family: scope.kind === "shared" ? "projectVariables" : "serviceVariable",
+          ownerId: projectId,
+        }),
       );
     },
-    [operations],
+    [operations, retryDetail],
   );
   const write = useCallback(
     async (
@@ -218,7 +227,7 @@ export function ProjectVaultPanel({
   // HQ restarts the readers (Karel 12-21 #1579 R5); every change any of them read hears which
   // restarted, a batch's each one.
   const onRestartReaders = useCallback(
-    (plan: VaultRestarts, save: VaultSave, writeAll: () => Promise<boolean>) =>
+    (plan: VaultRestarts, save: VaultSave, writeAll: Parameters<typeof restartAtHq>[2]) =>
       restartAtHq(plan, save, writeAll, (restarted) => {
         waiting.current = waiting.current.flatMap((entry) => {
           const now = restarted.filter((service) => entry.services.has(service.serviceId));

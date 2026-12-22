@@ -478,6 +478,13 @@ function RowBody(props: VaultRowProps) {
               : `Hidden from everyone, ${props.mateName ?? "your Mate"} included. Your apps still get it.`}
           </p>
         ) : null}
+        {/* Open, the line above says none of it: how the last save ended is said here. */}
+        {props.activity.kind === "refused" ? (
+          <Failure cause={props.activity.reason} role="alert" size="line" />
+        ) : null}
+        {props.activity.kind === "settled" && props.activity.line !== null ? (
+          <p role="status">{props.activity.line}</p>
+        ) : null}
         {slow ? <p role="status">{STILL_WAITING}</p> : null}
         {revealRefusal === null ? null : <Failure cause={revealRefusal} role="alert" size="line" />}
         {stepUp ? <VaultStepUp onConfirmed={() => void show()} /> : null}

@@ -40,6 +40,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import {
   restartAskAtHq,
+  type VaultNotSaved,
   useVaultAskRestartsAtHq,
   useVaultRestartsOpen,
 } from "~/zerops/vaultRestartsAtHq";
@@ -299,7 +300,7 @@ function VaultAskHome({
   const restartAtHq = useCallback(
     async (
       scope: Parameters<typeof write>[0],
-      writeValue: (() => Promise<string | null>) | null,
+      writeValue: (() => Promise<VaultNotSaved | null>) | null,
     ): Promise<string | null> => {
       if (project === undefined || home === undefined)
         return "This environment's project is not known yet.";
@@ -335,19 +336,23 @@ function VaultAskHome({
   }, [answer, elsewhere, mateName, restartReaders, stepTo]);
   const onSave = useCallback(
     (scope: Parameters<typeof write>[0], vaultWrite: Parameters<typeof write>[1]) => {
-      const writeIt = async (): Promise<string | null> => {
+      const writeIt = async (): Promise<VaultNotSaved | null> => {
         const { outcome } = await write(scope, vaultWrite);
         if (outcome.ok) return null;
         // The vault it went to words its own refusal, as the Vault's rows do.
         const part = view.scopes.find(
           (each) => each.id === (scope.kind === "shared" ? "shared" : scope.serviceId),
         );
-        return part === undefined
-          ? (outcome.message ?? "Zerops did not take it.")
-          : refusalWords(outcome.code, part, vaultWrite.key, outcome.message, mateName);
+        return {
+          words:
+            part === undefined
+              ? (outcome.message ?? "Zerops did not take it.")
+              : refusalWords(outcome.code, part, vaultWrite.key, outcome.message, mateName),
+          unsure: outcome.unsure === true,
+        };
       };
       return press("save", async () =>
-        viaHq ? restartAtHq(scope, writeIt) : ((await writeIt()) ?? savedAndTold()),
+        viaHq ? restartAtHq(scope, writeIt) : ((await writeIt())?.words ?? savedAndTold()),
       );
     },
     [mateName, press, restartAtHq, savedAndTold, view, viaHq, write],
