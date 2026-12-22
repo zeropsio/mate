@@ -303,19 +303,20 @@ function NoWork({
   return (
     <section
       aria-labelledby={titleId}
-      className="relative mx-2 grid min-h-34.5 content-start gap-1 pt-5"
+      className="relative mx-2 grid min-h-37 content-start gap-1 pt-5"
       data-work-free=""
     >
-      <Text className="font-medium" id={titleId} render={<h2 />} variant="headline">
+      <Text className="font-medium" id={titleId} render={<h2 />} variant="lead">
         {words.title}
       </Text>
       <Text className="max-w-64" render={<p />} variant="description">
         {words.line}
       </Text>
-      {/* Cut by the rule it stands behind, a third of it under the edge. */}
+      {/* Cut by the rule it stands behind, a third of it under the edge, and by nothing else: it
+          hops above its own height. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute end-5 bottom-0 flex h-14 w-24 items-start justify-center overflow-hidden pt-2"
+        className="pointer-events-none absolute end-6 bottom-0 h-14.5 [clip-path:inset(-100vmax_-100vmax_0)]"
       >
         {face}
       </span>
@@ -338,8 +339,8 @@ export function TasksList({
   readonly mateName: string;
   /** The Mate has a turn running: with no Draft yet, it is still not free. */
   readonly working: boolean;
-  /** The Mate's face: 20 px in the drawing, 72 px where it holds no work. */
-  readonly face: (size: 20 | 72) => ReactNode;
+  /** The Mate's face: 20 px in the drawing, 86 px where it holds no work. */
+  readonly face: (size: 20 | 86) => ReactNode;
   readonly content: TasksPanelContent;
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
@@ -421,7 +422,7 @@ export function TasksList({
           />
         ))}
         {!read ? null : active.length === 0 ? (
-          <NoWork face={face(72)} mateName={mateName} titleId={titleId} working={working} />
+          <NoWork face={face(86)} mateName={mateName} titleId={titleId} working={working} />
         ) : (
           <div className="grid min-w-0 gap-3 pt-4 pb-3.5">
             {hold === undefined ? null : (
