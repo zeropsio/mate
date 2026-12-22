@@ -2917,7 +2917,7 @@ it("WSA-DRAFTAHEAD: A change HQ calls checked while a newer Draft beside its acc
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/processSteps.ts |                 tagUrl: work.pullRequest.url, →                 tagUrl: undefined,
+// witness: packages/client-runtime/src/zerops/work/processSteps.ts |       tagUrl: pullRequest.url, →       tagUrl: undefined,
 it("WSA-PR-LINK: An accepted change's pull request row opens its page on GitHub, the url HQ gives with its number; breaks: the card names #N and nothing opens it", () => {
   const process = workMoment(
     { mate: lark, owner: dana },
