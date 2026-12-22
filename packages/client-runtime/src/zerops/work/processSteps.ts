@@ -179,6 +179,22 @@ export interface ProcessPullRequest {
   readonly at?: string | undefined;
 }
 
+/** Who accepted a change and when; nobody where a rule did, so no person is named for it. */
+export interface ProcessAccepted {
+  readonly by?: ProcessPerson | undefined;
+  readonly at?: string | undefined;
+}
+
+/**
+ * The steps a merged change took before main, as HQ recorded them: its Accept, its pull request
+ * and its Preview check. `checkParts` is set only when that check passed.
+ */
+export interface ProcessWayIn {
+  readonly accepted?: ProcessAccepted | undefined;
+  readonly pullRequest?: ProcessPullRequest | undefined;
+  readonly checkParts?: number | undefined;
+}
+
 /**
  * HQ's Work step of a change, as its line stands it: its Work state, which lights the line's stop,
  * and its cell's word, ink and turn (`workStep`). Every moment HQ stands carries it.
@@ -239,10 +255,7 @@ type WorkMoment =
       readonly at: "checking";
       readonly step: ProcessWorkStep;
       /** Who accepted it; none where a rule did: no act is put on a person who did not do it. */
-      readonly accepted: {
-        readonly by?: ProcessPerson | undefined;
-        readonly at?: string | undefined;
-      };
+      readonly accepted: ProcessAccepted;
       readonly pullRequest?: ProcessPullRequest | undefined;
       readonly check: ReadonlyArray<ProcessCheckPart>;
       /** When the check that runs began, its build's start: a recheck's is not its Accept's. */
@@ -267,10 +280,7 @@ type WorkMoment =
       readonly at: "checked";
       readonly step: ProcessWorkStep;
       /** Who accepted it; none where a rule did: no act is put on a person who did not do it. */
-      readonly accepted: {
-        readonly by?: ProcessPerson | undefined;
-        readonly at?: string | undefined;
-      };
+      readonly accepted: ProcessAccepted;
       readonly pullRequest?: ProcessPullRequest | undefined;
       readonly checkTookMs?: number | undefined;
       readonly checkParts: number;
@@ -333,6 +343,7 @@ type WorkMoment =
   | {
       readonly at: "merged";
       readonly step: ProcessWorkStep;
+      readonly way?: ProcessWayIn | undefined;
       /** When main took it, once its change says (HQ may call it merged a moment before). */
       readonly inMainAt?: string | undefined;
       /** It was merged on GitHub, outside Mate: GitHub is the step's actor. */
@@ -368,6 +379,7 @@ type WorkMoment =
   | {
       readonly at: "live";
       readonly step: ProcessWorkStep;
+      readonly way?: ProcessWayIn | undefined;
       readonly inMainAt?: string | undefined;
       /** It was merged on GitHub, outside Mate: GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
@@ -875,6 +887,33 @@ function sheetSteps(steps: ReadonlyArray<ProcessStepView>): ReadonlyArray<Proces
   );
 }
 
+function acceptedStep(
+  accepted: ProcessAccepted,
+  reader: ProcessReader,
+  presses: ReadonlyArray<ProcessPress>,
+): ProcessStepView {
+  return step("accepted", "done", PROCESS_STEP.accepted, {
+    ...(accepted.by === undefined ? {} : { actor: personActor(accepted.by, reader) }),
+    time: accepted.at === undefined ? undefined : reader.clock(accepted.at),
+    presses,
+  });
+}
+
+function pullRequestSteps(
+  pullRequest: ProcessPullRequest | undefined,
+  reader: ProcessReader,
+): ReadonlyArray<ProcessStepView> {
+  if (pullRequest === undefined) return [];
+  return [
+    step("pull-request", "done", PROCESS_STEP.pullRequest, {
+      actor: GITHUB,
+      tag: `#${String(pullRequest.number)}`,
+      tagUrl: pullRequest.url,
+      time: pullRequest.at === undefined ? undefined : reader.clock(pullRequest.at),
+    }),
+  ];
+}
+
 /**
  * Its Preview check, passed: the tick and its word, and how many parts passed where it checked
  * more than one (a count wholly done draws its figures, never a bar); how long it took.
@@ -1260,24 +1299,8 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
     case "checking":
     case "checked": {
       const head = [
-        step("accepted", "done", PROCESS_STEP.accepted, {
-          ...(work.accepted.by === undefined
-            ? {}
-            : { actor: personActor(work.accepted.by, reader) }),
-          time: work.accepted.at === undefined ? undefined : reader.clock(work.accepted.at),
-          presses: [whatChanged],
-        }),
-        ...(work.pullRequest === undefined
-          ? []
-          : [
-              step("pull-request", "done", PROCESS_STEP.pullRequest, {
-                actor: GITHUB,
-                tag: `#${String(work.pullRequest.number)}`,
-                tagUrl: work.pullRequest.url,
-                time:
-                  work.pullRequest.at === undefined ? undefined : reader.clock(work.pullRequest.at),
-              }),
-            ]),
+        acceptedStep(work.accepted, reader, [whatChanged]),
+        ...pullRequestSteps(work.pullRequest, reader),
       ];
       const merge = changePressWords("merge");
       // A crew's run in it: what it lands is checked and merged after the run; a check that runs
@@ -1357,7 +1380,13 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
       // Where GitHub merged one of its repositories outside Mate, In main says who merged each,
       // in place of one actor for them all.
       const mergedWhere = work.repoMerges === undefined ? undefined : mergedRemark(work.repoMerges);
+      // The steps before main stay: who accepted it, its pull request and its passed check.
+      // "What changed" stays on In main alone.
+      const { way } = work;
       const head = [
+        ...(way?.accepted === undefined ? [] : [acceptedStep(way.accepted, reader, [])]),
+        ...pullRequestSteps(way?.pullRequest, reader),
+        ...(way?.checkParts === undefined ? [] : [checked(way.checkParts, undefined)]),
         step("in-main", "done", PROCESS_STEP.inMain, {
           ...(mergedWhere !== undefined
             ? { remark: mergedWhere }

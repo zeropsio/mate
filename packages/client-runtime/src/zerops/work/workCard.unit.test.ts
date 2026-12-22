@@ -1359,7 +1359,33 @@ it("WSA136: A change whose merge is under way, pressed or HQ merging it, stands 
   ]);
   expect(
     stepsOf(workMoment({ mate: lark, owner: dana }, { ...facts, step: hq("merged") })),
-  ).toEqual([["step", "in-main", "done", undefined]]);
+  ).toEqual([
+    ["step", "accepted", "done", "15:02"],
+    ["step", "check", "done", undefined],
+    ["step", "in-main", "done", undefined],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/workCard.ts |     change.check.length > 0 && change.check.every(({ state }) => state === "done"); →     change.check.length > 0;
+it("WSA-MERGEDWAY: A merged or live change keeps the steps it took before main above In main, its Accept, its pull request and its check, the check only where every part of it passed; breaks: a change merged unchecked reads as checked once it merged", () => {
+  const facts = {
+    number: 9,
+    record: { acceptedVersion: { acceptedAt: "2026-12-06T15:02:00Z" } },
+    pullRequest: { number: 621, url: "https://github.com/example/app/pull/621" },
+    merger: { kind: "person", person: dana },
+  } as const;
+  const keysOf = (process: WorkProcess | null) =>
+    process === null ? null : processSteps(process, reader(dana)).steps.map(({ key }) => key);
+  const passed = [{ name: "Preview", state: "done" }] as const;
+  const failed = [{ name: "Preview", state: "failed" }] as const;
+  expect(
+    keysOf(workMoment({ mate: lark, owner: dana }, { ...facts, check: passed, step: hq("live") })),
+  ).toEqual(["accepted", "pull-request", "check", "in-main", "live"]);
+  expect(
+    keysOf(
+      workMoment({ mate: lark, owner: dana }, { ...facts, check: failed, step: hq("merged") }),
+    ),
+  ).toEqual(["accepted", "pull-request", "in-main"]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |           step("merge", "running", PROCESS_STEP.merging, { →           step("merge", "running", merge.label, {

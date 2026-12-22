@@ -94,6 +94,11 @@ const mergedWith: WorkProcess = {
   step: hqStep("merged", "in main"),
   at: "merged",
   inMainAt: at("16:31"),
+  way: {
+    accepted: { by: dana, at: at("16:12") },
+    pullRequest: { number: 2, url: "https://github.com/example/weather/pull/2", at: at("16:12") },
+    checkParts: 1,
+  },
 };
 /** A colleague who merges. */
 const jana = { id: "jana", name: "Jana" } as const;
