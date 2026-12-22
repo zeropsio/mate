@@ -8,7 +8,7 @@ import {
   personItem,
 } from "@t3tools/client-runtime/data/fixtures";
 import { USAGE_LIMIT_RESUME_PROMPT } from "@t3tools/shared/userAsk";
-import type { TurnId } from "@t3tools/contracts";
+import type { RunEnd, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
@@ -61,7 +61,7 @@ const refusedThenResumed = () => {
   });
 };
 
-// witness: apps/web/src/components/chat/conversation.logic.ts |       live || refusal.limit !== null →       live
+// witness: apps/web/src/components/chat/conversation.logic.ts |       live || pausedByLimit →       live
 it("CS-LIMIT-ONCE: A run a usage limit refused is told once, by its pause, which says when the work was picked up again; breaks: the refusal reads as a failed turn, its limit notice as the Mate's words, and the reset as a row of its own", () => {
   const rows = refusedThenResumed();
   expect(rows.filter((row) => row.kind === "pause").map((row) => row.resumedAt !== null)).toEqual([
@@ -75,9 +75,9 @@ it("CS-LIMIT-ONCE: A run a usage limit refused is told once, by its pause, which
 
 /**
  * A message Claude's weekly limit refused, then the person's Continue on Codex: the engine runs it
- * again in the same card, on the other agent, which answers.
+ * again in the same card, on the other agent, which answers and ends as `end` says.
  */
-const continuedOnAgent = () => {
+const continuedOnAgent = (end: RunEnd = { kind: "completed" }) => {
   const records = {
     runs: [
       engineRun("thread-ada", 1, {
@@ -94,7 +94,13 @@ const continuedOnAgent = () => {
         admittedAt: started + 600 * second,
         startedAt: started + 600 * second,
         endedAt: started + 605 * second,
-        summary: { items: 1, calls: {}, answerItemId: `${run2}/i/1` as never, lastItemSeq: 3 },
+        end,
+        summary: {
+          items: 1,
+          calls: {},
+          answerItemId: end.kind === "completed" ? (`${run2}/i/1` as never) : null,
+          lastItemSeq: 3,
+        },
       }),
     ],
     items: [
@@ -138,6 +144,17 @@ it("CS-WENTONHEAD: A card a usage limit held that went on with another agent is 
     pauseAt !== -1 && pauseAt < headAt,
     head?.kind === "work-line" ? head.agent : null,
   ]).toEqual([true, "Codex"]);
+});
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |       live || pausedByLimit →       live || refusal.limit !== null
+it("CS-FAILEDPASTLIMIT: Work a usage limit held that went on with another agent and then failed says why it broke off, as any failed run does; breaks: the head reads worked 32s with nothing under it and nothing to press, while the menu says the conversation holds the error", () => {
+  const reason = "Free usage limit reached. Connect a provider or switch models.";
+  const rows = continuedOnAgent({ kind: "failed", reason, next: null });
+  expect(
+    rows.flatMap((row) =>
+      row.kind === "record" ? [[row.status?.face, row.status?.brokeOff?.reason]] : [],
+    ),
+  ).toEqual([["brokeOff", reason]]);
 });
 
 /**

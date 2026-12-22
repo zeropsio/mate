@@ -4032,11 +4032,7 @@ export function deriveMessagesTimelineRows(input: {
     const pause = pauseByTurnKey.get(turn.key)?.row ?? null;
     // A card the limit held that went on by its own runs (`settleWithinCard`) is no pause here: it
     // ran, its head says on what, and its pause, picked up, stands before it.
-    const heldCard = input.runCards[turn.turnId ?? ""];
-    const wentOn =
-      heldCard !== undefined &&
-      heldCard.limitWaits.length > 0 &&
-      heldCard.runs.at(-1)?.end?.kind !== "usage-limit";
+    const { wentOn } = turn;
     const pausedHere = !wentOn && (pause !== null || turn.limitOnly);
 
     // A message still queued behind the run stands after its card (and after what the run left

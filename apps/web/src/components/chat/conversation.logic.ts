@@ -549,6 +549,8 @@ export interface ConversationTurn {
    * has no answer: its last words were on the way, never its last word.
    */
   readonly brokeOff: BrokeOff | null;
+  /** A usage limit held its card and its own later runs went on: the limit is behind it. */
+  readonly wentOn: boolean;
   /** Its run ended on a person's Stop (`RunEnd` stopped by a person), never the agent's own. */
   readonly stoppedByPerson: boolean;
   /** It is the conversation's latest turn: what to do next is offered on it alone. */
@@ -897,9 +899,14 @@ export function deriveConversationStructure(given: {
     });
     // A usage limit is a pause, never a break: a run the limit refused or cut is told by its
     // pause, never as a failure beside it (the audit: "Didn't start · The turn failed.", the
-    // limit's words, then "The usage limit reset", three rows for one stop).
+    // limit's words, then "The usage limit reset", three rows for one stop). A limit the card went
+    // on past ended an earlier run of it: how the last one ended is that run's own to say.
+    const wentOn =
+      (input.runCards[span.turnId ?? ""]?.limitWaits.length ?? 0) > 0 &&
+      run?.end?.kind !== "usage-limit";
+    const pausedByLimit = refusal.limit !== null && !wentOn;
     const brokeOff =
-      live || refusal.limit !== null
+      live || pausedByLimit
         ? null
         : isRefusedAttempt(run?.end)
           ? {
@@ -1075,6 +1082,7 @@ export function deriveConversationStructure(given: {
       interrupted,
       ...(restart === undefined ? {} : { interruption: restart }),
       brokeOff,
+      wentOn,
       stoppedByPerson: run?.end?.kind === "stopped" && run.end.by.kind === "person",
       latest: isLatestTurn,
       limit,
