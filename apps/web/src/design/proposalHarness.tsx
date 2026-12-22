@@ -363,7 +363,7 @@ const PEER_WAIT: ZeropsProposal = {
   kind: "mate.message",
   summary: "Ask Rossy when the invoices export lands",
   reason:
-    "Jana N. cannot open Shop - Rossy's project in Zerops and would read the answer, so this question waits. Petr, or anyone else who can open both projects, can send it.",
+    "Jana N. cannot open Shop - Rossy's project in Zerops and would read the answer, so this question waits. Petr, or anyone else with Basic user on both projects, can send it.",
   projectId: "p-shop",
   projectName: "Shop",
   params: {
