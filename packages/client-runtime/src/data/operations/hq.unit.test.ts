@@ -205,7 +205,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/executors/hq.ts | value: intent.follows ? "every-push" : "manual" → value: "every-push"
 it.effect(
-  "OP146: Holding a Mate's stage, or letting it follow main again, writes the Mate's own After merge at HQ; breaks: a stage a person holds is still deployed at every merge",
+  "OP-STAGESWITCH: Holding a Mate's stage, or letting it follow main again, writes the Mate's own After merge at HQ; breaks: a stage a person holds is still deployed at every merge",
   () =>
     Effect.gen(function* () {
       const sent: Array<unknown> = [];

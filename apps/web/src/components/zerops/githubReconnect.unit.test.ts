@@ -70,7 +70,7 @@ it("MN-REACHAGAIN: Reconnecting a repository whose account no longer gives Mate'
   });
 });
 
-// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts |       repository.archived →       !repository.archived
+// witness: apps/web/src/components/zerops/github/githubConnect.logic.ts | const inactive = repository.archived → const inactive = !repository.archived
 it("MN-ARCHIVEDINACTIVE: A repository archived on GitHub is listed inactive with its reason, last, and never suggested, even named like the code; breaks: the picker suggests or lets the person press a repository HQ will refuse to connect", () => {
   const repository = (name: string, archived: boolean) => ({
     id: name.length,
