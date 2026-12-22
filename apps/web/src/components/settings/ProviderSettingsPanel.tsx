@@ -563,10 +563,12 @@ function EnvironmentProviderSettingsBody({
       ),
     [serverProviders],
   );
-  // An agent whose first check has not answered was not checked yet: its time is its Mate's start.
+  // An agent whose first check has not answered, or broke off, was not checked yet: its time is its
+  // Mate's start.
   const lastCheckedAt = serverProviders.reduce<string | null>(
     (latest, provider) =>
-      provider.inventory !== "pending" && (latest === null || provider.checkedAt > latest)
+      (provider.installed || provider.inventory === undefined) &&
+      (latest === null || provider.checkedAt > latest)
         ? provider.checkedAt
         : latest,
     null,

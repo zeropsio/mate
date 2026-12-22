@@ -403,7 +403,8 @@ export const checkOpenCodeProviderStatus = Effect.fn("checkOpenCodeProviderStatu
       checkedAt,
       models: providerModelsFromSettings([], customModels, DEFAULT_OPENCODE_MODEL_CAPABILITIES),
       probe: {
-        installed: failure.installed,
+        // The inventory is read only once `--version` answered, so the CLI is there.
+        installed: phase === "inventory" || failure.installed,
         version,
         status: "error",
         auth: { status: "unknown" },

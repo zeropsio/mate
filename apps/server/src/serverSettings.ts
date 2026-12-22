@@ -349,21 +349,21 @@ const make = Effect.gen(function* () {
     ),
   );
 
-  // The release that dropped `providers` moves an old file once, before anything reads it. A file
-  // that does not parse is left for its person to repair.
-  const moveLegacyProviderSettings = Effect.gen(function* () {
-    if (!(yield* readConfigExists)) return;
-    const moved = Option.map(
-      decodeSettingsFileJson(yield* readRawConfig),
-      movedLegacyProviderSettings,
-    );
-    if (Option.isNone(moved) || moved.value === null) return;
-    yield* Effect.gen(function* () {
+  // A file that still holds `providers` is moved where it is read, so one its person repairs while
+  // the Mate runs is moved too. A file that does not parse is left for its person to repair.
+  const readMovedConfig = Effect.gen(function* () {
+    const raw = yield* readRawConfig;
+    const moved = Option.map(decodeSettingsFileJson(raw), movedLegacyProviderSettings);
+    if (Option.isNone(moved) || moved.value === null) return raw;
+    const { value } = moved;
+    const contents = yield* Effect.gen(function* () {
+      const text = `${yield* encodeSettingsFileJson(value)}\n`;
       yield* fs.copyFile(settingsPath, `${settingsPath}${BEFORE_PROVIDER_INSTANCES_SUFFIX}`);
       yield* writeFileStringAtomically({
         filePath: settingsPath,
-        contents: `${yield* encodeSettingsFileJson(moved.value)}\n`,
+        contents: text,
       });
+      return text;
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, pathService),
@@ -374,15 +374,15 @@ const make = Effect.gen(function* () {
     yield* Effect.logInfo("moved the settings file's providers into provider instances", {
       path: settingsPath,
     });
+    return contents;
   });
-  yield* moveLegacyProviderSettings;
 
   const loadSettingsFromDisk = Effect.gen(function* () {
     let settings = DEFAULT_SERVER_SETTINGS;
     let parseFailure = Option.none<unknown>();
 
     if (yield* readConfigExists) {
-      const raw = yield* readRawConfig;
+      const raw = yield* readMovedConfig;
       const decoded = decodeServerSettingsJsonExit(raw);
       if (decoded._tag === "Failure") {
         parseFailure = Option.some(Cause.squash(decoded.cause));

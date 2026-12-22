@@ -816,6 +816,20 @@ export const ProviderRegistryLive = Layer.effect(
               yield* correlateSnapshotWithSource(source, provider).pipe(
                 Effect.flatMap(syncProvider),
               );
+              // The answer that stands is from before the change: a restart before the check
+              // answers must ask again, not keep it.
+              if (
+                !rebuiltInstanceIds.has(instance.instanceId) ||
+                provider.inventory !== "pending"
+              ) {
+                return;
+              }
+              const standing = (yield* Ref.get(providersRef)).find(
+                (held) => held.instanceId === instance.instanceId,
+              );
+              if (standing !== undefined) {
+                yield* persistProvider({ ...standing, inventory: "unreachable" });
+              }
             }).pipe(Effect.ignoreCause({ log: true })),
           { concurrency: "unbounded", discard: true },
         );

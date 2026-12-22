@@ -18,6 +18,7 @@ import {
   ProviderDriverKind,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
+  type ServerProvider,
   type ProviderInstanceEnvironmentVariable,
   type ServerSettings,
   type ServerSettingsPatch,
@@ -152,18 +153,21 @@ export type OpenCodeProviderFields = Omit<ProviderReadinessFields, "models"> & {
  * Whether a Mate's sign-in offers OpenCode: an instance it lists, enabled. OpenCode comes with
  * every Mate's container (the platform's `zcp@1` image), so it is offered from the moment it is
  * listed — before its first check, which reports it not installed until it has run — and
- * withdrawn only once a check found its CLI missing (not installed, with an error).
+ * withdrawn only once a check found its CLI missing (not installed, with an error; a check that
+ * broke off, which marks its `inventory`, found nothing).
  */
 export function openCodeOffered(
   providers:
-    | ReadonlyArray<Pick<ProviderReadinessFields, "driver" | "enabled" | "installed" | "status">>
+    | ReadonlyArray<
+        Pick<ServerProvider, "driver" | "enabled" | "installed" | "status" | "inventory">
+      >
     | undefined,
 ): boolean {
   return (providers ?? []).some(
     (provider) =>
       provider.driver === "opencode" &&
       provider.enabled &&
-      (provider.installed || provider.status !== "error"),
+      (provider.installed || provider.status !== "error" || provider.inventory !== undefined),
   );
 }
 
