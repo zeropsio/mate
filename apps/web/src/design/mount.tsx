@@ -735,9 +735,7 @@ export function stateElement(flow: DesignFlow, id: string): ReactElement {
   const frame = (
     <div className={FRAMES[flow.frame]} data-kit-state={id}>
       {flow.frame === "panel" ? (
-        <HarnessPage mate={flow.panel.mate} page={flow.panel.page}>
-          {content}
-        </HarnessPage>
+        <HarnessPage page={flow.panel.page}>{content}</HarnessPage>
       ) : flow.frame === "menu" ? (
         <SidebarProvider className="h-full" style={{ "--sidebar-width": "435px" } as CSSProperties}>
           <Sidebar collapsible="none">{content}</Sidebar>

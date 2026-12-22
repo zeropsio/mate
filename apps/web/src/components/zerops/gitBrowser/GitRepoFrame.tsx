@@ -253,7 +253,7 @@ export function GitRepoTabs({
           }}
         >
           {GIT_VIEW_TABS.map((tab) => (
-            <Tab active={tab === active} key={tab.label} size="md" tabId={tab.label}>
+            <Tab active={tab === active} key={tab.label} tabId={tab.label}>
               <TabPress title={tab.label} onClick={() => onTab(tab.views[0]!)}>
                 <GitRepoTabIcon label={tab.label} />
                 <TabLabel>{tab.label}</TabLabel>

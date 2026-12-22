@@ -33,7 +33,7 @@ import { useKnownMate } from "~/zerops/useZeropsMates";
 
 import { ConversationWatchContext } from "../chat/conversationWatch";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
-import { RightPanelPage, RightPanelPageEdge } from "../RightPanelPage";
+import { SettingsPanelPage } from "../RightPanelPage";
 import {
   PanelEmpty,
   PanelFailure,
@@ -98,6 +98,8 @@ import { mcpSignInWaits, type McpLogins, type McpSigner } from "./mcpSignIns";
 const NO_LOGINS: McpLogins = [];
 
 const MCP_WORDS = {
+  title: "Tools",
+  line: (mate: string) => `${mate}'s agents use these while they work.`,
   readFailed: "Couldn't read the tools.",
   tryAgain: "Try again",
   none: "No tools added",
@@ -360,8 +362,9 @@ export function McpPanelBody(props: {
       : mcpSignInWaits(signingTool.signIns, signer));
   if (signing !== null && state.list !== null && !signInOpen) setSigning(null);
 
-  // The spinner's place beside the action is kept: its coming and going moves nothing.
-  const edge = (
+  // The page's press stands at its first group's end; the spinner's place beside it is kept, so its
+  // coming and going moves nothing.
+  const press = (
     <span className="flex items-center gap-2">
       <span className="flex size-4 items-center justify-center" data-mcp-busy={state.busy}>
         {state.busy ? <Spinner size="sm" tone="muted" /> : null}
@@ -420,8 +423,9 @@ export function McpPanelBody(props: {
         />
       ) : null}
 
-      {shown.map((group) => (
+      {shown.map((group, index) => (
         <PanelGroup
+          action={index === 0 ? press : undefined}
           count={group.count}
           data-mcp-group={group.id}
           key={group.id}
@@ -455,7 +459,12 @@ export function McpPanelBody(props: {
       ))}
 
       {pluginRows.length > 0 ? (
-        <PanelGroup count={pluginRows.length} data-mcp-group="plugins" title={MCP_WORDS.plugins}>
+        <PanelGroup
+          action={shown.length === 0 ? press : undefined}
+          count={pluginRows.length}
+          data-mcp-group="plugins"
+          title={MCP_WORDS.plugins}
+        >
           <Text render={<p />} variant="note">
             {MCP_WORDS.pluginsHow}
           </Text>
@@ -523,15 +532,13 @@ export function McpPanelBody(props: {
 
   const page = held ?? (
     <div aria-busy={state.busy} className="contents" data-mcp-panel>
-      <RightPanelPageEdge>{edge}</RightPanelPageEdge>
       <PanelPageBody>{content}</PanelPageBody>
     </div>
   );
-  // In Settings the page stands in the side panel's own frame: its head, its words, its edge.
   return presentation.kind === "page" ? (
-    <RightPanelPage kind="mcp" mate={props.mateName}>
+    <SettingsPanelPage line={MCP_WORDS.line(mate)} title={MCP_WORDS.title}>
       {page}
-    </RightPanelPage>
+    </SettingsPanelPage>
   ) : (
     page
   );

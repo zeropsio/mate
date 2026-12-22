@@ -208,7 +208,6 @@ it("RP-READABLE: Unknown and malformed saved tabs are discarded while every read
     const markup = renderToStaticMarkup(
       createElement(RightPanelPage, {
         kind,
-        mate: undefined,
         children: createElement("output", null, id),
       }),
     );

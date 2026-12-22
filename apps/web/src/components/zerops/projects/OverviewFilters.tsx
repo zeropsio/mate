@@ -103,7 +103,6 @@ export function OverviewFilters({
               key={filter.label}
               onClick={() => onShow(filter.show)}
               render={<button type="button" />}
-              size="md"
               tabId={filter.show ?? "all"}
             >
               {words}
@@ -124,7 +123,6 @@ export function OverviewFilters({
                 to="/zerops"
               />
             }
-            size="md"
             tabId={filter.show ?? "all"}
           >
             {words}

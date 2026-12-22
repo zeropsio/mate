@@ -233,7 +233,7 @@ function Harness() {
         terminalLabelsById={new Map()}
         widthStorageKey="mate:design-vault:panel-width"
       >
-        <RightPanelPage kind="vault" mate="Fen">
+        <RightPanelPage kind="vault">
           <VaultPanelBody
             actor={ACTOR}
             impactOf={(scope, write) => vaultFixtureImpact(VIEW, scope, write)}

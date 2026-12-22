@@ -56,15 +56,6 @@ interface RightPanelKindMeta {
     /** What the card says while its answer is `unknown`, where the unavailable hint would claim one. */
     readonly unknownHint?: string;
   } | null;
-  /**
-   * The page's head (`RightPanelPage`): its title and one line saying what it shows, `mate` the
-   * Mate's name or "this Mate"; the line `null` where the page's own first row says it. `null`
-   * where the page wears a head of its own.
-   */
-  readonly page: {
-    readonly title: string;
-    readonly line: ((mate: string) => string) | null;
-  } | null;
   readonly availability: (input: RightPanelAvailabilityInput) => RightPanelAvailability;
 }
 
@@ -81,7 +72,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "O",
       unavailableHint: "Available in your Chief's conversation.",
     },
-    page: null,
     availability: (input) => (input.chief === true ? "available" : "hidden"),
   },
   browser: {
@@ -92,7 +82,6 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Available in a Zerops project.",
     },
     // The site under its Mate bar fills the panel, with no head over it (the owner, 2026-10-18).
-    page: null,
     availability: (input) => input.zeropsProject,
   },
   mac: {
@@ -102,7 +91,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: null,
       unavailableHint: "Available in a Zerops project.",
     },
-    page: { title: "Mac", line: (mate) => `macOS apps ${mate} builds, run on your own Mac.` },
     availability: (input) => input.zeropsProject,
   },
   // What changed in the Mate's code: the files and their diff.
@@ -113,10 +101,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "G",
       unavailableHint: "Available for Git repositories.",
     },
-    page: {
-      title: "Code",
-      line: (mate) => `What ${mate} changed that isn't merged yet.`,
-    },
     availability: (input) => input.zeropsProject,
   },
   files: {
@@ -126,12 +110,10 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "F",
       unavailableHint: "Available when a project is open.",
     },
-    page: { title: "Files", line: (mate) => `The files ${mate} works on.` },
     availability: projectAvailability,
   },
   file: {
     launcher: null,
-    page: null,
     availability: projectAvailability,
   },
   data: {
@@ -141,7 +123,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "D",
       unavailableHint: "Available in a Zerops project.",
     },
-    page: { title: "Data", line: (mate) => `${mate}'s databases and storage.` },
     availability: (input) => input.zeropsProject,
   },
   vault: {
@@ -151,7 +132,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "V",
       unavailableHint: "Available in a Zerops project.",
     },
-    page: { title: "Vault", line: () => "Settings and secrets your apps read." },
     availability: (input) => input.zeropsProject,
   },
   // What the Mate runs on Zerops: the same list as its settings' Services page (the owner, 12-19).
@@ -162,7 +142,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "S",
       unavailableHint: "Available in a Zerops project.",
     },
-    page: { title: "Services", line: (mate) => `What ${mate} runs, and what it costs.` },
     availability: (input) => input.zeropsProject,
   },
   terminal: {
@@ -172,7 +151,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "T",
       unavailableHint: "Available when a project is open.",
     },
-    page: { title: "Terminal", line: (mate) => `A shell on ${mate}'s computer.` },
     availability: projectAvailability,
   },
   // Every Mate's agents take MCP servers; the page asks the Mate, not Zerops (Tools
@@ -185,10 +163,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: null,
       unavailableHint: "Available from a conversation.",
     },
-    page: {
-      title: "Tools",
-      line: (mate) => `${mate}'s agents use these while they work.`,
-    },
     availability: () => "available",
   },
   // How the Mate works and talks in every chat (the owner, 12-13: back in the side panel).
@@ -199,10 +173,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "P",
       unavailableHint: "Available from a Mate's conversation.",
     },
-    page: {
-      title: "Persona",
-      line: (mate) => `How ${mate} works with you, and what it focuses on.`,
-    },
     availability: (input) => (input.crewmate === true ? "hidden" : "available"),
   },
   agents: {
@@ -212,7 +182,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "H",
       unavailableHint: "Available from a chat.",
     },
-    page: { title: "Subagents", line: (mate) => `The subagents ${mate} starts, and their work.` },
     availability: (input) =>
       input.chief === true || input.hasHelpers === true ? "available" : "hidden",
   },
@@ -223,7 +192,6 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "C",
       unavailableHint: "Available in a Zerops project with crew mode on.",
     },
-    page: { title: "Crew", line: (mate) => `Who builds together with ${mate}, and on what.` },
     availability: (input) =>
       input.zeropsProject === "available" &&
       (input.crewStatus === "none" || input.crewStatus === "applied")
@@ -239,7 +207,6 @@ const RIGHT_PANEL_KIND_META = {
       unavailableHint: "Not set up in this build.",
     },
     // Its own head carries Adobe's mark, and its editor fills the panel with no head over it.
-    page: null,
     // Only a build with Adobe's key offers it (`expressAvailable`).
     availability: (input) => (input.express === true ? "available" : "hidden"),
   },
@@ -247,19 +214,9 @@ const RIGHT_PANEL_KIND_META = {
 
 export const RIGHT_PANEL_KINDS = Object.keys(RIGHT_PANEL_KIND_META) as readonly RightPanelKind[];
 
-/** The head a side-panel page opens with; `mate` is the Mate's name while it is known. */
-export function rightPanelPageHead(
-  kind: RightPanelKind,
-  mate: string | undefined,
-): { readonly title: string; readonly line: string | undefined } | null {
-  const page = RIGHT_PANEL_KIND_META[kind].page;
-  if (page === null) return null;
-  const name = mate ?? "this Mate";
-  return {
-    title: page.title,
-    line: page.line?.(name),
-  };
-}
+/** What a page is called, as its tab and a screen reader say it; `undefined` for an open file. */
+export const rightPanelKindLabel = (kind: RightPanelKind): string | undefined =>
+  RIGHT_PANEL_KIND_META[kind].launcher?.label;
 
 export type RightPanelLauncherKind = {
   [Kind in RightPanelKind]: (typeof RIGHT_PANEL_KIND_META)[Kind]["launcher"] extends null

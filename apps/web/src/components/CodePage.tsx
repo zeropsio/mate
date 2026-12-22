@@ -34,6 +34,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "./ui/menu";
+import { Skeleton } from "./ui/skeleton";
 import { Text } from "./ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 
@@ -62,19 +63,25 @@ export function choiceLabel(choice: DiffChoice | null, choices: ReadonlyArray<Di
  */
 export function CodeChangesToolbar({
   choices,
+  reading,
   shown,
   onChoose,
   compare,
   stat,
+  refresh,
   collapse,
   view,
 }: {
   readonly choices: ReadonlyArray<DiffChoice>;
+  /** The choices are being read: the line keeps its place. */
+  readonly reading: boolean;
   readonly shown: DiffChoice | null;
   readonly onChoose: (value: string) => void;
   /** What the branch is compared with (`CodeCompare`); none outside the branch. */
   readonly compare: ReactNode;
   readonly stat: { readonly additions: number; readonly deletions: number } | null;
+  /** Reads the changes again, last on the line; none where they follow by themselves. */
+  readonly refresh: ReactNode;
   readonly collapse: { readonly allCollapsed: boolean; readonly onToggle: () => void } | null;
   readonly view: {
     readonly mode: DiffRenderMode;
@@ -85,7 +92,12 @@ export function CodeChangesToolbar({
     readonly onIgnoreWhitespace: (ignore: boolean) => void;
   };
 }) {
-  if (choices.length === 0) return null;
+  if (choices.length === 0)
+    return reading ? (
+      <PanelTools>
+        <Skeleton className="h-7 w-28" />
+      </PanelTools>
+    ) : null;
   const label = choiceLabel(shown, choices);
   const repositories = [
     ...new Map(choices.map(({ repository }) => [repository.name, repository])).values(),
@@ -137,7 +149,7 @@ export function CodeChangesToolbar({
       {compare}
       {/* How much, and how it is drawn, while there is a diff to draw. */}
       {shown === null ? null : (
-        <span className="ms-auto flex shrink-0 items-center gap-2">
+        <span className="ms-auto flex shrink-0 items-center gap-1">
           {stat === null ? null : (
             <Text render={<span />} variant="meta">
               <DiffStat additions={stat.additions} compact deletions={stat.deletions} />
@@ -191,6 +203,7 @@ export function CodeChangesToolbar({
               )}
             </MenuPopup>
           </Menu>
+          {refresh}
         </span>
       )}
     </PanelTools>

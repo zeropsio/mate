@@ -45,7 +45,6 @@ import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { PlusIcon, UsersIcon } from "lucide-react";
 
-import { RightPanelPageEdge } from "~/components/RightPanelPage";
 import { PanelEmpty, PanelPageBody, PanelReading } from "~/components/sidePanel/PanelPageParts";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
@@ -248,7 +247,7 @@ type CardMode = Exclude<CrewCardMode, "new">;
 
 /**
  * The tab's column for the crews it is handed — what a harness draws too: one group per crew in the
- * order they were made, New crew at the head's edge; or, in place of the crews, one crewmate.
+ * order they were made, New crew under them; or, in place of the crews, one crewmate.
  */
 export function CrewPanelBody({
   environmentId,
@@ -331,9 +330,10 @@ export function CrewPanelBody({
       {CREW_WORDS.newCrew}
     </Button>
   );
-  const host = (crewId: string, crew: CrewRead | null, alone: boolean) => (
+  const host = (crewId: string, crew: CrewRead | null, alone: boolean, foot: ReactNode = null) => (
     <CrewSectionHost
       alone={alone}
+      foot={foot}
       access={accessOf(crew?.snapshot ?? null)}
       cost={costOf(crew?.snapshot ?? null)}
       crewId={crewId}
@@ -394,21 +394,22 @@ export function CrewPanelBody({
       </CrewPanelFrame>
     );
   }
-  // New crew stands at the head's edge, for one who may change the crews, while no new one is held
+  // New crew stands under the crews, where the next one goes, for one who may change the crews, while no new one is held
   // and some crew stands; a Mate that cannot name a new crew offers its update there instead.
   const offersNew = draft === null && !firstFree && accessOf(null).crew === null;
-  const edge = !offersNew ? null : makesCrews ? newCrewPress(NEW_CREW) : updatePress;
+  const next = !offersNew ? null : makesCrews ? newCrewPress(NEW_CREW) : updatePress;
+  const foot = next === null ? null : <div className="flex">{next}</div>;
   return (
     <CrewPanelFrame status={first.crew.status}>
-      {edge === null ? null : <RightPanelPageEdge>{edge}</RightPanelPageEdge>}
       {several ? (
         <PanelPageBody>
           {crews.map((row) => host(row.crewId, row.crew, false))}
           {drafted === null ? null : host(drafted.id, null, false)}
+          {foot}
         </PanelPageBody>
       ) : (
         // One crew, or none: it draws the page's body, or its empty state, itself.
-        host(first.crewId, first.crew, true)
+        host(first.crewId, first.crew, true, foot)
       )}
     </CrewPanelFrame>
   );

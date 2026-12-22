@@ -296,7 +296,6 @@ function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
                         aria-pressed={selected}
                         onClick={() => setSelectedEnvironmentId(environment.environmentId)}
                         render={<button type="button" />}
-                        size="md"
                         tabId={environment.environmentId}
                       />
                     }

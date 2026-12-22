@@ -64,7 +64,7 @@ function Harness() {
         terminalLabelsById={new Map()}
         widthStorageKey="mate:design-express:panel-width"
       >
-        <RightPanelPage kind="express" mate="Juno">
+        <RightPanelPage kind="express">
           <ExpressPanel
             environmentId={null}
             history={[]}

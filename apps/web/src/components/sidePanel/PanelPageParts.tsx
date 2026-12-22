@@ -1,17 +1,18 @@
 /**
- * What every side-panel page is built from, so no two pages draw the same thing differently. Its
- * head (title, one line, the one main press at the edge) is `RightPanelPage`'s; under it, from here:
+ * What every side-panel page is built from, so no two pages draw the same thing differently. Its tab
+ * names it, so it opens with its first line: a row of tools or its first group's heading, with the
+ * page's one press at that line's end.
  *
- * - `PanelRefresh`: reads the page again, at the head's edge, where a page does not follow its source;
  * - `PanelTools`: one row for a search (`PanelSearch`) or a choice, only where the page needs one;
- * - `PanelPageBody`: the page's content, its groups 28 px apart, scrolling under the head;
+ * - `PanelRefresh`: reads the page again, at the first line's end, where it does not follow its source;
+ * - `PanelPageBody`: the page's content, its groups 28 px apart, scrolling under the tools;
  * - `PanelGroup`: a quiet heading over what it names, always above its card, never inside it;
  * - `PanelRows`: a card of rows (`Row`, `md`: a 32 px mark, the name, one line under it, a value,
  *   then `PanelRowEnd`), so every name on every page starts on one edge;
  * - `PanelEmpty`, `PanelReading`, `PanelFailure`: a page with nothing yet, one being read, one
  *   whose source failed.
  *
- * Every part stands 20 px from the panel's edges, where the head's title starts.
+ * Every part stands 20 px from the panel's edges, where its tabs start.
  */
 import {
   ArrowUpRightIcon,
@@ -27,28 +28,27 @@ import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
-import { EmptyState } from "~/components/ui/empty";
 import { Failure } from "~/components/ui/failure";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { Loading, type LoadingShape } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
+import { Row } from "~/components/ui/row";
 import { SectionHeader } from "~/components/ui/section";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
-import { RightPanelPageEdge } from "../RightPanelPage";
 
-/** The page's inset: 20 px at its sides, a step under its head or its tools, room at its foot. */
-const PAGE_INSET = "px-5 pt-4 pb-6";
+/** The page's inset: 20 px at its sides, right under its tabs or its tools, room at its foot. */
+const PAGE_INSET = "px-5 pt-1 pb-6";
 
 /**
- * The page's one row of tools under its head: a search field, or what the page shows and how. It
- * never scrolls with the page. The page's main press is not here but at the head's edge
- * (`RightPanelPageEdge`).
+ * The page's first line where it has tools: a search field, or what the page shows and how, then the
+ * page's press. It never scrolls with the page.
  */
 export function PanelTools({ children }: { readonly children: ReactNode }) {
   return (
-    <div className="flex min-h-8 shrink-0 items-center gap-2 px-5 pt-3" data-panel-tools="">
+    <div className="flex min-h-8 shrink-0 items-center gap-2 px-5 pt-1 pb-3" data-panel-tools="">
       {children}
     </div>
   );
@@ -115,7 +115,7 @@ export function PanelSearch({
   );
 }
 
-/** Reads the page's source again, at the head's edge; it turns while it reads. */
+/** Reads the page's source again, at its first line's end; it turns while it reads. */
 export function PanelRefresh({
   pending = false,
   onRefresh,
@@ -124,30 +124,28 @@ export function PanelRefresh({
   readonly onRefresh: () => void;
 }) {
   return (
-    <RightPanelPageEdge>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-busy={pending || undefined}
-              aria-label="Read again"
-              data-panel-refresh=""
-              onClick={onRefresh}
-              size="icon-sm"
-              variant="ghost-muted"
-            />
-          }
-        >
-          {pending ? <Spinner size="sm" /> : <RefreshCwIcon />}
-        </TooltipTrigger>
-        <TooltipPopup>Read again</TooltipPopup>
-      </Tooltip>
-    </RightPanelPageEdge>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-busy={pending || undefined}
+            aria-label="Read again"
+            data-panel-refresh=""
+            onClick={onRefresh}
+            size="icon-sm"
+            variant="ghost-muted"
+          />
+        }
+      >
+        {pending ? <Spinner size="sm" /> : <RefreshCwIcon />}
+      </TooltipTrigger>
+      <TooltipPopup>Read again</TooltipPopup>
+    </Tooltip>
   );
 }
 
 /**
- * A page's content under its head: its groups 28 px apart, scrolling inside the page. `fill` gives
+ * A page's content: its groups 28 px apart, scrolling inside the page. `fill` gives
  * one pane the page's whole height (a tree, a table) instead.
  */
 export function PanelPageBody({
@@ -245,9 +243,8 @@ export function PanelRowEnd({
 }
 
 /**
- * A page that holds nothing yet: its mark, what will be here and how it comes, and at most one
- * press, on a quiet well at the page's top, as tall as what it says. The press stands here and not at the
- * head's edge while the page is empty.
+ * A page that holds nothing yet: the page's first row says so, in the card and on the edges its rows
+ * will have. Its mark, what will be here and how it comes, and the page's press at the row's end.
  */
 export function PanelEmpty({
   mark,
@@ -264,36 +261,57 @@ export function PanelEmpty({
 }) {
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", PAGE_INSET)} data-panel-page-state="empty">
-      <Card className="min-h-72 justify-center" variant="well">
-        <EmptyState
-          action={action}
-          level={3}
-          mark={<LogoTile size="lg">{mark}</LogoTile>}
-          size="section"
+      <PanelRows>
+        <Row
+          control={action}
+          lead={<LogoTile>{mark}</LogoTile>}
+          line={children}
+          lineWraps
           title={title}
-        >
-          {children}
-        </EmptyState>
-      </Card>
+        />
+      </PanelRows>
     </div>
   );
 }
 
-/** A page reading its source: its own shape held, in its place, until the answer replaces it. */
+/**
+ * A page reading its source: its own shape held, in its place, until the answer replaces it. Rows
+ * stand as the page's will, under its first group's heading unless its tools already stand there.
+ */
 export function PanelReading({
   label,
   shape = "rows",
+  underTools = false,
 }: {
   /** What is being read, for assistive technology. */
   readonly label: string;
   readonly shape?: LoadingShape;
+  /** The page's first line, its tools, stands while it reads. */
+  readonly underTools?: boolean;
 }) {
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col", PAGE_INSET)} data-panel-page-state="reading">
       {shape === "rows" ? (
-        <Card size="rows" variant="flat">
-          <Loading count={3} label={label} shape="rows" />
-        </Card>
+        <Loading label={label}>
+          <div className="flex flex-col gap-2">
+            {underTools ? null : (
+              <div className="flex h-7 items-center">
+                <Skeleton className="h-3 w-28" />
+              </div>
+            )}
+            <Card size="rows" variant="flat">
+              {[0, 1, 2].map((row) => (
+                <div className="flex h-14 items-center gap-3 px-2.5" key={row}>
+                  <Skeleton className="size-8 shrink-0" />
+                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <Skeleton className="h-3 w-2/5" />
+                    <Skeleton className="h-2.5 w-3/5" />
+                  </div>
+                </div>
+              ))}
+            </Card>
+          </div>
+        </Loading>
       ) : (
         <Loading label={label} shape={shape} />
       )}

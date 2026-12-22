@@ -4,6 +4,13 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
+/** The one ground places stand on, side by side, 3 px (`p-0.75`) around them: 34 px tall. */
+export const PLACE_GROUND =
+  "rounded-control bg-(--place-switch-ground) ring-1 ring-sidebar-border [--place-switch-ground:var(--color-sidebar)]";
+
+/** The place a person stands on, on that ground. */
+export const PLACE_RAISED = "bg-popover text-foreground shadow-sm ring-1 ring-foreground/6";
+
 /**
  * Places side by side on one ground, the one the person stands on raised: a header's way between
  * a project, its Mate and a crewmate. Each place is its own press (a bare `Button`, a menu's or a
@@ -21,7 +28,10 @@ export function PlaceSwitch({
   return (
     <nav
       aria-label={label}
-      className="flex h-8.5 min-w-0 items-center gap-0.75 rounded-control bg-(--place-switch-ground) p-0.75 ring-1 ring-sidebar-border [--place-switch-ground:var(--color-sidebar)] [-webkit-app-region:no-drag]"
+      className={cn(
+        "flex h-8.5 min-w-0 items-center gap-0.75 p-0.75 [-webkit-app-region:no-drag]",
+        PLACE_GROUND,
+      )}
       data-slot="place-switch"
     >
       {children}
@@ -40,7 +50,7 @@ export function PlaceSwitchItem({
       className={cn(
         "inline-flex h-7 min-w-0 items-center gap-1.5 rounded-mark px-2 text-body font-medium whitespace-nowrap transition-colors duration-150 ease-out-strong",
         raised
-          ? "bg-popover text-foreground shadow-sm ring-1 ring-foreground/6"
+          ? PLACE_RAISED
           : "text-muted-foreground pointer-fine:group-hover/place:bg-sidebar-foreground/6 pointer-fine:group-hover/place:text-foreground",
         className,
       )}

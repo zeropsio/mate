@@ -393,7 +393,7 @@ export function AdobeSceneView({ messages, panel }: AdobeScene) {
               terminalLabelsById={new Map()}
               widthStorageKey="mate:design-adobe:panel-width"
             >
-              <RightPanelPage kind="express" mate={MATE}>
+              <RightPanelPage kind="express">
                 <ExpressPanel
                   environmentId={environmentId}
                   history={panel}

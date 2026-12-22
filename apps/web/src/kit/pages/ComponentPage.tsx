@@ -168,7 +168,6 @@ function ComponentHeader({
               onClick={() => onTabChange(id)}
               render={<button type="button" />}
               role="tab"
-              size="md"
               tabId={id}
               tabIndex={id === tab ? 0 : -1}
             >

@@ -542,27 +542,28 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
     ) : null;
 
   const toolbar = (
-    <>
-      {canRefreshGitDiff ? (
-        <PanelRefresh onRefresh={refreshGitDiff} pending={branchDiffPreview.isPending} />
-      ) : null}
-      <CodeChangesToolbar
-        choices={choices}
-        collapse={files.length > 0 ? { allCollapsed, onToggle: toggleAllFiles } : null}
-        compare={compare}
-        onChoose={selectChoice}
-        shown={shownChoice}
-        stat={files.length > 0 ? lineStat : null}
-        view={{
-          mode: diffRenderMode,
-          onMode: setDiffRenderMode,
-          wrap: wordWrap,
-          onWrap: setWordWrap,
-          ignoreWhitespace: diffIgnoreWhitespace,
-          onIgnoreWhitespace: setDiffIgnoreWhitespace,
-        }}
-      />
-    </>
+    <CodeChangesToolbar
+      reading={shown.kind === "reading"}
+      choices={choices}
+      collapse={files.length > 0 ? { allCollapsed, onToggle: toggleAllFiles } : null}
+      compare={compare}
+      onChoose={selectChoice}
+      refresh={
+        canRefreshGitDiff ? (
+          <PanelRefresh onRefresh={refreshGitDiff} pending={branchDiffPreview.isPending} />
+        ) : null
+      }
+      shown={shownChoice}
+      stat={files.length > 0 ? lineStat : null}
+      view={{
+        mode: diffRenderMode,
+        onMode: setDiffRenderMode,
+        wrap: wordWrap,
+        onWrap: setWordWrap,
+        ignoreWhitespace: diffIgnoreWhitespace,
+        onIgnoreWhitespace: setDiffIgnoreWhitespace,
+      }}
+    />
   );
 
   // An empty diff proves nothing while whitespace is hidden: git's status does, of the default base.
@@ -573,14 +574,14 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
   const state: ReactNode = !activeThread ? (
     // A conversation on its way in loads; only no conversation at all asks for one.
     routeThreadRef ? (
-      <PanelReading label="The conversation's changes" />
+      <PanelReading label="The conversation's changes" underTools />
     ) : (
       <PanelEmpty mark={<GitBranchIcon />} title="No conversation open">
         Open one to see what it changed.
       </PanelEmpty>
     )
   ) : shown.kind === "reading" || (shown.kind === "nothing-outside-main" && !statusChecked) ? (
-    <PanelReading label="The changes" />
+    <PanelReading label="The changes" underTools />
   ) : shown.kind === "no-code" ? (
     <PanelEmpty mark={<GitBranchIcon />} title="No code yet">
       {`What ${mateName ?? "the Mate"} changes shows up here.`}
@@ -608,6 +609,7 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
   ) : isLoadingPreview || preview === null ? (
     <PanelReading
       label={selectedGitScope === "unstaged" ? "The uncommitted changes" : "The branch's changes"}
+      underTools
     />
   ) : nothingShown && shownChoice && diffIgnoreWhitespace && !nothingToHide ? (
     <PanelEmpty

@@ -37,8 +37,7 @@ export type HarnessPageKind = Exclude<RightPanelSurface["kind"], "file" | "termi
 export function HarnessPage({
   page,
   surface,
-  beside = [],
-  mate,
+  beside,
   width,
   children,
 }: {
@@ -46,7 +45,6 @@ export function HarnessPage({
   /** The tab itself, where its kind alone does not make one (a shell, a site). */
   readonly surface?: RightPanelSurface;
   readonly beside?: ReadonlyArray<HarnessPageKind>;
-  readonly mate: string;
   readonly width?: number;
   readonly children: ReactNode;
 }) {
@@ -70,7 +68,7 @@ export function HarnessPage({
       onCopyFilePath={nothing}
       pendingSurfaceIds={new Set()}
       surfaces={[
-        ...beside
+        ...(beside ?? [])
           .filter((kind) => kind !== shown.kind)
           .map((kind): RightPanelSurface => ({ id: kind, kind }) as RightPanelSurface),
         shown as RightPanelSurface,
@@ -81,9 +79,7 @@ export function HarnessPage({
       {shown.kind === "browser" ? (
         children
       ) : (
-        <RightPanelPage kind={shown.kind} mate={mate}>
-          {children}
-        </RightPanelPage>
+        <RightPanelPage kind={shown.kind}>{children}</RightPanelPage>
       )}
     </RightPanelTabs>
   );

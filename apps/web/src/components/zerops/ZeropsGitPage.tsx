@@ -259,9 +259,9 @@ function ZeropsGitOverview(props: OverviewProps) {
                 : "flex items-center justify-between gap-4"
             }
           >
-            <TabStrip activeId={tab} flush items={tabs} onSelect={selectTab}>
+            <TabStrip activeId={tab} items={tabs} onSelect={selectTab}>
               {tabs.map((item) => (
-                <Tab key={item.id} tabId={item.id} active={tab === item.id} size="md">
+                <Tab key={item.id} tabId={item.id} active={tab === item.id}>
                   <TabPress onClick={() => selectTab(item.id)}>
                     <TabLabel>{item.label}</TabLabel>
                     {item.count === undefined || item.count === 0 ? null : (

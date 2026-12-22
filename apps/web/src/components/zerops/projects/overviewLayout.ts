@@ -25,8 +25,8 @@ export const ROW_CARD = "flex max-h-full min-h-0 min-w-0 snap-start rounded-shee
 export const CARD_ROOM = "flex min-h-0 w-full flex-col px-3 pt-4.5 pb-2.5";
 
 /**
- * The overview's filter: quiet tabs on its title's baseline, further from it than from each other
- * (under the bar on a phone, their words on the page's own edge); a finger's touch reaches 44 px.
+ * The overview's filter beside its title (under the bar on a phone, on the page's own edge); a
+ * finger's touch reaches 44 px.
  */
 export const FILTERS =
-  "flex items-center sm:ms-1.5 sm:top-0.5 max-sm:-ms-2.5 pointer-coarse:*:data-[slot=tab]:relative pointer-coarse:*:data-[slot=tab]:after:absolute pointer-coarse:*:data-[slot=tab]:after:inset-x-0 pointer-coarse:*:data-[slot=tab]:after:-inset-y-2";
+  "sm:ms-1.5 pointer-coarse:*:data-[slot=tab]:relative pointer-coarse:*:data-[slot=tab]:after:absolute pointer-coarse:*:data-[slot=tab]:after:inset-x-0 pointer-coarse:*:data-[slot=tab]:after:-inset-y-2";
