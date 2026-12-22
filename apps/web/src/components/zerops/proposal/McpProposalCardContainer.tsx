@@ -191,19 +191,23 @@ function LiveMcpProposal(
     }, wait);
     return () => window.clearTimeout(timer);
   }, [approvedAt, keepsAdds, readFor, refresh]);
+  // Once that read answered, a later read of the same list takes nothing back.
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
+  const answered =
+    approvedAt !== null && readFor === approvedAt && !mcp.state.busy && mcp.state.error === null;
+  if (answered && answeredFor !== approvedAt) setAnsweredFor(approvedAt);
+  const [busy, setBusy] = useState(false);
   const status = mcpProposalStatus({
     proposal,
     stage,
     failure: handle.decision?.state === "failed" ? handle.decision.message : undefined,
     list,
-    readSince:
-      approvedAt !== null && readFor === approvedAt && !mcp.state.busy && mcp.state.error === null,
+    readSince: approvedAt !== null && answeredFor === approvedAt && !busy,
     driver,
     logins: mcp.logins,
   });
   const signIns = mcpServerSignIns(list, name, driver, mcp.logins);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
   /** The agent whose sign-in runs in this card's dialog. */
   const [signing, setSigning] = useState<McpSigner | null>(null);
   if (signing !== null && list !== null && !mcpSignInWaits(signIns, signing)) setSigning(null);
