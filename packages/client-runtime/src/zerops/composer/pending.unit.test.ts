@@ -45,11 +45,18 @@ it("CP19: Text is not inserted into the draft while an approval or a question wa
 
 // witness: packages/client-runtime/src/zerops/composer/pending.ts | return input.compressing ? → return !input.compressing ?
 it("CP20: A send while a pasted image is still compressing is refused and says so; a held send is refused without that word", () => {
-  const input = { providerPicked: true, sendBlocked: false, compressing: true };
+  const input = { providerPicked: true, sendBlocked: false, waits: false, compressing: true };
   expect(sendRefusal(input)).toBe("compressing");
   expect(sendRefusal({ ...input, sendBlocked: true })).toBe("blocked");
   expect(sendRefusal({ ...input, providerPicked: false, compressing: false })).toBe("blocked");
   expect(sendRefusal({ ...input, compressing: false })).toBeNull();
+});
+
+// witness: packages/client-runtime/src/zerops/composer/pending.ts | if (input.waits) return "waits"; → if (input.waits && input.providerPicked) return "waits";
+it("CP-PRESS-WAITS: A send pressed while its conversation still loads, its link is down or its agents are not read yet waits to go, even while Send is held for it; breaks: the press right after a page loads is swallowed and the message never leaves", () => {
+  const input = { providerPicked: false, sendBlocked: true, waits: true, compressing: false };
+  expect(sendRefusal(input)).toBe("waits");
+  expect(sendRefusal({ ...input, waits: false })).toBe("blocked");
 });
 
 // witness: packages/client-runtime/src/zerops/composer/pending.ts | input.running || → false ||

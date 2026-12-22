@@ -263,6 +263,7 @@ export function useConversationSend(input: ConversationSendInput) {
     getComposerAim,
     getComposerAimSent,
     clearComposerAim,
+    settleComposerSend,
   } = useComposerDraftStore.getState();
   // The command holds its Mate until it answers, even when the person opens another conversation.
   const startThreadTurn = useMateCommand(threadEnvironment.startTurn, { reportFailure: false });
@@ -346,6 +347,13 @@ export function useConversationSend(input: ConversationSendInput) {
     }
   };
 
+  // The words a queued message was sent with stand saved until it lands or is taken back.
+  const settleSavedSend = (
+    savedSend: Parameters<typeof settleComposerSend>[1] | undefined,
+    outcome: "accepted" | "failed",
+  ) => {
+    if (savedSend !== undefined) settleComposerSend(routeThreadRef, savedSend, outcome);
+  };
   // Stop and Cancel put queued content back without dropping any attachments.
   const restoreQueuedMessagesToComposer = (messages: ReadonlyArray<QueuedComposerMessage>) => {
     if (messages.length === 0) return;
@@ -356,6 +364,7 @@ export function useConversationSend(input: ConversationSendInput) {
           kind: "waits",
           why: "It was stopped before it went.",
         });
+      settleSavedSend(message.savedSend, "accepted");
     }
     // The draft holds at most the per-turn cap of attachments. The pictures'
     // overflow goes back into the queue so nothing is lost, its places out of
@@ -506,6 +515,7 @@ export function useConversationSend(input: ConversationSendInput) {
         // An empty replay would block the queue on every boundary.
         if (queuedMessage && activeThreadKey) {
           useQueuedMessageStore.getState().remove(activeThreadKey, queuedMessage.id);
+          settleSavedSend(queuedMessage.savedSend, "accepted");
         }
         break;
       case "thread-error":
@@ -622,10 +632,15 @@ export function useConversationSend(input: ConversationSendInput) {
         ? getComposerAim(routeThreadRef)
         : undefined;
     const aimSent = aimed === undefined ? undefined : getComposerAimSent(routeThreadRef);
+    // Every send knows its ids: one whose answer never came goes again with the same ones.
     const ids: ComposerSendIds | undefined =
-      aimed === undefined
-        ? sendIds
-        : { commandId: newCommandId(), messageId: newMessageId(), about: aimed };
+      queuedMessage === undefined && sendIds === undefined
+        ? {
+            commandId: newCommandId(),
+            messageId: newMessageId(),
+            ...(aimed === undefined ? {} : { about: aimed }),
+          }
+        : sendIds;
 
     const accountStillOpen = captureAccountLifetime();
     const releaseSend = sendFlights.begin(routeThreadKey);
@@ -668,13 +683,22 @@ export function useConversationSend(input: ConversationSendInput) {
         const outcome = queuedSendOutcome(failure, message.retries ?? 0);
         if (outcome.action === "drop") {
           store.remove(activeThreadKey, message.id);
+          settleSavedSend(message.savedSend, "accepted");
           noticeDoor.add(noticeDoor.stacked({ type: "info", title: outcome.reason }));
         } else if (outcome.action === "requeue") {
           store.requeueAtFront(
             activeThreadKey,
             attemptIds === undefined ? message : { ...message, sendIds: attemptIds },
           );
-        } else store.holdAtFront(activeThreadKey, message, outcome.reason);
+        } else {
+          store.holdAtFront(
+            activeThreadKey,
+            message,
+            outcome.reason,
+            outcome.unanswered === true ? attemptIds : undefined,
+          );
+          settleSavedSend(message.savedSend, "failed");
+        }
       };
       // A live send that failed goes back into the composer, unless the user
       // has started writing something else there in the meantime.
@@ -932,8 +956,20 @@ export function useConversationSend(input: ConversationSendInput) {
         const interrupted = isAtomCommandInterrupted(failure);
         const failureWhy = interrupted ? SEND_INTERRUPTED : failureWords(failureError, SEND_FAILED);
         sendTurnReceipts?.failed(environmentId, messageIdForSend, stage === "start");
-        const restoreLiveSend = !queuedMessage && accountStillOpen() && composerLeftEmpty();
-        if (queuedMessage || restoreLiveSend) {
+        // A send whose answer never came may have reached the Mate: back in the composer it would
+        // read as unsent, and the person's next press would land it twice. It waits in the
+        // conversation and goes again by itself, with its own ids.
+        const queuedFailure: QueuedSendFailure = interrupted
+          ? { kind: "interrupted" }
+          : { kind: "error", error: failureError };
+        const goesAgain =
+          !queuedMessage &&
+          activeThreadKey !== null &&
+          accountStillOpen() &&
+          queuedSendOutcome(queuedFailure, 0).action === "requeue";
+        const restoreLiveSend =
+          !queuedMessage && !goesAgain && accountStillOpen() && composerLeftEmpty();
+        if (queuedMessage || goesAgain || restoreLiveSend) {
           setOptimisticUserMessages((existing) => {
             const removed = existing.filter((message) => message.id === messageIdForSend);
             for (const message of removed) {
@@ -943,22 +979,34 @@ export function useConversationSend(input: ConversationSendInput) {
             return next.length === existing.length ? existing : next;
           });
         }
+        // The optimistic row's preview URLs were just revoked, so the images
+        // need fresh ones before the row can show them again.
+        const freshImages = () =>
+          (queuedMessage?.images ?? composerImagesSnapshot).map(cloneComposerImageForRetry);
         if (queuedMessage) {
-          // The optimistic row's preview URLs were just revoked, so the images
-          // need fresh ones before the row can show them again.
-          abortQueuedReplay(
-            interrupted ? { kind: "interrupted" } : { kind: "error", error: failureError },
-            { ...queuedMessage, images: queuedMessage.images.map(cloneComposerImageForRetry) },
-          );
+          abortQueuedReplay(queuedFailure, { ...queuedMessage, images: freshImages() });
+        } else if (goesAgain) {
+          const { notes, vaultChanges } = turnContextFor(outgoingMessageText);
+          abortQueuedReplay(queuedFailure, {
+            id: messageIdForSend,
+            savedSend: messageIdForSend,
+            prompt: promptTyped,
+            images: freshImages(),
+            files: composerFilesSnapshot,
+            terminalContexts: composerTerminalContextsSnapshot,
+            reviewComments: composerReviewCommentsSnapshot,
+            agentNotes: notes,
+            vaultChanges,
+            submissionIntent: resolvedSubmissionIntent,
+            createdAt: messageCreatedAt,
+          });
         } else if (restoreLiveSend) {
           restoreSentToComposer(messageIdForSend);
         } else if (accountStillOpen()) {
-          useComposerDraftStore
-            .getState()
-            .settleComposerSend(routeThreadRef, messageIdForSend, "failed");
+          settleComposerSend(routeThreadRef, messageIdForSend, "failed");
         }
         // A queued send's reason is its bubble's to say (`abortQueuedReplay`).
-        if (!queuedMessage && !interrupted) {
+        if (!queuedMessage && !goesAgain && !interrupted) {
           if (isLocalDraftThread && draftId && wasBootstrapThreadDeleted(failureError)) {
             const failedDraftSession = getDraftSession(draftId);
             if (failedDraftSession?.threadId === threadIdForSend) {
@@ -1103,15 +1151,17 @@ export function useConversationSend(input: ConversationSendInput) {
         return failTurn(startResult, "start");
       }
 
-      if (!queuedMessage) {
-        useComposerDraftStore
-          .getState()
-          .settleComposerSend(routeThreadRef, messageIdForSend, "accepted");
-      }
-      // Gone with its turn: a send that failed went back to the composer still aimed.
-      if (aimed !== undefined) clearComposerAim(routeThreadRef);
+      settleSavedSend(queuedMessage ? queuedMessage.savedSend : messageIdForSend, "accepted");
+      // Gone with its turn: a send that failed went back to the composer still aimed. One that
+      // waited for the link lands its composer's aim, unless the person aimed anew meanwhile.
+      const landed =
+        queuedMessage?.savedSend !== undefined &&
+        attemptIds?.about !== undefined &&
+        getComposerAim(routeThreadRef) === attemptIds.about;
+      const landedSent = landed ? getComposerAimSent(routeThreadRef) : aimSent;
+      if (aimed !== undefined || landed) clearComposerAim(routeThreadRef);
       // Out: what the aim's maker does now (Ask to change it sends the change back with these words).
-      aimSent?.();
+      landedSent?.();
       input.onTurnContextTold(turnAgentNotes, toldVault);
       // The turn is under way and will spend quota, so that thread's limits
       // snapshot is stale. Uploads may have outlasted a navigation, so only

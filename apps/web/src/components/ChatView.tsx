@@ -5860,6 +5860,14 @@ function ConversationView(props: ChatViewProps) {
                                     : // Out of reach, the send says why in the Mate's own words.
                                       mateAwayWords)
                               }
+                              sendWaits={
+                                activeEnvironmentUnavailable ||
+                                threadDetailLoading ||
+                                pendingSend !== undefined ||
+                                feedbackUploading ||
+                                isSendBusy ||
+                                admission.sendWaits
+                              }
                               zeropsSendBlockReason={zeropsSendBlockReason ?? null}
                               onSendableChange={setComposerSendable}
                               // With attachments or contexts aboard the pick just inserts the

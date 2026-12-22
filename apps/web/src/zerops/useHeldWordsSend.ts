@@ -22,6 +22,7 @@ import type { HeldWords } from "./draftStorage";
 import { useMateReadOnly } from "./useMateReadOnly";
 import { useMateWrite } from "./useMateWrite";
 import { useSecondsNowMs } from "./useNowMs";
+import { notSentBesideDraft } from "./useAskMate";
 import { useOpenMate } from "./useOpenMate";
 import { mateEnvironmentOf } from "./useZeropsMates";
 
@@ -150,9 +151,10 @@ export function useHeldWordsSend(held: HeldWords): void {
         if (close === null || threadRef === null)
           return kept(`Not sent to ${held.name}`, WHY.first);
         dropHeldWords(held);
-        useComposerDraftStore.getState().requestSend(threadRef, held.text);
+        const asked = useComposerDraftStore.getState().requestSend(threadRef, held.text);
         close();
         open();
+        if (!asked) noticeDoor.add(notSentBesideDraft(held.name));
         return;
       }
       default:

@@ -5,7 +5,7 @@ import type { SentAsk } from "@t3tools/client-runtime/data";
 import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/mate";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 import { accountMemory } from "../zerops/accountMemory";
-import { continueTooLate } from "../zerops/sendRefusal";
+import { continueTooLate, sendUnanswered } from "../zerops/sendRefusal";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   type EnvironmentId,
@@ -1120,7 +1120,7 @@ export function sendStepAfterUploads(input: {
  */
 type QueuedSendOutcome =
   | { readonly action: "requeue" }
-  | { readonly action: "hold"; readonly reason: string }
+  | { readonly action: "hold"; readonly reason: string; readonly unanswered?: true }
   | { readonly action: "drop"; readonly reason: string };
 
 /** How many times a send interrupted goes back before it is held for the person. */
@@ -1133,8 +1133,8 @@ const errorWords = (error: unknown): string | undefined => {
 };
 
 /**
- * A queued send that did not go. A failure of the moment — the command interrupted, the link
- * dropped, the account's access still being read when its wait ran out — goes back unheld for
+ * A send that did not go. A failure of the moment — the command interrupted, the link dropped,
+ * the Mate's answer never here, the account's access still being read when its wait ran out — goes back unheld for
  * the drain to send once the link and the gates allow, up to {@link QUEUED_SEND_RETRIES} times.
  * A refusal with words — D6, an upload, the server's own — is held with them, for its bubble to
  * say and the person to retry; a press too late to go on with a run that broke off is dropped
@@ -1156,11 +1156,16 @@ export function queuedSendOutcome(failure: QueuedSendFailure, retries: number): 
           error !== null &&
           (error as { readonly _tag?: unknown })._tag === "CapabilityRefusal" &&
           (error as { readonly waitable?: unknown }).waitable === true) ||
+        sendUnanswered(error) ||
         isTransportConnectionErrorMessage(words);
       if (momentary) {
         return retries < QUEUED_SEND_RETRIES
           ? { action: "requeue" }
-          : { action: "hold", reason: "Couldn't reach it. Retry when it's back." };
+          : {
+              action: "hold",
+              reason: "Couldn't reach it. Retry when it's back.",
+              unanswered: true,
+            };
       }
       if (continueTooLate(error)) {
         return { action: "drop", reason: words ?? "Nothing to pick up again." };

@@ -115,9 +115,10 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
 
 // Flush pending composer draft writes before page unload to prevent data loss.
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  window.addEventListener("beforeunload", () => {
-    composerDebouncedStorage.flush();
-  });
+  const flush = () => composerDebouncedStorage.flush();
+  window.addEventListener("beforeunload", flush);
+  // A phone closes a page it has hidden without asking it first.
+  window.addEventListener("pagehide", flush);
 }
 
 const PersistedPictureRect = Schema.Struct({
@@ -577,8 +578,12 @@ interface ComposerDraftStoreState {
    * `ids` are for a send several clients may make at once (a Mate's stand-up,
    * asked by every client its person has open): the same ids make the same
    * command, and the server takes a command once.
+   *
+   * Words the person typed there and did not send are never written over, nor sent for them: a
+   * prompt that does not carry them joins them in the composer, and all of it waits for the
+   * person's own Send. `false` then: the asker says so.
    */
-  requestSend: (threadRef: ComposerThreadTarget, prompt: string, ids?: ComposerSendIds) => void;
+  requestSend: (threadRef: ComposerThreadTarget, prompt: string, ids?: ComposerSendIds) => boolean;
   /** Taken once by the composer, so a re-render never sends twice. */
   takeSendRequest: (threadRef: ComposerThreadTarget) => ComposerSendRequest | null;
   /** Withdraws the filed request carrying `messageId`; false when none is filed. */
@@ -2476,12 +2481,18 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
         },
         requestSend: (threadRef, prompt, ids) => {
           const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
-          if (threadKey.length === 0) return;
+          if (threadKey.length === 0) return false;
+          const typed = get().getComposerDraft(threadRef)?.prompt.trim() ?? "";
+          if (!prompt.includes(typed)) {
+            if (!typed.includes(prompt.trim())) get().setPrompt(threadRef, `${typed}\n\n${prompt}`);
+            return false;
+          }
           get().setPrompt(threadRef, prompt);
           const request: ComposerSendRequest = ids === undefined ? { prompt } : { prompt, ids };
           set((state) => ({
             sendRequestsByThreadKey: { ...state.sendRequestsByThreadKey, [threadKey]: request },
           }));
+          return true;
         },
 
         takeSendRequest: (threadRef) => {

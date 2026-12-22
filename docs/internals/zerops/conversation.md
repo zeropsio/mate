@@ -261,5 +261,14 @@ where a test sentence names that row, and updates the row in the same commit.
   its time went to ("worked", "wrote"). _Why:_ Two origins made the clock hold and the worked line
   leave the session opening out. _Held by:_ CS37
 - An unanswered send waits as long as its socket holds; after a minute the message says the Mate has
-  not confirmed it yet. _Why:_ A cut call returned the words to the composer and the next Send
-  landed them twice. _Held by:_ client tests
+  not confirmed it yet. Cut off, it stays in the conversation and goes again by itself with its own
+  ids once the Mate is back; after three tries it stands there with Retry, the same ids kept. The
+  tab closed meanwhile, its words are in the composer on the next open unless the Mate has them.
+  _Why:_ A cut call returned the words to the composer and the next Send landed them twice.
+  _Held by:_ RPB-NO-ANSWER, CS-UNANSWERED-IDS
+- A Send pressed while the conversation loads, the link is down or the Mate updates is held: the
+  words stay in the composer, Send turns, and it goes once it can; Esc takes it back. _Why:_ The
+  press was swallowed and the message never left. _Held by:_ CP-PRESS-WAITS
+- A send asked for from elsewhere (the jump box, a page's Ask) never writes over words typed in that
+  composer, nor sends them: it joins them and waits for the person's Send, and a notice says so.
+  _Why:_ The jump box's first message replaced a draft. _Held by:_ RP-WORDS-KEPT

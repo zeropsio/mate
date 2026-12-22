@@ -1,13 +1,19 @@
 import {
+  CommandId,
   CrewHandle,
   EnvironmentId,
+  MessageId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
-import { isQueuedMessageDue, type QueuedComposerMessage } from "../../queuedMessageStore";
+import {
+  isQueuedMessageDue,
+  useQueuedMessageStore,
+  type QueuedComposerMessage,
+} from "../../queuedMessageStore";
 import { sendRoute } from "./conversationSend.logic";
 
 type Input = Parameters<typeof sendRoute>[0];
@@ -188,4 +194,14 @@ it("CS-RESENT: A message whose send was interrupted goes again mid-turn as the M
 it("CS-DUE: A message that has not reached the Mate is due at once, mid-turn too, and one the person holds waits for their Send now; breaks: an interrupted send waits in the tab for a tool call or the turn's end, and never goes once the tab closes", () => {
   expect(isQueuedMessageDue(resent)).toBe(true);
   expect(isQueuedMessageDue({ holdUntilUserAction: true })).toBe(false);
+});
+
+// witness: apps/web/src/queuedMessageStore.ts | ...(unanswered === undefined ? {} : { sendIds: unanswered }), → ...{},
+it("CS-UNANSWERED-IDS: A send its Mate never answered goes on Retry with the ids it had, and one the Mate refused with fresh ones; breaks: Retry lands a message a second time when the Mate had it before the connection broke", () => {
+  const ids = { commandId: CommandId.make("command"), messageId: MessageId.make("message") };
+  const queue = useQueuedMessageStore.getState();
+  queue.holdAtFront("cut", resent, "No answer.", ids);
+  expect(queue.release("cut", resent.id)?.sendIds).toEqual(ids);
+  queue.holdAtFront("refused", { ...resent, sendIds: ids }, "Refused.");
+  expect(queue.release("refused", resent.id)?.sendIds).toBeUndefined();
 });

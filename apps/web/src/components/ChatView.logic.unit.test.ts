@@ -48,6 +48,19 @@ it("RPB-STALEPRESS: A queued Try again or Continue the engine refuses as too lat
   });
 });
 
+// witness: apps/web/src/components/ChatView.logic.ts | sendUnanswered(error) || → false ||
+it("RPB-NO-ANSWER: A send whose answer never came goes again by itself, then stands unanswered with Retry, and is never taken for one the Mate refused; breaks: a message sent as the connection broke is back in the composer though the Mate has it, and the next press lands it twice", () => {
+  const cut = {
+    kind: "error" as const,
+    error: new OrchestrationDispatchCommandError({
+      message: "The Mate did not answer.",
+      cause: new EngineOperationFailed({ outcome: "unresolved", message: "No answer." }),
+    }),
+  };
+  expect(queuedSendOutcome(cut, 0)).toEqual({ action: "requeue" });
+  expect(queuedSendOutcome(cut, 99)).toMatchObject({ action: "hold", unanswered: true });
+});
+
 // witness: apps/web/src/components/ChatView.logic.ts |       aim = back.about ?? null; →       if (back.about !== undefined) aim = back.about;
 it("RPB-STOP-ORDER: Two messages a Stop took back return to the composer oldest first, after what the person typed, aimed where the newest one was aimed, at no Draft when it was aimed at none; a refused send goes back only into an empty composer; breaks: a Stop over a message aimed at Draft #7 and a newer one aimed at none leaves the composer aimed at #7", () => {
   const about = { kind: "change" as const, appId: "app-1", number: 7 };

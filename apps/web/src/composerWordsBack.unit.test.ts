@@ -221,3 +221,15 @@ it("RP-WORDS-BOARD: A Board message coming back alone into an empty draft comes 
   );
   expect(withBoardBack("", [plain], "fix the failing build")).toBe("fix the failing build");
 });
+
+// witness: apps/web/src/composerDraftStore.ts | if (!prompt.includes(typed)) { → if (false) {
+it("RP-WORDS-KEPT: A send asked for from elsewhere joins words the person had typed in that composer and is left for them to send, and goes by itself only where none wait or it carries them; breaks: the jump box's first message to a Mate replaces the draft typed in its conversation", () => {
+  const target = conversation();
+  const drafts = useComposerDraftStore.getState();
+  drafts.setPrompt(target, "Half a thought");
+  expect(drafts.requestSend(target, "Fix the footer")).toBe(false);
+  expect(draftOf(target)?.prompt).toBe("Half a thought\n\nFix the footer");
+  expect(drafts.takeSendRequest(target)).toBeNull();
+  expect(drafts.requestSend(target, "Half a thought\n\nFix the footer")).toBe(true);
+  expect(drafts.takeSendRequest(target)).not.toBeNull();
+});

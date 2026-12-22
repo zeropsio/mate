@@ -1369,11 +1369,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`mateOperationPresses(useMateActions(…).actionsFor(candidate).entries)`: the End and Continue HQ offers for a Mate's stopped operation, which every surface drawing its stopped line draws; `useOwnMateDelete(projectId)`: a Stage's own Mate, its name, its deletion and its press, for the Stage's Remove dialog whose press deletes that Mate",
   },
   {
-    concept: "a press too late to go on with the run that broke off",
+    concept: "what a failed send says of its message",
     owner: [`${WEB}/zerops/sendRefusal.ts`],
-    answer: ["continueTooLate"],
+    answer: ["continueTooLate", "sendUnanswered"],
     derive: [],
-    read: "`continueTooLate` from `zerops/sendRefusal.ts`: a queued Try again or Continue the engine refused, as a run already went on with it or newer work came after it, is dropped with its words, never held to be sent again",
+    read: "`continueTooLate` from `zerops/sendRefusal.ts`: a queued Try again or Continue the engine refused, as a run already went on with it or newer work came after it, is dropped with its words, never held to be sent again; `sendUnanswered`: no answer came, so it goes again with its own ids",
   },
   {
     concept: "Mate version row",
