@@ -638,7 +638,7 @@ export function TasksList({
                   {mateTaskGroupName("queued")}
                 </Text>
                 {backlog.rows.length === 0 ? null : (
-                  <Badge count tone="neutral">
+                  <Badge count round tone="neutral">
                     {String(backlog.rows.length)}
                   </Badge>
                 )}

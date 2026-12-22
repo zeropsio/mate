@@ -166,6 +166,8 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
          * (the app bar's "+2" after the Drafts' 2).
          */
         readonly hollow?: boolean;
+        /** A 22 px circle, for one or two figures beside a section's title; more widen it. */
+        readonly round?: boolean;
         readonly children: ReactNode;
       }
     | {
@@ -204,6 +206,7 @@ function Badge({
   const wraps = "wrap" in props && props.wrap === true;
   const hollow = "hollow" in props && props.hollow === true;
   const counts = "count" in props && props.count === true;
+  const round = counts && "round" in props && props.round === true;
   const corner = (counts && "corner" in props ? props.corner : undefined) ?? "none";
   const cornered = corner !== "none";
   const form = dot === true ? "dot" : counts ? "count" : "pill";
@@ -218,6 +221,7 @@ function Badge({
         hollow &&
         !cornered &&
         "bg-transparent text-muted-foreground inset-ring-1 inset-ring-foreground/22",
+      round && "h-5.5 min-w-5.5 px-1",
       door && DOOR,
       className,
     ),
@@ -249,11 +253,13 @@ function Badge({
     hollow: _hollow,
     count: _count,
     corner: _corner,
+    round: _round,
     ...rest
   } = given as typeof given & {
     readonly wrap?: boolean;
     readonly hollow?: boolean;
     readonly count?: boolean;
+    readonly round?: boolean;
     readonly corner?: "out" | "in";
   };
 
