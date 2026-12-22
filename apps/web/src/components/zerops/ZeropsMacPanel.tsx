@@ -273,10 +273,7 @@ type MacWaitKind =
 function removal(removeCommands: ReadonlyArray<string>, forget: () => void) {
   const [remove, vpn] = removeCommands;
   return (
-    <Collapsible
-      data-zerops-mac-remove
-      render={<div className="mx-auto mt-8 w-full max-w-lg px-4" />}
-    >
+    <Collapsible data-zerops-mac-remove render={<div className="mx-auto mt-8 w-full max-w-lg" />}>
       <CollapsibleTrigger className="mx-auto flex rounded-mark text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         Remove this Mac
       </CollapsibleTrigger>
@@ -430,7 +427,7 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
         </div>
       ) : (
         <div
-          className="mx-auto mt-14 flex w-full max-w-lg flex-col items-center px-4 text-center"
+          className="mx-auto mt-14 flex w-full max-w-lg flex-col items-center text-center"
           data-zerops-mac-wait={wait.kind}
         >
           {macGlyph(wait.kind)}
