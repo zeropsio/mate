@@ -1,5 +1,5 @@
 import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
-import type { HqRun } from "@t3tools/shared/hqChanges";
+import type { HqOpen, HqRun } from "@t3tools/shared/hqChanges";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { expect, it } from "vite-plus/test";
 
@@ -559,6 +559,46 @@ it("ZV596: A preview of a Mate that wakes previews stands by its run: asleep or 
     "webc13.sprig.example",
     "webc14.sprig.example",
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/appAddresses.ts | if (sleeps && standsOnRun(change?.open, run) === false) continue; → if (sleeps && change === undefined) continue;
+it("ZV-PREVIEWLEFT: A preview its change no longer stands on, newer work pushed past its accepted version, is not listed asleep, while one the change still stands on is; breaks: a pushed Draft offers Wake it on the version before, and the press never wakes anything", () => {
+  const run = (change: number): HqRun => ({
+    slot: "preview",
+    repo,
+    part: "webstage",
+    host: `webc${change}`,
+    change,
+    role: "changed",
+    commit: null,
+    address: `https://webc${change}.sprig.example`,
+    state: "asleep",
+  });
+  const change = (number: number, runs: NonNullable<HqOpen["runs"]>) => ({
+    ...navigationStandingLiteral(number, "Checkout", standingLiterals.mergeableReader),
+    repos: [{ repo, hasHead: true }],
+    mateProjectId: wren.projectId,
+    open: { slot: null, address: null, state: null, runs },
+  });
+  const { sites } = mateAddressSites({
+    projectId: wren.projectId,
+    routes: [],
+    hostnames: [],
+    controlPlane: undefined,
+    pools: [],
+    leases: [],
+    poolPairs: [],
+    yourApp: {
+      runs: [run(12), run(13)],
+      changes: [
+        change(12, [{ repo, part: "webstage", setup: "webstage", host: "webpool-1", branch: "a" }]),
+        change(13, [{ repo, part: "webstage", setup: "webstage", host: "webc13", change: 13 }]),
+      ],
+      history: undefined,
+    },
+    wakesPreviews: true,
+  });
+  expect(sites.map(({ service }) => service)).toEqual(["webc13"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/appAddresses.ts |               if (stopped === true) return { answers: "stopped", open: false }; →               if (stopped === false) return { answers: "stopped", open: false };

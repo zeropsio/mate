@@ -364,6 +364,16 @@ function openCopyRuns(
 }
 
 /**
+ * Whether a change stands on a run of it, by what HQ's `open` names: not on a preview a push past
+ * its accepted version stopped, whose wake starts the Draft's dev copies instead. Undefined while
+ * HQ's word on the change is not read.
+ */
+export function standsOnRun(open: HqOpen | null | undefined, run: HqRun): boolean | undefined {
+  if (open === null) return false;
+  return open?.runs === undefined ? undefined : openCopyRuns(open, [run]).length > 0;
+}
+
+/**
  * Where the copy HQ's `open` stands on runs, by its runs' own slot in its Mate's runs report: a
  * Draft's dev copy, or its preview; unknown while the report holds none of them. The one answer the
  * card, the sheet and the change's status read, never `open.slot`, which HQ leaves null while no

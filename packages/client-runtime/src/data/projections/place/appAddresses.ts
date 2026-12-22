@@ -3,8 +3,9 @@
  * each Stage's and the Production's doors as `placePage` answers them, open where it says so, then
  * Dev's: each Mate's Drafts, its changes' previews and its main's previews as its runs report
  * names them (HQ's `runs`), each said open by the one rule (`isOpen`) where it is listed. A preview
- * of a Mate that wakes previews stands by its run, and stays listed asleep (`isListed`); so does a
- * Draft whose dev copy's pool sleeps, of a Mate that wakes dev copies, at the address it last served.
+ * of a Mate that wakes previews stands by its run, and stays listed asleep (`isListed`) while its
+ * change stands on it; so does a Draft whose dev copy's pool sleeps, of a Mate that wakes dev
+ * copies, at the address it last served.
  *
  * @module data/projections/place/appAddresses
  */
@@ -13,6 +14,7 @@ import type { HqChange, HqRun, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 
 import type { ZeropsService } from "../../../zerops/api/service.ts";
+import { standsOnRun } from "../../../zerops/changeSites.ts";
 import type { GroupFlow, GroupFlowAddress, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { Known } from "../../../zerops/knowledge/known.ts";
 import {
@@ -342,7 +344,13 @@ export function mateAddressSites(mate: MateAddressFacts) {
       ...(run.state === "building" ? { building: true as const } : {}),
     };
     if (run.slot === "main") add({ ...site, kind: "main" }, []);
-    else if (run.change !== undefined && yourApp !== undefined)
+    else if (run.change !== undefined && yourApp !== undefined) {
+      const ofRun = ({ number, mateProjectId }: Pick<HqChange, "number" | "mateProjectId">) =>
+        number === run.change && mateProjectId === projectId;
+      const change = yourApp.changes?.find(ofRun) ?? yourApp.history?.find(ofRun);
+      // Stopped by newer work, not asleep: a wake would start the Draft's dev copies, never this.
+      const sleeps = run.state === "asleep" || run.state === "waking";
+      if (sleeps && standsOnRun(change?.open, run) === false) continue;
       add(
         {
           ...site,
@@ -354,6 +362,7 @@ export function mateAddressSites(mate: MateAddressFacts) {
         },
         [],
       );
+    }
   }
   return { sites: [...sites.values()], drafts, devs };
 }
