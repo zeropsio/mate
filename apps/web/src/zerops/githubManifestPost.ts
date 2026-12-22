@@ -1,6 +1,7 @@
 /**
  * GitHub's "new app" page, reached from this tab: HQ's manifest posted the way that page reads it.
  */
+import { isElectron } from "~/env";
 import type { HqGithubManifestView } from "@t3tools/shared/hqGithub";
 
 /**
@@ -15,6 +16,8 @@ export function postManifest(
   form.method = "POST";
   form.action = view.postUrl;
   form.hidden = true;
+  // The Mac app's window keeps our page: the trip takes a sign-in window, the form with it.
+  if (isElectron) form.target = "_blank";
   const field = doc.createElement("input");
   field.type = "hidden";
   field.name = "manifest";

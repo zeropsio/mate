@@ -411,6 +411,10 @@
       "types": "./src/testing/longTempDir.ts",
       "import": "./src/testing/longTempDir.ts"
     },
+    "./desktopReleases": {
+      "types": "./src/desktopReleases.ts",
+      "import": "./src/desktopReleases.ts"
+    },
     "./devHome": {
       "types": "./src/devHome.ts",
       "import": "./src/devHome.ts"

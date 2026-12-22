@@ -54,6 +54,19 @@ function getWorkspaceFileAtom(
   });
 }
 
+/** The files whose typed text the Mate has not confirmed. */
+const unwritten = new Set<ReturnType<typeof drafts>>();
+const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+/** Leaving asks only while there is text to lose, so every other close, reload or quit stays silent. */
+function setDraft(draft: ReturnType<typeof drafts>, contents: string | null): void {
+  appAtomRegistry.set(draft, contents);
+  if (contents === null) unwritten.delete(draft);
+  else unwritten.add(draft);
+  if (typeof window === "undefined") return;
+  if (unwritten.size > 0) window.addEventListener("beforeunload", askBeforeLeaving);
+  else window.removeEventListener("beforeunload", askBeforeLeaving);
+}
+
 /** Only text typed in this client: the owner fact is never overwritten. */
 export function setProjectFileDraft(
   environmentId: EnvironmentId,
@@ -61,7 +74,7 @@ export function setProjectFileDraft(
   relativePath: string,
   contents: string,
 ): void {
-  appAtomRegistry.set(fileDraftAtom(environmentId, cwd, relativePath), contents);
+  setDraft(fileDraftAtom(environmentId, cwd, relativePath), contents);
 }
 export function getProjectFileDraft(
   environmentId: EnvironmentId,
@@ -80,7 +93,7 @@ export function confirmProjectFileQueryData(
 ): boolean {
   const atom = fileDraftAtom(environmentId, cwd, relativePath);
   if (appAtomRegistry.get(atom) !== contents) return false;
-  appAtomRegistry.set(atom, null);
+  setDraft(atom, null);
   return true;
 }
 

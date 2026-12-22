@@ -33,6 +33,12 @@ export class FileSaveCoordinator<A = unknown, E = unknown> {
     this.schedule(this.options.debounceMs);
   }
 
+  /** The page is going away: a draft still waiting out its pause is written now. */
+  flush(): void {
+    this.clearTimer();
+    void this.persistLatest();
+  }
+
   dispose(): void {
     this.disposed = true;
     this.clearTimer();

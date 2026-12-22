@@ -47,6 +47,7 @@ import { useHqAddress } from "~/zerops/projectFlows";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
+import { useBackOnPage } from "~/zerops/useBackOnPage";
 import { useNowMs } from "~/zerops/useNowMs";
 import {
   type GitMirrorAppEntry,
@@ -468,6 +469,7 @@ export function GithubConnectPickerView(props: GithubConnectPickerViewProps) {
   const [token, setToken] = useState("");
   // The trip pressed and not refused: one press leaves once.
   const [leaving, setLeaving] = useState(false);
+  useBackOnPage(useCallback(() => setLeaving(false), []));
   const [tried, setTried] = useState(false);
   const [pageOpened, setPageOpened] = useState(false);
   const account =

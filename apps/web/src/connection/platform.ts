@@ -84,7 +84,6 @@ function clientMetadata() {
       platform: navigator.platform,
       maxTouchPoints: navigator.maxTouchPoints,
     },
-    desktopBridge: window.desktopBridge,
   });
 }
 

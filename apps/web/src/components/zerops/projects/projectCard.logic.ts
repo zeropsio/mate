@@ -17,12 +17,10 @@ import {
   STAGE_MADE_STEPS,
   STAGE_SETTING_UP,
   flowStandingLine,
-  flowWorkStep,
   type ChangeStandingLine,
   type FlowPullRequest,
   type FlowReleaseRow,
   type GroupFlow,
-  type GroupFlowMate,
   type GroupFlowStop,
   type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
@@ -53,31 +51,6 @@ import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import { waitingKindOf, type WaitingKind } from "~/zerops/waiting.logic";
 import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
-
-/**
- * A broken place as what waits on the viewer: production down, its release or deploy failed — in
- * its own words, and the one verb: their Mate asked to fix it, or, with no Mate of theirs there,
- * the place's page, which says why.
- */
-export function placeFixWords(
-  line: Pick<PlaceLine, "kind" | "name" | "dot" | "words">,
-  fixer: string | undefined,
-  project: string,
-): { readonly text: string; readonly verb: string; readonly label: string } {
-  const place = placeLabel(line);
-  const what = line.words[0];
-  const text = line.dot === "down" || what === undefined ? `${place} is down` : `${place}: ${what}`;
-  return fixer === undefined
-    ? { text, verb: "See why", label: `See why in ${project}'s ${place.toLowerCase()}` }
-    : {
-        text,
-        verb: `Ask ${fixer} to fix it`,
-        label: `Ask ${fixer} to fix ${place.toLowerCase()} in ${project}`,
-      };
-}
-
-/** At most this many Mates stand on a card; past it the quiet ones fold. */
-const CARD_MATES_SHOWN = 4;
 
 /** A place's dot: green running, amber failed, red down, blue releasing, hollow when none. */
 export type PlaceDot = "running" | "failed" | "down" | "releasing" | "none" | "unknown";
@@ -532,53 +505,6 @@ export function cardSecondWords(input: {
 /** What the Mate said last, as its line quotes it. */
 const replyText = (reply: MateRowReply): string | undefined =>
   reply?.kind === "words" ? reply.text : reply?.kind === "live" ? reply.words : undefined;
-
-/** An open change the Mate's card can show. */
-function mateOpenChange(
-  flow: Pick<GroupFlow, "pullRequests">,
-  mateProjectId: string,
-): FlowPullRequest | undefined {
-  return flow.pullRequests.find(({ pull }) => {
-    const step = flowWorkStep(pull);
-    return (
-      pull.kind === "code" &&
-      pull.mateProjectId === mateProjectId &&
-      step.cell !== "unknown" &&
-      step.state !== "ended" &&
-      step.state !== "merged" &&
-      step.state !== "live"
-    );
-  })?.pull;
-}
-
-/** A Mate with something to show stays out of the fold: at work, failed, asking, or a change. */
-export function mateIsLoud(mate: GroupFlowMate, flow: Pick<GroupFlow, "pullRequests">): boolean {
-  return (
-    mate.working === true ||
-    mate.failed === true ||
-    mate.waiting ||
-    mate.coming !== undefined ||
-    mateOpenChange(flow, mate.projectId) !== undefined
-  );
-}
-
-/** Keep the person's order; past `max`, the quiet ones fold. */
-export function foldMates<M>(
-  mates: ReadonlyArray<M>,
-  loud: (mate: M) => boolean,
-  max: number = CARD_MATES_SHOWN,
-): { readonly shown: ReadonlyArray<M>; readonly folded: ReadonlyArray<M> } {
-  if (mates.length <= max) return { shown: mates, folded: [] };
-  const keep = new Set(mates.filter(loud));
-  for (const mate of mates) {
-    if (keep.size >= max) break;
-    keep.add(mate);
-  }
-  return {
-    shown: mates.filter((mate) => keep.has(mate)),
-    folded: mates.filter((mate) => !keep.has(mate)),
-  };
-}
 
 /** One of a card's latest changes: open, with what stops it; or merged, with where it went. */
 export interface CardChange {

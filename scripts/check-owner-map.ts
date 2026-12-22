@@ -369,10 +369,11 @@ export function inspectOwnerMap(
 // one of the account store's outside the objects' doors and its operations, and one of any module whose imports reach
 // either, except a component it renders and the free names the object table lists. Its count is
 // its uses in UI files, and the count may only fall: the check counts the merge base's tree too.
+// A generated file (the route tree) derives nothing, so a new route is no new raw read.
 
 const rawSourcePath = /^(?:apps\/web\/src|packages\/[^/]+\/src)\/.+\.[cm]?[jt]sx?$/u;
 const rawFixturePath =
-  /(?:^|\/)(?:design|__tests__|__fixtures__|testing)\/|\.(?:test|spec|bench|scenario)\.[cm]?[jt]sx?$|\.d\.ts$/u;
+  /(?:^|\/)(?:design|__tests__|__fixtures__|testing)\/|\.(?:test|spec|bench|scenario|gen)\.[cm]?[jt]sx?$|\.d\.ts$/u;
 const wirePath = /^packages\/(?:shared|contracts)\/src\//u;
 // The operations under the store are verbs: they run a write and return no reading.
 const storePath = /^packages\/client-runtime\/src\/data\/(?!operations\/)/u;

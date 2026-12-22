@@ -142,3 +142,55 @@ it.effect(
     );
   },
 );
+
+// witness: apps/server/src/zerops/ZeropsAgentAuth.ts | if (!renewed) { → if (false) {
+it.effect(
+  "RH-KEPTREFUSAL: A login refused before a restart reads refused from the first word, while it is checked again, and a check that finds it working says so. Breaks: the Mate says a dead login is signed in for its first seconds, and tells HQ its state once more after every release",
+  () => {
+    const fileSystem = FileSystem.makeNoop({
+      exists: (file) => Effect.succeed(file.endsWith("/.credentials.json")),
+      readFileString: (file) =>
+        Effect.succeed(
+          file === "/state/kept.json"
+            ? '{"claude-code":{"checkedAt":5000,"marked":false,"refused":true}}'
+            : '{"ZCP_AGENT_OAUTH_CLAUDE_CODE":"true"}',
+        ),
+      writeFileString: () => Effect.void,
+      stat: () =>
+        Effect.succeed({
+          type: "File",
+          mtime: Option.some(DateTime.toDateUtc(DateTime.makeUnsafe(1_000))),
+        } as FileSystem.File.Info),
+    });
+
+    return Effect.gen(function* () {
+      const feed = yield* ZeropsAgentAuth.make({
+        agentFlag: {
+          markSignedIn: () =>
+            Effect.succeed({ key: "ZCP_AGENT_OAUTH_CLAUDE_CODE", changed: false, migrated: false }),
+        },
+        refreshProviderAuth: () =>
+          Effect.succeed({ status: "authenticated" as const, checkedAt: 9_000 }),
+        homeDir: "/mate",
+        envStorePath: "/env-store",
+        keptSignInsPath: "/state/kept.json",
+        isZeropsEnvironment: true,
+        watch: () => ({ dispose: () => {} }),
+      });
+      const claude = feed.latest.pipe(
+        Effect.map(({ agents }) => agents.find(({ agentId }) => agentId === "claude-code")),
+      );
+
+      expect(yield* claude).toMatchObject({
+        providerAuth: "unauthenticated",
+        verification: { status: "checking" },
+      });
+      yield* TestClock.adjust("2 seconds");
+      expect(yield* claude).toMatchObject({ providerAuth: "authenticated" });
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Path.layer),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
+  },
+);

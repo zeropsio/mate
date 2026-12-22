@@ -156,7 +156,7 @@ function resolveDevProxyTarget(
     return `http://localhost:${port}/`;
   }
 
-  // dev:desktop still points the renderer straight at the backend, so fall
+  // A dev server pointed straight at a backend by its websocket URL: fall
   // back to deriving the target from the explicit websocket URL.
   if (!wsUrl) {
     return undefined;
@@ -1028,8 +1028,7 @@ export default defineConfig(({ command, mode }) => {
             ),
           }
         : {}),
-      // Electron's BrowserWindow needs the HMR socket pinned to an explicit
-      // host to connect reliably; dev:desktop is the only mode that sets HOST.
+      // A HOST given by hand pins the HMR socket to it; the dev runner clears it.
       // Everywhere else, leaving this unset lets the client derive it from the
       // page origin, which is what makes HMR work over the LAN instead of
       // failing an attempt against the wrong machine's localhost first.

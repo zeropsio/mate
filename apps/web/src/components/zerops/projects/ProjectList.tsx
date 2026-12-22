@@ -1,7 +1,5 @@
 /**
- * What the overview draws under its cards: the projects without a Mate as lines, each its name and
- * production's line; the containers no project holds as one folded group; and the organization's
- * HQ at the quiet end.
+ * What the overview draws under its row: the containers no project holds, as one folded group.
  */
 
 import { Card } from "../../ui/card";
@@ -11,76 +9,10 @@ import { Fragment, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../../ui/button";
-import { GroupName } from "./flowSteps";
-import { PlaceLine } from "../system/PlaceLine";
-import { usePlaceLines } from "../system/usePlaceLines";
 import { containersSummary, type UngroupedRow } from "./projectsView.logic";
-import type { ProjectsFlowGroup, ZeropsProjectsFlowProps } from "./ZeropsProjectsFlow";
+import type { ZeropsProjectsFlowProps } from "./ZeropsProjectsFlow";
 import { Text } from "~/components/ui/text";
 import { List } from "~/components/ui/list";
-
-/** One project without a Mate: its name, then production's line, its menu on its end. */
-function OtherProject<T>({
-  entry,
-  props,
-}: {
-  readonly entry: ProjectsFlowGroup<T>;
-  readonly props: ZeropsProjectsFlowProps<T>;
-}) {
-  const line = usePlaceLines(entry.flow, props.cardPlaces?.(entry), false).find(
-    (place) => place.kind === "production",
-  );
-  const held = entry.line ?? props.heldWords?.(entry.group.groupId);
-  return (
-    <li
-      className="group/other -ms-2 flex h-10 min-w-0 items-center gap-2.5 rounded-control px-2 text-body transition-colors duration-150 ease-out-strong hover:bg-item-hover"
-      data-zerops-group={entry.group.groupId}
-      id={`project-${entry.group.groupId}`}
-    >
-      <span className="flex w-37.5 flex-none font-medium *:font-medium">
-        <GroupName entry={entry} />
-      </span>
-      {held === undefined ? (
-        line === undefined ? null : (
-          <PlaceLine density="compact" groupId={entry.group.groupId} line={line} />
-        )
-      ) : (
-        <span className="min-w-0 truncate text-muted-foreground tabular-nums">{held}</span>
-      )}
-      <span className="ms-auto flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/other:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 motion-reduce:transition-none">
-        {props.renderGroupMenu(entry)}
-      </span>
-    </li>
-  );
-}
-
-/** The projects without a Mate, under the cards: a line each. */
-export function OtherProjects<T>({
-  groups,
-  props,
-}: {
-  readonly groups: ReadonlyArray<ProjectsFlowGroup<T>>;
-  readonly props: ZeropsProjectsFlowProps<T>;
-}) {
-  if (groups.length === 0) return null;
-  return (
-    // Under the cards: the projects without a Mate, a line each.
-    <section
-      aria-label="Other projects"
-      className="mt-10 grid justify-items-start"
-      data-zerops-surface="other-projects"
-    >
-      <Text className="mb-1" render={<h2 />} variant="label">
-        Other projects
-      </Text>
-      <ul className="grid w-[min(100%,560px)]">
-        {groups.map((entry) => (
-          <OtherProject entry={entry} key={entry.group.groupId} props={props} />
-        ))}
-      </ul>
-    </section>
-  );
-}
 
 /**
  * The projects no group holds — containers, and projects without a Mate — as one folded group:
@@ -151,7 +83,7 @@ export function OtherContainers<T>({
               <div className="grid gap-2 @2xl/flow:grid-cols-2">
                 {mates.map(({ item }) => (
                   <Fragment key={props.getKey(item)}>
-                    {props.renderMate(item, { layout: "card", parts: [] })}
+                    {props.renderMate(item, { layout: "card" })}
                   </Fragment>
                 ))}
               </div>

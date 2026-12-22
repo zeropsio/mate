@@ -55,9 +55,9 @@ Record which path is failing. For Zerops, record the zcp and mate versions, unit
 and whether account sign-in reaches the identity door. For standalone, record the release tag, full
 launch command, working directory, data directory, bind address, and port.
 
-The fork currently releases only the hosted web bundle. If the report involves a locally built
-desktop client, record its exact commit and build method instead of treating it as a
-published mate client.
+The web client is hosted. The Mac app is a window over it: record the app's version (Settings,
+General, About) and whether the same page fails in a browser. If the report involves a client built
+locally, record its exact commit and build method instead.
 
 ## 6. Investigate from evidence
 
@@ -81,7 +81,7 @@ installed version with newer mate GitHub releases and inspect release notes and 
 
 If a fix shipped later, give guidance for the actual deployment shape. On Zerops, the server follows
 the release pinned by zcp. For a standalone server, the user downloads, verifies, and installs the
-matching GitHub release tarball. Do not offer an npm-registry or upstream desktop-package update.
+matching GitHub release tarball. Do not offer an npm-registry or upstream desktop-package update; the Mac app updates itself.
 
 ## 8. Offer outcomes
 

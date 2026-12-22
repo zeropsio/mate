@@ -11,7 +11,6 @@ import { accountLocalStorage } from "./accountLifetime";
 import { bootPage } from "./bootPageMemory";
 import { forgetLoadMemory } from "./mateIdentityMemory";
 
-import { isElectron } from "~/env";
 import {
   resolveInitialThreadSidebarWidth,
   threadSidebarWidthPreference,
@@ -78,8 +77,7 @@ export function bootFrameSlot(): HTMLElement | null {
  */
 export function showAppFrame(): void {
   const root = document.documentElement;
-  // A desktop window keeps the sign-in's mark.
-  if (isElectron || root.dataset.bootFrame === "app") return;
+  if (root.dataset.bootFrame === "app") return;
   root.style.setProperty("--boot-menu-width", `${menuWidthNow()}px`);
   root.dataset.bootFrame = "app";
 }

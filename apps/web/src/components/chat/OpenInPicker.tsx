@@ -10,7 +10,7 @@ import { usePreferredEditor } from "../../editorPreferences";
 import { editorLabelForPlatform } from "../../editorLabels";
 import {
   openRemoteEditorUrl,
-  useRemoteCapableEditors,
+  REMOTE_LINK_EDITORS,
   useRemoteOpenHint,
   useRemoteOpenState,
 } from "../../remoteOpen";
@@ -210,12 +210,10 @@ export const OpenInPicker = memo(function OpenInPicker({
 }) {
   const openInEditorMutation = useAtomCommand(shellEnvironment.openInEditor, "open in editor");
   const remote = useRemoteOpenState(environmentId);
-  const remoteCapableEditors = useRemoteCapableEditors();
   const [remoteHintSeen, markRemoteHintSeen] = useRemoteOpenHint();
   const environmentLabel = useEnvironment(environmentId)?.label ?? "this machine";
-  // Remote mode ignores the server's PATH probe: what matters is what runs on
-  // the viewing machine, which only the desktop app can probe.
-  const effectiveEditors = remote.mode === "local-exec" ? availableEditors : remoteCapableEditors;
+  // Remote mode ignores the server's PATH probe: what matters is what runs on the viewing machine.
+  const effectiveEditors = remote.mode === "local-exec" ? availableEditors : REMOTE_LINK_EDITORS;
   const [preferredEditor, setPreferredEditor] = usePreferredEditor(effectiveEditors);
   const options = useMemo(
     () => editorOptionsOf(navigator.platform, effectiveEditors),
@@ -236,13 +234,9 @@ export const OpenInPicker = memo(function OpenInPicker({
           absolutePath: openInCwd,
         });
         if (url === undefined) return;
-        // Only record hint-seen/preferred when the shell actually accepted
-        // the URL (an older desktop build can refuse the editor scheme).
-        void openRemoteEditorUrl(url).then((opened) => {
-          if (!opened) return;
-          markRemoteHintSeen();
-          setPreferredEditor(editor);
-        });
+        openRemoteEditorUrl(url);
+        markRemoteHintSeen();
+        setPreferredEditor(editor);
         return;
       }
       const result = openInEditorMutation({

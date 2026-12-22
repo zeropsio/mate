@@ -525,7 +525,6 @@ export interface FlowFixture extends SidebarProjectFlow {
   readonly releaseSummary?: ApplicationFlow["release"]["summary"];
   readonly releaseTag?: string | undefined;
   readonly releaseInFlight?: string | undefined;
-  readonly mateTier?: string | undefined;
   readonly outside?: HqOutsideEnvironment | undefined;
 }
 
@@ -599,7 +598,6 @@ export function applicationFlowOfFixture(
   if (fixture === undefined) return { ...UNREAD_APPLICATION_FLOW, stops };
   const summary = fixture.releaseSummary ?? releaseContentsSummary(fixture.releaseContents ?? []);
   return {
-    mateTier: fixture.mateTier,
     pullRequests: fixture.pullRequests,
     merged: fixture.merged ?? [],
     mainStages: undefined,
@@ -630,7 +628,7 @@ function placeReadOfFixture(
   fixture: FlowFixture | undefined,
   candidates: ReadonlyArray<FixtureCandidate>,
 ) {
-  const { mateTier: _mateTier, ...input } = applicationFlowOfFixture(groupId, fixture, candidates);
+  const input = applicationFlowOfFixture(groupId, fixture, candidates);
   const projectOf = (stopId: string) => {
     const row = input.stops.find(({ id }) => id === stopId)?.row;
     const projectId =

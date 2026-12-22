@@ -842,7 +842,7 @@ function placedProjects(read: ProjectionReads, orgId: string, appId: string) {
 export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlowKey) {
   const orgId = key.organization.organizationId;
   const { appId, hqAddress, viewer } = key;
-  const { mateTier: _mateTier, ...input } = read.derived(applicationFlow, key);
+  const input = read.derived(applicationFlow, key);
   const placed = placedProjects(read, orgId, appId);
   const stops = new Map(input.stops.map((stop) => [stop.id, stop]));
   const projectOf = (stopId: string) => {

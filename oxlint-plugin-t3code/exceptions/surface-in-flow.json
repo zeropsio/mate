@@ -1,6 +1,5 @@
 [
   {"path":"apps/web/src/components/ChatViewBoundary.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"A route imports this surface directly, and flows reach it only through another module.","expires":"surface:chat-view-boundary"},
-  {"path":"apps/web/src/components/QuitHoldOverlay.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"No flow reaches this surface through value imports.","expires":"surface:quit-hold-overlay"},
   {"path":"apps/web/src/components/ReopenClosedViewShortcut.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"The shortcut handles the reopen command and renders no surface of its own.","expires":"surface-in-flow"},
   {"path":"apps/web/src/components/RoutePending.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"A route imports this surface directly, and flows reach it only through another module.","expires":"surface:route-pending"},
   {"path":"apps/web/src/components/settings/PersonasSettings.tsx","kind":"surface","fingerprint":"missing-flow","owner":"kit","reason":"A route imports this surface and no flow draws it.","expires":"surface:personas-settings"},

@@ -451,7 +451,7 @@ function Toasts({ position }: { position: ToastPosition }) {
     <ToastPortal data-slot="toast-portal">
       <Toast.Viewport
         className={cn(
-          "fixed z-100 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-header-offset:var(--workspace-topbar-height)] [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]",
+          "fixed z-100 mx-auto flex w-[calc(100%-var(--toast-inset)*2)] max-w-90 [--toast-header-offset:calc(var(--safe-area-top)+var(--workspace-topbar-height))] [--toast-inset:--spacing(4)] sm:[--toast-inset:--spacing(8)]",
           // On a phone a toast is as wide as the screen's gutters allow, never a ragged strip.
           "max-sm:max-w-none",
           // Vertical positioning

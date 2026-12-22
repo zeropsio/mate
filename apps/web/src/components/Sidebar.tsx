@@ -14,7 +14,6 @@ import { useLocation, useMatch, useRouter } from "@tanstack/react-router";
 
 import { isElectron } from "../env";
 import { shortcutLabelForCommand } from "../keybindings";
-import { isMacPlatform } from "~/lib/utils";
 import { openCommandPalette } from "../commandPaletteBus";
 import { useClientSettings } from "../hooks/useSettings";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
@@ -65,7 +64,6 @@ import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
 import { useSidebarMateActions } from "./zerops/mateActions/useSidebarMateActions";
 import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
-import { overviewDoor } from "./zerops/projects/projectsView.logic";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
 import { needsYouList, waitingCountWords } from "../zerops/waiting.logic";
 import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
@@ -293,14 +291,13 @@ export default function Sidebar() {
   // What waits on the viewer (`useViewerWaits`), the overview's tab and cards read the same: the
   // count on Overview's grid, the head's and the rail's; ⌥↓ goes to the next.
   const zeropsWaiting = useViewerWaits();
-  // Overview's door, as its grid's press: on Needs you while anything waits, else on All.
-  const zeropsWaitingCount = zeropsWaiting.count;
+  // Overview's door, as its grid's press: what waits leads its row (`NeedsYouCard`).
   const navigateToZeropsProjects = useCallback(() => {
     if (isMobile) {
       setOpenMobile(false);
     }
-    void router.navigate({ to: "/zerops", search: overviewDoor(zeropsWaitingCount) });
-  }, [isMobile, router, setOpenMobile, zeropsWaitingCount]);
+    void router.navigate({ to: "/zerops", search: {} });
+  }, [isMobile, router, setOpenMobile]);
   useOverviewKey(zeropsSignedIn ? navigateToZeropsProjects : undefined);
   const zeropsMenuProjects = useMenuProjects();
   // The Overview row: lit while the overview is open, its line the organization in one sentence.
@@ -558,7 +555,6 @@ export default function Sidebar() {
       onSelect={openZeropsMate}
       openShortcut={shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined}
       overviewCurrent={zeropsOverviewOpen}
-      showMark={!(isElectron && isMacPlatform(navigator.platform))}
       tiles={zeropsRailTiles.tiles}
       // Counted on the rail's Overview, as on the open menu's.
       waitingCount={zeropsListHeld ? 0 : zeropsWaiting.count}

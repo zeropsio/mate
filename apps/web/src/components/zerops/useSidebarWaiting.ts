@@ -5,8 +5,8 @@ import {
   type NeedsYouItem,
 } from "@t3tools/client-runtime/data";
 import { rowFace, rowName } from "~/zerops/mateRowFallback";
-import { hasMate, recordedMateFace } from "@t3tools/client-runtime/zerops";
-import { mateStoppedLine } from "@t3tools/client-runtime/data/mateStatus";
+import { hasMate } from "@t3tools/client-runtime/zerops";
+import { mateStoppedNamed } from "@t3tools/client-runtime/data/mateStatus";
 import {
   crewDigestSeat,
   crewRunStanding,
@@ -126,11 +126,13 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       const mate = (kind: WaitingMate["kind"]): WaitingMate => ({
         ...(view?.place ?? {
           projectId: projectId ?? "",
-          name: "Mate",
-          ...recordedMateFace(undefined),
+          // Named as its menu row names it, never "Mate", where this list holds no row of it.
+          name: projectId === null ? "Mate" : rowName(mateRows, projectId),
+          ...rowFace(mateRows, projectId ?? ""),
         }),
         kind,
         face: "needs",
+        ...(view?.appName === undefined ? {} : { appName: view.appName }),
       });
       if (item.kind === "mate") {
         const kind = waitingKindOf(item.question);
@@ -144,10 +146,14 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             threadId: item.sourceKey,
             ...(kind === "failed"
               ? {
-                  text: activity === undefined ? undefined : mateStoppedLine(activity, asking.name),
+                  text:
+                    activity === undefined ? undefined : mateStoppedNamed(activity, asking.name),
                   error: activity?.errorLine,
                 }
-              : { text: activity?.question ?? activity?.snippet }),
+              : {
+                  text: activity?.question ?? activity?.snippet,
+                  ...(activity?.subject === undefined ? {} : { subject: activity.subject }),
+                }),
             ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
           },
         };
@@ -155,7 +161,7 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       if (item.kind === "sign-in") {
         const signIn = mate("sign-in");
         const name = signIn.name;
-        const text = `${needsSignIn(name)}.`;
+        const text = needsSignIn(name);
         return {
           key,
           kind: "sign-in",
@@ -268,6 +274,9 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
             text: item.title ?? title,
             at,
             appName: view?.appName ?? appName,
+            reply: view?.activity?.snippet,
+            threadId: view?.activity?.threadId,
+            boardTask: { appId: item.appId, taskId },
           },
         };
       if (need === "answer" && task != null && view !== undefined) {
@@ -291,9 +300,21 @@ export function useViewerWaits(options?: { readonly text?: boolean }): {
       .toSorted((left, right) => rankOf(left) - rankOf(right))
       .map((item): WaitingItem => {
         const row = rowOf(item);
-        return "stand" in item && item.stand !== undefined ? { ...row, stand: item.stand } : row;
+        const since =
+          item.kind === "work"
+            ? item.ask.since
+            : item.kind === "release-asked"
+              ? item.since
+              : item.kind === "mate"
+                ? viewMates.get(item.projectId)?.activity?.at
+                : undefined;
+        return {
+          ...row,
+          ...("stand" in item && item.stand !== undefined ? { stand: item.stand } : {}),
+          ...(since === undefined ? {} : { since }),
+        };
       });
-  }, [apps, boardDetails, crewViews, needs.items, order, viewMates]);
+  }, [apps, boardDetails, crewViews, mateRows, needs.items, order, viewMates]);
   const count = useMemo(() => needsYouList(items).count, [items]);
   return { items, count: needs.whole ? count : 0 };
 }

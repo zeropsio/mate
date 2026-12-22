@@ -17,6 +17,7 @@ import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import {
   NEED_WORDS,
   NEEDS_YOU_WORD,
+  WORK_PRESS_WORDS,
   showsWorkNumber,
   WORK_PHASE,
   type WorkStop,
@@ -24,12 +25,14 @@ import {
 import {
   sameHold,
   sharedHold,
+  workAskPress,
   workNeedPhrase,
   workNeedWord,
   type SharedHold,
 } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { HqWorkAsk } from "@t3tools/shared/hqWork";
 import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
+import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 
 /**
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
@@ -118,6 +121,15 @@ export interface WaitingMate {
   readonly at?: string | undefined;
   /** The task given to it, where that is what waits. */
   readonly given?: WaitingGiven | undefined;
+  /**
+   * What it is on (`ZeropsAgentActivity.subject`): the task its plan or question is about, which
+   * names the row where its own words are what it said, not what is asked.
+   */
+  readonly subject?: string | undefined;
+  /** Its last words (`ZeropsAgentActivity.snippet`): the reply a `replied` wait opens to. */
+  readonly reply?: string | undefined;
+  /** The Board's task a `replied` wait is about, which its Mark done marks. */
+  readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
 }
 
 /** A release the viewer pressed that did not reach production: it asks them to release again. */
@@ -227,8 +239,14 @@ export interface WaitingTask {
   readonly put?: true | undefined;
 }
 
-/** Where the waiting work stands, as Needs you carries it (`NeedsYouStand`); none for a chat. */
-export type WaitingItem = { readonly stand?: NeedsYouStand | undefined } & (
+/**
+ * Where the waiting work stands, as Needs you carries it (`NeedsYouStand`); none for a chat. `since`:
+ * when it began asking, where that is known (HQ's ask, a Mate's question).
+ */
+export type WaitingItem = {
+  readonly stand?: NeedsYouStand | undefined;
+  readonly since?: string | undefined;
+} & (
   | { readonly kind: WaitingKind; readonly key: string; readonly mate: WaitingMate }
   | { readonly kind: "crew"; readonly key: string; readonly crew: WaitingCrew }
   | { readonly kind: "task"; readonly key: string; readonly task: WaitingTask }
@@ -275,23 +293,6 @@ export function waitingProjectId(item: WaitingItem): string | undefined {
       return item.task.projectId;
     default:
       return item.mate.projectId;
-  }
-}
-
-/** The project an item names itself, with no Mate between: a release's, a Board task's. */
-export function waitingGroupId(item: WaitingItem): string | undefined {
-  switch (item.kind) {
-    case "release":
-      return item.release.groupId;
-    case "release-asked":
-      return item.asked.groupId;
-    case "asked":
-    case "held":
-      return item.board.appId;
-    case "work":
-      return item.change.groupId;
-    default:
-      return undefined;
   }
 }
 
@@ -389,26 +390,6 @@ export function releaseAskWords({ by, titles }: WaitingReleaseAsk): string {
     : `${asks} ${countWords(titles.length, "change")}`;
 }
 
-/** The press a Mate's wait offers on the overview's card, by its kind: it opens where it is met. */
-const WAIT_LABELS = {
-  plan: "See plan",
-  question: "Answer",
-  failed: "Ask to fix it",
-  "sign-in": "Sign in",
-  replied: workNeedWord("mark-done"),
-  given: workNeedWord("take"),
-} as const satisfies Record<Exclude<WaitingMateItem["kind"], "change">, string>;
-
-/**
- * A Mate's wait's press for the person looking: its kind's (`WAIT_LABELS`); for a change, the act
- * it waits for, the word every list of it ends in (`needsYouRow`).
- */
-export function waitLabel(item: WaitingMateItem): string {
-  return item.kind === "change" || item.kind === "given" || stoppedByKey(item.mate)
-    ? needsYouRow(item).word
-    : WAIT_LABELS[item.kind];
-}
-
 /** The change an item waits on: a change without a Mate, or a Mate's. */
 const changeOf = (item: WaitingItem): WaitingChange | undefined =>
   item.kind === "work" ? item.change : isMateWait(item) ? item.mate.change : undefined;
@@ -476,6 +457,80 @@ export interface NeedsYouList {
 export const isSignInAgain = (item: WaitingItem): item is WaitingMateItem =>
   item.kind === "sign-in" && item.mate.signInNeed === "sign-in-again";
 
+/** A hold's press beside its cause, which already says GitHub: the act alone. */
+const HOLD_PRESSES: Partial<Record<HqWorkAsk["kind"], string>> = {
+  reconnect: "Reconnect",
+  disconnect: "Disconnect",
+};
+
+/** The asks a lost connection makes: one press frees what it holds. */
+const CONNECTION_ASKS: ReadonlySet<HqWorkAsk["kind"]> = new Set([
+  "reconnect",
+  "disconnect",
+  "unarchive",
+]);
+
+/** Who asked the viewer for it by name; none where a Mate asks, or nobody by name. */
+export function waitAskers(item: WaitingItem): ReadonlyArray<NeedsYouPerson> {
+  if (item.kind === "release-asked") return item.asked.by;
+  const by =
+    item.kind === "work"
+      ? item.change.askedBy
+      : isMateWait(item)
+        ? (item.mate.given?.by ?? item.mate.change?.askedBy)
+        : undefined;
+  return by === undefined ? [] : [by];
+}
+
+/** A change somebody asked the viewer for by name: "Kim asks you to merge: Gift cards". */
+export const askedWords = (by: NeedsYouPerson, change: WaitingChange): string =>
+  `${by.called} asks you to ${workNeedWord(change.need ?? "merge").toLowerCase()}: ${change.title}`;
+
+/**
+ * How soon an entry needs the viewer: a release of theirs that failed; then whoever cannot go on
+ * without them, GitHub's lost connection among them (it holds every change of its project); then
+ * what somebody asks of them by name; then finished work to check.
+ */
+function waitRank(entry: NeedsYouEntry): number {
+  if (entry.kind === "hold") return 1;
+  const { item } = entry;
+  const need = changeOf(item)?.need;
+  if (need !== undefined && CONNECTION_ASKS.has(need)) return 1;
+  switch (item.kind) {
+    case "release":
+      return 0;
+    case "question":
+    case "plan":
+    case "failed":
+    case "sign-in":
+    case "task":
+    case "asked":
+      return 1;
+    case "crew":
+      return item.crew.need.kind === "ready" ? 3 : 1;
+    case "given":
+    case "release-asked":
+      return 2;
+    case "held":
+      return item.need === "approve" ? 2 : 1;
+    case "replied":
+      return 3;
+    case "change":
+    case "work":
+      return waitAskers(item).length > 0 ? 2 : 3;
+  }
+}
+
+/** When an entry began asking, newest the greatest; one that asks now (no time told) newest of all. */
+function askedAt(entry: NeedsYouEntry): number {
+  const since =
+    entry.kind === "hold"
+      ? entry.items.map(({ item }) => item.since).find((at) => at !== undefined)
+      : entry.item.since;
+  const at = since === undefined ? Number.NaN : Date.parse(since);
+  return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
+}
+
 /** `NeedsYouList`, from what waits in its order. */
 export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   // The changes of one project held alike (`sameHold`): one press frees them all, whatever stop
@@ -506,8 +561,7 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   const signIns: Array<NeedsYouListRow> = [];
   for (const item of items) {
     if (isSignInAgain(item)) {
-      const row = { ...needsYouRow(item), title: item.mate.name, place: item.mate.appName };
-      signIns.push({ item, row });
+      signIns.push({ item, row: needsYouRow(item) });
       continue;
     }
     const group = groupOf.get(item);
@@ -526,13 +580,18 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
       groupId: change.groupId,
       appName: change.appName,
       title: `${counted} wait · ${change.appName}`,
-      word: workNeedWord(hold.need),
+      word: HOLD_PRESSES[hold.need] ?? workNeedWord(hold.need),
       phrase: workNeedPhrase(hold.need, `${counted} of ${change.appName}`),
       items: group.items.map((held) => ({ item: held, row: { ...needsYouRow(held), word: null } })),
     });
   }
+  // The most urgent first (`waitRank`), newest first inside each, the list's order kept on a tie.
+  const ordered = work
+    .map((entry, at) => ({ entry, at, rank: waitRank(entry), since: askedAt(entry) }))
+    .toSorted((a, b) => a.rank - b.rank || b.since - a.since || a.at - b.at)
+    .map(({ entry }) => entry);
   return {
-    work,
+    work: ordered,
     signIns:
       signIns.length > SIGN_INS_SHOWN
         ? { shown: [], folded: signIns }
@@ -685,8 +744,12 @@ export function needsYouRow(
         opens: "release",
       };
     case "work":
+      // A person who asks by name says so: "Kim asks you to merge: …", their picture leading it.
       return {
-        title: item.change.title,
+        title:
+          item.change.askedBy === undefined
+            ? item.change.title
+            : askedWords(item.change.askedBy, item.change),
         place: item.change.appName,
         mark,
         word: changeNeedWord(item.change),
@@ -725,25 +788,32 @@ export function needsYouRow(
         word: crewNeedAct(item.crew.crewmate.name, item.crew.need).word,
         opens: "crew",
       };
-    case "change":
+    case "change": {
+      const { change } = item.mate;
       return {
-        title: item.mate.change?.title ?? item.mate.text ?? item.mate.name,
-        place: placeOf(item.mate.change?.appName ?? item.mate.appName, item.mate.name),
+        title:
+          change?.askedBy === undefined
+            ? (change?.title ?? item.mate.text ?? item.mate.name)
+            : askedWords(change.askedBy, change),
+        place: placeOf(change?.appName ?? item.mate.appName, item.mate.name),
         mark,
-        word: changeNeedWord(item.mate.change),
+        word: changeNeedWord(change),
         opens: "conversation",
       };
+    }
     case "plan":
+      // What the plan is for: its words are the Mate's, read where the row opens.
       return {
-        title: item.mate.text ?? `${crewPossessive(item.mate.name)} plan`,
+        title: item.mate.subject ?? `${crewPossessive(item.mate.name)} plan`,
         place: placeOf(item.mate.appName, item.mate.name),
         mark,
         word: NEED_WORDS.accept,
         opens: "conversation",
       };
     case "question":
+      // What it asks about; the question itself is read where the row opens.
       return {
-        title: item.mate.text ?? `${item.mate.name} asks you`,
+        title: item.mate.subject ?? item.mate.text ?? `${item.mate.name} asks you`,
         place: placeOf(item.mate.appName, item.mate.name),
         mark,
         word: NEED_WORDS.answer,
@@ -755,7 +825,7 @@ export function needsYouRow(
         title: placeOf(`${item.mate.name} replied`, item.mate.text) ?? `${item.mate.name} replied`,
         place: item.mate.appName,
         mark,
-        word: workNeedWord("mark-done"),
+        word: NEED_WORDS.readReply,
         opens: "conversation",
       };
     case "given":
@@ -771,17 +841,19 @@ export function needsYouRow(
         opens: item.mate.given?.signIn === true ? "conversation" : "board",
       };
     case "failed":
+      // Its title names who stopped; its press says what it does: ask that Mate to fix it.
       return {
         title: item.mate.text ?? `${item.mate.name} stopped`,
-        place: placeOf(item.mate.appName, item.mate.name),
+        place: item.mate.appName,
         mark: mark === null ? null : { ...mark, tone: "failed" },
-        word: stoppedByKey(item.mate) ? NEED_WORDS.seeWhy : NEED_WORDS.fix,
+        word: stoppedByKey(item.mate) ? NEED_WORDS.seeWhy : WORK_PRESS_WORDS.fix(item.mate.name),
         opens: "conversation",
       };
     case "sign-in":
+      // "<Mate> needs a sign-in" names the Mate: under it, its project alone.
       return {
-        title: item.mate.text ?? item.mate.name,
-        place: placeOf(item.mate.appName, item.mate.name),
+        title: item.mate.text ?? needsSignIn(item.mate.name),
+        place: item.mate.appName,
         mark: null,
         word: NEED_WORDS.signIn,
         opens: "conversation",
@@ -803,4 +875,170 @@ export function waitingNextKey(event: {
   return (
     event.altKey && !event.shiftKey && !event.metaKey && !event.ctrlKey && event.key === "ArrowDown"
   );
+}
+
+/**
+ * What a Needs you row's press does and what the row opens to in place:
+ * - `change`: the change's own press through HQ (`useChangeAskPress`), the act its ask names
+ *   (`workAskPress`); the row opens to what the Mate said of it, its site and the way to ask for
+ *   another version.
+ * - `open`: the press opens the row, where the person decides: a Mate's plan or question answered
+ *   in place, a reply read before Mark done.
+ * - `take`: the press takes a task given to the viewer's Mate into it, in place (`useTakeGiven`).
+ * - `go`: the press goes where the ask is met (its sheet, its conversation, the Board, the GitHub
+ *   connection); a hold opens to the changes it holds.
+ */
+export type NeedsYouAct =
+  | {
+      readonly press: "change";
+      readonly appId: string;
+      readonly number: number;
+      readonly act: NonNullable<ReturnType<typeof workAskPress>>["press"];
+      readonly body: "change";
+    }
+  | { readonly press: "open"; readonly body: "answer" | "reply" }
+  | {
+      readonly press: "take";
+      readonly appId: string;
+      readonly taskId: string;
+      readonly projectId: string;
+      readonly body: "none";
+    }
+  | { readonly press: "go"; readonly body: "held" | "none" };
+
+export function needsYouAct(entry: NeedsYouEntry): NeedsYouAct {
+  if (entry.kind === "hold") return { press: "go", body: "held" };
+  const { item } = entry;
+  const change = changeOf(item);
+  if (change !== undefined && change.signIn !== true) {
+    const act = change.need === undefined ? undefined : workAskPress(change.need);
+    if (act !== undefined)
+      return {
+        press: "change",
+        appId: change.groupId,
+        number: change.number,
+        act: act.press,
+        body: "change",
+      };
+    return { press: "go", body: "none" };
+  }
+  switch (item.kind) {
+    case "plan":
+    case "question":
+      // Answered in place only where its conversation is known; else it opens there.
+      return item.mate.environmentId === undefined || item.mate.threadId === undefined
+        ? { press: "go", body: "none" }
+        : { press: "open", body: "answer" };
+    case "replied":
+      return { press: "open", body: "reply" };
+    case "given":
+      // Taken into its Mate in place; a Mate that needs a sign-in first opens to it.
+      return item.mate.given === undefined || item.mate.given.signIn === true
+        ? { press: "go", body: "none" }
+        : {
+            press: "take",
+            appId: item.mate.given.appId,
+            taskId: item.mate.given.taskId,
+            projectId: item.mate.projectId,
+            body: "none",
+          };
+    case "change":
+    case "failed":
+    case "sign-in":
+    case "work":
+    case "task":
+    case "crew":
+    case "asked":
+    case "held":
+    case "release":
+    case "release-asked":
+      return { press: "go", body: "none" };
+  }
+}
+
+/** What a row says once its press here settled it, as it leaves: the press's word, done. */
+const SETTLED_WORDS: Readonly<Record<string, string>> = {
+  [NEED_WORDS.accept]: "Accepted",
+  [NEED_WORDS.merge]: "Merged",
+  [NEED_WORDS.answer]: "Answered",
+  [NEED_WORDS.signIn]: "Signed in",
+  [NEED_WORDS.add]: "Added",
+  [workNeedWord("mark-done")]: "Done",
+  [workNeedWord("take")]: "Taken",
+};
+
+export function needsYouSettledWord(word: string): string {
+  return SETTLED_WORDS[word] ?? "Done";
+}
+
+/**
+ * What a failed Mate is asked, to fix what stopped it; none where the organization's API key was
+ * refused, which would refuse the request too: its conversation says who replaces the key.
+ */
+export const fixRequest = (mate: WaitingMate) =>
+  stoppedByKey(mate)
+    ? undefined
+    : {
+        what: `${mate.name} failed`,
+        error: mate.error,
+        ask: "Find out why, fix it, and carry on.",
+      };
+
+/** Where an ask is, by name: its project, else the Mate it is with. */
+function waitingPlaceName(item: WaitingItem): string {
+  switch (item.kind) {
+    case "release":
+      return item.release.name;
+    case "release-asked":
+      return item.asked.name;
+    case "work":
+      return item.change.appName;
+    case "asked":
+    case "held":
+      return item.board.appName;
+    case "crew":
+      return item.crew.mateName;
+    case "task":
+      return item.task.name;
+    default:
+      return item.mate.change?.appName ?? item.mate.appName ?? item.mate.name;
+  }
+}
+
+/**
+ * A row's press named for a screen reader: its own change or task and where it is, so two asks of
+ * one Mate, or of two projects, never stand under one name.
+ */
+export function projectWaitLabel(entry: NeedsYouEntry): string {
+  if (entry.kind === "hold") return entry.phrase;
+  const { item } = entry;
+  const row = needsYouRow(item);
+  const where = waitingPlaceName(item);
+  if (!isMateWait(item)) return `${row.word} in ${where}: ${row.title}`;
+  const { name, given } = item.mate;
+  switch (item.kind) {
+    // Two changes of one Mate wait side by side: each press names its own.
+    case "change": {
+      const { change } = item.mate;
+      const work = mateWorkWords(item.mate);
+      const said = `${changeNeedPhrase(item, work.whose)} in ${where}`;
+      return work.single && change !== undefined ? `${said}: ${change.title}` : said;
+    }
+    case "question":
+      return `Answer ${name} in ${where}`;
+    case "plan":
+      return `See ${name}'s plan in ${where}`;
+    case "failed":
+      return stoppedByKey(item.mate)
+        ? `See why ${name} stopped in ${where}`
+        : `Ask ${name} to fix it in ${where}`;
+    case "sign-in":
+      return `Sign ${name} in, in ${where}`;
+    case "replied":
+      return `Open ${name}'s reply in ${where}`;
+    case "given":
+      return given?.signIn === true
+        ? `Sign ${name} in, in ${where}`
+        : `Take ${given?.title ?? "the task"} into ${name}, in ${where}`;
+  }
 }

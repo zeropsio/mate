@@ -1,6 +1,5 @@
 import { writeBrowserStorage } from "../lib/storage";
 import { storedValue } from "../lib/storedState";
-import type { DesktopBridge } from "@t3tools/contracts";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import * as Schema from "effect/Schema";
 import type { ThemeAppearance } from "@t3tools/shared/themePalettes";
@@ -14,8 +13,6 @@ type ThemeSnapshot = {
   systemDark: boolean;
   appearanceMode: ThemePreferenceMode;
 };
-
-type DesktopThemeBridge = Pick<DesktopBridge, "setTheme">;
 
 const MEDIA_QUERY = "(prefers-color-scheme: dark)";
 const DEFAULT_THEME_SNAPSHOT: ThemeSnapshot = {
@@ -41,24 +38,9 @@ export class ThemeStorageError extends Schema.TaggedError<ThemeStorageError>()(
 
 const isThemeStorageError = Schema.is(ThemeStorageError);
 
-class DesktopThemeSyncError extends Schema.TaggedError<DesktopThemeSyncError>()(
-  "DesktopThemeSyncError",
-  {
-    mode: Schema.Literals(["light", "dark", "system"]),
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `Failed to sync the ${this.mode} appearance to the desktop shell.`;
-  }
-}
-
-const isDesktopThemeSyncError = Schema.is(DesktopThemeSyncError);
-
 let listeners: Array<() => void> = [];
 let lastSnapshot: ThemeSnapshot | null = null;
 let snapshotStale = true;
-let lastDesktopTheme: ThemePreferenceMode | null = null;
 let lastAppliedTheme: ThemeSnapshot | null = null;
 /** An appearance the page holds for itself (`holdAppearance`), in place of the stored preference. */
 let heldAppearance: ThemeAppearance | null = null;
@@ -179,7 +161,6 @@ function applyTheme(suppressTransitions = false) {
     lastAppliedTheme?.systemDark === snapshot.systemDark &&
     lastAppliedTheme.appearanceMode === snapshot.appearanceMode
   ) {
-    syncDesktopTheme(snapshot.appearanceMode);
     return;
   }
 
@@ -190,7 +171,6 @@ function applyTheme(suppressTransitions = false) {
   document.documentElement.classList.toggle("dark", resolvedAppearance === "dark");
   lastAppliedTheme = snapshot;
   syncBrowserChromeTheme();
-  syncDesktopTheme(snapshot.appearanceMode);
   if (suppressTransitions) {
     // Force a reflow so the no-transitions class takes effect before removal
     // oxlint-disable-next-line no-unused-expressions
@@ -199,39 +179,6 @@ function applyTheme(suppressTransitions = false) {
       document.documentElement.classList.remove("no-transitions");
     });
   }
-}
-
-async function syncDesktopThemePreference(
-  bridge: DesktopThemeBridge,
-  mode: ThemePreferenceMode,
-): Promise<void> {
-  try {
-    await bridge.setTheme(mode);
-  } catch (cause) {
-    throw new DesktopThemeSyncError({ mode, cause });
-  }
-}
-
-function syncDesktopTheme(mode: ThemePreferenceMode) {
-  if (typeof window === "undefined") return;
-  const bridge = window.desktopBridge;
-  if (!bridge || typeof bridge.setTheme !== "function" || lastDesktopTheme === mode) {
-    return;
-  }
-
-  lastDesktopTheme = mode;
-  void syncDesktopThemePreference(bridge, mode).catch((cause: unknown) => {
-    const error = isDesktopThemeSyncError(cause)
-      ? cause
-      : new DesktopThemeSyncError({ mode, cause });
-    console.error(error.message, {
-      mode: error.mode,
-      ...safeErrorLogAttributes(error),
-    });
-    if (lastDesktopTheme === mode) {
-      lastDesktopTheme = null;
-    }
-  });
 }
 
 /**

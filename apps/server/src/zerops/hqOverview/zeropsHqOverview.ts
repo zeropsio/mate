@@ -114,9 +114,17 @@ function connectionsOf(counts: ConnectionCounts): OverviewConnections {
   };
 }
 
-/** `text` cut to `max` characters, the last of them an ellipsis where it was longer. */
+/**
+ * `text` cut to `max` characters, the last of them an ellipsis where it was longer; never through
+ * a character of two units, half of which HQ's database refuses with the whole frame.
+ */
 const cut = (text: string, max: number): string =>
-  text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+  text.length <= max
+    ? text
+    : `${text
+        .slice(0, max - 1)
+        .replace(/[\uD800-\uDBFF]$/, "")
+        .trimEnd()}…`;
 
 /**
  * A text as the overview carries it: its credentials masked — it sits in HQ's database and its

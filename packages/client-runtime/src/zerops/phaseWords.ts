@@ -313,6 +313,8 @@ export const NEED_WORDS = {
   signIn: SIGN_IN_WORDS.press,
   add: "Add",
   putOnBoard: "Put on board",
+  /** A task its Mate answered without a change: the reply is read before Mark done. */
+  readReply: "Read reply",
 } as const;
 
 /** Words with the names in them (a vault key) set apart: a surface draws those in code type. */

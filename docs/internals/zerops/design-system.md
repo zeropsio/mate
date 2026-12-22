@@ -169,9 +169,10 @@ One word for each thing:
   either: the person's request stands as their words, muted, never as a title (`draftlessName`), and its line says
   **Its Draft comes next**.
 - **Needs you** — the one name of what blocks the person: what a Mate, its crew or a colleague asks of them by
-  name (an answer, a task to take, a merge, a release), and a release they pressed that failed. A project's card
-  holds every one of its project (`projectWaits`): who wants what, about what, one press; whoever cannot go on
-  first, then what people ask, then work to check; three stand, the rest behind "+ N more" in place. An offer
+  name (an answer, a task to take, a merge, a release), and a release they pressed that failed. The overview's
+  first card holds every one, of every project (`needsYouList`): who wants what, about what, one press; a failed
+  release of theirs first, then whoever cannot go on, then what people ask by name, then work to check, the newest
+  first in each. An offer
   (a ready release, a merge another merger may do) is never in it: a release that is only possible is a press on
   Merged and a quiet tag in the menu, never counted as waiting, and a failed release asks whoever pressed it.
 - **Accept** is the one yes, for a plan, a piece and a Draft; **Ask {maker} to change it** the one not-yet;
