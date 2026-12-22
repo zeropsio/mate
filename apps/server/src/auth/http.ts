@@ -1,11 +1,6 @@
 import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
-  AuthOrchestrationOperateScope,
-  AuthOrchestrationReadScope,
-  AuthReviewWriteScope,
-  AuthTerminalOperateScope,
-  AuthExecOperateScope,
   EnvironmentAuthInvalidError,
   type EnvironmentAuthInvalidReason,
   EnvironmentHttpApi,
@@ -13,14 +8,11 @@ import {
   type EnvironmentInternalErrorReason,
   EnvironmentOperationForbiddenError,
   type EnvironmentOperationForbiddenReason,
-  EnvironmentRequestInvalidError,
-  type EnvironmentRequestInvalidReason,
   EnvironmentScopeRequiredError,
   EnvironmentAuthenticatedAuth,
   EnvironmentAuthenticatedPrincipal,
 } from "@t3tools/contracts";
 import type { AuthEnvironmentScope } from "@t3tools/contracts";
-import { parseAllowedOAuthScope } from "@t3tools/shared/oauthScope";
 import { causeErrorTag } from "@t3tools/shared/observability";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
@@ -30,7 +22,6 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
-import { deriveAuthClientMetadata } from "./utils.ts";
 
 const CREDENTIAL_RESPONSE_HEADERS = {
   "cache-control": "no-store",
@@ -106,14 +97,6 @@ export function failEnvironmentCredentialRejected(
   return failEnvironmentAuthInvalid(EnvironmentAuth.serverAuthCredentialReason(error), {
     expired: EnvironmentAuth.serverAuthCredentialExpired(error),
   });
-}
-
-function failEnvironmentInvalidRequest(reason: EnvironmentRequestInvalidReason) {
-  return currentEnvironmentTraceId.pipe(
-    Effect.flatMap((traceId) =>
-      Effect.fail(new EnvironmentRequestInvalidError({ code: "invalid_request", reason, traceId })),
-    ),
-  );
 }
 
 export function failEnvironmentScopeRequired(requiredScope: AuthEnvironmentScope) {
@@ -234,57 +217,6 @@ export const authHttpApiLayer = HttpApiBuilder.group(
           yield* appendCredentialResponseHeaders;
           return { revoked };
         }),
-      )
-      .handle(
-        "token",
-        Effect.fn("environment.auth.token")(
-          function* (args) {
-            yield* annotateEnvironmentRequest(args.endpoint.name);
-            const request = yield* HttpServerRequest.HttpServerRequest;
-            const requestedScopes =
-              args.payload.scope === undefined
-                ? undefined
-                : parseAllowedOAuthScope({
-                    value: args.payload.scope,
-                    allowedScopes: new Set<AuthEnvironmentScope>([
-                      AuthOrchestrationReadScope,
-                      AuthOrchestrationOperateScope,
-                      AuthTerminalOperateScope,
-                      AuthExecOperateScope,
-                      AuthReviewWriteScope,
-                      AuthAccessReadScope,
-                      AuthAccessWriteScope,
-                    ]),
-                  });
-            if (requestedScopes === null) {
-              return yield* failEnvironmentInvalidRequest("invalid_scope");
-            }
-            yield* appendCredentialResponseHeaders;
-            return yield* serverAuth.exchangeBootstrapCredentialForAccessToken(
-              args.payload.subject_token,
-              requestedScopes,
-              deriveAuthClientMetadata({
-                request,
-                presented: {
-                  ...(args.payload.client_label ? { label: args.payload.client_label } : {}),
-                  ...(args.payload.client_device_type
-                    ? { deviceType: args.payload.client_device_type }
-                    : {}),
-                  ...(args.payload.client_os ? { os: args.payload.client_os } : {}),
-                },
-              }),
-            );
-          },
-          Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
-            failEnvironmentCredentialRejected(error),
-          ),
-          Effect.catchIf(EnvironmentAuth.isServerAuthInvalidRequestError, (error) =>
-            failEnvironmentInvalidRequest(EnvironmentAuth.serverAuthInvalidRequestReason(error)),
-          ),
-          Effect.catchIf(EnvironmentAuth.isServerAuthInternalError, (error) =>
-            failEnvironmentInternal("access_token_issuance_failed", error),
-          ),
-        ),
       )
       .handle(
         "webSocketTicket",

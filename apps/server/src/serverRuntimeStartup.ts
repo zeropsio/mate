@@ -38,7 +38,6 @@ import {
 export class ServerRuntimeStartupError extends Schema.TaggedError<ServerRuntimeStartupError>()(
   "ServerRuntimeStartupError",
   {
-    mode: ServerConfig.RuntimeMode,
     host: Schema.NullOr(Schema.String),
     port: Schema.Number,
     cause: Schema.Defect(),
@@ -250,7 +249,6 @@ export const make = (options?: StartupOptions) =>
 
     const failBoot = (cause: Cause.Cause<unknown>) => {
       const error = new ServerRuntimeStartupError({
-        mode: serverConfig.mode,
         host: serverConfig.host ?? null,
         port: serverConfig.port,
         cause,
@@ -370,7 +368,6 @@ export const make = (options?: StartupOptions) =>
       yield* Effect.logDebug("startup phase: complete");
     }).pipe(
       Effect.annotateSpans({
-        "server.mode": serverConfig.mode,
         "server.port": serverConfig.port,
         "server.host": serverConfig.host ?? "default",
       }),

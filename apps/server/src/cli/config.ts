@@ -30,8 +30,9 @@ import {
   resolveZeropsEnvironment,
 } from "../zerops/ZeropsEnvironment.ts";
 
-const modeFlag = Flag.Literals("mode", ServerConfig.RuntimeMode.literals).pipe(
-  Flag.withDescription("Runtime mode. `desktop` keeps loopback defaults unless overridden."),
+// zcp passes it to every `serve` (its launch contract); it chooses nothing.
+const modeFlag = Flag.Literals("mode", ["web"]).pipe(
+  Flag.withDescription("Runtime mode: `web`."),
   Flag.optional,
 );
 const portFlag = Flag.Int("port").pipe(
@@ -117,10 +118,6 @@ const EnvServerConfig = Config.all({
   otlpProtocol: Config.schema(OtlpProtocol, "T3CODE_OTLP_PROTOCOL").pipe(
     Config.withDefault("http/json"),
   ),
-  mode: Config.schema(ServerConfig.RuntimeMode, "T3CODE_MODE").pipe(
-    Config.option,
-    Config.map(Option.getOrUndefined),
-  ),
   port: Config.Port("T3CODE_PORT").pipe(Config.option, Config.map(Option.getOrUndefined)),
   host: Config.String("T3CODE_HOST").pipe(Config.option, Config.map(Option.getOrUndefined)),
   basePath: Config.String("T3CODE_BASE_PATH").pipe(
@@ -201,7 +198,6 @@ const EnvServerConfig = Config.all({
 });
 
 export interface CliServerFlags {
-  readonly mode: Option.Option<ServerConfig.RuntimeMode>;
   readonly port: Option.Option<number>;
   readonly host: Option.Option<string>;
   readonly basePath: Option.Option<string>;
@@ -272,7 +268,6 @@ export const resolveServerConfig = (
     // One writer by construction: nothing this server starts may inherit the path.
     delete process.env[MATE_STATE_FILE_ENV];
     const normalizedFlags = {
-      mode: flags.mode ?? Option.none(),
       port: flags.port ?? Option.none(),
       host: flags.host ?? Option.none(),
       basePath: flags.basePath ?? Option.none(),
@@ -284,21 +279,11 @@ export const resolveServerConfig = (
       logWebSocketEvents: flags.logWebSocketEvents ?? Option.none(),
     } satisfies CliServerFlags;
 
-    const mode: ServerConfig.RuntimeMode = Option.getOrElse(
-      resolveOptionPrecedence(normalizedFlags.mode, Option.fromUndefinedOr(env.mode)),
-      () => "web",
-    );
-
     const port = yield* Option.match(
       resolveOptionPrecedence(normalizedFlags.port, Option.fromUndefinedOr(env.port)),
       {
         onSome: (value) => Effect.succeed(value),
-        onNone: () => {
-          if (mode === "desktop") {
-            return Effect.succeed(ServerConfig.DEFAULT_PORT);
-          }
-          return findAvailablePort(ServerConfig.DEFAULT_PORT);
-        },
+        onNone: () => findAvailablePort(ServerConfig.DEFAULT_PORT),
       },
     );
     const devUrl = Option.getOrElse(
@@ -317,7 +302,7 @@ export const resolveServerConfig = (
     });
     // An interactive CLI must not start over a discovered server. Lifetime locking
     // and supervisor handoff are separate; this preflight cannot arbitrate two starts.
-    if (options?.rejectRunningServer && mode === "web") {
+    if (options?.rejectRunningServer) {
       const runtime = yield* readPersistedServerRuntimeState(derivedPaths.serverRuntimeStatePath);
       if (Option.isSome(runtime) && runtime.value.pid > 0 && isProcessAlive(runtime.value.pid)) {
         return yield* new CliError.UserError({
@@ -340,7 +325,7 @@ export const resolveServerConfig = (
         normalizedFlags.noBrowser,
         Option.fromUndefinedOr(env.noBrowser),
       ),
-      () => mode === "desktop",
+      () => false,
     );
     // An explicit `--auto-bootstrap-project-from-cwd` is a decision taken for this
     // one invocation, so it outranks the command's own default (`serve` opts out)
@@ -354,7 +339,7 @@ export const resolveServerConfig = (
         isHeadlessStartup ? Option.some(false) : Option.none(),
         Option.fromUndefinedOr(env.autoBootstrapProjectFromCwd),
       ),
-      () => mode === "web",
+      () => true,
     );
     const logWebSocketEvents = Option.getOrElse(
       resolveOptionPrecedence(
@@ -366,7 +351,7 @@ export const resolveServerConfig = (
     const staticDir = devUrl ? undefined : yield* ServerConfig.resolveStaticDir();
     const host = Option.getOrElse(
       resolveOptionPrecedence(normalizedFlags.host, Option.fromUndefinedOr(env.host)),
-      () => (mode === "desktop" ? "127.0.0.1" : undefined),
+      () => undefined,
     );
     const basePath = normalizeBasePath(
       Option.getOrUndefined(
@@ -426,7 +411,6 @@ export const resolveServerConfig = (
       otlpLogsExport: signalExport,
       otlpServiceName: env.otlpServiceName,
       otelEnvironment: otel,
-      mode,
       port,
       basePath,
       cwd,
@@ -455,7 +439,6 @@ export const resolveCliAuthConfig = (
 ) =>
   resolveServerConfig(
     {
-      mode: Option.none(),
       port: Option.none(),
       host: Option.none(),
       basePath: Option.none(),

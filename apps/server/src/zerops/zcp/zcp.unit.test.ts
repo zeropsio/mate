@@ -25,7 +25,6 @@ import { make as makeMateUpdate } from "../ZeropsMateUpdate.ts";
 import { type MateStatusResult, parseMateStatusOutput } from "../zeropsMateUpdateParse.ts";
 
 const noFlags: CliServerFlags = {
-  mode: Option.none(),
   port: Option.none(),
   host: Option.none(),
   basePath: Option.none(),
@@ -221,7 +220,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const headless = yield* resolveIn(
-        { ...noFlags, mode: Option.some("web") },
+        noFlags,
         { T3CODE_NO_BROWSER: "false", T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "true" },
         { startupPresentation: "headless" },
       );
@@ -235,17 +234,13 @@ it.effect(
         forceAutoBootstrapProjectFromCwd: false,
       } as const;
       const withFlag = yield* resolveIn(
-        { ...noFlags, mode: Option.some("web"), autoBootstrapProjectFromCwd: Option.some(true) },
+        { ...noFlags, autoBootstrapProjectFromCwd: Option.some(true) },
         {},
         serveOptions,
       );
       expect(withFlag.autoBootstrapProjectFromCwd).toBe(true);
 
-      const withoutFlag = yield* resolveIn(
-        { ...noFlags, mode: Option.some("web") },
-        {},
-        serveOptions,
-      );
+      const withoutFlag = yield* resolveIn(noFlags, {}, serveOptions);
       expect(withoutFlag.autoBootstrapProjectFromCwd).toBe(false);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -266,19 +261,18 @@ it.effect("ZC6: Crew mode is on unless `T3CODE_ZEROPS_CREW` turns it off", () =>
 
 const encodeRuntimeState = Schema.encodeEffect(Schema.fromJsonString(PersistedServerRuntimeState));
 
-// witness: apps/server/src/cli/config.ts | if (options?.rejectRunningServer && mode === "web") { → if (options?.rejectRunningServer) {
+// witness: apps/server/src/cli/config.ts | if (options?.rejectRunningServer) { → if (options !== undefined) {
 it.effect(
-  "ZC7: A manual start over a live server's runtime record is refused before its working directory is made, while a stale record, a desktop start or the supervised `serve` goes on",
+  "ZC7: A manual start over a live server's runtime record is refused before its working directory is made, while a stale record or the supervised `serve` goes on",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "mate-zc-preflight-" });
-      for (const [name, pid, mode, rejectRunningServer, expected] of [
-        ["live", process.pid, "web", true, "Failure"],
-        ["stale", 2_147_483_647, "web", true, "Success"],
-        ["desktop", process.pid, "desktop", true, "Success"],
-        ["serve", process.pid, "web", false, "Success"],
+      for (const [name, pid, rejectRunningServer, expected] of [
+        ["live", process.pid, true, "Failure"],
+        ["stale", 2_147_483_647, true, "Success"],
+        ["serve", process.pid, false, "Success"],
       ] as const) {
         const baseDir = path.join(root, name);
         const stateDir = path.join(baseDir, "userdata");
@@ -297,7 +291,6 @@ it.effect(
         const result = yield* resolveIn(
           {
             ...noFlags,
-            mode: Option.some(mode),
             baseDir: Option.some(baseDir),
             cwd: Option.some(cwd),
           },

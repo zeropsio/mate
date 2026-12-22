@@ -1,5 +1,4 @@
 import * as Schema from "effect/Schema";
-import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 
 import {
   AuthSessionId,
@@ -18,12 +17,8 @@ import {
  * Typical usage:
  * - rendered in auth/pairing UI so the user understands what kind of
  *   environment they are connecting to
- * - used by clients to decide whether silent desktop bootstrap is expected or
- *   whether an explicit pairing flow should be shown
  *
  * Meanings:
- * - `desktop-managed-local`: local desktop-managed environment with narrow
- *   trusted bootstrap, intended to avoid login prompts on the same machine
  * - `loopback-browser`: standalone local server intended for browser pairing on
  *   the same machine
  * - `remote-reachable`: environment intended to be reached from other devices
@@ -32,7 +27,6 @@ import {
  *   unsafe escape hatch, not a normal deployment mode
  */
 export const ServerAuthPolicy = Schema.Literals([
-  "desktop-managed-local",
   "loopback-browser",
   "remote-reachable",
   "unsafe-no-auth",
@@ -128,12 +122,6 @@ export const AuthAdministrativeScopes = [
   AuthAccessWriteScope,
 ] as const;
 
-export const AuthTokenExchangeGrantType =
-  "urn:ietf:params:oauth:grant-type:token-exchange" as const;
-export const AuthAccessTokenType = "urn:ietf:params:oauth:token-type:access_token" as const;
-export const AuthEnvironmentBootstrapTokenType =
-  "urn:t3:params:oauth:token-type:environment-bootstrap" as const;
-
 /**
  * Server-advertised auth capabilities for a specific execution environment.
  *
@@ -208,51 +196,11 @@ export const AuthClientPresentationMetadata = Schema.Struct({
 });
 export type AuthClientPresentationMetadata = typeof AuthClientPresentationMetadata.Type;
 
-export const AuthTokenExchangeRequest = Schema.Struct({
-  grant_type: Schema.Literal(AuthTokenExchangeGrantType),
-  subject_token: TrimmedNonEmptyString,
-  subject_token_type: Schema.Literal(AuthEnvironmentBootstrapTokenType),
-  requested_token_type: Schema.Literal(AuthAccessTokenType),
-  scope: Schema.optionalKey(TrimmedNonEmptyString),
-  client_label: Schema.optionalKey(TrimmedNonEmptyString),
-  client_device_type: Schema.optionalKey(AuthClientMetadataDeviceType),
-  client_os: Schema.optionalKey(TrimmedNonEmptyString),
-}).pipe(HttpApiSchema.asFormUrlEncoded());
-export type AuthTokenExchangeRequest = typeof AuthTokenExchangeRequest.Type;
-
-export const AuthAccessTokenResult = Schema.Struct({
-  access_token: TrimmedNonEmptyString,
-  issued_token_type: Schema.Literal(AuthAccessTokenType),
-  token_type: Schema.Literal("Bearer"),
-  expires_in: Schema.Number,
-  scope: TrimmedNonEmptyString,
-});
-export type AuthAccessTokenResult = typeof AuthAccessTokenResult.Type;
-
 export const AuthWebSocketTicketResult = Schema.Struct({
   ticket: TrimmedNonEmptyString,
   expiresAt: Schema.DateTimeUtc,
 });
 export type AuthWebSocketTicketResult = typeof AuthWebSocketTicketResult.Type;
-
-export const AuthPairingCredentialResult = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  credential: TrimmedNonEmptyString,
-  label: Schema.optionalKey(TrimmedNonEmptyString),
-  expiresAt: Schema.DateTimeUtc,
-});
-export type AuthPairingCredentialResult = typeof AuthPairingCredentialResult.Type;
-
-// Read models contain metadata only. Credentials are returned by creation alone.
-export const AuthPairingLink = Schema.Struct({
-  id: TrimmedNonEmptyString,
-  scopes: AuthEnvironmentScopes,
-  subject: TrimmedNonEmptyString,
-  label: Schema.optionalKey(TrimmedNonEmptyString),
-  createdAt: Schema.DateTimeUtc,
-  expiresAt: Schema.DateTimeUtc,
-});
-export type AuthPairingLink = typeof AuthPairingLink.Type;
 
 export const AuthClientMetadata = Schema.Struct({
   label: Schema.optionalKey(TrimmedNonEmptyString),
@@ -286,21 +234,10 @@ export class EnvironmentAuthorizationError extends Schema.TaggedError<Environmen
   },
 ) {}
 
-export const AuthRevokePairingLinkInput = Schema.Struct({
-  id: TrimmedNonEmptyString,
-});
-export type AuthRevokePairingLinkInput = typeof AuthRevokePairingLinkInput.Type;
-
 export const AuthRevokeClientSessionInput = Schema.Struct({
   sessionId: AuthSessionId,
 });
 export type AuthRevokeClientSessionInput = typeof AuthRevokeClientSessionInput.Type;
-
-export const AuthCreatePairingCredentialInput = Schema.Struct({
-  label: Schema.optionalKey(TrimmedNonEmptyString),
-  scopes: Schema.optionalKey(AuthEnvironmentScopes),
-});
-export type AuthCreatePairingCredentialInput = typeof AuthCreatePairingCredentialInput.Type;
 
 export const AuthSessionState = Schema.Struct({
   authenticated: Schema.Boolean,

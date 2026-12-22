@@ -18,9 +18,6 @@ const PrimaryEnvironmentRequestOperation = Schema.Literals([
   "fetch-session-state",
   "exchange-bootstrap-credential",
   "fetch-environment-descriptor",
-  "create-pairing-credential",
-  "list-pairing-links",
-  "revoke-pairing-link",
   "list-client-sessions",
   "revoke-client-session",
   "revoke-other-client-sessions",
@@ -32,7 +29,6 @@ class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEnvironme
   {
     operation: PrimaryEnvironmentRequestOperation,
     status: Schema.Number,
-    pairingLinkId: Schema.optional(Schema.String),
     sessionId: Schema.optional(Schema.String),
     cause: Schema.Defect(),
   },
@@ -40,14 +36,12 @@ class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEnvironme
   static fromCause(input: {
     readonly operation: PrimaryEnvironmentRequestOperation;
     readonly cause: unknown;
-    readonly pairingLinkId?: string;
     readonly sessionId?: string;
   }): PrimaryEnvironmentRequestError {
     const status = readHttpApiStatus(input.cause) ?? 500;
     return new PrimaryEnvironmentRequestError({
       operation: input.operation,
       status,
-      ...(input.pairingLinkId !== undefined ? { pairingLinkId: input.pairingLinkId } : {}),
       ...(input.sessionId !== undefined ? { sessionId: input.sessionId } : {}),
       cause: input.cause,
     });
@@ -90,8 +84,6 @@ function readHttpApiStatus(error: unknown): number | null {
 
 function readEnvironmentHttpErrorStatus(error: EnvironmentHttpCommonErrorType): number {
   switch (error._tag) {
-    case "EnvironmentRequestInvalidError":
-      return 400;
     case "EnvironmentAuthInvalidError":
       return 401;
     case "EnvironmentScopeRequiredError":

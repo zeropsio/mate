@@ -1,7 +1,6 @@
-import { encodeOAuthScope } from "@t3tools/shared/oauthScope";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
-import * as Duration from "effect/Duration";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -10,19 +9,14 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import { ZeropsConnections } from "../zerops/ZeropsConnections.ts";
 import {
-  type AuthAccessTokenResult,
-  AuthAccessTokenType,
   AuthAccessWriteScope,
   AuthAdministrativeScopes,
   type AuthClientMetadata,
   type AuthClientSession,
   type AuthEnvironmentScope,
-  type AuthPairingLink,
   AuthSessionId,
   type AuthSessionState,
-  AuthStandardClientScopes,
   type AuthWebSocketTicketResult,
-  type ServerAuthBootstrapMethod,
   type ServerAuthDescriptor,
   type ServerAuthSessionMethod,
   SessionSubject,
@@ -30,23 +24,10 @@ import {
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
-import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 import { zeropsSessionScopes } from "./RpcAuthorization.ts";
-import * as ServerConfig from "../config.ts";
 
 const DEFAULT_SESSION_SUBJECT = "cli-issued-session";
-const INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT = "administrative-bootstrap";
-
-export interface IssuedPairingLink {
-  readonly id: string;
-  readonly credential: string;
-  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
-  readonly subject: string;
-  readonly label?: string;
-  readonly createdAt: DateTime.Utc;
-  readonly expiresAt: DateTime.Utc;
-}
 
 export interface IssuedBearerSession {
   readonly sessionId: AuthSessionId;
@@ -70,17 +51,6 @@ const serverAuthInternalErrorContext = {
   cause: Schema.Defect(),
 };
 
-class ServerAuthBootstrapCredentialValidationError extends Schema.TaggedError<ServerAuthBootstrapCredentialValidationError>()(
-  "ServerAuthBootstrapCredentialValidationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
-  override get message(): string {
-    return "Failed to validate bootstrap credential.";
-  }
-}
-
 class ServerAuthSessionCredentialValidationError extends Schema.TaggedError<ServerAuthSessionCredentialValidationError>()(
   "ServerAuthSessionCredentialValidationError",
   {
@@ -100,39 +70,6 @@ class ServerAuthAuthenticatedSessionIssueError extends Schema.TaggedError<Server
 ) {
   override get message(): string {
     return "Failed to issue authenticated session.";
-  }
-}
-
-class ServerAuthAuthenticatedAccessTokenIssueError extends Schema.TaggedError<ServerAuthAuthenticatedAccessTokenIssueError>()(
-  "ServerAuthAuthenticatedAccessTokenIssueError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
-  override get message(): string {
-    return "Failed to issue authenticated access token.";
-  }
-}
-
-class ServerAuthPairingLinkCreationError extends Schema.TaggedError<ServerAuthPairingLinkCreationError>()(
-  "ServerAuthPairingLinkCreationError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
-  override get message(): string {
-    return "Failed to create pairing link.";
-  }
-}
-
-class ServerAuthPairingLinksListError extends Schema.TaggedError<ServerAuthPairingLinksListError>()(
-  "ServerAuthPairingLinksListError",
-  {
-    ...serverAuthInternalErrorContext,
-  },
-) {
-  override get message(): string {
-    return "Failed to list pairing links.";
   }
 }
 
@@ -192,12 +129,8 @@ class ServerAuthWebSocketTokenIssueError extends Schema.TaggedError<ServerAuthWe
 }
 
 export const ServerAuthInternalError = Schema.Union([
-  ServerAuthBootstrapCredentialValidationError,
   ServerAuthSessionCredentialValidationError,
   ServerAuthAuthenticatedSessionIssueError,
-  ServerAuthAuthenticatedAccessTokenIssueError,
-  ServerAuthPairingLinkCreationError,
-  ServerAuthPairingLinksListError,
   ServerAuthSessionTokenIssueError,
   ServerAuthSessionsListError,
   ServerAuthSessionRevocationError,
@@ -247,35 +180,6 @@ export const serverAuthCredentialReason = (
 export const serverAuthCredentialExpired = (error: ServerAuthCredentialError): boolean =>
   error._tag === "ServerAuthInvalidCredentialError" && error.expired === true;
 
-class ServerAuthInvalidScopeError extends Schema.TaggedError<ServerAuthInvalidScopeError>()(
-  "ServerAuthInvalidScopeError",
-  {},
-) {
-  override get message(): string {
-    return "The requested authentication scope is invalid.";
-  }
-}
-
-class ServerAuthScopeNotGrantedError extends Schema.TaggedError<ServerAuthScopeNotGrantedError>()(
-  "ServerAuthScopeNotGrantedError",
-  {},
-) {
-  override get message(): string {
-    return "The requested authentication scope was not granted.";
-  }
-}
-
-export const ServerAuthInvalidRequestError = Schema.Union([
-  ServerAuthInvalidScopeError,
-  ServerAuthScopeNotGrantedError,
-]);
-export type ServerAuthInvalidRequestError = typeof ServerAuthInvalidRequestError.Type;
-export const isServerAuthInvalidRequestError = Schema.is(ServerAuthInvalidRequestError);
-export const serverAuthInvalidRequestReason = (
-  error: ServerAuthInvalidRequestError,
-): "invalid_scope" | "scope_not_granted" =>
-  error._tag === "ServerAuthInvalidScopeError" ? "invalid_scope" : "scope_not_granted";
-
 export class ServerAuthForbiddenOperationError extends Schema.TaggedError<ServerAuthForbiddenOperationError>()(
   "ServerAuthForbiddenOperationError",
   {},
@@ -292,26 +196,6 @@ export class EnvironmentAuth extends Context.Service<
     readonly getSessionState: (
       request: HttpServerRequest.HttpServerRequest,
     ) => Effect.Effect<AuthSessionState, ServerAuthInternalError>;
-    readonly exchangeBootstrapCredentialForAccessToken: (
-      credential: string,
-      requestedScopes: ReadonlyArray<AuthEnvironmentScope> | undefined,
-      requestMetadata: AuthClientMetadata,
-    ) => Effect.Effect<
-      AuthAccessTokenResult,
-      ServerAuthInvalidCredentialError | ServerAuthInvalidRequestError | ServerAuthInternalError
-    >;
-    readonly createPairingLink: (input?: {
-      /** Which door is minting. Defaults to `one-time-token`. */
-      readonly method?: ServerAuthBootstrapMethod;
-      readonly ttl?: Duration.Duration;
-      readonly label?: string;
-      readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
-      readonly subject?: string;
-      readonly purpose?: "startup";
-    }) => Effect.Effect<IssuedPairingLink, ServerAuthInternalError>;
-    readonly listPairingLinks: (input?: {
-      readonly excludeSubjects?: ReadonlyArray<string>;
-    }) => Effect.Effect<ReadonlyArray<AuthPairingLink>, ServerAuthInternalError>;
     readonly issueSession: (input?: {
       readonly ttl?: Duration.Duration;
       readonly subject?: string;
@@ -365,18 +249,6 @@ const bySessionPriority = (left: AuthClientSession, right: AuthClientSession) =>
   return right.issuedAt.epochMilliseconds - left.issuedAt.epochMilliseconds;
 };
 
-function toBootstrapExchangeError(
-  cause: PairingGrantStore.BootstrapCredentialError,
-): ServerAuthInvalidCredentialError | ServerAuthInternalError {
-  if (PairingGrantStore.isBootstrapCredentialInternalError(cause)) {
-    return new ServerAuthBootstrapCredentialValidationError({ cause });
-  }
-
-  return new ServerAuthInvalidCredentialError({
-    cause,
-  });
-}
-
 const mapSessionVerificationErrors = <A, R>(
   effect: Effect.Effect<A, SessionStore.SessionCredentialError, R>,
 ): Effect.Effect<A, ServerAuthInvalidCredentialError | ServerAuthInternalError, R> =>
@@ -419,9 +291,7 @@ function parseBearerToken(request: HttpServerRequest.HttpServerRequest): string 
 }
 
 export const make = Effect.gen(function* () {
-  const serverConfig = yield* ServerConfig.ServerConfig;
   const policy = yield* EnvironmentAuthPolicy.EnvironmentAuthPolicy;
-  const bootstrapCredentials = yield* PairingGrantStore.PairingGrantStore;
   const sessions = yield* SessionStore.SessionStore;
   const descriptor = yield* policy.getDescriptor();
 
@@ -491,106 +361,6 @@ export const make = Effect.gen(function* () {
         } satisfies AuthSessionState),
       ),
       Effect.withSpan("EnvironmentAuth.getSessionState"),
-    );
-
-  const exchangeBootstrapCredentialForAccessToken: EnvironmentAuth["Service"]["exchangeBootstrapCredentialForAccessToken"] =
-    (credential, requestedScopes, requestMetadata) =>
-      bootstrapCredentials.consume(credential).pipe(
-        Effect.mapError(toBootstrapExchangeError),
-        Effect.flatMap((grant) =>
-          Effect.gen(function* () {
-            if (grant.method !== "zerops-throwaway" || !serverConfig.zerops) {
-              return yield* new ServerAuthInvalidCredentialError({
-                diagnostic: "Sign in with Zerops to access Mate.",
-              });
-            }
-            const grantedScopes = requestedScopes ?? grant.scopes;
-            if (!grantedScopes.every((scope) => grant.scopes.includes(scope))) {
-              return yield* new ServerAuthScopeNotGrantedError({});
-            }
-            return yield* sessions
-              .issue({
-                method: "bearer-access-token",
-                subject: grant.subject,
-                scopes: grantedScopes,
-                ttl: Duration.hours(24),
-                // Desktop restarts forget the previous bearer token. Replace
-                // its session, including stale entries left by older versions.
-                replaceActiveForSubjectAndMethod: false,
-                client: {
-                  ...requestMetadata,
-                  ...(grant.label ? { label: grant.label } : {}),
-                },
-              })
-              .pipe(
-                Effect.mapError(
-                  (cause) => new ServerAuthAuthenticatedAccessTokenIssueError({ cause }),
-                ),
-              );
-          }),
-        ),
-        Effect.flatMap((session) =>
-          DateTime.now.pipe(
-            Effect.map(
-              (now) =>
-                ({
-                  access_token: session.token,
-                  issued_token_type: AuthAccessTokenType,
-                  token_type: "Bearer",
-                  expires_in: Math.max(
-                    0,
-                    Math.floor(
-                      (session.expiresAt.epochMilliseconds - now.epochMilliseconds) / 1000,
-                    ),
-                  ),
-                  scope: encodeOAuthScope(session.scopes),
-                }) satisfies AuthAccessTokenResult,
-            ),
-          ),
-        ),
-        Effect.withSpan("EnvironmentAuth.exchangeBootstrapCredentialForAccessToken"),
-      );
-
-  const createPairingLink: EnvironmentAuth["Service"]["createPairingLink"] = Effect.fn(
-    "EnvironmentAuth.createPairingLink",
-  )(
-    function* (input) {
-      const createdAt = yield* DateTime.now;
-      const issued = yield* bootstrapCredentials.issueOneTimeToken({
-        ...(input?.method ? { method: input.method } : {}),
-        scopes: input?.scopes ?? AuthStandardClientScopes,
-        subject: input?.subject ?? "one-time-token",
-        ...(input?.ttl ? { ttl: input.ttl } : {}),
-        ...(input?.label ? { label: input.label } : {}),
-        ...(input?.purpose ? { purpose: input.purpose } : {}),
-      });
-      return {
-        id: issued.id,
-        credential: issued.credential,
-        scopes: input?.scopes ?? AuthStandardClientScopes,
-        subject: input?.subject ?? "one-time-token",
-        ...(issued.label ? { label: issued.label } : {}),
-        createdAt: DateTime.toUtc(createdAt),
-        expiresAt: DateTime.toUtc(issued.expiresAt),
-      } satisfies IssuedPairingLink;
-    },
-    Effect.mapError((cause) => new ServerAuthPairingLinkCreationError({ cause })),
-  );
-
-  const listPairingLinks: EnvironmentAuth["Service"]["listPairingLinks"] = (input) =>
-    bootstrapCredentials.listActive().pipe(
-      Effect.map((pairingLinks) => {
-        const excludedSubjects = input?.excludeSubjects ?? [
-          INTERNAL_ADMINISTRATIVE_BOOTSTRAP_SUBJECT,
-        ];
-        return pairingLinks
-          .filter((pairingLink) => !excludedSubjects.includes(pairingLink.subject))
-          .toSorted(
-            (left, right) => right.createdAt.epochMilliseconds - left.createdAt.epochMilliseconds,
-          );
-      }),
-      Effect.mapError((cause) => new ServerAuthPairingLinksListError({ cause })),
-      Effect.withSpan("EnvironmentAuth.listPairingLinks"),
     );
 
   const issueSession: EnvironmentAuth["Service"]["issueSession"] = (input) =>
@@ -722,9 +492,6 @@ export const make = Effect.gen(function* () {
     getDescriptor: () =>
       Effect.succeed(descriptor).pipe(Effect.withSpan("EnvironmentAuth.getDescriptor")),
     getSessionState,
-    exchangeBootstrapCredentialForAccessToken,
-    createPairingLink,
-    listPairingLinks,
     issueSession,
     listSessions,
     revokeSession,
@@ -739,7 +506,6 @@ export const make = Effect.gen(function* () {
 });
 
 export const layer = Layer.effect(EnvironmentAuth, make).pipe(
-  Layer.provideMerge(PairingGrantStore.layer),
   Layer.provideMerge(SessionStore.layer),
   Layer.provideMerge(EnvironmentAuthPolicy.layer),
 );
@@ -782,11 +548,6 @@ export const zeropsLayer = Layer.effect(
             Effect.succeed({ authenticated: false, auth: descriptor } satisfies AuthSessionState),
           ),
         ),
-      exchangeBootstrapCredentialForAccessToken: () =>
-        Effect.fail(new ServerAuthInvalidCredentialError({})),
-      createPairingLink: () =>
-        Effect.fail(new ServerAuthPairingLinkCreationError({ cause: unavailable })),
-      listPairingLinks: () => Effect.succeed([]),
       issueSession: () => Effect.fail(new ServerAuthSessionTokenIssueError({ cause: unavailable })),
       listSessions: () => Effect.succeed([]),
       listClientSessions: () => Effect.succeed([]),
