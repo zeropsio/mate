@@ -516,6 +516,18 @@ export const pressed = (
   }
 };
 
+/**
+ * A person's words reach the lead: they answer the question it has with them, if any (its tool says
+ * the answer arrives as a message), and its wakes count from here.
+ */
+const leadHears = (b: Builder, handle: string): void => {
+  if (b.state.lead.questions[handle] !== undefined) {
+    const { [handle]: _answered, ...questions } = b.state.lead.questions;
+    b.emit({ _tag: "LeadUpdated", set: { questions } });
+  }
+  countLeadWakesAfresh(b);
+};
+
 /** A crewmate chat's send: it steers the running turn, goes to the lead, or works the open task. */
 export const message = (
   b: Builder,
@@ -530,7 +542,7 @@ export const message = (
   const member = b.member(handle);
   const sent = { text, card };
   // A person's own words, not a crew's card or the Mate's.
-  if (member.kind === "lead" && mate === undefined && card === null) countLeadWakesAfresh(b);
+  if (member.kind === "lead" && mate === undefined && card === null) leadHears(b, handle);
   if (member.active !== null) {
     sendTurn(
       b,
@@ -667,9 +679,7 @@ const answer = (
 ): void => {
   const member = b.member(handle);
   if (taskId === null) {
-    const { [handle]: _answered, ...questions } = b.state.lead.questions;
-    b.emit({ _tag: "LeadUpdated", set: { questions } });
-    countLeadWakesAfresh(b);
+    leadHears(b, handle);
     sendTurn(b, member, { text, card: null }, as, "lead-message", null);
     return;
   }

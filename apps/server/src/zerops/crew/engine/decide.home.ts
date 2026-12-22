@@ -152,6 +152,7 @@ const memberFromSpec = (
     lastEnd: existing?.lastEnd ?? null,
     carryOn: existing?.carryOn ?? null,
     lastNote: existing?.lastNote ?? null,
+    lastSaid: existing?.lastSaid ?? null,
     lane: writer
       ? (existing?.lane ??
         // A pool writer holds a copy only while its crew works: it comes with its first work.

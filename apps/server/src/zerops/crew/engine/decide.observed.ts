@@ -5,6 +5,7 @@
  * @module crew/engine/decide.observed
  */
 import type { EffectId, KnownEngineEvent, RunId } from "@t3tools/contracts";
+import { firstLineWords } from "@t3tools/shared/messagePreview";
 import { brokeOffReason } from "@t3tools/shared/threadStatus";
 import { AGENT_STOPPED_ITSELF } from "../../../engine/MateEngine.ts";
 import { NO_REPORT, attemptEndingOf } from "../crewMachines.ts";
@@ -491,10 +492,16 @@ const runEnded = (
   if (active === null && delivery === undefined) return;
   const purpose = active?.purpose ?? delivery?.purpose ?? "self";
   const taskId = active?.taskId ?? delivery?.taskId ?? null;
+  const note = member.lastNote;
+  const words = note?.runId === event.runId ? firstLineWords(note.text) : null;
   b.emit({
     _tag: "CrewmateUpdated",
     handle: member.handle,
-    set: { active: null, lastEnd: { at: event.at, completed: event.end.kind === "completed" } },
+    set: {
+      active: null,
+      lastEnd: { at: event.at, completed: event.end.kind === "completed" },
+      ...(words === null ? {} : { lastSaid: { words, at: event.at } }),
+    },
   });
   if (linked !== undefined) b.emit({ _tag: "DeliveryClosed", effectId: linked[0] as EffectId });
   countCost(b, member.handle, event, active?.reached === true);

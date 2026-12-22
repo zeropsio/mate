@@ -184,6 +184,11 @@ export interface MemberRecord {
   readonly carryOn: { readonly why: string; readonly as: Principal | null } | null;
   /** The agent's last message in its latest run: a lead's reply is a question's answer. */
   readonly lastNote: { readonly runId: RunId; readonly text: string } | null;
+  /**
+   * The last words, on one line, of the last turn of it that ended with any, and when it ended.
+   * They stay while its next turn runs: `lastNote` is of the turn running now.
+   */
+  readonly lastSaid?: { readonly words: string; readonly at: number } | null;
   readonly lane: LaneRecord | null;
   readonly app: "running" | "stopped";
   /** Why its app's last start failed, in plain words (`port 3001 is busy`); none while it runs. */
