@@ -135,7 +135,7 @@ function Bar({
     <AppBarView
       {...harnessAppBar({ mate: { ...FEN, state } as never, project: PROJECT })}
       bar={{ ...QUIET_BAR, crew: crewsOf(crews) }}
-      crewmate={open === null ? null : { ...open, said: open.handle }}
+      crewmate={open === null ? null : { ...open, said: open.handle, menu: null }}
       here={open === null ? "mate" : null}
     />
   );

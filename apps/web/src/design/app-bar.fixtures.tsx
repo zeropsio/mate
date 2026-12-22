@@ -21,11 +21,12 @@ import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
 import type { CrewWait } from "~/components/zerops/crew/crewPulseReads";
 import {
+  CrewmateMenuItems,
+  CrewmateSheetRows,
   CrewPopover,
   CrewRunSaid,
   WorkRowBusy,
   WorkRowWords,
-  type CrewPopoverCrewmate,
   type CrewPopoverRun,
   type MatePopoverRow,
 } from "~/components/chat/appBar/AppBarPopovers";
@@ -629,7 +630,7 @@ const colleaguePages = (role: keyof typeof COLLEAGUE_PAGES) =>
 const crewPopoverOf = (
   bar: MateBar,
   mateName: string,
-  crewmate: CrewPopoverCrewmate | null = null,
+  crewmate: { readonly crewId: string; readonly handle: string } | null = null,
   wait: CrewWait | null = null,
   runs: Readonly<Record<string, CrewPopoverRun>> | undefined = undefined,
 ) =>
@@ -722,7 +723,9 @@ export function harnessAppBar({
     mate,
     here: crewmate === null ? "mate" : null,
     crewmate:
-      crewmate === null ? null : { crewId: "crew", handle: crewmate.name, said: crewmate.name },
+      crewmate === null
+        ? null
+        : { crewId: "crew", handle: crewmate.name, said: crewmate.name, menu: null },
     project,
     tasks: tasksOf(),
     releaseCard: () => null,
@@ -1017,24 +1020,25 @@ const LARK_SIX: MateBar = {
 const opalStage = (bar: MateBar, rest: Partial<AppBarViewProps> = {}) =>
   stage(WIDE, bar, { mate: OPAL, project: GUESTBOOK_APP, ...rest });
 /** Theo's own conversation in Guestbook crew: his light raised by name among his crew's. */
+const THEO_PRESSES = {
+  name: "Theo",
+  onSite: nothing,
+  onPage: nothing,
+  onClear: nothing,
+  busy: false,
+} as const;
 const THEO_HERE = {
   crewId: "guestbook",
   handle: "theo",
   said: "Theo, in Guestbook crew",
+  menu: <CrewmateMenuItems {...THEO_PRESSES} />,
+  sheet: (close: () => void) => <CrewmateSheetRows {...THEO_PRESSES} close={close} />,
 } as const;
-const theoStage = (open: boolean, bar: MateBar = OPAL_BAR) =>
+const theoStage = (open?: "crewmate" | "crew", bar: MateBar = OPAL_BAR) =>
   opalStage(bar, {
     crewmate: THEO_HERE,
-    crewPopover: crewPopoverOf(bar, OPAL.name, {
-      crewId: "guestbook",
-      handle: "theo",
-      name: "Theo",
-      onSite: nothing,
-      onPage: nothing,
-      onClear: nothing,
-      busy: false,
-    }),
-    ...(open ? { open: "crew" } : {}),
+    crewPopover: crewPopoverOf(bar, OPAL.name, THEO_HERE),
+    ...(open === undefined ? {} : { open }),
   });
 
 const draftsStage = (bar: MateBar, words: Readonly<Record<string, ReactNode>>, open: boolean) =>
@@ -1163,10 +1167,16 @@ const WIDE_FIXTURES = {
     crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns(LONG_TITLES)),
   }),
   "p148-two-crews": opalStage(twoCrews(false)),
-  "p149-two-crews-theo": theoStage(false, twoCrews(false)),
+  "p149-two-crews-theo": theoStage(undefined, twoCrews(false)),
   "p150-two-crews-asks": opalStage(twoCrews(true)),
-  "p119-theo": theoStage(false),
-  "p120-theo-crews": theoStage(true),
+  "p119-theo": theoStage(),
+  "p120-theo-menu": theoStage("crewmate"),
+  "p151-theo-crews": theoStage("crew", OPAL_AT_WORK),
+  "p152-theo-360": stage(PHONE, OPAL_AT_WORK, {
+    mate: OPAL,
+    project: GUESTBOOK_APP,
+    crewmate: THEO_HERE,
+  }),
   "p121-one-crew": opalStage({ ...OPAL_BAR, crew: crewsOf(opalCrews().slice(0, 1)) }),
   "p125-one-crewmate": opalStage({
     ...OPAL_BAR,

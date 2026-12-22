@@ -157,7 +157,8 @@ export default {
     },
     {
       id: "p149-two-crews-theo",
-      label: "Two crews at work, in Theo's conversation: he stands raised after them",
+      label:
+        "Two crews at work, in Theo's conversation: his stands open, the other a mark after a line",
     },
     {
       id: "p150-two-crews-asks",
@@ -165,9 +166,14 @@ export default {
     },
     {
       id: "p119-theo",
-      label: "Theo's conversation, no crew at work: he stands raised after their marks",
+      label: "Theo's conversation: his crew stands open, he is raised in his own seat with his ⌄",
     },
-    { id: "p120-theo-crews", label: "Theo's light, pressed: his row picked, his own presses" },
+    {
+      id: "p120-theo-menu",
+      label: "Theo's ⌄: his site, his page, a fresh start, then Opal's workspace",
+    },
+    { id: "p151-theo-crews", label: "The crews' card in Theo's conversation: his row picked" },
+    { id: "p152-theo-360", label: "At 360, Theo's conversation" },
     { id: "p121-one-crew", label: "Opal with one crew: it stands open, person by person" },
     { id: "p125-one-crewmate", label: "Opal's crews hold one crewmate: its face, centred" },
     { id: "p126-two-crewmates", label: "Opal's crews hold two crewmates: side by side" },

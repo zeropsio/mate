@@ -23,16 +23,18 @@ import {
 } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
-  ArrowUpRightIcon,
-  ChevronRightIcon,
+  EraserIcon,
+  GlobeIcon,
   QuoteIcon,
   SquareKanbanIcon,
+  UserRoundIcon,
   UsersIcon,
 } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Chip } from "~/components/ui/chip";
+import { MenuItem } from "~/components/ui/menu";
 import { PopoverClose } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
@@ -167,11 +169,8 @@ function WorkRow({ row }: { readonly row: MatePopoverRow }) {
   );
 }
 
-/** The crewmate whose conversation is open, and its own presses in the crews' card. */
-export interface CrewPopoverCrewmate {
-  /** The crew whose conversation it is: its face stands marked there. */
-  readonly crewId: string;
-  readonly handle: string;
+/** A crewmate's own presses, in its conversation: the items of its place on the bar. */
+interface CrewmatePresses {
   readonly name: string;
   /** Opens the site it runs; `null` while it runs none. */
   readonly onSite: (() => void) | null;
@@ -181,6 +180,45 @@ export interface CrewPopoverCrewmate {
   readonly onClear: (() => void) | null;
   /** A press would act on a crew not read yet, or one is on its way. */
   readonly busy: boolean;
+}
+
+const crewmateItems = ({ name, onSite, onPage, onClear, busy }: CrewmatePresses) =>
+  [
+    { label: MATE_BAR_WORDS.openItsSite, icon: GlobeIcon, press: onSite, held: false },
+    { label: MATE_BAR_WORDS.crewmatePage(name), icon: UserRoundIcon, press: onPage, held: false },
+    { label: MATE_BAR_WORDS.clearThisConversation, icon: EraserIcon, press: onClear, held: busy },
+  ].flatMap(({ press, ...item }) => (press === null ? [] : [{ ...item, press }]));
+
+export function CrewmateMenuItems(presses: CrewmatePresses) {
+  return crewmateItems(presses).map(({ label, icon: Icon, press, held }) => (
+    <MenuItem density="roomy" disabled={held} key={label} onClick={press}>
+      <Icon />
+      {label}
+    </MenuItem>
+  ));
+}
+
+/** The same on a phone, as a sheet's rows; `close` shuts it as one is pressed. */
+export function CrewmateSheetRows({
+  close,
+  ...presses
+}: CrewmatePresses & { readonly close: () => void }) {
+  return crewmateItems(presses).map(({ label, icon: Icon, press, held }) => (
+    <Row
+      aria-disabled={held || undefined}
+      key={label}
+      lead={<Icon />}
+      onClick={() => {
+        if (held) return;
+        close();
+        press();
+      }}
+      pressable
+      render={<button type="button" />}
+      size="touch"
+      title={label}
+    />
+  ));
 }
 
 /** A piece of a crew's run under way, as its crew's pulse says it (`crewPulsePieces`). */
@@ -409,7 +447,7 @@ export function CrewPopover({
   /** The Mate's crews in the order they were made (`mateBar`). */
   readonly crews: ReadonlyArray<MateBarCrew>;
   /** In a crewmate's conversation, that crewmate. */
-  readonly crewmate?: CrewPopoverCrewmate | null;
+  readonly crewmate?: { readonly crewId: string; readonly handle: string } | null;
   /**
    * A crewmate's press (`useOpenCrewSeat`): where `crewSeatOpens` says, `null` where it opens
    * nothing here, and its row is no press.
@@ -452,40 +490,6 @@ export function CrewPopover({
                 why={runs?.[crew.id]?.why ?? null}
               />
             ))}
-          </div>
-        </>
-      )}
-      {crewmate === null ? null : (
-        <>
-          <Separator />
-          <div className="grid p-1.5">
-            {crewmate.onSite === null ? null : (
-              <PopoverClose
-                onClick={crewmate.onSite}
-                render={<Button className="w-full justify-start" variant="ghost" />}
-              >
-                {MATE_BAR_WORDS.openItsSite}
-                <ArrowUpRightIcon aria-hidden="true" className="ms-auto text-muted-foreground" />
-              </PopoverClose>
-            )}
-            {crewmate.onPage === null ? null : (
-              <PopoverClose
-                onClick={crewmate.onPage}
-                render={<Button className="w-full justify-start" variant="ghost" />}
-              >
-                {MATE_BAR_WORDS.crewmatePage(crewmate.name)}
-                <ChevronRightIcon aria-hidden="true" className="ms-auto text-muted-foreground" />
-              </PopoverClose>
-            )}
-            {crewmate.onClear === null ? null : (
-              <PopoverClose
-                disabled={crewmate.busy}
-                onClick={crewmate.onClear}
-                render={<Button className="w-full justify-start" variant="ghost" />}
-              >
-                {MATE_BAR_WORDS.clearThisConversation}
-              </PopoverClose>
-            )}
           </div>
         </>
       )}
