@@ -128,7 +128,7 @@ function PageHeader({
     </span>
   );
   const defaultProps = {
-    className: cn("flex min-w-0 flex-col gap-2.5", panel && "shrink-0 px-4 pt-3", className),
+    className: cn("flex min-w-0 flex-col gap-2.5", panel && "shrink-0 px-5 pt-4", className),
     "data-slot": "page-header",
     "data-size": size,
     children: (

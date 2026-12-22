@@ -5453,9 +5453,6 @@ function ConversationView(props: ChatViewProps) {
                             }
                             service={service}
                             threadRef={zeropsChrome.threadRef}
-                            whose={
-                              pageMateName === undefined ? undefined : `${pageMateName}'s database`
-                            }
                           />
                         </RightPanelPageEdgeScope>
                       </div>

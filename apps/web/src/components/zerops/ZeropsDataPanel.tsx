@@ -73,7 +73,7 @@ import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { PanelEmpty, PanelPageBody } from "../sidePanel/PanelPageParts";
 import { dataPickerState } from "./dataPicker.logic";
-import { DataPageBar, DataPicker, type DataServiceRowView } from "./DataPicker";
+import { DataPicker, DataReadAgain, type DataServiceRowView } from "./DataPicker";
 import { ZeropsDataFilters } from "./ZeropsDataFilters";
 import { ZeropsDataQuery } from "./ZeropsDataQuery";
 import { ZeropsDataBlob } from "./ZeropsDataBlob";
@@ -104,8 +104,6 @@ interface ZeropsDataPanelProps {
   readonly onToggleMaximized?: (() => void) | undefined;
   /** Pins the measured container width, for tests that render without a DOM. */
   readonly widthForTest?: number | undefined;
-  /** Whose database it is, at the page bar's end: the Mate's, shared by its Drafts. */
-  readonly whose?: string | undefined;
   /** The Mate's name, for what the page offers while there is no database. */
   readonly mateName?: string | undefined;
   /** Writes the ask for a database into the conversation's composer; none for a reader. */
@@ -140,7 +138,6 @@ export function ZeropsDataPanel({
   maximized,
   onToggleMaximized,
   widthForTest,
-  whose,
   mateName,
   onAskForDatabase,
 }: ZeropsDataPanelProps) {
@@ -759,7 +756,6 @@ export function ZeropsDataPanel({
         onOpenService={onOpenService}
         onRefresh={() => requestServices()}
         state={state}
-        whose={whose}
       />
     );
   }
@@ -1265,7 +1261,7 @@ export function ZeropsDataPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <DataPageBar onRefresh={refreshDetail} whose={whose} />
+      <DataReadAgain onRefresh={refreshDetail} />
       <PanelPageBody fill>
         <Card
           className="min-h-0 flex-1 overflow-hidden"

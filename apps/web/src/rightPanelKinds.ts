@@ -102,7 +102,7 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: null,
       unavailableHint: "Available in a Zerops project.",
     },
-    page: { title: "Mac", line: (mate) => `The app ${mate} opened on your paired Mac.` },
+    page: { title: "Mac", line: (mate) => `macOS apps ${mate} builds, run on your own Mac.` },
     availability: (input) => input.zeropsProject,
   },
   // What changed in the Mate's code: the files and their diff.
@@ -141,7 +141,7 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "D",
       unavailableHint: "Available in a Zerops project.",
     },
-    page: { title: "Data", line: () => "The project's databases and storage." },
+    page: { title: "Data", line: (mate) => `${mate}'s databases and storage.` },
     availability: (input) => input.zeropsProject,
   },
   vault: {
@@ -162,8 +162,7 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "S",
       unavailableHint: "Available in a Zerops project.",
     },
-    // The list's head row says whose Zerops project and opens it, so the page adds no line.
-    page: { title: "Services", line: null },
+    page: { title: "Services", line: (mate) => `What ${mate} runs, and what it costs.` },
     availability: (input) => input.zeropsProject,
   },
   terminal: {
@@ -224,7 +223,7 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "C",
       unavailableHint: "Available in a Zerops project with crew mode on.",
     },
-    page: null,
+    page: { title: "Crew", line: (mate) => `Who builds together with ${mate}, and on what.` },
     availability: (input) =>
       input.zeropsProject === "available" &&
       (input.crewStatus === "none" || input.crewStatus === "applied")
