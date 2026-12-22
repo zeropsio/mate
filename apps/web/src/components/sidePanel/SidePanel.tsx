@@ -167,7 +167,7 @@ export function SidePanel({
     frame.current?.querySelector<HTMLElement>("[data-panel-back]")?.focus({ preventScroll: true });
   }, [visiting]);
   const back = useCallback(() => {
-    const leavesToChat = visit?.back === undefined && visit?.fromChat === true && phone;
+    const leavesToChat = visit?.fromChat === true && phone;
     panel.back(threadRef);
     if (leavesToChat) panel.close(threadRef);
     const to = opener.current;
@@ -238,14 +238,13 @@ export function SidePanel({
       : {
           kind: "visit",
           visit: visit.kind,
+          // Back always returns to the version and place under the visit, and names both.
           backTo:
-            visit.back !== undefined
-              ? VISIT_WORDS[visit.back]
-              : visit.fromChat === true && phone
-                ? "Chat"
-                : chief
-                  ? PANEL_PLACE_WORDS[place]
-                  : backWords(subject),
+            visit.fromChat === true && phone
+              ? "Chat"
+              : chief || subject === null
+                ? PANEL_PLACE_WORDS[place]
+                : `${backWords(subject)} · ${PANEL_PLACE_WORDS[place]}`,
           onBack: back,
         };
   const Page = PANEL_PAGES[visit?.kind ?? place];

@@ -2802,6 +2802,15 @@ function ConversationView(props: ChatViewProps) {
     },
     [environmentId, navigate],
   );
+  // Leaving the Mate's conversation ends a set-up page's visit: coming back shows its place, never
+  // a page that covered everything on a phone.
+  const leavingRef = useRef(activeThreadRef);
+  leavingRef.current = activeThreadRef;
+  useEffect(() => {
+    const ref = leavingRef.current;
+    if (ref === null || ref === undefined) return;
+    return () => useRightPanelStore.getState().back(ref);
+  }, [activeThreadKey]);
   // Turning Express off leaves its page; read only once the switch is known, so a reload keeps it.
   const clientSettingsHydrated = useClientSettingsHydrated();
   const expressVisited = storedRightPanel.visit?.kind === "express";

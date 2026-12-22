@@ -32,13 +32,13 @@ const Place = Schema.Literals([...MATE_PLACES, "overview"]);
 const Visit = Schema.Literals(PANEL_VISITS);
 
 /**
- * A visit: the set-up page, whether it was opened from the chat with the panel shut (on a phone
- * its way back is the chat), and the visit it was opened from (Crew's key goes to the Vault).
+ * A visit: the set-up page, and whether it was opened from the chat with the panel shut (on a
+ * phone its way back is the chat). A visit replaces the one before it: its way back is always the
+ * place and version under it.
  */
 const PanelVisitState = Schema.Struct({
   kind: Visit,
   fromChat: Schema.optionalKey(Schema.Literal(true)),
-  back: Schema.optionalKey(Visit),
 });
 
 /** A change of the application by its number: a chosen Draft's, the copy the App was opened on. */
@@ -111,15 +111,15 @@ interface RightPanelStoreState {
   /** Shows a place, leaving any visit and any file open under Files. */
   openPlace: (ref: ScopedThreadRef, place: PanelPlace) => void;
   /**
-   * Visits a set-up page over the place. `fromChat`: opened from the chat; with the panel shut, its
-   * way back on a phone is the chat. Opened from another visit, it goes back to that one.
+   * Visits a set-up page over the place, in place of any visit before it. `fromChat`: opened from
+   * the chat; with the panel shut, its way back on a phone is the chat.
    */
   openVisit: (
     ref: ScopedThreadRef,
     visit: PanelVisit,
     opening?: { readonly fromChat?: boolean },
   ) => void;
-  /** Back from a visit: to the visit it came from, else the place and version under it. */
+  /** Back from a visit: to the place and version under it. Leaving the Mate ends it the same way. */
   back: (ref: ScopedThreadRef) => void;
   /** Heads the panel with a version, without opening it: the App shows that version's own page. */
   choose: (ref: ScopedThreadRef, subject: ChosenSubject) => void;
@@ -237,27 +237,16 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         openVisit: (ref, visit, opening) =>
           update(ref, (current) => {
             const from = current.isOpen ? current.visit : undefined;
-            const back = from !== undefined && from.kind !== visit ? from.kind : undefined;
             const fromChat = opening?.fromChat === true && !current.isOpen ? true : from?.fromChat;
             return {
               ...current,
               isOpen: true,
-              visit: {
-                kind: visit,
-                ...(fromChat === true ? { fromChat } : {}),
-                ...(back === undefined ? {} : { back }),
-              },
+              visit: { kind: visit, ...(fromChat === true ? { fromChat } : {}) },
             };
           }),
         back: (ref) =>
           update(ref, (current) => {
-            const visit = current.visit;
-            if (visit === undefined) return current;
-            if (visit.back !== undefined)
-              return {
-                ...current,
-                visit: { kind: visit.back, ...(visit.fromChat ? { fromChat: true } : {}) },
-              };
+            if (current.visit === undefined) return current;
             return without(current, "visit");
           }),
         choose: (ref, subject) =>
