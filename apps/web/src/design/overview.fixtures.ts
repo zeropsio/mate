@@ -44,6 +44,7 @@ import {
   GITHUB_OFF,
   ONE_PROJECT,
   overviewDay,
+  askOfOwner,
   wantedLive,
 } from "./overview-day.fixtures";
 
@@ -268,14 +269,11 @@ const docsHeader = {
   },
 } as const satisfies Asks;
 /** Kim asked for one change's release. */
-const giftCards = wantedLive(
-  [{ by: "studio-kim", at: minutesAgo(25), changes: [12] }],
-  "Gift cards at checkout",
-);
+const giftCards = wantedLive([askOfOwner("studio-kim", 25, [12])], "Gift cards at checkout");
 /** Kim, then Ada, asked for three changes' release. */
 const threeWanted = wantedLive([
-  { by: "studio-kim", at: minutesAgo(25), changes: [12] },
-  { by: "studio-ada", at: minutesAgo(18), changes: [14, 15] },
+  askOfOwner("studio-kim", 25, [12]),
+  askOfOwner("studio-ada", 18, [14, 15]),
 ]);
 /** Ada's own change, which she asked the owner by name to merge. */
 const search18 = {

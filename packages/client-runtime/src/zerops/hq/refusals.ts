@@ -470,6 +470,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // Asking for a release (`mate-hq spec/protocol.md` § Releases).
   release_not_offered: "There is nothing to release right now.",
   changes_not_waiting: "These changes no longer wait for a release: they are live or were dropped.",
+  recipient_cannot_release: "Somebody you picked can no longer release. Pick again.",
 };
 
 /**

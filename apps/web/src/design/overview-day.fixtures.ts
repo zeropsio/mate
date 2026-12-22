@@ -36,6 +36,11 @@ import { minutesAgo } from "./time.fixtures";
 type ReleaseRequests = NonNullable<
   NonNullable<Parameters<typeof projectApp>[2]>["releaseOffer"]
 >["requests"];
+/** `by` asked the viewer, `minutes` ago, to release `changes`. */
+export const askOfOwner = (by: string, minutes: number, changes: ReadonlyArray<number>) => {
+  const at = minutesAgo(minutes);
+  return { by, at, changes, asked: [{ id: "studio-viewer", at }] };
+};
 /** Merged work whose release `requests` ask of the owner; `title`: the one change's. */
 export const wantedLive = (requests: NonNullable<ReleaseRequests>, title?: string) => {
   const changeCount = new Set(requests.flatMap(({ changes }) => changes)).size;
@@ -529,11 +534,9 @@ export function overviewDay(
       ...(project.releaseAsked === undefined
         ? {}
         : wantedLive(
-            project.releaseAsked.map(({ number, by, minutes }) => ({
-              by,
-              at: minutesAgo(minutes),
-              changes: [number],
-            })),
+            project.releaseAsked.map(({ number, by, minutes }) =>
+              askOfOwner(by, minutes, [number]),
+            ),
             project.releaseAsked[0]?.title,
           )),
     });

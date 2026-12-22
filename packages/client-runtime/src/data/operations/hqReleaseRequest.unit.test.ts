@@ -91,33 +91,43 @@ function asking() {
   return { offer, pressed, writes };
 }
 
-// witness: packages/client-runtime/src/data/operations/hqReleaseRequest.ts |       (open) => !requests.some(({ by, at }) => by === open.by && at === open.at), →       () => true,
+// witness: packages/client-runtime/src/data/operations/hqReleaseRequest.ts |     return people.every((person) => →     return people.some((person) =>
 it.effect(
-  "OP-RELEASEASK: Asking for a release, taking the ask back and Not now each hold after HQ's answer until the release offer shows them, and Not now sends the requests its card showed; breaks: the card offers again the press just made, or a newer ask is declined unseen",
+  "OP-RELEASEASK: Asking the people picked for a release, taking the ask back and Not now each hold after HQ's answer until the release offer shows them, an ask only once it shows everyone it asked, and Not now sends the requests its card showed; breaks: the card offers again the press just made, or says somebody was asked who was not",
   () =>
     Effect.gen(function* () {
       const { offer, pressed, writes } = asking();
-      const mine = { by: "user", at, changes: [12, 14] };
-      const kims = { by: "colleague", at, changes: [12] };
+      const asked = (...people: ReadonlyArray<string>) => people.map((id) => ({ id, at }));
+      const mine = { by: "user", at, changes: [12, 14], asked: asked("ana", "bo") };
+      const kims = { by: "colleague", at, changes: [12], asked: asked("user", "ana") };
+      const people = ["ana", "bo"];
       offer([], true);
-      const ask = yield* pressed({ kind: "ask-release", orgId, appId, changes: [12, 14] }, () =>
-        offer([mine]),
-      );
+      const intent = { kind: "ask-release", orgId, appId, changes: [12, 14], people } as const;
+      const half = yield* pressed(intent, () => offer([{ ...mine, asked: asked("ana") }]));
+      offer([], true);
+      const ask = yield* pressed(intent, () => offer([mine]));
       const back = yield* pressed({ kind: "take-back-release-ask", orgId, appId }, () =>
         offer([], true),
       );
       offer([kims]);
       const notNow = yield* pressed(
         { kind: "decline-release-asks", orgId, appId, requests: [{ by: "colleague", at }] },
-        () => offer([{ ...kims, declined: { by: "user", at } }]),
+        () => offer([{ ...kims, asked: [{ id: "user", at, declinedAt: at }, ...asked("ana")] }]),
       );
-      expect({ ask, back, notNow }).toEqual({
+      expect({ half, ask, back, notNow }).toEqual({
+        half: ["accepted", "accepted"],
         ask: ["accepted", "done"],
         back: ["accepted", "done"],
         notNow: ["accepted", "done"],
       });
+      const posted = {
+        path: "/api/apps/shop/release/request",
+        method: "POST",
+        body: { changes: [12, 14], people },
+      };
       expect(writes).toEqual([
-        { path: "/api/apps/shop/release/request", method: "POST", body: { changes: [12, 14] } },
+        posted,
+        posted,
         { path: "/api/apps/shop/release/request", method: "DELETE", body: null },
         {
           path: "/api/apps/shop/release/not-now",

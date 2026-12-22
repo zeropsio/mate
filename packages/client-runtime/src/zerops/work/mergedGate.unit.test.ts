@@ -8,6 +8,7 @@ import {
   mergedGateView,
   releaseCardLine,
   releaseCardLineFor,
+  suggestedReleaser,
   type MergedGateReader,
   type MergedGateRelease,
 } from "./mergedGate.ts";
@@ -368,95 +369,141 @@ it("WSA-CARDLINE: The Release card's line says permission only where it is missi
   });
 });
 
-/** Kim reads the card; Ana may release, or is who answers. */
+/** Kim reads the card; Ana is who answers. Nobody's name is known for `ghost`. */
 const KIM: MergedGateReader = {
   id: "kim",
-  nameOf: (id) => ({ kim: "Kim", ana: "Ana", ada: "Ada", bo: "Bo", cy: "Cy" })[id] ?? id,
+  nameOf: (id) => ({ kim: "Kim", ana: "Ana", ada: "Ada", bo: "Bo", cy: "Cy" })[id],
 };
-const askAt = (by: string, minute: number) => ({
+const minute = (at: number) => `2026-12-03T08:${String(at)}:00Z`;
+/** `by` asked `people` at `at`, each still to answer unless `answers` says otherwise. */
+const askAt = (
+  by: string,
+  at: number,
+  people: ReadonlyArray<string>,
+  answers: Readonly<Record<string, { readonly declinedAt?: string; readonly lost?: true }>> = {},
+) => ({
   by,
-  at: `2026-12-03T08:${String(minute)}:00Z`,
+  at: minute(at),
   changes: [7],
+  asked: people.map((id) => ({ id, at: minute(at), ...answers[id] })),
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own !== undefined && own.declined === undefined) return "asked"; →   if (own !== undefined) return "asked";
-it("WSA-ASKRELEASE: One who can't release may ask for it, then reads whom they asked, by name where HQ names them, else everyone who can, and with more than one that any of them can answer; told not now they read by whom and may ask again; a stopped release keeps its own line first with the ask beside it, and with nobody named able to release it went to every Owner and Admin; breaks: a declined request reads as never asked, or one who asked five people thinks one of them owes the answer", () => {
-  const closed = { offered: false, refused: true, releasers: ["ana"], mayRequest: true };
-  const told = { ...askAt("kim", 12), declined: { by: "ana", at: "2026-12-02T14:05:00Z" } };
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       if (asked !== undefined && owesAnswer(asked)) return []; →       if (asked !== undefined) return [];
+it("WSA-ASKRELEASE: One who can't release picks whom to ask, whoever released here last first and never somebody unnamed, then reads each person's own answer: who said not now, who hasn't answered, who can no longer release; whoever owes no answer can be asked, one who said not now last and never suggested; a stopped release keeps its own line first with the ask beside it; breaks: one person's not now reads as everyone's, or somebody who said it can't be asked again", () => {
+  const closed = {
+    offered: false,
+    refused: true,
+    releasers: ["ada", "ana", "bo", "ghost"],
+    releasedBy: [
+      { id: "ada", at: "2026-11-01T08:00:00Z" },
+      { id: "bo", at: "2026-11-20T08:00:00Z" },
+    ],
+    mayRequest: true,
+  };
   const of = (release: Partial<MergedGateRelease>, reason: HqWork["release"]["reason"] = null) => {
     const state = mergedGateOf({ ...open, ...closed, ...release }, work(reason), KIM);
     const line = releaseCardLine(state, READS);
-    return ["request" in state ? state.request?.kind : undefined, line?.who, line?.then];
+    const request = "request" in state ? state.request : undefined;
+    const choices = request === undefined || request.kind === "askedOf" ? [] : request.choices;
+    return [
+      request?.kind,
+      line?.who,
+      line?.then,
+      choices.map(({ name }) => name).join(),
+      suggestedReleaser(choices)?.name,
+    ];
   };
-  const asked = { mayRequest: false, requests: [askAt("kim", 12)] };
-  const ANY = expect.stringMatching(/^\d\d:12 · any of them can answer$/);
+  const no = { declinedAt: "2026-12-02T14:05:00Z" };
+  const ask = (...from: Parameters<typeof askAt>) => ({ requests: [askAt(...from)] });
   expect({
     before: of({}),
     noDoor: of({ mayRequest: false }),
-    asked: of(asked),
-    two: of({ ...asked, releasers: ["ana", "bo"] }),
-    five: of({ ...asked, releasers: ["ana", "bo", "cy", "ada", "eve"] }),
-    anyone: of({ ...asked, releasers: null }),
-    nobody: of({ ...asked, releasers: [] }),
-    declined: of({ requests: [told] }),
-    failed: of({ ...asked, failed: "v0.4.2" }),
-    firstAsked: of({ ...asked, putLive: false, putLiveByOthers: true, count: 1 }, "first-setup"),
-    someoneElse: of({ requests: [askAt("ada", 10)] }),
+    asked: of(ask("kim", 12, ["bo"])),
+    two: of(ask("kim", 12, ["bo", "ana"])),
+    one: of(ask("kim", 12, ["bo", "ana"], { bo: no })),
+    all: of(ask("kim", 12, ["bo", "ana"], { bo: no, ana: no })),
+    lost: of({ ...ask("kim", 12, ["bo"], { bo: { lost: true } }), releasers: ["ana"] }),
+    failed: of({ ...ask("kim", 12, ["bo"]), failed: "v0.4.2" }),
+    first: of(
+      { ...ask("kim", 12, ["bo"]), putLive: false, putLiveByOthers: true, count: 1 },
+      "first-setup",
+    ),
+    someoneElse: of(ask("ada", 10, ["bo"])),
+    onlyUnnamed: of({ releasers: ["ghost"] }).slice(0, 2),
   }).toEqual({
-    before: ["mayAsk", "You can't release", "Ana can"],
-    noDoor: [undefined, "You can't release", "Ana can"],
-    asked: ["asked", "You asked Ana", expect.stringMatching(/^\d\d:12$/)],
-    two: ["asked", "You asked Ana and Bo", expect.stringMatching(/^\d\d:12 · either can answer$/)],
-    five: ["asked", "You asked Ana, Bo and 3 others", ANY],
-    anyone: ["asked", "You asked everyone who can release", ANY],
-    nobody: ["asked", "You asked every Owner and Admin", ANY],
-    declined: ["declined", "Ana said not now", expect.stringMatching(/^Dec 2, \d\d:05$/)],
-    failed: ["asked", "v0.4.2 didn't go live", expect.stringMatching(/^you asked \d\d:12$/)],
-    firstAsked: ["asked", "You asked Ana", expect.stringMatching(/^\d\d:12$/)],
-    someoneElse: ["mayAsk", "You can't release", "Ana can"],
+    before: ["mayAsk", "You can't release", "Bo, Ada and 2 others can", "Bo,Ada,Ana", "Bo"],
+    noDoor: [undefined, "You can't release", "Bo, Ada and 2 others can", "", undefined],
+    asked: ["asked", "You asked Bo", expect.stringMatching(/^\d\d:12$/), "Ada,Ana", "Ada"],
+    two: ["asked", "You asked Bo and Ana", expect.stringMatching(/^\d\d:12$/), "Ada", "Ada"],
+    one: [
+      "asked",
+      "Bo said not now",
+      expect.stringMatching(/^Dec 2, \d\d:05 · Ana hasn't answered$/),
+      "Ada,Bo",
+      "Ada",
+    ],
+    all: [
+      "asked",
+      "Bo and Ana said not now",
+      expect.stringMatching(/^Dec 2, \d\d:05$/),
+      "Ada,Bo,Ana",
+      "Ada",
+    ],
+    lost: ["asked", "Bo can no longer release", null, "Ana", "Ana"],
+    failed: [
+      "asked",
+      "v0.4.2 didn't go live",
+      expect.stringMatching(/^you asked Bo · \d\d:12$/),
+      "Ada,Ana",
+      "Ada",
+    ],
+    first: ["asked", "You asked Bo", expect.stringMatching(/^\d\d:12$/), "Ada,Ana", "Ada"],
+    someoneElse: ["mayAsk", "You can't release", "Bo, Ada and 2 others can", "Bo,Ada,Ana", "Bo"],
+    onlyUnnamed: [undefined, "You can't release"],
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       .filter(({ by, declined }) => declined === undefined && by !== reader) →       .filter(({ by }) => by !== reader)
-it("WSA-ASKEDOF: One who can release reads who asked for it, first ask first, past three the first two and how many others, and who else was asked, themselves first; never a request already answered, whose not now they read instead, by whom and to whom; and Not now carries exactly the requests shown; breaks: a declined request still asks, a newer one is declined unseen, or an ask one of five answered vanishes on the other four", () => {
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |       .filter(({ me }) => owesAnswer(me)) →       .filter(() => true)
+it("WSA-ASKEDOF: One who can release reads who asked them, first ask first, past three the first two and how many others, and who else one asker asked; a request they answered reads as their own not now, one that went to others as theirs, both with nothing to answer; and Not now carries exactly the requests shown, by when each asked the reader; breaks: somebody nobody asked is offered Not now, or a newer ask is declined unseen", () => {
   const of = (
-    requests: MergedGateRelease["requests"],
+    requests: NonNullable<MergedGateRelease["requests"]>,
     release: Partial<MergedGateRelease> = {},
   ) => {
-    const state = mergedGateOf(
-      { ...open, ...release, ...(requests === undefined ? {} : { requests }) },
-      work(),
-      { ...KIM, id: "ana" },
-    );
+    const state = mergedGateOf({ ...open, ...release, requests }, work(), { ...KIM, id: "ana" });
     const line = releaseCardLine(state, READS);
     return {
       said: [line?.who, line?.then],
       shown:
         "request" in state && state.request?.kind === "askedOf"
-          ? state.request.requests.map(({ by }) => by)
+          ? state.request.requests.map(({ by, at }) => `${by} ${at.slice(14, 16)}`)
           : null,
     };
   };
-  const told = { ...askAt("ada", 10), declined: { by: "ana", at: "2026-12-03T09:00:00Z" } };
+  const no = { ana: { declinedAt: "2026-12-03T09:00:00Z" } };
+  const at12 = expect.stringMatching(/^\d\d:12$/);
+  const at00 = expect.stringMatching(/^\d\d:00$/);
+  const me = ["ana"];
   expect({
-    two: of([askAt("ada", 30), askAt("kim", 12)]),
-    many: of([askAt("kim", 12), askAt("ada", 13), askAt("bo", 14), askAt("cy", 15)]).said[0],
-    answered: of([told, askAt("kim", 12)]).shown,
-    none: of([told]),
-    five: of([askAt("kim", 12)], { releasers: ["bo", "cy", "ada", "ana", "eve"] }).said[0],
-    own: of([{ ...askAt("ada", 10), declined: { by: "bo", at: "2026-12-03T09:00:00Z" } }]).said[0],
-    unknown: of([askAt("kim", 12)], { fromRoot: true }).said,
+    one: of([askAt("kim", 12, me)]),
+    beside: of([askAt("kim", 12, ["ana", "bo"])]).said[0],
+    two: of([askAt("ada", 30, ["ana", "bo"]), askAt("kim", 12, me)]),
+    many: of([askAt("kim", 12, me), askAt("ada", 13, me), askAt("bo", 14, me), askAt("cy", 15, me)])
+      .said[0],
+    oneAnswered: of([askAt("ada", 10, me, no), askAt("kim", 12, me)]),
+    answered: of([askAt("ada", 10, ["ana", "bo"], no)]),
+    others: of([askAt("kim", 12, ["bo"])]),
+    othersTwo: of([askAt("kim", 12, ["bo"]), askAt("ada", 13, ["cy"])]).said[0],
+    unknown: of([askAt("kim", 12, me)], { fromRoot: true }).said,
   }).toEqual({
-    two: {
-      said: ["Kim and Ada asked everyone who can release", expect.stringMatching(/^\d\d:12$/)],
-      shown: ["kim", "ada"],
-    },
-    many: "Kim, Ada and 2 others asked everyone who can release",
-    answered: ["kim"],
-    none: { said: ["You said not now to Ada", expect.stringMatching(/^\d\d:00$/)], shown: null },
-    five: "Kim asked you, Bo and 3 others",
-    own: "Bo said not now to Ada",
-    unknown: ["Kim asked everyone who can release", expect.stringMatching(/^\d\d:12$/)],
+    one: { said: ["Kim asked you", at12], shown: ["kim 12"] },
+    beside: "Kim asked you and Bo",
+    two: { said: ["Kim and Ada asked you", at12], shown: ["kim 12", "ada 30"] },
+    many: "Kim, Ada and 2 others asked you",
+    oneAnswered: { said: ["Kim asked you", at12], shown: ["kim 12"] },
+    answered: { said: ["You said not now to Ada", at00], shown: null },
+    others: { said: ["Kim asked Bo", at12], shown: null },
+    othersTwo: "Kim and Ada asked others for a release",
+    unknown: ["Kim asked you", at12],
   });
 });
 
@@ -485,14 +532,21 @@ it("WSA-STOPPEDLINE: A release that stopped says on its own card that it didn't 
       offered: false,
       refused: true,
       failed: "v0.4.2",
-      requests: [{ by: "u-me", at: "2026-12-03T09:12:00Z", changes: [12] }],
+      requests: [
+        {
+          by: "u-me",
+          at: "2026-12-03T09:12:00Z",
+          changes: [12],
+          asked: [{ id: "u-ana", at: "2026-12-03T09:12:00Z" }],
+        },
+      ],
     },
     work(),
-    { id: "u-me", nameOf: () => undefined },
+    { id: "u-me", nameOf: () => "Ana" },
   );
   expect(releaseCardLineFor(gate, "v0.4.2", READS)).toEqual({
     who: "v0.4.2 didn't go live",
-    then: expect.stringMatching(/^you asked \d\d:12$/),
+    then: expect.stringMatching(/^you asked Ana · \d\d:12$/),
   });
 });
 

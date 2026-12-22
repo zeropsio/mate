@@ -1401,7 +1401,7 @@ export function makeHqExecutor(ports: {
         ) {
           const call =
             intent.kind === "ask-release"
-              ? () => api.askRelease(intent.appId, intent.changes)
+              ? () => api.askRelease(intent.appId, intent.changes, intent.people)
               : intent.kind === "take-back-release-ask"
                 ? () => api.takeBackReleaseAsk(intent.appId)
                 : () => api.declineReleaseAsks(intent.appId, intent.requests);

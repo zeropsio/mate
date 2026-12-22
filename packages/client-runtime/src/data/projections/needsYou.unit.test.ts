@@ -1656,9 +1656,14 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | ({ by, declined }) => declined === undefined && by !== viewer, → ({ by }) => by !== viewer,
-it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one release, once HQ asks the reader for it, with who asks and for how many changes, a change two people ask for counted once; one told not now asks no more, and with one change its title is said; breaks: a release a colleague waits for is a row per person, or asks a reader HQ does not", () => {
-  const request = (by: string, changes: ReadonlyArray<number>) => ({ by, at, changes });
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | request.asked.some(({ id, declinedAt }) => id === viewer && declinedAt === undefined), → request.asked.some(({ id }) => id === viewer),
+it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one release, once HQ asks the reader for it, with who asks and for how many changes, a change two people ask for counted once; one that went to somebody else, or that the reader told not now, asks nothing, and with one change its title is said; breaks: a release a colleague waits for is a row per person, or asks a reader HQ does not", () => {
+  const request = (by: string, changes: ReadonlyArray<number>) => ({
+    by,
+    at,
+    changes,
+    asked: [{ id: viewer, at }],
+  });
   const items = (releases: Partial<HqNavigationAppReleases>) => {
     const { store, read } = account();
     for (const input of membershipInputs("OWNER")) store.dispatch(input);
@@ -1703,7 +1708,8 @@ it("PJ-RELEASEASK: Merged work people asked the reader to put live waits as one 
   const both = offer([
     request(colleague, [12, 14]),
     request("u-ada", [14]),
-    { ...request("u-bo", [15]), declined: { by: "u-ana", at } },
+    { ...request("u-bo", [15]), asked: [{ id: "u-ana", at }] },
+    { ...request("u-cy", [16]), asked: [{ id: viewer, at, declinedAt: at }] },
   ]);
   expect({
     both: items({ ...both, asks: { release: { kind: "release", since: at } } }),

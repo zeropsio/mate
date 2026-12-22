@@ -704,6 +704,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     ],
     answer: [
       "RELEASE_SHEET_WORDS",
+      "RELEASE_ASK_WORDS",
+      "ReleaseAskAct",
+      "ReleaseAskFor",
+      "ReleaseAskPick",
       "ReleaseAskPress",
       "ReleaseProgress",
       "ReleaseSeatView",

@@ -64,11 +64,11 @@ function givenWords(name: string, given: WaitingGiven | undefined): string {
     : `${who} gave ${name} a task: ${given.title}`;
 }
 
-/** Who asks for a release, and of what: "Kim asks for a release: Gift cards at checkout"; it goes
- * to everyone who can release, so it is never said to be the reader's to do. */
+/** Who asks the reader for a release, and of what: "Kim asks you to release: Gift cards at
+ * checkout"; it goes only to whom they picked, so it is said as theirs. */
 function releaseAskWords({ by, count, title }: WaitingReleaseAsk): string {
   const who = by.length === 0 ? "Somebody" : listWords(by.map(({ called }) => called));
-  const asks = `${who} ${oneOrMany(Math.max(by.length, 1), "asks", "ask")} for a release`;
+  const asks = `${who} ${oneOrMany(Math.max(by.length, 1), "asks", "ask")} you to release`;
   if (title !== undefined) return `${asks}: ${title}`;
   return count === 0 ? asks : `${asks} of ${countWords(count, "change")}`;
 }

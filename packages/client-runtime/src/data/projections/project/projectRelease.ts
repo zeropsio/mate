@@ -78,8 +78,8 @@ export interface ProjectReleaseRead {
    */
   readonly halves: string | null;
   /**
-   * Who may release now where the application limits who merges and releases (HQ's `releasers`,
-   * Zerops user ids); `[]`: nobody; `null`: HQ names nobody, as no limit holds.
+   * Who may release now (HQ's `releasers`, Zerops user ids); `[]`: nobody; `null`: HQ names
+   * nobody.
    */
   readonly releasers: ReadonlyArray<string> | null;
   /**
@@ -95,6 +95,8 @@ export interface ProjectReleaseRead {
   readonly fromRoot: boolean;
   /** Zerops does not list Production to the reader (HQ's `hiddenEnvironments`). */
   readonly hidden: boolean;
+  /** When each of `releasers` last released to Production (HQ's `releasedBy`). */
+  readonly releasedBy?: ReadonlyArray<{ readonly id: string; readonly at: string }>;
   /** Who asked for this release, as HQ shows the reader (`HqReleaseRequest`); absent for none. */
   readonly requests?: ReadonlyArray<HqReleaseRequest>;
   /** The reader may not release and may ask for it (HQ's `mayRequest`). */
@@ -221,6 +223,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     putLiveBy,
     fromRoot,
     hidden,
+    ...(offer.releasedBy === undefined ? {} : { releasedBy: offer.releasedBy }),
     ...(offer.requests === undefined || offer.requests.length === 0
       ? {}
       : { requests: offer.requests }),

@@ -1432,7 +1432,11 @@ export interface HqApi {
   /** An Admin or Owner closes an open request; HQ writes nothing at Zerops. */
   readonly closeReadAccess: (id: string, outcome: ReadAccessOutcome) => Promise<void>;
   /** Asks whoever may release to put these merged changes live; asking again adds to the request. */
-  readonly askRelease: (appId: string, changes: ReadonlyArray<number>) => Promise<void>;
+  readonly askRelease: (
+    appId: string,
+    changes: ReadonlyArray<number>,
+    people: ReadonlyArray<string>,
+  ) => Promise<void>;
   /** Takes the reader's own request back. */
   readonly takeBackReleaseAsk: (appId: string) => Promise<void>;
   /** Says not now to the requests shown, each by who asked and when; a newer one stays open. */
@@ -3590,10 +3594,10 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    askRelease: async (appId, changes) => {
+    askRelease: async (appId, changes, people) => {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/release/request`,
-        { method: "POST", body: JSON.stringify({ changes }) },
+        { method: "POST", body: JSON.stringify({ changes, people }) },
         true,
       );
     },

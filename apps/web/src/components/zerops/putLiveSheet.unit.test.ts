@@ -141,7 +141,7 @@ it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, th
   expect(slot(refusedBy())).toEqual({ kind: "place" });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own !== undefined && own.declined === undefined) return "asked"; →   if (own !== undefined) return "asked";
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |   if (own?.asked.some(owesAnswer) === true) return "asked"; →   if (own !== undefined) return "asked";
 it("MN-PRODUCTION-SLOT-ASK: Before the first release, whoever can't put it live is offered to ask for it where HQ takes their ask, reads that they asked while it stands, and may ask again after a not now; breaks: the one who can't release reads only a held Put live, or a declined ask reads as standing", () => {
   const at = "2026-12-22T01:00:00Z";
   const ask = (release: Parameters<typeof releaseAskOf>[0]) => {
@@ -154,12 +154,12 @@ it("MN-PRODUCTION-SLOT-ASK: Before the first release, whoever can't put it live 
     });
     return slot.kind === "who-can" ? slot.ask : slot.kind;
   };
-  const mine = { by: "dana", at, changes: [15] };
+  const mine = { by: "dana", at, changes: [15], asked: [{ id: "ana", at }] };
   expect([
     ask({}),
     ask({ mayRequest: true }),
     ask({ mayRequest: true, requests: [mine] }),
-    ask({ mayRequest: true, requests: [{ ...mine, declined: { by: "ana", at } }] }),
+    ask({ mayRequest: true, requests: [{ ...mine, asked: [{ id: "ana", at, declinedAt: at }] }] }),
     ask({ mayRequest: true, requests: [{ ...mine, by: "kim" }] }),
   ]).toEqual([undefined, "may", "asked", "may", "may"]);
 });

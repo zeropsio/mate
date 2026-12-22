@@ -23,7 +23,6 @@ import { useCallback, useMemo, type ReactNode } from "react";
 import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import {
   RELEASE_CARD_WORDS,
-  ReleaseAsk,
   ReleaseCardAll,
   ReleaseCardFrame,
   ReleaseCardLineText,
@@ -37,6 +36,7 @@ import {
   RollbackData,
 } from "~/components/zerops/review/ZeropsReleaseReview";
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
+import { ReleaseAsk } from "~/components/zerops/review/ReleaseAsk";
 import { ReleaseSeatRead } from "~/components/zerops/review/ReleaseSeat";
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
@@ -99,7 +99,7 @@ export function ReleaseSaidCard({
   readonly titleId?: string | undefined;
   readonly line: ReactNode;
   readonly first?: FirstReleaseOffer | undefined;
-  /** The reader's press about asking for it (`useReleaseAsk`). */
+  /** The reader's presses about asking for it (`useReleaseAsk`). */
   readonly ask?: ReleaseAskPress | undefined;
   /** Every release Production had; none where it had none. */
   readonly onAll?: (() => void) | undefined;
@@ -169,7 +169,7 @@ export function ReleaseCardFor({
   titleId,
 }: {
   readonly gate: MergedGateState;
-  /** The reader's press about asking for this release (`useReleaseAsk`). */
+  /** The reader's presses about asking for this release (`useReleaseAsk`). */
   readonly ask?: ReleaseAskPress | undefined;
   /** Its title's id, where a dialog is labelled by it. */
   readonly titleId?: string | undefined;
@@ -369,7 +369,12 @@ export function AppReleaseCard({
     () => offerRows?.flatMap(({ change }) => (change === undefined ? [] : [change.number])),
     [offerRows],
   );
-  const ask = useReleaseAsk(groupId, "request" in gate ? gate.request : undefined, changes);
+  const ask = useReleaseAsk(
+    groupId,
+    "request" in gate ? gate.request : undefined,
+    changes,
+    gate.g === "noProduction" ? "putLive" : "release",
+  );
   return (
     <ReleaseCardFor
       ask={ask}

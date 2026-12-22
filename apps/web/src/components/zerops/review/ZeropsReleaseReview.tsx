@@ -75,7 +75,6 @@ import { ReleaseChangeChip } from "../place/NextReleaseLinks";
 
 import {
   RELEASE_CARD_WORDS,
-  ReleaseAsk,
   ReleaseCardAll,
   ReleaseCardFrame,
   ReleaseCardLineText,
@@ -85,6 +84,7 @@ import {
   ReleaseVersionMenu,
   useReleaseLook,
 } from "./ReleaseCard";
+import { ReleaseAsk } from "./ReleaseAsk";
 import { ReleaseSeat } from "./ReleaseSeat";
 import { ReleaseValueRows, type ReleasePlanValues, type ReleaseStepLog } from "./ZeropsReleasePlan";
 import {

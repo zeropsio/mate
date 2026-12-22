@@ -1,7 +1,7 @@
 /**
  * Asking for a release (mate-hq: `/api/apps/{app}/release/request` and `/not-now`). Who can't
- * release asks for the merged changes their card lists, or takes the request back; who can says not
- * now to the requests their card showed. HQ answers each write as done; the operation is over once
+ * release asks the people they picked for the merged changes their card lists, adds people to that
+ * request, or takes it back whole; who was asked says not now, for themselves alone. HQ answers each write as done; the operation is over once
  * the release offer shows it, so the next press is drawn from the write.
  *
  * @module data/operations/hqReleaseRequest
@@ -18,36 +18,38 @@ declare module "../model.ts" {
       readonly appId: string;
       /** The merged changes the card lists, by number. */
       readonly changes: ReadonlyArray<number>;
+      /** Whom it goes to, by Zerops user id: at least one. */
+      readonly people: ReadonlyArray<string>;
     };
     readonly "take-back-release-ask": { readonly orgId: string; readonly appId: string };
     readonly "decline-release-asks": {
       readonly orgId: string;
       readonly appId: string;
-      /** The requests the card showed: a newer one stays open. */
+      /** The requests the card showed, and when each asked the reader: a newer one stays open. */
       readonly requests: ReadonlyArray<{ readonly by: string; readonly at: string }>;
     };
   }
 }
 
-/** The requests nobody has answered yet; `undefined` while the offer is not read. */
-function openRequests(read: ProjectionReads, appId: string) {
+/** The requests people made; `undefined` while the offer is not read. */
+function requestsOf(read: ProjectionReads, appId: string) {
   const releases = knownAppReleases(read, appId);
-  if (releases === undefined) return undefined;
-  return (releases.releaseOffer?.requests ?? []).filter(({ declined }) => declined === undefined);
+  return releases === undefined ? undefined : (releases.releaseOffer?.requests ?? []);
 }
 
 export const askRelease: OperationKind<"ask-release"> = {
   kind: "ask-release",
   executor: "hq",
   endsReflected: true,
-  // The reader's own request stands, or there is nothing left to ask for (it was released).
-  reflected: (read, { orgId, appId }) => {
-    const open = openRequests(read, appId);
-    if (open === undefined) return false;
+  // Everyone picked is asked, or there is nothing left to ask for (it was released).
+  reflected: (read, { orgId, appId, people }) => {
+    const requests = requestsOf(read, appId);
+    if (requests === undefined) return false;
     const viewer = zeropsViewerId(read, orgId);
-    return (
-      open.some(({ by }) => by === viewer) ||
-      knownAppReleases(read, appId)?.releaseOffer?.mayRequest !== true
+    const own = requests.find(({ by }) => by === viewer);
+    if (own === undefined) return knownAppReleases(read, appId)?.releaseOffer?.mayRequest !== true;
+    return people.every((person) =>
+      own.asked.some(({ id, declinedAt }) => id === person && declinedAt === undefined),
     );
   },
 };
@@ -58,7 +60,7 @@ export const takeBackReleaseAsk: OperationKind<"take-back-release-ask"> = {
   endsReflected: true,
   reflected: (read, { orgId, appId }) => {
     const viewer = zeropsViewerId(read, orgId);
-    return openRequests(read, appId)?.every(({ by }) => by !== viewer) ?? false;
+    return requestsOf(read, appId)?.every(({ by }) => by !== viewer) ?? false;
   },
 };
 
@@ -66,8 +68,18 @@ export const declineReleaseAsks: OperationKind<"decline-release-asks"> = {
   kind: "decline-release-asks",
   executor: "hq",
   endsReflected: true,
-  reflected: (read, { appId, requests }) =>
-    openRequests(read, appId)?.every(
-      (open) => !requests.some(({ by, at }) => by === open.by && at === open.at),
-    ) ?? false,
+  reflected: (read, { orgId, appId, requests }) => {
+    const viewer = zeropsViewerId(read, orgId);
+    return (
+      requestsOf(read, appId)?.every(
+        ({ by, asked }) =>
+          !asked.some(
+            ({ id, at, declinedAt }) =>
+              id === viewer &&
+              declinedAt === undefined &&
+              requests.some((shown) => shown.by === by && shown.at === at),
+          ),
+      ) ?? false
+    );
+  },
 };

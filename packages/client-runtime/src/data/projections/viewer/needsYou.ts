@@ -491,9 +491,9 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
       const releases = knownAppReleases(read, appId);
       const asked = releases?.asks?.release;
       if (asked === undefined) continue;
-      // HQ says that the reader is asked; who asks, and for how much, stand in the requests.
-      const requests = (releases?.releaseOffer?.requests ?? []).filter(
-        ({ by, declined }) => declined === undefined && by !== viewer,
+      // HQ says that the reader is asked; who asks them, and for how much, stand in the requests.
+      const requests = (releases?.releaseOffer?.requests ?? []).filter((request) =>
+        request.asked.some(({ id, declinedAt }) => id === viewer && declinedAt === undefined),
       );
       items.push({
         kind: "release-asked",
