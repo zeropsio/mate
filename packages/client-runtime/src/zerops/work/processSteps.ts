@@ -884,9 +884,8 @@ function checked(parts: number, tookMs: number | undefined): StepOf<"step"> {
 }
 
 /**
- * A hold that failed is its Mate's to fix where the hold's step is the Mate's (`mateRepairs`: HQ's
- * next move gives it the repair, or it took HQ's notice) or its run is known to be at it
- * (`changing`).
+ * A hold that failed is its Mate's to fix where the hold's step is the Mate's (HQ's next move gives
+ * it the repair) or its run is known to be at it (`changing`).
  */
 const mateFixes = (hold: ProcessHold, changing: boolean): boolean =>
   hold.failed && (hold.who.kind === "mate" || changing);

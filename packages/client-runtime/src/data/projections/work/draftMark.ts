@@ -93,7 +93,6 @@ export function draftMarkOf(reading: WorkReading, own: number): DraftMark | unde
     ...(change.atWork === undefined ? {} : { atWork: true as const }),
     ...(motion === undefined ? {} : { motion }),
     ...(line.step.cell === "D12" ? { mateUpdate: true as const } : {}),
-    ...(line.step.mateRepairs === true ? { mateRepairs: true as const } : {}),
     ...(hold === undefined ? {} : { hold }),
   };
 }

@@ -105,6 +105,11 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly draft?: true;
       /** Who asked the reader for it by name (`HqNavigationAsk.by`), where the member list holds them. */
       readonly by?: NeedsYouPerson;
+      /**
+       * The task whose ask it is (`HqNavigationAsk.task`), where the work has a change too: the press
+       * opens the task, never the change.
+       */
+      readonly task?: string;
       /** A `take` ask whose Mate is stopped: a task taken into it waits until it starts. */
       readonly stopped?: true;
     }
@@ -356,10 +361,6 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
         // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
         if (mark?.atWork === true) continue;
-        // A Draft whose Accept HQ withholds until its Mate is updated asks nobody to accept it.
-        if (mark?.mateUpdate === true) continue;
-        // A failed check HQ gives its Mate to repair asks nobody to ask the Mate again.
-        if (mark?.mateRepairs === true) continue;
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...found } = workOf(appId, sourceKey, mark, told);
@@ -391,6 +392,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           ...(title === undefined ? {} : { title }),
           ...(repo === undefined ? {} : { repo }),
           ...(told?.standing.draft != null ? { draft: true as const } : {}),
+          ...(ask.task === undefined ? {} : { task: ask.task }),
           ...(by === undefined ? {} : { by }),
           ...(ask.kind === "take" && work.projectId !== null && stopped[work.projectId] === true
             ? { stopped: true as const }
@@ -451,7 +453,11 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
             items: waits,
             count: waits.length,
             changes: waits.flatMap((item) => {
-              const change = item.kind === "work" ? workReference(item.sourceKey).change : null;
+              // A task's own question or Take is no review of the change beside it.
+              const change =
+                item.kind === "work" && item.task === undefined
+                  ? workReference(item.sourceKey).change
+                  : null;
               return change === null ? [] : [change];
             }),
           },
@@ -473,8 +479,7 @@ export interface ReaderChangeKey {
 /**
  * The change waits on the reader: Needs you lists its Work, the reader's mark on the change's
  * phase glyph (`WaitsOnYou`). Read from Needs you's own answer, so a Draft it leaves out (its Mate
- * at work on it, its Accept held for a Mate update, its failed check the Mate's to repair, its
- * Mate stopped) wears no mark either.
+ * at work on it, or stopped) wears no mark either.
  */
 export const changeWaitsOnViewer: Projection<ReaderChangeKey, boolean> = {
   name: "changeWaitsOnYou",
