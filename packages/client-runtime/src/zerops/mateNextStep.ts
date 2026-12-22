@@ -38,6 +38,8 @@ import {
   type StandingFacts,
 } from "./standingTable.ts";
 import { changeWorkStep, type WorkChangeEvidence, type WorkStep } from "./work/workStep.ts";
+import { type ChangeSituation, goesOnAlone } from "./work/changeNow.ts";
+import type { WorkStanding } from "./work/workCard.ts";
 import type { WorkRungTone } from "./work/workLadder.ts";
 
 type RowButton = "Review" | "View";
@@ -214,6 +216,51 @@ export function flowStandingLine(
   placement?: ChangePlacement,
 ): ChangeStandingLine | undefined {
   return changeStandingLine(pull, reader, placement);
+}
+
+/**
+ * A change's line as its card stands it (`draftMark`): the card's word while it is open, its ink and
+ * rung, and View where no press of the reader's moves it (`goesOnAlone`). Every list of changes says
+ * its rows through this, so none reads HQ's record a second way. Before its card is read: the line.
+ */
+export function markedLine(
+  line: ChangeStandingLine,
+  mark:
+    | (Pick<WorkStanding, "stop"> & {
+        readonly now: ChangeSituation;
+        readonly rung: WorkRungTone;
+        readonly word?: string;
+      })
+    | undefined,
+): ChangeStandingLine {
+  if (mark === undefined) return line;
+  const { rung, stop, word, now } = mark;
+  const ink: ServiceStatusToneId =
+    rung === "failed" || rung === "your-turn"
+      ? "attention"
+      : rung === "busy"
+        ? "busy"
+        : stop >= 3
+          ? "ok"
+          : "off";
+  return {
+    ...line,
+    ink,
+    rung,
+    ...(word === undefined
+      ? {}
+      : {
+          words: [word, line.taskWords].filter(Boolean).join(" · "),
+          state: [word, line.taskWords].filter(Boolean).join(" · "),
+          status: {
+            ...line.status,
+            word,
+            summary: word,
+            sentence: `"${line.title}" · ${word}`,
+          },
+        }),
+    ...(line.button !== undefined && goesOnAlone(now) ? { button: "View" as const } : {}),
+  };
 }
 
 /** A flow's compact change record carries the same Work verdict as the named change. */

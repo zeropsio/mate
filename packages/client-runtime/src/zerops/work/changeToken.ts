@@ -44,7 +44,7 @@ export function changeTokenFace(
   number: number,
   work: Pick<HqWorkVerdict, "state" | "title"> | undefined,
   /** Where its card stands, once its Mate's reading of it is read; none before. */
-  card: Pick<WorkStanding, "tone"> | undefined,
+  card: Pick<WorkStanding, "stop" | "tone"> | undefined,
   /** Its work went into another change (`changeFolds`), and that change's own face. */
   fold?: { readonly fold: ChangeFold; readonly holder: ChangeTokenFace } | undefined,
 ): ChangeTokenFace {
@@ -65,9 +65,10 @@ export function changeTokenFace(
   }
   if (work === undefined || work.state === "unknown")
     return { state: "reading", stop: 0, number, title: undefined, said: READING_WORD };
-  const stop = WORK_PHASE[work.state];
-  if (stop === null)
+  const told = WORK_PHASE[work.state];
+  if (told === null)
     return { state: "ended", stop: 0, number, title: work.title, said: DROPPED_WORD };
+  const stop = card?.stop ?? told;
   if (card?.tone === "failed")
     return { state: "failed", stop, number, title: work.title, said: FAILED_WORD };
   return { state: "phase", stop, number, title: work.title, said: WORK_PHASE_WORDS[stop] };

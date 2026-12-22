@@ -118,9 +118,6 @@ function standing(
   };
 }
 
-/** A Draft on its way by itself, as its card's moment stands it (`DraftMark.motion`). */
-export type DraftMotion = "checking" | "merging";
-
 /**
  * Where the work stands. Once HQ stands it: the stop its Work state lights (the
  * one `WORK_PHASE` that `workLine` lights) and its Work step's word, ink and turn (`workStep`), a

@@ -27,10 +27,16 @@ function useOwnFace(appId: string | null, number: number, work: Work): ChangeTok
     orgId === null || appId === null ? null : { orgId, appId, number },
     NO_MARK,
   );
+  const stop = card?.stop;
   const tone = card?.tone;
   return useMemo(
-    () => changeTokenFace(number, work, tone === undefined ? undefined : { tone }),
-    [number, work, tone],
+    () =>
+      changeTokenFace(
+        number,
+        work,
+        stop === undefined || tone === undefined ? undefined : { stop, tone },
+      ),
+    [number, work, stop, tone],
   );
 }
 

@@ -156,7 +156,7 @@ export interface NeedsYouRow {
 
 const markOf = (stand: NeedsYouStand | undefined, number?: number): NeedsYouMark | null => {
   if (stand === undefined) return null;
-  const phase = WORK_PHASE[stand.state];
+  const phase = stand.stop ?? WORK_PHASE[stand.state];
   if (phase === null) return null;
   return {
     phase,

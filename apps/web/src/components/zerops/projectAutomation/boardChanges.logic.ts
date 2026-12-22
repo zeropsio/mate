@@ -5,12 +5,14 @@ import {
   type ReleaseStanding,
 } from "@t3tools/client-runtime/data";
 import type { WorkRungTone } from "@t3tools/client-runtime/zerops/work/workLadder";
+import { inMatesHands } from "@t3tools/client-runtime/zerops/work/changeNow";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   changeNextWords,
   changeWorkStatus,
   flowStandingLine,
+  markedLine,
   type ChangePlacement,
   type ChangeStandingLine,
   type ChangeStatus,
@@ -150,11 +152,16 @@ export function overviewSections(input: {
       ({ pull: left }, { pull: right }) =>
         (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "") || right.number - left.number,
     );
-    for (const { pull, key, line, mate, reader } of read) {
-      const { step } = line;
+    for (const { pull, key, line: told, mate, reader } of read) {
+      const { step } = told;
       // Its lane is HQ's Work state: an open change stands in making or checked, and one whose Work
       // HQ has not said stands in no lane, never in Drafts by default.
       if (step.state !== "making" && step.state !== "checked") continue;
+      // Its row stands as its card does (`draftMark`): its stop, its word, and failed only where the
+      // card stands failed.
+      const mark = input.marks?.[key];
+      const line = markedLine(told, mark);
+      const state = mark?.stop === 1 ? "making" : mark?.stop === 2 ? "checked" : step.state;
       const ask = input.workAsks?.get(key);
       const asks = ask !== undefined;
       const author = pull.authorUserId ?? undefined;
@@ -177,41 +184,30 @@ export function overviewSections(input: {
             : author === reader.userId
               ? "You"
               : (authorName ?? "The author");
-      // Its row stands as its card does (`draftMark`): failed only where the card stands failed.
-      const mark = input.marks?.[key];
       // A change its Mate or a crew's run is at work on is theirs, in the card's word, with no press,
       // until it stops, in the lane where its card stands it: a Draft, or a checked change while its
       // Mate repairs it.
-      const changing =
-        mark?.atWork === true && (mark.stop === 1 || mark.rung === "busy") ? mark : undefined;
-      if (changing?.word !== undefined) {
-        const word = changing.word;
-        (changing.stop === 1 ? drafts : open).push({
+      if (mark !== undefined && inMatesHands(mark.now)) {
+        (state === "making" ? drafts : open).push({
           pull,
           title: changeWorkTitle(pull),
-          state: step.state,
+          state,
           holder: { kind: "mate" },
           who,
           byline: workByline(pull, reader),
           numberLabel: `#${pull.number}`,
-          status: {
-            ...line.status,
-            kind: "building",
-            word,
-            summary: word,
-            sentence: `"${changeWorkTitle(pull)}" · ${word}`,
-          },
+          status: { ...line.status, kind: "building" },
           waitsOnAuthor: undefined,
           next: undefined,
           button: undefined,
-          tone: changing.rung,
+          tone: mark.rung,
         });
         continue;
       }
       const row: BoardChangeRow = {
         pull,
         title: changeWorkTitle(pull),
-        state: step.state,
+        state,
         holder: changeRowHolder(line.people.holder, reader),
         who,
         byline: workByline(pull, reader),
@@ -229,7 +225,7 @@ export function overviewSections(input: {
         tone: mark?.rung ?? "unknown",
         ...(ask === undefined ? {} : { need: ask.kind }),
       };
-      if (step.state === "checked") open.push(row);
+      if (state === "checked") open.push(row);
       else drafts.push(row);
     }
   }

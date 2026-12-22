@@ -59,7 +59,6 @@ import { changeWorkKey, workReference } from "@t3tools/shared/hqWork";
 import type { ChangeReleaseHistory } from "../../../zerops/changeHistory.ts";
 import {
   stepStanding,
-  type DraftMotion,
   type WorkNextRelease,
   type WorkStanding,
 } from "../../../zerops/work/workCard.ts";
@@ -68,6 +67,7 @@ import { type SharedHold, workStep } from "../../../zerops/work/workStep.ts";
 import { workTitleOf } from "../../../zerops/work/workTitle.ts";
 import { draftAtWork, type DraftWork } from "../../../zerops/work/turnSubject.ts";
 import type { WorkRungTone } from "../../../zerops/work/workLadder.ts";
+import { type ChangeSituation, inMatesHands } from "../../../zerops/work/changeNow.ts";
 import { releaseMeter, rolloutStepsOf } from "../../../zerops/work/releaseSteps.ts";
 import {
   hqAppChangesScope,
@@ -1255,6 +1255,8 @@ export interface DraftMark {
   readonly title: string;
   /** Its card's stop: 1 Draft, 2 Pull request, 3 main, 4 Production. */
   readonly stop: WorkStop;
+  /** What goes on with it, as its card reads it (`changeNow`): its Mate's, on its way, or somebody's step. */
+  readonly now: ChangeSituation;
   /** Its phase's ink, failed included: the one answer to whether it failed, wherever it is drawn. */
   readonly tone: WorkStanding["tone"];
   /** Its row's ink on a ladder of rows (the Board): failed, the reader's turn, busy or quiet. */
@@ -1266,19 +1268,6 @@ export interface DraftMark {
    * none where its step is the reader's and its card says it with a press alone.
    */
   readonly word?: string;
-  /** Its Mate is at work on it (`draftAtWork`): its card holds its Accept until the turn stops. */
-  readonly atWork?: true;
-  /**
-   * What happens to it now where its card says it moves on its own: its Accept's check runs
-   * (`checking`, a retry and a rebuild included) or its merge is under way (`merging`). The Tasks
-   * panel files a checking one apart from the ones ready to merge, and the menu row names it.
-   */
-  readonly motion?: DraftMotion;
-  /**
-   * HQ withholds its Accept until its Mate is updated (the step's `D12`): its word says so, and
-   * it asks nobody, so its task's line offers no Accept.
-   */
-  readonly mateUpdate?: true;
   /**
    * What holds it where the reader's one press frees every Draft the same hold holds
    * (`SharedHold`): a list of several says it once, and their rows keep their mark alone.
@@ -1465,7 +1454,13 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       const card =
         change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
       if (card !== undefined) {
-        marks[projectId] = { failed: card.tone === "failed" };
+        const { stop, rung, now, word } = card;
+        const open = stop === 1 || stop === 2;
+        const moves = rung === "busy" && !inMatesHands(now);
+        marks[projectId] = {
+          failed: card.tone === "failed",
+          ...(open ? { motion: moves ? (word ?? null) : null } : {}),
+        };
         continue;
       }
       const told =

@@ -723,7 +723,7 @@ function wrenAsks() {
   const marks = () =>
     [3, 4].map((number) => {
       const mark = readsOfState(store.state()).derived(draftMark, { orgId, appId, number });
-      return { number, word: mark?.word, atWork: mark?.atWork === true };
+      return { number, word: mark?.word, now: mark?.now };
     });
   /** Which Drafts' cards wear the reader's mark on their stop (`changeWaitsOnYou`). */
   const cardWaits = () =>
@@ -807,7 +807,7 @@ it("PJ-COPYWAITS: A Draft held only by its copy's conversation going on says its
   expect(marks()[0], "waits, claiming no change").toEqual({
     number: 3,
     word: "Wren is working",
-    atWork: true,
+    now: "worked-on",
   });
   turn({ ...free, about: [d(3)] }, 2);
   expect(marks()[0]?.word, "known to be about it").toBe("Wren is changing it");
@@ -822,7 +822,7 @@ it("PJ-ATWORKPAUSED: A Draft whose rework a usage limit paused asks the reader n
   expect(marks()[0], "waits until it resumes").toEqual({
     number: 3,
     word: "Wren resumes at 2026-12-06T19:00:00.000Z",
-    atWork: true,
+    now: "paused",
   });
   turn({ kind: "paused" }, 2, { about: [], resetsAt: null });
   expect(waiting(), "paused, about none").toEqual(["c:3", "c:4"]);
@@ -967,18 +967,18 @@ it("PJ-CREWDRAFT: While a crew's run works in a Draft, the Draft asks the reader
     );
   const marked = () => {
     const mark = registry.get(store.data.project(draftMark, { orgId, appId, number: 3 }));
-    return { atWork: mark?.atWork, word: mark?.word, waits: mark?.waits };
+    return { now: mark?.now, word: mark?.word, waits: mark?.waits };
   };
   const waiting = () => read().items.map((item) => ("sourceKey" in item ? item.sourceKey : null));
   expect(waiting()).toEqual(["question:task-14", "c:3", "c:4"]);
   runIn3("running", 1);
   expect([waiting(), marked()]).toEqual([
     ["question:task-14", "c:4"],
-    { atWork: true, word: "game is working on it", waits: false },
+    { now: "worked-on", word: "game is working on it", waits: false },
   ]);
   runIn3("stopped", 2);
   expect(waiting()).toEqual(["question:task-14", "c:3", "c:4"]);
-  expect(marked().atWork).toBeUndefined();
+  expect(marked().now).not.toBe("worked-on");
 });
 
 // witness: packages/client-runtime/src/data/projections/work/atWork.ts |     if (held.some((snapshot) => snapshot.crewId === run.crew)) continue; →     if (!held.some((snapshot) => snapshot.crewId === run.crew)) continue;
@@ -1048,18 +1048,18 @@ it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest
   });
   const marked = () => {
     const mark = registry.get(store.data.project(draftMark, { orgId, appId, number: 3 }));
-    return { atWork: mark?.atWork, word: mark?.word, waits: mark?.waits };
+    return { now: mark?.now, word: mark?.word, waits: mark?.waits };
   };
   const waiting = () => read().items.map((item) => ("sourceKey" in item ? item.sourceKey : null));
   expect(waiting()).toEqual(["c:3", "c:4"]);
   seed([{ crew: "night", name: "Night shift", draft: 3 }]);
   expect([waiting(), marked()]).toEqual([
     ["c:4"],
-    { atWork: true, word: "Night shift is working on it", waits: false },
+    { now: "worked-on", word: "Night shift is working on it", waits: false },
   ]);
   seed();
   expect(waiting()).toEqual(["c:3", "c:4"]);
-  expect(marked().atWork).toBeUndefined();
+  expect(marked().now).not.toBe("worked-on");
 });
 
 // witness: packages/client-runtime/src/zerops/mateBar.ts |     const waits = ask !== undefined; →     const waits = ask !== undefined || mark?.tone === "failed";
@@ -1229,6 +1229,57 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
     board: "attention",
     menu: [false, false],
   });
+});
+
+// witness: packages/client-runtime/src/data/projections/work/index.ts |           ...(open ? { motion: moves ? (word ?? null) : null } : {}), →           ...(open ? { motion: null } : {}),
+it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itself says its card's word once the card is read, and says no motion where the card says a person's or its Mate's step; breaks: the menu says a change is checking in other words than its card, or while its card waits on someone", () => {
+  const motionOf = (answer: "mergeWaitsChecks" | "conflictReader" | "working") => {
+    const { store, registry } = account();
+    const row = {
+      ...navigationStandingLiteral(44, "Contact page", standingLiterals[answer]),
+      repos: [{ repo: "shop", hasHead: true }],
+      mateProjectId: projectId,
+    };
+    const placed = {
+      key: "c:44",
+      state: row.work!.state,
+      standing: row.standing,
+      title: "Contact page",
+      liveTag: null,
+      busy: [],
+      failed: [],
+    };
+    app(store, { asks: {}, changes: [row] });
+    baseline(store, placementsScope(orgId), [
+      {
+        family: "placement",
+        id: projectId,
+        revision,
+        value: { projectId, appId, kind: "mate", mate: { face: "wren", work: placed } },
+      },
+    ]);
+    baseline(store, hqAppDetailScope(orgId, appId), [
+      {
+        family: "hqAppDetail",
+        id: appId + "/changes",
+        revision,
+        value: { kind: "changes", value: [changeDetailLiteral(row, appId)], unread: 0 },
+      },
+    ]);
+    const project = <Key, Value>(projection: Projection<Key, Value>, key: Key) =>
+      registry.get(store.data.project(projection, key));
+    const line = currentWorkLine(
+      { work: placed },
+      [row],
+      {},
+      { mark: project(mateWorkMarks, orgId)[projectId] },
+    );
+    const card = project(draftMark, { orgId, appId, repo: "shop", number: 44 });
+    return { busy: line?.tone === "busy", cards: line?.word === card?.word };
+  };
+  expect(motionOf("mergeWaitsChecks")).toEqual({ busy: true, cards: true });
+  expect(motionOf("conflictReader").busy).toBe(false);
+  expect(motionOf("working").busy).toBe(false);
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | changes: waits.flatMap((item) → changes: waits.slice(0, 1).flatMap((item)

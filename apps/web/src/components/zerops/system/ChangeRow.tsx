@@ -16,6 +16,7 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { pullRequestLinkWords, pullRequestName } from "~/zerops/automatedMate.logic";
+import type { useMarkedLine } from "~/zerops/useMarkedLine";
 import { useNowMs } from "~/zerops/useNowMs";
 
 import { Button, InlineButton } from "../../ui/button";
@@ -116,6 +117,8 @@ type ChangeRowProps = ChangeRowSubject & {
   /** A description under the standing, where the row has more to say. */
   readonly detail?: string | undefined;
   readonly tone?: CardChange["tone"] | undefined;
+  /** Where it stands, where the list read its card (`useMarkedLine`); else as its record says. */
+  readonly standing?: ReturnType<typeof useMarkedLine>;
   /** When it last moved (ISO); no time where `undefined`. */
   readonly at?: string | undefined;
   /** Whose it is, said before its time at the row's end ("Juno · 8d"), where no `line` says it. */
@@ -163,7 +166,7 @@ export function ChangeRow(props: ChangeRowProps) {
   const look = use(ChangeLookRows);
   const standing =
     props.reviewAction === undefined && open && pull !== undefined
-      ? flowStandingLine(pull)
+      ? (props.standing ?? flowStandingLine(pull))
       : undefined;
   const button = props.reviewAction === undefined ? standing?.button : props.reviewAction;
   const review = button != null && verb === undefined && onOpen !== undefined;

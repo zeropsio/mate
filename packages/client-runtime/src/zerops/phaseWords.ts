@@ -307,6 +307,8 @@ export const NEED_WORDS = {
   accept: "Accept",
   merge: "Merge",
   answer: "Answer",
+  /** A change to look at first: HQ offers no Accept there. */
+  review: "Review",
   fix: "Fix",
   /** A failed release: its sheet's way out depends on why, so the row opens it to see why. */
   seeWhy: WORK_PRESS_WORDS.seeWhy,

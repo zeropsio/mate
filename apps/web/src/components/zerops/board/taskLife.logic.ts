@@ -19,6 +19,7 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
 import { workLine } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { mateStoppedWords } from "@t3tools/client-runtime/zerops/mateWord";
 import { listWords } from "@t3tools/shared/listWords";
@@ -118,10 +119,10 @@ export interface TaskLifeInput {
    */
   readonly crewOn?: CrewOnTask | null | undefined;
   /**
-   * HQ withholds its change's Accept until its Mate is updated (`DraftMark.mateUpdate`): up for
-   * review, it says so in place of Ready to accept, as its card does.
+   * Where its change's card stands (`draftMark`): up for review, it says the card's word, where the
+   * card says one, in place of its step's.
    */
-  readonly mateUpdate?: boolean | undefined;
+  readonly card?: Pick<DraftMark, "word" | "tone"> | undefined;
   /**
    * The Mate it is for or held by is stopped (`matesStopped`): its line says so in place of its
    * place in that Mate's line or its work there, which nothing moves until the Mate starts.
@@ -346,7 +347,7 @@ function standingOf(
   mood: TaskLifeInput["mood"],
   stage: TaskLifeInput["stage"],
   crewOn: CrewOnTask | null,
-  mateUpdate = false,
+  card?: TaskLifeInput["card"],
   forMate: string | null = null,
   stopped = false,
 ): Standing {
@@ -442,8 +443,13 @@ function standingOf(
     }
     case "review":
       // Checked, it reads Ready to merge only to whom HQ asks to merge it; to anyone else, its stop.
-      if (mateUpdate && row.linkedStanding !== "checked")
-        return { words: WORK_CARD_WORDS.mateUpdate, tone: "neutral", fact: change, standing: true };
+      if (card?.word !== undefined)
+        return {
+          words: card.word,
+          tone: card.tone === "failed" ? "danger" : "neutral",
+          fact: change,
+          standing: true,
+        };
       return row.linkedStanding !== "checked"
         ? { words: WORK_CARD_WORDS.readyToAccept, tone: "neutral", fact: change, standing: true }
         : row.need === "merge"
@@ -645,7 +651,7 @@ export function taskLife(input: TaskLifeInput): TaskLife {
     input.mood,
     input.stage,
     input.crewOn ?? null,
-    input.mateUpdate === true,
+    input.card,
     input.forMate ?? null,
     input.stopped === true,
   );

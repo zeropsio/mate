@@ -2038,6 +2038,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useChangeTokenFace` from `zerops/useChangeTokenFace.ts`",
   },
   {
+    concept: "a change's line in a list, as its card stands it",
+    owner: [`${RUNTIME}/mateNextStep.ts`, `${WEB}/zerops/useMarkedLine.ts`],
+    answer: ["markedLine", "useMarkedLine"],
+    derive: [],
+    read: "`useMarkedLine` from `zerops/useMarkedLine.ts`",
+  },
+  {
     concept: "change and release press consequences",
     owner: [`${RUNTIME}/applicationLadder.ts`],
     answer: ["changePressWords", "applicationLadder"],

@@ -62,6 +62,7 @@ export function GitRepoChanges({
             {changes.map((change) => (
               <ZeropsGitChangeRow
                 key={change.pull.number}
+                appId={appId}
                 change={change}
                 title={changeWorkTitle(change.pull)}
                 project={project}

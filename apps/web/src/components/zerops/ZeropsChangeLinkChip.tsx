@@ -37,6 +37,7 @@ import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAppsChanges, useHqAddress } from "../../zerops/projectFlows";
 import { useLinkedChange } from "../../zerops/useLinkedChange";
+import { useMarkedLine } from "../../zerops/useMarkedLine";
 import { useOpenReview } from "../../zerops/review";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { Text } from "~/components/ui/text";
@@ -116,6 +117,20 @@ function ChangeLinkChip({
   // Missing, refused and unavailable are answers, shown beside the original link.
   const reading =
     pull === undefined && link !== null && (landed.kind === "idle" || landed.kind === "reading");
+  // Its work gone into another change (folded, or carried by its landing), it stands as that
+  // change does and says so; it leads there once that change's landing carried it (`foldLead`).
+  const fold = link === null ? undefined : folds[link.number];
+  const into = fold?.into;
+  const holder =
+    into === undefined
+      ? undefined
+      : (flow?.pullRequests.find((entry) => entry.number === into) ??
+        flow?.merged.find((entry) => entry.number === into));
+  // The state is a glyph of one size, never a word of its own width: a change
+  // landing reflows nothing in the sentence around it. The words are the
+  // tooltip's.
+  const stands = into === undefined ? pull : holder;
+  const row = useMarkedLine(appId, stands === undefined ? undefined : flowStandingLine(stands));
   if (pull === undefined && !reading) {
     if (landed.kind === "gone" || landed.kind === "refused" || landed.kind === "unavailable") {
       return (
@@ -143,20 +158,6 @@ function ChangeLinkChip({
   }
 
   const line = pull?.line ?? `#${String(link?.number ?? 0)}`;
-  // Its work gone into another change (folded, or carried by its landing), it stands as that
-  // change does and says so; it leads there once that change's landing carried it (`foldLead`).
-  const fold = link === null ? undefined : folds[link.number];
-  const into = fold?.into;
-  const holder =
-    into === undefined
-      ? undefined
-      : (flow?.pullRequests.find((entry) => entry.number === into) ??
-        flow?.merged.find((entry) => entry.number === into));
-  // The state is a glyph of one size, never a word of its own width: a change
-  // landing reflows nothing in the sentence around it. The words are the
-  // tooltip's.
-  const stands = into === undefined ? pull : holder;
-  const row = stands === undefined ? undefined : flowStandingLine(stands);
   const work = row?.step.state;
   const kind =
     work === "merged" || work === "live" ? "landed" : work === "ended" ? "closed" : "open";

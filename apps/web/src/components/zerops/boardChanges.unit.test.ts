@@ -322,7 +322,7 @@ it("MN261: The Board holds the author's ready Draft as theirs to review, in its 
   expect(inProgress[0]?.next).toContain("Sam");
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |       if (step.state === "checked") open.push(row); →       if (step.state === "checked") open.push(row), drafts.push(row);
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |       if (state === "checked") open.push(row); →       if (state === "checked") open.push(row), drafts.push(row);
 it("MN201: Each change that asks this reader appears once on the Board, in the lane of its stop, marked as the reader's; breaks: the reader sees the same change twice, or misses the one that asks them", () => {
   for (const { id, changes, waiting: expected } of readers) {
     const { inProgress, inReview } = read(changes, id);
@@ -1137,7 +1137,7 @@ function atWorkDrafts() {
   const accepted = { ...literals.colleague[1]!, mateProjectId: "wren" };
   const changes = [literals.drafts[1], { ...literals.drafts[2], mateProjectId: "wren" }, accepted];
   const keys = changes.map((change) => changeWorkKey(change.number));
-  const atWork = { tone: "busy", rung: "busy", waits: false, atWork: true } as const;
+  const atWork = { tone: "busy", rung: "busy", waits: false, now: "worked-on" } as const;
   // Each card's mark while Wren, or the crew, works on it (`draftMarks`): the crew's run stands the
   // accepted change a Draft.
   const marks = {
@@ -1163,7 +1163,7 @@ function atWorkDrafts() {
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | mark?.atWork === true && (mark.stop === 1 || mark.rung === "busy") ? mark : undefined; → step.state === "making" && mark?.atWork === true ? mark : undefined;
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | if (mark !== undefined && inMatesHands(mark.now)) { → if (step.state === "making" && mark !== undefined && inMatesHands(mark.now)) {
 it("MN554: A change its Mate or a crew's run is at work on, where its card stands it a Draft (a crew's run in an accepted change too), asks nobody: its Board row stands in progress saying who is changing it, with no press, while the Draft beside it still asks; breaks: the Board asks the reader to accept or merge a change still being changed", () => {
   const { board, inReview } = atWorkDrafts();
   expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
@@ -1174,7 +1174,7 @@ it("MN554: A change its Mate or a crew's run is at work on, where its card stand
   ]);
 });
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (mark.stop === 1 || mark.rung === "busy") → mark.stop === 1
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (state === "making" ? drafts : open).push({ → drafts.push({
 it("MN-REPAIRS: An accepted change its Mate repairs stands on the Board in review, where its card stands it, saying who is fixing it, with no press; breaks: the Board asks for a merge, or lists the change among the Drafts, while its card says its Mate is fixing it", () => {
   const change = { ...literals.colleague[1]!, mateProjectId: "wren" };
   const key = changeWorkKey(change.number);
@@ -1189,7 +1189,7 @@ it("MN-REPAIRS: An accepted change its Mate repairs stands on the Board in revie
         tone: "busy",
         rung: "busy",
         waits: false,
-        atWork: true,
+        now: "worked-on",
       },
     },
     mateOf: () => ({ name: "Wren", mine: true }),

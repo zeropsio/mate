@@ -14,7 +14,8 @@ import {
   mateSignInWaitsOnViewer,
   type MateSignInStanding,
 } from "../../../zerops/mateSignIn.ts";
-import { knownWorkState } from "../../../zerops/phaseWords.ts";
+import { knownWorkState, type WorkStop } from "../../../zerops/phaseWords.ts";
+import { inMatesHands } from "../../../zerops/work/changeNow.ts";
 import {
   changeHoldRepo,
   MATE_WAKING_ASKS,
@@ -71,6 +72,8 @@ type CrewWait = {
 export interface NeedsYouStand {
   readonly state: HqWorkState;
   readonly number?: number | undefined;
+  /** Its card's stop (`draftMark`); none before its card is read, when it stands at its state's. */
+  readonly stop?: WorkStop | undefined;
   /** It failed where its card stands failed (`draftMark`): never HQ's list of failures read alone. */
   readonly failed?: boolean | undefined;
 }
@@ -360,6 +363,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           stand: {
             state: row.state,
             number: row.change ?? undefined,
+            ...(mark === undefined ? {} : { stop: mark.stop }),
             ...(failedOf(mark, row, told) ? { failed: true } : {}),
           },
           title: row.title,
@@ -375,6 +379,7 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         stand: {
           state,
           number: workReference(key).change ?? undefined,
+          ...(mark === undefined ? {} : { stop: mark.stop }),
           ...(failedOf(mark, work, told) ? { failed: true } : {}),
         },
       };
@@ -401,8 +406,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         }
         const mark =
           change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
-        // A Draft its Mate is at work on asks nobody yet: its card holds its Accept until it stops.
-        if (mark?.atWork === true) continue;
+        // A change in its Mate's hands asks nobody yet: its card offers no press until that stops.
+        if (mark !== undefined && inMatesHands(mark.now)) continue;
         const told =
           change === null ? undefined : listed?.changes?.find((each) => each.number === change);
         const { title: rowTitle, ...found } = workOf(appId, sourceKey, mark, told);

@@ -43,8 +43,8 @@ export function currentWorkLine(
     readonly person?: WorkStepReader["person"];
     readonly projectId?: string;
     readonly userId?: string | undefined;
-    /** Whether the selected Work failed, as the Mate's mark says it (`mateWorkMarks`); none before. */
-    readonly mark?: { readonly failed: boolean } | undefined;
+    /** How the selected Work's card stands, as the Mate's mark says it (`mateWorkMarks`); none before. */
+    readonly mark?: { readonly failed: boolean; readonly motion?: string | null } | undefined;
   } = {},
 ) {
   const work = mate?.work;
@@ -63,7 +63,16 @@ export function currentWorkLine(
     liveTag: work.liveTag ?? undefined,
     mate: projectId,
   } satisfies WorkStepRow;
-  const { state, word, tone, cell } = workStep(row, reader);
+  const { state, cell, ...step } = workStep(row, reader);
+  // An open change moves only where its card says it does, in the card's word.
+  const motion = mark?.motion;
+  const word = motion ?? step.word;
+  const tone =
+    typeof motion === "string"
+      ? "busy"
+      : motion === null && step.tone === "busy"
+        ? "quiet"
+        : step.tone;
   const stop = state === undefined || state === "unknown" ? null : WORK_PHASE[state];
   return {
     ...(link === null ? {} : { number: link }),
@@ -73,7 +82,7 @@ export function currentWorkLine(
     word,
     tone,
     asks: row.ask !== null,
-    failed: mark === undefined ? tone === "failed" : mark.failed,
+    failed: mark === undefined ? step.tone === "failed" : mark.failed,
     ...(cell === "M14b" ? { releaseFailed: true } : {}),
   } satisfies MateLineStanding;
 }

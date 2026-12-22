@@ -3,6 +3,10 @@ import { projectProduction } from "@t3tools/client-runtime/data/projections/proj
 import { type SetupMerged, workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workLiveStop } from "@t3tools/client-runtime/zerops/work/workLadder";
 import { changeCard, type CardFacts } from "@t3tools/client-runtime/zerops/work/changeCard";
+import type { DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import { handedMarks } from "@t3tools/client-runtime/data/projections/work/__fixtures__/handedWork";
+import { mateBar } from "@t3tools/client-runtime/zerops/mateBar";
+import { changeTokenFace } from "@t3tools/client-runtime/zerops/work/changeToken";
 import { expect, it } from "vite-plus/test";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import { HqNavigationChange } from "@t3tools/shared/hqStream";
@@ -26,6 +30,8 @@ import {
   changeReviewActions,
   changeStandingWords,
   currentWorkLine,
+  flowStandingLine,
+  markedLine,
 } from "@t3tools/client-runtime/zerops";
 import { mateAddressSites } from "@t3tools/client-runtime/data";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
@@ -47,6 +53,7 @@ import {
 } from "~/zerops/useZeropsChangeLandedEvents";
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
+import { overviewSections } from "./projectAutomation/boardChanges.logic";
 import { cardChanges } from "./projects/projectCard.logic";
 import { menuStandingItem } from "./SidebarProjectReview.logic";
 import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
@@ -848,4 +855,104 @@ it("MN-SETUP-REACH: A merged setup change whose Production no release carries se
     project: mergedChangeWords({ kind: "setup", production: stands, merged: git }),
     card: setupCardSays(stands, git).card,
   }).toEqual({ project: "Merged", card: "Merged" });
+});
+
+const LARK = "lark-project";
+
+/** HQ's one answer on change #7, as each surface that draws it reads it: its stop and its word. */
+function readersOf(answer: keyof typeof L, stood?: DraftMark) {
+  const row = navigationStandingLiteral(7, "Opening hours", L[answer]);
+  const detail = changeDetailLiteral(row);
+  const key = changeWorkKey(7);
+  const marks =
+    stood === undefined
+      ? handedMarks({
+          rows: [row],
+          ended: [detail],
+          mate: { id: LARK, name: "Lark", tint: "violet" },
+          userId: "lee",
+        })
+      : { [key]: stood };
+  const mark = marks[key];
+  const pull = flowChange(detail, "https://hq.example");
+  const line = flowStandingLine(pull);
+  if (mark === undefined || line === undefined || row.work === undefined)
+    throw new Error("no card");
+  const { state, title } = row.work;
+  if (state !== "making" && state !== "checked") throw new Error("not open");
+  const pill = mateBar({
+    mateProjectId: LARK,
+    tasks: [],
+    openWork: [{ task: null, change: 7, title, state, ask: null, mate: LARK, failed: [] }],
+    marks,
+    asks: new Map(),
+    builderWork: [],
+    crews: [],
+    live: "v0.4.1",
+    release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
+  });
+  const board = overviewSections({
+    changes: [pull],
+    marks,
+    reader: { userId: "lee", person: () => undefined, clock: (at) => at },
+  });
+  const group = (one: ReadonlyArray<unknown>, two: ReadonlyArray<unknown>) =>
+    one.length === 1 && two.length === 0 ? 1 : one.length === 0 && two.length === 1 ? 2 : 0;
+  return {
+    card: { stop: mark.stop, word: mark.word },
+    stops: {
+      token: changeTokenFace(7, row.work, mark).stop,
+      pill: group(pill.inProgress ?? [], pill.inReview ?? []),
+      board: group(board.inProgress, board.inReview),
+    },
+    words: {
+      board: [...board.inProgress, ...board.inReview][0]?.status.word,
+      list: markedLine(line, mark).status.word,
+    },
+  };
+}
+
+// witness: packages/client-runtime/src/zerops/mateNextStep.ts |     ...(line.button !== undefined && goesOnAlone(now) ? { button: "View" as const } : {}), →
+it("MN-MARKEDROW: A change's row in a list offers View and wears busy ink while its card says it goes on by itself, whatever HQ's record alone would ask, and before its card is read it stands as the record says; breaks: the Git browser asks for a review of a change its Mate or the check still works on", () => {
+  const pull = flowChange(
+    changeDetailLiteral(navigationStandingLiteral(7, "Opening hours", L.rebuildFailedAuthor)),
+    "https://hq.example",
+  );
+  const line = flowStandingLine(pull);
+  if (line === undefined) throw new Error("no line");
+  const row = markedLine(line, {
+    stop: 2,
+    now: "worked-on",
+    rung: "busy",
+    word: "Lark is fixing it",
+  });
+  expect([line.button, markedLine(line, undefined)]).toEqual(["Review", line]);
+  expect([row.button, row.ink, row.status.word]).toEqual(["View", "busy", "Lark is fixing it"]);
+});
+
+// witness: packages/client-runtime/src/zerops/mateBar.ts |   return told !== undefined && (mark?.stop === 1 || mark?.stop === 2) ? mark.stop : told; →   return told;
+it("MN-ONESTOP: One answer of HQ's on an open change stands at one stop and says one word wherever it is drawn, its card's: its token, its pill's group, its Board row and its row in a list, a crew's run in an accepted change included, which every one of them stands a Draft; breaks: a change stands In review in the pill or on the Board while its card says a crew is changing it, or its row says a step its card does not", () => {
+  const crew: DraftMark = {
+    title: "Opening hours",
+    stop: 1,
+    now: "worked-on",
+    tone: "busy",
+    rung: "busy",
+    waits: false,
+    word: "Night shift is working on it",
+  };
+  const cases = [
+    readersOf("working"),
+    readersOf("mergeWaitsChecks"),
+    readersOf("conflictReader"),
+    readersOf("rebuildFailedReader"),
+    readersOf("mergeWaitsChecks", crew),
+  ];
+  expect(cases.map(({ stops, words }) => ({ stops, words }))).toEqual(
+    cases.map(({ card: { stop, word } }) => ({
+      stops: { token: stop, pill: stop, board: stop },
+      words: { board: word, list: word },
+    })),
+  );
+  expect(new Set(cases.map(({ card }) => card.word)).size, "each its own word").toBe(cases.length);
 });

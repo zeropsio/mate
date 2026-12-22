@@ -190,6 +190,7 @@ export {
   canOpenNamedChange,
   canViewChange,
   flowStandingLine,
+  markedLine,
   flowWorkStep,
   mateStartQuestion,
   newerWorkTitle,
