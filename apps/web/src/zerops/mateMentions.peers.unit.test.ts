@@ -20,7 +20,7 @@ const OWN: MentionableMate = {
 const PEER = { ownerUserId: "u-ada", ownerName: "Ada K.", projectName: "Docs" };
 
 describe("withPeers", () => {
-  // witness: apps/web/src/zerops/mateMentions.ts | if (held.has(peer.projectId) || peer.mateName.trim() === "") return; → if (peer.mateName.trim() === "") return;
+  // witness: apps/web/src/zerops/mateMentions.ts | if (held.has(peer.projectId) || names.mate === "") return; → if (names.mate === "") return;
   it("CDS-PEERSMERGED: own Mates stay first and theirs; colleagues' follow, straight before Send before none", () => {
     const merged = withPeers(
       [OWN],
@@ -94,7 +94,7 @@ describe("two Mates of one name", () => {
     }
   });
 
-  // witness: apps/web/src/zerops/mateMentions.ts | named.length === 1 ? mateMentionNote(named[0]!, ownAppId) : namesakesNote(named), → mateMentionNote(named[0]!, ownAppId),
+  // witness: apps/web/src/zerops/mateMentions.ts | named.length === 1 ? mateMentionNote(named[0]!, ownAppId) : namesakesNote(named) → mateMentionNote(named[0]!, ownAppId)
   it("CDS-NAMESAKETYPED: the bare name typed has the Mate ask which one is meant, and message neither", () => {
     const notes = mateMentionNotes("ask @Vera now", named(), undefined);
     expect(notes).toHaveLength(1);
