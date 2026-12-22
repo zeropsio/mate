@@ -80,13 +80,12 @@ export function MateSlot({
           <TooltipTrigger
             render={<span className={TIME_CLASS} data-zerops-surface="sidebar-mate-time" />}
           >
-            <span
-              className="inline-flex items-center gap-1"
+            {/* Until when is the row's line under its name: its end only marks it. */}
+            <PauseIcon
+              aria-hidden="true"
+              className="size-3"
               data-zerops-surface="sidebar-mate-paused"
-            >
-              <PauseIcon aria-hidden="true" className="size-2.5" />
-              {upcoming}
-            </span>
+            />
             <span className="sr-only">{`Paused at a usage limit, available again ${upcoming}`}</span>
           </TooltipTrigger>
           <TooltipPopup side="right">{`Usage limit · available again ${upcoming}`}</TooltipPopup>
