@@ -69,7 +69,8 @@ How mate reaches users. Each step names the file that owns its detail.
   production. A build Zerops' platform broke (its process failed `containerAction`) is deployed
   again after 10 s, 1 min and 5 min: Zerops builds a tag only when it is pushed, so the watch cuts
   the next tag at the same commit (`release-web.ts --again`, only while the newest web tag is at
-  that commit) and follows it; a build whose own command failed fails the run. A re-run of a red
+  that commit) and follows it; a build whose own command failed fails the run. Only the run that cut
+  the tag watches it, unless a person starts a release. A re-run of a red
   release deploys its newest tag again whatever broke it, once, then follows the same rule; a
   cancelled build is never deployed again
   (`scripts/watch-web-release.ts`). Both production steps read the repository secret

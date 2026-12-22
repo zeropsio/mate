@@ -153,10 +153,12 @@ export function newestGreen(
     if (read.length < ciRunPageSize || read.some((run) => String(run.id) === runId)) break;
   }
   for (const sha of newer) {
-    const run = runs.find((candidate) => isMainCiRun(candidate, sha));
-    if (run?.status !== "completed") continue;
-    const id = String(run.id);
-    if ("runId" in releaseVerdict(api, repository, sha, id)) return { source: sha, runId: id };
+    // A commit may have several runs: one started by hand hides no green one.
+    for (const run of runs) {
+      if (run.status !== "completed" || !isMainCiRun(run, sha)) continue;
+      const id = String(run.id);
+      if ("runId" in releaseVerdict(api, repository, sha, id)) return { source: sha, runId: id };
+    }
   }
   return triggered;
 }

@@ -36,7 +36,13 @@ it("GA-WEB-NEWEST-GREEN: A web release started by an older commit's CI releases 
     head_branch: "main",
     path: ".github/workflows/ci.yml",
   });
-  const runs = [ci(4, "running", "in_progress"), ci(3, "red"), ci(1, "older"), ci(2, "newer")];
+  const runs = [
+    ci(5, "newer", "in_progress"),
+    ci(4, "running", "in_progress"),
+    ci(3, "red"),
+    ci(1, "older"),
+    ci(2, "newer"),
+  ];
   const api = <T>(endpoint: string): T => {
     const jobs = /\/runs\/(\d+)\/jobs/u.exec(endpoint);
     if (jobs)

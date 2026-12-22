@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { againVerdict, workflowsChangedSince } from "./lib/web-release.ts";
+import { againVerdict, mayAdvance, workflowsChangedSince } from "./lib/web-release.ts";
 
 // witness: scripts/lib/web-release.ts | path.startsWith(".github/workflows/") → path.startsWith(".github/")
 it("GA-STALE-RUN-TAG: A web release cuts no tag at a source whose workflow files differ from main's, and only workflow files stop it; breaks: a CI run that ends after main changed a workflow goes red on GitHub's refusal, or any other change under .github holds the web back", () => {
@@ -33,4 +33,11 @@ it("GA-WEB-AGAIN-NEWEST: A failed web release is tagged again at its commit only
     by: "web-v0.1.1319",
   });
   expect(againVerdict(tags, "web-v0.1.1320")).toEqual({ state: "unknown" });
+});
+
+// witness: scripts/lib/web-release.ts | return !(rerun && heldBy !== undefined); → return true;
+it("GA-WEB-RERUN-TAG: A web release started again names the tag that already holds its commit instead of a newer commit; breaks: re-running a release whose build failed ends green after a docs-only commit and production keeps the old web", () => {
+  expect(mayAdvance(true, "web-v0.1.1")).toBe(false);
+  expect(mayAdvance(true, undefined)).toBe(true);
+  expect(mayAdvance(false, "web-v0.1.1")).toBe(true);
 });
