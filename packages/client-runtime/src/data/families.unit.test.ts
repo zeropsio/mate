@@ -49,7 +49,7 @@ const apply = (inputs: ReadonlyArray<AccountInput>) =>
   inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount);
 
 // witness: packages/client-runtime/src/data/families/hqAppDetail.ts |   if (key === "follows") →   if (key === ("followed" as string))
-it("HQ-FOLLOWS: HQ's record of a started follow, as its spec/live.md names it, reads into the application's detail, a failed repository with its code; breaks: the card never shows the code coming in, in any tab", () => {
+it("ST-FOLLOWS: HQ's record of a started follow, as its spec/live.md names it, reads into the application's detail, a failed repository with its code; breaks: the card never shows the code coming in, in any tab", () => {
   const each = {
     id: "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
     repo: "web",

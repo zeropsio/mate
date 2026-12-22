@@ -108,7 +108,7 @@ it("CS47: A task put as written goes from its conversation, or from none when th
 });
 
 // witness: apps/web/src/zerops/composerTask.ts |       ...(input.take === undefined ? {} : { take: input.take }), →
-it("CS47-CREW: A New task written for a crew names the crew's take in its own put; breaks: the task goes on the Board and a tab closed before the second write leaves it there with nobody on it", () => {
+it("CS-CREWTAKE: A New task written for a crew names the crew's take in its own put; breaks: the task goes on the Board and a tab closed before the second write leaves it there with nobody on it", () => {
   const take = {
     mateProjectId: "p-wren",
     crew: {

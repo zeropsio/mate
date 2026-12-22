@@ -183,7 +183,7 @@ it("CDS-STAGE-UPDATE-EACH: Each Stage's Update is its own press: Update pressed 
 });
 
 // witness: apps/web/src/zerops/accountOperations.ts | ...(body.kind === "start-access-changes" → ...(body.kind === "ask-read-access"
-it("CDS19: An access choice pressed again after a lost answer goes to HQ as the same change, also after a press for another person, and each change of one start keeps its own id; breaks: a repeated press is a second access change, or a choice for one person forgets the lost press for another", async () => {
+it("CDS-ACCESSAGAIN: An access choice pressed again after a lost answer goes to HQ as the same change, also after a press for another person, and each change of one start keeps its own id; breaks: a repeated press is a second access change, or a choice for one person forgets the lost press for another", async () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const sent: Array<ReadonlyArray<string>> = [];

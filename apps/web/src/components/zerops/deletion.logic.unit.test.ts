@@ -2270,7 +2270,7 @@ it("MN-NOTHINGLEFT: An application with nothing left to list (its projects delet
   expect(done.start?.kind).toBe("start-app-deletion");
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | const mateOnly = onlyMates && last !== undefined && named.length === 1 && mates.every((each) => each.live); → const mateOnly = onlyMates && last !== undefined && named.length === 1;
+// witness: apps/web/src/components/zerops/deletion.logic.ts | named.length === 1 && mates.every((each) => each.live); → named.length === 1;
 it("MN-BIRTH-ONEPRESS: A project's deletion takes its Mates being born in its one press: a birth other than an adoption, however far its setup is, never holds Delete closed, the start names no birth among its Mates and names a birth's project by its Zerops name, and a Mate beside a birth goes in the project's deletion rather than its own; breaks: a project whose Mate is being set up cannot be deleted until the setup ends, closing the tab mid-press leaves a birth gone and the project standing, or the birth's project outlives the deletion.", () => {
   const structure = {
     can: { delete_app: { allow: true } },
@@ -2361,7 +2361,6 @@ it("MN-ADOPTION-PLAIN: An adoption HQ never placed as a Mate leaves its Zerops p
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const partStays = joined || → const partStays =
-// witness: apps/web/src/components/zerops/deletion.logic.ts | const adoption = adoptionOf(placement.projectId); → const adoption = undefined as DeletionBirth | undefined;
 it("MN-ADOPTION-FIRST: An adoption under way goes in the project's one press and is not named as a Mate, though HQ places it as one; the Zerops project it joined stays, so the project stays with it; one HQ still sets up holds Delete closed with that said, and appBirthsOf marks only an adopted birth; breaks: the press is refused app_has_mate, a person reads that a project they had before goes, or a born project's Delete waits on a birth HQ takes itself.", () => {
   const shared = (id: string, adopted: boolean, deletes: "birth" | "held") =>
     ({
