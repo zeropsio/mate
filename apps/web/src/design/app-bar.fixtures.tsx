@@ -661,7 +661,6 @@ const stage = (
   panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
   onSettings: nothing,
   onBoard: nothing,
-  onCloseBoard: nothing,
   onProject: nothing,
   releaseCard: () => null,
   onMate: nothing,
@@ -727,7 +726,6 @@ export function harnessAppBar({
     panelMenu: <SurfaceMenuItems actions={PAGES} states={PAGE_STATES} />,
     onSettings: nothing,
     onBoard: nothing,
-    onCloseBoard: nothing,
     onMate,
   };
 }
@@ -1394,7 +1392,6 @@ const WIDE_FIXTURES = {
   "release-offered-bar-390": stage(onPhone(390), BAR),
   "task-detail": stage(WIDE, DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
   "task-detail-390": stage(onPhone(390), DEMO_BAR, { open: { task: 14 }, tasks: DEMO_TASKS }),
-  "p136-board-here": stage(WIDE, BAR, { here: "board" }),
 };
 
 /**

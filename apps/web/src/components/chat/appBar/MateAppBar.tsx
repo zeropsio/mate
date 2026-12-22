@@ -32,7 +32,6 @@ import {
 import { draftMark } from "@t3tools/client-runtime/data/projections/work";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useCloseBoard } from "~/components/zerops/projectAutomation/boardClose";
 import {
   useCallback,
   useMemo,
@@ -297,7 +296,6 @@ function useProjectParts(groupId: string | null) {
   // and its sheet one press away.
   const putLive = usePutLiveStanding(groupId ?? "");
   const openPutLive = useOpenPutLive();
-  const onCloseBoard = useCloseBoard(groupId);
   // A roll back says its own act, and on its way opens its own sheet: HQ's roll backs name where
   // each goes back to.
   const { releases } = useAtomValue(placeLineAtom(groupId ?? ""));
@@ -322,7 +320,6 @@ function useProjectParts(groupId: string | null) {
       if (groupId === null) return;
       void navigate({ to: "/group/$groupId/board", params: { groupId } });
     },
-    onCloseBoard,
     onPlace: (place: WayPlace) => {
       if (groupId === null || place.page === undefined) return;
       void navigate(placePageLocation(groupId, place.page));
@@ -410,7 +407,7 @@ function DraftRowPress({
 
 /**
  * A project's app bar with no current Mate (a reader, a link from elsewhere, a new device): the
- * Board, the project and Release (on the Board, its close) in their places, and no Mate's part.
+ * Board, the project and Release in their places, and no Mate's part.
  */
 export function ProjectAppBar({
   groupId,
@@ -441,7 +438,6 @@ export function ProjectAppBar({
       here={here}
       mate={null}
       onBoard={parts.onBoard}
-      onCloseBoard={parts.onCloseBoard}
       onProject={parts.onProject}
       onReleaseSheet={parts.onReleaseSheet}
       panelMenu={null}
@@ -453,7 +449,7 @@ export function ProjectAppBar({
 }
 
 /**
- * A Mate's pill off its conversation (the Board, the project's pages): its work is read from its
+ * A Mate's pill off its conversation (the project's pages): its work is read from its
  * main conversation, the side panel press stands dimmed, and nobody starts that conversation fresh here.
  */
 export function MateAppBarOffChat({
@@ -496,8 +492,8 @@ export function MateAppBar({
   readonly crewmateHandle: string | null;
   readonly watching: boolean;
   /**
-   * Where the person stands: the Mate in its conversation (the default), the Board or the project
-   * elsewhere. In a crewmate's conversation the person stands on none of the three.
+   * Where the person stands: the Mate in its conversation (the default) or the project
+   * elsewhere. In a crewmate's conversation the person stands on neither.
    */
   readonly here?: BarHere;
   /** The side panel's pages; without them (off a conversation) the side panel press stands dimmed. */
@@ -843,7 +839,6 @@ export function MateAppBar({
         here={crewmateHere === null ? here : null}
         onMate={toMate}
         onBoard={projectParts.onBoard}
-        onCloseBoard={projectParts.onCloseBoard}
         onProject={projectParts.onProject}
         onReleaseSheet={projectParts.onReleaseSheet}
         releaseCard={projectParts.releaseCard}

@@ -32,7 +32,6 @@ import {
   SettingsIcon,
   SquareKanbanIcon,
   TriangleAlertIcon,
-  XIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -145,8 +144,6 @@ export interface AppBarViewProps {
   readonly panelSheet?: ((close: () => void) => ReactNode) | undefined;
   /** Goes to the Board. */
   readonly onBoard: () => void;
-  /** Leaves the Board for the page it was opened from. */
-  readonly onCloseBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
   /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
@@ -528,7 +525,6 @@ export function AppBarView({
   panelMenu,
   panelSheet,
   onBoard,
-  onCloseBoard,
   onProject,
   releaseCard,
   onReleaseSheet,
@@ -544,7 +540,7 @@ export function AppBarView({
   );
   const [tasksFrom, setTasksFrom] = useState<HTMLElement | null>(null);
   const crews = bar.crew;
-  const onProjectPlace = here === "project" || here === "board";
+  const onProjectPlace = here === "project";
   // Only a bar that draws the Mate's tasks takes the ask: off its conversation it waits for that bar.
   // The ask opens the panel as it comes, and is cleared once taken.
   const takesTasksAsk = tasksAsked && mate !== null && !onProjectPlace;
@@ -757,8 +753,7 @@ export function AppBarView({
             ref={registerThreadSyncSlot}
           />
           {mate === null || onProjectPlace ? (
-            // On the Board itself its press would only lead back to where the reader stands.
-            project === null || here === "board" ? null : (
+            project === null ? null : (
               boardPress
             )
           ) : (
@@ -836,17 +831,7 @@ export function AppBarView({
               />
             </>
           )}
-          {here === "board" ? (
-            // The Board offers the release at its Merged lane; its bar ends in the way back.
-            <Button
-              aria-label={MATE_BAR_WORDS.closeBoard}
-              onClick={onCloseBoard}
-              size="icon-md"
-              variant="ghost-muted"
-            >
-              <XIcon aria-hidden="true" />
-            </Button>
-          ) : releaseCard === null || inPanel ? null : bar.release === null ? (
+          {releaseCard === null || inPanel ? null : bar.release === null ? (
             <ReleaseRoom />
           ) : (
             <ReleasePart

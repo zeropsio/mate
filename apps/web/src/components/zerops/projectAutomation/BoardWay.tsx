@@ -142,7 +142,10 @@ export function MateFilter({
       {mates.map((each) => (
         <Toggle className="group/row" key={each.projectId} value={each.projectId}>
           <MateFace
-            className={picked.includes(each.projectId) ? FACE_PAINT_EASE : FACE_GREY}
+            // Grey stands for work left out: with All, no one's is.
+            className={
+              picked.length === 0 || picked.includes(each.projectId) ? FACE_PAINT_EASE : FACE_GREY
+            }
             shape={each.shape}
             size={20}
             state="idle"

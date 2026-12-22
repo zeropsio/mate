@@ -139,17 +139,6 @@ export function sharedTitleParts(
   return parts;
 }
 
-/** The stop a lane stands for, whose glyph leads its heading; `null`: an outcome lane (Done, Stopped). */
-export const LANE_STOP: Readonly<Record<Lane, WorkStop | null>> = {
-  queued: 0,
-  progress: 1,
-  review: 2,
-  merged: 3,
-  live: 4,
-  done: null,
-  stopped: null,
-};
-
 /** A lane of ended tasks, which shows its latest few until the rest are asked for (`Board.shown`). */
 const isEndedLane = (lane: Lane): boolean =>
   lane === "merged" || lane === "live" || lane === "done" || lane === "stopped";
@@ -1852,9 +1841,9 @@ export const NO_TASKS_WORDS = {
     line: "Add a task to keep it for later, or ask a Mate to start on something now.",
   },
   backlog: {
-    /** Named after the Mate whose panel it stands in; on the Board, any Mate. */
-    line: (mate?: string) =>
-      `Keep ideas and to-dos here. You can assign them to ${mate === undefined ? "a Mate" : `${mate} or another Mate`} later.`,
+    /** Named after the Mate whose panel it stands in. */
+    line: (mate: string) =>
+      `Keep ideas and to-dos here. You can assign them to ${mate} or another Mate later.`,
   },
 } as const;
 

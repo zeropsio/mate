@@ -111,8 +111,8 @@ export interface MateBarBuilderPiece {
   readonly draft?: { readonly number: number } | undefined;
 }
 
-/** A place of a project the person may stand on, or none of the three. */
-export type BarHere = "mate" | "board" | "project" | null;
+/** A place of a project the person may stand on, or neither. */
+export type BarHere = "mate" | "project" | null;
 
 /**
  * How the head's Release button looks: at rest, a release to make, on its way, just live, nothing

@@ -73,7 +73,6 @@ export default {
     },
     { id: "release-not-yours-390", label: "At 390, the reader may not release" },
     { id: "release-halves", label: "Release: a change merged in web alone, in HQ's words" },
-    { id: "p136-board-here", label: "On the Board: the project raised" },
     { id: "p80-parts", label: "The header, part by part" },
     {
       id: "p127-drafts",
