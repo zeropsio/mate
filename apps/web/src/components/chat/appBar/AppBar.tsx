@@ -822,14 +822,16 @@ export function AppBarView({
                 {openTasks === 0 || ready !== null ? null : (
                   <span
                     className={cn(
-                      "hidden @2xl/app-bar:inline-flex",
-                      goes === null && bar.unread === undefined && "-me-1",
+                      "hidden @2xl/app-bar:flex",
+                      goes === null && bar.unread === undefined && "-me-1.75",
                     )}
                   >
                     <BarCount>
-                      <Badge count tone="neutral">
-                        {String(openTasks)}
-                      </Badge>
+                      <span className="flex">
+                        <Badge count round tone="neutral">
+                          {String(openTasks)}
+                        </Badge>
+                      </span>
                     </BarCount>
                   </span>
                 )}

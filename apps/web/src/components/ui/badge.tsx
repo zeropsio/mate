@@ -168,7 +168,7 @@ type BadgeProps = Omit<useRender.ComponentProps<"span">, "children"> & {
          * (the app bar's "+2" after the Drafts' 2).
          */
         readonly hollow?: boolean;
-        /** A 22 px circle, for one or two figures beside a section's title; more widen it. */
+        /** A 22 px circle with 12 px figures, beside a section title or a button word; more widen it. */
         readonly round?: boolean;
         readonly children: ReactNode;
       }
@@ -225,7 +225,7 @@ function Badge({
         !cornered &&
         "bg-transparent text-muted-foreground inset-ring-1 inset-ring-foreground/22",
       solid && "bg-primary text-primary-foreground",
-      round && "h-5.5 min-w-5.5 px-1",
+      round && "h-5.5 min-w-5.5 px-1 text-caption",
       door && DOOR,
       className,
     ),
