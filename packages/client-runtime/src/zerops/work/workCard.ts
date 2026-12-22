@@ -352,6 +352,7 @@ export function workHold(
     who,
     ...(review === undefined ? {} : { also: review }),
     ...(merge ? { merge: true } : {}),
+    ...(step.cell === "C8" ? { clash: true } : {}),
     ...(failed && why !== undefined ? { reason: why } : {}),
     ...(failed && repo !== undefined ? { repo } : {}),
     ...(failed && told === true ? { told: true } : {}),

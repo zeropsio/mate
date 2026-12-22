@@ -90,18 +90,8 @@ export type AskMate = (
      * it" sends the change back then), never if they clear the aim.
      */
     readonly onSent?: (() => void) | undefined;
-    /**
-     * The Draft it is about failed its check, for these words of why: in place of `ask`, the
-     * composer is given the request to fix it ("Ask <Mate> to fix it").
-     */
-    readonly failedCheck?: { readonly reason: string | undefined } | undefined;
   },
 ) => void;
-
-/** What "Ask <Mate> to fix it" leaves in the composer aimed at the Draft whose check failed. */
-function failedCheckAsk(reason: string | undefined): string {
-  return `Its check failed${reason === undefined ? "" : `: ${reason.trim().replace(/[.:]$/u, "")}`}. Find out why and fix it.`;
-}
 
 /**
  * What the composer holds once a request is left in it unsent: the request alone in an empty box;
@@ -222,8 +212,6 @@ export function useAskMate(
   return useCallback<AskMate>(
     (mateProjectId, ask, options) => {
       const send = options?.send !== false;
-      const words =
-        options?.failedCheck === undefined ? ask : failedCheckAsk(options.failedCheck.reason);
       if (mateProjectId === undefined) {
         void router.navigate({ to: "/zerops" });
         return;
@@ -243,12 +231,12 @@ export function useAskMate(
       if (target.kind === "mate" || chat === undefined) {
         // Its door: the conversation it opens — now, or once its own view hands over — is asked.
         openMate(lookup.kind === "found" ? lookup.row : { projectId: mateProjectId }, (opened) => {
-          askIn(opened, words, send, options?.ids, options?.about, options?.onSent);
+          askIn(opened, ask, send, options?.ids, options?.about, options?.onSent);
         });
         return;
       }
       const threadRef = scopeThreadRef(target.environmentId, chat.id);
-      askIn(threadRef, words, send, options?.ids, options?.about, options?.onSent);
+      askIn(threadRef, ask, send, options?.ids, options?.about, options?.onSent);
       void router.navigate({
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(threadRef),

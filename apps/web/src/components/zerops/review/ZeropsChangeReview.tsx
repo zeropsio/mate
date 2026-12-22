@@ -445,15 +445,10 @@ export interface ChangeReviewViewProps {
   /** How long its Mate's run worked to build it, where the conversation that opened it knows. */
   readonly builtMs?: number | undefined;
   /**
-   * "Ask ‹Mate› to change it", and "Ask ‹Mate› to fix it" with its failed check's words: aims the
+   * "Ask ‹Mate› to change it", and "Ask ‹Mate› to fix it" with its request (`ask`): aims the
    * Mate's composer at this Draft.
    */
-  readonly onAskChange?:
-    | ((
-        failedCheck: { readonly reason: string | undefined } | undefined,
-        onSent?: () => void,
-      ) => void)
-    | undefined;
+  readonly onAskChange?: ((ask: string | undefined, onSent?: () => void) => void) | undefined;
   /** Open conversation, where its Mate fixes it: the Mate's conversation of the change. */
   readonly onOpenConversation?: (() => void) | undefined;
   /** Sign in, where its Mate needs the reader's sign-in before it can be asked: its agents page. */
@@ -832,7 +827,7 @@ export function ChangeReviewView({
   // What a press does is its card's too (`pressRoute`); the page sends the offers of the version it
   // shows and confirms its own Drop.
   const onProcessPress = (press: PressedAct) => {
-    const route = pressRoute(press, { reason: hold?.reason, repo: changeHoldRepo(change) });
+    const route = pressRoute(press, { hold, repo: changeHoldRepo(change) });
     switch (route.to) {
       case "hq": {
         const write = writes.find((offer) => offer.press === route.press);
@@ -844,7 +839,7 @@ export function ChangeReviewView({
       case "mate": {
         if (writeDisabled) return;
         const back = route.sendsBack ? offeredSendBack : undefined;
-        props.onAskChange?.(route.failedCheck, back && (() => pressWrite(back)));
+        props.onAskChange?.(route.ask, back && (() => pressWrite(back)));
         return;
       }
       case "drop":

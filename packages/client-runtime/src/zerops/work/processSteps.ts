@@ -657,6 +657,8 @@ export interface ProcessHold {
   readonly repo?: string | undefined;
   /** Its check passed and its Merge did not land (HQ refused or ended it): the failure is the merge's. */
   readonly merge?: true | undefined;
+  /** Its accepted version clashes with main (C8): what its Mate is asked to settle. */
+  readonly clash?: true | undefined;
   /** Its Mate took HQ's notice of the failure: it knows and is on it. */
   readonly told?: true | undefined;
   /** A quiet line after whose step it is: newer work its Mate has not handed over, and the version the press takes. */

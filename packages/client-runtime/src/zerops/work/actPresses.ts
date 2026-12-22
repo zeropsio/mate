@@ -5,7 +5,13 @@
  *
  * @module zerops/work/actPresses
  */
-import type { PressedAct, ProcessAct, ProcessPress, ProcessStepView } from "./processSteps.ts";
+import type {
+  PressedAct,
+  ProcessAct,
+  ProcessHold,
+  ProcessPress,
+  ProcessStepView,
+} from "./processSteps.ts";
 
 /**
  * The HQ press each act sends at its press, or none for an act that writes nothing there: total,
@@ -65,12 +71,12 @@ export type PressRoute =
   /** HQ's press, and no other in its place: where HQ offers it no more, nothing is sent. */
   | { readonly to: "hq"; readonly press: ActPress }
   /**
-   * Its Mate's composer, aimed at the change: with its failed check to fix, or (`sendsBack`) with
-   * HQ's Send back once the person's message is out.
+   * Its Mate's composer, aimed at the change: with the request to fix what holds it written there
+   * (`ask`), or (`sendsBack`) with HQ's Send back once the person's message is out.
    */
   | {
       readonly to: "mate";
-      readonly failedCheck?: { readonly reason: string | undefined } | undefined;
+      readonly ask?: string | undefined;
       readonly sendsBack: boolean;
     }
   /** Its live release's own sheet. */
@@ -93,6 +99,21 @@ export type PressRoute =
         | "nowhere";
     };
 
+/** What the request to fix a held change says of its hold. */
+type FixedHold = Pick<ProcessHold, "reason" | "merge" | "clash">;
+
+/**
+ * What "Ask <Mate> to fix it" leaves in the composer aimed at the change: what went wrong, as HQ says
+ * it, and what to do. A clash asks for main brought in and the clash alone settled, so the accepted
+ * version stays what the person accepted.
+ */
+function fixAsk(hold: FixedHold | undefined): string {
+  if (hold?.clash === true)
+    return "It clashes with main. Bring main in and settle only the clash; change nothing else.";
+  const why = hold?.reason === undefined ? "" : `: ${hold.reason.trim().replace(/[.:]$/u, "")}`;
+  return `Its ${hold?.merge === true ? "merge didn’t go through" : "check failed"}${why}. Find out why and fix it.`;
+}
+
 /**
  * The one reading of a press of a change, for its card and its page: each runs what this says with
  * its own version, confirmation, way back and typed words. Total, so a new act says here what it
@@ -101,8 +122,8 @@ export type PressRoute =
 export function pressRoute(
   { act, target, url }: PressedAct,
   change: {
-    /** Why its check failed, where its work says. */
-    readonly reason: string | undefined;
+    /** What holds it, where its work says. */
+    readonly hold: FixedHold | undefined;
     /** The repository its GitHub hold is about (`changeHoldRepo`). */
     readonly repo: string | undefined;
   },
@@ -112,7 +133,7 @@ export function pressRoute(
     case "ask-to-change":
       return { to: "mate", sendsBack: true };
     case "ask-to-fix":
-      return { to: "mate", failedCheck: { reason: change.reason }, sendsBack: false };
+      return { to: "mate", ask: fixAsk(change.hold), sendsBack: false };
     case "drop":
       return { to: "drop" };
     case "open-release":

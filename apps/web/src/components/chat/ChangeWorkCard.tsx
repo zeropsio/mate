@@ -277,13 +277,12 @@ function useChangePresses({
         : "free";
   };
   // Aims the composer at the Draft: the aim says which, so the words are the person's, or the
-  // failed check's request to fix it; what its send does besides (`onSent`).
-  const askAbout = (failedCheck?: { readonly reason: string | undefined }, onSent?: () => void) =>
-    askMate(mateProjectId, "", {
+  // request to fix what holds it; what its send does besides (`onSent`).
+  const askAbout = (ask = "", onSent?: () => void) =>
+    askMate(mateProjectId, ask, {
       send: false,
       threadId: timeline?.threadRef?.threadId,
       about: { kind: "change", appId: link.appId, number: link.number },
-      failedCheck,
       onSent,
     });
   const hold = "hold" in card.process ? card.process.hold : undefined;
@@ -298,7 +297,7 @@ function useChangePresses({
   );
   // What a press does is its page's too (`pressRoute`); what only the page holds opens there.
   const onAct = (press: PressedAct) => {
-    const route = pressRoute(press, { reason: hold?.reason, repo: change.repository });
+    const route = pressRoute(press, { hold, repo: change.repository });
     switch (route.to) {
       case "hq":
         return operation.act([route.press]);
@@ -307,7 +306,7 @@ function useChangePresses({
         const back =
           route.sendsBack && sendBack !== undefined && "write" in sendBack ? sendBack : undefined;
         return askAbout(
-          route.failedCheck,
+          route.ask,
           back === undefined ? undefined : () => void operation.press(back),
         );
       }
