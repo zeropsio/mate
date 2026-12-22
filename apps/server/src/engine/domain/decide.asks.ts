@@ -83,6 +83,19 @@ const originAddressKey = (url: string): string =>
 export const sameOriginAddress = (a: string, b: string): boolean =>
   originAddressKey(a) === originAddressKey(b);
 
+/**
+ * Whether HQ telling `repo`'s origin may answer this request: it asks of that repository, or of the
+ * same address for another one (an address is connected once, whichever repository it went to).
+ */
+export const originMayAnswer = (
+  request: Pick<OpenRequest, "origin" | "mirror">,
+  repo: string,
+  url: string | null,
+): boolean =>
+  request.mirror?.repo === repo ||
+  request.origin?.repo === repo ||
+  (url !== null && request.origin !== undefined && sameOriginAddress(request.origin.url, url));
+
 /** An address on GitHub, whose origin HQ records; zcp hears no answer of one from the Mate. */
 const onGithubAddress = (url: string): boolean => originAddressKey(url).startsWith("github.com/");
 

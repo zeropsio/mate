@@ -180,10 +180,10 @@ export interface MateEngineService {
    */
   readonly leases: Effect.Effect<ConversationLeases>;
   /**
-   * The conversations holding an open origin or mirror ask of the repository `repo`, from their
-   * records alone (HQ's `origin` delivery answers them), and whether every record was read.
+   * The conversations holding an open origin or mirror ask an origin of `repo` at `url` may
+   * answer, from their records alone (HQ's `origin` delivery answers them), and whether every record was read.
    */
-  readonly originAsks?: (repo: string) => Effect.Effect<ConversationOriginAsks>;
+  readonly originAsks?: (repo: string, url: string | null) => Effect.Effect<ConversationOriginAsks>;
   /** A retained image's conversation and workspace, from its conversation or provider-session id. */
   readonly assetContext: (thread: ThreadId) => Effect.Effect<
     | {

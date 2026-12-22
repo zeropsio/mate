@@ -53,6 +53,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { STATUS_BADGE_TONE } from "../zerops/primitives";
 import { McpProposalCardContainer } from "../zerops/proposal/McpProposalCardContainer";
 import type { McpProposal } from "../zerops/proposal/mcpProposal.logic";
+import { useAddReadSince } from "./useAddReadSince";
 import { mcpPluginRows, type McpPluginRow } from "./mcpPluginRows";
 import {
   mcpProposalStands,
@@ -211,13 +212,25 @@ export function McpPanel(props: {
     connection === "offline" || connection === "reconnecting" || connection === "error";
   const all = conversation?.proposals ?? [];
   const decided = useProposalDecisions(all.map((proposal) => proposal.id));
+  // Read after the newest approval, the Mate's list answers for every one before it.
+  const newestApproval = all.reduce<string | null>((newest, { id }) => {
+    const decision = decided(id).decision;
+    if (decision?.state !== "running") return newest;
+    return newest === null || Date.parse(decision.at) > Date.parse(newest) ? decision.at : newest;
+  }, null);
+  const readSince = useAddReadSince(newestApproval, { state, refresh });
   const proposals =
     conversation === undefined
       ? []
       : all.flatMap((proposal): McpProposalRow[] => {
           const entry = decided(proposal.id);
           if (!entry.known) return [];
-          const stands = mcpProposalStands(proposal.id, entry.decision?.state, state.list);
+          const stands = mcpProposalStands(
+            proposal.id,
+            entry.decision?.state,
+            state.list,
+            readSince,
+          );
           if (stands === "ended") return [];
           return [
             {

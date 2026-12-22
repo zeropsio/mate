@@ -14,8 +14,10 @@ const tell = (
 ) => {
   const told: Array<string> = [];
   const deps: OriginToldDeps = {
-    asks: (repo) =>
-      Effect.succeed(repo === "app" ? listed : { conversationIds: [], complete: true }),
+    asks: (repo, url) =>
+      Effect.succeed(
+        repo === "app" && url === origin.url ? listed : { conversationIds: [], complete: true },
+      ),
     deliver: (conversationId, command, commandId) =>
       conversationId === refuses
         ? Effect.fail({ message: "unrecorded" })

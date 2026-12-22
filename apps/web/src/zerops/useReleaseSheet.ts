@@ -347,13 +347,22 @@ export function productionBefore(input: {
 
 type VaultWriteOutcome =
   | { readonly ok: true }
-  | { readonly ok: false; readonly code: string | null; readonly message: string | null };
+  | {
+      readonly ok: false;
+      readonly code: string | null;
+      readonly message: string | null;
+      /** Zerops may hold it all the same: nothing said it did not take it. */
+      readonly unsure?: true;
+    };
 
 /** How a vault write or restart ended: taken, refused, or still on its way. */
 export function vaultOutcome(
   end: OperationProgress | NonNullable<OperationEnd>,
 ): VaultWriteOutcome | null {
-  const refused = (message: string, code: string | null = null): VaultWriteOutcome => ({
+  const refused = (
+    message: string,
+    code: string | null = null,
+  ): Extract<VaultWriteOutcome, { readonly ok: false }> => ({
     ok: false,
     code,
     message,
@@ -367,7 +376,10 @@ export function vaultOutcome(
     case "uncertain":
       return end.next === "asking-owner"
         ? null
-        : refused("Zerops did not answer whether it took it. Look again before trying again.");
+        : {
+            ...refused("Zerops did not answer whether it took it. Look again before trying again."),
+            unsure: true,
+          };
     case "refused":
       return refused(end.reason, end.code ?? null);
     case "unsent":
@@ -377,7 +389,7 @@ export function vaultOutcome(
         ? { ok: true }
         : refused(end.reason ?? "Zerops did not finish it.");
     case "unresolved":
-      return refused(end.reason ?? "Zerops did not say how it ended.");
+      return { ...refused(end.reason ?? "Zerops did not say how it ended."), unsure: true };
     case "unobserved":
       return { ok: true };
   }

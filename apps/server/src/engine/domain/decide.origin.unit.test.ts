@@ -13,7 +13,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import { ORIGIN_ANSWER_WAKE } from "./decide.asks.ts";
+import { ORIGIN_ANSWER_WAKE, originMayAnswer } from "./decide.asks.ts";
 import { decide } from "./decide.ts";
 import { fold, stampEvents } from "./evolve.ts";
 import { initialState, type ConversationState } from "./state.ts";
@@ -115,6 +115,18 @@ it("ED1: An origin ask is closed without the person's answer, and the agent hear
     "apidev",
     "webdev",
   ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | sameOriginAddress(request.origin.url, url)); → request.origin.url === url && request.origin.repo === repo);
+it("ED-SAMEADDRESS: HQ's told origin reaches the conversations asking of its repository and those asking of the same address for another one, never one asking of neither; breaks: an address connected as one repository leaves another's ask of it open for good", () => {
+  const may = (repo: string, asking: string, url: string | null) =>
+    originMayAnswer({ origin: { repo, url: asking } } as never, "apidev", url);
+  expect([
+    may("apidev", KILN, null),
+    may("webdev", `${KILN}.git`, KILN),
+    may("webdev", "https://github.com/acme/other", KILN),
+    may("webdev", KILN, null),
+  ]).toEqual([true, true, false, false]);
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | asked.repo === repo && sameOriginAddress(asked.url, url) → sameOriginAddress(asked.url, url)

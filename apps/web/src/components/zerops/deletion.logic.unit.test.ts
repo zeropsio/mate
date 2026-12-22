@@ -467,8 +467,9 @@ it("MN84: The page's Delete sends one start: the project's deletion naming its M
     });
     expect(start?.kind).toBe(row.kind);
     expect(start).toMatchObject(row.expected);
+    // A part that stays holds the code with it, and HQ is told so by name: it may be gone by then.
     if (row.kind === "start-app-deletion" && row.selected.fates.p !== "goes")
-      expect(start).not.toHaveProperty("keepRepos");
+      expect(start).toMatchObject({ keepRepos: ["docs", "web"] });
   }
   const base = deletionStart({
     orgId: "org",
@@ -1179,6 +1180,7 @@ it("MN98: Delete again over a project's deletion that ended failed makes its for
     id: "op",
     appId: project.appId,
     stages: ["Z_STAGE"],
+    keepRepos: ["docs", "web"],
   } as const;
   const pageCases = [
     { project, past: undefined, state: "standing", offer: undefined, start: undefined },
@@ -1783,7 +1785,7 @@ it("MN102: Delete again starts from what the stopped deletion named: each part i
   expect(special.repoFates.toString).toBe("goes");
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | const switchable = mates.length > 0 && parts.length === 0 && repos.length === 0; → const switchable = false;
+// witness: apps/web/src/components/zerops/deletion.logic.ts | const switchable = oneMate && parts.length === 0 && repos.length === 0; → const switchable = false;
 it("MN103: The setup files of a project whose only code they are, with nothing of it staying in Zerops, can be set to stay, and the last Mate's Delete is then the Mate's own deletion keeping the project under Git, Kept code; breaks: a person cannot delete only the last Mate of a project without a code repository.", () => {
   const project = bakery({
     placements: [{ projectId: "Z_RYE", kind: "mate", name: "Rye", deletable: true }],
@@ -2244,6 +2246,31 @@ it("MN537: Delete names every repository it removes, with its role; breaks: Dele
     ["mailpit", "Utility copy"],
     [RECIPE_REPO, "Setup files"],
   ]);
+});
+
+// witness: apps/web/src/components/zerops/deletion.logic.ts | const switchable = oneMate && → const switchable = mates.length > 0 &&
+it("MN-SETUPALONE: Setup files alone may stay only with the last Mate's own deletion, the one start that keeps them; with a second Mate, or the last one already being deleted, they go with the project and say so; breaks: the page offers to keep setup files HQ then deletes or refuses", () => {
+  const sha = "a".repeat(40);
+  const alone = applicationHoldings(
+    [
+      {
+        name: RECIPE_REPO,
+        role: "setup",
+        github: null,
+        mainHead: sha,
+        updatedAt: AT,
+        main: { branch: "main", head: sha, movedAt: null, movedBy: null },
+      },
+    ],
+    [],
+  );
+  const rye = bakery().placements[0]!;
+  const oat = { projectId: "Z_OAT", kind: "mate", name: "Oat", deletable: true };
+  const setup = (placements: DeletionProject["placements"]) =>
+    review(bakery({ placements, environments: [] }), MATE, choice(), alone).rows.find(
+      (row) => row.kind === "setup",
+    );
+  expect([setup([rye]), setup([rye, oat])].map((row) => row?.switchable)).toEqual([true, false]);
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | if (failure !== undefined) return { kind: "failed", reason: failure }; → if (false) return { kind: "failed", reason: failure };

@@ -15,7 +15,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useCallback, useEffect, useState, type ComponentProps } from "react";
+import { useCallback, useState, type ComponentProps } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -36,6 +36,7 @@ import {
   type McpSigner,
 } from "../../mcp/mcpSignIns";
 import { ToolSignInDialog } from "../../mcp/ToolSignInDialog";
+import { useAddReadSince } from "../../mcp/useAddReadSince";
 import { useMcpServers } from "../../mcp/useMcpServers";
 import { McpProposalCard } from "./McpProposalCard";
 import {
@@ -157,9 +158,6 @@ export function McpProposalCardContainer(props: McpProposalHomeProps) {
   );
 }
 
-/** How long after its approval an Add is surely at the Mate, if it left the tab at all. */
-const ADD_REACHES_MS = 5_000;
-
 function LiveMcpProposal(
   props: McpProposalHomeProps & {
     readonly handle: ReturnType<typeof useProposalDecision>;
@@ -175,34 +173,18 @@ function LiveMcpProposal(
   const driver = isProviderDriverKind(props.driver) ? props.driver : null;
   // The Mate keeps each Add and how it ended; its list answers once an Add running now has ended.
   const keepsAdds = list?.adds !== undefined;
-  const { refresh } = mcp;
   /** The approval HQ holds with no end: the Mate's list, read since, says what became of it. */
-  const approvedAt = handle.decision?.state === "running" ? handle.decision.at : null;
-  const [readFor, setReadFor] = useState<string | null>(null);
-  useEffect(() => {
-    if (!keepsAdds || approvedAt === null || readFor === approvedAt) return;
-    // Another screen may hear of the approval before the Mate has its Add.
-    // At most that long, whatever the clock that wrote the approval says.
-    const left = Date.parse(approvedAt) + ADD_REACHES_MS - Date.now();
-    const wait = Math.min(ADD_REACHES_MS, Math.max(0, left));
-    const timer = window.setTimeout(() => {
-      refresh();
-      setReadFor(approvedAt);
-    }, wait);
-    return () => window.clearTimeout(timer);
-  }, [approvedAt, keepsAdds, readFor, refresh]);
-  // Once that read answered, a later read of the same list takes nothing back.
-  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
-  const answered =
-    approvedAt !== null && readFor === approvedAt && !mcp.state.busy && mcp.state.error === null;
-  if (answered && answeredFor !== approvedAt) setAnsweredFor(approvedAt);
+  const readSince = useAddReadSince(
+    handle.decision?.state === "running" ? handle.decision.at : null,
+    mcp,
+  );
   const [busy, setBusy] = useState(false);
   const status = mcpProposalStatus({
     proposal,
     stage,
     failure: handle.decision?.state === "failed" ? handle.decision.message : undefined,
     list,
-    readSince: approvedAt !== null && answeredFor === approvedAt && !busy,
+    readSince: readSince && !busy,
     driver,
     logins: mcp.logins,
   });
@@ -248,6 +230,9 @@ function LiveMcpProposal(
     try {
       if (keepsAdds) {
         // Both leave with the press: the Mate carries the Add to its end, HQ shows it approved.
+        // Neither waits for the other, or a tab closed at once would lose the Add. So an Add pressed
+        // in the moment another person presses Not now still adds: it is a person's press too, and
+        // Tools takes the server away again.
         if (handle.decision === undefined) {
           void handle.record(mine({ state: "running", at: new Date().toISOString() }));
         }

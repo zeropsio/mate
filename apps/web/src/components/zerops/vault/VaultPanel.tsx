@@ -81,7 +81,13 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 export type VaultWriteOutcome =
   | { readonly ok: true }
-  | { readonly ok: false; readonly code: string | null; readonly message: string | null };
+  | {
+      readonly ok: false;
+      readonly code: string | null;
+      readonly message: string | null;
+      /** Zerops may hold it all the same (`vaultOutcome`). */
+      readonly unsure?: true;
+    };
 
 /** What the viewer is offered on a place or a row: writing it, and showing its hidden value. */
 export interface VaultOffer {

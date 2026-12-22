@@ -662,6 +662,9 @@ export function deletionReview(input: {
   // second's own Delete in the same write.
   const named = mates.filter((each) => each.live && each.deletion.kind !== "going");
   const last = named[0];
+  // HQ keeps setup files on their own only with the last Mate's own deletion: the application's names
+  // the repositories it keeps, and setup is none of them.
+  const oneMate = named.length === 1 && mates.every((each) => each.live);
   const addPart = (part: {
     kind: "plain" | "stage" | "production";
     id: string;
@@ -801,7 +804,7 @@ export function deletionReview(input: {
   }
   if (holdings?.repos.some((repo) => repo.role === "setup")) {
     const repoStays = rows.some((row) => row.kind === "code" && row.fate === "stays");
-    const switchable = mates.length > 0 && parts.length === 0 && repos.length === 0;
+    const switchable = oneMate && parts.length === 0 && repos.length === 0;
     const recorded = choice.codeAgain;
     const defaultFate =
       recorded !== undefined && (!recorded.hasStep || recorded.keeps.includes(RECIPE_REPO))
@@ -842,8 +845,7 @@ export function deletionReview(input: {
   const onlyMates = matesAlone && (partStays || codeStays);
   // One Mate alone goes by its own deletion, which keeps the records; several, or one beside a Mate
   // being born, go in the application's deletion, whose code step takes them where no project stays.
-  const mateOnly =
-    onlyMates && last !== undefined && named.length === 1 && mates.every((each) => each.live);
+  const mateOnly = onlyMates && last !== undefined && oneMate;
   const recordsStay = partStays || mateOnly || (holdings === undefined && matesAlone);
   const recordRows: DeletionRow[] = project.environmentRecords.map((record) => {
     const tier =
@@ -949,12 +951,12 @@ export function deletionReview(input: {
   const plains = selected("plain"),
     stages = selected("stage"),
     productions = selected("production");
-  const keepRepos = partStays
-    ? []
-    : rows
-        .filter((row) => row.kind === "code" && row.fate === "stays")
-        .map((row) => row.id)
-        .sort();
+  // Named beside a part that stays too: HQ reads that part again, and one deleted meanwhile takes no
+  // repository this review said stays.
+  const keepRepos = rows
+    .filter((row) => row.kind === "code" && row.fate === "stays")
+    .map((row) => row.id)
+    .sort();
   const start: DeletionStartBody | undefined =
     missing !== null
       ? undefined

@@ -4,7 +4,7 @@
  *
  * HQ delivers `{type:"origin", repo, origin, delivery}` in each write that moves the origin of one
  * of the application's repositories. Every conversation holding an open origin or mirror ask of
- * that repository is told it (`OriginTold`, through `MateEngineService.deliver`) under
+ * that repository, or an origin ask of the same address, is told it (`OriginTold`, through `MateEngineService.deliver`) under
  * `origin:<delivery>:<conversation>`, so a delivery told again acts once; its domain answers the
  * asks the origin settles and leaves the rest. The delivery is acked only once every such
  * conversation recorded it and every record was read: otherwise HQ tells it again on the next link.
@@ -23,8 +23,11 @@ type OriginDelivery = Omit<Extract<KeyLinkDown, { type: "origin" }>, "type">;
 
 /** What the answer reads and does: the Mate engine's `originAsks` and `deliver`. */
 export interface OriginToldDeps {
-  /** The conversations holding an open origin or mirror ask of `repo`, and whether all were read. */
-  readonly asks: (repo: string) => Effect.Effect<{
+  /** The conversations whose open asks an origin of `repo` at `url` may answer; whether all were read. */
+  readonly asks: (
+    repo: string,
+    url: string | null,
+  ) => Effect.Effect<{
     readonly conversationIds: ReadonlyArray<ConversationId>;
     readonly complete: boolean;
   }>;
@@ -46,7 +49,7 @@ export const makeOriginTold =
   (deps: OriginToldDeps) =>
   ({ repo, origin, delivery }: OriginDelivery): Effect.Effect<boolean> =>
     Effect.gen(function* () {
-      const { conversationIds, complete } = yield* deps.asks(repo);
+      const { conversationIds, complete } = yield* deps.asks(repo, origin?.url ?? null);
       let recorded = complete;
       for (const conversationId of conversationIds) {
         const told = yield* deps

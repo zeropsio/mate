@@ -37,6 +37,7 @@ import {
 import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
+import { originMayAnswer } from "../domain/decide.asks.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import { usageWakeResumes } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
@@ -670,10 +671,10 @@ export interface ConversationOriginAsks {
 }
 
 /**
- * The conversations holding an open origin or mirror ask of the repository `repo`, from their
- * records alone (an `origin` delivery from HQ answers them), and whether every record was read.
+ * The conversations holding an open origin or mirror ask an origin told of `repo` at `url` may
+ * answer (`originMayAnswer`), from their records alone (an `origin` delivery from HQ answers them), and whether every record was read.
  */
-export const readOriginAsks = (repo: string) =>
+export const readOriginAsks = (repo: string, url: string | null) =>
   Effect.gen(function* () {
     const conversations = yield* Conversations;
     const asking: Array<ConversationId> = [];
@@ -689,9 +690,7 @@ export const readOriginAsks = (repo: string) =>
         ),
       );
       if (requests === undefined) complete = false;
-      else if (
-        requests.some((request) => request.origin?.repo === repo || request.mirror?.repo === repo)
-      )
+      else if (requests.some((request) => originMayAnswer(request, repo, url)))
         asking.push(conversationId);
     }
     return { conversationIds: asking, complete } satisfies ConversationOriginAsks;

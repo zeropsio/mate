@@ -41,17 +41,21 @@ import {
 
 /**
  * Where a proposal stands in the Tools view: the Mate's own record of its Add first, since the
- * Mate carries it to its end whatever became of the tab that pressed, then HQ's decision.
+ * Mate carries it to its end whatever became of the tab that pressed, then HQ's decision. An
+ * approval of which the Mate, read since, holds no Add never reached it, as its card says.
  */
 export function mcpProposalStands(
   proposalId: string,
   decision: "running" | "done" | "failed" | "declined" | undefined,
   list: McpServersList | null,
+  /** Whether `list` was read after the approval HQ holds (`useAddReadSince`). */
+  readSince: boolean,
 ): "proposed" | "adding" | "failed" | "ended" {
   const add = list?.adds?.find((each) => each.proposal === proposalId);
   if (add?.state === "added" || decision === "done" || decision === "declined") return "ended";
   if (add?.state === "failed" || decision === "failed") return "failed";
-  return decision === "running" ? "adding" : "proposed";
+  if (decision !== "running") return "proposed";
+  return readSince && list?.adds !== undefined && add === undefined ? "failed" : "adding";
 }
 
 /** A row's state: the agent's own, or `absent` when the server isn't set up for it. */

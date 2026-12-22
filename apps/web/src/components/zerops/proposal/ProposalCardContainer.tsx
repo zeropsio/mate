@@ -581,7 +581,8 @@ function Proposal({
       const { outcome, change } = await write(envWrite.scope, envWrite.write);
       if (!outcome.ok) {
         setRefusal(outcome.message ?? "Zerops did not write it.");
-        marked("mark-restarts-unwritten");
+        // Not known to be refused: HQ looks for the write at Zerops itself.
+        if (outcome.unsure !== true) marked("mark-restarts-unwritten");
         return;
       }
       marked("mark-restarts-written");
