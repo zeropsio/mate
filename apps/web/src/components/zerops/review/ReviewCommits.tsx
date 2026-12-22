@@ -12,7 +12,7 @@ import { TooltipWhole } from "~/components/ui/tooltip";
 
 import type { ReadoutPart } from "~/zerops/useZeropsChangeDetail";
 
-import { commitFold, NOT_RECORDED_ASIDE } from "./ZeropsReview.logic";
+import { commitFold } from "./ZeropsReview.logic";
 import { ReviewFailed, ReviewSection, type ReviewFoldState } from "./ZeropsReviewSurface";
 import { Button } from "~/components/ui/button";
 
@@ -27,7 +27,6 @@ export function ReviewCommits({
   now,
   onRetry,
   fold,
-  notRecorded,
   cut = false,
   choice,
 }: {
@@ -38,29 +37,12 @@ export function ReviewCommits({
   readonly onRetry: (() => void) | undefined;
   /** Folded to its row, in the sheet: one click away. */
   readonly fold?: ReviewFoldState | undefined;
-  /** HQ has not recorded the commits: said as that, with a press that reads them where offered. */
-  readonly notRecorded?: { readonly onShow: (() => void) | undefined } | undefined;
   /** HQ recorded only the newest commits. */
   readonly cut?: boolean | undefined;
   /** Which repository's commits show, where the change touches several; kept with none to show. */
   readonly choice?: ReactNode;
 }) {
   const [all, setAll] = useState(false);
-  if (notRecorded !== undefined) {
-    return (
-      <ReviewSection count={NOT_RECORDED_ASIDE} fold={fold} title="Commits">
-        {choice}
-        <p className="py-1 ps-15 pe-3 font-sans text-body text-muted-foreground">
-          The commits are not known yet.
-        </p>
-        {notRecorded.onShow === undefined ? null : (
-          <Button onClick={notRecorded.onShow} size="sm" variant="link">
-            Show commits
-          </Button>
-        )}
-      </ReviewSection>
-    );
-  }
   const empty = commits.kind === "none" || (commits.kind === "read" && commits.value.length === 0);
   if (empty && choice == null) return null;
   const count = commits.kind === "read" ? commits.value.length : undefined;

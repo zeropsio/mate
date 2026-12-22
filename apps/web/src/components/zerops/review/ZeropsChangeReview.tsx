@@ -1085,7 +1085,7 @@ export function ChangeReviewView({
         failed={props.files?.reason}
         diffOf={props.diffs?.diffOf ?? DIFF_READING}
         fileAt={repoAt === undefined ? undefined : (path) => gitFileLink(repoAt, repoAt.sha, path)}
-        files={props.files?.loading === true ? undefined : readout.files}
+        files={readout.filesKnown ? readout.files : undefined}
         initiallyOpen={
           props.openFiles ?? sheetFilesOpen({ wide, fromWhatChanged, files: readout.files })
         }

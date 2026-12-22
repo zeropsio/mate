@@ -216,9 +216,6 @@ export function changeFileLetter(status: string): "A" | "M" | "D" | "R" | "C" {
   }
 }
 
-/** A folded row's count where HQ has not recorded what it counts: never a 0 that reads as none. */
-export const NOT_RECORDED_ASIDE = "Not known yet";
-
 /** A roll back's two lists: what production runs that it takes off, and what it brings back. */
 export type RollbackSide = "leaving" | "coming-back";
 

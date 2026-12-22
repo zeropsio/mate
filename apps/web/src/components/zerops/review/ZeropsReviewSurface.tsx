@@ -10,6 +10,7 @@ import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/bra
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Skeleton } from "~/components/ui/skeleton";
+import { Text } from "~/components/ui/text";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Failure } from "~/components/ui/failure";
 import { Button } from "~/components/ui/button";
@@ -222,7 +223,10 @@ export function ReviewFiles({
   /** Why the files could not be read, where they could not. */
   readonly failed?: string | undefined;
   readonly diffOf: (path: string) => ReviewDiffState;
-  /** HQ has not recorded the files yet: said as that, with a press that reads them where offered. */
+  /**
+   * HQ has not recorded the files: they are read as soon as they are looked at (`onShow`), and said
+   * to be missing only where nothing can read them.
+   */
   readonly notRecorded?: { readonly onShow: (() => void) | undefined } | undefined;
   /** A file was unfolded: where its diff is read on demand. */
   readonly onOpen?: ((path: string) => void) | undefined;
@@ -236,6 +240,10 @@ export function ReviewFiles({
   useEffect(() => {
     for (const path of openedFirst) onOpen?.(path);
   }, [onOpen, openedFirst]);
+  const readFiles = notRecorded?.onShow;
+  useEffect(() => {
+    readFiles?.();
+  }, [readFiles]);
   if (failed !== undefined) {
     return (
       <div className={FILES}>
@@ -245,16 +253,11 @@ export function ReviewFiles({
       </div>
     );
   }
-  if (notRecorded !== undefined) {
+  if (notRecorded !== undefined && notRecorded.onShow === undefined) {
     return (
-      <div className={FILES}>
-        <p className={DIFF_NOTE}>The files are not known yet.</p>
-        {notRecorded.onShow === undefined ? null : (
-          <Button onClick={notRecorded.onShow} size="sm" variant="link">
-            Show files
-          </Button>
-        )}
-      </div>
+      <Text render={<p />} variant="remark">
+        The files were not recorded.
+      </Text>
     );
   }
   if (files === undefined) {

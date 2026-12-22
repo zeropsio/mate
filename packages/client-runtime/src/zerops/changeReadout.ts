@@ -67,8 +67,6 @@ export interface ChangeReadout {
   readonly filesCut: boolean;
   /** Newest first. */
   readonly commits: ReadonlyArray<ChangeReadoutCommit>;
-  /** Whether `commits` is the change's commits: false where HQ has not recorded them yet. */
-  readonly commitsKnown: boolean;
   /** Only the newest commits are held. */
   readonly commitsCut: boolean;
 }
@@ -107,7 +105,6 @@ export function changeReadoutOfRecord(change: HqChange, review: ChangeReview): C
     })),
     filesCut: review.filesTruncated,
     commits: (review.commits ?? []).map(({ sha, subject, at }) => ({ sha, subject, at })),
-    commitsKnown: review.commits !== null,
     commitsCut: review.commitsTruncated,
   };
 }
