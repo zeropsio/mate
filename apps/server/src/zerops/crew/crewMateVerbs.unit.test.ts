@@ -1,4 +1,4 @@
-import { SessionSubject, ZeropsUserId } from "@t3tools/contracts";
+import { SessionSubject, ZEROPS_SUBJECT_PREFIX, ZeropsUserId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
@@ -15,11 +15,14 @@ import {
 } from "./engine/crewDecideFixture.ts";
 import { crewSnapshotOf } from "./engine/project.ts";
 
-const person: TurnPrincipal = { kind: "session", subject: SessionSubject.make("zerops:u-ada") };
+const person: TurnPrincipal = {
+  kind: "session",
+  subject: SessionSubject.make(`${ZEROPS_SUBJECT_PREFIX}u-ada`),
+};
 const ada = ZeropsUserId.make("u-ada");
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | if (asker === null || asker.kind !== "session") return { kind: "refused", text: NOBODY_ASKED }; → if (asker === null || asker.kind === "task") return { kind: "refused", text: NOBODY_ASKED };
-it("CM68: A Mate's verb on its crew acts only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses nothing", () => {
+it("CM68: A Mate stops or finishes its crew only for the person whose own message runs the calling turn: a turn of the crew's report, another Mate's message, a task or a stand-up, or no turn at all, presses neither", () => {
   const others: ReadonlyArray<TurnPrincipal | null> = [
     { kind: "crew", startedBy: ada },
     { kind: "mate", messageId: "m-1", ownerUserId: ada },
@@ -28,11 +31,7 @@ it("CM68: A Mate's verb on its crew acts only for the person whose own message r
     null,
   ];
   for (const asker of others) {
-    for (const verb of [
-      { verb: "tell", words: "Drop the storybook." } as const,
-      { verb: "stop" } as const,
-      { verb: "finish" } as const,
-    ]) {
+    for (const verb of [{ verb: "stop" } as const, { verb: "finish" } as const]) {
       expect(crewMatePress(verb, asker, "run-1", []).kind, `${asker?.kind} ${verb.verb}`).toBe(
         "refused",
       );
@@ -42,6 +41,33 @@ it("CM68: A Mate's verb on its crew acts only for the person whose own message r
     kind: "press",
     as: person,
   });
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (verb.verb === "tell" && (verb.own === true || asker?.kind !== "session")) { →   if (verb.verb === "tell" && verb.own === true) {
+it("CM-MATETELLS: The Mate tells the lead a fact of its own from the crew's turn, its own wake or the person's turn, as the crew's turn and marked as the Mate's, never as the person's words; a task's or another Mate's turn tells nothing; breaks: a file a builder waits for is ready and the lead hears it only once a person carries it over", () => {
+  const told = (asker: TurnPrincipal | null, own?: true) => {
+    const press = crewMatePress(
+      { verb: "tell", words: "The models are in the copy.", ...(own ? { own } : {}) },
+      asker,
+      "run-1",
+      [],
+    );
+    return press.kind === "press" && press.press._tag === "tell"
+      ? [press.as, press.press.text]
+      : press.kind;
+  };
+  const fact = [
+    { kind: "crew", startedBy: ada },
+    "From your Mate, on its own; the person didn't ask for it, so your goal and plan stand:\n\nThe models are in the copy.",
+  ];
+  expect([
+    told({ kind: "crew", startedBy: ada }),
+    told({ kind: "standup", startedBy: ada }),
+    told(person, true),
+    told({ kind: "task", taskId: "t-1" }),
+    told({ kind: "mate", messageId: "m-1", ownerUserId: ada }),
+    told(null),
+  ]).toEqual([fact, fact, fact, "refused", "refused", "refused"]);
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts | press: { _tag: verb.verb, runId: crewRun }, → press: { _tag: "stop", runId: crewRun },

@@ -75,12 +75,20 @@ const SIGNAL_NAMES = [
   "SIGTERM",
 ];
 
-const endedBySignal = (signal: number): string => {
+const endedBySignal = (signal: number, oom: boolean): string => {
   const name = SIGNAL_NAMES[signal - 1];
-  return `Ended by signal ${signal}${name === undefined ? "" : ` (${name})`}.`;
+  return `Ended by signal ${signal}${name === undefined ? "" : ` (${name})`}${oom ? ": the container ran out of memory" : ""}.`;
 };
 
 const TIMED_OUT = "Stopped at its timeout.";
+
+/** How a check whose Node heap ran out ended, with the limit that held where the check set it. */
+const endedOutOfHeap = (
+  heap: { readonly limitMb: number; readonly serviceGb: number } | null,
+): string =>
+  heap === null
+    ? "Ran out of memory: Node's heap reached the limit set for it."
+    : `Ran out of memory: Node's heap reached its limit of ${heap.limitMb} MB, set from the service's RAM maximum of ${heap.serviceGb} GB.`;
 
 /**
  * A stopped check's output: what it printed (bounded where the check cut it), then how it ended,
@@ -439,16 +447,46 @@ export const settled = (
           );
           return;
         case "killed":
-          // Its exit does not say who sent the signal: the piece stops, its check holding what it
-          // printed and the signal, for whoever decides how it goes on.
+          // Its exit does not say who sent the signal, unless the kernel killed for memory meanwhile:
+          // the piece stops, its check holding what it printed and the signal, for whoever decides
+          // how it goes on.
           step(
             b,
             task,
-            { type: "park", reason: "a signal killed its check" },
+            {
+              type: "park",
+              reason:
+                checked.oom === true
+                  ? "the container ran out of memory during its check"
+                  : "a signal killed its check",
+            },
             {
               check: {
                 state: "failed",
-                output: endedWith(checked.tail, endedBySignal(checked.signal)),
+                output: endedWith(
+                  checked.tail,
+                  endedBySignal(checked.signal, checked.oom === true),
+                ),
+                tip: null,
+              },
+            },
+          );
+          return;
+        case "out-of-heap":
+          step(
+            b,
+            task,
+            {
+              type: "park",
+              reason:
+                checked.heap === null
+                  ? "its check ran out of memory"
+                  : `its check needs more memory than the service's ${checked.heap.serviceGb} GB`,
+            },
+            {
+              check: {
+                state: "failed",
+                output: endedWith(checked.tail, endedOutOfHeap(checked.heap)),
                 tip: null,
               },
             },

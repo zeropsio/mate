@@ -15,6 +15,9 @@
  * reason and the output it printed, and waits for a person to choose what
  * continues.
  *
+ * Node's heap follows the RAM the service may grow to (`ZeropsServiceMemory`), unless the project
+ * sets the heap itself; a command whose heap still ran out is its own outcome, which names both.
+ *
  * @module CrewChecks
  */
 import * as Context from "effect/Context";
@@ -24,6 +27,7 @@ import * as Layer from "effect/Layer";
 
 import { shellQuote } from "../ZeropsWorkspaceAccess.ts";
 import { laneDirectory, type CrewSeat } from "./crewLanes.ts";
+import { ZeropsServiceMemory } from "../ZeropsServiceMemory.ts";
 import { CrewShell, script, type CrewShellError } from "./CrewShell.ts";
 
 /** Both run at most ten minutes unless the crewmate says otherwise (CONCEPT §3.1). */
@@ -52,8 +56,45 @@ export type CheckOutcome =
   | { readonly _tag: "passed"; readonly tail: string }
   | { readonly _tag: "failed"; readonly code: number; readonly tail: string }
   | { readonly _tag: "timed-out"; readonly tail: string }
-  | { readonly _tag: "killed"; readonly signal: number; readonly tail: string }
+  /** `oom`: the kernel killed for memory in this container meanwhile, so the KILL was its. */
+  | {
+      readonly _tag: "killed";
+      readonly signal: number;
+      readonly oom?: true;
+      readonly tail: string;
+    }
+  /** Node's heap ran out; `heap` is the limit the check gave it, `null` where the project's own or Node's held. */
+  | { readonly _tag: "out-of-heap"; readonly heap: CheckHeap | null; readonly tail: string }
   | { readonly _tag: "lane-missing" };
+
+/** Node's heap limit for a command, and the service's RAM maximum it is a share of. */
+export interface CheckHeap {
+  readonly limitMb: number;
+  readonly serviceGb: number;
+}
+
+/** The rest of the service's RAM stays for what a Node process holds outside its heap. */
+const HEAP_SHARE = 0.75;
+
+export const heapFor = (serviceGb: number | null): CheckHeap | null =>
+  serviceGb === null ? null : { limitMb: Math.floor(serviceGb * 1024 * HEAP_SHARE), serviceGb };
+
+/**
+ * Sets `heap` for every Node the command starts, and `$heap` to 1 where it did. A heap size already
+ * in `NODE_OPTIONS` (the service's variable or the crewmate's `env:`) stands, and so do its other
+ * options; one the command itself passes to node wins over `NODE_OPTIONS` anyway.
+ */
+const heapEnvironment = (heap: CheckHeap | null): string =>
+  heap === null
+    ? "heap=0\n"
+    : `case "\${NODE_OPTIONS-}" in\n` +
+      `  *max-old-space-size*|*max_old_space_size*) heap=0 ;;\n` +
+      `  *) heap=1; export NODE_OPTIONS="\${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=${heap.limitMb}" ;;\n` +
+      `esac\n`;
+
+/** What Node prints when its heap, or a worker thread's, is full. */
+const HEAP_FULL =
+  "FATAL ERROR: .*(heap limit|heap out of memory)|Worker terminated due to reaching memory limit";
 
 /**
  * The lane's environment as `export` lines: `CREW_PORT` first, then the
@@ -75,6 +116,7 @@ export const laneEnvironment = (
 
 /** The highest signal number a shell reports as 128 + n (Linux's `SIGRTMAX`). */
 const HIGHEST_SIGNAL = 64;
+const SIGKILL = 9;
 
 /**
  * 124 is `timeout`'s own; 128 + n is death by signal n. A code past the signals is the command's
@@ -85,22 +127,38 @@ const HIGHEST_SIGNAL = 64;
  * on a slow vitest) gets KILL five seconds later and `timeout` exits 137. `elapsed` is whole
  * seconds the script read from `date +%s` around the command, so a KILL from `timeout` reads at
  * least `limit + 4`, and a signal from anyone else before the limit at most `limit`.
+ *
+ * A full heap is read from what Node printed (`heapFull`), since its exit varies: Node aborts itself
+ * (134, the same as any abort), and a runner around it may end with a code of its own. `oomKills`
+ * counts what the kernel killed for memory in the container while the command ran: a command that
+ * outgrows the RAM granted so far, quicker than Zerops grants more, dies of KILL.
  */
 export const classifyExit = (
   code: number,
   tail: string,
   elapsed: number,
   limit: number,
+  memory: {
+    readonly heapFull?: { readonly heap: CheckHeap | null };
+    readonly oomKills?: number;
+  } = {},
 ): CheckOutcome =>
   code === 0
     ? { _tag: "passed", tail }
     : code === 124
       ? { _tag: "timed-out", tail }
-      : code > 128 && code <= 128 + HIGHEST_SIGNAL
-        ? elapsed > limit
-          ? { _tag: "timed-out", tail }
-          : { _tag: "killed", signal: code - 128, tail }
-        : { _tag: "failed", code, tail };
+      : memory.heapFull !== undefined
+        ? { _tag: "out-of-heap", heap: memory.heapFull.heap, tail }
+        : code > 128 && code <= 128 + HIGHEST_SIGNAL
+          ? elapsed > limit
+            ? { _tag: "timed-out", tail }
+            : {
+                _tag: "killed",
+                signal: code - 128,
+                ...(code === 128 + SIGKILL && (memory.oomKills ?? 0) > 0 ? { oom: true } : {}),
+                tail,
+              }
+          : { _tag: "failed", code, tail };
 
 export interface CrewChecksService {
   readonly run: (input: CheckInput) => Effect.Effect<CheckOutcome, CrewShellError>;
@@ -133,22 +191,32 @@ const PUT_BACK_UNTRACKED =
 
 export const make = Effect.gen(function* () {
   const shell = yield* CrewShell;
+  const memory = yield* ZeropsServiceMemory;
 
   const run: CrewChecksService["run"] = (input) =>
     Effect.gen(function* () {
       const timeout = Duration.fromInputUnsafe(input.timeout ?? DEFAULT_CHECK_TIMEOUT);
       const seconds = Math.max(1, Math.ceil(Duration.toSeconds(timeout)));
+      const { identity } = yield* shell.repository(input.host);
+      const heap = heapFor(
+        identity === undefined ? null : yield* memory.maximumGb(identity.serviceId),
+      );
       const body = script(
         `cd ${shellQuote(laneDirectory(input.lane))} 2>/dev/null || { printf '%s\\n' ${LANE_MISSING_MARKER}; exit 0; }\n` +
           laneEnvironment(input.crewPort, input.env) +
+          heapEnvironment(heap) +
           (input.kind === "check" ? SET_ASIDE_UNTRACKED : "") +
           `log=$(mktemp) || exit 1\n` +
+          `oom_kills() { sed -n 's/^oom_kill //p' /sys/fs/cgroup/memory.events 2>/dev/null; }\n` +
+          `oom=$(oom_kills)\n` +
           `start=$(date +%s)\n` +
           `timeout -k 5 ${seconds} sh -c ${shellQuote(input.command)} > "$log" 2>&1 < /dev/null\n` +
           `code=$?\n` +
           `elapsed=$(($(date +%s) - start))\n` +
+          `oom=$(($(oom_kills) - \${oom:-0}))\n` +
           (input.kind === "check" ? PUT_BACK_UNTRACKED : "") +
-          `printf '%s %s %s\\n' ${EXIT_MARKER} "$code" "$elapsed"\n` +
+          `full=0; grep -qE ${shellQuote(HEAP_FULL)} "$log" && full=1\n` +
+          `printf '%s %s %s %s %s %s\\n' ${EXIT_MARKER} "$code" "$elapsed" "$full" "$heap" "$oom"\n` +
           `tail -c ${CHECK_TAIL_BYTES} "$log"\n` +
           `rm -f "$log"\n`,
       );
@@ -161,17 +229,19 @@ export const make = Effect.gen(function* () {
       const newline = result.stdout.indexOf("\n");
       const header = result.stdout.slice(0, newline === -1 ? undefined : newline);
       const tail = newline === -1 ? "" : result.stdout.slice(newline + 1);
-      const [code = Number.NaN, elapsed = 0] = header.startsWith(`${EXIT_MARKER} `)
-        ? header
-            .slice(EXIT_MARKER.length + 1)
-            .split(" ")
-            .map(Number)
-        : [];
+      const [code = Number.NaN, elapsed = 0, full = 0, heapSet = 0, oomKills = 0] =
+        header.startsWith(`${EXIT_MARKER} `)
+          ? header
+              .slice(EXIT_MARKER.length + 1)
+              .split(" ")
+              .map(Number)
+          : [];
       return classifyExit(
         Number.isFinite(code) ? code : result.code,
         tail,
         Number.isFinite(elapsed) ? elapsed : 0,
         seconds,
+        { ...(full === 1 ? { heapFull: { heap: heapSet === 1 ? heap : null } } : {}), oomKills },
       );
     });
 
