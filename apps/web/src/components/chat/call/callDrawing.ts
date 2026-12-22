@@ -4,6 +4,8 @@ import { MATE_FACE, MATE_SHAPES, type MateShapeId } from "@t3tools/shared/brand"
 import type { CallFace, CallFigure, CallFigureShape } from "~/zerops/voice/call/callFigure";
 import { smooth } from "~/zerops/voice/voiceString";
 
+import type { LineVariant } from "./lineVariants";
+
 import {
   drawEdgeBar,
   drawEdgeGround,
@@ -187,6 +189,8 @@ export function drawCall(
     readonly height: number;
     /** Something stands on the box's edge: the string runs this far over it, and no edge is redrawn. */
     readonly over: number;
+    /** A prototype of the string in its place. */
+    readonly line?: LineVariant | undefined;
   },
 ) {
   const pen = canvas.getContext("2d");
@@ -198,7 +202,11 @@ export function drawCall(
   if (width === 0 || figure.isGone()) return;
   pen.setTransform(ratio, 0, 0, ratio, 0, ratio * (CALL_ABOVE - look.over));
   const { colors } = look;
-  const points = figure.string(look.height);
+  const { line } = look;
+  const edge = figure.edge();
+  const points = line === undefined ? figure.string(look.height) : line.points(edge, look.height);
+  // The box has no width yet: its first frame comes with one.
+  if (points.length < 2) return;
   // The face is cut by the string itself: it looks over whatever the edge is doing.
   pen.save();
   pen.beginPath();
@@ -220,6 +228,7 @@ export function drawCall(
     drawEdgeBar(pen, bars.you, colors.ink, YOUR_INK_ALPHA * bars.you.strength);
     return;
   }
+  if (line !== undefined) return line.paint(pen, points, edge, colors, look.height);
   drawEdgeVoice(pen, points, {
     loud: ({ mate }) => mate,
     ink: colors.tint,

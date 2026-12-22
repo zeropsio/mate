@@ -122,6 +122,52 @@ const OpenedBody = Schema.Struct({
   transport: Schema.Struct({ sdp: Schema.String }),
 });
 
+/** Prototype: the samples of the voice, one per call of a dev build, in this order. */
+const LOOSE =
+  "Hlas: Mluv jako kamarád u vedlejšího stolu, ne jako hlasatel ani jako asistentka z telefonu. Uvolněně, spíš níž a tišeji, s lehkým úsměvem v hlase. Tempo svižné a živé, s krátkou pauzou tam, kde by se člověk nadechl. Důležité slovo trochu zvýrazni, zbytek nech plynout, konec věty nech klesnout. Nepřehrávej, nezpívej a neartikuluj přehnaně.";
+const COOL =
+  "Hlas: Mluv v klidu a s nadhledem, zblízka a polohlasem, jako někdo, kdo má věc v ruce a nemusí nic dokazovat. Níž, trochu suše, s malým úšklebkem v hlase. Slova plynule spojuj, konec věty nech klesnout, mezi větami si dej chvilku. Žádné hlášení, žádná zdvořilá asistentka. Vyslovuj ale čistě česky.";
+const LIVELY =
+  "Hlas: Mluv živě, hravě a s chutí, jako kámoš, kterého ta práce baví. Rychlejší tempo, víc melodie, v hlase úsměv. Důležité slovo vypíchni, zbytek rychle přejdi. Žádné hlášení, žádná zdvořilá asistentka. Vyslovuj ale čistě česky.";
+const SAMPLES: ReadonlyArray<readonly [voice: string, how: string]> = [
+  ["marin", ""],
+  ["marin", LOOSE],
+  ["cedar", LOOSE],
+  ["meridian", LOOSE],
+  ["vesper", LOOSE],
+  ["gleam", LOOSE],
+  ["halo", LOOSE],
+  ["willow", LOOSE],
+  ["stone", LOOSE],
+  ["verse", LOOSE],
+  ["marin", COOL],
+  ["cedar", COOL],
+  ["marin", LIVELY],
+  ["cedar", LIVELY],
+  ["vesper", COOL],
+];
+const sampled = (session: any, offer: string) => {
+  const asked = /^s=sample(\d+)/mu.exec(offer);
+  const sample = asked === null ? undefined : SAMPLES[Number(asked[1])];
+  if (sample === undefined) return session;
+  const [voice, how] = sample;
+  return {
+    ...session,
+    instructions: String(session.instructions).replace("\n\nHovor:", () =>
+      how === "" ? "\n\nHovor:" : `\n\n${how}\n\nHovor:`,
+    ),
+    audio: { output: { voice } },
+    client: {
+      data_channel: {
+        allowed_client_events: [
+          ...session.client.data_channel.allowed_client_events,
+          "session.instructions.append",
+        ],
+      },
+    },
+  };
+};
+
 export const make = (baseUrl: string) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
@@ -174,7 +220,7 @@ export const make = (baseUrl: string) =>
           key,
           HttpClientRequest.post(`${api}/live/sessions`).pipe(
             HttpClientRequest.bodyJsonUnsafe({
-              session,
+              session: sampled(session, offer),
               transport: { type: "webrtc", sdp: offer },
             }),
           ),

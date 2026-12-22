@@ -47,6 +47,8 @@ function FromCall({ words }: { readonly words: string }) {
 }
 
 interface BoxProps extends Pick<DrawnCall, "words" | "folded" | "sent"> {
+  /** Only the lane and the box, no conversation over them. */
+  readonly bare?: boolean;
   readonly call: Call | null;
   readonly sound: Parameters<typeof CallLane>[0]["sound"];
   readonly from?: number | null;
@@ -57,7 +59,8 @@ interface BoxProps extends Pick<DrawnCall, "words" | "folded" | "sent"> {
 }
 
 /** The conversation's foot: what the call sent, the lane and the message box under it. */
-function Box({
+export function Box({
+  bare = false,
   call,
   sound,
   words = "",
@@ -79,7 +82,7 @@ function Box({
   }, [written]);
   const entry = <CallEntry {...NOVA} thumb={folded} held={running} onCall={onCall} />;
   return (
-    <div className="flex min-h-96 w-full max-w-3xl flex-col justify-end">
+    <div className={`flex w-full max-w-3xl flex-col justify-end ${bare ? "" : "min-h-96"}`}>
       <div className={`flex flex-col gap-4 px-1 ${call === null ? "pb-5" : "pb-1"}`}>
         {sent.map((text) => (
           <FromCall key={text} words={text} />
@@ -123,7 +126,7 @@ function Box({
                 <div className="p-px">
                   <p
                     ref={fieldRef}
-                    className={`min-h-24 whitespace-pre-line px-4 pt-4 text-body leading-relaxed ${words === "" ? "text-placeholder" : "text-foreground"}`}
+                    className={`${bare ? "min-h-10" : "min-h-24"} whitespace-pre-line px-4 pt-4 text-body leading-relaxed ${words === "" ? "text-placeholder" : "text-foreground"}`}
                   >
                     {words || "Ask Nova anything…"}
                   </p>

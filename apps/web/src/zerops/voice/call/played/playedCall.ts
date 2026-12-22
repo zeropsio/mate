@@ -7,17 +7,17 @@ import type { CallLevels } from "~/zerops/voice/call/callFigure";
 
 import tracksJson from "./tracks.json";
 
-const urls: Record<string, string> = import.meta.glob("./*.m4a", {
+export const urls: Record<string, string> = import.meta.glob("./*.m4a", {
   eager: true,
   import: "default",
   query: "?url",
 });
 
-type Line = keyof typeof tracksJson;
+export type Line = keyof typeof tracksJson;
 
 const bytes = (text: string) => Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
 
-const TRACKS = Object.fromEntries(
+export const TRACKS = Object.fromEntries(
   Object.entries(tracksJson).map(([line, track]) => [
     line,
     {

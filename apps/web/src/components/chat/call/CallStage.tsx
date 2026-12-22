@@ -1,5 +1,5 @@
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { createContext, use, useEffect, useEffectEvent, useRef } from "react";
 
 import { mateTintStyle } from "~/components/zerops/mateTint";
 import { onReducedMotionChange, prefersReducedMotion } from "~/lib/reducedMotion";
@@ -8,6 +8,7 @@ import { CallFigure, type CallLevels } from "~/zerops/voice/call/callFigure";
 import { type CallLoop, createCallLoop } from "~/zerops/voice/call/callLoop";
 
 import { ON_THE_EDGE } from "../voiceEdge";
+import type { LineVariant } from "./lineVariants";
 import { CALL_ABOVE, CALL_BELOW, callColorsOf, callShapeOf, drawCall } from "./callDrawing";
 
 /** The wave at its loudest in the edge, and over it where something stands on that edge, px. */
@@ -15,6 +16,12 @@ const HEIGHT = 7;
 const HEIGHT_OVER = 4;
 const OVER = 6;
 const LEAP = 118;
+
+/** Which prototype of the string is drawn, and what drawing it costs (prototypes only). */
+export const LineContext = createContext<{
+  readonly line: LineVariant | undefined;
+  readonly spent?: (ms: number) => void;
+}>({ line: undefined });
 
 export interface CallSound {
   readonly levels: () => CallLevels;
@@ -49,6 +56,7 @@ export function CallStage({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<{ readonly figure: CallFigure; readonly loop: CallLoop } | null>(null);
   const pose = callPose(call);
+  const { line, spent } = use(LineContext);
   const levels = useEffectEvent(() => sound.levels());
   const enter = useEffectEvent((figure: CallFigure, canvas: HTMLCanvasElement) => {
     figure.still = prefersReducedMotion();
@@ -82,13 +90,17 @@ export function CallStage({
         levels,
         draw: () => {
           const over = covered();
+          const began = performance.now();
+          figure.tail = line?.tail ?? 0;
           drawCall(canvas, figure, {
+            line,
             shape,
             size,
             colors,
             height: over ? HEIGHT_OVER : HEIGHT,
             over: over ? OVER : 0,
           });
+          spent?.(performance.now() - began);
         },
       },
     );
@@ -116,7 +128,7 @@ export function CallStage({
       resized.disconnect();
       loop.stop();
     };
-  }, [shape, size, faceX]);
+  }, [shape, size, faceX, line, spent]);
 
   useEffect(() => sound.onSound(() => stageRef.current?.loop.wake()), [sound]);
 

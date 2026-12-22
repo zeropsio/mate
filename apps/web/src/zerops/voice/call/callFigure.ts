@@ -107,7 +107,7 @@ const LOOKS = [
 ] as const;
 
 const STEP = 1 / 120;
-const HISTORY = 512;
+const HISTORY = 1024;
 /** The string lies still inside the box's corners. */
 const EDGE = 14;
 const DECAY = 0.62;
@@ -191,6 +191,12 @@ export class CallFigure {
   private mouthAt = 0;
   private readonly yours = new Float32Array(HISTORY);
   private readonly mates = new Float32Array(HISTORY);
+  private readonly softYours = new Float32Array(HISTORY);
+  private readonly softMates = new Float32Array(HISTORY);
+  private softYou = 0;
+  private softMate = 0;
+  /** A drawn variant's sound may need longer to run off the edge, seconds. */
+  tail = 0;
   private newest = 0;
   private loudAt = Number.NEGATIVE_INFINITY;
   /** How much of the edge is wholly the Mate's while it calls. */
@@ -372,6 +378,11 @@ export class CallFigure {
     this.newest = (this.newest + 1) % HISTORY;
     this.yours[this.newest] = this.you * (1 - this.muted);
     this.mates[this.newest] = this.mate;
+    const you = this.you * (1 - this.muted);
+    this.softYou += (you - this.softYou) * near(STEP, you > this.softYou ? 11 : 4.5);
+    this.softMate += (this.mate - this.softMate) * near(STEP, this.mate > this.softMate ? 11 : 4.5);
+    this.softYours[this.newest] = this.softYou;
+    this.softMates[this.newest] = this.softMate;
     if (this.you > QUIET || this.mate > QUIET || this.open > QUIET) this.loudAt = time;
   }
 
@@ -448,7 +459,7 @@ export class CallFigure {
         (this.faded !== null && this.time - this.faded.at < FADE_S)
       );
     return (
-      this.time - this.loudAt < this.width / this.speed() + 0.25 ||
+      this.time - this.loudAt < Math.max(this.tail, this.width / this.speed() + 0.25) ||
       this.time - this.blinkAt < 0.25 ||
       this.time - this.pluckedAt < 1.15 ||
       this.pose === "speaking" ||
@@ -505,6 +516,29 @@ export class CallFigure {
     const newer = history[(this.newest - index + HISTORY) % HISTORY]!;
     const older = history[(this.newest - index - 1 + HISTORY) % HISTORY]!;
     return between(newer, older, at - index);
+  }
+
+  /** What a drawn variant of the string reads (prototypes only). */
+  edge() {
+    const { size } = this.shape;
+    const stands = smooth(0.2, 0.5, this.stance.up);
+    return {
+      time: this.time,
+      width: this.width,
+      first: EDGE,
+      from: this.x + size * 0.18,
+      until: this.width - YOUR_END,
+      length: Math.max(80, this.width - 60),
+      still: this.still,
+      taper: (x: number) => smooth(EDGE, EDGE + 26, x) * smooth(EDGE, EDGE + 30, this.width - x),
+      free: (x: number) =>
+        between(1, smooth(this.x + size * 0.3, this.x + size * 0.3 + 34, x), stands),
+      mate: (ago: number) => this.heard(this.mates, ago),
+      you: (ago: number) => this.heard(this.yours, ago),
+      softMate: (ago: number) => this.heard(this.softMates, ago),
+      softYou: (ago: number) => this.heard(this.softYours, ago),
+      called: (x: number) => this.called(x),
+    };
   }
 
   /** The string along the edge, `height` px at its loudest. */
