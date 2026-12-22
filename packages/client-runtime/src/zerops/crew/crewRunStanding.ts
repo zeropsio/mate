@@ -1585,10 +1585,20 @@ function overviewStanding({ overview, mine, current }: CrewRunOverview) {
     attention.filter((row) => ofOtherCrew(row.id)),
     ({ handle }) => handle,
   );
+  // Who works is the crew's pulse, as in the bar: a chat that only waits on something of its own has
+  // no turn running. The Mate sends the crew these crewmates are of first.
+  const pulse = overview.crews?.[0]?.pulse;
+  const turns = pulse === undefined || pulse.kind === "unknown" ? undefined : new Set(pulse.who);
   const seats = crewmates.map((mate) => {
     const own = needsOf(mate.handle);
-    const chat =
+    const said =
       !current || mate.threadKind === null ? "idle" : mateMarkStateForThreadStatus(mate.threadKind);
+    const chat =
+      current && turns?.has(mate.handle) === true
+        ? "working"
+        : said === "working" && turns !== undefined
+          ? "idle"
+          : said;
     const { face, mark } = crewFace(
       !mine && chat === "needs" ? "idle" : chat,
       chat === "working",

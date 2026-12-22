@@ -1256,8 +1256,8 @@ export const CREW_TASK_WORDS = {
   showPieces: "Show the pieces",
   hidePieces: "Hide the pieces",
   /** The rows a long plan's list folds its finished pieces, and all but its next few, into. */
-  piecesOver: (done: number, dropped: number) =>
-    dropped === 0 ? `${String(done)} done` : `${String(done)} done, ${String(dropped)} dropped`,
+  piecesOver: (done: number, left: number) =>
+    left === 0 ? `${String(done)} done` : `${String(done)} done, ${String(left)} not added`,
   piecesNext: (more: number) => `${String(more)} more planned`,
   /** The panel's folds. */
   pieces: "Pieces",

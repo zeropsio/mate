@@ -560,7 +560,9 @@ export function CrewPieceList({
   const long = crew.pieces.length > LONG_PLAN && now.length + over.length > 0;
   const shown = long && next.length > NEXT_SHOWN + 1 ? NEXT_SHOWN : next.length;
   const later = next.slice(shown);
-  const dropped = over.filter((piece) => piece.dropped).length;
+  // Its done ones are the meter's: a dropped piece, and one that closed with nothing to add, put no
+  // code in.
+  const left = over.filter((piece) => piece.tone === "off").length;
   return (
     <div className="grid min-w-0" role="list">
       {rows(now)}
@@ -577,7 +579,7 @@ export function CrewPieceList({
         rows(over)
       ) : (
         <PiecesFold
-          label={CREW_TASK_WORDS.piecesOver(over.length - dropped, dropped)}
+          label={CREW_TASK_WORDS.piecesOver(over.length - left, left)}
           mark={<CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />}
         >
           {rows(over)}
