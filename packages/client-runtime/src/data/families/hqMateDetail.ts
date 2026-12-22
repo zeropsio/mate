@@ -23,7 +23,7 @@ interface HqMateDetailValue {
   readonly health: { readonly health: MateHealth; readonly live: boolean } | null;
   /** Its stage whole (wire 10); none for a Mate in no application. */
   readonly stage: HqMateStage | null;
-  /** When one of its proposals was last decided or first ended; none before, or from an older HQ. */
+  /** When one of its proposals was last decided or first ended; none before. */
   readonly decidedAt?: string | null;
 }
 

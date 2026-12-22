@@ -482,7 +482,7 @@ table keeps the decisions.
     - **Security.**
       - The crew's ACP gate judges a call that names an MCP tool in its input also by the command,
         files or address it carries (a fork defect found during triage).
-      - HttpApi request bodies stop at 1 MiB (`/oauth/token` answers before sign-in).
+      - HttpApi request bodies stop at 1 MiB.
       - A project favicon must resolve to an image when issued and when served.
       - A repository identity carries no login or query from its git remote.
       - An unfinished terminal escape sequence no longer costs quadratic CPU on the Mate.

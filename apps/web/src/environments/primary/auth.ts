@@ -16,7 +16,6 @@ export type AuthGateState =
 
 const PrimaryEnvironmentRequestOperation = Schema.Literals([
   "fetch-session-state",
-  "exchange-bootstrap-credential",
   "fetch-environment-descriptor",
   "list-client-sessions",
   "revoke-client-session",

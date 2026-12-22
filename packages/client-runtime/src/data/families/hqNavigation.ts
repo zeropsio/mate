@@ -308,7 +308,7 @@ export const decodeMateDetail = (raw: unknown) =>
 /**
  * When a proposal of the Mate was last decided, or its first outcome recorded (an ISO instant), as
  * its `mate-detail` carries it: it moves on each, so an open card hears another person's decision.
- * None before the first, or from an HQ before it.
+ * None before the first.
  */
 function decidedAtOf(raw: unknown): string | null {
   if (typeof raw !== "object" || raw === null || !("decidedAt" in raw)) return null;

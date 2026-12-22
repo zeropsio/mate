@@ -2,8 +2,7 @@
  * ZeropsMatePeers — the Mates this Mate may name with `@` beyond its person's own, as HQ answers
  * now (Karel 12-21 22:13): `GET {hqOrigin}/api/mate/peers` under the Mate's own key, since HQ
  * reads this Mate's people only by it. Asked once per web read (a conversation opened, its `@` menu opened), never on a timer; HQ silent (no
- * key, no answer in {@link PEERS_WAIT}, anything but a `200`, an answer of an HQ before the
- * setting) reads `silent`, and the menu offers the person's own Mates only.
+ * key, no answer in {@link PEERS_WAIT}, anything but a `200`) reads `silent`, and the menu offers the person's own Mates only.
  *
  * @module ZeropsMatePeers
  */

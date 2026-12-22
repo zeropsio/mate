@@ -285,7 +285,7 @@ export interface MateAsksFacts {
 
 /**
  * Facts: `placement.mate.asks` and `placement.person.mine`. Question: who may ask this Mate, and may
- * the reader change it? `owner` where HQ says nothing (an HQ before the setting). None until HQ
+ * the reader change it? `owner` where HQ says nothing. None until HQ
  * places it as a Mate. Demand: navigation.
  */
 export const mateAsksSetting: Projection<MateProjectKey, MateAsksFacts | undefined> = {

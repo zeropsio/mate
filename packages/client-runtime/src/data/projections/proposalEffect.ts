@@ -74,8 +74,8 @@ export const proposalEffectMoved = (operation: HqOperation | undefined): string 
 /**
  * When a proposal of the Mate in `projectId` was last decided or first ended, as its `mate-detail`
  * says it (HQ moves it on each decision, Send or Not now, and on the first outcome): a card waiting
- * on it reads its decision again when it moves, never on a timer. `undefined` while unread or from
- * an HQ that says none; a reconnect reads the scope again, so a tab that was away hears it too.
+ * on it reads its decision again when it moves, never on a timer. `undefined` while unread or
+ * before the first; a reconnect reads the scope again, so a tab that was away hears it too.
  */
 export const mateProposalsDecidedAt: Projection<string, string | undefined> = {
   name: "mateProposalsDecidedAt",
