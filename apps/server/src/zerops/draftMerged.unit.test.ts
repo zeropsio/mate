@@ -55,6 +55,18 @@ const main = (
   ...(failedCommit === undefined ? {} : { failedCommit }),
 });
 
+/** What an accepted Draft runs on, as zcp's runs name it at its merge: its Preview's service. */
+const preview = (host: string, repo: string): HqRun => ({
+  slot: "preview",
+  repo,
+  part: `${repo}stage`,
+  host,
+  change: 12,
+  role: "changed",
+  commit: sha("b"),
+  state: "running",
+});
+
 /** A finished `zerops_workflow` call in `conversationId` whose answer names change `number`. */
 const handed = (
   conversationId: ConversationId,
@@ -163,8 +175,8 @@ const stateOf = (
   standupRequestedBy: null,
 });
 
-// witness: apps/server/src/zerops/draftMerged.logic.ts | run.failedCommit === draft.merges.get(run.repo), → run.failedCommit !== undefined,
-it("RH-MERGEDMAIN: A merged Draft's main's previews run it once each one's active version holds its merge or main's head since, failed once one names the Draft's own merge as its failed version's, none where its repositories have none, and wait otherwise; breaks: the conversation is told main's preview runs a Draft it does not run yet, or a later merge's failure is blamed on the Draft", () => {
+// witness: apps/server/src/zerops/draftMerged.logic.ts | if (!unborn && ran.length → if (ran.length
+it("RH-MERGEDMAIN: A merged Draft's main's previews run it once each one's active version holds its merge or main's head since, failed once one names the Draft's own merge as its failed version's, none where its repositories run nowhere on the Mate, and wait otherwise, for the first main's preview of a repository that runs only the Draft's too; breaks: the conversation is told main's preview runs a Draft it does not run yet, that nothing runs an imported app's main seconds before it is born, or a later merge's failure is blamed on the Draft", () => {
   const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
   assert.isDefined(draft);
   if (draft === undefined) return;
@@ -195,6 +207,11 @@ it("RH-MERGEDMAIN: A merged Draft's main's previews run it once each one's activ
     // The main before the merge failed (#11's).
     { runs: [main("apistage", sha("a"), "failed", "api", sha("b")), web], kind: "waiting" },
     { runs: [main("devapi", sha("c"), "running", "other")], kind: "none" },
+    // An imported app: its merge gives it its first main's preview, only its Preview runs yet.
+    { runs: [preview("apic12", "api")], kind: "waiting" },
+    { runs: [main("apistage", sha("c"), "running"), preview("webc12", "web")], kind: "waiting" },
+    // The other repository runs nowhere: it is waited on by nobody.
+    { runs: [main("apistage", sha("c"), "running"), preview("apic12", "api")], kind: "runs" },
   ];
   assert.deepStrictEqual(
     table.map(({ runs }) => mainPreviewVerdict(draft, heads, runs).kind),
