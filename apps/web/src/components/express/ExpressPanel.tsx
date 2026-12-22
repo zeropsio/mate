@@ -282,7 +282,7 @@ export function ExpressPanel({
         id={containerId}
       />
       {editing ? null : (
-        <div className="@container flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pt-5 pb-4">
+        <div className="@container flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pt-5 pb-4">
           <header className="flex items-center gap-3">
             <ExpressMark className="size-10 shrink-0 rounded-control shadow-xs/10" />
             <div className="flex min-w-0 flex-col">
