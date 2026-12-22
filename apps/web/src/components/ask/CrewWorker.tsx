@@ -44,7 +44,12 @@ import {
   crewHoldsPieces,
 } from "./crewOnCard.logic";
 import { CrewFold, CrewReportGroups } from "./CrewReport";
-import type { CrewRunPiece, CrewRunSeatFace, CrewRunTone } from "./crewRunCard.logic";
+import {
+  crewPieceShelves,
+  type CrewRunPiece,
+  type CrewRunSeatFace,
+  type CrewRunTone,
+} from "./crewRunCard.logic";
 import { PiecesMeter } from "./EndedRunRow";
 
 /**
@@ -133,7 +138,7 @@ export function CrewLine({
       <span className="-m-1.5 flex min-w-0 items-center gap-x-4 overflow-hidden p-1.5">
         {named ? (
           <span
-            className="flex h-5 min-w-0 flex-wrap overflow-hidden @max-sm:order-last"
+            className="flex h-5 min-w-0 flex-wrap items-center overflow-hidden @max-sm:order-last"
             data-crew-name=""
           >
             <span aria-hidden="true" className="h-5 w-0" />
@@ -383,9 +388,17 @@ function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
   );
 }
 
+/** A piece whose mark says it all: finished, being built or only planned. */
+const markSaysIt = (piece: CrewRunPiece): boolean =>
+  piece.done || piece.dropped || piece.tone === "busy" || (piece.tone === null && !piece.built);
+
+/** The list's columns: the mark, the title with all the room, a word where one is due, whose it is. */
+const PIECE_GRID =
+  "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_5.5rem] items-center gap-2.5 text-start @max-md:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem]";
+
 /**
- * One piece as a row: its mark, its title, its builder's face and name, and where it stands in a
- * word. What it waits for on hover; a press where it opens something.
+ * One piece as a row: its mark, its title, where it stands in a word where its mark does not say
+ * it, and its builder's face and name. What it waits for on hover; a press where it opens something.
  */
 function PieceLine({
   piece,
@@ -404,11 +417,19 @@ function PieceLine({
       </span>
       <span
         className={cn(
-          "min-w-0 truncate text-body text-foreground",
+          "line-clamp-2 min-w-0 py-1 text-body text-foreground",
           piece.dropped && "text-muted-foreground line-through",
         )}
       >
         {piece.title}
+      </span>
+      <span
+        className={cn(
+          "text-caption whitespace-nowrap text-muted-foreground",
+          piece.tone === null ? undefined : PLACE_INK[piece.tone],
+        )}
+      >
+        {markSaysIt(piece) ? null : piece.place}
       </span>
       <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="note">
         {builder === undefined ? null : (
@@ -419,24 +440,14 @@ function PieceLine({
           </>
         )}
       </Text>
-      <span
-        className={cn(
-          "text-end text-caption whitespace-nowrap text-muted-foreground",
-          piece.tone === null ? undefined : PLACE_INK[piece.tone],
-        )}
-      >
-        {piece.place}
-      </span>
     </>
   );
-  const grid =
-    "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_6rem_6.5rem] items-center gap-2.5 text-start @max-md:grid-cols-[1.25rem_minmax(0,1fr)_1rem_6.5rem]";
   return (
     <Tooltip disabled={piece.words === null}>
       <TooltipTrigger
         render={
           press === null ? (
-            <div aria-label={named} className={grid} role="listitem" />
+            <div aria-label={named} className={PIECE_GRID} role="listitem" />
           ) : (
             <Button
               aria-label={named}
@@ -453,7 +464,7 @@ function PieceLine({
         ) : (
           <span
             className={cn(
-              grid,
+              PIECE_GRID,
               // Its ground reaches past both text edges, so its columns stand on the other rows'.
               "-mx-1.5 w-[calc(100%+0.75rem)] rounded-card px-1.5 transition-colors duration-150 ease-out group-hover/piece:bg-item-hover",
             )}
@@ -469,11 +480,59 @@ function PieceLine({
   );
 }
 
+/** Past this many pieces a list folds what is finished, and all but its next few planned ones. */
+const LONG_PLAN = 12;
+/** How many planned pieces a long list shows before the rest fold; fewer rows never fold. */
+const NEXT_SHOWN = 4;
+
+/** A long list's fold: its pieces under one row of the list's own shape, which says how many. */
+function PiecesFold({
+  mark,
+  label,
+  children,
+}: {
+  readonly mark: ReactNode;
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="grid min-w-0" role="listitem">
+      <Button
+        aria-expanded={open}
+        className="group/piece flex w-full"
+        onClick={() => setOpen(!open)}
+        variant="bare"
+      >
+        <span className="-mx-1.5 grid min-h-8 w-[calc(100%+0.75rem)] min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2.5 rounded-card px-1.5 text-start transition-colors duration-150 ease-out group-hover/piece:bg-item-hover">
+          <span className="flex w-5 justify-center">{mark}</span>
+          <Text render={<span />} truncate variant="description">
+            {label}
+          </Text>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn(
+              "size-3.5 text-muted-foreground transition-transform duration-150 ease-out-strong motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+          />
+        </span>
+      </Button>
+      <CrewFold open={open}>
+        <div className="grid min-w-0" role="list">
+          {children}
+        </div>
+      </CrewFold>
+    </div>
+  );
+}
+
 /**
- * Every piece of the plan as a row, in the plan's order: the press that opened the list asked for
- * all of it, and a shorter one would hide the pieces under way behind the finished. A row opens
- * its review where it waits for the reader's, else the conversation of whom it is about, by the
- * door its face on the crew's line opens (`faceOpens`).
+ * The plan's pieces as rows: what is under way or waits on someone, then what is planned, then what
+ * is finished (`crewPieceShelves`), so what is happening now is read first with no press. A long
+ * plan folds its finished pieces and its later planned ones to a row each. A row opens its review
+ * where it waits for the reader's, else the conversation of whom it is about, by the door its face
+ * on the crew's line opens (`faceOpens`).
  */
 export function CrewPieceList({
   crew,
@@ -487,16 +546,43 @@ export function CrewPieceList({
     const opens = faceOpens?.(piece.who) ?? null;
     return opens === null ? null : () => opens();
   };
+  const rows = (pieces: ReadonlyArray<CrewRunPiece>) =>
+    pieces.map((piece) => (
+      <PieceLine
+        builder={crew.roster.find((face) => face.handle === piece.who)}
+        key={piece.id}
+        piece={piece}
+        press={piecePress(piece)}
+      />
+    ));
+  const { now, next, over } = crewPieceShelves(crew.pieces);
+  // A plan nothing of which has begun is read whole: its reader is about to accept it.
+  const long = crew.pieces.length > LONG_PLAN && now.length + over.length > 0;
+  const shown = long && next.length > NEXT_SHOWN + 1 ? NEXT_SHOWN : next.length;
+  const later = next.slice(shown);
+  const dropped = over.filter((piece) => piece.dropped).length;
   return (
     <div className="grid min-w-0" role="list">
-      {crew.pieces.map((piece) => (
-        <PieceLine
-          builder={crew.roster.find((face) => face.handle === piece.who)}
-          key={piece.id}
-          piece={piece}
-          press={piecePress(piece)}
-        />
-      ))}
+      {rows(now)}
+      {rows(next.slice(0, shown))}
+      {later.length === 0 ? null : (
+        <PiecesFold
+          label={CREW_TASK_WORDS.piecesNext(later.length)}
+          mark={<Dot hollow size="md" tone="neutral" />}
+        >
+          {rows(later)}
+        </PiecesFold>
+      )}
+      {!long || over.length <= NEXT_SHOWN ? (
+        rows(over)
+      ) : (
+        <PiecesFold
+          label={CREW_TASK_WORDS.piecesOver(over.length - dropped, dropped)}
+          mark={<CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />}
+        >
+          {rows(over)}
+        </PiecesFold>
+      )}
     </div>
   );
 }

@@ -9,7 +9,9 @@ import type {
 import { expect, it } from "vite-plus/test";
 
 import {
+  crewPieceShelves,
   type CrewRunCardInput,
+  type CrewRunPiece,
   type CrewRunViewer,
   crewRunCard,
   crewRunCardSharer,
@@ -970,5 +972,40 @@ it("AK-EVERYPRESS: A crew run card whose lead asks the person after a builder's 
   expect([presses([parked, asked]), presses([parked])]).toEqual([
     { reply: "lead", presses: [retry] },
     { reply: null, presses: [retry] },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | const open = pieces.filter((piece) => !piece.done && !piece.dropped); → const open = pieces;
+it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke and what is being built first, then what is planned in the plan's order, then what is finished or dropped, each once; breaks: a plan's finished pieces push the ones under way out of sight", () => {
+  const piece = (id: string, fields: Partial<CrewRunPiece> = {}): CrewRunPiece => ({
+    id,
+    shows: id,
+    name: id,
+    title: id,
+    who: "frontend",
+    busy: false,
+    place: "",
+    words: null,
+    tone: null,
+    opens: null,
+    done: false,
+    built: false,
+    dropped: false,
+    ...fields,
+  });
+  const { now, next, over } = crewPieceShelves([
+    piece("in the code", { done: true }),
+    piece("dropped", { dropped: true, tone: "off" }),
+    piece("in review", { built: true }),
+    piece("being built", { busy: true, tone: "busy" }),
+    piece("planned"),
+    piece("broke", { tone: "failed" }),
+    piece("planned later"),
+    piece("yours", { built: true, tone: "attention" }),
+  ]);
+  expect([now, next, over].map((shelf) => shelf.map(({ id }) => id))).toEqual([
+    ["yours", "broke", "being built", "in review"],
+    ["planned", "planned later"],
+    ["in the code", "dropped"],
   ]);
 });

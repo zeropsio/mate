@@ -1253,6 +1253,10 @@ export const CREW_TASK_WORDS = {
   /** Folds the pieces open and closed from the meter. */
   showPieces: "Show the pieces",
   hidePieces: "Hide the pieces",
+  /** The rows a long plan's list folds its finished pieces, and all but its next few, into. */
+  piecesOver: (done: number, dropped: number) =>
+    dropped === 0 ? `${String(done)} done` : `${String(done)} done, ${String(dropped)} dropped`,
+  piecesNext: (more: number) => `${String(more)} more planned`,
   /** The panel's folds. */
   pieces: "Pieces",
   used: "Used",

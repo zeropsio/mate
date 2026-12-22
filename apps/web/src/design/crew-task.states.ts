@@ -114,6 +114,11 @@ export default {
     },
     { id: "building-open", group: "At work", label: "Building, the pieces opened from the meter" },
     {
+      id: "building-long",
+      group: "At work",
+      label: "A plan of 54: what is under way first, what is finished and planned later folded",
+    },
+    {
       id: "review",
       group: "At work",
       label:
