@@ -10,3 +10,8 @@ declare global {
 export function shell(): ShellBridge {
   return window.mateShell ?? {};
 }
+
+/** Whether the page runs in Mate's own iPhone app. */
+export function inShell(): boolean {
+  return window.mateShell !== undefined;
+}

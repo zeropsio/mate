@@ -819,6 +819,7 @@ function ConversationView(props: ChatViewProps) {
   const composerTerminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const localComposerRef = useRef<ChatComposerHandle | null>(null);
   const composerRef = useComposerHandleContext() ?? localComposerRef;
+  const [dictationLane, setDictationLane] = useState<HTMLDivElement | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [conversationOverlays, setConversationOverlays] = useState(() =>
     closedConversationOverlays(routeThreadKey, draftId),
@@ -5767,6 +5768,7 @@ function ConversationView(props: ChatViewProps) {
                         : undefined
                     }
                   >
+                    <div ref={setDictationLane} />
                     {/* The Mate's crew line takes its own room on the composer's top, so the
                       conversation's end stands above it: it is no part over the conversation. */}
                     {crewLineShown && activeThreadEnvironmentId !== null ? (
@@ -5902,6 +5904,7 @@ function ConversationView(props: ChatViewProps) {
                               onMcpCommand={openConversationTools}
                               boardTask={boardTask}
                               externalDrawerAttached={externalComposerDrawerAttached}
+                              dictationLane={dictationLane}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}
                               pendingApprovals={pendingApprovals}
