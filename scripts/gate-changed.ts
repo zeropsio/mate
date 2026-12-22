@@ -1419,7 +1419,7 @@ export function testStages(
   return steps;
 }
 
-/** One stage's run as the gate records it; a stage that measures its CPU (T1, witness replay) adds it. */
+/** One stage's run as the gate records it. */
 interface StageResult {
   readonly name: string;
   readonly status: number;
@@ -1429,7 +1429,7 @@ interface StageResult {
 
 /**
  * A row of the checks log: time, who, `gate <stage>`, passed or caught, minutes, and the stage's
- * CPU seconds, empty when it measured none. Time is logged, never a verdict.
+ * CPU seconds, empty when its shell wrote none. Time is logged, never a verdict.
  */
 export function checksLogRow(time: string, who: string, result: StageResult): string {
   const outcome = result.status === 0 ? "passed" : "caught";

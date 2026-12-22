@@ -22,14 +22,26 @@ export function workerCpuMicroseconds(reports: ReadonlyArray<string>): number {
  */
 export const measuredCommand = (path: string, command: string, args: ReadonlyArray<string>) => ({
   command: "/bin/sh",
-  args: ["-c", `trap : TERM; "$@"; code=$?; times > "$0"; exit $code`, path, command, ...args],
+  args: [
+    "-c",
+    `trap : TERM; "$@"; code=$?; command times > "$0"; exit $code`,
+    path,
+    command,
+    ...args,
+  ],
 });
 
 /** The CPU seconds (user + sys) of a `measuredCommand`, or undefined when its shell wrote none. */
 export function stageCpuSeconds(path: string): number | undefined {
-  if (!NodeFS.existsSync(path)) return undefined;
+  let report: string;
+  try {
+    report = NodeFS.readFileSync(path, "utf8");
+  } catch {
+    // A measure is never the stage's verdict.
+    return undefined;
+  }
   // `times` prints the shell's own line, then its children's: user and system, as 1m2.34s.
-  const children = NodeFS.readFileSync(path, "utf8").split("\n")[1] ?? "";
+  const children = report.split("\n")[1] ?? "";
   const times = [...children.matchAll(/(\d+)m([\d.]+)s/gu)];
   if (times.length !== 2) return undefined;
   return times.reduce(
