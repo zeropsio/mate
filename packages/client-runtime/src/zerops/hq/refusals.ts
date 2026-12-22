@@ -428,6 +428,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   task_not_taken_or_assigned: "This change has no active task to end.",
   attachment_not_found: "HQ has no such picture.",
   commit_not_found: "HQ has no such commit.",
+  // A Chief's Create on a project that already stands.
+  chief_needs_new_project:
+    "A Chief always gets a new Zerops project of its own. Choose Set up Chief to make one.",
   // An application's recipe (`@t3tools/shared/hqRecipe`).
   recipe_too_large: "This project's recipe is too large to read here.",
   recipe_tier_absent: "This project's recipe no longer declares that tier. Read the recipe again.",
