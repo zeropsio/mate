@@ -4336,13 +4336,14 @@ export function deriveMessagesTimelineRows(input: {
     // where the Mate's face stands — the live edge while it works, the run's
     // end once it is over. A run with no chat keeps it as a line of its own.
     // A run that failed before it did or said anything is its failure, once, in the danger tone:
-    // no name line over nothing but the error.
+    // no name line over nothing but the error. What it did may not be loaded yet: its record says.
     const failedAtOnce =
       !status.live &&
       status.brokeOff !== undefined &&
       status.brokeOff.quiet !== true &&
       answer === null &&
       extras.length === 0 &&
+      !unheld &&
       items.every((item) => item.kind === "error");
     if (failedAtOnce && status.brokeOff !== undefined) {
       rows.push({

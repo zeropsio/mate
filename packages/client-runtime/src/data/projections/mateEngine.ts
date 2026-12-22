@@ -2330,13 +2330,17 @@ export function engineCardPagingOf(
       const words = personItemsOf(member.id);
       const asked = member.trigger.kind === "person" ? Math.max(1, words) : words;
       const answered = member.summary.answerItemId === null ? 0 : 1;
-      // A run a usage limit cut records no answer, and the limit's own note is no work of it: a
-      // run refused before it did anything holds the person's words and that note alone.
-      const limitNote =
-        member.end?.kind === "usage-limit" && member.summary.answerItemId === null ? 1 : 0;
+      // What ended it is no work of it either: a run a usage limit or a failure cut before it did
+      // anything holds the person's words and the limit's note, or the error's line, alone.
+      const endNote =
+        (member.end?.kind === "usage-limit" && member.summary.answerItemId === null) ||
+        member.end?.kind === "failed" ||
+        member.end?.kind === "crashed"
+          ? 1
+          : 0;
       if (
         Object.keys(member.summary.calls).length > 0 ||
-        member.summary.items > asked + answered + limitNote
+        member.summary.items > asked + answered + endNote
       )
         hasWork = true;
     }

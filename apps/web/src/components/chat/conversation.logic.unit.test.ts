@@ -1,4 +1,5 @@
 import {
+  engineCardPagingOfRecords,
   engineRun,
   engineRow,
   engineRunCardsOfRecords,
@@ -293,4 +294,37 @@ it("CS-TRY-AGAIN: A message refused before its Mate did anything offers Try agai
     null,
     run2,
   ]);
+});
+
+/** A run that failed, opened anew: the page holds its record and none of its lines yet. */
+const failedAndReopened = (items: number, calls: Readonly<Record<string, number>>) => {
+  const records = {
+    runs: [
+      engineRun("thread-ada", 1, {
+        endedAt: started + 32 * second,
+        end: { kind: "failed", reason: "The model was not found.", next: null },
+        summary: { items, calls, answerItemId: null, lastItemSeq: items },
+      }),
+    ],
+    items: [personItem(run1, 1, "Read server.js", { at: started })],
+    spans: [{ runId: run1, from: null, to: 1, reading: null }],
+  };
+  const thread = engineThreadOfRecords(key, records);
+  return deriveMessagesTimelineRows({
+    timelineEntries: deriveTimelineEntries(thread?.messages ?? [], [], []),
+    runCards: engineRunCardsOfRecords(key, records) ?? {},
+    cardPaging: engineCardPagingOfRecords(key, records),
+    isWorking: false,
+    activeTurnStartedAt: null,
+  }).flatMap((row) =>
+    row.kind === "record" ? [row.status?.face] : row.kind === "event" ? [row.event.type] : [],
+  );
+};
+
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       !unheld && →       true &&
+it("CS-FAILEDWORKED: A run that failed after it worked keeps its card and its steps when the conversation is opened again, and one that failed before it did anything is its failure alone; breaks: after a reload a run that worked for half a minute reads Didn't start, and what it did can no longer be opened", () => {
+  // The person's words, a call of its own, and the error's line.
+  expect(failedAndReopened(3, { mcp: 1 })).toEqual(["brokeOff"]);
+  // The person's words and the error's line alone.
+  expect(failedAndReopened(2, {})).toEqual(["failed"]);
 });
