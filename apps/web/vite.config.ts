@@ -578,7 +578,8 @@ function appShellFilesPlugin(): Plugin {
  * server inlines the same build, so the entry that recovers a failed module graph is never itself a
  * module that can fail to arrive (a Draft's pool drops requests of a 2500-module page); it builds
  * again when one of its files changes. The design harness's page, which opens no HQ, has an entry
- * of its own on a dev server (`src/bootDesign.ts`) that only recovers its files.
+ * of its own on a dev server (`src/bootDesign.ts`) that recovers its files
+ * and says when it asks for too many.
  */
 function bootEntryPlugin(): Plugin {
   /** The app's build values (`define`): the boot entry names the client as the app does. */

@@ -84,7 +84,7 @@ export function heldModule(url: string, code: string): HeldModule | undefined {
 
 /** The modules the harness page (`harnessPage.ts`) loads by name for the page at `path`. */
 function drawnBy(root: string, path: string): ReadonlyArray<string> {
-  const name = /^\/design-([\w-]+)\.html$/u.exec(path)?.[1];
+  const name = /^\/(design(?:-[\w-]+)?)\.html$/u.exec(path)?.[1]?.replace(/^design-/u, "");
   if (name === undefined) return ["/src/design/harnessKit.tsx"];
   const flow = `/src/design/${name}.flow.tsx`;
   if (NodeFS.existsSync(NodePath.join(root, flow))) return [flow, "/src/design/mount.tsx"];
@@ -114,7 +114,12 @@ async function pageModules(
     seen.add(url);
     const held = await read(url);
     if (held === undefined) return;
-    modules.set(url, `${held.code}\n//# sourceURL=${ORIGIN}${url}\n`);
+    // Its source map stays at the server, which knows it by the module's address.
+    const map = url.replace(/(?=\?|$)/u, ".map");
+    modules.set(
+      url,
+      `${held.code}\n//# sourceURL=${ORIGIN}${url}\n//# sourceMappingURL=${ORIGIN}${map}\n`,
+    );
     await Promise.all(held.imports.map(add));
   };
   const page = await read(HARNESS_PAGE);
