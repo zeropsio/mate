@@ -98,7 +98,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   /** What an agent with no models to pick from shows (`ModelPickerContent`). */
   agentPanels?: ComponentProps<typeof ModelPickerContent>["agentPanels"];
   /** Where the keyboard starts when it opens (`ModelPickerContent`). */
-  startOn?: "models" | "effort";
+  startOn?: "models" | "effort" | "access";
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
 }) {
   const [uncontrolledIsMenuOpen, setUncontrolledIsMenuOpen] = useState(false);

@@ -1021,9 +1021,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [isDragOverComposer, setIsDragOverComposer] = useState(false);
   const [isComposerPrimaryActionsCompact, setIsComposerPrimaryActionsCompact] = useState(false);
   const [isComposerModelPickerOpen, setIsComposerModelPickerOpen] = useState(false);
-  const [composerModelPickerStart, setComposerModelPickerStart] = useState<"models" | "effort">(
-    "models",
-  );
+  const [composerModelPickerStart, setComposerModelPickerStart] = useState<
+    "models" | "effort" | "access"
+  >("models");
   const [isComposerFocused, setIsComposerFocused] = useState(false);
   // Full screen (`fullComposer.logic.ts`): grown over the conversation, or on its way back.
   // It belongs to the conversation it was opened in: another opens at its own size.
@@ -3089,7 +3089,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         );
         if (!trigger) return;
         trigger.focus({ preventScroll: true });
-        if (command === "composer.effort") flushSync(() => setComposerModelPickerStart("effort"));
+        // The model's menu, opened for its effort or its access, starts on that control.
+        const start =
+          command === "composer.effort" ? "effort" : command === "composer.mode" ? "access" : null;
+        if (start !== null && trigger.hasAttribute("data-chat-provider-model-picker"))
+          flushSync(() => setComposerModelPickerStart(start));
         trigger.click();
       },
       selectAll: () => composerEditorRef.current?.selectAll(),

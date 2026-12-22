@@ -232,8 +232,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
    * never under another's, where it would read as that agent's choices.
    */
   beside?: ReactNode;
-  /** Opened for the effort (its shortcut): the arrows move the scale at once. */
-  startOn?: "models" | "effort";
+  /**
+   * Opened for the effort or the access (their shortcuts): the keyboard stands on that control at
+   * once, the arrows moving the scale or Enter opening the access.
+   */
+  startOn?: "models" | "effort" | "access";
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
 }) {
   const {
@@ -250,7 +253,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const modelListRef = useRef<LegendListRef | null>(null);
   const pickerContentRef = useRef<HTMLDivElement>(null);
   const highlightedModelKeyRef = useRef<string | null>(null);
-  const startsOnEffort = useRef(props.startOn === "effort");
+  const startsOn = useRef(props.startOn ?? "models");
   const favorites = useClientSettings((s) => s.favorites ?? []);
   const activeEntry = props.instanceEntries.find(
     (entry) => entry.instanceId === props.activeInstanceId,
@@ -291,11 +294,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const updateSettings = useUpdateClientSettings();
 
   const focusSearchInput = useCallback(() => {
-    if (startsOnEffort.current) {
-      const scale = pickerContentRef.current?.parentElement?.querySelector<HTMLInputElement>(
-        "[data-effort-scale] input",
+    if (startsOn.current !== "models") {
+      const control = pickerContentRef.current?.parentElement?.querySelector<HTMLElement>(
+        startsOn.current === "effort"
+          ? "[data-effort-scale] input"
+          : '[data-composer-model-choices] [aria-label="Access"]',
       );
-      if (scale) return scale.focus({ preventScroll: true });
+      if (control) return control.focus({ preventScroll: true });
     }
     // Under a finger the search takes the caret only when it is tapped: focused for the person, it
     // raised the phone's keyboard over the list they opened the menu to pick from.
@@ -312,7 +317,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
 
   const goTo = useCallback(
     (instanceId: ProviderInstanceId, next: PickerStep, deeper: boolean) => {
-      startsOnEffort.current = false;
+      startsOn.current = "models";
       const height = frameRef.current?.offsetHeight ?? 0;
       leaving.current = { height, deeper };
       setHomeHeight((home) => Math.max(home, height));
