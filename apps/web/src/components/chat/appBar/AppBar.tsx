@@ -703,7 +703,7 @@ export function AppBarView({
               variant="bare"
             >
               <PlaceSwitchItem raised={onProjectPlace}>
-                <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
+                <FolderIcon aria-hidden="true" className="size-5 shrink-0" />
                 <span
                   className={cn(
                     "max-w-48 truncate",

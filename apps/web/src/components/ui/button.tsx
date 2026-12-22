@@ -49,8 +49,8 @@ const controlVariants = cva(
         xs: "h-fit min-h-7 gap-1 px-[calc(--spacing(2)-1px)] py-0 text-line sm:min-h-6 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-fit min-h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] py-[calc(--spacing(1)-1px)] text-body [&_svg:not([class*='size-'])]:size-3.5",
         md: "h-fit min-h-8 gap-1.5 px-[calc(--spacing(3)-1px)] py-[calc(--spacing(1)-1px)] text-body",
-        /** The app bar's presses: as tall as the place switch they stand beside, 36 px. */
-        bar: "h-9 gap-1.5 px-[calc(--spacing(3.5)-1px)] text-body",
+        /** The app bar's presses: as tall as the place switch they stand beside, 36 px; its glyph as large as the sidebar's. */
+        bar: "h-9 gap-1.5 px-[calc(--spacing(3.5)-1px)] text-body [&_svg:not([class*='size-'])]:size-5",
         lg: "h-fit min-h-10 gap-2 px-[calc(--spacing(4)-1px)] py-[calc(--spacing(1)-1px)] text-body",
         /** A glyph press in dense chrome (a tab's close, a table's toggle); a coarse pointer still gets 44 px. */
         "icon-2xs": "size-5 [&_svg:not([class*='size-'])]:size-3",
