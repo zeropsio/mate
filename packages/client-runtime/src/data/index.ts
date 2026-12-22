@@ -131,7 +131,6 @@ export {
   taskReleaseStanding,
   taskStageStanding,
   workReleaseStanding,
-  mergedWorkPlace,
   namedWork,
   workReference,
   type AppWorkRead,

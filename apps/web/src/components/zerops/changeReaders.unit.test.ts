@@ -1,4 +1,3 @@
-import { mergedChangeWords } from "./system/ChangeRow.logic";
 import { projectProduction } from "@t3tools/client-runtime/data/projections/project";
 import { type SetupMerged, workCellText } from "@t3tools/client-runtime/zerops/phaseWords";
 import { workLiveStop } from "@t3tools/client-runtime/zerops/work/workLadder";
@@ -54,11 +53,9 @@ import {
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { overviewSections } from "./projectAutomation/boardChanges.logic";
-import { cardChanges } from "./projects/projectCard.logic";
 import { menuStandingItem } from "./SidebarProjectReview.logic";
 import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { lineMarkOf } from "./system/projectLine.logic";
 
 // witness: packages/shared/src/hqRelease.ts | removed: Schema.optionalKey(Schema.Array(ReleaseHistoryChange)), →
 it("MN274: A completed rollback appears in the conversation of work that it removes", () => {
@@ -461,38 +458,30 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
   }
 });
 
-function menuItem(
-  change: (typeof navigationStandingLiterals)[number],
-  withReader: typeof reader = reader,
-) {
+function menuItem(change: (typeof navigationStandingLiterals)[number]) {
   return menuStandingItem({
     change,
     groupId,
     by: undefined,
-    reader: withReader,
   });
 }
 
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,
-it("MN182: The menu and chat use the strip's standing phrase and offers for each HQ answer in their given order; breaks: the menu says ready to merge above a strip that says it conflicts.", () => {
+it("MN182: The menu finds each change the reader may open and the chat uses the strip's standing phrase and offers for each HQ answer; breaks: the menu's box finds a change whose press leads nowhere, or the chat says ready to merge under a strip that says it conflicts.", () => {
   const menus = navigationStandingLiterals.map((change) => menuItem(change));
   const chats = navigationStandingLiterals.map((change) =>
     chatStandingRow(change, groupId, reader),
-  );
-  expect(menus.map((row) => row?.standingLine?.number)).toEqual(
-    navigationStandingLiterals.map((row) => row.number),
   );
   for (const [index, change] of navigationStandingLiterals.entries()) {
     const standing = changeStandingLine(change, reader)!;
     const menu = menus[index];
     const chat = chats[index];
-    expect(menu?.standingLine).toMatchObject({ step: standing.step, words: standing.words });
     expect(chat?.words).toBe(standing.words ?? null);
     if (standing.button === undefined) {
-      expect(menu?.standingLine?.button).toBeUndefined();
+      expect(menu).toBeUndefined();
       expect(chat?.action).toBeNull();
     } else {
-      expect(menu?.standingLine?.button).toBe(standing.button);
+      expect(menu?.target.number).toBe(change.number);
       // An ended change's box offers nothing in the chat: its number in the words opens it.
       if (["ended", "merged", "live"].includes(standing.step.state ?? ""))
         expect(chat?.action).toBeNull();
@@ -611,7 +600,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
   const titled = reader;
   const overview = changeStandingLine(change, titled)!;
   const named = { ...titled, person: () => "Dana" };
-  const menu = menuItem(change, titled)!;
+  const menu = menuItem(change)!;
   const yourApp = { runs: undefined, changes: [change], history: [detail] };
   const { sites } = mateAddressSites({
     projectId: "mate",
@@ -633,11 +622,9 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
     yourApp,
   });
   const site = sites.find((service) => service.url === lease.devServers![0]!.url);
-  const doors = [overview, menu.standingLine];
   // Its title is HQ's Work title, which only its detail record carries: these doors read navigation.
-  for (const door of doors) {
-    expect(door).toMatchObject({ number: change.number, button: "View" });
-  }
+  expect(overview).toMatchObject({ number: change.number, button: "View" });
+  expect(menu.target.number).toBe(change.number);
   expect(site?.kind).toBe("draft");
   expect(chatStandingRow(change, groupId, reader)).toMatchObject({
     action: { label: "View", target: { number: change.number } },
@@ -659,12 +646,6 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
       {},
     ),
   ).toMatchObject({ number: change.number, title: change.title, tone: "quiet", asks: false });
-  expect(
-    lineMarkOf(
-      { pull: flowChange(detail, "https://hq.example"), tone: "off", standing: overview },
-      new Set(),
-    ),
-  ).toBe("work");
   const look = changeReviewLook(detail, undefined, false);
   expect(look).toMatchObject({ body: author.body, title: author.title, draft: true });
   expect(changeStandingWords(detail, look.row, { ...named, userId: "ada" }).ready).toContain(
@@ -674,7 +655,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     card.tone === "failed" || card.waits →     card.tone === "failed" || card.waits || step.cell === "C8"
-it("MN557: A change wears the ink its card stands it in on every compact row: the menu's review row, the project card, and the chat's result row, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
+it("MN557: A change wears the ink its card stands it in on every compact row: a list's row and the chat's result row, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
   const changes = [
     navigationStandingLiteral(5, "Footer links", {
       ...L.conflictReader,
@@ -686,14 +667,13 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
   const surfaces = changes.map((change) => {
     const pull = flowChange(changeDetailLiteral(change), "https://hq.example");
     return {
-      menu: menuItem(change)?.standingLine.ink,
-      card: cardChanges({ open: [pull], merged: [], limit: 1, production: undefined })[0]?.tone,
+      list: flowStandingLine(pull)?.ink,
       chat: chatStandingRow(change, groupId, reader)?.tone,
     };
   });
   expect(surfaces).toEqual([
-    { menu: "busy", card: "busy", chat: "busy" },
-    { menu: "attention", card: "attention", chat: "failed" },
+    { list: "busy", chat: "busy" },
+    { list: "attention", chat: "failed" },
   ]);
 });
 
@@ -730,7 +710,7 @@ const setupCardSays = (
 };
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |       ? `Production gets ${listWords(adds)} with its next release` →       ? "Production takes it with its next release"
-it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on the project card, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears beside it what no release changes on its running services; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache reads that Production takes it with its next release, one that makes a database highly available drops that it goes out or never says no release can make it so, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
+it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears beside it what no release changes on its running services; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache reads that Production takes it with its next release, one that makes a database highly available drops that it goes out or never says no release can make it so, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
   // HQ's navigation record of the application, as far as its environments go.
   const told = (environments: ReadonlyArray<{ tier: string; target: { kind: string } }>) =>
     projectProduction.derive(
@@ -760,7 +740,6 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     },
   };
   const surfaces = (app: (typeof reads)[keyof typeof reads], merged?: SetupMerged) => ({
-    project: mergedChangeWords({ kind: "setup", production: app, merged }),
     ...setupCardSays(app, merged),
   });
   const steps = [workCellText("S5", { mate: "Wren" }), workCellText("S3", { mate: "Wren" })].map(
@@ -787,29 +766,24 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     live: workLiveStop("merged", { production: false, reason: "not-production" }),
   }).toEqual({
     stands: {
-      project: "Production takes it with its next release",
       card: "Production takes it with its next release",
       tip: "Adds it to the merged code: Production takes it with its next release",
     },
     adds: {
-      project: "Production gets cache with its next release",
       card: "Production gets cache with its next release",
       tip: "Adds it to the merged code: Production takes it with its next release",
     },
     ha: {
-      project:
-        "Production takes it with its next release; a release can't make its running db highly available",
       card: "Production takes it with its next release; a release can't make its running db highly available",
       tip: "Adds it to the merged code: Production takes it with its next release",
     },
     both: "Production gets cache and queue with its next release; a release can't make its running db highly available",
     none: {
-      project: "Production starts with it at its first release",
       card: "Production starts with it at its first release",
       tip: "Adds it to the merged code: Production starts with it at its first release",
     },
-    untold: { project: "Merged", card: "Merged", tip: "Adds it to the merged code" },
-    outside: { project: "Merged", card: "Merged", tip: "Adds it to the merged code" },
+    untold: { card: "Merged", tip: "Adds it to the merged code" },
+    outside: { card: "Merged", tip: "Adds it to the merged code" },
     steps: false,
     stage: false,
     live: false,
@@ -821,12 +795,10 @@ it("MN-SETUP-UNTOUCHED: A merged setup change HQ judged to leave the production 
   const stands = "stands" as const;
   const untouched = { setup: { adds: [], uncarried: [], untouched: true } };
   expect({
-    project: mergedChangeWords({ kind: "setup", production: stands, merged: untouched }),
     card: setupCardSays(stands, untouched).card,
     none: setupCardSays("none", untouched).card,
     unjudged: setupCardSays(stands, {}).card,
   }).toEqual({
-    project: "Production doesn't change",
     card: "Production doesn't change",
     none: "Merged",
     unjudged: "Production takes it with its next release",
@@ -852,9 +824,8 @@ it("MN-SETUP-REACH: A merged setup change whose Production no release carries se
     reach: { production: false, reason: "not-production" as const },
   };
   expect({
-    project: mergedChangeWords({ kind: "setup", production: stands, merged: git }),
     card: setupCardSays(stands, git).card,
-  }).toEqual({ project: "Merged", card: "Merged" });
+  }).toEqual({ card: "Merged" });
 });
 
 const LARK = "lark-project";

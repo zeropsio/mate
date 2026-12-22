@@ -27,7 +27,6 @@ import type {
   PlaceLine as PlaceLineData,
 } from "~/components/zerops/projects/projectCard.logic";
 import { placeServiceRows } from "~/components/zerops/place/place.logic";
-import { mergedChangeWords } from "~/components/zerops/system/ChangeRow.logic";
 import {
   ChangeList,
   ChangeRow,
@@ -442,7 +441,7 @@ function Harness() {
             <ChangeRow
               at={MERGED.mergedAt}
               face={face("rose")}
-              line={changeRowLine("Juno", mergedChangeWords({ kind: "failed-on-stage" }))}
+              line={changeRowLine("Juno", "Didn't reach Stage")}
               onOpen={() => acted.push("review:34")}
               pull={{ ...MERGED, number: 34, title: "Gift wrapping at checkout" }}
               title="Gift wrapping at checkout"

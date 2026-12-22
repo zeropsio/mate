@@ -14,7 +14,8 @@
 
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
-import { flowStandingLine, type ChangeStandingLine } from "./mateNextStep.ts";
+import { changeWorkKey } from "@t3tools/shared/hqWork";
+import { flowStandingLine, markedLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { codeStandingLine, type CodeStanding } from "./codeStanding.ts";
 
 export type GitRepositoryFacts = Pick<
@@ -27,6 +28,7 @@ export interface GitOverviewChange {
   readonly pull: FlowPullRequest;
   /** `#4 · Vera`; `#4` where the Mate cannot be named. */
   readonly line: string;
+  /** Its line from HQ's record; a surface says it as its card stands it (`markedLine`). */
   readonly standing: ChangeStandingLine | undefined;
 }
 
@@ -241,9 +243,19 @@ export function gitOverviewView(
   };
 }
 
-/** Open-change words and the most serious tone, in newest-first order. */
-export function gitChangesStatus(open: ReadonlyArray<GitOverviewChange>) {
-  if (open.length === 0) return undefined;
+/**
+ * Open-change words and the most serious tone, in newest-first order, each change as its card
+ * stands it: `marks`, by Work key (`draftMarks`).
+ */
+export function gitChangesStatus(
+  changes: ReadonlyArray<GitOverviewChange>,
+  marks: Readonly<Record<string, Parameters<typeof markedLine>[1]>>,
+) {
+  if (changes.length === 0) return undefined;
+  const open = changes.map(({ pull, standing }) => ({
+    standing:
+      standing === undefined ? undefined : markedLine(standing, marks[changeWorkKey(pull.number)]),
+  }));
   const counts = new Map<string, number>();
   for (const { standing } of open) {
     const word = standing?.words;

@@ -1,10 +1,25 @@
-import { draftMark, type DraftMark } from "@t3tools/client-runtime/data/projections/work";
+import {
+  draftMark,
+  draftMarks,
+  type DraftMark,
+} from "@t3tools/client-runtime/data/projections/work";
 import { markedLine, type ChangeStandingLine } from "@t3tools/client-runtime/zerops";
 import { Atom } from "effect/reactivity";
 
 import { useAccountOrgId, useProjection } from "./accountData";
 
 const NO_MARK = Atom.make<DraftMark | undefined>(undefined);
+const NO_MARKS = Atom.make<Readonly<Record<string, DraftMark>>>({});
+
+/** An application's open changes as their cards stand them, by Work key; none asked for: none. */
+export function useDraftMarks(appId: string | undefined): Readonly<Record<string, DraftMark>> {
+  const orgId = useAccountOrgId();
+  return useProjection(
+    draftMarks,
+    orgId === null || appId === undefined ? null : { orgId, appId },
+    NO_MARKS,
+  );
+}
 
 /** A change's line in a list or a link, as its card stands it (`markedLine`). */
 export function useMarkedLine(

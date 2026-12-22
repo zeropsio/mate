@@ -89,7 +89,6 @@ import {
 } from "react";
 import { cn } from "~/lib/utils";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { formatShortTimestamp } from "~/timestampFormat";
 import type { SharedBirthRow } from "./SidebarComingEnds";
 import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
@@ -522,7 +521,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     lendComing(comingByGroup);
   });
   useLayoutEffect(() => () => lendComing({}), [lendComing]);
-  const viewer = useZeropsSessionOptional()?.user?.id;
   const person = useHqPersonNames(accountOrgId ?? undefined);
   const { items: needsItems } = useNeedsYou();
   const needsByMate = useNeedsYouByMate();
@@ -1115,7 +1113,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       );
     }
     for (const item of changeItems) {
-      if (item.mateProjectId === undefined || item.standingLine.button === undefined) continue;
+      if (item.mateProjectId === undefined) continue;
       jumpChanges.push({
         key: item.key,
         groupId: id,
@@ -1301,12 +1299,6 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         by,
         title: wait?.title,
         mateProjectId: wait?.projectId,
-        reader: {
-          mateName: by?.name ?? "Mate",
-          userId: viewer,
-          person,
-          clock: (at) => formatShortTimestamp(at, timestampFormat),
-        },
       });
       return item === undefined ? [] : [item];
     });

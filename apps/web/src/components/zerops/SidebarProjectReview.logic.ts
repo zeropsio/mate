@@ -14,11 +14,7 @@ import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
 import { isRecipeChange } from "@t3tools/client-runtime/zerops/projectFlow";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import {
-  changeStandingLine,
-  type ChangeStandingLine,
-  type StandingReader,
-} from "@t3tools/client-runtime/zerops";
+import { changeStandingLine } from "@t3tools/client-runtime/zerops";
 
 import type { ReviewTarget } from "~/zerops/review";
 
@@ -34,7 +30,7 @@ export function applicationChangeStandings<
   return changes?.filter((change) => !isRecipeChange(change));
 }
 
-/** A change the menu's jump box finds: its standing line where the reader has a press on it. */
+/** A change the menu's jump box finds: one whose line has a press for the reader. */
 export interface MenuStandingItem {
   /** `#number`. */
   readonly key: string;
@@ -44,7 +40,6 @@ export interface MenuStandingItem {
   /** Its Mate, by name. */
   readonly by: { readonly name: string } | undefined;
   readonly mateProjectId?: string | undefined;
-  readonly standingLine: ChangeStandingLine;
 }
 
 export function menuStandingItem(input: {
@@ -53,12 +48,10 @@ export function menuStandingItem(input: {
   readonly by: MenuStandingItem["by"];
   /** The title of the wait it stands in. */
   readonly title?: string | undefined;
-  readonly reader: StandingReader;
   readonly mateProjectId?: string | null | undefined;
 }): MenuStandingItem | undefined {
-  const { change, groupId, by, reader } = input;
-  const line = changeStandingLine(change, reader);
-  if (line === undefined) return undefined;
+  const { change, groupId, by } = input;
+  if (changeStandingLine(change)?.button === undefined) return undefined;
   const reference = `#${String(change.number)}`;
   return {
     key: reference,
@@ -67,7 +60,6 @@ export function menuStandingItem(input: {
     by,
     mateProjectId:
       input.mateProjectId === null ? undefined : (input.mateProjectId ?? change.mateProjectId),
-    standingLine: line,
   };
 }
 

@@ -3408,6 +3408,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}
                   placeholder={promptFieldWords}
+                  aim={isComposerApprovalState ? undefined : composerDraft.aim}
                   availability={agentAvailability}
                   onExpand={expandMobileComposer}
                   tasksBadge={inlineTasksBadge}

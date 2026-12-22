@@ -1,5 +1,4 @@
 import { STAGE_BEING_REMOVED } from "~/zerops/useStageRemoval";
-import { mergedWorkPlace } from "@t3tools/client-runtime/data";
 /**
  * What a project's card on the overview says: its Mates, what each was asked over its answer, what
  * waits on the viewer lifted with its buttons; a release ready to go, lifted; and at its foot its
@@ -10,22 +9,16 @@ import { mergedWorkPlace } from "@t3tools/client-runtime/data";
  *
  * Pure: no React, no clock of its own.
  */
-import type { ServiceStatusToneId } from "@t3tools/shared/brand";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { listWords } from "@t3tools/shared/listWords";
 import {
   addressComing,
   STAGE_MADE_STEPS,
   STAGE_SETTING_UP,
-  flowStandingLine,
-  type ChangeStandingLine,
-  type FlowPullRequest,
   type FlowReleaseRow,
   type GroupFlow,
   type GroupFlowStop,
-  type RecipeReach,
 } from "@t3tools/client-runtime/zerops";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
-import type { AppProduction } from "@t3tools/client-runtime/zerops/phaseWords";
 import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
   environmentTitle,
@@ -50,7 +43,6 @@ import type {
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 import { waitingKindOf, type WaitingKind } from "~/zerops/waiting.logic";
-import { mergedChangeWords, type MergedChangeWhere } from "../system/ChangeRow.logic";
 
 /** A place's dot: green running, amber failed, red down, blue releasing, hollow when none. */
 export type PlaceDot = "running" | "failed" | "down" | "releasing" | "none" | "unknown";
@@ -505,106 +497,6 @@ export function cardSecondWords(input: {
 /** What the Mate said last, as its line quotes it. */
 const replyText = (reply: MateRowReply): string | undefined =>
   reply?.kind === "words" ? reply.text : reply?.kind === "live" ? reply.words : undefined;
-
-/** One of a card's latest changes: open, with what stops it; or merged, with where it went. */
-export interface CardChange {
-  readonly pull: FlowPullRequest;
-  readonly open: boolean;
-  /**
-   * "Ready to merge", what stops it; "In v1.0.4", "On stage", "Deploying to stage…", "Not released
-   * yet", "Merged"; where its application's Production takes it for a setup change (`setupMergedWhere`).
-   */
-  readonly words: string;
-  /** Its words' tone: the change state's for an open one; quiet for a merged one. */
-  readonly tone: ServiceStatusToneId;
-  /** When it last moved: updated while open, merged once landed. */
-  readonly at: string | undefined;
-  /** Where a merged one went, which its `words` say (`mergedChangeWords`). */
-  readonly where?: MergedChangeWhere | undefined;
-  /**
-   * A setup change waiting for a person: its row reads what it does from its review
-   * (`setupChangeWords`), its `words` until then.
-   */
-  readonly setup?: true;
-  readonly standing?: ChangeStandingLine | undefined;
-}
-
-const newestFirst = (left: string | undefined, right: string | undefined) =>
-  (right ?? "").localeCompare(left ?? "");
-
-/** A mergeable recipe change has a setup row of its own. */
-function setupChangeWaits(pull: FlowPullRequest): boolean {
-  return pull.kind === "recipe" && pull.standing?.change?.kind === "mergeable";
-}
-
-/**
- * What a waiting setup change does, by what its review reads of it (`recipeReach`, from the files
- * HQ recorded): "Changes how Stage is built". Never guessed from which environments exist: until its
- * files are read, or where it changes none of them, it changes the project's setup.
- */
-function setupChangeWords(reach: RecipeReach | undefined): string {
-  const stages = reach?.stages ?? 0;
-  if (stages > 0 && reach?.production === true)
-    return oneOrMany(
-      stages,
-      "Changes how Stage and Production are built",
-      "Changes how the stages and Production are built",
-    );
-  if (stages > 0)
-    return oneOrMany(stages, "Changes how Stage is built", "Changes how the stages are built");
-  if (reach?.production === true) return "Changes how Production is built";
-  return "Changes the project's setup";
-}
-
-/** Recent changes, with merged placement from the Work verdict for each change. */
-export function cardChanges(input: {
-  readonly open: ReadonlyArray<FlowPullRequest>;
-  readonly merged: ReadonlyArray<FlowPullRequest>;
-  readonly limit: number;
-  /** The application's Production (`appProductionOf`), which says where a merged setup change goes. */
-  readonly production: AppProduction | undefined;
-}): ReadonlyArray<CardChange> {
-  const open = input.open
-    .toSorted((left, right) => newestFirst(left.updatedAt, right.updatedAt))
-    .map((pull): CardChange => {
-      const setup = setupChangeWaits(pull);
-      const standing = flowStandingLine(pull);
-      return {
-        pull,
-        open: true,
-        words: setup ? setupChangeWords(undefined) : (standing?.words ?? "Open"),
-        tone: standing?.ink ?? "off",
-        at: pull.updatedAt,
-        ...(setup ? { setup: true as const } : {}),
-        standing,
-      };
-    });
-  const merged = input.merged
-    .filter((pull) => pull.mergedAt !== undefined)
-    .toSorted((left, right) => newestFirst(left.mergedAt, right.mergedAt))
-    .map((pull): CardChange => {
-      // A setup change says where Production takes it until a release took it live.
-      const placed = mergedWorkPlace(pull);
-      const where: MergedChangeWhere =
-        pull.kind === "recipe" && placed.kind !== "live" && placed.kind !== "released"
-          ? {
-              kind: "setup",
-              production: input.production,
-              merged: { setup: pull.work?.setup, reach: pull.work?.reach },
-            }
-          : placed;
-      return {
-        pull,
-        open: false,
-        words: mergedChangeWords(where),
-        // Merged and not where it should run next: the one merged row that is not calm.
-        tone: where.kind === "failed-on-stage" ? "failed" : "off",
-        at: pull.mergedAt,
-        where,
-      };
-    });
-  return [...open, ...merged].slice(0, input.limit);
-}
 
 /**
  * Every Stage HQ removes now said so on its line (`stageRemovingLine`), keyed by its environment

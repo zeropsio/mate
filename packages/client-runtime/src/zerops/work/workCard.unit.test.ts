@@ -2939,6 +2939,42 @@ it("WSA-MERGEDWHERE: A merged change whose home repository GitHub merged outside
   ).toEqual(["in-main", "eval2 merged on GitHub · tst123 merged in Mate", undefined]);
 });
 
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |   if (ended.reason === "on GitHub") return { mergedOnGithub: true }; →   if (change.merge?.repos.some(({ via }) => via === "github") === true) return { mergedOnGithub: true };
+it("WSA-MERGEDWHO: A merged change says on In main who merged it: the person whose Merge landed it, also where that Merge travelled through GitHub; GitHub only where it was merged there; nobody where a rule merged it; breaks: a change its reader merged in Mate reads Merged · GitHub", () => {
+  const inMainBy = (answer: Parameters<typeof navigationStandingLiteral>[2]) => {
+    const change = {
+      ...navigationStandingLiteral(10, "Goal", answer),
+      merge: {
+        id: "merge-10",
+        version: 1,
+        state: "merged" as const,
+        by: "dana",
+        repos: [{ repo: "app", via: "github" as const, state: "merged" as const }],
+      },
+    };
+    const standingReader = { mateName: "Lark", userId: "dana", person: () => "Dana" };
+    const step = changeWorkStep(change, standingReader);
+    const people = changeWorkPeople(
+      change,
+      { accept: false, merge: false, waits: step.waits },
+      standingReader,
+    );
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: [] },
+      { ...standingReader, mate: lark },
+    );
+    if (process === null) throw new Error("no moment");
+    const inMain = processSteps(process, reader(dana)).steps.find(({ key }) => key === "in-main");
+    return inMain?.kind === "step" ? inMain.actor?.name : undefined;
+  };
+  expect([
+    inMainBy(standingLiterals.mergedInMate),
+    inMainBy(standingLiterals.mergedOnGitHub),
+    inMainBy(standingLiterals.mergedByRule),
+  ]).toEqual(["You", "GitHub", undefined]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | if (main !== undefined) return { ...main, ...press }; → if (main !== undefined) return { ...main };
 it("WSA-MERGEDMAIN: A merged change's card says that main builds it, or that main did not, until main runs it, keeping the press to its release; main's own previews say nothing more than the release it goes live in; a release under way says itself, and a live one draws no copy; breaks: a merged card reads Not live yet for the minutes main builds and nobody knows an address is coming, or a live card opens main in place of its users' app", () => {
   const merged: WorkProcess = {

@@ -14,6 +14,7 @@ import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/hom
 import { appBasePath } from "~/basePath";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { CodeStandingView } from "~/zerops/useCodeStandings";
+import { useDraftMarks } from "~/zerops/useMarkedLine";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -84,8 +85,10 @@ export function GitSetup({
   repositoryHref,
   onOpenRepository,
 }: GitLinks & { readonly group: GitGroup }) {
+  const changes = group.setup?.changes ?? [];
+  const marks = useDraftMarks(changes.length === 0 ? undefined : group.appId);
   if (group.setup === undefined) return null;
-  const status = gitChangesStatus(group.setup.changes);
+  const status = gitChangesStatus(changes, marks);
   const href = repositoryHref?.(group.appId, "group");
   return (
     <Button
@@ -117,13 +120,16 @@ export function GitRepositoryRows({
   readonly appId: string;
   readonly repositories: ReadonlyArray<GitOverviewRepository>;
 }) {
+  const marks = useDraftMarks(
+    repositories.some(({ changes }) => changes.length > 0) ? appId : undefined,
+  );
   return (
     <div className="overflow-x-auto">
       <div className={REPOSITORY_GRID} role="list">
         {repositories.map((repository) => {
           const href = repositoryHref?.(appId, repository.name);
           const changesHref = repositoryHref?.(appId, repository.name, "changes");
-          const status = gitChangesStatus(repository.changes);
+          const status = gitChangesStatus(repository.changes, marks);
           const openRow = () => {
             if (onOpenRepository !== undefined) onOpenRepository(appId, repository.name);
             else if (href !== undefined) window.location.assign(href);

@@ -335,8 +335,10 @@ type WorkMoment =
       readonly step: ProcessWorkStep;
       /** When main took it, once its change says (HQ may call it merged a moment before). */
       readonly inMainAt?: string | undefined;
-      /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
+      /** It was merged on GitHub, outside Mate: GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
+      /** Who merged it in Mate: the step's actor; none where a rule did, or HQ named nobody. */
+      readonly mergedBy?: ProcessPerson | undefined;
       /** Its repositories, where it has several: In main says who merged each where GitHub merged one. */
       readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
       /** Merged unchecked: main's GitHub checks on what it merged, each repository HQ reads them on. */
@@ -367,8 +369,10 @@ type WorkMoment =
       readonly at: "live";
       readonly step: ProcessWorkStep;
       readonly inMainAt?: string | undefined;
-      /** It reached main through GitHub (its pull request merged there): GitHub is the step's actor. */
+      /** It was merged on GitHub, outside Mate: GitHub is the step's actor. */
       readonly onGithub?: boolean | undefined;
+      /** Who merged it in Mate: the step's actor; none where a rule did, or HQ named nobody. */
+      readonly mergedBy?: ProcessPerson | undefined;
       /** Its repositories, where it has several: In main says who merged each where GitHub merged one. */
       readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
       /** Merged unchecked: main's GitHub checks on what it merged, each repository HQ reads them on. */
@@ -1348,14 +1352,16 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
     case "live": {
       // Where GitHub merged one of its repositories outside Mate, In main says who merged each,
       // in place of one actor for them all.
-      const mergedBy = work.repoMerges === undefined ? undefined : mergedRemark(work.repoMerges);
+      const mergedWhere = work.repoMerges === undefined ? undefined : mergedRemark(work.repoMerges);
       const head = [
         step("in-main", "done", PROCESS_STEP.inMain, {
-          ...(mergedBy !== undefined
-            ? { remark: mergedBy }
+          ...(mergedWhere !== undefined
+            ? { remark: mergedWhere }
             : work.onGithub === true
               ? { actor: GITHUB }
-              : {}),
+              : work.mergedBy === undefined
+                ? {}
+                : { actor: personActor(work.mergedBy, reader) }),
           time: work.inMainAt === undefined ? undefined : reader.clock(work.inMainAt),
           presses: [whatChanged],
         }),

@@ -4,8 +4,7 @@ import { changeWorkKey, workReference, type HqWork, type HqWorkRow } from "@t3to
 import type { ChangeLink, HqChange } from "@t3tools/shared/hqChanges";
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 
-import { changePastActor, stageWorkStatus } from "../../zerops/changeStatus.ts";
-import type { FlowPullRequest } from "../../zerops/projectFlow.ts";
+import { changePastActor } from "../../zerops/changeStatus.ts";
 import { appWorkRecordId, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { hqProtocolOf } from "../families/hqProtocol.ts";
@@ -85,28 +84,6 @@ export function workReleaseStanding(row: WorkStanding | undefined): ReleaseStand
     return "final";
   if (row.stands?.release === "carried" || row.stands?.release === "pending") return "waiting";
   return "merged";
-}
-
-/** Where a merged change stands, by the Work verdict on its own record. */
-export function mergedWorkPlace(
-  change: Pick<FlowPullRequest, "repos" | "number" | "title" | "work">,
-) {
-  const { work } = change;
-  const release = workReleaseStanding(work);
-  if (release === "live") {
-    const tag = work?.stands?.liveIn;
-    return tag == null
-      ? { kind: "live" as const }
-      : { kind: "released" as const, tag, live: true as const };
-  }
-  if (release === "final") return { kind: "on-main" as const };
-  const stage = stageWorkStatus({ ...change, work }, {});
-  if (stage?.kind === "failed") return { kind: "failed-on-stage" as const };
-  if (stage?.kind === "building") return { kind: "deploying-to-stage" as const };
-  if (stage?.kind === "arrived") return { kind: "on-stage" as const };
-  return release === "waiting"
-    ? { kind: "waits-for-production" as const }
-    : { kind: "merged" as const };
 }
 
 /** A change's Work by its key, as far as the reader holds that change's own record or its listed row. */

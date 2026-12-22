@@ -35,6 +35,7 @@ import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useSettingsReadHost } from "~/zerops/accountSettingsReads";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useHeldHqAppDetail } from "~/zerops/useHqAppDetail";
+import { useDraftMarks } from "~/zerops/useMarkedLine";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useMateNames } from "~/zerops/projectFlows";
 import { UNREAD_REPOSITORY_LINES } from "~/zerops/projectDoor";
@@ -231,7 +232,9 @@ function CodeRow({
   readonly readersLine: string | undefined;
   readonly together: boolean;
 }) {
-  const opens = codeRowOpens(gitChangesStatus(ours?.changes ?? []));
+  const changes = ours?.changes ?? [];
+  const marks = useDraftMarks(changes.length === 0 ? undefined : groupId);
+  const opens = codeRowOpens(gitChangesStatus(changes, marks));
   const storage = repositoryStorage(listedStorage(entry));
   const { tone, text } = codeRowLine({
     line,

@@ -445,7 +445,7 @@ export interface ChangeWorkPeople {
 }
 
 /** A person by HQ's user id, named by the reader's directory; one it no longer knows reads "Someone", never the raw id. */
-function namedPerson(
+export function namedPerson(
   id: string,
   names: {
     readonly person?: ((userId: string) => string | undefined) | undefined;
@@ -603,8 +603,10 @@ export interface WorkChangeFacts {
   /** Its repositories in HQ's merge order, each merged or not and where, where it has several. */
   readonly repoMerges?: ReadonlyArray<ProcessRepoMerge> | undefined;
   readonly mergedAt?: string | null | undefined;
-  /** It merged through GitHub, as HQ's merge record says (`via`). */
+  /** It was merged on GitHub, outside Mate, as HQ's standing says (never how its merge travelled). */
   readonly mergedOnGithub?: boolean | undefined;
+  /** Who merged it in Mate; none where a rule did, or HQ named nobody. */
+  readonly mergedBy?: ProcessPerson | undefined;
   /** Merged unchecked: main's GitHub checks on each repository HQ reads them on. */
   readonly mainChecks?: ReadonlyArray<ProcessMainCheck> | undefined;
   /** The application's next release, which may carry it once merged. */
@@ -854,6 +856,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         at: "merged",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(change.mergedBy === undefined ? {} : { mergedBy: change.mergedBy }),
         ...(change.mainChecks === undefined ? {} : { mainChecks: change.mainChecks }),
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(stage === undefined ? {} : { stage }),
@@ -875,6 +878,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         at: "live",
         ...(change.mergedAt == null ? {} : { inMainAt: change.mergedAt }),
         ...(change.mergedOnGithub === true ? { onGithub: true } : {}),
+        ...(change.mergedBy === undefined ? {} : { mergedBy: change.mergedBy }),
         ...(change.mainChecks === undefined ? {} : { mainChecks: change.mainChecks }),
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(stage === undefined ? {} : { stage }),
