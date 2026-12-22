@@ -1154,18 +1154,22 @@ export function CrewLineBlock({
   open,
   onFold,
   yours,
+  named,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
   readonly open: boolean;
   readonly onFold: () => void;
   readonly yours: ReactNode | null;
+  /** Off where the crew's name already stands beside the line (`CrewLine`). */
+  readonly named?: boolean | undefined;
 }) {
   return (
     <div className="grid min-w-0">
       <CrewLine
         crew={crew}
         faceOpens={actions.faceOpens}
+        named={named}
         onFold={crewHoldsPieces(crew) ? onFold : null}
         open={open}
       />

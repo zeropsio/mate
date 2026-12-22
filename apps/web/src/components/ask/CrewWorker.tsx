@@ -107,9 +107,12 @@ export function CrewLine({
   open,
   onFold,
   faceOpens,
+  named = true,
 }: {
   readonly crew: CrewOnCard;
   readonly open: boolean;
+  /** Its name leads the line; off where a row beside it already says it (the Draft's sheet). */
+  readonly named?: boolean | undefined;
   /** A crewmate's face (`CrewCardActions.faceOpens`); absent, its faces are not presses. */
   readonly faceOpens?: CrewCardActions["faceOpens"];
   /** Opens and closes the pieces; `null` where the line holds none. */
@@ -127,12 +130,14 @@ export function CrewLine({
           past the line's one row, out of sight, beside an empty first item), then its seats are
           cut at the line's end, never drawn over its meter. */}
       <span className="-m-1.5 flex min-w-0 items-center gap-x-4 overflow-hidden p-1.5">
-        <span className="flex h-5 min-w-0 flex-wrap overflow-hidden" data-crew-name="">
-          <span aria-hidden="true" className="h-5 w-0" />
-          <Text className="whitespace-nowrap" variant="label">
-            {crew.name}
-          </Text>
-        </span>
+        {named ? (
+          <span className="flex h-5 min-w-0 flex-wrap overflow-hidden" data-crew-name="">
+            <span aria-hidden="true" className="h-5 w-0" />
+            <Text className="whitespace-nowrap" variant="label">
+              {crew.name}
+            </Text>
+          </span>
+        ) : null}
         {crew.seats.map((seat) => (
           <span className="flex shrink-0 items-center gap-2" key={seat.kind}>
             <Text variant="note">{seat.caption}</Text>

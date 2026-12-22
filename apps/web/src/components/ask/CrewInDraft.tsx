@@ -65,6 +65,8 @@ export function CrewInDraftNote({
         <CrewLineBlock
           actions={actions}
           crew={crew}
+          // The sheet's own row under it says who works by name.
+          named={false}
           onFold={() => setOpen(!open)}
           open={open}
           yours={crew.waits ? <CrewTurn actions={actions} crew={crew} /> : null}
