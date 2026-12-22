@@ -309,7 +309,7 @@ export const NEED_WORDS = {
   answer: "Answer",
   /** A Mate's question to another Mate, which goes once a person sends it. */
   send: "Send",
-  /** A change to look at first: HQ offers no Accept there. */
+  /** A change to look at first, where HQ offers no Accept; and a release somebody asks for. */
   review: "Review",
   fix: "Fix",
   /** A failed release: its sheet's way out depends on why, so the row opens it to see why. */

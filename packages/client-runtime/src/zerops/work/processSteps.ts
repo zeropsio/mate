@@ -474,6 +474,8 @@ export interface ReleaseProcess {
    * for everyone.
    */
   readonly failedYours?: boolean | undefined;
+  /** What the failed step offers a reader it is not: presses that only read (Open the log). */
+  readonly failedReads?: ReadonlyArray<ProcessPress> | undefined;
   /** The values added to production's vault for it, by key: its first step says them once pressed. */
   readonly added?: ReadonlyArray<string> | undefined;
 }
@@ -1692,7 +1694,11 @@ function releaseStepViews(
           presses: [],
         };
       // Its act names what failed, so no state word beside it: why, in HQ's words.
-      return step(fact.name, "failed", act, { cause: release.cause, time });
+      return step(fact.name, "failed", act, {
+        cause: release.cause,
+        time,
+        presses: release.failedReads ?? [],
+      });
     }
     // Its Live step only says where: the sheet's head draws production's tiles, the way in.
     if (fact.name === "live")
