@@ -1,7 +1,7 @@
 /**
  * ZeropsMatePeers — the Mates this Mate may name with `@` beyond its person's own, as HQ answers
  * now (Karel 12-21 22:13): `GET {hqOrigin}/api/mate/peers` under the Mate's own key, since HQ
- * reads this Mate's people only by it. Asked once per web read, never on a timer; HQ silent (no
+ * reads this Mate's people only by it. Asked once per web read (a conversation opened, its `@` menu opened), never on a timer; HQ silent (no
  * key, no answer in {@link PEERS_WAIT}, anything but a `200`, an answer of an HQ before the
  * setting) reads `silent`, and the menu offers the person's own Mates only.
  *
@@ -78,7 +78,13 @@ export const make = Effect.gen(function* () {
         Effect.catch(() =>
           Effect.logWarning("zerops mate peers: HQ unreachable").pipe(Effect.as(SILENT)),
         ),
-        Effect.timeoutOrElse({ duration: PEERS_WAIT, orElse: () => Effect.succeed(SILENT) }),
+        Effect.timeoutOrElse({
+          duration: PEERS_WAIT,
+          orElse: () =>
+            Effect.logWarning("zerops mate peers: HQ did not answer in time").pipe(
+              Effect.as(SILENT),
+            ),
+        }),
         Effect.withSpan("ZeropsMatePeers.peers"),
       );
   });

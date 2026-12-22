@@ -57,7 +57,12 @@ import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import { useZeropsAgentSignInDialog } from "../zerops/useZeropsAgentSignInDialog";
 import { automatedMateEntries, automatedRunsOnLine } from "../../zerops/automatedMate.logic";
 import { CrewRunsOnControl } from "../zerops/crew/CrewRunsOnControl";
-import { mateMentionText, type MentionableMate } from "../../zerops/mateMentions";
+import {
+  mateMentionName,
+  mateMentionText,
+  useMatePeersReadAgain,
+  type MentionableMate,
+} from "../../zerops/mateMentions";
 import {
   memo,
   useCallback,
@@ -980,6 +985,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               shape: mate.shape,
               mate: true as const,
             })),
+            // The name a pick of one of two namesakes writes.
+            ...mentionMates.flatMap((mate) => {
+              const handle = mateMentionName(mate, mentionMates);
+              return handle === mate.name
+                ? []
+                : [{ handle, tint: mate.tint, shape: mate.shape, mate: true as const }];
+            }),
           ],
     [mentionCrewmates, mentionMates],
   );
@@ -1193,6 +1205,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // A crewmate `@` (the lead's chat) offers files after the crewmates, so it
   // searches them as a file `@` does.
   const isPathTrigger = composerTriggerKind === "path" || composerTriggerKind === "crewmate";
+  useMatePeersReadAgain(environmentId, isPathTrigger);
   const pathTriggerQuery = isPathTrigger ? (composerTrigger?.query ?? "") : "";
   const workspaceEntries = useComposerPathSearch({
     environmentId,

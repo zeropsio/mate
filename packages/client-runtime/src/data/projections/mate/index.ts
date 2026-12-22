@@ -295,6 +295,8 @@ export const mateAsksSetting: Projection<MateProjectKey, MateAsksFacts | undefin
     if (!read.members(placementsScope(key.orgId)).ids.includes(key.projectId)) return undefined;
     const placement = read.fact("placement", key.projectId);
     if (placement.kind !== "known" || placement.value.mate == null) return undefined;
+    // HQ lets no Mate ask an automated one, which takes its tasks from outside: no choice.
+    if (placement.value.mate.automated === true) return undefined;
     // A person's Chief is asked by its owner's own Mates only (HQ lists it to no one else): no choice.
     if (placement.value.person?.chief !== undefined) return undefined;
     const project = read.derived(hqMateIdentities, key.orgId)[key.projectId]?.project?.trim();

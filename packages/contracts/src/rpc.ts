@@ -978,11 +978,6 @@ const WsZeropsGitProbeRemoteRpc = Rpc.make(WS_METHODS.zeropsGitProbeRemote, {
 });
 
 /**
- * Whether the page at one of this Mate's own addresses lets Mate's pane frame it, read now from
- * the page's own answer (Karel 12-17 #904). A read; an address that is not the Mate's own is not
- * fetched at all.
- */
-/**
  * The Mates this Mate may name with `@` beyond its person's own, as HQ answers it under this
  * Mate's key (Karel 12-21 22:13): colleagues' Mates it asks straight, and those it cannot, each
  * with HQ's words. A read; the browser cannot ask it, since only the Mate holds its key.
@@ -993,6 +988,11 @@ const WsZeropsMatePeersRpc = Rpc.make(WS_METHODS.zeropsMatePeers, {
   error: EnvironmentAuthorizationError,
 });
 
+/**
+ * Whether the page at one of this Mate's own addresses lets Mate's pane frame it, read now from
+ * the page's own answer (Karel 12-17 #904). A read; an address that is not the Mate's own is not
+ * fetched at all.
+ */
 const WsZeropsFrameCheckRpc = Rpc.make(WS_METHODS.zeropsFrameCheck, {
   payload: ZeropsFrameCheckInput,
   success: ZeropsFrameCheckResult,

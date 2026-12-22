@@ -37,6 +37,11 @@ describe("why a question to another Mate waits, on its card (Karel 12-21 23:50)"
         "Dispo Two cannot open Billing - Vera's project in Zerops and would read the answer, so this question waits. Karlos, or anyone else with Basic user on both projects, can send it.",
       ),
     ).toBe("Dispo Two would read the answer but can't open Billing - Vera.");
+    expect(
+      peerAskWhy(
+        "Dispo Two cannot open Dex's project in Zerops and would read the answer, so this question waits. Only its owner can send it.",
+      ),
+    ).toBe("Dispo Two would read the answer but can't open Dex. Only its owner can send it.");
     expect(peerAskWhy("Rossy built the checkout and its prod logs show 500s.")).toBe(
       "Rossy built the checkout and its prod logs show 500s.",
     );

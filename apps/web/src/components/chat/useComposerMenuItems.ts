@@ -16,6 +16,7 @@ import type { ComposerTrigger } from "../../composer-logic";
 import { basenameOfPath } from "../../pierre-icons";
 import { searchProviderSkills } from "../../providerSkillSearch";
 import {
+  mateMentionName,
   mateMenuDescription,
   mateMenuMatches,
   type MentionableMate,
@@ -72,7 +73,7 @@ export function useComposerMenuItems({
               id: `mate:${mate.projectId}`,
               type: "mate" as const,
               projectId: mate.projectId,
-              name: mate.name,
+              name: mateMentionName(mate, mentionMates),
               tint: mate.tint,
               shape: mate.shape,
               label: mate.name,

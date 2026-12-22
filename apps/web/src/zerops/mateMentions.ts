@@ -3,17 +3,21 @@
  * message's context tells the Mate which Mate is meant and how to reach it (`zerops_message_mate`,
  * whose `to` is a projectId), and the person's bubble draws each name as that Mate.
  */
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   mateFaces,
   mentionableMates,
   type MateDrawnFace,
   type MentionableMate,
 } from "@t3tools/client-runtime/data/projections/mate";
-import type { EnvironmentId, ZeropsMatePeersResult } from "@t3tools/contracts";
+import {
+  mateMessageNamesOf,
+  type EnvironmentId,
+  type ZeropsMatePeersResult,
+} from "@t3tools/contracts";
 import { standsAsWord } from "@t3tools/shared/proseWord";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 
 import { workspaceQuery } from "../state/workspace";
 import { useAccountOrgId, useProjection } from "./accountData";
@@ -48,12 +52,14 @@ export function withPeers(
   const held = new Set(own.map((mate) => mate.projectId));
   const colleagues: MentionableMate[] = [];
   const add = (peer: (typeof peers.mates)[number], waits: MentionableMate["waits"]) => {
-    if (held.has(peer.projectId) || peer.mateName.trim() === "") return;
+    // HQ names a Mate by its project's whole name ("Billing - Vera"): the menu says each apart.
+    const names = mateMessageNamesOf(peer);
+    if (held.has(peer.projectId) || names.mate === "") return;
     held.add(peer.projectId);
     colleagues.push({
       projectId: peer.projectId,
-      name: peer.mateName,
-      project: peer.projectName.trim() === "" ? undefined : peer.projectName,
+      name: names.mate,
+      project: names.project === "" ? undefined : names.project,
       appId: undefined,
       tint: (faces[peer.projectId] ?? UNKNOWN_FACE).tint,
       shape: (faces[peer.projectId] ?? UNKNOWN_FACE).shape,
@@ -103,6 +109,18 @@ export function useMentionableMates(
   }, [identities, mates, offered, ownProjectId, peers]);
 }
 
+/**
+ * Asks HQ again who this Mate may name as the `@` menu opens (`open`): an owner's change of who may
+ * ask, or an HQ silent a moment ago, reads at the next `@`. The list held stays until it answers;
+ * a conversation that reads no colleagues asks nothing.
+ */
+export function useMatePeersReadAgain(environmentId: EnvironmentId, open: boolean): void {
+  const registry = useContext(RegistryContext);
+  useEffect(() => {
+    if (open) registry.refresh(matePeers({ environmentId, input: {} }));
+  }, [environmentId, open, registry]);
+}
+
 /** What the `@` menu says beside a Mate's name: its project; for a colleague's, whose it is and why it waits. */
 export function mateMenuDescription(mate: MentionableMate): string {
   if (mate.owner === undefined) return mate.project ?? "";
@@ -110,6 +128,32 @@ export function mateMenuDescription(mate: MentionableMate): string {
   const where = mate.project === undefined ? whose : `${whose} · ${mate.project}`;
   return mate.waits === undefined ? where : `${where} · ${mate.waits.words}`;
 }
+
+/**
+ * The name a message gives `mate` among `mates`: its own, or with its project, then its owner, where
+ * another is named the same ("Vera (Billing)"), so the one picked is the one asked. Its own name
+ * again where nothing tells the two apart.
+ */
+export function mateMentionName(
+  mate: MentionableMate,
+  mates: ReadonlyArray<MentionableMate>,
+): string {
+  const namesakes = mates.filter((other) => sameName(other.name, mate.name));
+  if (namesakes.length < 2) return mate.name;
+  for (const tells of [[projectOf], [ownerOf], [projectOf, ownerOf]]) {
+    const said = tells.map((tell) => tell(mate));
+    if (said.includes("")) continue;
+    const alike = namesakes.filter((other) =>
+      tells.every((tell, index) => sameName(tell(other), said[index]!)),
+    );
+    if (alike.length === 1) return `${mate.name} (${said.join(", ")})`;
+  }
+  return mate.name;
+}
+
+const projectOf = (mate: MentionableMate) => mate.project?.trim() ?? "";
+const ownerOf = (mate: MentionableMate) => mate.owner?.trim() ?? "";
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** What a pick writes: `@Name`, or `@"Two Words"` where a name holds a space, as a mention token reads. */
 export function mateMentionText(name: string): string {
@@ -149,6 +193,9 @@ export function mateMentionMatcher(
     const held = byName.get(key);
     if (held === undefined) byName.set(key, [mate]);
     else held.push(mate);
+    // The name a pick of one of two namesakes writes names that one alone.
+    const told = mateMentionName(mate, mates).toLowerCase();
+    if (told !== key) byName.set(told, [mate]);
   }
   // The longest name first, so `@Fia Two` is not read as `@Fia`.
   const names = [...byName.keys()]
@@ -215,10 +262,22 @@ function colleagueMentionNote(mate: MentionableMate): string {
     : `${who} ${ask}`;
 }
 
+/** What the Mate hears where the name its person typed is two Mates': who they are, and to ask which. */
+function namesakesNote(mates: ReadonlyArray<MentionableMate>): string {
+  const name = mates[0]!.name;
+  const who = mates.map((mate) => {
+    const whose =
+      mate.owner === undefined ? "your person's own" : `${ownerOf(mate) || "a colleague"}'s`;
+    const project = projectOf(mate);
+    return `${whose}${project === "" ? "" : `, in the project "${project}"`} (projectId ${mate.projectId})`;
+  });
+  return `@${name} names ${mates.length} Mates: ${who.join("; ")}. Your person did not say which: ask them which one they mean, and message none of these before they answer.`;
+}
+
 /**
  * A line for each Mate the person's words name with `@`, each Mate once, in the order named, told
- * whether it shares the application `ownAppId` the conversation's Mate works on. Two Mates of one
- * name both get a line: the Mate asks which one is meant.
+ * whether it shares the application `ownAppId` the conversation's Mate works on. A name two Mates
+ * share gets one line naming both: the Mate asks its person which one is meant, and asks neither.
  */
 export function mateMentionNotes(
   text: string,
@@ -227,12 +286,11 @@ export function mateMentionNotes(
 ): ReadonlyArray<string> {
   const seen = new Set<string>();
   const notes: string[] = [];
-  for (const piece of findMateMentions(text, mateMentionMatcher(mates))) {
-    for (const mate of piece.mates) {
-      if (seen.has(mate.projectId)) continue;
-      seen.add(mate.projectId);
-      notes.push(mateMentionNote(mate, ownAppId));
-    }
+  for (const { mates: named } of findMateMentions(text, mateMentionMatcher(mates))) {
+    const key = named.map((mate) => mate.projectId).join(" ");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    notes.push(named.length === 1 ? mateMentionNote(named[0]!, ownAppId) : namesakesNote(named));
   }
   return notes;
 }

@@ -24,6 +24,7 @@ import { UserTimelineRow } from "~/components/chat/TimelineMessageRows";
 import { TimelineRowCtx, type TimelineRowSharedState } from "~/components/chat/timelineContext";
 import {
   mateMentionMatcher,
+  mateMentionName,
   mateMentionNotes,
   mateMentionText,
   mateMenuDescription,
@@ -131,7 +132,7 @@ function menuItems(query: string): ComposerCommandItem[] {
       id: `mate:${mate.projectId}`,
       type: "mate",
       projectId: mate.projectId,
-      name: mate.name,
+      name: mateMentionName(mate, MATES),
       tint: mate.tint,
       shape: mate.shape,
       label: mate.name,

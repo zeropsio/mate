@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  mateMentionName,
   mateMentionNotes,
+  mateMentionText,
   mateMenuDescription,
   withPeers,
   type MentionableMate,
@@ -57,6 +59,48 @@ describe("withPeers", () => {
   // witness: apps/web/src/zerops/mateMentions.ts | if (peers.read !== "answered") return own; → if (peers.read !== "answered") return [];
   it("CDS-PEERSSILENT: HQ silent keeps the person's own Mates", () => {
     expect(withPeers([OWN], { read: "silent" }, {})).toEqual([OWN]);
+  });
+});
+
+describe("two Mates of one name", () => {
+  const named = () =>
+    withPeers(
+      [{ ...OWN, projectId: "p-vera", name: "Vera", project: "Billing" }],
+      {
+        read: "answered",
+        // HQ's own shape: the project's whole name, and no project apart.
+        mates: [{ ...PEER, projectId: "p-vera-ada", projectName: "", mateName: "Docs - Vera" }],
+        unreached: [],
+      },
+      {},
+    );
+
+  // witness: apps/web/src/zerops/mateMentions.ts | if (told !== key) byName.set(told, [mate]); → if (told !== key) byName.set(told, byName.get(key)!);
+  it("CDS-NAMESAKEPICK: a pick of either writes a name that tells the Mate of that one alone; breaks: picking one Vera asks the other person's Vera too", () => {
+    const mates = named();
+    expect(mates.map((mate) => mateMentionText(mateMentionName(mate, mates)))).toEqual([
+      '@"Vera (Billing)"',
+      '@"Vera (Docs)"',
+    ]);
+    for (const mate of mates) {
+      const notes = mateMentionNotes(
+        `ask ${mateMentionText(mateMentionName(mate, mates))} now`,
+        mates,
+        undefined,
+      );
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toContain(`(to set to that projectId)`);
+      expect(notes[0]).toContain(`projectId ${mate.projectId})`);
+    }
+  });
+
+  // witness: apps/web/src/zerops/mateMentions.ts | named.length === 1 ? mateMentionNote(named[0]!, ownAppId) : namesakesNote(named), → mateMentionNote(named[0]!, ownAppId),
+  it("CDS-NAMESAKETYPED: the bare name typed has the Mate ask which one is meant, and message neither", () => {
+    const notes = mateMentionNotes("ask @Vera now", named(), undefined);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("projectId p-vera)");
+    expect(notes[0]).toContain("projectId p-vera-ada)");
+    expect(notes[0]).toContain("message none of these before they answer");
   });
 });
 

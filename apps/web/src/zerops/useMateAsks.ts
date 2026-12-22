@@ -64,7 +64,8 @@ export function useMateAsksSetting(projectId: string): MateAsksRead | undefined 
     asks: view.busy && picked !== null ? picked : setting.asks,
     mine: setting.mine,
     saving: view.busy,
-    trouble: view.busy ? null : view.failure,
+    // A save HQ was not heard to keep says so until HQ's own setting is the one picked.
+    trouble: view.busy ? null : (view.failure ?? (setting.asks === picked ? null : view.line)),
     pick: (asks) => {
       if (operations === null || orgId === null) return;
       setPicked(asks);

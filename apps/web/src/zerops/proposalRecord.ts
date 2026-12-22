@@ -218,6 +218,8 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
   let unlisten: (() => void) | null = null;
   /** Asked for in this task: read together, in one call, once it ends. */
   let pending: { at: ProposalDecisionsAt; ids: Set<string> } | null = null;
+  /** Asked for again in this task: read together, in one call, once it ends. */
+  let again: { at: ProposalDecisionsAt; ids: Set<string>; done: Promise<void> } | null = null;
   const runningHere = new Set<string>();
   const sending = new Set<string>();
   const listeners = new Set<() => void>();
@@ -413,23 +415,38 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
         }
       }
     },
-    /** Reads what HQ holds of `id` again: the operation carrying out its approval moved. */
-    async reread(at: ProposalDecisionsAt, id: string): Promise<void> {
-      const asOf = generation;
-      try {
-        const records = await at.read([id]);
-        if (generation !== asOf) return;
-        adopt(records);
-        answered.add(id);
-        changed();
-      } catch {
-        // HQ did not answer: the card stays as it is drawn, and the next move reads again.
+    /**
+     * Reads what HQ holds of `id` again: the operation carrying out its approval moved, or a
+     * decision was heard. Every card asking in one task is read in one call.
+     */
+    reread(at: ProposalDecisionsAt, id: string): Promise<void> {
+      if (again !== null && again.at === at) {
+        again.ids.add(id);
+        return again.done;
       }
+      const ids = new Set([id]);
+      const asOf = generation;
+      const done = Promise.resolve().then(async () => {
+        if (again?.ids === ids) again = null;
+        if (generation !== asOf) return;
+        try {
+          const records = await at.read([...ids]);
+          if (generation !== asOf) return;
+          adopt(records);
+          for (const each of ids) answered.add(each);
+          changed();
+        } catch {
+          // HQ did not answer: the cards stay as they are drawn, and the next move reads again.
+        }
+      });
+      again = { at, ids, done };
+      return done;
     },
     forget() {
       generation += 1;
       decisions = {};
       pending = null;
+      again = null;
       answered.clear();
       asking.clear();
       unread.clear();
@@ -552,9 +569,9 @@ export function useProposalDecision(
   const waits = settled === undefined || settled.state === "running";
   const firstHeard = useRef(decided);
   useEffect(() => {
-    if (decided === firstHeard.current) return;
+    if (at === null || decided === firstHeard.current) return;
     firstHeard.current = decided;
-    if (at !== null && waits && decided !== undefined) void record.reread(at, id);
+    if (waits && decided !== undefined) void record.reread(at, id);
   }, [at, id, waits, decided]);
   const approve = useCallback(
     async (

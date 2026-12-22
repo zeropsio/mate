@@ -84,7 +84,7 @@ export type ComposerCommandItem =
       description: string;
     }
   | {
-      /** Another of the person's Mates, by its face, name and project: a pick writes `@Name`. */
+      /** Another of the person's Mates, by its face, name and project: a pick writes `@name` (`mateMentionName`). */
       id: string;
       type: "mate";
       projectId: string;
