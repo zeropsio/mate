@@ -8,13 +8,11 @@ export const ZeropsMacSurface = appLazy(() =>
     default: module.ZeropsMacSurface,
   })),
 );
+export const LazyCodeChanges = appLazy(() =>
+  import("./CodeChanges").then((module) => ({ default: module.CodeChanges })),
+);
 export const ZeropsDataPanel = appLazy(() =>
   import("./zerops/ZeropsDataPanel").then((module) => ({ default: module.ZeropsDataPanel })),
-);
-export const LazyChangeReview = appLazy(() =>
-  import("./zerops/review/ZeropsChangeReview").then((module) => ({
-    default: module.ZeropsChangeReview,
-  })),
 );
 export const CrewPanel = appLazy(() =>
   import("./zerops/crew/CrewPanel").then((module) => ({ default: module.CrewPanel })),

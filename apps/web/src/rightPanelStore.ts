@@ -1,167 +1,250 @@
 /**
- * The side panel beside each conversation, as the person left it: whether it stands open, the
- * place it shows, the set-up page it visits over that place, the version the person chose to head
- * it, and what each place holds open (the App's page, a file, a database, the shells). Each
- * feature keeps its own durable state; this keeps only where the panel stands.
+ * Thread-scoped right-panel surface state.
  *
- * A panel saved by the build that kept tabs reads as its open state alone: its tabs are extra keys
- * the schema passes over, so it opens on its first place.
+ * This is intentionally a shallow workspace model: it owns an ordered set of
+ * surface descriptors and the active surface, while each feature continues to
+ * own its durable resource state. Terminal surfaces point at terminal session
+ * ids, file surfaces point at workspace paths, and Code/files remain
+ * singleton surfaces.
  */
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { AddressCopy } from "@t3tools/client-runtime/zerops/addressFirst";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import {
+  ForwardCompatibleArray,
   ForwardCompatibleRecord,
   NonNegativeInt,
   PositiveInt,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { create } from "zustand";
 
-import {
-  MATE_PLACES,
-  PANEL_VISITS,
-  type ChosenSubject,
-  type PanelPlace,
-  type PanelVisit,
-} from "./components/sidePanel/sidePanel.logic";
 import { storedStore } from "./lib/storedState";
 import { pressAddress } from "./zerops/pressedAddress";
 
-const Place = Schema.Literals([...MATE_PLACES, "overview"]);
-const Visit = Schema.Literals(PANEL_VISITS);
+const singleton = <Kind extends string>(kind: Kind) =>
+  Schema.Struct({ id: Schema.Literal(kind), kind: Schema.Literal(kind) });
+
+const TerminalSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["terminal:", Schema.String]),
+  kind: Schema.Literal("terminal"),
+  resourceId: Schema.NonEmptyString,
+  terminalIds: Schema.mutable(Schema.UniqueArray(Schema.NonEmptyString)),
+  activeTerminalId: Schema.String,
+  splitDirection: Schema.optionalKey(Schema.Literals(["horizontal", "vertical"])),
+}).check(
+  Schema.makeFilter(
+    ({ id, resourceId, terminalIds, activeTerminalId }) =>
+      id === `terminal:${resourceId}` && terminalIds.includes(activeTerminalId),
+  ),
+);
+
+const FileSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["file:", Schema.String]),
+  kind: Schema.Literal("file"),
+  relativePath: Schema.NonEmptyString,
+  revealLine: Schema.NullOr(PositiveInt),
+  revealRequestId: NonNegativeInt,
+}).check(Schema.makeFilter(({ id, relativePath }) => id === `file:${relativePath}`));
 
 /**
- * A visit: the set-up page, and whether it was opened from the chat with the panel shut (on a
- * phone its way back is the chat). A visit replaces the one before it: its way back is always the
- * place and version under it.
+ * The panel's one browser: the address it shows, switched in place by its Mate bar. Without one it
+ * shows the conversation's first address (`firstAddress`).
  */
-const PanelVisitState = Schema.Struct({
-  kind: Visit,
-  fromChat: Schema.optionalKey(Schema.Literal(true)),
-});
-
-/** A change of the application by its number: a chosen Draft's, the copy the App was opened on. */
-const ChangeNumber = PositiveInt;
-
-const Chosen = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("draft"), number: ChangeNumber }),
-  Schema.Struct({ kind: Schema.Literals(["main", "stage", "site"]) }),
-]);
-
-/**
- * The App's page: its address, and the Draft copy it was opened on, which it follows once that copy
- * no longer serves it (`copyFollow`).
- */
-const Site = Schema.Struct({
-  url: Schema.String.check(Schema.makeFilter(isBrowsableUrl)),
+const BrowserSurface = Schema.Struct({
+  id: Schema.Literal("browser"),
+  kind: Schema.Literal("browser"),
+  url: Schema.optionalKey(Schema.String.check(Schema.makeFilter(isBrowsableUrl))),
+  /**
+   * The Draft copy it was opened on (`BrowserCopy`): it follows that Draft's part once the copy no
+   * longer serves it (`copyFollow`); a switch to another address names that address's copy, or none.
+   */
   copy: Schema.optionalKey(
     Schema.Struct({
-      number: ChangeNumber,
+      number: PositiveInt,
       acquiredAt: Schema.optionalKey(Schema.String),
       part: Schema.optionalKey(Schema.String),
     }),
   ),
 });
 
-/** A file open under Files, and the line it was opened at until the person moves on. */
-const OpenFile = Schema.Struct({
-  relativePath: Schema.NonEmptyString,
-  revealLine: Schema.NullOr(PositiveInt),
-  revealRequestId: NonNegativeInt,
+const DataSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["data:", Schema.String]),
+  kind: Schema.Literal("data"),
+  service: Schema.NonEmptyString,
+}).check(Schema.makeFilter(({ id, service }) => id === `data:${service}`));
+
+const SingletonSurface = Schema.Union([
+  singleton("files"),
+  singleton("agents"),
+  singleton("mac"),
+  singleton("data"),
+  singleton("git"),
+  singleton("crew"),
+  singleton("mcp"),
+  singleton("persona"),
+  singleton("express"),
+  singleton("vault"),
+  singleton("services"),
+  singleton("overview"),
+]);
+
+const Surface = Schema.Union([
+  ...SingletonSurface.members,
+  BrowserSurface,
+  TerminalSurface,
+  FileSurface,
+  DataSurface,
+]);
+
+export type RightPanelSurface = typeof Surface.Type;
+type SingletonSurfaceKind = (typeof SingletonSurface.Type)["kind"] | "browser";
+
+const ThreadPanelFields = Schema.Struct({
+  isOpen: Schema.Boolean,
+  activeSurfaceId: Schema.NullOr(Schema.String),
+  surfaces: ForwardCompatibleArray(Surface),
 });
 
-/** One group of shells side by side; a group's id is its first shell's. */
-const TerminalGroup = Schema.Struct({
-  id: Schema.NonEmptyString,
-  terminalIds: Schema.Array(Schema.NonEmptyString).check(Schema.isMinLength(1)),
-  splitDirection: Schema.optionalKey(Schema.Literals(["horizontal", "vertical"])),
-});
-
-const Terminals = Schema.Struct({
-  groups: Schema.Array(TerminalGroup).check(Schema.isMinLength(1)),
-  activeTerminalId: Schema.NonEmptyString,
-}).check(
-  Schema.makeFilter(({ groups, activeTerminalId }) =>
-    groups.some((group) => group.terminalIds.includes(activeTerminalId)),
+const ThreadPanel = ThreadPanelFields.pipe(
+  Schema.decodeTo(
+    Schema.toType(ThreadPanelFields),
+    SchemaTransformation.transform({
+      decode: (panel): typeof ThreadPanelFields.Type => {
+        const ids = new Set<string>();
+        const surfaces = panel.surfaces.filter(({ id }) => {
+          if (ids.has(id)) return false;
+          ids.add(id);
+          return true;
+        });
+        const isOpen = panel.isOpen && surfaces.length > 0;
+        const savedActiveId =
+          panel.activeSurfaceId !== null && ids.has(panel.activeSurfaceId)
+            ? panel.activeSurfaceId
+            : null;
+        const fallbackId = isOpen ? surfaces[0]?.id : undefined;
+        return { isOpen, activeSurfaceId: savedActiveId ?? fallbackId ?? null, surfaces };
+      },
+      encode: (panel) => panel,
+    }),
   ),
 );
-export type PanelTerminals = typeof Terminals.Type;
-export type PanelTerminalGroup = typeof TerminalGroup.Type;
-
-const ThreadPanel = Schema.Struct({
-  isOpen: Schema.Boolean,
-  place: Schema.optionalKey(Place),
-  visit: Schema.optionalKey(PanelVisitState),
-  subject: Schema.optionalKey(Chosen),
-  site: Schema.optionalKey(Site),
-  file: Schema.optionalKey(OpenFile),
-  data: Schema.optionalKey(Schema.Struct({ service: Schema.NonEmptyString })),
-  terminals: Schema.optionalKey(Terminals),
-});
 
 export type ThreadRightPanelState = typeof ThreadPanel.Type;
-export type PanelVisitOpen = typeof PanelVisitState.Type;
 
 const ThreadPanels = ForwardCompatibleRecord(ThreadPanel);
 type ThreadPanels = typeof ThreadPanels.Type;
 
 interface RightPanelStoreState {
   byThreadKey: ThreadPanels;
-  /** Shows a place, leaving any visit and any file open under Files. */
-  openPlace: (ref: ScopedThreadRef, place: PanelPlace) => void;
+  open: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
   /**
-   * Visits a set-up page over the place, in place of any visit before it. `fromChat`: opened from
-   * the chat; with the panel shut, its way back on a phone is the chat.
-   */
-  openVisit: (
-    ref: ScopedThreadRef,
-    visit: PanelVisit,
-    opening?: { readonly fromChat?: boolean },
-  ) => void;
-  /** Back from a visit: to the place and version under it. Leaving the Mate ends it the same way. */
-  back: (ref: ScopedThreadRef) => void;
-  /** Heads the panel with a version, without opening it: the App shows that version's own page. */
-  choose: (ref: ScopedThreadRef, subject: ChosenSubject) => void;
-  /**
-   * Shows an address in the App at the page given and focuses it, the version it serves heading
-   * the panel; `copy` is the Draft copy it opens on (`linkOpening`).
+   * Shows an address in the panel's one browser at the page given (`url` keeps its path, query and
+   * fragment) and focuses it; `copy` is the Draft copy it opens on (`linkOpening`).
    */
   openSite: (ref: ScopedThreadRef, url: string, copy?: AddressCopy) => void;
   /**
-   * Every App at `url` opened on no copy keeps `copy`, the one its address served when it was
-   * shown (`tabCopy`), so it follows that Draft once the copy is gone.
+   * Every browser tab at `url` opened on no copy keeps `copy`, the one its address served when it
+   * was shown (`tabCopy`), so it follows that Draft once the copy is gone.
    */
   keepCopy: (url: string, copy: AddressCopy) => void;
-  /** Data on one service. */
+  /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
-  /** Back from a file to the list of files. */
-  closeFile: (ref: ScopedThreadRef) => void;
-  /** Drops a file's line reveal once the person dismisses it, only while it is still `revealRequestId`. */
+  /** Drops a file tab's line reveal once the person dismisses it, only while it is still `revealRequestId`. */
   settleFileReveal: (ref: ScopedThreadRef, relativePath: string, revealRequestId: number) => void;
-  /** A new shell, in a group of its own, shown. */
   openTerminal: (ref: ScopedThreadRef, terminalId: string) => void;
-  /** A new shell beside the shown one, in its group. */
   splitTerminal: (
     ref: ScopedThreadRef,
+    surfaceId: string,
     terminalId: string,
     direction?: "horizontal" | "vertical",
   ) => void;
-  activateTerminal: (ref: ScopedThreadRef, terminalId: string) => void;
-  closeTerminal: (ref: ScopedThreadRef, terminalId: string) => void;
-  /** Without a workspace there are no files to keep open. */
-  reconcileFiles: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
+  activateTerminal: (ref: ScopedThreadRef, surfaceId: string, terminalId: string) => void;
+  closeTerminal: (ref: ScopedThreadRef, surfaceId: string, terminalId: string) => void;
+  activateSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
+  closeSurface: (ref: ScopedThreadRef, surfaceId: string) => void;
+  closeOtherSurfaces: (ref: ScopedThreadRef, surfaceId: string) => void;
+  closeSurfacesToRight: (ref: ScopedThreadRef, surfaceId: string) => void;
+  closeAllSurfaces: (ref: ScopedThreadRef) => void;
+  reconcileFileSurfaces: (ref: ScopedThreadRef, workspaceAvailable: boolean) => void;
   show: (ref: ScopedThreadRef) => void;
   close: (ref: ScopedThreadRef) => void;
   toggleVisibility: (ref: ScopedThreadRef) => void;
-  /** Closed, on its first place: where a page that could not draw leaves it. */
-  reset: (ref: ScopedThreadRef) => void;
+  toggle: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
   removeThread: (ref: ScopedThreadRef) => void;
 }
 
-const EMPTY_THREAD_STATE: ThreadRightPanelState = { isOpen: false };
+const EMPTY_THREAD_STATE: ThreadRightPanelState = {
+  isOpen: false,
+  activeSurfaceId: null,
+  surfaces: [],
+};
+
+const singletonSurface = (kind: SingletonSurfaceKind): RightPanelSurface => {
+  switch (kind) {
+    case "files":
+      return { id: "files", kind };
+    case "agents":
+      return { id: "agents", kind };
+    case "browser":
+      return { id: "browser", kind };
+    case "mac":
+      return { id: "mac", kind };
+    case "data":
+      return { id: "data", kind };
+    case "git":
+      return { id: "git", kind };
+    case "crew":
+      return { id: "crew", kind };
+    case "mcp":
+      return { id: "mcp", kind };
+    case "persona":
+      return { id: "persona", kind };
+    case "express":
+      return { id: "express", kind };
+    case "vault":
+      return { id: "vault", kind };
+    case "services":
+      return { id: "services", kind };
+    case "overview":
+      return { id: "overview", kind };
+  }
+};
+
+const fileSurface = (
+  relativePath: string,
+  revealLine: number | null,
+  revealRequestId: number,
+): RightPanelSurface => ({
+  id: `file:${relativePath}`,
+  kind: "file",
+  relativePath,
+  revealLine,
+  revealRequestId,
+});
+
+const terminalSurface = (terminalId: string): RightPanelSurface => ({
+  id: `terminal:${terminalId}`,
+  kind: "terminal",
+  resourceId: terminalId,
+  terminalIds: [terminalId],
+  activeTerminalId: terminalId,
+});
+
+const upsertSurface = (
+  current: ThreadRightPanelState,
+  surface: RightPanelSurface,
+  activate = true,
+): ThreadRightPanelState => ({
+  isOpen: true,
+  surfaces: current.surfaces.some((entry) => entry.id === surface.id)
+    ? current.surfaces
+    : [...current.surfaces, surface],
+  activeSurfaceId: activate ? surface.id : current.activeSurfaceId,
+});
 
 const updateThread = (
   byThreadKey: ThreadPanels,
@@ -170,49 +253,27 @@ const updateThread = (
 ): ThreadPanels => {
   const current = byThreadKey[threadKey] ?? EMPTY_THREAD_STATE;
   const next = updater(current);
+  if (!next.isOpen && next.activeSurfaceId === null && next.surfaces.length === 0) {
+    if (!(threadKey in byThreadKey)) return byThreadKey;
+    const { [threadKey]: _removed, ...rest } = byThreadKey;
+    return rest;
+  }
   if (next === current) return byThreadKey;
   return { ...byThreadKey, [threadKey]: next };
 };
 
-/** `current` without the optional key. */
-function without<Key extends keyof ThreadRightPanelState>(
-  current: ThreadRightPanelState,
-  key: Key,
-): ThreadRightPanelState {
-  if (!(key in current)) return current;
-  const { [key]: _dropped, ...rest } = current;
-  return rest as ThreadRightPanelState;
+/** Applies a person's close to the conversation's tabs. */
+function closeWith(
+  set: (update: (state: RightPanelStoreState) => Partial<RightPanelStoreState>) => void,
+  ref: ScopedThreadRef,
+  updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
+): void {
+  set((state) => ({ byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), updater) }));
 }
-
-/** Shown at a place, no visit over it. */
-const atPlace = (current: ThreadRightPanelState, place: PanelPlace): ThreadRightPanelState => ({
-  ...without(current, "visit"),
-  isOpen: true,
-  place,
-});
 
 function normalizeRevealLine(line: number | undefined): number | null {
   if (line === undefined || !Number.isFinite(line)) return null;
   return Math.max(1, Math.trunc(line));
-}
-
-/** The shells left once `terminalId` closes; none once the last does. */
-function withoutTerminal(
-  terminals: PanelTerminals,
-  terminalId: string,
-): PanelTerminals | undefined {
-  const groups = terminals.groups.flatMap((group) => {
-    const terminalIds = group.terminalIds.filter((id) => id !== terminalId);
-    return terminalIds.length === 0 ? [] : [{ ...group, terminalIds }];
-  });
-  const remaining = groups.flatMap((group) => group.terminalIds);
-  if (remaining.length === 0) return undefined;
-  return {
-    groups,
-    activeTerminalId: remaining.includes(terminals.activeTerminalId)
-      ? terminals.activeTerminalId
-      : remaining.at(-1)!,
-  };
 }
 
 export const useRightPanelStore = create<RightPanelStoreState>()(
@@ -221,175 +282,323 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     {
       byThreadKey: ThreadPanels,
     },
-    (set) => {
-      const update = (
-        ref: ScopedThreadRef,
-        updater: (current: ThreadRightPanelState) => ThreadRightPanelState,
-      ) =>
+    (set) => ({
+      byThreadKey: {},
+      open: (ref, kind) =>
         set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), updater),
-        }));
-      return {
-        byThreadKey: {},
-        openPlace: (ref, place) =>
-          update(ref, (current) =>
-            place === "files" ? without(atPlace(current, place), "file") : atPlace(current, place),
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, singletonSurface(kind)),
           ),
-        openVisit: (ref, visit, opening) =>
-          update(ref, (current) => {
-            const from = current.isOpen ? current.visit : undefined;
-            const fromChat = opening?.fromChat === true && !current.isOpen ? true : from?.fromChat;
+        })),
+      openSite: (ref, url, copy) => {
+        if (!isBrowsableUrl(url)) return;
+        pressAddress(url);
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = {
+              id: "browser",
+              kind: "browser",
+              url,
+              ...(copy === undefined ? {} : { copy }),
+            };
+            const shown = current.surfaces.some((entry) => entry.id === surface.id);
             return {
-              ...current,
               isOpen: true,
-              visit: { kind: visit, ...(fromChat === true ? { fromChat } : {}) },
+              activeSurfaceId: surface.id,
+              surfaces: shown
+                ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
+                : [...current.surfaces, surface],
             };
           }),
-        back: (ref) =>
-          update(ref, (current) => {
-            if (current.visit === undefined) return current;
-            return without(current, "visit");
+        }));
+      },
+      keepCopy: (url, copy) =>
+        set((state) => {
+          const keeps = (entry: RightPanelSurface) =>
+            entry.kind === "browser" && entry.url === url && entry.copy === undefined;
+          if (!Object.values(state.byThreadKey).some(({ surfaces }) => surfaces.some(keeps)))
+            return state;
+          const byThreadKey = Object.fromEntries(
+            Object.entries(state.byThreadKey).map(([key, panel]) => [
+              key,
+              panel.surfaces.some(keeps)
+                ? {
+                    ...panel,
+                    surfaces: panel.surfaces.map((entry) =>
+                      keeps(entry) ? { ...entry, copy } : entry,
+                    ),
+                  }
+                : panel,
+            ]),
+          );
+          return { byThreadKey };
+        }),
+      openData: (ref, service) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = { id: `data:${service}`, kind: "data", service };
+            if (current.surfaces.some((entry) => entry.id === surface.id)) {
+              return { ...current, isOpen: true, activeSurfaceId: surface.id };
+            }
+            // The picker (singleton `data`) hands over to the tab it opened.
+            const pickerIndex = current.surfaces.findIndex((entry) => entry.id === "data");
+            const surfaces =
+              pickerIndex === -1
+                ? [...current.surfaces, surface]
+                : current.surfaces.map((entry, index) => (index === pickerIndex ? surface : entry));
+            return { isOpen: true, activeSurfaceId: surface.id, surfaces };
           }),
-        choose: (ref, subject) =>
-          update(ref, (current) => {
-            const kept = current.subject;
-            if (
-              kept !== undefined &&
-              kept.kind === subject.kind &&
-              (kept.kind !== "draft" ||
-                (subject.kind === "draft" && kept.number === subject.number))
-            )
-              return current;
-            return { ...without(current, "site"), subject };
-          }),
-        openSite: (ref, url, copy) => {
-          if (!isBrowsableUrl(url)) return;
-          pressAddress(url);
-          update(ref, (current) => ({
-            ...atPlace(current, "app"),
-            subject: { kind: "site" },
-            site: { url, ...(copy === undefined ? {} : { copy }) },
-          }));
-        },
-        keepCopy: (url, copy) =>
-          set((state) => {
-            const keeps = (panel: ThreadRightPanelState) =>
-              panel.site !== undefined && panel.site.url === url && panel.site.copy === undefined;
-            if (!Object.values(state.byThreadKey).some(keeps)) return state;
-            return {
-              byThreadKey: Object.fromEntries(
-                Object.entries(state.byThreadKey).map(([key, panel]) => [
-                  key,
-                  keeps(panel) ? { ...panel, site: { url, copy } } : panel,
-                ]),
-              ),
-            };
-          }),
-        openData: (ref, service) =>
-          update(ref, (current) => ({ ...atPlace(current, "data"), data: { service } })),
-        openFile: (ref, requestedPath, line) =>
-          update(ref, (current) => {
-            if (requestedPath === ".") return without(atPlace(current, "files"), "file");
-            // Workspace entry paths use '/', including on Windows. A folder link ends in one; the
-            // tree names the folder without it.
+        })),
+      openFile: (ref, requestedPath, line) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            if (requestedPath === ".") {
+              return upsertSurface(current, singletonSurface("files"));
+            }
+            // Workspace entry paths use '/', including on Windows. A folder link
+            // ends in one; the tree names the folder without it.
             const relativePath = /^[A-Za-z]:\/+$/.test(requestedPath)
               ? requestedPath
               : requestedPath.replace(/\/+$/, "") || requestedPath;
-            const before = current.file?.relativePath === relativePath ? current.file : undefined;
+            const withoutStandaloneExplorer = current.surfaces.filter(
+              (surface) => surface.kind !== "files",
+            );
+            const surfaceId = `file:${relativePath}` as const;
+            const existing = withoutStandaloneExplorer.find(
+              (surface): surface is Extract<RightPanelSurface, { kind: "file" }> =>
+                surface.id === surfaceId && surface.kind === "file",
+            );
+            const surface = fileSurface(
+              relativePath,
+              normalizeRevealLine(line),
+              (existing?.revealRequestId ?? 0) + 1,
+            );
             return {
-              ...atPlace(current, "files"),
-              file: {
-                relativePath,
-                revealLine: normalizeRevealLine(line),
-                revealRequestId: (before?.revealRequestId ?? 0) + 1,
-              },
+              isOpen: true,
+              activeSurfaceId: surface.id,
+              surfaces: existing
+                ? withoutStandaloneExplorer.map((entry) =>
+                    entry.id === surface.id ? surface : entry,
+                  )
+                : [...withoutStandaloneExplorer, surface],
             };
           }),
-        closeFile: (ref) => update(ref, (current) => without(current, "file")),
-        settleFileReveal: (ref, relativePath, revealRequestId) =>
-          update(ref, (current) => {
-            const file = current.file;
+        })),
+      settleFileReveal: (ref, relativePath, revealRequestId) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const existing = current.surfaces.find(
+              (surface): surface is Extract<RightPanelSurface, { kind: "file" }> =>
+                surface.id === `file:${relativePath}` && surface.kind === "file",
+            );
             if (
-              file === undefined ||
-              file.relativePath !== relativePath ||
-              file.revealLine === null ||
-              file.revealRequestId !== revealRequestId
+              !existing ||
+              existing.revealLine === null ||
+              existing.revealRequestId !== revealRequestId
             )
               return current;
-            return { ...current, file: { ...file, revealLine: null } };
-          }),
-        openTerminal: (ref, terminalId) =>
-          update(ref, (current) => {
-            const groups = current.terminals?.groups ?? [];
-            const known = groups.some((group) => group.terminalIds.includes(terminalId));
             return {
-              ...atPlace(current, "terminal"),
-              terminals: {
-                groups: known
-                  ? groups
-                  : [...groups, { id: `terminal:${terminalId}`, terminalIds: [terminalId] }],
-                activeTerminalId: terminalId,
-              },
+              ...current,
+              surfaces: current.surfaces.map((surface) =>
+                surface === existing ? { ...existing, revealLine: null } : surface,
+              ),
             };
           }),
-        splitTerminal: (ref, terminalId, direction = "horizontal") =>
-          update(ref, (current) => {
-            const terminals = current.terminals;
-            if (terminals === undefined) return current;
-            return {
-              ...atPlace(current, "terminal"),
-              terminals: {
-                groups: terminals.groups.map((group) => {
-                  if (!group.terminalIds.includes(terminals.activeTerminalId)) return group;
-                  const { splitDirection: _split, ...rest } = group;
-                  return {
-                    ...rest,
-                    terminalIds: group.terminalIds.includes(terminalId)
-                      ? group.terminalIds
-                      : [...group.terminalIds, terminalId],
-                    ...(direction === "vertical" ? { splitDirection: "vertical" as const } : {}),
-                  };
-                }),
+        })),
+      openTerminal: (ref, terminalId) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, terminalSurface(terminalId)),
+          ),
+        })),
+      splitTerminal: (ref, surfaceId, terminalId, direction = "horizontal") =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => ({
+            ...current,
+            isOpen: true,
+            activeSurfaceId: surfaceId,
+            surfaces: current.surfaces.map((surface) => {
+              if (surface.id !== surfaceId || surface.kind !== "terminal") return surface;
+              const { splitDirection: _splitDirection, ...baseSurface } = surface;
+              return {
+                ...baseSurface,
+                terminalIds: surface.terminalIds.includes(terminalId)
+                  ? surface.terminalIds
+                  : [...surface.terminalIds, terminalId],
                 activeTerminalId: terminalId,
-              },
+                ...(direction === "vertical" ? { splitDirection: "vertical" as const } : {}),
+              };
+            }),
+          })),
+        })),
+      activateTerminal: (ref, surfaceId, terminalId) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => ({
+            ...current,
+            activeSurfaceId: surfaceId,
+            surfaces: current.surfaces.map((surface) =>
+              surface.id === surfaceId &&
+              surface.kind === "terminal" &&
+              surface.terminalIds.includes(terminalId)
+                ? { ...surface, activeTerminalId: terminalId }
+                : surface,
+            ),
+          })),
+        })),
+      closeTerminal: (ref, surfaceId, terminalId) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const surface = current.surfaces.find(
+              (entry) => entry.id === surfaceId && entry.kind === "terminal",
+            );
+            if (!surface || surface.kind !== "terminal") return current;
+            const terminalIds = surface.terminalIds.filter((id) => id !== terminalId);
+            if (terminalIds.length === 0) {
+              const index = current.surfaces.findIndex((entry) => entry.id === surfaceId);
+              const surfaces = current.surfaces.filter((entry) => entry.id !== surfaceId);
+              const fallback = surfaces[Math.min(index, surfaces.length - 1)] ?? null;
+              return {
+                ...current,
+                isOpen: surfaces.length > 0 && current.isOpen,
+                surfaces,
+                activeSurfaceId:
+                  current.activeSurfaceId === surfaceId
+                    ? (fallback?.id ?? null)
+                    : current.activeSurfaceId,
+              };
+            }
+            return {
+              ...current,
+              surfaces: current.surfaces.map((entry) =>
+                entry.id === surfaceId && entry.kind === "terminal"
+                  ? {
+                      ...entry,
+                      terminalIds,
+                      activeTerminalId:
+                        entry.activeTerminalId === terminalId
+                          ? (terminalIds.at(-1) ?? terminalIds[0]!)
+                          : entry.activeTerminalId,
+                    }
+                  : entry,
+              ),
             };
           }),
-        activateTerminal: (ref, terminalId) =>
-          update(ref, (current) =>
-            current.terminals?.groups.some((group) => group.terminalIds.includes(terminalId))
-              ? { ...current, terminals: { ...current.terminals, activeTerminalId: terminalId } }
+        })),
+      activateSurface: (ref, surfaceId) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            current.surfaces.some((surface) => surface.id === surfaceId)
+              ? { ...current, isOpen: true, activeSurfaceId: surfaceId }
               : current,
           ),
-        closeTerminal: (ref, terminalId) =>
-          update(ref, (current) => {
-            if (current.terminals === undefined) return current;
-            const terminals = withoutTerminal(current.terminals, terminalId);
-            return terminals === undefined
-              ? without(current, "terminals")
-              : { ...current, terminals };
+        })),
+      closeSurface: (ref, surfaceId) =>
+        closeWith(set, ref, (current) => {
+          const index = current.surfaces.findIndex((surface) => surface.id === surfaceId);
+          if (index < 0) return current;
+          const surfaces = current.surfaces.filter((surface) => surface.id !== surfaceId);
+          if (current.activeSurfaceId !== surfaceId) {
+            return { ...current, isOpen: surfaces.length > 0 && current.isOpen, surfaces };
+          }
+          const fallback = surfaces[Math.min(index, surfaces.length - 1)] ?? null;
+          return {
+            ...current,
+            isOpen: surfaces.length > 0 && current.isOpen,
+            surfaces,
+            activeSurfaceId: fallback?.id ?? null,
+          };
+        }),
+      closeOtherSurfaces: (ref, surfaceId) =>
+        closeWith(set, ref, (current) => {
+          const surface = current.surfaces.find((entry) => entry.id === surfaceId);
+          if (!surface || current.surfaces.length === 1) return current;
+          return {
+            ...current,
+            isOpen: true,
+            surfaces: [surface],
+            activeSurfaceId: surface.id,
+          };
+        }),
+      closeSurfacesToRight: (ref, surfaceId) =>
+        closeWith(set, ref, (current) => {
+          const index = current.surfaces.findIndex((surface) => surface.id === surfaceId);
+          if (index < 0 || index === current.surfaces.length - 1) return current;
+          const surfaces = current.surfaces.slice(0, index + 1);
+          const activeStillExists = surfaces.some(
+            (surface) => surface.id === current.activeSurfaceId,
+          );
+          return {
+            ...current,
+            surfaces,
+            activeSurfaceId: activeStillExists ? current.activeSurfaceId : surfaceId,
+          };
+        }),
+      closeAllSurfaces: (ref) =>
+        closeWith(set, ref, (current) =>
+          current.surfaces.length === 0
+            ? current
+            : { ...current, isOpen: false, surfaces: [], activeSurfaceId: null },
+        ),
+      reconcileFileSurfaces: (ref, workspaceAvailable) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            if (workspaceAvailable) return current;
+            const surfaces = current.surfaces.filter(
+              (surface) => surface.kind !== "files" && surface.kind !== "file",
+            );
+            if (surfaces.length === current.surfaces.length) return current;
+            const activeStillExists = surfaces.some(
+              (surface) => surface.id === current.activeSurfaceId,
+            );
+            return {
+              ...current,
+              isOpen: surfaces.length > 0 ? current.isOpen : false,
+              surfaces,
+              activeSurfaceId: activeStillExists
+                ? current.activeSurfaceId
+                : (surfaces.at(-1)?.id ?? null),
+            };
           }),
-        reconcileFiles: (ref, workspaceAvailable) =>
-          update(ref, (current) => (workspaceAvailable ? current : without(current, "file"))),
-        show: (ref) =>
-          update(ref, (current) => (current.isOpen ? current : { ...current, isOpen: true })),
-        close: (ref) =>
-          update(ref, (current) => (current.isOpen ? { ...current, isOpen: false } : current)),
-        toggleVisibility: (ref) =>
-          update(ref, (current) => ({ ...current, isOpen: !current.isOpen })),
-        reset: (ref) =>
-          update(ref, (current) => ({
-            ...without(without(without(current, "visit"), "place"), "file"),
-            isOpen: false,
+        })),
+      show: (ref) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            current.isOpen ? current : { ...current, isOpen: true },
+          ),
+        })),
+      close: (ref) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            current.isOpen ? { ...current, isOpen: false } : current,
+          ),
+        })),
+      toggleVisibility: (ref) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => ({
+            ...current,
+            isOpen: !current.isOpen,
           })),
-        removeThread: (ref) =>
-          set((state) => {
-            const threadKey = scopedThreadKey(ref);
-            if (!(threadKey in state.byThreadKey)) return state;
-            const { [threadKey]: _removed, ...rest } = state.byThreadKey;
-            return { byThreadKey: rest };
+        })),
+      toggle: (ref, kind) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const active = current.surfaces.find(
+              (surface) => surface.id === current.activeSurfaceId,
+            );
+            if (current.isOpen && active?.kind === kind) {
+              return { ...current, isOpen: false };
+            }
+            return upsertSurface(current, singletonSurface(kind));
           }),
-      };
-    },
+        })),
+      removeThread: (ref) =>
+        set((state) => {
+          const threadKey = scopedThreadKey(ref);
+          if (!(threadKey in state.byThreadKey)) return state;
+          const { [threadKey]: _removed, ...rest } = state.byThreadKey;
+          return { byThreadKey: rest };
+        }),
+    }),
   ),
 );
 
@@ -399,12 +608,4 @@ export function selectThreadRightPanelState(
 ): ThreadRightPanelState {
   if (!ref) return EMPTY_THREAD_STATE;
   return byThreadKey[scopedThreadKey(ref)] ?? EMPTY_THREAD_STATE;
-}
-
-/** The place a panel shows: the one kept, where this panel holds it, else its first. */
-export function shownPlace(
-  panel: ThreadRightPanelState,
-  places: ReadonlyArray<PanelPlace>,
-): PanelPlace {
-  return panel.place !== undefined && places.includes(panel.place) ? panel.place : places[0]!;
 }

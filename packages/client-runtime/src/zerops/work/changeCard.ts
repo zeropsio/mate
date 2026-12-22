@@ -3,7 +3,6 @@
  * (`changeNow`); a situation without a row does not compile. The view draws the answer, the folded
  * row says the same status short.
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
 import { DateTime } from "effect";
 import { changePressWords } from "../applicationLadder.ts";
 import { reasonLead } from "../changeNotices.ts";
@@ -42,8 +41,6 @@ import {
 /** What the card's view says of its own, beside its status. */
 export const CHANGE_CARD_WORDS = {
   openBeside: "Opens beside the chat",
-  /** Before a Draft's or its check's tiles, at every width: their addresses go once it merges. */
-  temporary: (addresses: number) => oneOrMany(addresses, "Temporary preview", "Temporary previews"),
   /** Merged and main runs it: before main's tiles. */
   onMain: "Main",
   more: "More",

@@ -74,7 +74,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   });
   const routeThreadRef = routeTarget?.kind === "server" ? routeTarget.threadRef : null;
   const filesDrawn = panelDraws(
-    { kind: "files" },
+    { kind: "file" },
     useMateReach(routeThreadRef?.environmentId ?? null),
   );
   const terminalOpen = useTerminalUiStateStore((state) =>

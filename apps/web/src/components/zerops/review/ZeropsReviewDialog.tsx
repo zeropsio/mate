@@ -46,7 +46,6 @@ import { gatedPortal } from "~/components/ui/portal-gate";
 import {
   conversationLeft,
   ReviewWideContext,
-  IN_SIDE_PANEL,
   WORK_SHEET_CARD,
   WORK_SHEET_PLACE,
   type ReviewWide,
@@ -72,8 +71,8 @@ const SHEET = {
   wide: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} ${WORK_SHEET_PLACE.wide}`,
   // A list that opens its reviews in place: at the window's right edge, over the bar too, the
   // window's full height inside one even margin below the safe area, and wider while it shows one.
-  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+12px)] right-3 bottom-3 w-120 max-w-[calc(100%-24px)] ${IN_SIDE_PANEL}`,
-  "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+12px)] right-3 bottom-3 w-140 max-w-[calc(100%-24px)] ${IN_SIDE_PANEL}`,
+  panel: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+12px)] right-3 bottom-3 w-120 max-w-[calc(100%-24px)]`,
+  "panel-detail": `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+12px)] right-3 bottom-3 w-140 max-w-[calc(100%-24px)]`,
   // A release, wherever it is opened: the card the head's Release opens, at its width and under
   // the bar at the right edge, where that card stands.
   card: `pointer-events-auto ${SHEET_MOTION} ${WORK_SHEET_CARD} top-[calc(var(--safe-area-top)+56px)] right-3 max-h-[calc(100dvh-68px-var(--safe-area-top))] w-96 max-w-[calc(100%-24px)] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:max-w-[calc(100%-16px)]`,
@@ -313,7 +312,7 @@ export function ZeropsReviewDialog({
                 ? ({ "--work-sheet-left": `${String(conversationLeft())}px` } as CSSProperties)
                 : undefined
             }
-            // A dialog to every layer check: type-to-focus and the panel's letters stand aside for it.
+            // A dialog to every layer check: the panel launcher's letters stand aside for it.
             data-slot="dialog-popup"
             data-review-sheet=""
             data-holding={holding ? "" : undefined}

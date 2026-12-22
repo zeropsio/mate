@@ -192,7 +192,7 @@ export function BrowserStrip({
   readonly bare?: boolean;
 }) {
   const intent = useImageIntent();
-  const drawsBrowser = usePanelDraws({ kind: "app" });
+  const drawsBrowser = usePanelDraws({ kind: "browser" });
   const latest = strip.checks.at(-1)!;
   const running = latest.phase === "running";
   // A picked take holds the stage until a new check starts.
@@ -258,7 +258,7 @@ export function BrowserStrip({
     onOpenImage({ images: shots.map(({ src, name }) => ({ src, name })), index });
   };
   const openPanel = () => {
-    if (threadRef !== null) useRightPanelStore.getState().openPlace(threadRef, "app");
+    if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "browser");
   };
   const live = onStage === latest && running;
   const liveSrc = useDecodedFrame(live ? stageSrc : undefined);

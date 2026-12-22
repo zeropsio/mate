@@ -1,22 +1,46 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { rightPanelPageHead, type RightPanelKind } from "../rightPanelKinds";
+import { PageHeader } from "./ui/page-header";
+
 /**
- * Where a visit's one action goes: the head's edge, beside the visit's title (`SidePanelFrame`);
- * `null` for a page with no edge to draw in (a place, a page kept open behind another);
- * `undefined` outside any side panel (a design harness), where the action stays in place.
+ * Where a page's one action goes: the head's edge, `null` for a page kept open behind another,
+ * `undefined` outside any side-panel page (a design harness), where the action stays in place.
  */
 const PageEdgeContext = createContext<HTMLElement | null | undefined>(undefined);
 
-/** The frame's edge for what it holds. */
-export function PageEdgeHost(props: {
-  readonly edge: HTMLElement | null;
+/**
+ * Every side-panel page opens the same way: its title, one line saying what it shows, and at
+ * most one action at the title's edge (`RightPanelPageEdge`). The head paints with the page's
+ * first frame, before the page itself has read anything, so nothing below it moves when its data
+ * arrives.
+ */
+export function RightPanelPage(props: {
+  readonly kind: RightPanelKind;
+  /** The Mate's name, while it is known. */
+  readonly mate: string | undefined;
   readonly children: ReactNode;
 }) {
-  return <PageEdgeContext value={props.edge}>{props.children}</PageEdgeContext>;
+  const [edge, setEdge] = useState<HTMLElement | null>(null);
+  const head = rightPanelPageHead(props.kind, props.mate);
+  if (head === null) return props.children;
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-col" data-right-panel-page={props.kind}>
+      <PageHeader
+        actions={<span className="flex items-center" ref={setEdge} />}
+        line={head.line}
+        size="panel"
+        title={head.title}
+      />
+      <PageEdgeContext value={edge}>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{props.children}</div>
+      </PageEdgeContext>
+    </div>
+  );
 }
 
-/** The page's one action, drawn at the visit's head beside its title. */
+/** The page's one action, drawn at its head's edge. */
 export function RightPanelPageEdge(props: { readonly children: ReactNode }) {
   const edge = useContext(PageEdgeContext);
   if (edge === undefined) return props.children;

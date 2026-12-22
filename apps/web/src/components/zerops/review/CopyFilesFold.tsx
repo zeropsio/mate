@@ -1,7 +1,7 @@
 /**
  * The Files fold of work no Draft holds yet, where a Draft's sheet lists its files: what its
- * Mate's copy holds so far, as HQ counts it, and the way to its lines, the side panel's Files,
- * which reads the copy live. It lists no file of its own: the copy changes under it, and a list that lagged
+ * Mate's copy holds so far, as HQ counts it, and the way to its lines, the Code page, which reads
+ * the copy live. It lists no file of its own: the copy changes under it, and a list that lagged
  * the Mate would be wrong while it works.
  */
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -21,14 +21,14 @@ export function CopyFilesFold({
   held,
   mate,
   fold,
-  onOpenFiles,
+  onOpenCode,
 }: {
   readonly held: CopyHeld;
   /** The Mate whose copy it is, by name. */
   readonly mate: string;
   readonly fold: ReviewFoldState;
-  /** Opens the panel's Files; absent where no conversation of its Mate's can show them. */
-  readonly onOpenFiles?: (() => void) | undefined;
+  /** Opens the Code page at what changed; absent where no conversation of its Mate's can show it. */
+  readonly onOpenCode?: (() => void) | undefined;
 }) {
   return (
     <ReviewSection fold={fold} title="Files">
@@ -39,9 +39,9 @@ export function CopyFilesFold({
           </span>
           {WORK_CARD_WORDS.leftWhere(mate)}
         </Text>
-        {onOpenFiles === undefined ? null : (
-          <Button onClick={onOpenFiles} size="sm" variant="secondary">
-            Open its files
+        {onOpenCode === undefined ? null : (
+          <Button onClick={onOpenCode} size="sm" variant="secondary">
+            Open in Code
           </Button>
         )}
       </div>

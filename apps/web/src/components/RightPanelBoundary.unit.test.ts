@@ -4,49 +4,87 @@ import { act, createElement, Fragment, type ReactNode } from "react";
 import { create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, expect, it } from "vite-plus/test";
 
-import { selectThreadRightPanelState, shownPlace, useRightPanelStore } from "../rightPanelStore";
+import {
+  launcherActions,
+  resolveRightPanelAvailability,
+  type RightPanelAvailabilityInput,
+} from "../rightPanelKinds";
+import { selectThreadRightPanelState, useRightPanelStore } from "../rightPanelStore";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { RightPanelBoundary } from "./RightPanelBoundary";
-import { MATE_PLACES } from "./sidePanel/sidePanel.logic";
+import { RightPanelPage } from "./RightPanelPage";
 
 const threadRef = scopeThreadRef(EnvironmentId.make("mate"), ThreadId.make("thread"));
 const readPanel = () =>
   selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef);
 
+const project: RightPanelAvailabilityInput = {
+  projectOpen: true,
+  serverThread: true,
+  zeropsProject: "available",
+  crewStatus: null,
+};
+const unreadableProject: RightPanelAvailabilityInput = {
+  ...project,
+  get zeropsProject(): never {
+    throw new Error("The launcher failed looking up a page's availability");
+  },
+};
+
 function BrokenPage(): ReactNode {
-  throw new Error("The page failed while rendering");
+  throw new Error("The surface failed while rendering its page");
 }
 
-function Conversation({ broken }: { readonly broken: string | undefined }) {
-  const panel = useRightPanelStore((state) =>
+type Failure = "page" | "launcher";
+
+function Conversation({ failure }: { readonly failure: Failure | undefined }) {
+  const { activeSurfaceId, isOpen, surfaces } = useRightPanelStore((state) =>
     selectThreadRightPanelState(state.byThreadKey, threadRef),
   );
-  const page = panel.visit?.kind ?? shownPlace(panel, MATE_PLACES);
+  const active = surfaces.find((surface) => surface.id === activeSurfaceId);
   return createElement(
     Fragment,
     null,
     createElement("article", null, "The latest reply"),
     createElement("textarea", { defaultValue: "A draft reply" }),
     createElement(RightPanelBoundary, {
-      open: panel.isOpen,
-      page,
+      activeSurfaceId,
+      open: isOpen,
       threadRef,
-      render: () =>
-        createElement(
+      render: () => {
+        if (active === undefined) {
+          const availability = resolveRightPanelAvailability(
+            failure === "launcher" ? unreadableProject : project,
+          );
+          return createElement(
+            "output",
+            null,
+            launcherActions(availability).map(({ kind }) => kind),
+          );
+        }
+        return createElement(
           "section",
           null,
-          page === broken ? createElement(BrokenPage) : createElement("output", null, page),
+          createElement(RightPanelPage, {
+            kind: active.kind,
+            mate: undefined,
+            children:
+              failure === "page" && active.kind === "agents"
+                ? createElement(BrokenPage)
+                : createElement("output", null, active.id),
+          }),
           createElement("input", { defaultValue: "A panel draft" }),
-        ),
+        );
+      },
     }),
   );
 }
 
 let view: ReactTestRenderer | undefined;
 
-function renderConversation(broken?: string) {
+function renderConversation(failure?: Failure) {
   const conversation = createElement(RenderErrorBoundary, {
-    children: createElement(Conversation, { broken }),
+    children: createElement(Conversation, { failure }),
     fallback: createElement("main"),
   });
   act(() => {
@@ -77,39 +115,54 @@ afterEach(() => {
   useRightPanelStore.getState().removeThread(threadRef);
 });
 
-// witness: apps/web/src/components/RightPanelBoundary.tsx | resetKey={JSON.stringify([scopedThreadKey(threadRef), page])} → resetKey={scopedThreadKey(threadRef)}
-it("RPB1: A failed side-panel page leaves the composer and transcript mounted, and another place can open.", () => {
+// witness: apps/web/src/components/RightPanelBoundary.tsx | resetKey={JSON.stringify([scopedThreadKey(threadRef), activeSurfaceId])} → resetKey={scopedThreadKey(threadRef)}
+it("RPB1: A failed right-panel page leaves the composer and transcript mounted, and a different tab can open.", () => {
   const store = useRightPanelStore.getState();
-  store.openPlace(threadRef, "files");
+  store.open(threadRef, "files");
   const first = renderConversation();
   const composer = first.findByType("textarea");
   const transcript = first.findByType("article");
   const panelDraft = first.findByType("input");
 
-  act(() => store.openVisit(threadRef, "subagents"));
+  act(() => store.open(threadRef, "agents"));
   expect(first.findByType("input")).toBe(panelDraft);
-  expect(first.findByType("output").props.children).toBe("subagents");
+  expect(first.findByType("output").props.children).toBe("agents");
 
-  const updated = renderConversation("subagents");
+  act(() => store.activateSurface(threadRef, "files"));
+  const updated = renderConversation("page");
+  act(() => store.activateSurface(threadRef, "agents"));
   expect(errorsShown(updated)).toHaveLength(1);
   expect(updated.findByType("textarea")).toBe(composer);
   expect(updated.findByType("article")).toBe(transcript);
 
-  act(() => store.back(threadRef));
+  act(() => store.activateSurface(threadRef, "files"));
   expect(updated.findAllByType("output").map(({ props }) => props.children)).toEqual(["files"]);
 });
 
-// witness: apps/web/src/components/RightPanelBoundary.tsx | const close = () => useRightPanelStore.getState().reset(threadRef); → const close = () => useRightPanelStore.getState().close(threadRef);
-it("RPB3: Closing a failed side-panel page leaves the panel closed on its first place, so the failing page is not drawn again when the conversation remounts and the panel opens.", () => {
-  useRightPanelStore.getState().openPlace(threadRef, "data");
-  const failed = renderConversation("data");
+// witness: apps/web/src/components/RightPanelBoundary.tsx | <RightPanelContents render={render} threadRef={threadRef} /> → {render(threadRef)}
+it("RPB-LAUNCHER: A failure looking up the right-panel launcher's metadata leaves the conversation mounted and offers Close.", () => {
+  useRightPanelStore.getState().show(threadRef);
+  const first = renderConversation();
+  const transcript = first.findByType("article");
+  expect(first.findByType("output").props.children).toContain("browser");
+
+  const failed = renderConversation("launcher");
+  expect(errorsShown(failed)).toHaveLength(1);
+  expect(failed.findByType("article")).toBe(transcript);
   pressClose(failed);
   expect(readPanel().isOpen).toBe(false);
+});
+
+// witness: apps/web/src/components/RightPanelBoundary.tsx | else panel.closeSurface(threadRef, activeSurfaceId); → else panel.close(threadRef);
+it("RPB3: Closing a failed right-panel surface removes its saved tab, so the last tab stays closed when the conversation remounts.", () => {
+  useRightPanelStore.getState().open(threadRef, "agents");
+  const failed = renderConversation("page");
+  pressClose(failed);
+  expect(readPanel().surfaces).toEqual([]);
 
   unmountConversation();
-  act(() => useRightPanelStore.getState().show(threadRef));
-  const reopened = renderConversation("data");
+  const reopened = renderConversation("page");
   expect(errorsShown(reopened)).toEqual([]);
-  expect(reopened.findByType("output").props.children).toBe("app");
+  expect(reopened.findAllByType("section")).toEqual([]);
   expect(reopened.findByType("textarea").props.defaultValue).toBe("A draft reply");
 });

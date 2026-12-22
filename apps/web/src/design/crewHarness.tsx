@@ -84,7 +84,7 @@ import { RegistryContext } from "@effect/atom-react";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { AtomRegistry } from "effect/reactivity";
 
-import { HarnessVisit } from "./panel-frame.fixtures";
+import { HarnessPage } from "./panel-frame.fixtures";
 import { Text } from "~/components/ui/text";
 import { CrewReportAnchor, CrewReportView, GoneCrewRunRow } from "~/components/ask/CrewReport";
 import { crewReportSaid } from "~/components/ask/crewReport.logic";
@@ -1802,11 +1802,11 @@ function Harness() {
               : {})}
         />
       )}
-      <HarnessVisit mate="Fen" visit="crew" width={PANEL}>
+      <HarnessPage mate="Fen" page="crew" width={PANEL}>
         <RegistryContext value={TAB_REGISTRY}>
           <Column />
         </RegistryContext>
-      </HarnessVisit>
+      </HarnessPage>
     </div>
   );
 }
@@ -1983,7 +1983,7 @@ function TabPage() {
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
       <div className="min-w-0 flex-1" />
-      <HarnessVisit mate={OPAL.name} visit="crew" width={PANEL}>
+      <HarnessPage mate={OPAL.name} page="crew" width={PANEL}>
         <RegistryContext value={TAB_REGISTRY}>
           {TAB === undefined ? (
             <CrewPanelFrame status="applied">
@@ -1997,7 +1997,7 @@ function TabPage() {
             <Column />
           )}
         </RegistryContext>
-      </HarnessVisit>
+      </HarnessPage>
     </div>
   );
 }

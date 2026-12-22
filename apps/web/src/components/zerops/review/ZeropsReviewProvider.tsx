@@ -20,7 +20,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { useLocation, useParams } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 
 import { useReviewSheet, ZeropsReviewDialog } from "./ZeropsReviewDialog";
@@ -45,8 +45,6 @@ import {
   type ReviewQueue,
 } from "~/zerops/reviewQueue.logic";
 import { appChunk } from "~/lib/appChunks";
-import { resolveThreadRouteRef } from "~/threadRoutes";
-import { chooseChangeInPanel } from "~/zerops/openInMatePanel";
 
 /**
  * A review's code, fetched by the app's warmer once the page has settled (`appChunks.ts`), so the
@@ -116,21 +114,7 @@ export function ZeropsReviewProvider({ children }: { readonly children: ReactNod
     isOpen.current = open;
   }, [open]);
 
-  // The conversation on screen: a change opened from it heads its side panel too.
-  const conversation =
-    useParams({
-      strict: false,
-      shouldThrow: false,
-      select: (params) => resolveThreadRouteRef(params),
-    }) ?? null;
-  const conversationRef = useRef(conversation);
-  useEffect(() => {
-    conversationRef.current = conversation;
-  }, [conversation]);
-
   const openReview = useCallback<OpenReview>((target, options) => {
-    const thread = conversationRef.current;
-    if (target.kind === "change" && thread !== null) chooseChangeInPanel(thread, target.number);
     setShown((current) => {
       const from = options?.from ?? null;
       const queue = options?.queue;

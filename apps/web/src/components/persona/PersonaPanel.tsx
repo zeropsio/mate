@@ -316,7 +316,7 @@ export function PersonaPanelBody(
       <ScrollArea className="h-full">
         {/* Starts where the page's head does, however wide the panel is. */}
         <div
-          className="flex w-full max-w-3xl flex-col px-5 pt-5 pb-8"
+          className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8"
           data-persona-panel={mark}
           ref={rootRef}
         >

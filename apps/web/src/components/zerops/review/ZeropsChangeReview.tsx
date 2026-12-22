@@ -1,4 +1,3 @@
-import { countWords } from "@t3tools/shared/listWords";
 import { useHourClock } from "../../../hooks/useHourClock";
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import {
@@ -78,17 +77,10 @@ import { ProcessLine } from "../process/ProcessLine";
 import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
-import { DescriptionLead } from "./ReviewDescription";
-import { PanelFailure } from "~/components/sidePanel/PanelPageParts";
-import { ChangeFilePicture } from "./ChangeFilePicture";
-import {
-  useChangeCopyAhead,
-  useLineNote,
-  type ChangeConversation,
-} from "~/zerops/useChangeCopyAhead";
+import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
-import { sheetFilesOpen, versionTime } from "./ZeropsChangeReview.logic";
+import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
@@ -101,8 +93,6 @@ import { useReviewHold } from "./ZeropsReviewDialog";
 import {
   ReviewFailed,
   ReviewFiles,
-  type AheadFiles,
-  type LineNote,
   ReviewSection,
   useReviewFold,
   type ReviewButton,
@@ -112,30 +102,12 @@ import {
 } from "./ZeropsReviewSurface";
 
 type WriteAction = ChangeSheetWrite;
-
-/** What the side panel's Changes says where HQ did not answer for the change. */
-const CHANGE_PAGE_WORDS = {
-  failed: "The change didn't load.",
-  failedWhy: "HQ isn't answering.",
-} as const;
-
-/** The History fold: its versions, each accepted when, the one on the Preview marked. */
-const HISTORY_WORDS = {
-  title: "History",
-  versions: (count: number) => countWords(count, "version"),
-} as const;
 /** What a sheet reads beside its change before the account has said: no one named, nothing delivered. */
 const UNREAD_SOURCES = UNREAD_CHANGE_SHEET;
 const NOTHING_TO_CLOSE = () => {};
 
 interface ChangeReviewProps {
   readonly target: ChangeSheetTarget;
-  /**
-   * The conversation that shows it (the side panel's Changes): its composer, where a note on a
-   * line goes, and its copy on the Mate's computer, whose work the change does not hold yet. None
-   * where no conversation holds it (its floating sheet opened elsewhere).
-   */
-  readonly conversation?: ChangeConversation | undefined;
   readonly frame?: ReviewFrame;
   readonly trail?: ReactNode;
   readonly titleId: string | undefined;
@@ -249,16 +221,9 @@ function AdmittedChangeReview({
     onCursor,
   });
   const { change } = side;
-  const ahead = useChangeCopyAhead(detail, props.conversation);
-  const onLineNote = useLineNote(props.conversation?.composerDraftTarget ?? null, {
-    id: `change:${String(change.number)}`,
-    title: `#${String(change.number)} ${change.title}`,
-  });
   return (
     <ChangeReviewView
       {...props}
-      ahead={ahead}
-      onLineNote={onLineNote}
       builtMs={target.builtMs}
       comments={side.comments}
       commits={side.commits}
@@ -423,10 +388,6 @@ function ReviewVersionPages({
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
 export interface ChangeReviewViewProps {
   readonly detail?: ChangeSheetDetail | undefined;
-  /** What its Mate's copy holds that it does not yet (`useChangeCopyAhead`): a group of its own. */
-  readonly ahead?: AheadFiles | undefined;
-  /** A note on a diff's lines, to the conversation's composer; none where nobody may write one. */
-  readonly onLineNote?: ((note: LineNote) => void) | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
   readonly watching?: boolean;
@@ -585,9 +546,7 @@ export function ChangeReviewView({
   ...props
 }: ChangeReviewViewProps) {
   const sheetWide = useReviewWide();
-  const wide = sheetWide?.wide === true && frame === "dialog";
-  // How the sheet stands: at the page's edge, wide, at its own address, or as the panel's page.
-  const sheetFrame = frame === "dialog" ? (wide ? "wide" : "sheet") : frame;
+  const wide = sheetWide?.wide === true && frame !== "page";
   const appName = useProjectName(detail?.change.appId ?? props.known?.appId);
   // What its card's path says of its application, as its card in the conversation says it.
   const cardFacts = useMemo(
@@ -626,8 +585,18 @@ export function ChangeReviewView({
   const [tellingCrew, setTellingCrew] = useState(false);
   const [initialConfirm, setInitialConfirm] = useState(props.confirmsDrop === true);
   const [baseRefusal, setBaseRefusal] = useState<string>();
+  // The Description stands open beside the conversation, where the Draft is tried; wide, the files
+  // beside it say it, and it folds away.
+  const foldsOpen = sheetFoldsOpen({
+    files: detail?.review.files?.length ?? 0,
+    walking: props.queue?.onPrevious !== undefined || props.queue?.onNext !== undefined,
+  });
+  const descriptionBeside = useReviewFold(foldsOpen.whatChanged);
+  const descriptionWide = useReviewFold();
+  const description = wide ? descriptionWide : descriptionBeside;
   // A Mate has the task once it has a change: its brief folds away, as the Board's does then.
   const briefFold = useReviewFold();
+  const files = useReviewFold((props.openFiles?.length ?? 0) > 0 || foldsOpen.files);
   // Opened from its Description press, the sheet stands open on it: its checks with its first file.
   const fromWhatChanged = props.openFold === "what-changed";
   const checks = useReviewFold(fromWhatChanged);
@@ -656,10 +625,10 @@ export function ChangeReviewView({
             <ReadingSteps />
           </>
         }
-        frame={sheetFrame}
+        frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
         number={<HeadSeat number={face.number} size="sheet" />}
         onClose={props.onClose}
-        onExpand={frame === "dialog" ? sheetWide?.toggle : undefined}
+        onExpand={frame === "page" ? undefined : sheetWide?.toggle}
         title={words}
         titleId={props.titleId}
         titleWords={
@@ -677,19 +646,15 @@ export function ChangeReviewView({
         }
         trail={props.trail}
       >
-        <DescriptionLead description={undefined} onOpenRun={undefined} reading />
+        <ReviewDescription
+          description={undefined}
+          fold={description}
+          onOpenRun={undefined}
+          reading
+        />
       </WorkCardSheet>
     );
   }
-  // As the side panel's page, a change HQ did not answer for says so as every page does.
-  if (detail === undefined && frame === "panel" && props.reading !== true)
-    return (
-      <PanelFailure
-        cause={CHANGE_PAGE_WORDS.failed}
-        onRetry={props.onReadAgain}
-        why={CHANGE_PAGE_WORDS.failedWhy}
-      />
-    );
   if (detail === undefined) {
     const title = props.reading === true ? "Reading change…" : "Change unavailable";
     return (
@@ -699,7 +664,7 @@ export function ChangeReviewView({
             ? undefined
             : { label: props.back.label, onPress: props.back.onPress }
         }
-        frame={frame === "dialog" ? "sheet" : frame}
+        frame={frame === "page" ? "page" : "sheet"}
         trail={props.trail}
         foot={
           props.onReadAgain === undefined ? undefined : (
@@ -882,8 +847,9 @@ export function ChangeReviewView({
         void navigate(repoPageLocation(change.appId, route.repo));
         return;
       }
-      // What it does stands under its steps already.
       case "what-changed":
+        description.show();
+        return;
       case "nowhere":
         return;
     }
@@ -1103,36 +1069,41 @@ export function ChangeReviewView({
         <RepoChoice choice={props.repoChoice} repos={change.repos.map(({ repo }) => repo)} />
       </div>
     );
-  // The files it changed, in their groups, each opening its diff in place; a picture as itself.
   const filesSection = (
-    <div className="grid min-w-0 gap-2" data-review-files-section="">
+    <ReviewSection
+      title="Files"
+      count={
+        readout.filesKnown
+          ? `${String(readout.files.length)}${readout.filesCut ? "+" : ""}`
+          : undefined
+      }
+      fold={files}
+    >
       {repoChoice}
       <ReviewFiles
+        cut={readout.filesCut}
         failed={props.files?.reason}
         diffOf={props.diffs?.diffOf ?? DIFF_READING}
         fileAt={repoAt === undefined ? undefined : (path) => gitFileLink(repoAt, repoAt.sha, path)}
         files={props.files?.loading === true ? undefined : readout.files}
-        initiallyOpen={props.openFiles ?? sheetFilesOpen({ wide, files: readout.files })}
+        initiallyOpen={
+          props.openFiles ?? sheetFilesOpen({ wide, fromWhatChanged, files: readout.files })
+        }
         notRecorded={
           readout.filesKnown || props.files?.loading === true
             ? undefined
             : { onShow: props.files?.show }
         }
-        ahead={props.ahead}
-        comment={props.onLineNote}
         onOpen={props.diffs?.ask}
         onRetry={props.files?.retry}
-        pictureOf={
-          repoAt === undefined ? undefined : (path) => <ChangeFilePicture at={repoAt} path={path} />
-        }
       />
       {repoAt === undefined ? null : (
         // The whole code at this version, under the files it changed.
-        <Text render={<p />} variant="remark">
+        <Text className="mt-2" render={<p />} variant="remark">
           <GitBrowserLink to={gitCodeLink(repoAt, repoAt.sha)}>Browse the code</GitBrowserLink>
         </Text>
       )}
-    </div>
+    </ReviewSection>
   );
   const checksPassed = checkRows.every((row) => row.glyph === "done");
   const taskBrief = change.task?.brief ?? "";
@@ -1188,11 +1159,11 @@ export function ChangeReviewView({
         ? undefined
         : { label: props.back.label, onPress: props.back.onPress },
     foot: nowFoot,
-    frame: sheetFrame,
+    frame: frame === "page" ? "page" : wide ? "wide" : "sheet",
     menu,
     number: <HeadSeat number={change.number} size="sheet" />,
     onClose: props.onClose,
-    onExpand: frame === "dialog" ? sheetWide?.toggle : undefined,
+    onExpand: frame === "page" ? undefined : sheetWide?.toggle,
     title: look.title,
     titleId: props.titleId,
     by: <AskedBy asker={verdict.asker} mate={sources.mate} />,
@@ -1201,22 +1172,20 @@ export function ChangeReviewView({
   } satisfies WorkCardSheetProps;
   const folds = (
     <>
-      {/* What it does and the files it changed, a group apart from the folds under them. */}
-      <div className="grid min-w-0 gap-7 pb-6 empty:hidden">
-        <DescriptionLead
-          code={repoAt}
-          description={look.body}
-          onOpenRun={props.onOpenRun}
-          reading={false}
-        />
-        {wide ? null : filesSection}
-      </div>
+      <ReviewDescription
+        code={repoAt}
+        description={look.body}
+        fold={description}
+        onOpenRun={props.onOpenRun}
+        reading={false}
+      />
       {brief === undefined ? null : (
         // The task this change is for, in the words it was put in, as the Board's task sheet says it.
         <ReviewSection fold={briefFold} title="Brief">
           <TaskBrief surface={false} text={brief} />
         </ReviewSection>
       )}
+      {wide ? null : filesSection}
       {checkCount === 0 ? null : (
         <ReviewSection
           count={checksPassed ? <WorkSheetChecksPassed count={checkCount} /> : String(checkCount)}
@@ -1241,9 +1210,9 @@ export function ChangeReviewView({
               </Button>
             )
           }
-          count={HISTORY_WORDS.versions(look.versions.length)}
+          count={String(look.versions.length)}
           fold={versions}
-          title={HISTORY_WORDS.title}
+          title="Versions"
         >
           {props.versionsPager ?? (
             <>
@@ -1302,8 +1271,6 @@ export function ChangeReviewView({
       <ChangeCardExpanded
         facts={cardFacts}
         note={note}
-        // The panel's App runs it beside its page: no tiles of it here.
-        sites={frame !== "panel"}
         number={change.number}
         onPress={onProcessPress}
         pressing={writeDisabled}

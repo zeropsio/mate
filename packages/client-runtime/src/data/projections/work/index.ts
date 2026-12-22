@@ -112,7 +112,6 @@ import type { DevWorkFacts, DevWorkKey } from "./devWork.ts";
 import { draftMarkOf } from "./draftMark.ts";
 import type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 import { noticeQuoteOf } from "./noticeQuote.ts";
-import { mergedAppChangesOf, type MergedAppChanges } from "./mergedApp.ts";
 import { siteBuildsDemand, sitesWithBuilds, turnPartsWithBuilds } from "./siteBuilds.ts";
 import { setupChangeOf, workChangesOf, workFoldsOf, workUnreadOf } from "./workReading.ts";
 import {
@@ -122,7 +121,6 @@ import {
 } from "./changeSheet.ts";
 
 export type { ChangeSheetKey, ChangeSheetSources } from "./changeSheet.ts";
-export type { MergedAppChange, MergedAppChanges } from "./mergedApp.ts";
 export type { NextReleaseStanding } from "../../../zerops/nextReleaseLinks.ts";
 export type { ChangeFold } from "../../../zerops/work/changeFold.ts";
 
@@ -656,22 +654,6 @@ export const nextReleaseLinksOf: Projection<NextReleaseKey, NextReleaseLinks> = 
         : []),
     ];
   },
-};
-
-/**
- * `release.carries`, `phases.live`, `live` · HQ's Work on the application · what a Mate's merged
- * app holds beyond Production: the changes merged and not released yet, then what the release
- * Production runs brought, each by its number and Work title. Holds the application's Work.
- */
-export const mergedAppChanges: Projection<
-  { readonly orgId: string; readonly appId: string },
-  MergedAppChanges
-> = {
-  name: "mergedAppChanges",
-  keyOf: ({ orgId, appId }) => JSON.stringify([orgId, appId]),
-  derive: (read, key) => mergedAppChangesOf(read.derived(appWork, key)),
-  equals: sameValue,
-  demand: (_read, { appId }) => [{ family: "hqAppWork", ownerId: appId }],
 };
 
 /**

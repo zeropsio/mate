@@ -21,7 +21,7 @@ import { monthSpend, shownMateVisibilitiesAtom } from "@t3tools/client-runtime/d
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState, type ReactNode } from "react";
 
-import { openMateFiles } from "~/components/chat/draftlessPanel";
+import { openCodeChanges } from "~/components/chat/draftlessPanel";
 
 import { useAppIntake, useAutomatedKey } from "~/zerops/useAutomationSettings";
 import {
@@ -491,9 +491,9 @@ function useTaskBoard(
         openCrewTab(conversation);
       });
     },
-    onOpenFiles: (projectId) => {
+    onOpenCode: (projectId) => {
       openMate({ projectId }, (conversation) => {
-        openMateFiles(conversation);
+        openCodeChanges(conversation);
       });
     },
     faceOf: (projectId) => poolFaces.get(projectId) ?? faces.get(projectId),

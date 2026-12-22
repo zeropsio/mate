@@ -30,6 +30,7 @@ import { askedKey } from "./chat/questionDraft.logic";
 import { useQuestionAttachments } from "./chat/useQuestionAttachments";
 import { usePendingUserInputDraft } from "./chat/usePendingUserInputDraft";
 import { agentContext } from "@t3tools/client-runtime/data";
+import { Loading } from "./ui/loading";
 import { crewCardOf, engineWorkRunsOn, timelineEntryTurnId } from "./chat/conversation.logic";
 import { useStandupsDone } from "../zerops/activity/useStandupReading";
 import { mateLimitAtom } from "@t3tools/client-runtime/data";
@@ -83,6 +84,7 @@ import {
 import { Debouncer } from "@tanstack/react-pacer";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -105,6 +107,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { isElectron } from "../env";
+import { useDiffPanelStore } from "../diffPanelStore";
 import { collapseExpandedComposerCursor } from "../composer-logic";
 import { putWordsBack, takenBackIn } from "../composerWordsBack";
 import {
@@ -150,23 +153,21 @@ import { useTheme } from "../hooks/useTheme";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
-import { selectThreadRightPanelState, shownPlace, useRightPanelStore } from "../rightPanelStore";
+import { resolveRightPanelAvailability, type RightPanelLauncherKind } from "../rightPanelKinds";
+import {
+  selectThreadRightPanelState,
+  type RightPanelSurface,
+  useRightPanelStore,
+} from "../rightPanelStore";
 import { useConversationToolsStore } from "../conversationToolsStore";
-import { panelDraws, panelLaunches } from "./zerops/panelDoors.logic";
+import { conversationPanel, panelAvailability, panelDraws } from "./zerops/panelDoors.logic";
 import { ConversationReachContext } from "./chat/conversationWatch";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { PICTURE_NOT_READY } from "../lib/composerFiles";
 import { RightPanelBoundary } from "./RightPanelBoundary";
-import { SidePanel, usePanelSubject } from "./sidePanel/SidePanel";
-import { reviewTargetKey, ShownReviewContext, useShownReview } from "../zerops/review";
-import type { PanelConversation } from "./sidePanel/panelPages";
-import {
-  sidePanelPlaces,
-  PANEL_VISITS,
-  panelVisits,
-  type PanelVisit,
-} from "./sidePanel/sidePanel.logic";
+import { RightPanelTabs, surfaceActions } from "./RightPanelTabs";
 import { conversationPanelWidth } from "./chat/conversationPanelStandIn.logic";
+import { PanelBrowser } from "./zerops/mateBrowser/PanelBrowser";
 import { MateTaskWatch } from "./zerops/MateTaskCard";
 import { useConversationAddresses } from "./zerops/useConversationAddresses";
 import { useCrewValue } from "../zerops/crew/useCrew";
@@ -265,10 +266,13 @@ import { isEditableFocused } from "../lib/editableFocus";
 import { undoLatestThreadAction } from "../hooks/showUndoToast";
 import {
   PersistentThreadTerminalDrawer,
+  PersistentThreadTerminalPanel,
   type TerminalLaunchContext,
 } from "./PersistentThreadTerminals";
+import { XIcon } from "lucide-react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { getProviderModelCapabilities } from "../providerModels";
 import {
@@ -379,11 +383,12 @@ import { resolveTimelineIsAtEnd, type MateAway } from "./chat/MessagesTimeline.l
 import { ChatHeader, headerLead } from "./chat/ChatHeader";
 import { useAlsoWorkingHint } from "./chat/alsoWorking";
 import { answerOnce, releaseAnswered } from "./chat/answerOnce";
-import { PanelLayoutControls } from "./chat/PanelLayoutControls";
+import { PanelLayoutControls, RightPanelMaximizeControl } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { useOptimisticMessages } from "./chat/useOptimisticMessages";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
+import { RightPanelPage, RightPanelPageEdgeScope } from "./RightPanelPage";
 import {
   dismissThreadError,
   threadErrorDismissalKey,
@@ -458,6 +463,9 @@ import {
   type EnvironmentUnavailableState,
   useSystemComposerBannerItems,
 } from "./useSystemComposerBannerItems";
+import { usePendingFileSurfaces } from "./usePendingFileSurfaces";
+import { useRightPanelSurfaceOpeners } from "./useRightPanelSurfaceOpeners";
+import { useRightPanelSurfaceClosers } from "./useRightPanelSurfaceClosers";
 import { useProviderModelSelect } from "./useProviderModelSelect";
 import { useProjectScriptEditing } from "./useProjectScriptEditing";
 import { useActivePendingUserInputProgress } from "./useActivePendingUserInputProgress";
@@ -470,7 +478,22 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { sanitizeThreadErrorMessage } from "~/rpc/transportError";
 import { RightPanelSheet } from "./RightPanelSheet";
 import { useAtomCommand } from "../state/use-atom-command";
+import { Button } from "./ui/button";
 import { useAssetUrls } from "../assets/assetUrls";
+import {
+  AgentsPanel,
+  ZeropsMacSurface,
+  LazyCodeChanges,
+  ZeropsDataPanel,
+  CrewPanel,
+  ZeropsProjectsPage,
+  McpPanel,
+  ExpressPanel,
+  MatePersonaPanel,
+  VaultPanelContainer,
+  MateServicesTab,
+  FilePreviewPanel,
+} from "./ConversationLazyPanels";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
@@ -500,6 +523,8 @@ const EMPTY_CONVERSATION_NOTICES: ReadonlyArray<ConversationNotice> = [];
  */
 const STOPPED_NOTICE = { words: STOPPED_WORDS, calm: true, stop: true } as const;
 const MISSED_NOTICE = { words: MISSED_WORDS, calm: true, stop: true } as const;
+/** The ask for a database, written into the composer for the person to send or change. */
+const DATABASE_ASK = "Add a database to the app.";
 const SCRIPT_TERMINAL_COLS = 120;
 const SCRIPT_TERMINAL_ROWS = 30;
 const lastInvokedScriptPreference = storedValue(
@@ -1103,7 +1128,9 @@ function ConversationView(props: ChatViewProps) {
   // terminal reads neither.
   const [terminalAsked, setTerminalAsked] = useState(false);
   const terminalThreadEnvironmentId = activeThread?.environmentId ?? null;
-  const panelHoldsTerminal = storedRightPanel.terminals !== undefined;
+  const panelHoldsTerminal = storedRightPanel.surfaces.some(
+    (surface) => surface.kind === "terminal",
+  );
   const terminalReads = conversationTerminalReads({
     asked: terminalAsked,
     drawerOpen: terminalUiState.terminalOpen,
@@ -1153,7 +1180,7 @@ function ConversationView(props: ChatViewProps) {
     state.request?.threadKey === activeThreadKey ? state.request : null,
   );
   const openConversationTools = useCallback(() => {
-    if (!activeThreadRef || !panelDraws({ kind: "tools" }, reach)) return;
+    if (!activeThreadRef || !panelDraws({ kind: "mcp" }, reach)) return;
     useConversationToolsStore.getState().open(activeThreadRef);
   }, [activeThreadRef, reach]);
   // The tool Tools opened on belongs to the conversation: leaving it lets that go.
@@ -1169,19 +1196,31 @@ function ConversationView(props: ChatViewProps) {
     setTimelineAnchor({ threadKey: activeThreadKey, messageId: null });
   }
   const timelineAnchorMessageId = timelineAnchor.messageId;
-  // The panel opens for whoever its pages open to (`panelLaunches`); where it stands is kept per
-  // conversation (`rightPanelStore`), and the side panel itself draws it (`SidePanel`).
-  const rightPanelOpen = storedRightPanel.isOpen && panelLaunches(reach);
-  const rightPanelPlace = shownPlace(storedRightPanel, sidePanelPlaces(chiefConversation));
-  const rightPanelVisit = rightPanelOpen ? storedRightPanel.visit?.kind : undefined;
-  const placeShown = (place: ReturnType<typeof shownPlace>) =>
-    rightPanelOpen && rightPanelVisit === undefined && rightPanelPlace === place;
-  const codeOpen = placeShown("changes");
-  const terminalShown = placeShown("terminal");
-  const panelTerminals = storedRightPanel.terminals;
+  const drawnRightPanel = useMemo(
+    () => conversationPanel(storedRightPanel, reach),
+    [storedRightPanel, reach],
+  );
+  const rightPanelState = drawnRightPanel.panel;
+  const rightPanelOpen = rightPanelState.isOpen;
+  const activeRightPanelSurface = rightPanelOpen
+    ? (rightPanelState.surfaces.find((surface) => surface.id === rightPanelState.activeSurfaceId) ??
+      null)
+    : null;
+  const codeOpen = activeRightPanelSurface?.kind === "git";
+  // Every opening of Code shows what is not on main yet, whatever it showed before.
+  useLayoutEffect(() => {
+    if (activeThreadRef && codeOpen) useDiffPanelStore.getState().clearSelection(activeThreadRef);
+  }, [activeThreadRef, codeOpen]);
+  const activeFileSurface =
+    activeRightPanelSurface?.kind === "file" ? activeRightPanelSurface : null;
   const panelTerminalIds = useMemo(
-    () => new Set(panelTerminals?.groups.flatMap((group) => group.terminalIds) ?? []),
-    [panelTerminals],
+    () =>
+      new Set(
+        rightPanelState.surfaces.flatMap((surface) =>
+          surface.kind === "terminal" ? surface.terminalIds : [],
+        ),
+      ),
+    [rightPanelState.surfaces],
   );
   const allocatableActiveTerminalIds = useMemo(
     () => [...new Set([...activeKnownTerminalIds, ...panelTerminalIds])],
@@ -1306,9 +1345,15 @@ function ConversationView(props: ChatViewProps) {
     projectKnown: activeProject !== null,
     projectsRead: activeEnvironmentBootstrapComplete,
   });
+  const activeProjectKey = activeProject
+    ? `${activeProject.environmentId}:${activeProject.workspaceRoot}`
+    : null;
+  const { pendingFileSurfaceIds, handleFilePendingChange } = usePendingFileSurfaces({
+    activeProjectKey,
+  });
   useEffect(() => {
     if (!activeThreadRef || !activeEnvironmentBootstrapComplete) return;
-    useRightPanelStore.getState().reconcileFiles(activeThreadRef, activeProject !== null);
+    useRightPanelStore.getState().reconcileFileSurfaces(activeThreadRef, activeProject !== null);
   }, [activeEnvironmentBootstrapComplete, activeProject, activeThreadRef]);
 
   const allProjects = useProjects();
@@ -2331,17 +2376,17 @@ function ConversationView(props: ChatViewProps) {
     () => shortcutLabelForCommand(keybindings, "terminal.close", terminalShortcutLabelOptions),
     [keybindings, terminalShortcutLabelOptions],
   );
-  // The diff shortcut opens Changes, and closes the panel from there.
+  // The diff shortcut opens Code, and closes it from there.
   const onToggleDiff = useCallback(() => {
-    // A Chief's panel has no Changes (`sidePanelPlaces`): its shortcut opens none either.
+    // A Chief's panel offers no Code (`rightPanelKinds.ts`): its shortcut opens none either.
     if (!isServerThread || chiefConversation || !activeThreadRef) {
       return;
     }
     if (codeOpen) {
-      useRightPanelStore.getState().close(activeThreadRef);
+      useRightPanelStore.getState().toggle(activeThreadRef, "git");
       return;
     }
-    useRightPanelStore.getState().openPlace(activeThreadRef, "changes");
+    useRightPanelStore.getState().open(activeThreadRef, "git");
   }, [activeThreadRef, chiefConversation, codeOpen, isServerThread]);
 
   const activeTerminalGroup =
@@ -2839,29 +2884,31 @@ function ConversationView(props: ChatViewProps) {
     },
     [environmentId, navigate],
   );
-  // Leaving the Mate's conversation ends a set-up page's visit: coming back shows its place, never
-  // a page that covered everything on a phone.
-  const leavingRef = useRef(activeThreadRef);
-  leavingRef.current = activeThreadRef;
-  useEffect(() => {
-    const ref = leavingRef.current;
-    if (ref === null || ref === undefined) return;
-    return () => useRightPanelStore.getState().back(ref);
-  }, [activeThreadKey]);
-  // Turning Express off leaves its page; read only once the switch is known, so a reload keeps it.
+  const {
+    addFilesSurface,
+    addAgentsSurface,
+    addDataSurface,
+    addGitSurface,
+    addCrewSurface,
+    addVaultSurface,
+    addServicesSurface,
+    addPersonaSurface,
+    addExpressSurface,
+  } = useRightPanelSurfaceOpeners({ activeThreadRef, activeProject });
+  // Turning Express off closes its tab; read only once the switch is known, so a reload keeps it.
   const clientSettingsHydrated = useClientSettingsHydrated();
-  const expressVisited = storedRightPanel.visit?.kind === "express";
+  const expressTabOpen = rightPanelState.surfaces.some((surface) => surface.kind === "express");
   useEffect(() => {
-    if (expressOn || !clientSettingsHydrated || !expressVisited || !activeThreadRef) return;
-    useRightPanelStore.getState().back(activeThreadRef);
-  }, [activeThreadRef, clientSettingsHydrated, expressOn, expressVisited]);
+    if (expressOn || !clientSettingsHydrated || !expressTabOpen || !activeThreadRef) return;
+    useRightPanelStore.getState().closeSurface(activeThreadRef, "express");
+  }, [activeThreadRef, clientSettingsHydrated, expressOn, expressTabOpen]);
   /**
    * A change's address at HQ a Mate wrote into its conversation opens on the
    * change's own page here. Anything this account's HQ does not own is left
    * exactly as it was.
    */
   const resolveChangeLink = useOpenZeropsChange(activeThreadRef);
-  const expressDrawn = expressOn && panelDraws({ kind: "express" }, reach);
+  const expressDrawn = expressOn && drawnRightPanel.draws({ kind: "express" });
   // An Adobe Express design a Mate made opens in the Express tab, to continue it there.
   const resolveExpressDesign = useOpenExpressDesign(activeThreadRef, expressDrawn);
   const resolveAppLink = useCallback(
@@ -2895,6 +2942,15 @@ function ConversationView(props: ChatViewProps) {
     }),
     [activeThreadRef, answerPictureAsk, pageMateName, pictureAsks],
   );
+  const addOverviewSurface = useCallback(() => {
+    if (!activeThreadRef) return;
+    useRightPanelStore.getState().open(activeThreadRef, "overview");
+  }, [activeThreadRef]);
+  // Written, never sent: the person reads it in the composer and sends it.
+  const askForDatabase = useCallback(() => {
+    if (composerRef.current?.insertTextAtEnd(DATABASE_ASK, { ensureLeadingBoundary: true }))
+      composerRef.current.focusAtEnd();
+  }, []);
   const openDataSurface = useCallback(
     (service: string) => {
       if (!activeThreadRef) return;
@@ -2908,33 +2964,24 @@ function ConversationView(props: ChatViewProps) {
     read: appAddressesRead,
     from: appAddressesFrom,
   } = useConversationAddresses(activeThreadRef);
+  // Browser opens on the address it last showed, or on the conversation's first.
+  const addBrowserSurface = useCallback(() => {
+    if (!activeThreadRef) return;
+    useRightPanelStore.getState().open(activeThreadRef, "browser");
+  }, [activeThreadRef]);
+  const addMacSurface = useCallback(() => {
+    if (!activeThreadRef) return;
+    useRightPanelStore.getState().open(activeThreadRef, "mac");
+  }, [activeThreadRef]);
   const chromeMate =
     activeThreadEnvironmentId === null
       ? undefined
       : zeropsMateAt(zeropsMates, activeThreadEnvironmentId);
   const viewGroupId = chromeMate?.kind === "mate" ? chromeMate.mate.groupId : undefined;
-  // The change the side panel shows on its Changes: its card in the conversation steps back
-  // (picked, its presses quiet), so one primary press stands on the screen.
-  const { subject: panelSubjectShown } = usePanelSubject({
-    threadRef: activeThreadRef,
-    chief: chiefConversation,
-    mate: {
-      name: pageMateName,
-      projectId: chromeMate?.kind === "mate" ? chromeMate.mate.projectId : undefined,
-      groupId: viewGroupId,
-    },
-    addresses: browserAddresses,
-  });
-  const sheetShows = useShownReview();
-  const shownReview =
-    sheetShows ??
-    (codeOpen && panelSubjectShown?.kind === "draft" && viewGroupId !== undefined
-      ? reviewTargetKey({ kind: "change", groupId: viewGroupId, number: panelSubjectShown.number })
-      : null);
   const resolveDraftAddress = useDraftAddresses(
     activeThreadRef,
     viewGroupId,
-    panelDraws({ kind: "app" }, reach),
+    drawnRightPanel.draws,
     appAddresses,
     zeropsThreadModel.calls,
   );
@@ -3019,7 +3066,7 @@ function ConversationView(props: ChatViewProps) {
   );
   // Showing a file rendered dismisses the line it was opened at, in place: the tab stays the
   // tab it is, and its reveal is gone for good, so a remount shows it rendered too.
-  const activeFilePath = storedRightPanel.file?.relativePath ?? null;
+  const activeFilePath = activeFileSurface?.relativePath ?? null;
   const settleFileReveal = useCallback(
     (revealRequestId: number) => {
       if (!activeThreadRef || activeFilePath === null) return;
@@ -3080,16 +3127,16 @@ function ConversationView(props: ChatViewProps) {
         !activeThreadRef ||
         !activeThreadId ||
         !activeProject ||
-        !terminalShown ||
-        (panelTerminals?.groups.find((group) =>
-          group.terminalIds.includes(panelTerminals.activeTerminalId),
-        )?.terminalIds.length ?? MAX_TERMINALS_PER_GROUP) >= MAX_TERMINALS_PER_GROUP
+        activeRightPanelSurface?.kind !== "terminal" ||
+        activeRightPanelSurface.terminalIds.length >= MAX_TERMINALS_PER_GROUP
       ) {
         return;
       }
       withTerminalCwd((cwd) => {
         const terminalId = nextTerminalId(allocatableTerminalIdsRef.current);
-        useRightPanelStore.getState().splitTerminal(activeThreadRef, terminalId, direction);
+        useRightPanelStore
+          .getState()
+          .splitTerminal(activeThreadRef, activeRightPanelSurface.id, terminalId, direction);
         setTerminalFocusRequestId((value) => value + 1);
         void openTerminal({
           environmentId: activeThreadRef.environmentId,
@@ -3108,8 +3155,7 @@ function ConversationView(props: ChatViewProps) {
     },
     [
       activeProject,
-      panelTerminals,
-      terminalShown,
+      activeRightPanelSurface,
       activeThreadId,
       activeThreadRef,
       activeThreadWorktreePath,
@@ -3123,24 +3169,28 @@ function ConversationView(props: ChatViewProps) {
   }, [splitPanelTerminal]);
   const activatePanelTerminal = useCallback(
     (terminalId: string) => {
-      if (!activeThreadRef) return;
-      useRightPanelStore.getState().activateTerminal(activeThreadRef, terminalId);
+      if (!activeThreadRef || activeRightPanelSurface?.kind !== "terminal") return;
+      useRightPanelStore
+        .getState()
+        .activateTerminal(activeThreadRef, activeRightPanelSurface.id, terminalId);
       setTerminalFocusRequestId((value) => value + 1);
     },
-    [activeThreadRef],
+    [activeRightPanelSurface, activeThreadRef],
   );
   const closePanelTerminal = useCallback(
     (terminalId: string) => {
-      if (!activeThreadRef) return;
+      if (!activeThreadRef || activeRightPanelSurface?.kind !== "terminal") return;
       void closeTerminalMutation({
         environmentId: activeThreadRef.environmentId,
         input: { threadId: activeThreadRef.threadId, terminalId, deleteHistory: true },
       });
       storeCloseTerminal(activeThreadRef, terminalId);
-      useRightPanelStore.getState().closeTerminal(activeThreadRef, terminalId);
+      useRightPanelStore
+        .getState()
+        .closeTerminal(activeThreadRef, activeRightPanelSurface.id, terminalId);
       setTerminalFocusRequestId((value) => value + 1);
     },
-    [activeThreadRef, closeTerminalMutation, storeCloseTerminal],
+    [activeRightPanelSurface, activeThreadRef, closeTerminalMutation, storeCloseTerminal],
   );
   const requestCloseTerminal = useCallback(
     (terminalId: string) => {
@@ -3159,6 +3209,16 @@ function ConversationView(props: ChatViewProps) {
       });
     },
     [activeTerminalLabelsById, closePanelTerminal],
+  );
+  const activateRightPanelSurface = useCallback(
+    (surface: RightPanelSurface) => {
+      if (!activeThreadRef) return;
+      useRightPanelStore.getState().activateSurface(activeThreadRef, surface.id);
+      if (surface.kind === "terminal") {
+        setTerminalFocusRequestId((value) => value + 1);
+      }
+    },
+    [activeThreadRef],
   );
   const toggleRightPanel = useCallback(() => {
     if (!activeThreadRef) return;
@@ -3190,6 +3250,39 @@ function ConversationView(props: ChatViewProps) {
     },
     [canMaximizeRightPanel, maximizedRightPanelThreadKey, routeThreadKey],
   );
+  const {
+    closeRightPanelSurface,
+    closeOtherRightPanelSurfaces,
+    closeRightPanelSurfacesToRight,
+    closeAllRightPanelSurfaces,
+  } = useRightPanelSurfaceClosers({
+    activeThreadRef,
+    rightPanelState,
+    allDrawn: rightPanelState.surfaces.length === storedRightPanel.surfaces.length,
+    storeCloseTerminal,
+    closeTerminalMutation,
+    activeTerminalLabelsById,
+  });
+  const copyRightPanelFilePath = useCallback((relativePath: string) => {
+    void writeTextToClipboard(relativePath, "path").then(
+      () => {
+        noticeDoor.add({
+          type: "success",
+          title: "Path copied",
+          description: relativePath,
+        });
+      },
+      (error) => {
+        noticeDoor.add(
+          noticeDoor.stacked({
+            type: "error",
+            title: "Failed to copy path",
+            description: failureWords(error, "An error occurred."),
+          }),
+        );
+      },
+    );
+  }, []);
   // Every conversation is the engine's once the account's engine is up, its record come or not.
   const engineConversation = useAtomValue(mateEngineHostAtom) !== null;
   const persistThreadSettingsForNextTurn = useCallback(
@@ -4398,7 +4491,7 @@ function ConversationView(props: ChatViewProps) {
       if (command === "rightPanel.toggle") {
         event.preventDefault();
         event.stopPropagation();
-        if (panelLaunches(reach)) toggleRightPanel();
+        if (drawnRightPanel.toggle) toggleRightPanel();
         return;
       }
 
@@ -4459,8 +4552,8 @@ function ConversationView(props: ChatViewProps) {
       if (command === "terminal.close") {
         event.preventDefault();
         event.stopPropagation();
-        if (terminalFocusOwner === "right-panel" && terminalShown && panelTerminals !== undefined) {
-          requestClosePanelTerminal(panelTerminals.activeTerminalId);
+        if (terminalFocusOwner === "right-panel" && activeRightPanelSurface?.kind === "terminal") {
+          requestClosePanelTerminal(activeRightPanelSurface.activeTerminalId);
           return;
         }
         if (!terminalUiState.terminalOpen) return;
@@ -4542,14 +4635,13 @@ function ConversationView(props: ChatViewProps) {
     return () => window.removeEventListener("keydown", handler, true);
   }, [
     activeProject,
-    terminalShown,
-    panelTerminals,
+    activeRightPanelSurface,
     activeProjectScripts,
     addTerminalSurface,
     activeThreadRef,
     canInterruptRunningThread,
     watching,
-    reach,
+    drawnRightPanel,
     composerBackgroundWork,
     activeThreadKey,
     terminalUiState.terminalOpen,
@@ -5182,12 +5274,14 @@ function ConversationView(props: ChatViewProps) {
       terminalAvailable={terminalOpens && activeProject !== null}
       terminalOpen={terminalUiState.terminalOpen}
       terminalShortcutLabel={shortcutLabelForCommand(keybindings, "terminal.toggle")}
-      rightPanelAvailable={panelLaunches(reach) && activeProject !== null}
+      rightPanelAvailable={drawnRightPanel.toggle && activeProject !== null}
       rightPanelOpen={rightPanelOpen}
       rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
-      // Suppressed while Subagents is visited: the roster itself is on screen, so the toggle
-      // badge would be pointing at nothing.
-      liveAgentCount={rightPanelVisit === "subagents" ? 0 : agentPanelModel.liveCount}
+      // Suppressed while the Agents surface is visible: the roster itself is
+      // on screen, so the toggle badge would be pointing at nothing.
+      liveAgentCount={
+        rightPanelOpen && activeRightPanelSurface?.kind === "agents" ? 0 : agentPanelModel.liveCount
+      }
       onToggleTerminal={toggleTerminalVisibility}
       onToggleRightPanel={toggleRightPanel}
     />
@@ -5201,6 +5295,20 @@ function ConversationView(props: ChatViewProps) {
       panelToggleControls={panelToggleControls}
     />
   );
+  // The "+" and the app bar's side panel press offer only the pages the person's reach opens.
+  const rightPanelAvailability = panelAvailability(
+    resolveRightPanelAvailability({
+      projectOpen: activeProject !== null,
+      serverThread: isServerThread,
+      hasHelpers: agentPanelModel.hasAgents,
+      zeropsProject: zeropsChrome.projectAvailability,
+      crewStatus: crew.status,
+      chief: chiefConversation,
+      express: expressOn,
+      crewmate: activeThreadShell?.crew != null,
+    }),
+    reach,
+  );
   const conversationTools = isServerThread
     ? {
         threadId: activeThread.id,
@@ -5208,161 +5316,361 @@ function ConversationView(props: ChatViewProps) {
         proposals: mcpProposals,
       }
     : undefined;
-  // The Mate's menu in the app bar opens the panel's set-up pages, each a visit over its place.
+  const onAddRightPanelSurface = (kind: Exclude<RightPanelLauncherKind, "terminal">): void => {
+    switch (kind) {
+      case "files":
+        addFilesSurface();
+        return;
+      case "agents":
+        addAgentsSurface();
+        return;
+      case "browser":
+        addBrowserSurface();
+        return;
+      case "mac":
+        addMacSurface();
+        return;
+      case "data":
+        addDataSurface();
+        return;
+      case "git":
+        addGitSurface();
+        return;
+      case "crew":
+        addCrewSurface();
+        return;
+      case "mcp":
+        openConversationTools();
+        return;
+      case "vault":
+        addVaultSurface();
+        return;
+      case "services":
+        addServicesSurface();
+        return;
+      case "persona":
+        addPersonaSurface();
+        return;
+      case "express":
+        addExpressSurface();
+        return;
+      case "overview":
+        addOverviewSurface();
+        return;
+    }
+    kind satisfies never;
+  };
+  // The app bar's Mate menu lists the same pages as the tab strip's "+", checking those
+  // standing open (`MateAppBar`).
   const sidePanel = {
-    visits: PANEL_VISITS.filter(
-      (visit) =>
-        visit !== "subagents" &&
-        panelVisits(visit, chiefConversation) &&
-        panelDraws({ kind: visit }, reach) &&
-        (visit !== "express" || expressOn) &&
-        // A crewmate's persona is its crew's (`CrewmatePage`), never its Mate's.
-        (visit !== "persona" || activeThreadShell?.crew == null),
+    actions: surfaceActions({
+      availability: rightPanelAvailability,
+      onAdd: onAddRightPanelSurface,
+      onAddTerminal: addTerminalSurface,
+      liveAgentCount: agentPanelModel.liveCount,
+    }),
+    open: new Set<string>(
+      rightPanelOpen ? rightPanelState.surfaces.map((surface) => surface.kind) : [],
     ),
-    visiting: rightPanelVisit ?? null,
-    onVisit: (visit: PanelVisit) => {
-      if (!activeThreadRef) return;
-      if (visit === "tools") openConversationTools();
-      else useRightPanelStore.getState().openVisit(activeThreadRef, visit);
-    },
   };
   // A Mate's conversation is headed by its app bar, whose Mate menu opens the side panel's pages:
   // no corner toggles over it.
   const appBarHeads = headerLead(ownMate.kind, { chief: chiefConversation }) === "strip";
   function renderRightPanel(threadRef: ScopedThreadRef) {
-    const conversation: PanelConversation = {
-      app: {
-        addresses: browserAddresses,
-        read: appAddressesRead,
-        from: appAddressesFrom,
-        site: storedRightPanel.site,
-        chosenSite: storedRightPanel.subject?.kind === "site",
-      },
-      changes: {
-        composerDraftTarget: conversationOffers.write ? composerDraftTarget : null,
-        copy:
-          activeProject && gitCwd
-            ? { environmentId: activeProject.environmentId, cwd: gitCwd, leases: mateLeases }
-            : null,
-      },
-      files:
-        !activeProject || !gitCwd
-          ? null
-          : {
-              environmentId: activeProject.environmentId,
-              cwd: gitCwd,
-              workspaceRoot: activeProject.workspaceRoot,
-              projectName: activeProjectDisplayName ?? activeProject.title,
-              threadRef,
-              composerDraftTarget,
-              keybindings,
-              availableEditors,
-              file: storedRightPanel.file,
-              onOpenFile: openFileSurface,
-              onSettleReveal: settleFileReveal,
-            },
-      data: {
-        service: storedRightPanel.data?.service,
-        maximized: rightPanelMaximized,
-        onAddContext: addTerminalContextToDraft,
-        onOpenService: openDataSurface,
-        onToggleMaximized: canMaximizeRightPanel ? toggleRightPanelMaximized : undefined,
-      },
-      terminal: {
-        terminals: panelTerminals,
-        launchContext: activeTerminalLaunchContext ?? null,
-        focusRequestId: terminalFocusRequestId,
-        keybindings,
-        onAddTerminalContext: addTerminalContextToDraft,
-        onSplitTerminal: splitPanelTerminal,
-        onSplitTerminalVertical: splitPanelTerminalVertical,
-        onNewTerminal: addTerminalSurface,
-        onActiveTerminalChange: activatePanelTerminal,
-        onCloseTerminal: closePanelTerminal,
-        splitShortcutLabel: splitTerminalShortcutLabel ?? undefined,
-        splitVerticalShortcutLabel: splitTerminalVerticalShortcutLabel ?? undefined,
-        newShortcutLabel: newTerminalShortcutLabel ?? undefined,
-        closeShortcutLabel: closeTerminalShortcutLabel ?? undefined,
-        files: terminalFiles,
-      },
-      subagents: {
-        model: agentPanelModel,
-        groups: helperGroups,
-        activities: threadActivities,
-        environmentId: threadRef.environmentId,
-        threadId: threadRef.threadId,
-        waitingOn: helpersWaitOn,
-        showsScript: panelDraws({ kind: "files" }, reach),
-        onAnswer:
-          conversationOffers.write &&
-          helpersWaitOn === null &&
-          (activePendingApproval !== null || activePendingUserInput !== null)
-            ? focusHelperAsk
-            : undefined,
-      },
-      crew: { arrivalOffer: stageOffer, onSignIn: zeropsSignInDialog.openFor },
-      tools: {
-        conversation: conversationTools,
-        focus: toolsRequest?.focus,
-      },
-      // What the person saves lands in the composer like a pasted picture.
-      express: expressOn
-        ? {
-            environmentId: expressHistory.environmentId,
-            history: expressHistory.history,
-            mate: pageMateName,
-            onAnswer: answerPictureAsk,
-            onAttach: (files: File[]) =>
-              composerRef.current?.addDroppedFiles(files, { keepOriginal: true }),
-            threadId: threadRef.threadId,
-            onEditingChange: onExpressEditingChange,
-          }
-        : null,
-    };
-    const sheet = shouldUseRightPanelSheet;
-    const panel = (
-      <SidePanel
-        chief={chiefConversation}
-        conversation={conversation}
-        // A Chief's overview opens wide enough for two of its cards side by side, as its opening's
-        // panel stood (`conversationPanelWidth`).
-        defaultWidth={sheet ? undefined : conversationPanelWidth({ chief: chiefConversation })}
-        {...(appBarHeads && !sheet
-          ? {
-              controls: {
-                maximized: rightPanelMaximized,
-                onToggleMaximized: toggleRightPanelMaximized,
-                onClose: closePreviewPanel,
-              },
+    // A Chief's overview opens wide enough for two of its cards side by side, as its opening's
+    // panel stood (`conversationPanelWidth`).
+    const rightPanelDefaultWidth = conversationPanelWidth({
+      chief: chiefConversation,
+      surfaces: rightPanelState.surfaces,
+    });
+    // The browser is its site under its Mate bar, drawn by `PanelBrowser`: no page and no head over it.
+    const rightPanelPageBody =
+      activeRightPanelSurface && activeRightPanelSurface.kind !== "browser" ? (
+        <Suspense fallback={<Loading label="The panel" shape="room" />}>
+          {(() => {
+            switch (activeRightPanelSurface.kind) {
+              case "terminal":
+                return (
+                  <PersistentThreadTerminalPanel
+                    visible={rightPanelOpen}
+                    threadRef={threadRef}
+                    surface={activeRightPanelSurface}
+                    launchContext={activeTerminalLaunchContext ?? null}
+                    focusRequestId={terminalFocusRequestId}
+                    keybindings={keybindings}
+                    onAddTerminalContext={addTerminalContextToDraft}
+                    onSplitTerminal={splitPanelTerminal}
+                    onSplitTerminalVertical={splitPanelTerminalVertical}
+                    onNewTerminal={addTerminalSurface}
+                    onActiveTerminalChange={activatePanelTerminal}
+                    onCloseTerminal={closePanelTerminal}
+                    splitShortcutLabel={splitTerminalShortcutLabel ?? undefined}
+                    splitVerticalShortcutLabel={splitTerminalVerticalShortcutLabel ?? undefined}
+                    newShortcutLabel={newTerminalShortcutLabel ?? undefined}
+                    closeShortcutLabel={closeTerminalShortcutLabel ?? undefined}
+                    files={terminalFiles}
+                  />
+                );
+              case "agents":
+                return (
+                  <AgentsPanel
+                    key={activeThreadKey}
+                    model={agentPanelModel}
+                    groups={helperGroups}
+                    activities={threadActivities}
+                    environmentId={threadRef.environmentId}
+                    threadId={threadRef.threadId}
+                    waitingOn={helpersWaitOn}
+                    showsScript={drawnRightPanel.draws({ kind: "file" })}
+                    onAnswer={
+                      conversationOffers.write &&
+                      helpersWaitOn === null &&
+                      (activePendingApproval !== null || activePendingUserInput !== null)
+                        ? focusHelperAsk
+                        : undefined
+                    }
+                  />
+                );
+              case "mac":
+                return <ZeropsMacSurface threadRef={zeropsChrome.threadRef} />;
+              case "data":
+                // Every open Data tab stays mounted, the inactive ones hidden:
+                // a switch between db and db2 keeps each tab's tree, selection,
+                // sort and filters exactly where they were.
+                return rightPanelState.surfaces
+                  .filter((surface) => surface.kind === "data")
+                  .map((surface) => {
+                    const service = "service" in surface ? surface.service : undefined;
+                    return (
+                      <div
+                        className="contents"
+                        data-zerops-data-surface={surface.id}
+                        hidden={surface.id !== activeRightPanelSurface.id}
+                        key={`${zeropsChrome.threadRef?.environmentId}:${service ?? ""}`}
+                      >
+                        <RightPanelPageEdgeScope hidden={surface.id !== activeRightPanelSurface.id}>
+                          <ZeropsDataPanel
+                            maximized={rightPanelMaximized}
+                            mateName={pageMateName}
+                            onAddContext={addTerminalContextToDraft}
+                            onAskForDatabase={conversationOffers.write ? askForDatabase : undefined}
+                            onOpenService={openDataSurface}
+                            onToggleMaximized={
+                              canMaximizeRightPanel ? toggleRightPanelMaximized : undefined
+                            }
+                            service={service}
+                            threadRef={zeropsChrome.threadRef}
+                            whose={
+                              pageMateName === undefined ? undefined : `${pageMateName}'s database`
+                            }
+                          />
+                        </RightPanelPageEdgeScope>
+                      </div>
+                    );
+                  });
+              case "git":
+                return (
+                  <LazyCodeChanges
+                    composerDraftTarget={composerDraftTarget}
+                    key={activeThreadKey}
+                    mateName={pageMateName}
+                  />
+                );
+              case "crew":
+                // One Mate's crew: another Mate's draws afresh, its sheets and drafts closed. A crew
+                // closed to this viewer offers the conversation's one way out, its one dialog.
+                return (
+                  <CrewPanel
+                    arrivalOffer={stageOffer}
+                    key={threadRef.environmentId}
+                    onSignIn={zeropsSignInDialog.openFor}
+                    threadRef={threadRef}
+                  />
+                );
+              case "mcp":
+                return (
+                  <McpPanel
+                    conversation={conversationTools}
+                    environmentId={threadRef.environmentId}
+                    focus={toolsRequest?.focus}
+                    key={activeThreadKey}
+                    mateName={pageMateName}
+                    presentation={{ kind: "panel" }}
+                    writable={conversationOffers.write}
+                  />
+                );
+              case "vault":
+                // One Mate's vault: another Mate's draws afresh, nothing open or half-typed carried over.
+                return (
+                  <VaultPanelContainer
+                    environmentId={threadRef.environmentId}
+                    key={threadRef.environmentId}
+                  />
+                );
+              case "services":
+                // One Mate's own project: another Mate's draws its own list.
+                return (
+                  <MateServicesTab
+                    environmentId={threadRef.environmentId}
+                    key={threadRef.environmentId}
+                  />
+                );
+              case "persona":
+                // One Mate's persona: another Mate's draws afresh, no editor or draft carried over.
+                // Choosing and writing it are its operator's (`mateReach`): anyone else reads it.
+                return (
+                  <MatePersonaPanel
+                    environmentId={threadRef.environmentId}
+                    key={threadRef.environmentId}
+                    mate={pageMateName ?? null}
+                    presentation="panel"
+                    writable={reach.operate}
+                  />
+                );
+              case "express":
+                // What the person saves lands in the composer like a pasted picture.
+                return expressOn ? (
+                  <ExpressPanel
+                    environmentId={expressHistory.environmentId}
+                    history={expressHistory.history}
+                    mate={pageMateName}
+                    onAnswer={answerPictureAsk}
+                    onAttach={(files) =>
+                      composerRef.current?.addDroppedFiles(files, { keepOriginal: true })
+                    }
+                    threadId={threadRef.threadId}
+                    onEditingChange={onExpressEditingChange}
+                  />
+                ) : null;
+              case "overview":
+                // The organization's cards, the overview page itself, in the Chief's panel.
+                return (
+                  <div className="h-full min-h-0 overflow-y-auto">
+                    {/* Its cards' Mates wear their own faces, not the Chief's mark. */}
+                    <MateFaceAsMark.Provider value={false}>
+                      <ZeropsProjectsPage inPanel />
+                    </MateFaceAsMark.Provider>
+                  </div>
+                );
+              case "files":
+              case "file":
+                if (!activeProject || !gitCwd) return null;
+                return (
+                  <Suspense fallback={<Loading label="The files" shape="room" />}>
+                    <FilePreviewPanel
+                      key={`${activeProject.environmentId}:${gitCwd}`}
+                      environmentId={activeProject.environmentId}
+                      cwd={gitCwd}
+                      workspaceRoot={activeProject.workspaceRoot}
+                      projectName={activeProjectDisplayName ?? activeProject.title}
+                      threadRef={threadRef}
+                      composerDraftTarget={composerDraftTarget}
+                      keybindings={keybindings}
+                      availableEditors={availableEditors}
+                      relativePath={
+                        activeRightPanelSurface.kind === "file"
+                          ? activeRightPanelSurface.relativePath
+                          : null
+                      }
+                      revealLine={activeFileSurface?.revealLine ?? null}
+                      revealRequestId={activeFileSurface?.revealRequestId ?? 0}
+                      onOpenFile={openFileSurface}
+                      onSettleReveal={settleFileReveal}
+                      onPendingChange={handleFilePendingChange}
+                    />
+                  </Suspense>
+                );
             }
-          : sheet
-            ? isMobileViewport
-              ? // A phone's sheet covers the conversation whole: its way back is its close.
-                { controls: { maximized: false, onClose: closePreviewPanel } }
-              : {
-                  edgeControls: (
-                    <div className="mr-px flex items-center">{panelToggleControls}</div>
-                  ),
-                }
-            : {})}
-        mate={{
-          name: pageMateName,
-          projectId: chromeMate?.kind === "mate" ? chromeMate.mate.projectId : undefined,
-          groupId: viewGroupId,
-        }}
+            const exhaustiveSurface: never = activeRightPanelSurface;
+            return exhaustiveSurface;
+          })()}
+        </Suspense>
+      ) : null;
+    // Every page opens the same way, its head painted before the page itself has read anything.
+    const rightPanelContent =
+      rightPanelPageBody === null || activeRightPanelSurface === null ? null : (
+        <RightPanelPage kind={activeRightPanelSurface.kind} mate={pageMateName}>
+          {rightPanelPageBody}
+        </RightPanelPage>
+      );
+
+    const tabs = (
+      <RightPanelTabs
+        addresses={browserAddresses}
+        groupId={viewGroupId}
+        mode={shouldUseRightPanelSheet ? "sheet" : "inline"}
+        {...(shouldUseRightPanelSheet
+          ? {}
+          : { widthStorageKey: `t3code:preview-panel-width:${activeThreadKey}` })}
+        {...(shouldUseRightPanelSheet || rightPanelDefaultWidth === undefined
+          ? {}
+          : { defaultWidth: rightPanelDefaultWidth })}
+        // Same effective inset as the closed-state titlebar controls
+        // (pr-3 in the tab bar plus this pixel equals the absolute
+        // right inset plus mr-px), so the cluster does not creep when
+        // the sheet opens.
+        {...(appBarHeads && !shouldUseRightPanelSheet ? { onClosePanel: closePreviewPanel } : {})}
+        layoutControls={
+          appBarHeads && !shouldUseRightPanelSheet ? (
+            <RightPanelMaximizeControl
+              maximized={rightPanelMaximized}
+              onToggle={toggleRightPanelMaximized}
+            />
+          ) : shouldUseRightPanelSheet ? (
+            <div className="mr-px flex items-center">
+              {isMobileViewport ? (
+                // A phone's sheet covers the conversation whole: its way back is a close, where
+                // the toggle that opened it stood.
+                <Button
+                  aria-label="Close panel"
+                  onClick={closePreviewPanel}
+                  size="icon-md"
+                  variant="ghost"
+                >
+                  <XIcon />
+                </Button>
+              ) : (
+                panelToggleControls
+              )}
+            </div>
+          ) : null
+        }
         maximized={rightPanelMaximized}
-        may={{ ...reach, write: conversationOffers.write }}
-        mode={sheet ? "sheet" : "inline"}
-        threadRef={threadRef}
-        widthStorageKey={sheet ? undefined : `t3code:preview-panel-width:${activeThreadKey}`}
-      />
+        surfaces={rightPanelState.surfaces}
+        activeSurfaceId={activeRightPanelSurface?.id ?? null}
+        pendingSurfaceIds={pendingFileSurfaceIds}
+        terminalLabelsById={activeTerminalLabelsById}
+        onActivate={activateRightPanelSurface}
+        onCloseSurface={closeRightPanelSurface}
+        onCloseOtherSurfaces={closeOtherRightPanelSurfaces}
+        onCloseSurfacesToRight={closeRightPanelSurfacesToRight}
+        onCloseAllSurfaces={closeAllRightPanelSurfaces}
+        onCopyFilePath={copyRightPanelFilePath}
+        availability={rightPanelAvailability}
+        launcher={drawnRightPanel.launcher}
+        onAdd={onAddRightPanelSurface}
+        onAddTerminal={addTerminalSurface}
+        liveAgentCount={agentPanelModel.liveCount}
+      >
+        {rightPanelContent}
+        <PanelBrowser
+          key={activeThreadKey}
+          threadRef={threadRef}
+          surfaces={rightPanelState.surfaces}
+          activeSurfaceId={activeRightPanelSurface?.id ?? null}
+          addresses={browserAddresses}
+          read={appAddressesRead}
+          from={appAddressesFrom}
+          groupId={viewGroupId}
+        />
+      </RightPanelTabs>
     );
-    return sheet ? (
+    return shouldUseRightPanelSheet ? (
       <RightPanelSheet open onClose={closePreviewPanel}>
-        {panel}
+        {tabs}
       </RightPanelSheet>
     ) : (
-      panel
+      tabs
     );
   }
 
@@ -5467,214 +5775,204 @@ function ConversationView(props: ChatViewProps) {
             />
             <OpenMateProvider>
               <OpenDraftHolderProvider>
-                <ShownReviewContext value={shownReview}>
-                  <ConversationTranscript
-                    timeline={{
-                      open: routeThreadKey,
-                      warm: warmTimelineAsk,
-                      insetMeasured: watching || timelineInsetMeasured,
-                      insetRemembered: watching || rememberedInset !== undefined,
-                      crewTimeline,
-                      timeline: {
-                        // A colleague's Mate is read along as a watched one: its asks wait on its owner.
-                        watching: watching || admissionOwner?.isViewer === false,
-                        arrivalOffer: stageOffer,
-                        agentPanelModel,
-                        helperGroups,
-                        helpersWaitOn,
-                        onOpenAgents:
-                          panelDraws({ kind: "subagents" }, reach) && activeThreadRef !== null
-                            ? () =>
-                                useRightPanelStore
-                                  .getState()
-                                  .openVisit(activeThreadRef, "subagents", { fromChat: true })
-                            : undefined,
-                        working: dockModel,
-                        endNotice,
-                        onDismissEndNotice: watching ? undefined : dismissEndNotice,
-                        liveJobs,
-                        isWorking,
-                        workingStepLabel,
-                        isCompacting,
-                        compactingSince,
-                        originAsks,
-                        mirrorAsks,
-                        startAsks,
-                        startAsk: startReading,
-                        boardAsks,
-                        isStopping,
-                        activeTurnStartedAt: activeWorkStartedAt,
-                        listRef: legendListRef,
-                        timelineEntries: conversationEntries,
-                        changesLeft,
-                        turnsLeft,
-                        releasesEnded,
-                        latestTurn: activeLatestTurn,
-                        runningTurnId: activeRunningTurnId,
-                        activeThreadEnvironmentId: activeThread.environmentId,
-                        routeThreadKey,
-                        keepsDraftMessage:
-                          draftArrival.fromItsDraft ||
-                          (routeKind === "draft" &&
-                            timelineMessages.some((message) => message.role === "user")),
-                        provider:
-                          activeThread.session?.providerName ??
-                          conversationProviderStatus?.driver ??
-                          null,
-                        ...(!watching && activeProject
-                          ? { onRunShellCommand: runShellCommand }
-                          : {}),
-                        onImageExpand: onExpandTimelineImage,
-                        markdownCwd: gitCwd ?? undefined,
-                        resolvedTheme,
-                        timestampFormat,
-                        workspaceRoot: gitCwd ?? undefined,
-                        skills: activeProviderStatus
-                          ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
-                          : EMPTY_PROVIDER_SKILLS,
-                        anchorMessageId: timelineAnchorMessageId,
-                        onAnchorReady: onTimelineAnchorReady,
-                        contentInsetEndAdjustment:
-                          watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
-                        askRoomEnd:
-                          watching || zeropsArrivalHoldsComposer
-                            ? 0
-                            : roomOverEnd({
-                                asking: composerAskingHeight,
-                                inset: composerOverlayHeight,
-                              }) + waitingPointerRoom,
-                        askInComposer: composerAsks,
-                        footReading: zeropsFooter === "held" || crewLineReading,
-                        liveFollowEnabled: timelineLiveFollowEnabled,
-                        onIsAtEndChange,
-                        onPersonInput: onTimelinePersonInput,
-                        onManualNavigation: cancelTimelineLiveFollowForUserNavigation,
-                        cancelPositionRestoreRef,
-                        hideEmptyPlaceholder:
-                          isDraftHeroState ||
-                          threadDetailLoading ||
-                          conversationContentPending({
-                            messageCount: activeThread?.messages.length ?? 0,
-                            shell: activeThreadShell ?? null,
-                          }),
-                        loading: threadDetailLoading && !isDraftHeroState,
-                        syncing: threadSyncPhase !== null || threadDetailLoading,
-                        queuedMessages,
-                        notices: noticesOverComposer
-                          ? EMPTY_CONVERSATION_NOTICES
-                          : conversationNotices,
-                        usagePause: activeThreadShell?.usagePause ?? null,
-                        limit,
-                        away: mateAway,
-                        interruption: activeServerThread?.session?.interruption ?? null,
-                        onRestartContinue:
-                          watching ||
-                          isWorking ||
-                          isSendBusy ||
-                          queueBlockedByPendingRequest ||
-                          !admission.canSend
-                            ? null
-                            : handed.restartContinue,
-                        // A message sent while the limit holds waits, and takes neither press away.
-                        onUsageContinue:
-                          watching || isWorking || queueBlockedByPendingRequest
-                            ? null
-                            : inCrewChat
-                              ? crewLimit?.again == null
-                                ? null
-                                : () => handed.crewContinueOn(crewLimit.again!)
-                              : handed.usageContinue,
-                        continueOn:
-                          watching || isWorking || queueBlockedByPendingRequest
-                            ? null
-                            : inCrewChat
-                              ? crewLimit?.other == null
-                                ? null
-                                : {
-                                    agent: crewLimit.other.label,
-                                    press: () => handed.crewContinueOn(crewLimit.other!.id),
-                                  }
-                              : !engineConversation || continueOnTarget === null
-                                ? null
-                                : {
-                                    agent: continueOnTarget.name,
-                                    press: () => handed.usageContinueOn(continueOnTarget),
-                                  },
-                        usageContinueTries: engineConversation || inCrewChat,
-                        onWithdrawHeldMessage:
-                          !watching && engineConversation ? handed.withdrawHeldMessage : null,
-                        onTakeBackStopped:
-                          !watching && engineConversation ? handed.takeBackStopped : null,
-                        // The viewer's own Mate heads their messages You: absent, as the timeline reads it.
-                        asker:
-                          admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),
-                        onTryAgain:
-                          watching || isWorking || isSendBusy || !admission.canSend
-                            ? null
-                            : handed.tryAgain,
-                        onAimMessage: watching || !admission.canSend ? null : handed.aimMessage,
-                        onSummarise:
-                          watching || isWorking || !admission.canSend
-                            ? null
-                            : handed.compactContext,
-                        onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
-                        queueBlockedByAnswer: queueBlockedByPendingRequest,
-                        questionAskedBelow: !watching && pendingUserInputs.length > 0,
-                        automatedTask: activeThreadTask,
-                        steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
-                          keybindings,
-                          "thread.steerQueuedMessage",
-                          { context: { terminalFocus: false } },
-                        ),
-                        onRemoveQueuedMessage: watching ? undefined : onRemoveQueuedMessage,
-                        topFadeEnabled: true,
-                        loadEarlier: loadEarlierTurns,
-                      },
-                    }}
-                    watcher={
-                      watching
-                        ? {
-                            environmentId,
-                            ownerName: foreignOwnerName,
-                            pendingApprovals,
-                            pendingUserInputs,
-                          }
-                        : undefined
-                    }
-                    overlay={
-                      <>
-                        {/* The conversation's tasks, watched for a refused stop; keyed by the
+                <ConversationTranscript
+                  timeline={{
+                    open: routeThreadKey,
+                    warm: warmTimelineAsk,
+                    insetMeasured: watching || timelineInsetMeasured,
+                    insetRemembered: watching || rememberedInset !== undefined,
+                    crewTimeline,
+                    timeline: {
+                      // A colleague's Mate is read along as a watched one: its asks wait on its owner.
+                      watching: watching || admissionOwner?.isViewer === false,
+                      arrivalOffer: stageOffer,
+                      agentPanelModel,
+                      helperGroups,
+                      helpersWaitOn,
+                      onOpenAgents: panelDraws({ kind: "agents" }, reach)
+                        ? addAgentsSurface
+                        : undefined,
+                      working: dockModel,
+                      endNotice,
+                      onDismissEndNotice: watching ? undefined : dismissEndNotice,
+                      liveJobs,
+                      isWorking,
+                      workingStepLabel,
+                      isCompacting,
+                      compactingSince,
+                      originAsks,
+                      mirrorAsks,
+                      startAsks,
+                      startAsk: startReading,
+                      boardAsks,
+                      isStopping,
+                      activeTurnStartedAt: activeWorkStartedAt,
+                      listRef: legendListRef,
+                      timelineEntries: conversationEntries,
+                      changesLeft,
+                      turnsLeft,
+                      releasesEnded,
+                      latestTurn: activeLatestTurn,
+                      runningTurnId: activeRunningTurnId,
+                      activeThreadEnvironmentId: activeThread.environmentId,
+                      routeThreadKey,
+                      keepsDraftMessage:
+                        draftArrival.fromItsDraft ||
+                        (routeKind === "draft" &&
+                          timelineMessages.some((message) => message.role === "user")),
+                      provider:
+                        activeThread.session?.providerName ??
+                        conversationProviderStatus?.driver ??
+                        null,
+                      ...(!watching && activeProject ? { onRunShellCommand: runShellCommand } : {}),
+                      onImageExpand: onExpandTimelineImage,
+                      markdownCwd: gitCwd ?? undefined,
+                      resolvedTheme,
+                      timestampFormat,
+                      workspaceRoot: gitCwd ?? undefined,
+                      skills: activeProviderStatus
+                        ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
+                        : EMPTY_PROVIDER_SKILLS,
+                      anchorMessageId: timelineAnchorMessageId,
+                      onAnchorReady: onTimelineAnchorReady,
+                      contentInsetEndAdjustment:
+                        watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
+                      askRoomEnd:
+                        watching || zeropsArrivalHoldsComposer
+                          ? 0
+                          : roomOverEnd({
+                              asking: composerAskingHeight,
+                              inset: composerOverlayHeight,
+                            }) + waitingPointerRoom,
+                      askInComposer: composerAsks,
+                      footReading: zeropsFooter === "held" || crewLineReading,
+                      liveFollowEnabled: timelineLiveFollowEnabled,
+                      onIsAtEndChange,
+                      onPersonInput: onTimelinePersonInput,
+                      onManualNavigation: cancelTimelineLiveFollowForUserNavigation,
+                      cancelPositionRestoreRef,
+                      hideEmptyPlaceholder:
+                        isDraftHeroState ||
+                        threadDetailLoading ||
+                        conversationContentPending({
+                          messageCount: activeThread?.messages.length ?? 0,
+                          shell: activeThreadShell ?? null,
+                        }),
+                      loading: threadDetailLoading && !isDraftHeroState,
+                      syncing: threadSyncPhase !== null || threadDetailLoading,
+                      queuedMessages,
+                      notices: noticesOverComposer
+                        ? EMPTY_CONVERSATION_NOTICES
+                        : conversationNotices,
+                      usagePause: activeThreadShell?.usagePause ?? null,
+                      limit,
+                      away: mateAway,
+                      interruption: activeServerThread?.session?.interruption ?? null,
+                      onRestartContinue:
+                        watching ||
+                        isWorking ||
+                        isSendBusy ||
+                        queueBlockedByPendingRequest ||
+                        !admission.canSend
+                          ? null
+                          : handed.restartContinue,
+                      // A message sent while the limit holds waits, and takes neither press away.
+                      onUsageContinue:
+                        watching || isWorking || queueBlockedByPendingRequest
+                          ? null
+                          : inCrewChat
+                            ? crewLimit?.again == null
+                              ? null
+                              : () => handed.crewContinueOn(crewLimit.again!)
+                            : handed.usageContinue,
+                      continueOn:
+                        watching || isWorking || queueBlockedByPendingRequest
+                          ? null
+                          : inCrewChat
+                            ? crewLimit?.other == null
+                              ? null
+                              : {
+                                  agent: crewLimit.other.label,
+                                  press: () => handed.crewContinueOn(crewLimit.other!.id),
+                                }
+                            : !engineConversation || continueOnTarget === null
+                              ? null
+                              : {
+                                  agent: continueOnTarget.name,
+                                  press: () => handed.usageContinueOn(continueOnTarget),
+                                },
+                      usageContinueTries: engineConversation || inCrewChat,
+                      onWithdrawHeldMessage:
+                        !watching && engineConversation ? handed.withdrawHeldMessage : null,
+                      onTakeBackStopped:
+                        !watching && engineConversation ? handed.takeBackStopped : null,
+                      // The viewer's own Mate heads their messages You: absent, as the timeline reads it.
+                      asker:
+                        admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),
+                      onTryAgain:
+                        watching || isWorking || isSendBusy || !admission.canSend
+                          ? null
+                          : handed.tryAgain,
+                      onAimMessage: watching || !admission.canSend ? null : handed.aimMessage,
+                      onSummarise:
+                        watching || isWorking || !admission.canSend ? null : handed.compactContext,
+                      onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
+                      queueBlockedByAnswer: queueBlockedByPendingRequest,
+                      questionAskedBelow: !watching && pendingUserInputs.length > 0,
+                      automatedTask: activeThreadTask,
+                      steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
+                        keybindings,
+                        "thread.steerQueuedMessage",
+                        { context: { terminalFocus: false } },
+                      ),
+                      onRemoveQueuedMessage: watching ? undefined : onRemoveQueuedMessage,
+                      topFadeEnabled: true,
+                      loadEarlier: loadEarlierTurns,
+                    },
+                  }}
+                  watcher={
+                    watching
+                      ? {
+                          environmentId,
+                          ownerName: foreignOwnerName,
+                          pendingApprovals,
+                          pendingUserInputs,
+                        }
+                      : undefined
+                  }
+                  overlay={
+                    <>
+                      {/* The conversation's tasks, watched for a refused stop; keyed by the
                     conversation so one never says another's. */}
-                        {activeThreadTasks.length > 0 &&
-                        isServerThread &&
-                        activeThreadEnvironmentId !== null ? (
-                          <MateTaskWatch
-                            conversationId={activeThread.id}
-                            environmentId={activeThreadEnvironmentId}
-                            key={routeThreadKey}
-                            tasks={activeThreadTasks}
-                          />
-                        ) : null}
-
-                        <ScrollToEndButton
-                          showScrollToBottom={showScrollToBottom}
-                          composerOverlayHeight={watching ? 0 : composerOverlayHeight}
-                          onJumpToLatest={jumpToLatest}
+                      {activeThreadTasks.length > 0 &&
+                      isServerThread &&
+                      activeThreadEnvironmentId !== null ? (
+                        <MateTaskWatch
+                          conversationId={activeThread.id}
+                          environmentId={activeThreadEnvironmentId}
+                          key={routeThreadKey}
+                          tasks={activeThreadTasks}
                         />
-                        {admissionMate.kind === "mate" && !isDraftHeroState ? (
-                          <ConversationWaitingPointer
-                            bottom={
-                              watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
-                            }
-                            cards={waitingCards}
-                            listRef={legendListRef}
-                            threadKey={routeThreadKey}
-                          />
-                        ) : null}
-                      </>
-                    }
-                  />
-                </ShownReviewContext>
+                      ) : null}
+
+                      <ScrollToEndButton
+                        showScrollToBottom={showScrollToBottom}
+                        composerOverlayHeight={watching ? 0 : composerOverlayHeight}
+                        onJumpToLatest={jumpToLatest}
+                      />
+                      {admissionMate.kind === "mate" && !isDraftHeroState ? (
+                        <ConversationWaitingPointer
+                          bottom={
+                            watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
+                          }
+                          cards={waitingCards}
+                          listRef={legendListRef}
+                          threadKey={routeThreadKey}
+                        />
+                      ) : null}
+                    </>
+                  }
+                />
               </OpenDraftHolderProvider>
             </OpenMateProvider>
 
@@ -6022,8 +6320,8 @@ function ConversationView(props: ChatViewProps) {
       </div>
 
       <RightPanelBoundary
+        activeSurfaceId={activeRightPanelSurface?.id ?? null}
         open={rightPanelOpen}
-        page={rightPanelVisit ?? rightPanelPlace}
         render={renderRightPanel}
         threadRef={activeThreadRef}
       />

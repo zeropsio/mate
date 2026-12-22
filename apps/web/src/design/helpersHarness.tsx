@@ -26,7 +26,7 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 
 import { AgentsPanel } from "~/components/AgentsPanel";
-import { HarnessVisit } from "./panel-frame.fixtures";
+import { RightPanelPage } from "~/components/RightPanelPage";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { showHelpers } from "~/components/chat/helperFocus";
 import { helperGroupsOf } from "~/components/chat/helperGroups.logic";
@@ -346,7 +346,7 @@ function Harness() {
           className="absolute inset-y-0 end-0 z-10 h-full max-w-full border-l border-border bg-background sm:relative"
           style={{ width }}
         >
-          <HarnessVisit backTo="Chat" mate="Amos" visit="subagents">
+          <RightPanelPage kind="agents" mate="Amos">
             <AgentsPanel
               activities={activities}
               environmentId={ENVIRONMENT}
@@ -357,7 +357,7 @@ function Harness() {
               showsScript
               onAnswer={state === "needs-answer" ? ignore : undefined}
             />
-          </HarnessVisit>
+          </RightPanelPage>
         </aside>
       ) : null}
     </div>

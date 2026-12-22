@@ -2,21 +2,12 @@ import type {
   ContextMenuItem as TreeContextMenuItem,
   ContextMenuOpenContext as TreeContextMenuOpenContext,
 } from "@pierre/trees";
-import type { GitStatusEntry } from "@pierre/trees";
 import type { EnvironmentId, ProjectEntry } from "@t3tools/contracts";
 import { FileTree, useFileTree, useFileTreeSearch } from "@pierre/trees/react";
 import { serializeComposerFileLink } from "@t3tools/shared/composerTrigger";
-import { FilesIcon, RotateCw } from "lucide-react";
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { RotateCw } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
 
-import {
-  PanelEmpty,
-  PanelFailure,
-  PanelPageBar,
-  PanelPageBody,
-  PanelReading,
-} from "~/components/sidePanel/PanelPageParts";
-import { Card } from "~/components/ui/card";
 import { PanelBar } from "~/components/ui/panel-bar";
 import { Spinner } from "~/components/ui/spinner";
 import { Button } from "~/components/ui/button";
@@ -29,6 +20,7 @@ import { readLocalApi } from "~/localApi";
 import { T3_PIERRE_ICONS } from "~/pierre-icons";
 
 import { createFileTreeDragMentionController } from "./fileTreeDragMention";
+import { FileBrowserPanelState } from "./FileBrowserPanelState";
 import { FILES_TREE_OPEN_DEPTH, replaceTreePaths } from "./fileTreePaths";
 import { TREE_UNSAFE_CSS } from "./treeStyle";
 import { useProjectEntriesQuery } from "./projectFilesQueryState";
@@ -45,19 +37,6 @@ interface FileBrowserPanelProps {
   selectedPathRevealId: number;
   onOpenFile: (relativePath: string) => void;
   onRefreshSelectedFile?: () => void;
-  /**
-   * The tree is the Files page itself, under the page's bar, rather than a pane beside an open
-   * file: its bar is the page's, and it says what it holds while it reads, fails or is empty.
-   */
-  readonly page?: boolean;
-  /** What the version heading the panel changed, marked in the tree. */
-  readonly changed?: ReadonlyArray<GitStatusEntry> | undefined;
-  /** Over the tree on the page: what the version changed, which a person looks for first. */
-  readonly above?: ReactNode;
-  /** At the page bar's end: what was typed here and is not written yet. */
-  readonly barEnd?: ReactNode;
-  /** What the page says while the folder holds nothing. */
-  readonly empty?: ReactNode;
 }
 
 function treePath(entry: ProjectEntry): string {
@@ -102,7 +81,7 @@ function FileSearchField(props: {
         size="sm"
         value={props.value}
         aria-label={props.ariaLabel}
-        placeholder="Find a file"
+        placeholder="Search files"
         spellCheck={false}
         onChange={(event) => props.onValueChange(event.target.value)}
         onKeyDown={(event) => {
@@ -132,11 +111,6 @@ export default function FileBrowserPanel({
   selectedPathRevealId,
   onOpenFile,
   onRefreshSelectedFile,
-  page = false,
-  changed,
-  above,
-  barEnd,
-  empty,
 }: FileBrowserPanelProps) {
   const { resolvedTheme } = useTheme();
   const composerRef = useComposerHandleContext();
@@ -291,11 +265,6 @@ export default function FileBrowserPanel({
     onRefreshSelectedFile?.();
   };
 
-  // The version's changes mark their rows; none where nothing heads the panel with a change.
-  useEffect(() => {
-    model.setGitStatus(changed);
-  }, [changed, model]);
-
   useEffect(() => {
     if (previousTreePathsRef.current === treePaths) return;
     entryKindsRef.current = entryKinds;
@@ -391,100 +360,39 @@ export default function FileBrowserPanel({
     };
   }, [dragMention]);
 
-  const searchField = (
-    <FileSearchField
-      name="project-files-search"
-      ariaLabel={`Search ${projectName} files`}
-      value={search.value}
-      onValueChange={handleSearchValueChange}
-      onClose={search.close}
-    />
-  );
-  const refresh = (
-    <RefreshFilesButton isPending={entriesQuery.isPending} onRefresh={handleRefresh} />
-  );
-  const tree = (
-    <FileTree
-      model={model}
-      aria-label={`${projectName} files`}
-      className="min-h-0 flex-1 overflow-hidden"
-      style={{
-        colorScheme: resolvedTheme,
-        ["--trees-fg-override" as string]: "var(--contrast-foreground)",
-      }}
-    />
-  );
-  // On the page the tree stands on its card's ground: one ground, no darker box inside it.
-  const treeOnCard = (
-    <FileTree
-      model={model}
-      aria-label={`${projectName} files`}
-      className="min-h-0 flex-1 overflow-hidden"
-      style={{
-        colorScheme: resolvedTheme,
-        ["--trees-fg-override" as string]: "var(--contrast-foreground)",
-        ["--trees-bg-override" as string]: "var(--card)",
-      }}
-    />
-  );
-  // Until the Mate lists the folder, a listing that failed or holds nothing is said in its place.
-  const listed = entriesQuery.data !== null;
-  const held = listed ? null : entriesQuery.error !== null ? (
-    <PanelFailure
-      cause="The files didn't load."
-      onRetry={entriesQuery.isPending ? undefined : handleRefresh}
-      why={entriesQuery.error}
-    />
-  ) : (
-    <PanelReading label="The files" shape="lines" />
-  );
-
   return (
     <div
       ref={panelRef}
       className="flex min-h-0 flex-1 flex-col bg-background"
       data-file-browser-panel={`${environmentId}:${cwd}`}
     >
-      {page ? (
-        <>
-          <PanelPageBar
-            end={
-              <>
-                {barEnd}
-                {refresh}
-              </>
-            }
-          >
-            {searchField}
-          </PanelPageBar>
-          {held ??
-            (entries.length === 0 ? (
-              (empty ?? (
-                <PanelEmpty mark={<FilesIcon />} title="No files yet">
-                  Nothing is written here yet.
-                </PanelEmpty>
-              ))
-            ) : (
-              <PanelPageBody fill>
-                <div className="flex min-h-0 flex-1 flex-col gap-6">
-                  {above}
-                  <Card className="min-h-0 flex-1 overflow-hidden" size="rows" variant="flat">
-                    {treeOnCard}
-                  </Card>
-                </div>
-              </PanelPageBody>
-            ))}
-        </>
-      ) : (
-        <>
-          <PanelBar data-surface-subheader>
-            {/* The search leads, its words on the panel's gutter; the refresh is the row's end. */}
-            {searchField}
-            {refresh}
-          </PanelBar>
-          {held ?? tree}
-        </>
-      )}
+      <PanelBar data-surface-subheader>
+        {/* The search leads, its words on the panel's gutter; the refresh is the row's end. */}
+        <FileSearchField
+          name="project-files-search"
+          ariaLabel={`Search ${projectName} files`}
+          value={search.value}
+          onValueChange={handleSearchValueChange}
+          onClose={search.close}
+        />
+        <RefreshFilesButton isPending={entriesQuery.isPending} onRefresh={handleRefresh} />
+      </PanelBar>
+      <FileBrowserPanelState
+        hasData={entriesQuery.data !== null}
+        error={entriesQuery.error}
+        isPending={entriesQuery.isPending}
+        onRetry={handleRefresh}
+      >
+        <FileTree
+          model={model}
+          aria-label={`${projectName} files`}
+          className="min-h-0 flex-1 overflow-hidden"
+          style={{
+            colorScheme: resolvedTheme,
+            ["--trees-fg-override" as string]: "var(--contrast-foreground)",
+          }}
+        />
+      </FileBrowserPanelState>
     </div>
   );
 }

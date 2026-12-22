@@ -53,6 +53,11 @@ import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
 import { mergedGateRuns, mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
+import {
+  SurfaceMenuItems,
+  SurfaceSheetRows,
+  type SurfaceAction,
+} from "~/components/RightPanelTabs";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { crewCommands } from "~/zerops/crew/crewCommands";
@@ -84,15 +89,9 @@ import { useOpenMate } from "~/zerops/useOpenMate";
 import { useMateTasksAsked } from "~/zerops/mateTasksAsk";
 
 import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
-import { mateSetupStates } from "./MateSetupStates";
-import {
-  MateSetupItems,
-  MateSetupRows,
-  type MateSetupPages,
-  type MateSetupStates,
-} from "./MateSetupMenu";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
+import { panelPageStates } from "./PanelPageStates";
 import { crewsCardHandle } from "./crewsCard";
 import { TaskPress, type TasksPanelContent } from "./TasksPanel";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
@@ -117,9 +116,8 @@ export function AppBarSeat({ children }: { readonly children: ReactNode }) {
 }
 
 const NO_SIDE_PANEL: AppBarSidePanel = {
-  visits: [],
-  visiting: null,
-  onVisit: () => {},
+  actions: [],
+  open: new Set(),
 };
 /**
  * A Mate's pill while its conversation is on its way (`MateLinkStage`): what is known without the
@@ -150,8 +148,12 @@ export function MateAppBarStandIn({
   );
 }
 
-/** The side panel's set-up pages the Mate's menu opens (ChatView's). */
-export type AppBarSidePanel = MateSetupPages;
+/** What the side panel press lists and whether the panel stands open (ChatView's). */
+export interface AppBarSidePanel {
+  readonly actions: readonly SurfaceAction[];
+  /** The pages standing open in the panel, by kind. */
+  readonly open: ReadonlySet<string>;
+}
 
 /** A crew run that works now, or is getting ready to: its faces stand on the pill. */
 const AT_WORK = new Set([
@@ -713,24 +715,27 @@ export function MateAppBar({
     said: saidOf(row),
     onOpen: () => openRow(row),
   });
-  // How each set-up page stands, from its owner while the menu is open (`mateSetupStates`): the
-  // crew at work as its card counts it.
-  const crewState =
-    card !== null && crewAtWork ? (
-      <CrewRunSaid meter={card.meter} word={card.phaseWords} />
-    ) : bar.crew === null ? undefined : (
-      MATE_BAR_WORDS.crewFree
-    );
-  const setupStates: MateSetupStates = mateSetupStates({
+  // How a page stands, from its owner while the menu is open: the crew at work as its card counts it.
+  const pageStates = panelPageStates({
     projectId: mate.projectId,
-    crew: crewState,
+    crew:
+      card !== null && crewAtWork ? (
+        <CrewRunSaid meter={card.meter} word={card.phaseWords} />
+      ) : undefined,
   });
+  const panelActions = sidePanel?.actions;
+  const panelOpenKinds = sidePanel?.open;
   const panelSheet = useCallback(
     (close: () => void) =>
-      sidePanel === null ? null : (
-        <MateSetupRows onPicked={close} setup={sidePanel} states={setupStates} />
+      panelActions === undefined ? null : (
+        <SurfaceSheetRows
+          actions={panelActions}
+          onPicked={close}
+          open={panelOpenKinds}
+          states={pageStates}
+        />
       ),
-    [setupStates, sidePanel],
+    [pageStates, panelActions, panelOpenKinds],
   );
 
   return (
@@ -845,8 +850,12 @@ export function MateAppBar({
         onReleaseSheet={projectParts.onReleaseSheet}
         releaseCard={projectParts.releaseCard}
         panelMenu={
-          sidePanel !== null && panelLaunches(reach) && sidePanel.visits.length > 0 ? (
-            <MateSetupItems setup={sidePanel} states={setupStates} />
+          sidePanel !== null && panelLaunches(reach) ? (
+            <SurfaceMenuItems
+              actions={sidePanel.actions}
+              open={sidePanel.open}
+              states={pageStates}
+            />
           ) : null
         }
         panelSheet={panelSheet}

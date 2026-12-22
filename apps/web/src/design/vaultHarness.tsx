@@ -2,7 +2,7 @@
  * The Vault tab in the right panel as the app lays it out at the owner's size: 1786 wide, the
  * left menu at 435 (`?menu=` for another), the panel at its default 540 beside the conversation.
  *
- * The real `VaultPanelBody` in the real side panel frame, over the fixture view
+ * The real `VaultPanelBody` in the real `RightPanelTabs`, over the fixture view
  * (`vaultFixture.ts`). `?state=` — `ready` (the default), `unread` (reading), `failed` (what it
  * kept, under the failure), `failed-empty` (a read that failed before any answer), `live` (nothing
  * waits), `apps` (two apps with values of their own), `mate` (the Mate's own vault holds values),
@@ -25,7 +25,9 @@ import {
   type ComposerPromptEditorHandle,
 } from "~/components/ComposerPromptEditor";
 import { ConfirmDialogHost } from "~/components/ConfirmDialogHost";
-import { HarnessVisit } from "./panel-frame.fixtures";
+import { RightPanelPage } from "~/components/RightPanelPage";
+import { RightPanelTabs } from "~/components/RightPanelTabs";
+import type { RightPanelSurface } from "~/rightPanelStore";
 import { Button } from "~/components/ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { VaultAddCard } from "~/components/zerops/vault/VaultEditors";
@@ -38,6 +40,7 @@ import {
   vaultFixtureImpact,
 } from "~/components/zerops/vault/vaultFixture";
 import { VAULT_STORE_FIXTURE } from "~/components/zerops/vault/vaultStoreFixture";
+import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -58,6 +61,25 @@ const VIEWS: Record<string, VaultView> = {
   mate: VAULT_MATE_FIXTURE,
 };
 const VIEW = params.get("data") === "store" ? VAULT_STORE_FIXTURE : (VIEWS[STATE] ?? VAULT_FIXTURE);
+
+/** `?tabs=many`: the ten tabs a stress run opened, more than the panel's strip holds. */
+const MANY_TABS = params.get("tabs") === "many";
+const TEN_TABS: RightPanelSurface[] = [
+  { id: "browser", kind: "browser" },
+  {
+    id: "terminal:1",
+    kind: "terminal",
+    resourceId: "1",
+    terminalIds: ["1"],
+    activeTerminalId: "1",
+  },
+  { id: "files", kind: "files" },
+  { id: "git", kind: "git" },
+  { id: "data", kind: "data" },
+  { id: "mcp", kind: "mcp" },
+  { id: "vault", kind: "vault" },
+  { id: "agents", kind: "agents" },
+];
 
 const TYPED = "Here is the key for the checkout's payments: ";
 
@@ -147,34 +169,60 @@ function Harness() {
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
       <div className="min-w-0 flex-1" />
-      <HarnessVisit mate="Fen" visit="vault" width={540}>
-        <VaultPanelBody
-          actor={ACTOR}
-          impactOf={(scope, write) => vaultFixtureImpact(VIEW, scope, write)}
-          onRestart={() => new Promise((resolve) => setTimeout(resolve, 1200))}
-          {...(REVEAL_SLOW
-            ? {
-                onReveal: () =>
-                  new Promise((resolve) =>
-                    setTimeout(() => resolve({ ok: true, value: "example-only" }), 30_000),
-                  ),
-              }
-            : {})}
-          onRetry={noop}
-          onWrite={async () => {
-            await new Promise((resolve) => setTimeout(resolve, 600));
-            return FAIL
-              ? { ok: false, code: "projectEnvDuplicateKey", message: null }
-              : { ok: true };
-          }}
-          view={VIEW}
-          who={
-            ACTOR === "mate"
-              ? { kind: "mate", name: "Fen", tint: "olive" }
-              : { kind: "environment", name: "prod" }
-          }
-        />
-      </HarnessVisit>
+      <RightPanelTabs
+        activeSurfaceId="vault"
+        availability={resolveRightPanelAvailability({
+          projectOpen: true,
+          serverThread: true,
+          zeropsProject: "available",
+          crewStatus: "applied",
+        })}
+        defaultWidth={540}
+        liveAgentCount={0}
+        maximized={false}
+        mode="inline"
+        onActivate={noop}
+        onAdd={noop}
+        onAddTerminal={noop}
+        onCloseAllSurfaces={noop}
+        onCloseOtherSurfaces={noop}
+        onCloseSurface={noop}
+        onCloseSurfacesToRight={noop}
+        onCopyFilePath={noop}
+        pendingSurfaceIds={new Set()}
+        surfaces={MANY_TABS ? TEN_TABS : [{ id: "vault", kind: "vault" }]}
+        terminalLabelsById={new Map()}
+        widthStorageKey="mate:design-vault:panel-width"
+      >
+        <RightPanelPage kind="vault" mate="Fen">
+          <VaultPanelBody
+            actor={ACTOR}
+            impactOf={(scope, write) => vaultFixtureImpact(VIEW, scope, write)}
+            onRestart={() => new Promise((resolve) => setTimeout(resolve, 1200))}
+            {...(REVEAL_SLOW
+              ? {
+                  onReveal: () =>
+                    new Promise((resolve) =>
+                      setTimeout(() => resolve({ ok: true, value: "example-only" }), 30_000),
+                    ),
+                }
+              : {})}
+            onRetry={noop}
+            onWrite={async () => {
+              await new Promise((resolve) => setTimeout(resolve, 600));
+              return FAIL
+                ? { ok: false, code: "projectEnvDuplicateKey", message: null }
+                : { ok: true };
+            }}
+            view={VIEW}
+            who={
+              ACTOR === "mate"
+                ? { kind: "mate", name: "Fen", tint: "olive" }
+                : { kind: "environment", name: "prod" }
+            }
+          />
+        </RightPanelPage>
+      </RightPanelTabs>
     </div>
   );
 }

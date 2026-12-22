@@ -33,7 +33,7 @@ export const useConversationToolsStore = create<ConversationToolsState>()((set) 
         ...(server === undefined ? {} : { focus: { server } }),
       },
     });
-    useRightPanelStore.getState().openVisit(thread, "tools");
+    useRightPanelStore.getState().open(thread, "mcp");
   },
   close: (threadKey) =>
     set((state) => (state.request?.threadKey === threadKey ? { request: null } : state)),

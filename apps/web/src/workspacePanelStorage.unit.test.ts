@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import ThreadTerminalDrawer from "./components/ThreadTerminalDrawer";
-import { useDiffPanelStore } from "./diffPanelStore";
+import { selectThreadDiffPanelSelection, useDiffPanelStore } from "./diffPanelStore";
 import { createMemoryStorage } from "./lib/storage";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "./terminalUiStateStore";
 import { DEFAULT_THREAD_TERMINAL_HEIGHT } from "./types";
@@ -23,6 +23,7 @@ const threadKey = scopedThreadKey(thread);
 const otherThreadKey = scopedThreadKey(otherThread);
 
 const diffKey = accountStorageKeyOf(owner, "t3code:diff-panel-state:v2");
+const legacyDiffKey = accountStorageKeyOf(owner, "t3code:diff-panel-state:v1");
 const terminalKey = accountStorageKeyOf(owner, "t3code:terminal-state:v2");
 const legacyTerminalKey = accountStorageKeyOf(owner, "t3code:terminal-state:v1");
 
@@ -114,10 +115,66 @@ it("RP7: An unreadable terminal layout defaults its thread and keeps other threa
   expect(storage.getItem(legacyTerminalKey)).toBe(legacyBytes);
 });
 
-// witness: apps/web/src/diffPanelStore.ts | { diffRenderMode: DiffRenderMode } → { diffRenderMode: Schema.String }
-it("RP8: An unreadable diff render mode uses its default", () => {
-  save(diffKey, 0, { diffRenderMode: "unified" });
+// witness: apps/web/src/diffPanelStore.ts | byThreadKey: ForwardCompatibleRecord(DiffPanelSelection), → byThreadKey: Schema.Record(Schema.String, DiffPanelSelection),
+it("RP8: An unreadable diff selection or render mode uses its default without losing other selections", () => {
+  save(diffKey, 0, {
+    byThreadKey: {
+      [threadKey]: { kind: "future", repository: "api" },
+      [otherThreadKey]: { kind: "unstaged", repository: "web" },
+    },
+    diffRenderMode: "unified",
+  });
 
   openAccountLifetime(owner);
-  expect(useDiffPanelStore.getState().diffRenderMode).toBe("stacked");
+  const { byThreadKey, diffRenderMode } = useDiffPanelStore.getState();
+  expect(selectThreadDiffPanelSelection(byThreadKey, thread)).toEqual({
+    kind: "branch",
+    baseRef: null,
+  });
+  expect(selectThreadDiffPanelSelection(byThreadKey, otherThread)).toEqual({
+    kind: "unstaged",
+    repository: "web",
+  });
+  expect(diffRenderMode).toBe("stacked");
+});
+
+// witness: apps/web/src/diffPanelStore.ts | ForwardCompatibleRecord(Schema.NullOr(Schema.String)) → Schema.Record(Schema.String, Schema.NullOr(Schema.String))
+it("RP-BASEKEPT: A saved comparison base survives any storage version and an unreadable base in another repository", async () => {
+  const legacyBytes = save(legacyDiffKey, 3, {
+    branchBaseRefByThreadKey: { [threadKey]: { api: "origin/main" } },
+  });
+  const bases = { "": "main", api: "origin/review", web: null };
+  for (const version of [0, 3, 99]) {
+    save(diffKey, version, {
+      branchBaseRefByThreadKey: {
+        [threadKey]: { ...bases, constructor: { ref: "unreadable" } },
+        [otherThreadKey]: { web: "release" },
+      },
+    });
+
+    openAccountLifetime(owner);
+    const store = useDiffPanelStore.getState();
+    expect(store.branchBaseRefByThreadKey, `storage version ${version}`).toEqual({
+      [threadKey]: bases,
+      [otherThreadKey]: { web: "release" },
+    });
+    store.selectGitScope(thread, "branch", "api");
+    expect(
+      selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, thread),
+    ).toEqual({
+      kind: "branch",
+      baseRef: "origin/review",
+      repository: "api",
+    });
+    store.selectGitScope(thread, "branch", "constructor");
+    expect(
+      selectThreadDiffPanelSelection(useDiffPanelStore.getState().byThreadKey, thread),
+    ).toEqual({
+      kind: "branch",
+      baseRef: null,
+      repository: "constructor",
+    });
+    await closeAccountLifetime();
+  }
+  expect(storage.getItem(legacyDiffKey)).toBe(legacyBytes);
 });

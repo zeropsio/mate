@@ -29,7 +29,7 @@ const UNREAD_ATOM = Atom.make<ReadonlyArray<string> | null>(null);
 const UNREAD_WAIT_MS = 3000;
 
 /** The checkouts; `null` while the topology or a checkout's status is still read, however long. */
-function useMateCheckouts(
+export function useMateCheckouts(
   environmentId: EnvironmentId | null,
   /** The thread's leases (`useThreadLeases`); none for a thread bound to none. */
   leases: ReadonlyArray<CheckoutLease>,

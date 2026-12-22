@@ -1,27 +1,24 @@
 /**
- * Which of a conversation's side panel pages open for the person in it: each place and visit
- * behind one door of the Mate (`mateReach`), and the person's reach decides. A visit their reach
- * does not open is neither drawn nor offered; a place stays in the strip, which never changes, and
- * says whose it is. A press that would open what is not theirs is words, never a link or a button.
- * Pure.
+ * Which pages a conversation's side panel opens for the person in it: each kind behind one door of
+ * the Mate (`mateReach`), and the person's reach decides. A page their reach does not open is
+ * neither drawn nor offered; a press that would open one is words, never a link or a button. Pure.
  */
 import type { MateDoor, MateReach } from "@t3tools/shared/mateReach";
 
-import type { PanelPlace, PanelVisit } from "../sidePanel/sidePanel.logic";
+import type { RightPanelAvailability, RightPanelKind } from "~/rightPanelKinds";
+import type { RightPanelSurface, ThreadRightPanelState } from "~/rightPanelStore";
 
-/** A page of the panel by what decides it: the place or visit it is. */
-export type PanelTarget = { readonly kind: PanelPlace | PanelVisit };
+/** A surface by what decides it: its kind. */
+export type PanelTarget = { readonly kind: RightPanelSurface["kind"] };
 
 /** The door each page stands behind. */
 const PANEL_DOORS = {
-  // Its sites, at their public addresses; a Draft's changes, HQ's records read as the Mate's
-  // person reads them.
-  app: "read",
-  changes: "read",
+  // Its sites, at their public addresses.
+  browser: "read",
   // What Zerops shows Read only: the Mate's structure and state, not its container.
-  subagents: "read",
+  agents: "read",
   crew: "read",
-  tools: "read",
+  mcp: "read",
   // Read by anyone with a way in; choosing and writing it are its operator's (`PersonaPanel`).
   persona: "read",
   // The project's values, read with the person's own Zerops session: Zerops hides secret values
@@ -31,6 +28,8 @@ const PANEL_DOORS = {
   services: "read",
   // The container's own: what Zerops gives Full access (its file browser, SSH terminal, code).
   files: "work",
+  file: "work",
+  git: "work",
   data: "work",
   terminal: "work",
   // The operator's own: their paired Mac, and pictures that end in their message.
@@ -38,17 +37,70 @@ const PANEL_DOORS = {
   express: "operate",
   // A Chief's alone, and a Chief admits only its person to operate.
   overview: "operate",
-} as const satisfies Record<PanelPlace | PanelVisit, MateDoor>;
+} as const satisfies Record<RightPanelSurface["kind"], MateDoor>;
 
-/** Whether the conversation's panel draws the page for the person in it. */
-export function panelDraws(target: PanelTarget, reach: MateReach): boolean {
-  return reach[PANEL_DOORS[target.kind]];
+/** Whether the conversation's panel draws the surface for the person in it. */
+export function panelDraws(surface: PanelTarget, reach: MateReach): boolean {
+  return reach[PANEL_DOORS[surface.kind]];
 }
 
 /**
- * Whether the person in the conversation is offered its panel at all (its toggle, the Mate's
- * menu's set-up pages): whenever their reach opens a page of it. Every role with a way in reads.
+ * The pages offered to open (the "+", the app bar's side panel press): a page the person's reach
+ * does not open is hidden, never a disabled card, which would say it exists for them.
+ */
+export function panelAvailability(
+  availability: Readonly<Record<RightPanelKind, RightPanelAvailability>>,
+  reach: MateReach,
+): Record<RightPanelKind, RightPanelAvailability> {
+  const offered = { ...availability };
+  for (const kind of Object.keys(PANEL_DOORS) as RightPanelKind[]) {
+    if (!panelDraws({ kind }, reach)) offered[kind] = "hidden";
+  }
+  return offered;
+}
+
+/** Which surfaces the conversation's panel draws for the person in it. */
+type PanelDraws = (surface: PanelTarget) => boolean;
+
+export interface ConversationPanel {
+  readonly panel: ThreadRightPanelState;
+  /** The header's toggle: while the person may open a page, or one stands to show. */
+  readonly toggle: boolean;
+  /** The "+" and its cards, and the app bar's side panel press. */
+  readonly launcher: boolean;
+  readonly draws: PanelDraws;
+}
+
+/**
+ * Whether the person in the conversation is offered the panel's pages to open (the "+", the app
+ * bar's side panel press): whenever their reach opens one. Every role with a way in reads.
  */
 export function panelLaunches(reach: MateReach): boolean {
   return reach.read || reach.work || reach.operate;
+}
+
+/** The conversation's stored panel, projected for its Mate and the person's reach in it. */
+export function conversationPanel(
+  state: ThreadRightPanelState,
+  reach: MateReach,
+): ConversationPanel {
+  const draws: PanelDraws = (surface) => panelDraws(surface, reach);
+  const launcher = panelLaunches(reach);
+  const surfaces = state.surfaces.filter(draws);
+  if (surfaces.length === state.surfaces.length) {
+    return { panel: state, toggle: launcher || surfaces.length > 0, launcher, draws };
+  }
+  const active =
+    surfaces.find((surface) => surface.id === state.activeSurfaceId) ?? surfaces[0] ?? null;
+  return {
+    panel: {
+      // Open with no tab drawn, it shows the pages to open, where the person is offered any.
+      isOpen: state.isOpen && (launcher || active !== null),
+      activeSurfaceId: active?.id ?? null,
+      surfaces,
+    },
+    toggle: launcher || active !== null,
+    launcher,
+    draws,
+  };
 }

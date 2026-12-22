@@ -14,7 +14,8 @@ import type { ComponentProps } from "react";
 import { PictureAskContext, usePictureAsks } from "~/components/ask/PictureAsk";
 import { ConversationTranscript } from "~/components/chat/ConversationTranscript";
 import { ExpressPanel } from "~/components/express/ExpressPanel";
-import { HarnessVisit } from "./panel-frame.fixtures";
+import { RightPanelPage } from "~/components/RightPanelPage";
+import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { AppLinkContext } from "~/components/ServiceBrowserLink";
 import type { TimelineEntry } from "~/session-logic";
 import type { ChatImageAttachment, ChatMessage } from "~/types";
@@ -329,6 +330,28 @@ const transcriptOf = (
 /** Every link a Mate's words hold opens in the app: an Adobe Express design's in its tab. */
 const openInApp = () => ignore;
 
+/** The pages a Mate's conversation offers, the Adobe Express tab among them. */
+const AVAILABILITY = {
+  overview: "hidden",
+  browser: "available",
+  mac: "hidden",
+  git: "available",
+  agents: "hidden",
+  crew: "hidden",
+  files: "available",
+  file: "available",
+  data: "available",
+  vault: "available",
+  services: "available",
+  terminal: "available",
+  mcp: "available",
+  persona: "available",
+  express: "available",
+  change: "available",
+  draft: "available",
+  task: "available",
+} as const;
+
 export interface AdobeScene {
   readonly messages: ReadonlyArray<ChatMessage>;
   /** The Adobe Express tab open beside the conversation, holding what the conversation made. */
@@ -347,16 +370,40 @@ export function AdobeSceneView({ messages, panel }: AdobeScene) {
             <Transcript {...transcriptOf(messages)} />
           </div>
           {panel === undefined ? null : (
-            <HarnessVisit mate={MATE} visit="express" width={540}>
-              <ExpressPanel
-                environmentId={environmentId}
-                history={panel}
-                mate={MATE}
-                onAnswer={ignore}
-                onAttach={ignore}
-                threadId={threadId}
-              />
-            </HarnessVisit>
+            <RightPanelTabs
+              activeSurfaceId="express"
+              availability={AVAILABILITY}
+              defaultWidth={540}
+              liveAgentCount={0}
+              maximized={false}
+              mode="inline"
+              onActivate={ignore}
+              onAdd={ignore}
+              onAddTerminal={ignore}
+              onCloseAllSurfaces={ignore}
+              onCloseOtherSurfaces={ignore}
+              onCloseSurface={ignore}
+              onCloseSurfacesToRight={ignore}
+              onCopyFilePath={ignore}
+              pendingSurfaceIds={new Set()}
+              surfaces={[
+                { id: "files", kind: "files" },
+                { id: "express", kind: "express" },
+              ]}
+              terminalLabelsById={new Map()}
+              widthStorageKey="mate:design-adobe:panel-width"
+            >
+              <RightPanelPage kind="express" mate={MATE}>
+                <ExpressPanel
+                  environmentId={environmentId}
+                  history={panel}
+                  mate={MATE}
+                  onAnswer={ignore}
+                  onAttach={ignore}
+                  threadId={threadId}
+                />
+              </RightPanelPage>
+            </RightPanelTabs>
           )}
         </div>
       </PictureAskContext>

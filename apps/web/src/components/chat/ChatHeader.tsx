@@ -110,7 +110,7 @@ interface ChatHeaderProps {
     input: NewProjectScriptInput,
   ) => Promise<ProjectScriptActionResult>;
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
-  /** The side panel's set-up pages, for the Mate's menu in the app bar (`MateAppBar`). */
+  /** The side panel's pages, for the app bar's last part (`MateAppBar`). */
   sidePanel: AppBarSidePanel;
 }
 
@@ -287,7 +287,7 @@ export const ChatHeader = memo(function ChatHeader({
     const panels = useRightPanelStore.getState();
     const key = scopedThreadKey(activeThreadRef);
     if (key in panels.byThreadKey) return;
-    panels.openPlace(activeThreadRef, "overview");
+    panels.open(activeThreadRef, "overview");
   }, [chiefHere, activeThreadRef]);
   const linkVoice = useMateVoice();
   const tryMateAgain = useTryMateAgain();

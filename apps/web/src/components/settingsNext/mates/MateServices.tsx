@@ -7,7 +7,6 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
 import { formatCents } from "@t3tools/shared/usageFormat";
-import { PanelPageBody } from "~/components/sidePanel/PanelPageParts";
 import { Card } from "~/components/ui/card";
 import { Sparkline } from "~/components/ui/chart";
 import { List } from "~/components/ui/list";
@@ -199,9 +198,8 @@ function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
     title: row.name,
     "data-mate-service": row.serviceId,
   } as const;
-  // A row that opens nothing holds the arrow's room, so every amount stands in one column.
   return row.kind === undefined || row.mark === "core" ? (
-    <Row {...shared} control={<span aria-hidden="true" className="size-4" />} />
+    <Row {...shared} />
   ) : (
     <Row {...shared} externalHref={serviceDashboardUrl(row.serviceId)} />
   );
@@ -217,22 +215,17 @@ function MateServicesHead({
 }) {
   return (
     <div
-      className="flex min-h-8 min-w-0 items-center justify-between gap-3"
+      className="flex min-h-6 min-w-0 items-center justify-between gap-3 ps-1"
       data-mate-services-head=""
     >
-      {/* The month's figure leads, the room for it held while it is read. */}
-      {cents === undefined ? (
-        <span />
-      ) : (
-        <p className="flex min-w-0 items-baseline gap-2">
-          <Text className="tabular-nums" render={<span />} variant="title">
-            {formatCents(cents)}
-          </Text>
-          <Text render={<span />} variant="meta">
-            in the last 30 days
-          </Text>
-        </p>
-      )}
+      <Text className="min-w-0" render={<p />} variant="meta">
+        {cents === undefined ? null : (
+          <>
+            <span className="text-foreground tabular-nums">{formatCents(cents)}</span> in the last
+            30 days
+          </>
+        )}
+      </Text>
       {projectUrl === undefined ? null : <PlatformLink href={projectUrl} marked />}
     </div>
   );
@@ -276,23 +269,9 @@ export function MateServiceList({ services }: { readonly services: MateServicesV
 export function MateServicesPanel({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const project = useZeropsEnvironmentProject(environmentId);
   const services = useMateServices(project?.projectId);
-  return <MateServicesPage services={services} />;
-}
-
-/**
- * The Services visit at the page's inset: its head and three rows' room stand from the first
- * frame, before its project is known, and its rows take their place.
- */
-export function MateServicesPage({
-  services,
-}: {
-  readonly services: MateServicesView | undefined;
-}) {
   return (
-    <PanelPageBody>
-      <div className="min-w-0" data-mate-services-panel="">
-        <MateServiceList services={services} />
-      </div>
-    </PanelPageBody>
+    <div className="min-w-0 p-3" data-mate-services-panel="">
+      <MateServiceList services={services} />
+    </div>
   );
 }

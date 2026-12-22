@@ -9,9 +9,6 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useCallback } from "react";
 
-import { countWords } from "@t3tools/shared/listWords";
-
-import { Badge } from "~/components/ui/badge";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { projectEnvironment } from "~/state/projects";
 import { useProjectPathSearch } from "~/state/queries";
@@ -25,31 +22,6 @@ const drafts = Atom.family((key: string) =>
 );
 function fileDraftAtom(environmentId: EnvironmentId, cwd: string, relativePath: string) {
   return drafts(JSON.stringify([environmentId, cwd, relativePath]));
-}
-/** Each folder's paths that hold a draft: what was typed here and not yet confirmed written. */
-const NO_UNSAVED: ReadonlyArray<string> = [];
-const unsaved = Atom.family((key: string) =>
-  Atom.make<ReadonlyArray<string>>(NO_UNSAVED).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`file-unsaved:${key}`),
-  ),
-);
-function unsavedAtom(environmentId: EnvironmentId, cwd: string) {
-  return unsaved(JSON.stringify([environmentId, cwd]));
-}
-function markUnsaved(
-  environmentId: EnvironmentId,
-  cwd: string,
-  relativePath: string,
-  held: boolean,
-): void {
-  const atom = unsavedAtom(environmentId, cwd);
-  const paths = appAtomRegistry.get(atom);
-  if (paths.includes(relativePath) === held) return;
-  appAtomRegistry.set(
-    atom,
-    held ? [...paths, relativePath] : paths.filter((path) => path !== relativePath),
-  );
 }
 function draftFile(relativePath: string, contents: string): ProjectReadFileResult {
   return {
@@ -103,7 +75,6 @@ export function setProjectFileDraft(
   contents: string,
 ): void {
   setDraft(fileDraftAtom(environmentId, cwd, relativePath), contents);
-  markUnsaved(environmentId, cwd, relativePath, true);
 }
 export function getProjectFileDraft(
   environmentId: EnvironmentId,
@@ -123,27 +94,7 @@ export function confirmProjectFileQueryData(
   const atom = fileDraftAtom(environmentId, cwd, relativePath);
   if (appAtomRegistry.get(atom) !== contents) return false;
   setDraft(atom, null);
-  markUnsaved(environmentId, cwd, relativePath, false);
   return true;
-}
-
-/**
- * What was typed in a folder here and not written yet, as a page's bar says it: how many files,
- * none while every draft is written.
- */
-export function UnsavedFiles({
-  environmentId,
-  cwd,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly cwd: string;
-}) {
-  const unsaved = useAtomValue(unsavedAtom(environmentId, cwd));
-  return unsaved.length === 0 ? null : (
-    <Badge data-files-unsaved="" dot tone="warning">
-      {`${countWords(unsaved.length, "file")} not saved`}
-    </Badge>
-  );
 }
 
 function failureCause<A>(result: AsyncResult.AsyncResult<A, unknown>): unknown {

@@ -111,6 +111,7 @@ export {
 } from "./mateEnvironments.ts";
 export { generateBotName } from "./bots.ts";
 export {
+  checkoutLabel,
   checkoutPathFor,
   conversationCodeFolder,
   ZEROPS_WORKSPACE_ROOT,

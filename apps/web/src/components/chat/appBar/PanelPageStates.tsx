@@ -1,5 +1,5 @@
 /**
- * How each set-up page stands, at its row's end in the Mate's menu, read from that fact's own
+ * How a side-panel page stands, at its row's end in the Mate's menu, read from that fact's own
  * owner through its object's door, only while the menu is open (each component mounts with its
  * row): its cost from billing's 30 days of the Mate's project (`placeSpend`), read at most hourly
  * and shared with Services. Until its answer the row stands without it, and the answer fades in at
@@ -16,10 +16,9 @@ import { formatCents } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import type { ReactNode } from "react";
 
+import type { SurfacePageStates } from "~/components/RightPanelTabs";
 import { Text } from "~/components/ui/text";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-
-import type { MateSetupStates } from "./MateSetupMenu";
 
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
 
@@ -49,17 +48,17 @@ function ServicesState({ projectId }: { readonly projectId: string }) {
 }
 
 /**
- * Each set-up row's state where its owner holds one; `crew` is the crew's own line, drawn by the
+ * Each page's state where its owner holds one; `crew` is the crew's own line, drawn by the
  * crew's card. Rendered with the menu's rows, so nothing is read while the menu is shut.
  */
-export function mateSetupStates({
+export function panelPageStates({
   projectId,
   crew,
 }: {
   /** The Mate's own Zerops project; none while it is not known. */
   readonly projectId: string | undefined;
   readonly crew: ReactNode;
-}): MateSetupStates {
+}): SurfacePageStates {
   return {
     crew,
     services: projectId === undefined ? undefined : <ServicesState projectId={projectId} />,

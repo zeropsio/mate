@@ -279,7 +279,7 @@ function CrewAskCard({
   // Edit's crew stands in the Crew tab while that tab is the one shown beside this conversation.
   const crewTabShown = useRightPanelStore((state) => {
     const panel = selectThreadRightPanelState(state.byThreadKey, threadRef);
-    return panel.isOpen && panel.visit?.kind === "crew";
+    return panel.isOpen && panel.activeSurfaceId === "crew";
   });
   const step = crewCardStep({
     standing,

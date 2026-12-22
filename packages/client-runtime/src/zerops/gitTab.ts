@@ -119,6 +119,16 @@ export function threadCheckoutHostnames<Unread extends null | undefined>(
   return leases.length === 0 ? checkouts : leases.map(({ alias }) => alias);
 }
 
+/**
+ * What a checkout is called: its hostname, or — for one of the thread's leases, whose alias says
+ * only which container of the pool it is — `<pool> · <branch>`, the alias with no branch.
+ */
+export function checkoutLabel(hostname: string, leases: ReadonlyArray<CheckoutLease>): string {
+  const lease = leases.find(({ alias }) => alias === hostname);
+  if (lease === undefined) return hostname;
+  return lease.branch === null ? lease.alias : `${lease.pool} · ${lease.branch}`;
+}
+
 export const ZEROPS_WORKSPACE_ROOT = "/var/www";
 export const checkoutPathFor = (hostname: string): string => `${ZEROPS_WORKSPACE_ROOT}/${hostname}`;
 

@@ -14,7 +14,7 @@ import type { TerminalContextSelection } from "../lib/terminalContext";
 import {
   selectThreadRightPanelState,
   useRightPanelStore,
-  type PanelTerminals,
+  type RightPanelSurface,
 } from "../rightPanelStore";
 import { useProject, useThread, useThreadShell } from "../state/entities";
 import { terminalEnvironment } from "../state/terminal";
@@ -25,9 +25,6 @@ import { terminalStartCwd } from "@t3tools/client-runtime/zerops/terminalCwd";
 import { useMateRepositories } from "../zerops/useMateRepositories";
 import { useThreadLeases } from "../zerops/useThreadLeases";
 import ThreadTerminalDrawer, { type TerminalFiles } from "./ThreadTerminalDrawer";
-import { PanelPageBar } from "./sidePanel/PanelPageParts";
-import { Spinner } from "./ui/spinner";
-import { Text } from "./ui/text";
 
 export interface TerminalLaunchContext {
   threadId: ThreadId;
@@ -141,12 +138,17 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     environmentId: threadRef.environmentId,
     threadId,
   });
-  const panelTerminals = useRightPanelStore(
-    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).terminals,
+  const panelSurfaces = useRightPanelStore(
+    (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
   );
   const panelTerminalIds = useMemo(
-    () => new Set(panelTerminals?.groups.flatMap((group) => group.terminalIds) ?? []),
-    [panelTerminals],
+    () =>
+      new Set(
+        panelSurfaces.flatMap((surface) =>
+          surface.kind === "terminal" ? surface.terminalIds : [],
+        ),
+      ),
+    [panelSurfaces],
   );
   const drawerTerminalSessions = useMemo(
     () =>
@@ -466,8 +468,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
 interface PersistentThreadTerminalPanelProps {
   visible: boolean;
   threadRef: ScopedThreadRef;
-  /** The Terminal place's shells, in their groups. */
-  terminals: PanelTerminals;
+  surface: Extract<RightPanelSurface, { kind: "terminal" }>;
   launchContext: PersistentTerminalLaunchContext | null;
   focusRequestId: number;
   keybindings: ResolvedKeybindingsConfig;
@@ -483,42 +484,12 @@ interface PersistentThreadTerminalPanelProps {
   closeShortcutLabel?: string | undefined;
   /** The thread's Files tab, where a clicked path opens; null when it has none. */
   files: TerminalFiles | null;
-  /** Whose computer the shells run on, at the page bar's end. */
-  whose?: string | undefined;
-}
-
-/**
- * The Terminal page while a shell opens: its bar stands at once with what is happening, so the
- * press is answered before the Mate's computer is; the shell takes the page when it opens.
- */
-export function ShellOpening({ whose }: { readonly whose: string | undefined }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col" data-terminal-opening="">
-      <PanelPageBar
-        end={
-          whose === undefined ? null : (
-            <Text render={<span />} variant="meta">
-              {whose}
-            </Text>
-          )
-        }
-      >
-        <span className="flex items-center gap-2" role="status">
-          <Spinner size="sm" tone="muted" />
-          <Text render={<span />} variant="meta">
-            Opening a shell
-          </Text>
-        </span>
-      </PanelPageBar>
-      <div className="min-h-0 flex-1 bg-(--terminal-background)" />
-    </div>
-  );
 }
 
 export const PersistentThreadTerminalPanel = memo(function PersistentThreadTerminalPanel({
   visible,
   threadRef,
-  terminals,
+  surface,
   launchContext,
   focusRequestId,
   keybindings,
@@ -533,7 +504,6 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   newShortcutLabel,
   closeShortcutLabel,
   files,
-  whose,
 }: PersistentThreadTerminalPanelProps) {
   const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
   const serverThread = useTerminalThread(threadRef, draftThread === null);
@@ -548,17 +518,9 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     threadId: threadRef.threadId,
   });
   const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
-  const terminalIds = useMemo(
-    () => terminals.groups.flatMap((group) => group.terminalIds),
-    [terminals.groups],
-  );
-  const activeGroupId =
-    terminals.groups.find((group) => group.terminalIds.includes(terminals.activeTerminalId))?.id ??
-    terminals.groups[0]!.id;
   const activeSummary =
-    knownTerminalSessions.find(
-      (session) => session.target.terminalId === terminals.activeTerminalId,
-    )?.state.summary ?? null;
+    knownTerminalSessions.find((session) => session.target.terminalId === surface.activeTerminalId)
+      ?.state.summary ?? null;
   const worktreePath =
     launchContext?.worktreePath ?? activeSummary?.worktreePath ?? threadWorktreePath;
   // A Mate's terminal starts in its code checkout (`terminalStartCwd`); a hidden panel reads none.
@@ -589,14 +551,14 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   );
   const terminalLabelsById = useMemo(() => {
     const labels = new Map<string, string>();
-    for (const terminalId of terminalIds) {
+    for (const terminalId of surface.terminalIds) {
       const summary =
         knownTerminalSessions.find((session) => session.target.terminalId === terminalId)?.state
           .summary ?? null;
       labels.set(terminalId, resolveTerminalSessionLabel(terminalId, summary));
     }
     return labels;
-  }, [knownTerminalSessions, terminalIds]);
+  }, [knownTerminalSessions, surface.terminalIds]);
   const terminalLaunchLocationsById = useMemo(() => {
     const locations = new Map<
       string,
@@ -606,7 +568,7 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
         readonly runtimeEnv: Record<string, string>;
       }
     >();
-    for (const terminalId of terminalIds) {
+    for (const terminalId of surface.terminalIds) {
       const summary =
         knownTerminalSessions.find((session) => session.target.terminalId === terminalId)?.state
           .summary ?? null;
@@ -639,17 +601,16 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
     launchContext?.worktreePath,
     project,
     repositories,
-    terminalIds,
+    surface.terminalIds,
     leases,
     threadWorktreePath,
   ]);
 
-  if (!project || !cwd) return <ShellOpening whose={whose} />;
+  if (!project || !cwd) return null;
 
   return (
     <ThreadTerminalDrawer
       mode="panel"
-      whose={whose}
       visible={visible}
       threadRef={threadRef}
       threadId={threadRef.threadId}
@@ -657,14 +618,16 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
       worktreePath={worktreePath}
       runtimeEnv={runtimeEnv}
       height={0}
-      terminalIds={terminalIds}
-      activeTerminalId={terminals.activeTerminalId}
-      terminalGroups={terminals.groups.map((group) => ({
-        id: group.id,
-        terminalIds: [...group.terminalIds],
-        ...(group.splitDirection === "vertical" ? { splitDirection: "vertical" as const } : {}),
-      }))}
-      activeTerminalGroupId={activeGroupId}
+      terminalIds={surface.terminalIds}
+      activeTerminalId={surface.activeTerminalId}
+      terminalGroups={[
+        {
+          id: surface.id,
+          terminalIds: surface.terminalIds,
+          ...(surface.splitDirection === "vertical" ? { splitDirection: "vertical" as const } : {}),
+        },
+      ]}
+      activeTerminalGroupId={surface.id}
       focusRequestId={focusRequestId}
       onSplitTerminal={onSplitTerminal}
       onSplitTerminalVertical={onSplitTerminalVertical}

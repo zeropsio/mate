@@ -10,11 +10,7 @@ import {
   unreadChanges,
   type DraftMark,
 } from "@t3tools/client-runtime/data/projections/work";
-import {
-  mateBar,
-  type MateBarRelease,
-  type MateBarRow,
-} from "@t3tools/client-runtime/zerops/mateBar";
+import { mateBar, type MateBarRelease } from "@t3tools/client-runtime/zerops/mateBar";
 import { unreadChangesWords } from "@t3tools/client-runtime/zerops/phaseWords";
 import { Atom } from "effect/reactivity";
 import { useMemo } from "react";
@@ -97,38 +93,4 @@ export function useMateOpenTaskCount(groupId: string, mateProjectId: string): nu
       release: NOTHING_TO_RELEASE,
     }),
   ).open;
-}
-
-const NO_OPEN_DRAFTS: ReadonlyArray<MateBarRow> = [];
-
-/**
- * The Mate's own open Drafts (Drafts and Pull requests) as its work list holds them, each with
- * its number, title, stop and whether it waits on the reader: what the side panel's head lists.
- * `null` until every read the list joins has answered.
- */
-export function useMateDraftRows(
-  groupId: string | undefined,
-  mateProjectId: string | undefined,
-): ReadonlyArray<MateBarRow> | null {
-  const { tasks, openWork, landedWork, asks, marks, unread } = useProjectTaskReads(groupId ?? null);
-  return useMemo(() => {
-    if (groupId === undefined || mateProjectId === undefined) return NO_OPEN_DRAFTS;
-    const { inProgress, inReview } = mateBar({
-      mateProjectId,
-      tasks,
-      openWork,
-      landedWork,
-      asks,
-      marks,
-      unread,
-      builderWork: [],
-      crews: [],
-      live: null,
-      release: NOTHING_TO_RELEASE,
-    });
-    if (inProgress === null || inReview === null) return null;
-    return [...inProgress, ...inReview].filter(
-      (row) => row.number !== undefined && row.mate === undefined,
-    );
-  }, [asks, groupId, landedWork, marks, mateProjectId, openWork, tasks, unread]);
 }

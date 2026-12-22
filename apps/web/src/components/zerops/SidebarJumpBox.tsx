@@ -223,7 +223,7 @@ function useJumpActions(
           : {
               name: mate.name,
               files: panelDraws({ kind: "files" }, reach),
-              tools: panelDraws({ kind: "tools" }, reach),
+              tools: panelDraws({ kind: "mcp" }, reach),
               persona: mate.chief !== true && panelDraws({ kind: "persona" }, reach),
             },
       ),
@@ -243,7 +243,7 @@ function useJumpActions(
         return;
       case "persona":
         close();
-        if (threadRef !== null) useRightPanelStore.getState().openVisit(threadRef, "persona");
+        if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "persona");
         return;
     }
   };

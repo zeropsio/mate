@@ -299,7 +299,7 @@ function HelpersLine({
   readonly threadRef: ScopedThreadRef | null;
   readonly onOpenAgents: () => void;
 }) {
-  const opens = usePanelDraws({ kind: "subagents" });
+  const opens = usePanelDraws({ kind: "agents" });
   const count = `${line.count} ${oneOrMany(line.count, "subagent", "subagents")}`;
   const prefix = [count, ...helpersLineStates(line), ...(line.done ? ["done"] : [])].join(" · ");
   const names = line.names.join(", ");
