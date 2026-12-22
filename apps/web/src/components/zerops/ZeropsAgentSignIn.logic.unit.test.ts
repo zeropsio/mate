@@ -102,8 +102,8 @@ it("MN-CODE-REFUSED: A Claude code the sign-in refused is said under the code as
   });
 });
 
-// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | codex: 1, grok: 2, → codex: 2, grok: 1,
-it("MN-OFFERED-ORDER: A sign-in offers Claude, Codex, Grok, then Antigravity, the person's usual agent first", () => {
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | codex: 1, antigravity: 2, → codex: 2, antigravity: 1,
+it("MN-OFFERED-ORDER: A sign-in offers Claude, Codex, Antigravity, then Grok, the person's usual agent first", () => {
   const signedOut = (agentId: ZeropsAgentAuth["agentId"]): ZeropsAgentAuth => ({
     agentId,
     credPresent: false,
@@ -115,7 +115,7 @@ it("MN-OFFERED-ORDER: A sign-in offers Claude, Codex, Grok, then Antigravity, th
   const agents = (["antigravity", "grok", "codex", "claude-code"] as const).map(signedOut);
   const order = (usual: ZeropsAgentAuth["agentId"] | null) =>
     signInAgents(agents, usual).map(({ agentId }) => agentId);
-  expect(order(null)).toEqual(["claude-code", "codex", "grok", "antigravity"]);
+  expect(order(null)).toEqual(["claude-code", "codex", "antigravity", "grok"]);
   expect(order("grok")).toEqual(["grok", "claude-code", "codex", "antigravity"]);
 });
 

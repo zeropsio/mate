@@ -893,6 +893,12 @@ function FixtureSignIn({
       onCancel={onCancel}
       onStart={onStart}
       onSubmitCode={onSubmitCode}
+      openCode={
+        fixed === null ? (
+          // The product's OpenCodeProviderKeys reads a Mate's server; the harness has none.
+          <p className="text-body text-muted-foreground">OpenCode's free models and API keys.</p>
+        ) : undefined
+      }
       terminal={(agentId) => (
         <pre className="h-full overflow-auto p-3 font-mono text-caption leading-4 break-all whitespace-pre-wrap">
           {TERMINAL[agentId]}

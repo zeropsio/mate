@@ -9,10 +9,10 @@ import { useProjection } from "~/zerops/accountData";
  * picker, the band, the Crew tab's lock, the project panel's coding agents — it sits in a small
  * dialog (`ZeropsAgentSignInDialog`), opened on the agent that was asked for.
  *
- * A card per agent, with its own logo, says its name, the project's usual one
- * first, all of them shown. The chosen card opens into its numbered steps
- * where it stands, the others sitting back; one is open at a time, and its login starts that moment so the provider's page is ready by the time it is
- * asked for. *Open
+ * A tile per agent, with its own logo, says its name and what it signs in with, the project's
+ * usual one first, all of them shown. The chosen tile stays pressed and its numbered steps open
+ * under the tiles, the others sitting back; one is open at a time, and its login starts that
+ * moment so the provider's page is ready by the time it is asked for. *Open
  * Claude* opens it in a new tab at once — a tab opened before the page's address is printed is
  * sent there when it is — and the code the page shows is pasted into the field, which sends it on
  * paste (Claude Code, Antigravity). Codex and Grok show their short code to confirm on the
@@ -30,7 +30,7 @@ import type {
   ZeropsAgentLoginState,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import { ArrowRightIcon, ArrowUpRightIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { ArrowUpRightIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -62,7 +62,6 @@ import { Input } from "~/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { CodeFrame } from "~/components/ui/code-block";
 import { CopyLine } from "~/components/ui/copy-line";
-import { Row } from "~/components/ui/row";
 import {
   Dialog,
   DialogHeader,
@@ -167,6 +166,8 @@ interface AgentSignInViewProps {
 
 /** OpenCode's card: it runs on its free models or a model provider's API key, never an account. */
 const OPENCODE_CONNECT = "Connect OpenCode";
+const OPENCODE_LINE = "Free models or an API key";
+const REPLACES_LINE = "Replaces current sign-in";
 
 const OPENCODE = "opencode" as const;
 
@@ -175,7 +176,7 @@ interface SignInOpening {
   readonly before: AgentSignInViewProps["agents"][number]["login"];
 }
 
-/** The cards, one under another, and the one that stands open among them. */
+/** The tiles, and under them the steps of the one chosen. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { agents, fixed = false } = props;
   const [chosen, setChosen] = useState<ZeropsAgentId | null>(() =>
@@ -239,9 +240,9 @@ export function AgentSignInView(props: AgentSignInViewProps) {
   function renderOpen(option: ZeropsAgentId | typeof OPENCODE) {
     if (option === OPENCODE)
       return (
-        <div>
+        <div className={OPEN_CLASS} data-agent-id={OPENCODE}>
           <div className={OPEN_HEAD_CLASS}>
-            <LogoRoom />
+            <OpenCodeLogoTile />
             <span className={OPEN_TITLE_CLASS}>{OPENCODE_CONNECT}</span>
             <CloseCard onClose={onClose} />
           </div>
@@ -256,7 +257,6 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       <OpenCard
         {...props}
         agent={openAgent}
-        inList={!fixed}
         onClose={onClose}
         opening={opening}
         replace={
@@ -283,32 +283,31 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       />
     );
   }
-  function renderCard(option: ZeropsAgentId | typeof OPENCODE) {
-    if (option !== OPENCODE) {
-      const agent = agents.find((item) => item.agentId === option);
-      return (
-        <AgentCard
-          agentId={option}
-          disabled={props.available === false}
-          onChoose={() => choose(option)}
-          replaces={agent !== undefined && !startsAtOnce(agent)}
-        />
-      );
-    }
+  function renderTile(option: ZeropsAgentId | typeof OPENCODE) {
+    const agent = agents.find((item) => item.agentId === option);
+    const chosenTile = option === opened;
     return (
-      <Row
-        aria-disabled={props.available === false || undefined}
-        className={CARD_ROW_CLASS}
-        lead={<LogoRoom />}
-        meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
-        onClick={() => {
-          fold();
-          setKeysOpen(true);
+      <AgentTile
+        back={opened !== null && !chosenTile}
+        chosen={chosenTile}
+        disabled={props.available === false}
+        line={
+          option === OPENCODE
+            ? OPENCODE_LINE
+            : agent !== undefined && !startsAtOnce(agent)
+              ? REPLACES_LINE
+              : agentSignInWords(option, null).account
+        }
+        logo={option === OPENCODE ? <OpenCodeLogoTile /> : <AgentLogoTile agentId={option} />}
+        name={option === OPENCODE ? "OpenCode" : AGENT_SIGN_IN_CARDS[option].name}
+        onChoose={() => {
+          if (chosenTile) fold();
+          else if (option === OPENCODE) {
+            fold();
+            setKeysOpen(true);
+          } else choose(option);
         }}
-        pressable
-        render={<button disabled={props.available === false} type="button" />}
-        size="lg-line"
-        title="OpenCode"
+        option={option}
       />
     );
   }
@@ -327,17 +326,15 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       {fixed ? (
         <div className="flex w-full flex-col">{opened === null ? null : renderOpen(opened)}</div>
       ) : (
-        <div className="flex w-full max-w-96 flex-col gap-2">
-          {options.map((option) => (
-            <ListCard
-              back={opened !== null && option !== opened}
-              key={option}
-              logo={option === OPENCODE ? <OpenCodeLogoTile /> : <AgentLogoTile agentId={option} />}
-              open={option === opened ? renderOpen(option) : null}
-              option={option}
-              row={renderCard(option)}
-            />
-          ))}
+        <div className="flex w-full flex-col items-center">
+          <ul aria-label="Coding agents" className="flex flex-wrap justify-center gap-2">
+            {options.map((option) => (
+              <li className="flex" key={option}>
+                {renderTile(option)}
+              </li>
+            ))}
+          </ul>
+          <UnderTiles opened={opened}>{opened === null ? null : renderOpen(opened)}</UnderTiles>
         </div>
       )}
     </div>
@@ -352,93 +349,79 @@ const CARD_GROUND_CLASS = "rounded-card bg-surface-raised ring-1 ring-border";
 const CARD_CLASS = `${CARD_GROUND_CLASS} transition-[box-shadow,scale] duration-150 ease-out-strong hover:shadow-(--zerops-shadow-card) hover:ring-foreground/16 active:scale-[0.985] motion-reduce:transition-none`;
 
 /**
- * How a card of the list opens and folds: on the curve and in the time a run's room opens in
- * (`--animate-room-in`), gentler at the start than the strong ease-out, so the cards under it and
- * the stage over it, which is centred, set off together and never leap.
+ * How the chosen tile's steps open and fold under the tiles: on the curve and in the time a run's
+ * room opens in (`--animate-room-in`), gentler at the start than the strong ease-out, so the stage
+ * over them, which is centred, moves with them and never leaps.
  */
-const LIST_CARD_GLIDE = { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" } as const;
+const UNDER_TILES_GLIDE = { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" } as const;
 
 /**
- * A card of the list, one ground whether folded or open: it grows into its steps and back where it
- * stands, its logo staying put while the row and the steps fade over each other. What folds is
- * the card as it was last drawn, out of reach, until it is gone. Reduced motion keeps the fades.
+ * A tile: its logo, its name and what it signs in with, its line room for two lines so every
+ * tile has one height. The chosen one stays pressed; while one is chosen the others sit back.
  */
-function ListCard({
+const TILE_CLASS =
+  "flex w-26 flex-col items-center gap-1 px-2 pt-3 pb-2.5 text-center transition-[box-shadow,scale,opacity] duration-150 ease-out-strong data-back:opacity-50 hover:opacity-100 focus-visible:opacity-100 disabled:pointer-events-none @[40rem]:w-30 motion-reduce:transition-none";
+
+function AgentTile({
   option,
+  name,
+  line,
   logo,
-  row,
-  open,
+  chosen,
   back,
+  disabled,
+  onChoose,
 }: {
   readonly option: string;
+  readonly name: string;
+  readonly line: string;
   readonly logo: ReactNode;
-  readonly row: ReactNode;
-  /** Its steps while it is the open one; null folded. */
-  readonly open: ReactNode;
-  /** Another card is open: this one sits back. */
+  readonly chosen: boolean;
   readonly back: boolean;
+  readonly disabled: boolean;
+  readonly onChoose: () => void;
 }) {
-  const isOpen = open !== null;
-  const box = useRef<HTMLDivElement>(null);
-  const drawn = useRef<ReactNode>(open);
-  const [shown, setShown] = useState<{
-    readonly open: boolean;
-    readonly moving: boolean;
-    readonly folding: ReactNode;
-  }>({ open: isOpen, moving: false, folding: null });
-  if (shown.open !== isOpen)
-    setShown({ open: isOpen, moving: true, folding: isOpen ? null : drawn.current });
-  useLayoutEffect(() => {
-    if (open !== null) drawn.current = open;
-  });
-  useStepGlide(box, isOpen ? "open" : "folded", LIST_CARD_GLIDE);
-  useEffect(() => {
-    if (!shown.moving) return;
-    const timer = window.setTimeout(
-      () => setShown((current) => ({ ...current, moving: false, folding: null })),
-      LIST_CARD_GLIDE.duration,
-    );
-    return () => window.clearTimeout(timer);
-  }, [shown]);
-
-  const layer = (holds: boolean) =>
-    cn(
-      holds ? null : "pointer-events-none absolute inset-x-0 top-0 animate-arrival-fade-out",
-      holds && shown.moving && "animate-arrival-slot-in",
-    );
-  const steps = open ?? shown.folding;
   return (
-    <div
-      className="transition-opacity duration-(--duration-slow) ease-out-strong data-back:opacity-50 hover:opacity-100 focus-within:opacity-100"
+    <button
+      aria-pressed={chosen}
+      className={cn(CARD_CLASS, TILE_CLASS, chosen && "ring-2 ring-foreground/40")}
       data-agent-id={option}
       data-back={back ? "" : undefined}
+      disabled={disabled}
+      onClick={onChoose}
+      type="button"
     >
-      <div className={isOpen ? CARD_GROUND_CLASS : CARD_CLASS}>
-        <div className={cn("relative rounded-card", isOpen && "overflow-clip")} ref={box}>
-          {isOpen && !shown.moving ? null : (
-            <div aria-hidden={isOpen || undefined} className={layer(!isOpen)} inert={isOpen}>
-              {row}
-            </div>
-          )}
-          {steps === null ? null : (
-            <div aria-hidden={!isOpen || undefined} className={layer(isOpen)} inert={!isOpen}>
-              {steps}
-            </div>
-          )}
-          <span className="pointer-events-none absolute start-2.5 top-2.5">{logo}</span>
-        </div>
-      </div>
-    </div>
+      {logo}
+      <span className="mt-1 w-full truncate text-emphasis leading-5 font-semibold text-foreground">
+        {name}
+      </span>
+      <Text className="line-clamp-2 min-h-8 text-balance" variant="note">
+        {line}
+      </Text>
+    </button>
   );
 }
 
-/** Where a list card's logo stands: the card holds the logo itself, through opening and folding. */
-function LogoRoom() {
-  return <span aria-hidden="true" className="block size-9 shrink-0" />;
+/** The chosen tile's steps under the tiles, the room gliding to their height as they open or go. */
+function UnderTiles({
+  opened,
+  children,
+}: {
+  readonly opened: string | null;
+  readonly children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useStepGlide(box, opened ?? "none", UNDER_TILES_GLIDE);
+  return (
+    <div className="w-full max-w-96" ref={box}>
+      {children === null ? null : (
+        <div className="animate-arrival-slot-in pt-3" key={opened}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
 }
-
-/** A card's row keeps the same room around its logo above, below and beside it. */
-const CARD_ROW_CLASS = "py-2.5";
 
 /** An open card: its logo and title over a rule, its steps, its foot. */
 const OPEN_CLASS = `${CARD_GROUND_CLASS} overflow-hidden`;
@@ -487,37 +470,8 @@ function CloseCard({ onClose }: { readonly onClose: (() => void) | undefined }) 
   );
 }
 
-function AgentCard({
-  agentId,
-  onChoose,
-  disabled,
-  replaces,
-}: {
-  readonly disabled: boolean;
-  readonly agentId: ZeropsAgentId;
-  readonly onChoose: () => void;
-  readonly replaces: boolean;
-}) {
-  const card = AGENT_SIGN_IN_CARDS[agentId];
-  return (
-    <Row
-      aria-disabled={disabled || undefined}
-      className={CARD_ROW_CLASS}
-      lead={<LogoRoom />}
-      line={replaces ? "Replaces current sign-in" : undefined}
-      meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
-      onClick={onChoose}
-      pressable
-      render={<button disabled={disabled} type="button" />}
-      size={replaces ? "lg" : "lg-line"}
-      title={card.name}
-    />
-  );
-}
-
 function OpenCard({
   agent,
-  inList,
   mateName,
   title,
   codeField,
@@ -536,8 +490,6 @@ function OpenCard({
   watching: watchingFirst = false,
 }: AgentSignInViewProps & {
   readonly agent: SignInAgent;
-  /** One of the list: its card (`ListCard`) is its ground and holds its logo. */
-  readonly inList: boolean;
   /** Folds the card back among the others; absent where it is the only one. */
   readonly onClose: (() => void) | undefined;
   readonly opening: SignInOpening | null;
@@ -635,8 +587,8 @@ function OpenCard({
     (watching || (steps.kind === "steps" && steps.second.kind === "terminal"));
   return (
     <div
-      className={inList ? undefined : OPEN_CLASS}
-      data-agent-id={inList ? undefined : agentId}
+      className={OPEN_CLASS}
+      data-agent-id={agentId}
       data-sign-in={
         steps.kind === "steps"
           ? steps.second.kind === "checking"
@@ -646,7 +598,7 @@ function OpenCard({
       }
     >
       <div className={OPEN_HEAD_CLASS}>
-        {inList ? <LogoRoom /> : <AgentLogoTile agentId={agentId} />}
+        <AgentLogoTile agentId={agentId} />
         <span className={OPEN_TITLE_CLASS}>{title ?? words.connect}</span>
         <CloseCard onClose={onClose} />
       </div>
