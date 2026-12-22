@@ -27,6 +27,7 @@ import {
   type PanelVisit,
 } from "./components/sidePanel/sidePanel.logic";
 import { storedStore } from "./lib/storedState";
+import { pressAddress } from "./zerops/pressedAddress";
 
 const Place = Schema.Literals([...MATE_PLACES, "overview"]);
 const Visit = Schema.Literals(PANEL_VISITS);
@@ -263,6 +264,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
           }),
         openSite: (ref, url, copy) => {
           if (!isBrowsableUrl(url)) return;
+          pressAddress(url);
           update(ref, (current) => ({
             ...atPlace(current, "app"),
             subject: { kind: "site" },

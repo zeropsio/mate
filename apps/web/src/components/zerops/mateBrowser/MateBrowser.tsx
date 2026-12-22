@@ -49,6 +49,7 @@ import { ChangeName } from "~/components/zerops/ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { useApplicationAddresses } from "~/components/zerops/system/useApplicationAddresses";
 import { useBrowserOverApp, type BrowserOverApp } from "~/zerops/browserOverApp";
+import { takePressedAddress } from "~/zerops/pressedAddress";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
@@ -193,6 +194,11 @@ export function MateBrowser({
   }, [onClose]);
   // The page the pane frames: only an open address's, never an asleep one's.
   const framed = view.kind === "target" && shownUrl !== undefined ? view.target : undefined;
+  // Opened while it runs, its press is spent: asleep later, it waits for Wake it.
+  const running = framed?.host;
+  useEffect(() => {
+    if (running !== undefined) takePressedAddress(running);
+  }, [running]);
   // The widest width the frame shows is its whole room; a narrower one stands at its real size.
   const widths = deviceWidthsFor(room);
   const widest = widths.at(-1);
@@ -742,13 +748,13 @@ export function PanelAppBar({
           )}
           {url === undefined ? null : (
             <Button
-              aria-label="Open in new tab"
               render={<a href={url} rel="noreferrer" target="_blank" />}
-              size="icon-sm"
+              size="sm"
               title="Open in new tab: browsers block most cookies here, so sign-ins and carts need one."
               variant="ghost"
             >
               <ExternalLinkIcon />
+              New tab
             </Button>
           )}
         </>

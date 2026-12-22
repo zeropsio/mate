@@ -15,6 +15,7 @@ import { expect, it } from "vite-plus/test";
 
 import { legacyStateElement } from "~/design/mount";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
+import { takePressedAddress } from "~/zerops/pressedAddress";
 import { BrowserOverAppHost } from "./BrowserOverAppHost";
 
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
@@ -241,6 +242,17 @@ it("MB9: An asleep Preview stays asleep when it is shown until the person presse
       previewWakeView(undefined, sent),
     ].map((view) => view.kind),
   ).toEqual(["asleep", "waking", "late", "refused", "waking", "waking", "open"]);
+});
+
+// witness: apps/web/src/zerops/pressedAddress.ts |   usePressed.setState({ host: null }); →
+it("MB-PRESSWAKE: A sleeping copy opened by a press on its own address wakes on that press, once, and no other address does; breaks: the card says opening wakes it and a second press is needed, or a copy opened once wakes each time it is shown", () => {
+  useBrowserOverApp.getState().open("tea", "https://tea-appdev.example.com/list");
+  expect([
+    takePressedAddress("coffee-appdev.example.com"),
+    takePressedAddress("tea-appdev.example.com"),
+    takePressedAddress("tea-appdev.example.com"),
+  ]).toEqual([false, true, false]);
+  useBrowserOverApp.getState().close();
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : `${Math.floor(seconds / 60)} min ${seconds % 60} s so far`; → : `${seconds} s so far`;

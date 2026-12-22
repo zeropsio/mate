@@ -30,8 +30,9 @@ type WakeView = Exclude<ReturnType<typeof previewWakeView>, { readonly kind: "op
 
 /**
  * An asleep preview or Draft its Mate wakes, where its page would load: the picture its Mate put in
- * the change's description where there is one, "Asleep", and one press, Wake it; opening it wakes
- * nothing (`usePreviewWake`). Its page loads once its run says it runs. A refusal, or a wake that
+ * the change's description where there is one, "Asleep", and one press, Wake it; the press of its own
+ * address that opened it here wakes it, and showing it any other way wakes nothing
+ * (`usePreviewWake`). Its page loads once its run says it runs. A refusal, or a wake that
  * has not woken it in its time, is said with Try again; Waking… counts how long it has taken.
  */
 export function PreviewWake({

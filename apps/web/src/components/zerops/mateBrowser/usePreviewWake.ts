@@ -2,11 +2,12 @@ import { operationProgress, type OperationProgress } from "@t3tools/client-runti
 import type { AppAddress, PreviewSleep } from "@t3tools/client-runtime/data/projections/place";
 import type { ChangePart } from "@t3tools/client-runtime/zerops/changeSites";
 import { Atom } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useAccountDataOptional, useProjection } from "~/zerops/accountData";
 import { useAccountOperationsOptional } from "~/zerops/accountOperations";
+import { takePressedAddress, useAddressPressed } from "~/zerops/pressedAddress";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { copyStartView, type CopyStartView } from "../addresses/partMark.logic";
 import { previewWakeView, WAKE_WAIT_MS, type WakePress } from "./mateBrowser.logic";
@@ -31,8 +32,8 @@ function refusalOf(progress: OperationProgress): string | undefined {
 
 /**
  * A person's wake of an asleep preview or Draft its Mate wakes (`AppAddress.sleep`): sent only on
- * their press (`wake`), never because it was shown, through the account's operations to HQ, for
- * the change it serves. Whether it woke is the Mate's runs value's to say, arriving as the
+ * their press, Wake it (`wake`) or the address itself that opened it here (`takePressedAddress`),
+ * never because it was shown, through the account's operations to HQ, for the change it serves. Whether it woke is the Mate's runs value's to say, arriving as the
  * address's `sleep`, never HQ's answer; one timer from HQ's take says it late after
  * `WAKE_WAIT_MS`. Waking… counts from when it began: the press, or the first sight of a wake
  * someone else began, on the shared second clock. A press after a refusal or a late wake is a new
@@ -94,6 +95,15 @@ export function usePreviewWake(
             .submit({ kind: "wake-previews", orgId, link: { appId, number: change.number } }, id)
             .catch(() => setUnconfirmed(id));
         };
+  // The address's own press opened it: that press wakes it, once it can be sent.
+  const wakePressed = useEffectEvent(() => {
+    if (takePressedAddress(address.host)) wake?.();
+  });
+  const pressed = useAddressPressed(address.host);
+  const wakes = pressed && asleep && wake !== undefined;
+  useEffect(() => {
+    if (wakes) wakePressed();
+  }, [wakes]);
   return { view, wake };
 }
 
