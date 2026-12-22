@@ -45,12 +45,22 @@ const NONE_ATOM = Atom.make(NONE);
 /**
  * Holds each application's detail while the caller — a detail surface — is drawn with it: one
  * joining or leaving takes or lets go of its own hold only, never the others'.
+ *
+ * Each scope held is a read of HQ of its own. `draws: "code"` holds the `app-detail` alone — the
+ * repositories, changes and releases — for a surface over many applications that draws no
+ * environment's jobs and nothing that runs for a Mate.
  */
-export function useHqAppDetailHold(appIds: ReadonlyArray<string>): void {
+export function useHqAppDetailHold(
+  appIds: ReadonlyArray<string>,
+  draws: "code" | "everything" = "everything",
+): void {
+  const beside = draws === "everything" ? appIds : NO_APPS;
   useDetailHolds(appIds, appDetailDemand);
-  useDetailHolds(appIds, appDeliveriesDemand);
-  useMateDetailHolds(appIds);
+  useDetailHolds(beside, appDeliveriesDemand);
+  useMateDetailHolds(beside);
 }
+
+const NO_APPS: ReadonlyArray<string> = [];
 
 const NO_OWNERS: ReadonlyArray<string> = [];
 const NO_OWNERS_ATOM = Atom.make(NO_OWNERS);

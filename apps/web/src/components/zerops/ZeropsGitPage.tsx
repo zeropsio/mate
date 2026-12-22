@@ -586,8 +586,16 @@ export function ZeropsGitPage() {
   const accountTrouble = useAccountTrouble();
   const navigate = useNavigate();
   const search = useSearch({ from: "/git" });
-  // Each application's repositories and changes are its detail: held while the page draws it.
-  useHqAppDetailHold(registry.registry.groups.map(({ groupId }) => groupId));
+  // Each application's repositories and changes are its detail: the open project's alone until the
+  // page draws every one, then all of them, so that going back to the list reads none again.
+  const [listDrawn, setListDrawn] = useState(search.appId === undefined);
+  if (!listDrawn && search.appId === undefined) setListDrawn(true);
+  useHqAppDetailHold(
+    registry.registry.groups.flatMap(({ groupId }) =>
+      listDrawn || groupId === search.appId ? [groupId] : [],
+    ),
+    "code",
+  );
   const apps = useMemo(
     () =>
       registry.registry.groups.map((group) => {
