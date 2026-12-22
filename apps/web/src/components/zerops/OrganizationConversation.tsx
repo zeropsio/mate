@@ -38,7 +38,11 @@ export function OrganizationConversation({
     });
   }, [environmentId, membershipId, navigate, open, selectOrganization, threadId]);
 
-  if (status === "signed-in" && wanted === undefined)
+  return <OrganizationConversationView member={status !== "signed-in" || wanted !== undefined} />;
+}
+
+export function OrganizationConversationView({ member }: { readonly member: boolean }) {
+  if (!member)
     return (
       <StatusPage title="You can't open this conversation">
         <p>It is in an organization you are not a member of.</p>

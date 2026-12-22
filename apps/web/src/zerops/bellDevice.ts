@@ -6,14 +6,16 @@
  *   drop a subscription by itself: then the next load makes a new one without asking.
  * - **Off** is their press here, or the device removed in another place: HQ no longer lists it.
  * - **Signing out** ends the subscription at the browser's push service, so nothing rings here even
- *   if HQ is never told (it forgets a device whose address is gone). The same person signing in here
- *   again rings here again.
+ *   if HQ is never told. The same person signing in here again rings here again.
+ * - **One browser is one device**: a new subscription takes the place of the one HQ kept for it.
  */
 import { clientPresentationMetadata } from "@t3tools/client-runtime/connection";
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import { BELL_LABEL_MAX, type HqBellView } from "@t3tools/shared/hqIntake";
 import * as Schema from "effect/Schema";
 
+import { hasAppShellWorker, inTime, runningAppShellWorker } from "../appShell/appShellClient";
+import { outcomeOf } from "../appShell/appShell.logic";
 import { keyBytes, madeForKey } from "../appShell/bell.logic";
 import { storedValue } from "../lib/storedState";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
@@ -36,23 +38,30 @@ export const useRingsHere = (): string | null => rings.useValue()[0]?.id ?? null
  */
 export type BellAbility = "can" | "install" | "blocked" | "none";
 
-export async function bellAbility(): Promise<BellAbility> {
+export function bellAbility(): BellAbility {
   if ((navigator as { readonly standalone?: boolean }).standalone === false) return "install";
-  if (!("PushManager" in window) || (await workerHere()) === null) return "none";
+  if (!("PushManager" in window) || !hasAppShellWorker()) return "none";
   return Notification.permission === "denied" ? "blocked" : "can";
 }
 
-async function workerHere(): Promise<ServiceWorkerRegistration | null> {
+/** How long a press waits for the worker to run, and then for the browser's push service. */
+const BROWSER_STEP_MS = 20_000;
+
+const workerHere = async (): Promise<ServiceWorkerRegistration | null> =>
+  hasAppShellWorker() ? runningAppShellWorker(navigator.serviceWorker, BROWSER_STEP_MS) : null;
+
+/** The subscription this browser holds, without waiting for a worker. */
+const heldHere = async (): Promise<PushSubscription | null> => {
   if (!("serviceWorker" in navigator)) return null;
-  return (await navigator.serviceWorker.getRegistration("/")) ?? null;
-}
+  const registration = await navigator.serviceWorker.getRegistration("/");
+  return (await registration?.pushManager?.getSubscription()) ?? null;
+};
 
 const presentation = () =>
   clientPresentationMetadata({
     appVersion: "0.0.0",
     hosted: true,
     identity: navigator,
-    desktopBridge: undefined,
   });
 
 /** The device a person holds where they call it by its name; `null` where they mean the browser. */
@@ -67,9 +76,8 @@ function deviceLabel(): string {
   return `${browser} on ${handheld() ?? os}`.slice(0, BELL_LABEL_MAX);
 }
 
-/** Subscribes for `key`, in place of a subscription made for another, and has HQ keep it. */
-async function keepHere(api: HqApi, worker: ServiceWorkerRegistration, key: string) {
-  const open = captureAccountLifetime();
+/** The browser's subscription for `key`, in place of one made for another. */
+async function subscribe(worker: ServiceWorkerRegistration, key: string) {
   let held = await worker.pushManager.getSubscription();
   if (held !== null && !madeForKey(held.options.applicationServerKey, key)) {
     await held.unsubscribe();
@@ -82,65 +90,72 @@ async function keepHere(api: HqApi, worker: ServiceWorkerRegistration, key: stri
   const { endpoint, keys } = held.toJSON();
   if (endpoint === undefined || keys?.p256dh === undefined || keys.auth === undefined)
     throw new Error("The browser gave no address to ring");
+  return { held, address: endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } };
+}
+
+/** Subscribes and has HQ keep it; `false` when the browser could not. What HQ refuses throws. */
+async function keepHere(api: HqApi, key: string): Promise<boolean> {
+  const open = captureAccountLifetime();
+  const worker = await workerHere();
+  const made = worker && (await inTime(subscribe(worker, key), BROWSER_STEP_MS));
+  if (made === null) return false;
+  const { held, address, keys } = made;
+  const before = open() ? rings.read() : null;
   const id = await api.keepBellDevice({
     kind: "web",
-    address: endpoint,
-    keys: { p256dh: keys.p256dh, auth: keys.auth },
+    address,
+    keys,
     label: deviceLabel(),
+    ...(before === null ? {} : { replaces: before.id }),
   });
   // Signed out meanwhile: the address goes with the account it was made for.
   if (!open()) {
     await held.unsubscribe();
-    return;
+    return false;
   }
   rings.write({ id, keptAtEpochMs: Date.now() });
+  return true;
 }
 
 /**
  * The person's press: asks the browser, then rings here. Called straight from the press, since a
- * browser asks only then.
+ * browser asks only then. `failed`: allowed, and the browser still could not.
  */
-export async function ringHere(api: HqApi, key: string): Promise<"on" | "blocked" | "unanswered"> {
+export async function ringHere(
+  api: HqApi,
+  key: string,
+): Promise<"on" | "blocked" | "unanswered" | "failed"> {
   const permission = await Notification.requestPermission();
   if (permission !== "granted") return permission === "denied" ? "blocked" : "unanswered";
-  const worker = await workerHere();
-  if (worker === null) return "unanswered";
-  await keepHere(api, worker, key);
-  return "on";
+  return (await keepHere(api, key)) ? "on" : "failed";
 }
 
 /** Rings here without a press, where the person already allowed this browser's notifications. */
 export async function ringHereAsAllowed(api: HqApi): Promise<boolean> {
-  if ((await bellAbility()) !== "can" || Notification.permission !== "granted") return false;
-  const worker = await workerHere();
-  if (worker === null) return false;
+  if (bellAbility() !== "can" || Notification.permission !== "granted") return false;
   const { key } = await api.bell();
-  if (key === null) return false;
-  await keepHere(api, worker, key);
-  return true;
+  return key !== null && keepHere(api, key);
 }
 
+/** HQ forgets the device first: refused there, it still rings here and the switch says so. */
 export async function stopRingingHere(api: HqApi): Promise<void> {
   const kept = rings.read();
-  rings.write(null);
-  const held = await (await workerHere())?.pushManager.getSubscription();
-  await held?.unsubscribe();
   if (kept !== null) await api.forgetBellDevice(kept.id);
+  rings.write(null);
+  await outcomeOf(heldHere().then((held) => held?.unsubscribe()));
 }
 
 /** Once per load, for a person who rings here: HQ hears of the device as it is now. */
 export async function keepRingingHere(api: HqApi): Promise<void> {
   const kept = rings.read();
   if (kept === null || typeof Notification === "undefined") return;
-  if (Notification.permission !== "granted") return;
-  const worker = await workerHere();
-  if (worker === null) return;
-  const subscribed = (await worker.pushManager.getSubscription()) !== null;
+  if (Notification.permission !== "granted" || !hasAppShellWorker()) return;
+  const subscribed = (await heldHere()) !== null;
   if (subscribed && Date.now() - kept.keptAtEpochMs < BELL_UPKEEP_MS) return;
   const view: HqBellView = await api.bell();
   const upkeep = bellUpkeep({ kept, subscribed, view, nowEpochMs: Date.now() });
   if (upkeep === "removed") return stopRingingHere(api);
-  if (upkeep === "keep" && view.key !== null) await keepHere(api, worker, view.key);
+  if (upkeep === "keep" && view.key !== null) await keepHere(api, view.key);
 }
 
 /** How often a load tells HQ that this device is still its person's. */
@@ -149,9 +164,6 @@ const BELL_UPKEEP_MS = 24 * 60 * 60_000;
 onAccountLifetimeClose(() => {
   if (rings.read() === null) return;
   return endWhenAccountLeft(() => {
-    void workerHere()
-      .then((worker) => worker?.pushManager.getSubscription())
-      .then((held) => held?.unsubscribe())
-      .catch(() => undefined);
+    void outcomeOf(heldHere().then((held) => held?.unsubscribe()));
   });
 });

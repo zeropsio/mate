@@ -156,7 +156,7 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
   };
 
   /**
-   * Asks the origin for its page and keeps it as the worker installs. Offline, a failing origin
+   * Asks the origin for its page and keeps it once the worker runs. Offline, a failing origin
    * or a file that cannot be kept leaves the kept page, and the next load keeps one. `no-store`
    * keeps it out of the HTTP cache: Chrome lets one request at a time write a URL's entry, so a
    * fetch stuck on a slow origin would hold the next load's request behind it (measured: 5.1 s
@@ -234,11 +234,11 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
       return served.catch(() => host.fetch(request));
     },
     /**
-     * On install: keep the origin's page with its files (from the HTTP cache after the first
-     * visit's own load), so the next load already has one offline. A failure never fails the
-     * install: the first navigation the worker answers keeps its page instead.
+     * Once the worker runs a page: keep the origin's page with its files (from the HTTP cache after
+     * the first visit's own load), so the next load already has one offline. A failure costs only
+     * that: the first navigation the worker answers keeps its page instead.
      */
-    install() {
+    keepOriginPage() {
       return outcomeOf(host.caches.open(SHELL_CACHE).then(refreshShell));
     },
     /**

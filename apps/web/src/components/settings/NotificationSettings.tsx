@@ -58,8 +58,9 @@ export function NotificationSettings() {
       setBell({ state: "failed", words: zeropsErrorMessage(cause) });
     }
   }, [api]);
-  useEffect(() => void read(), [read]);
   const here = useRingsHere();
+  // Read again as this device is kept under another id: a load may have just told HQ of it.
+  useEffect(() => void read(), [read, here]);
   const others =
     bell.state === "known" ? bell.view.devices.filter((device) => device.id !== here) : [];
   return (
@@ -81,6 +82,12 @@ export function NotificationSettings() {
     </SettingsPageContainer>
   );
 }
+
+export const NOT_TURNED_ON =
+  "Notifications didn’t turn on. Check your connection and try again. If that doesn’t help, close Mate and open it again.";
+
+export const BLOCKED_ON_IPHONE =
+  "In Settings, open Notifications, choose Zerops Mate and turn on Allow Notifications.";
 
 const WHAT_RINGS = "It asks a question, needs approval, has a plan ready or stops on an error";
 
@@ -105,27 +112,10 @@ function ThisDevice({
   const ringsHere = useRingsHere();
   const mode = useClientSettings((settings) => settings.notificationMode);
   const updateSettings = useUpdateClientSettings();
-  const [ability, setAbility] = useState<BellAbility | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [ability, setAbility] = useState<BellAbility>(bellAbility);
+  const [turning, setTurning] = useState<"on" | "off" | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
-  useEffect(() => {
-    void bellAbility().then(setAbility);
-  }, []);
   const device = handheld();
-  const setting = searchableSetting("notify-me-here");
-
-  if (ability === "install") {
-    return (
-      <SettingsRow id={setting.id} title="Notifications need Mate on your Home Screen">
-        <ol className="list-decimal space-y-1 ps-8 pe-3 text-sm text-muted-foreground">
-          {HOME_SCREEN_STEPS.map((step) => (
-            <li key={step}>{step}</li>
-          ))}
-        </ol>
-      </SettingsRow>
-    );
-  }
-
   // A window with no worker (the desktop app) rings by itself, for as long as it is open.
   const byWindow = ability === "none" && typeof Notification !== "undefined";
   const alerts = hasDesktopNotifications(mode);
@@ -137,7 +127,7 @@ function ThisDevice({
     ability === "blocked" || (byWindow && Notification.permission === "denied")
       ? device === null
         ? "Allow notifications for Mate in your browser’s site settings, then come back here."
-        : "In Settings, open Notifications, choose Zerops Mate and turn on Allow Notifications."
+        : BLOCKED_ON_IPHONE
       : ability === "none" && !byWindow
         ? "This browser can’t receive notifications. Open Mate in another browser to turn them on."
         : null;
@@ -145,7 +135,7 @@ function ThisDevice({
   const on = blocked === null && (listed || alerts);
 
   const set = async (wanted: boolean) => {
-    setSaving(true);
+    setTurning(wanted ? "on" : "off");
     setRefused(null);
     try {
       if (!wanted) {
@@ -156,32 +146,89 @@ function ThisDevice({
         if ((await Notification.requestPermission()) === "granted")
           updateSettings({ notificationMode: notificationMode(true, hasNotificationSound(mode)) });
       } else if (api !== null && key !== null) {
-        await ringHere(api, key);
+        if ((await ringHere(api, key)) === "failed") setRefused(NOT_TURNED_ON);
       }
-      setAbility(await bellAbility());
+      setAbility(bellAbility());
       await onChanged();
     } catch (cause) {
       setRefused(zeropsErrorMessage(cause));
     } finally {
-      setSaving(false);
+      setTurning(null);
     }
   };
 
+  return (
+    <ThisDeviceView
+      install={ability === "install"}
+      blocked={blocked}
+      byWindow={byWindow}
+      disabled={!on && !byWindow && key === null}
+      failure={
+        refused ?? (bell.state === "failed" ? couldntRead("your devices", bell.words) : null)
+      }
+      lone={bell.state === "known" && others === 0}
+      on={on}
+      onSet={(wanted) => void set(wanted)}
+      turning={turning}
+    />
+  );
+}
+
+/** This device's row: its switch, or on an iPhone's browser the way to Mate's place on the Home Screen. */
+export function ThisDeviceView({
+  install,
+  blocked,
+  byWindow,
+  disabled,
+  failure,
+  lone,
+  on,
+  onSet,
+  turning,
+}: {
+  /** An iPhone's browser, where only Mate on the Home Screen may ring. */
+  readonly install: boolean;
+  /** Why this device cannot ring and what to do; `null` while it can. */
+  readonly blocked: string | null;
+  /** It rings only while the app's window is open. */
+  readonly byWindow: boolean;
+  readonly disabled: boolean;
+  readonly failure: string | null;
+  /** No other device of the person rings. */
+  readonly lone: boolean;
+  readonly on: boolean;
+  readonly onSet: (wanted: boolean) => void;
+  readonly turning: "on" | "off" | null;
+}) {
+  const setting = searchableSetting("notify-me-here");
+  if (install) {
+    return (
+      <SettingsRow id={setting.id} title="Notifications need Mate on your Home Screen">
+        <ol className="list-decimal space-y-1 ps-8 pe-3 text-body text-muted-foreground">
+          {HOME_SCREEN_STEPS.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      </SettingsRow>
+    );
+  }
   return (
     <SettingsRow
       id={setting.id}
       title={setting.title}
       description={blocked ?? `${WHAT_RINGS}${byWindow ? "" : ", even with Mate closed"}.`}
       status={
-        refused !== null ? (
+        turning !== null ? (
+          turning === "on" ? (
+            "Turning on…"
+          ) : (
+            "Turning off…"
+          )
+        ) : failure !== null ? (
           <Text role="alert" variant="error">
-            {refused}
+            {failure}
           </Text>
-        ) : bell.state === "failed" ? (
-          couldntRead("your devices", bell.words)
-        ) : saving ? (
-          "Saving…"
-        ) : bell.state === "known" && !on && others === 0 && blocked === null ? (
+        ) : lone && !on && blocked === null ? (
           "No device notifies you while Mate is closed."
         ) : undefined
       }
@@ -189,10 +236,8 @@ function ThisDevice({
         <Switch
           aria-label={setting.title}
           checked={on}
-          disabled={
-            saving || ability === null || (!on && (blocked !== null || (!byWindow && key === null)))
-          }
-          onCheckedChange={(wanted) => void set(wanted)}
+          disabled={turning !== null || disabled || (!on && blocked !== null)}
+          onCheckedChange={onSet}
         />
       }
     />

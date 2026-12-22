@@ -798,7 +798,7 @@ export type HqSnoozesView = typeof HqSnoozesView.Type;
  *
  * - `GET /api/me/bell` → {@link HqBellView};
  * - `PUT /api/me/bell/devices` {@link HqBellDeviceRequest} → {@link HqBellDeviceKept}: the device
- *   as it is now, seen now; HQ forgets one not seen for 60 days;
+ *   as it is now, seen now, in place of the one it `replaces`; HQ forgets one not seen for 60 days;
  * - `DELETE /api/me/bell/devices?id=…` → `204`;
  * - `GET /api/me/bell/mates` → {@link HqBellMatesView}, the session's organization's;
  * - `PUT /api/me/bell/mates/:projectId` `{rings}` → `204`.
@@ -843,6 +843,8 @@ export const HqBellDeviceRequest = Schema.Struct({
   address: TrimmedNonEmptyString,
   keys: Schema.Struct({ p256dh: TrimmedNonEmptyString, auth: TrimmedNonEmptyString }),
   label: TrimmedNonEmptyString.check(Schema.isMaxLength(BELL_LABEL_MAX)),
+  /** The id this browser was kept under before its address changed. */
+  replaces: Schema.optionalKey(Schema.String),
 });
 export type HqBellDeviceRequest = typeof HqBellDeviceRequest.Type;
 

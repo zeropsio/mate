@@ -14,7 +14,7 @@
  * origin: an update that finds no script keeps the installed worker.
  */
 
-import { BUILD_MESSAGE, outcomeOf, PRECACHE_CALM_MS } from "./appShell.logic";
+import { BUILD_MESSAGE, KEEP_MESSAGE, outcomeOf, PRECACHE_CALM_MS } from "./appShell.logic";
 import { installStaticRoutes, makeAppShellWorker } from "./appShellWorker";
 import { openMessage, ringOf } from "./bell.logic";
 
@@ -34,7 +34,7 @@ interface FetchEvent extends ExtendableEvent {
   respondWith(response: Promise<Response>): void;
 }
 
-interface MessageEventOfPage extends Event {
+interface MessageEventOfPage extends ExtendableEvent {
   readonly data: unknown;
   readonly ports: readonly MessagePort[];
 }
@@ -83,6 +83,8 @@ const appShell = makeAppShellWorker({
   calm: () => new Promise((resolve) => setTimeout(resolve, PRECACHE_CALM_MS)),
 });
 
+// The install waits for nothing the network brings: a browser subscribes to a push only with a worker
+// that runs, and on a phone the page's files take longer than a person waits for a switch.
 worker.addEventListener("install", (event) => {
   // Feature-detected: elsewhere every request reaches the handler, which passes what it does not route.
   const routed = installStaticRoutes(
@@ -93,7 +95,7 @@ worker.addEventListener("install", (event) => {
     },
     worker.registration.scope,
   );
-  event.waitUntil(Promise.all([routed, appShell.install()]).then(() => worker.skipWaiting()));
+  event.waitUntil(routed.then(() => worker.skipWaiting()));
 });
 
 // A navigation's request leaves while the worker starts (`serveShell` answers with it).
@@ -113,10 +115,11 @@ worker.addEventListener("fetch", (event) => {
   if (answer !== undefined) event.respondWith(answer);
 });
 
-// Answered on the port the page sent, and never unasked.
+// The build is answered on the port the page sent, and never unasked.
 worker.addEventListener("message", (event) => {
   const { data } = event;
   if (typeof data !== "object" || data === null || !("type" in data)) return;
+  if (data.type === KEEP_MESSAGE) event.waitUntil(appShell.keepOriginPage());
   if (data.type !== BUILD_MESSAGE) return;
   event.ports[0]?.postMessage({ type: BUILD_MESSAGE, build: import.meta.env.APP_BUILD });
 });

@@ -33,6 +33,9 @@ const KNOWN_CACHES: ReadonlySet<string> = new Set([SHELL_CACHE, ASSET_CACHE]);
 /** What the page asks the worker, and the worker answers with the build it was built as. */
 export const BUILD_MESSAGE = "mate:build";
 
+/** The page asks a worker that just took it over to keep the origin's page with its files. */
+export const KEEP_MESSAGE = "mate:keep-page";
+
 /** The page is the same document at every app address (the host's SPA fallback): kept once. */
 export const SHELL_CACHE_KEY_PATH = "/";
 

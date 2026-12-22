@@ -53,6 +53,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/personMemory.ts",
   // Drafts: unsent composer text and stashed prompts.
   "apps/web/src/zerops/draftStorage.ts",
+  // The person turned notifications on in this browser, and the id this browser is kept under.
+  "apps/web/src/zerops/bellDevice.ts",
   "apps/web/src/composerDraftStore.ts",
   "apps/web/src/promptStashStore.ts",
   // Preferences: layout, theme, order, filters, dismissed hints, settings.
