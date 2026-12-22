@@ -15,13 +15,6 @@ export const MATE_UPDATE_DRAIN_DEADLINE = Duration.minutes(MATE_UPDATE_DRAIN_MIN
  */
 const MATE_UPDATE_QUIET = Duration.minutes(1);
 
-/**
- * How long the organisation's automatic update waits on this server before it holds a working
- * crew ({@link holdsCrew}): until then the crew works on and the update takes the first idle,
- * quiet moment, so a release published mid-piece never freezes reviews and next pieces.
- */
-const MATE_UPDATE_CREW_PATIENCE = Duration.hours(1);
-
 /** The blocker an automatic update waits on through that quiet minute. */
 const QUIET = "a quiet minute after the last turn";
 
@@ -230,8 +223,8 @@ export const awaitUpdateQuiet = (
  * The wait behind a busy answer to the loader's drain, holding the crew while that helps ({@link
  * holdsCrew}): a turn the crew sends on its own waits, so the turns running end, the Mate goes
  * quiet ({@link awaitUpdateQuiet}) and the loader is woken (`wake`). Without the hold a crew that
- * hands its next turn on as one ends may never be quiet: an automatic update waits so only through
- * its patience. The hold, as it stands at the wake, lasts until a newer drain takes it over, which
+ * hands its next turn on as one ends is quiet only once its run ends or waits: an automatic update
+ * comes then. The hold, as it stands at the wake, lasts until a newer drain takes it over, which
  * interrupts this wait and so releases nothing, or until `deadline`; then the crew goes on and the
  * wait goes on without it. A person's work is never held, a running turn never cut.
  */
@@ -328,30 +321,20 @@ export const stoppableFirst = (waitedOn: ReadonlyArray<string>): ReadonlyArray<s
  * flight, the crews' operations) and the quiet minute decide nothing. A wait reads it again at
  * every change, so the hold comes and goes with the work.
  *
- * The organisation's automatic update holds only once it has waited {@link
- * MATE_UPDATE_CREW_PATIENCE} on this server, counted from `firstDrainAt`, the first drain request
- * this server process received: an update applies by restarting the server, so a restart starts
- * the count afresh, and a newer release does not. Before that the update takes the first moment the
- * Mate is idle and quiet. One the person asked for, or a forced one, holds whenever it helps.
+ * The organisation's automatic update never holds a crew: a crewmate's turn runs longer than any
+ * hold may last, so each release would stop the crew's reviews and next pieces, over and over, and
+ * seldom find its moment. It takes the first one the Mate is idle and quiet: the crew's run ended,
+ * or waits. One the person asked for, or a forced one, holds whenever it helps.
  */
 export function holdsCrew(input: {
-  readonly update: {
-    readonly automatic: boolean;
-    readonly force: boolean;
-    readonly firstDrainAt: number;
-  };
-  readonly now: number;
+  readonly update: { readonly automatic: boolean; readonly force: boolean };
   readonly owners: UpdateOwnerFacts;
   /** The crewmates' conversations. */
   readonly crew: ReadonlySet<string>;
 }): boolean {
   const { update, owners } = input;
-  const patient =
-    update.automatic &&
-    !update.force &&
-    input.now - update.firstDrainAt < Duration.toMillis(MATE_UPDATE_CREW_PATIENCE);
-  if (patient || !owners.terminals.idle || !owners.clients.idle || !owners.logins.idle)
-    return false;
+  if (update.automatic && !update.force) return false;
+  if (!owners.terminals.idle || !owners.clients.idle || !owners.logins.idle) return false;
   return owners.engine.blockers.every((blocker) => {
     const named = conversationBlocker(blocker);
     return named === undefined || input.crew.has(named.id);

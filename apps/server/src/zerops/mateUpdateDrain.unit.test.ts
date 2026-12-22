@@ -223,7 +223,7 @@ const owners = (busy: Partial<Record<keyof UpdateOwnerFacts, ReadonlyArray<strin
 
 // witness: apps/server/src/zerops/mateUpdateDrain.ts |     return named === undefined || input.crew.has(named.id); →     return true;
 it("RH-CREWHOLDHELPS: A drain holds the crew only while the crew's own work is all that keeps the Mate busy: a crewmate's run, with the machinery that carries it, is held; another conversation's run or question, a terminal, a client's operation or an agent login lets the crew go; breaks: the crew stops for an hour behind the Mate's own long run, which holding it cannot end", () => {
-  const update = { automatic: false, force: false, firstDrainAt: 0 };
+  const update = { automatic: false, force: false };
   const crew = new Set(["crew-main-rhea-1", "crew-main-lead-1"]);
   const rows: ReadonlyArray<readonly [UpdateOwnerFacts, boolean]> = [
     [owners({ engine: ["crew-main-rhea-1: active run"] }), true],
@@ -248,7 +248,7 @@ it("RH-CREWHOLDHELPS: A drain holds the crew only while the crew's own work is a
     ],
     [owners({}), true],
   ];
-  expect(rows.map(([read]) => holdsCrew({ update, now: 0, owners: read, crew }))).toEqual(
+  expect(rows.map(([read]) => holdsCrew({ update, owners: read, crew }))).toEqual(
     rows.map(([, held]) => held),
   );
 });
@@ -278,20 +278,18 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/mateUpdateDrain.ts |     input.now - update.firstDrainAt < Duration.toMillis(MATE_UPDATE_CREW_PATIENCE); →     input.now - update.firstDrainAt > Duration.toMillis(MATE_UPDATE_CREW_PATIENCE);
-it("RH-CREWPATIENCE: The organisation's automatic update holds a working crew only once it has waited an hour since this server's first drain request, a person's update or a forced one at once; breaks: every release published mid-piece freezes a working crew's reviews and next pieces until all its running turns end", () => {
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |   if (update.automatic && !update.force) return false; →   if (update.automatic && update.force) return false;
+it("RH-CREWPATIENCE: The organisation's automatic update never holds a working crew, however long it waits; a person's update or a forced one does at once; breaks: every release published while a crew works freezes its reviews and next pieces for ten minutes at a time, over and over, and seldom updates the Mate", () => {
   const crew = new Set(["crew-main-rhea-1"]);
   const read = owners({ engine: ["crew-main-rhea-1: active run"] });
-  const hour = 60 * 60_000;
-  const rows: ReadonlyArray<readonly [boolean, boolean, number, boolean]> = [
-    [false, false, 0, true],
-    [true, true, 0, true],
-    [true, false, hour - 60_000, false],
-    [true, false, hour, true],
+  const rows: ReadonlyArray<readonly [boolean, boolean, boolean]> = [
+    [true, false, false],
+    [false, false, true],
+    [true, true, true],
   ];
   expect(
-    rows.map(([automatic, force, now]) =>
-      holdsCrew({ update: { automatic, force, firstDrainAt: 0 }, now, owners: read, crew }),
+    rows.map(([automatic, force]) =>
+      holdsCrew({ update: { automatic, force }, owners: read, crew }),
     ),
-  ).toEqual(rows.map(([, , , held]) => held));
+  ).toEqual(rows.map(([, , held]) => held));
 });

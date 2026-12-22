@@ -1,4 +1,3 @@
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
@@ -87,8 +86,6 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
     readonly automatic: boolean;
     /** An operator's forced update: overridable blockers pass (forcedUpdateFacts). */
     readonly force: boolean;
-    /** When this server process received its first drain request (epoch ms): see holdsCrew. */
-    readonly firstDrainAt: number;
   }): Effect.Effect<{
     readonly drained: boolean;
     readonly why?: string;
@@ -175,10 +172,9 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
         );
         const owners = input.force ? { ...read, engine: forcedUpdateFacts(read.engine) } : read;
         const crewConversations = new Set((yield* crewmates).keys());
-        const now = yield* Clock.currentTimeMillis;
         return {
           ...joinUpdateOwners(owners),
-          holdsCrew: holdsCrew({ update: input, now, owners, crew: crewConversations }),
+          holdsCrew: holdsCrew({ update: input, owners, crew: crewConversations }),
         };
       });
       const quietFacts = Effect.all([
