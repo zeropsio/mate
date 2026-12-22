@@ -97,7 +97,7 @@ function giversIn(row: Element, panel: Element | null): ReadonlyArray<HTMLElemen
 
 /**
  * While what it holds glides past its edges, the row clips them instead of scrolling to them:
- * the panel's tab strip bringing its tab into view would scroll the row sideways under the glide.
+ * a page bringing its own content into view would scroll the row sideways under the glide.
  */
 const clipping = new WeakMap<HTMLElement, number>();
 function clipWhile(row: Element, duration: number): void {

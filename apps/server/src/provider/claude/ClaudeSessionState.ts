@@ -84,6 +84,10 @@ export interface ClaudeTurnState {
   readonly capturedProposedPlanKeys: Set<string>;
   latestAssistantUsage: unknown | undefined;
   compactedSinceLatestAssistantUsage: boolean;
+  /** Set on the turn of a Summarise: whether Claude Code has compacted for it yet. */
+  summarised?: boolean;
+  /** What Claude Code answered a Summarise before compacting: why it did not, if it never does. */
+  summaryRefusal?: string;
   nextSyntheticAssistantBlockIndex: number;
   authenticationFailureMessage: string | undefined;
   rejectedRateLimitTypes: Set<string>;

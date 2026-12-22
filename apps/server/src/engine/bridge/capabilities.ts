@@ -15,7 +15,6 @@ const ACP_HOLDS_THE_TURN = {
   selfTurns: false,
   closedSendUndelivered: false,
   usage: { context: false, spend: false },
-  compaction: { reported: false, automatic: "unknown" },
   responses: "none",
   continuation: "prompted",
   // apply*AcpModelSelection on every send.
@@ -38,7 +37,6 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     usage: { context: true, spend: true },
     backgroundWork: "full",
     questions: "structured",
-    compaction: { reported: true, automatic: "reported" },
     responses: "tool-calls",
     resume: "session-id",
     continuation: "prompted",
@@ -62,7 +60,6 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     // Child agents are reported, but never their end.
     backgroundWork: "partial",
     questions: "structured",
-    compaction: { reported: true, automatic: "reported" },
     responses: "none",
     resume: "thread-resume",
     // Resume keeps an interrupted turn's state, so an empty native turn can go on.
@@ -118,7 +115,6 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     // a Stop ends the run, never the jobs.
     backgroundWork: "full",
     questions: "structured",
-    compaction: { reported: true, automatic: "reported" },
     responses: "tool-calls",
     resume: "session-get",
     continuation: "prompted",

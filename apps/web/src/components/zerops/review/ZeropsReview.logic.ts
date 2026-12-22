@@ -24,9 +24,10 @@ export {
 
 /**
  * Where a review stands: a dialog over the conversation, a quick look with its way to the page;
- * or the page itself, at its own address. The same sections in both, in the same words.
+ * the page itself, at its own address; or the side panel's Changes, under the panel's head, which
+ * names the change. The same sections in each, in the same words.
  */
-export type ReviewFrame = "dialog" | "page";
+export type ReviewFrame = "dialog" | "page" | "panel";
 
 /**
  * What a change's review says it does, first: the description its Mate wrote of it; while the
@@ -123,6 +124,69 @@ export function absoluteDescription(text: string, hqAddress: string | undefined)
       return inCode ? line : line.replace(HOSTLESS_ADDRESS, `$1${hq}/`);
     })
     .join("\n");
+}
+
+/** A picture in Markdown (`![alt](src)`) or in its HTML (`<img … src="…">`). */
+const DESCRIPTION_PICTURE =
+  /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)|<img\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/iu;
+
+/**
+ * The first picture a change's description shows, outside its code: what the change looks like, in
+ * its Mate's own words. None where it shows none.
+ */
+export function descriptionFirstPicture(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  let inCode = false;
+  for (const line of text.split("\n")) {
+    if (FENCE.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    const found = DESCRIPTION_PICTURE.exec(line);
+    const src = found?.[1] ?? found?.[2];
+    if (src !== undefined) return src;
+  }
+  return undefined;
+}
+
+/** A Markdown block that is only a picture: an image, linked or not, or an `<img>`. */
+const PICTURE_ONLY =
+  /^(?:\[?!\[[^\]]*\]\([^)]*\)\]?(?:\([^)]*\))?|<img\b[^>]*>|<p>\s*<img\b[^>]*>\s*<\/p>)$/iu;
+
+/**
+ * A description split the way a change's page says it: its first paragraph of words (`lead`), the
+ * first block that is only a picture (`picture`), and the rest behind More. Headings never lead;
+ * code stays whole in its block. Each part is Markdown as written; an empty part is "".
+ */
+export function descriptionParts(text: string): {
+  readonly lead: string;
+  readonly picture: string;
+  readonly rest: string;
+} {
+  const blocks: string[] = [];
+  let current: string[] = [];
+  let inCode = false;
+  for (const line of text.split("\n")) {
+    if (FENCE.test(line)) inCode = !inCode;
+    if (!inCode && line.trim() === "") {
+      if (current.length > 0) blocks.push(current.join("\n"));
+      current = [];
+      continue;
+    }
+    current.push(line);
+  }
+  if (current.length > 0) blocks.push(current.join("\n"));
+  const isPicture = (block: string) => PICTURE_ONLY.test(block.trim());
+  const isWords = (block: string) =>
+    !isPicture(block) && !/^\s{0,3}#{1,6}\s/u.test(block) && !FENCE.test(block);
+  const lead = blocks.findIndex(isWords);
+  const picture = blocks.findIndex(isPicture);
+  return {
+    lead: lead === -1 ? "" : (blocks[lead] ?? ""),
+    picture: picture === -1 ? "" : (blocks[picture] ?? ""),
+    rest: blocks.filter((_, index) => index !== lead && index !== picture).join("\n\n"),
+  };
 }
 
 /** How many of a change's commits stand before "Show all N". */

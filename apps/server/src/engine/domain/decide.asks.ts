@@ -6,6 +6,7 @@
 import * as Schema from "effect/Schema";
 import {
   type EffectOutcome,
+  type RequestId,
   ProviderUserInputAnswers,
   startAnswerChange,
   startAnswerInto,
@@ -130,8 +131,9 @@ export const settleMirrors = (b: StepBuilder, repo: string): void => {
  * Closes the open asks where to start work that `by` settles, none of them answered by the person:
  * a newer ask for the same branch of the same repository replaces them, and the conversation's own
  * acquire of their branch started the work. An ask naming no branch (an older zcp's) is closed by
- * neither: which work it asks about is unknown, so only its person's answer closes it. Their cards
- * draw nothing and the conversation waits on them no more.
+ * neither, as which work it asks about is unknown: its person's answer or Not now does, or, once,
+ * the release that found it left behind (`closeUnnamedStart`). Their cards draw nothing and the
+ * conversation waits on them no more.
  */
 export const settleStarts = (
   b: StepBuilder,
@@ -156,6 +158,23 @@ export const settleStarts = (
       state: "dismissed",
     });
   }
+};
+
+/**
+ * Closes the open ask where to start `id`, unanswered, when it names no branch and its conversation
+ * went on to a later run without its answer. One its conversation still stands at is its person's
+ * to answer, and stays.
+ */
+export const closeUnnamedStart = (b: StepBuilder, id: RequestId): void => {
+  const request = b.state.requests[id];
+  if (request?.start === undefined || request.start.branch !== undefined) return;
+  if (request.runId === b.state.latestRunId) return;
+  b.emit({
+    _tag: "RequestClosed",
+    runId: request.runId,
+    requestId: request.id,
+    state: "dismissed",
+  });
 };
 
 const sameScope = (left: VaultAsk["scope"], right: VaultAsk["scope"]): boolean =>

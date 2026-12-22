@@ -199,3 +199,11 @@ function cardRuns(
     }),
   );
 }
+
+/**
+ * A crew's run as its card in the Crew visit counts it: the one meter the menu and its card in
+ * the chat draw (`useCrewRunNow`); `null` before a plan.
+ */
+export function useCrewRunMeter(environmentId: EnvironmentId, crewId: string) {
+  return useCrewRunNow({ environmentId, crewId }).card?.meter ?? null;
+}

@@ -7,6 +7,6 @@ import { defineFlow } from "./mount";
 export default defineFlow(states, {
   view: CrewmatePage,
   frame: "panel",
-  panel: { kind: "crew", mate: "Opal" },
+  panel: { visit: "crew", mate: "Opal" },
   states: crewmatePageFixtures,
 });

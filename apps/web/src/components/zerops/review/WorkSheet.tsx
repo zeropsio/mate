@@ -43,15 +43,22 @@ const ReviewQueueSteps = appLazy(() =>
 );
 
 /**
+ * While the side panel stands beside the conversation, a sheet fills its one rectangle, so nothing
+ * of the page under it shows around it, and the conversation keeps its width (`useSidePanelRectangle`).
+ */
+export const IN_SIDE_PANEL =
+  "in-data-[side-panel=open]:top-0 in-data-[side-panel=open]:right-0 in-data-[side-panel=open]:bottom-0 in-data-[side-panel=open]:max-h-none in-data-[side-panel=open]:w-[calc(var(--side-panel-width)-1px)] in-data-[side-panel=open]:rounded-none in-data-[side-panel=open]:shadow-none in-data-[side-panel=open]:ring-0";
+
+/**
  * Where the sheet stands, over the page, which never narrows for it: 12 in from the window's right
  * and foot and clear of the bar over the conversation (76 from the top), 640 wide whichever place
- * opens it and whatever work it shows, and as tall as it says; wide, over the whole conversation
+ * opens it and whatever work it shows, and as tall as it says (inside the side panel where that
+ * stands open: `IN_SIDE_PANEL`); wide, over the whole conversation
  * from `--work-sheet-left` (where the conversation starts) to the window's right. On a phone it
  * takes the window's width.
  */
 export const WORK_SHEET_PLACE = {
-  beside:
-    "top-[calc(var(--safe-area-top)+76px)] right-3 max-h-[calc(100dvh-88px-var(--safe-area-top))] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)]",
+  beside: `top-[calc(var(--safe-area-top)+76px)] right-3 max-h-[calc(100dvh-88px-var(--safe-area-top))] w-[min(640px,calc(100%-24px))] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:w-[calc(100%-16px)] ${IN_SIDE_PANEL}`,
   wide: "top-[calc(var(--safe-area-top)+76px)] right-3 bottom-3 left-[calc(var(--work-sheet-left,0px)+12px)] max-sm:top-[max(8px,var(--safe-area-top))] max-sm:right-2 max-sm:left-2",
 } as const;
 
@@ -421,8 +428,11 @@ export function WorkSheet({
 }
 
 export interface WorkCardSheetProps {
-  /** `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address. */
-  readonly frame?: "sheet" | "wide" | "page";
+  /**
+   * `sheet` beside what opened it, `wide` over the whole conversation, `page` at its own address,
+   * `panel` as the side panel's page, whose head names the work: no title row of its own.
+   */
+  readonly frame?: "sheet" | "wide" | "page" | "panel";
   /** Its `#N`, before its title. */
   readonly number?: ReactNode;
   /** Before its title, what it follows from: a release's running version and its →. */
@@ -505,6 +515,7 @@ export function WorkCardSheet({
 }: WorkCardSheetProps) {
   const Title = frame === "page" ? "h1" : "h2";
   const page = frame === "page";
+  const panel = frame === "panel";
   const items: ReadonlyArray<WorkSheetMenuItem> =
     onExpand === undefined || page
       ? menu
@@ -512,7 +523,7 @@ export function WorkCardSheet({
           { label: frame === "wide" ? "Back to the side" : "Open wide", onPress: onExpand },
           ...menu,
         ];
-  const edge = page ? "" : "px-6 max-sm:px-4";
+  const edge = page ? "" : panel ? "px-5 max-sm:px-4" : "px-6 max-sm:px-4";
   const column = (
     <>
       {/* One rhythm: what belongs together stands 16 px apart, the way back 8 over the title it
@@ -521,7 +532,7 @@ export function WorkCardSheet({
           on to another group (its steps under its path) adds 16 over it. */}
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-sites]+*]:mt-4 [&>[data-work-sheet-title]+*]:mt-4",
+          "grid min-w-0 flex-none gap-4 pb-8 [&>[data-work-sheet-sites]+*]:mt-4 [&>[data-work-sheet-title]:not(.sr-only)+*]:mt-4",
           page ? "" : "pt-5",
           edge,
           WALK_IN,
@@ -540,7 +551,7 @@ export function WorkCardSheet({
             </Button>
           </div>
         )}
-        <div className="grid min-w-0 gap-1.5" data-work-sheet-title="">
+        <div className={cn("grid min-w-0 gap-1.5", panel && "sr-only")} data-work-sheet-title="">
           <div className="flex min-w-0 items-start gap-2">
             {number === undefined ? null : <span className="flex h-7 items-center">{number}</span>}
             {lead === undefined ? null : (
@@ -605,7 +616,9 @@ export function WorkCardSheet({
       </div>
       <div
         className={cn(
-          "grid min-w-0 flex-none gap-1 border-t border-rule pt-6 pb-5 *:min-w-0 empty:hidden",
+          "grid min-w-0 flex-none gap-1 pb-5 *:min-w-0 empty:hidden",
+          // The panel's page runs on: its parts are parted by space, not a rule.
+          panel ? "pt-0" : "border-t border-rule pt-6",
           edge,
           CARD_FOLDS,
           WALK_IN,

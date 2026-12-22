@@ -17,6 +17,8 @@ import {
   type Crewmate,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
+import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
+
 import type { CrewDefinition, CrewMemberSpec } from "@t3tools/shared/crewHome";
 
 /** The Mate the crews are of. */
@@ -135,6 +137,8 @@ export interface TabCrew {
   readonly home: CrewDefinition;
   /** Its card as a new crew, before Create crew or pressed (`creating`); absent: it stands. */
   readonly made?: "new" | "creating";
+  /** A colleague's crew: the reader may only read along. */
+  readonly reads?: true;
 }
 
 const at = (minutesAgo: number) => new Date(Date.now() - minutesAgo * 60_000).toISOString();
@@ -304,15 +308,41 @@ export interface CrewTabState {
     readonly draft?: { readonly id: string; readonly definition: CrewDefinition | null };
   };
   readonly press?: string;
+  /** Each crew's run as the crews card lists it: its pieces under way on its card. */
+  readonly runs?: Readonly<Record<string, CrewPopoverRun>>;
 }
 
 const THREE = [GUESTBOOK, DOCS, CHECK];
+
+const pieceNow = (
+  taskId: string,
+  handle: string,
+  title: string,
+  moves: boolean,
+  words: string | null,
+) => ({ taskId, title, handle, moves, words, since: moves ? at(4) : null });
+/**
+ * Guestbook crew at work: two pieces moving, one waiting on the person, three more up next; its
+ * card draws them between its line and its people.
+ */
+const RUNS: Readonly<Record<string, CrewPopoverRun>> = {
+  guestbook: {
+    pieces: [
+      pieceNow("t8", "theo", "Seed packets on the product page", true, null),
+      pieceNow("t9", "mira", "Delivery estimates by postcode", true, null),
+      pieceNow("t10", "ines", "A photo for every repotting step", false, "Waits for you"),
+    ],
+    upNext: 3,
+    after: null,
+  },
+};
 
 export const CREW_TAB_STATES: Readonly<Record<string, CrewTabState>> = {
   three: { crews: THREE },
   six: { crews: [SIX] },
   "edit-six": { crews: [SIX], opened: { editing: "main" } },
   work: { crews: [WORKING, DOCS_UP_NEXT, CHECK] },
+  now: { crews: [WORKING, DOCS_UP_NEXT], runs: RUNS },
   waits: { crews: [WORKING, DOCS_UP_NEXT_WAITS, CHECK_PLAN_WAITS] },
   edit: { crews: THREE, opened: { editing: "guestbook" } },
   "edit-asks-on": {
@@ -442,6 +472,30 @@ export const STATE_SHEET: ReadonlyArray<{ readonly caption: string; readonly cre
         },
       },
     ),
+  },
+  {
+    caption: "A colleague's crew at work, read along",
+    crew: {
+      ...crewOf(
+        "search",
+        "Search crew",
+        [lead(INES), builds(THEO, { openTaskId: "piece-2" }), reviews(MIRA)],
+        {
+          ...run("task-search", [
+            piece("piece-1", 1, THEO.handle, "landed"),
+            piece("piece-2", 2, THEO.handle, "working"),
+            piece("piece-3", 3, THEO.handle, "queued"),
+          ]),
+          crew: {
+            name: "Search crew",
+            briefTitle: "Find an entry by its words",
+            briefVersion: 1,
+            briefExcerpt: "",
+          },
+        },
+      ),
+      reads: true,
+    },
   },
   {
     caption: "A new crew with nobody leading: its name's row ends in its presses",

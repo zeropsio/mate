@@ -11,6 +11,7 @@ import {
   ArrowUpRightIcon,
   ChevronDownIcon,
   CircleHelpIcon,
+  HourglassIcon,
   LaptopIcon,
   LinkIcon,
   MoonIcon,
@@ -34,6 +35,7 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collaps
 import { StepNumber } from "../ui/step-number";
 import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
+import { Loading } from "../ui/loading";
 import { Text } from "~/components/ui/text";
 
 /** One numbered step of what the person does on the Mac: its words, then its command or more. */
@@ -225,13 +227,15 @@ function macGlyph(status: MacWaitKind) {
   const Badge =
     status === "unreachable"
       ? MoonIcon
-      : status === "not-paired"
-        ? LinkIcon
-        : status === "no-helper"
-          ? RefreshCwIcon
-          : status === "unreadable"
-            ? CircleHelpIcon
-            : undefined;
+      : status === "busy"
+        ? HourglassIcon
+        : status === "not-paired"
+          ? LinkIcon
+          : status === "no-helper"
+            ? RefreshCwIcon
+            : status === "unreadable"
+              ? CircleHelpIcon
+              : undefined;
   return (
     <LogoTile className="relative mb-4" size="xl">
       <LaptopIcon strokeWidth={1.5} />
@@ -254,6 +258,7 @@ function macGlyph(status: MacWaitKind) {
 /** The panel's states with nothing to show: each its glyph, its headline and its one line. */
 type MacWaitKind =
   | "not-paired"
+  | "busy"
   | "unreachable"
   | "no-helper"
   | "no-app"
@@ -268,10 +273,7 @@ type MacWaitKind =
 function removal(removeCommands: ReadonlyArray<string>, forget: () => void) {
   const [remove, vpn] = removeCommands;
   return (
-    <Collapsible
-      data-zerops-mac-remove
-      render={<div className="mx-auto mt-8 w-full max-w-lg px-4" />}
-    >
+    <Collapsible data-zerops-mac-remove render={<div className="mx-auto mt-8 w-full max-w-lg" />}>
       <CollapsibleTrigger className="mx-auto flex rounded-mark text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
         Remove this Mac
       </CollapsibleTrigger>
@@ -330,6 +332,8 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
     if (text !== "") send({ kind: "text", text });
   };
   if (environmentId === null) return null;
+  // Until the Mate says how its Mac stands, nothing about it is known: the page reads.
+  if (view === undefined) return <Loading label="The Mac" shape="lines" />;
 
   const live = view !== undefined && view !== "unavailable" ? view : undefined;
   const macName = live?.macName ?? "the Mac";
@@ -353,35 +357,41 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
               title: "Pair a Mac",
               line: "Build and run macOS apps on it, and use them from here.",
             }
-          : live.status === "unreachable"
+          : live.status === "unreachable" && live.busy
             ? {
-                kind: "unreachable",
-                title: `${macName} isn't answering`,
-                line: "It's asleep, signed out, or off this project's VPN.",
+                kind: "busy",
+                title: `${macName} is busy`,
+                line: "It's connected, but too busy to answer. The Mate tries again on its own.",
               }
-            : live.status === "no-app"
+            : live.status === "unreachable"
               ? {
-                  kind: "no-app",
-                  title: `Nothing open on ${macName}`,
-                  line: "An app a Mate opens there shows here, live.",
+                  kind: "unreachable",
+                  title: `${macName} isn't answering`,
+                  line: "It's asleep, signed out, or off this project's VPN.",
                 }
-              : live.status === "no-helper"
+              : live.status === "no-app"
                 ? {
-                    kind: "no-helper",
-                    title: `Pair ${macName} again`,
-                    line: "It was paired before the live view, so nothing shows here yet.",
+                    kind: "no-app",
+                    title: `Nothing open on ${macName}`,
+                    line: "An app a Mate opens there shows here, live.",
                   }
-                : live.status === "unreadable"
+                : live.status === "no-helper"
                   ? {
-                      kind: "unreadable",
-                      // Never "Pair a Mac" or "Nothing open": the Mate cannot tell which right now.
-                      title:
-                        live.macName === undefined
-                          ? "Can't tell which Mac is set up here"
-                          : `Can't read what's open on ${macName}`,
-                      line: "The Mate tries again on its own.",
+                      kind: "no-helper",
+                      title: `Pair ${macName} again`,
+                      line: "It was paired before the live view, so nothing shows here yet.",
                     }
-                  : null;
+                  : live.status === "unreadable"
+                    ? {
+                        kind: "unreadable",
+                        // Never "Pair a Mac" or "Nothing open": the Mate cannot tell which right now.
+                        title:
+                          live.macName === undefined
+                            ? "Can't tell which Mac is set up here"
+                            : `Can't read what's open on ${macName}`,
+                        line: "The Mate tries again on its own.",
+                      }
+                    : null;
   const line =
     live?.status === "live" && live.inUse
       ? `Someone is using ${macName} right now. Clicks and typing here still reach the app.`
@@ -417,7 +427,7 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
         </div>
       ) : (
         <div
-          className="mx-auto mt-14 flex w-full max-w-lg flex-col items-center px-4 text-center"
+          className="mx-auto mt-14 flex w-full max-w-lg flex-col items-center text-center"
           data-zerops-mac-wait={wait.kind}
         >
           {macGlyph(wait.kind)}

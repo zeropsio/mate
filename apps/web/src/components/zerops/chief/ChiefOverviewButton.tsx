@@ -26,7 +26,7 @@ export function ChiefOverviewButton({
       onClick={() => {
         const way = chiefOverviewWay(threadRef);
         if (way.kind === "page") void navigate({ to: way.to });
-        else useRightPanelStore.getState().open(way.threadRef, way.panel);
+        else useRightPanelStore.getState().openPlace(way.threadRef, way.panel);
       }}
       size="sm"
       variant="sidebar"

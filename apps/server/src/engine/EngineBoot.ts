@@ -19,6 +19,8 @@
  *    pass (no newer person message, no Stop, no archive, no maintenance turn), and every open
  *    session is closed, since its process died with the server. `Recovered` only commits events
  *    and outbox rows and arms wakes: the effects and wakes it leaves run once the engine opens.
+ * 5. The asks where to start that name no branch, listed once by migration 22, are closed
+ *    (`closeUnnamedStarts`).
  *
  * Each page of events a load folds is one unit of the boot receipt's progress (`EngineStore.load`),
  * and so is each outcome told again and each conversation recovered (`reconcileAtBoot`): the boot
@@ -52,6 +54,7 @@ import { RestartEvidence } from "./ports.ts";
 import { bootFolds, type BootFolds, type FoldRead } from "./bootFolds.ts";
 import { EngineStoreError, dropOtherSnapshots } from "./store/EngineStore.ts";
 import { TurnPump } from "./pump/TurnPump.ts";
+import { closeUnnamedStarts } from "./unnamedStarts.ts";
 import { makeWakeScheduler } from "./wakes/WakeScheduler.ts";
 
 export interface BootReport {
@@ -155,6 +158,7 @@ export const bootEngine = (bootId: BootId) =>
     );
     const reconcileAt = yield* Clock.currentTimeMillis;
     const { deferred, ...reconciled } = yield* worker.reconcileAtBoot(restartFor, lastWordsFor);
+    yield* closeUnnamedStarts;
     const endedAt = yield* Clock.currentTimeMillis;
     const report = {
       bootId,

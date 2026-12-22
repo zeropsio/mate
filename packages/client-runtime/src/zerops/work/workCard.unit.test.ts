@@ -396,11 +396,17 @@ it("WSA209: A running check offers Stop only to a reader HQ offers it to; breaks
       },
     );
     if (process === null) throw new Error("no moment");
-    return processSteps(process, reader(dana)).steps.some(
-      (item) => item.kind === "step" && item.presses.some((press) => press.act === "stop-check"),
-    );
+    return [
+      processSteps(process, reader(dana)).steps.some(
+        (item) => item.kind === "step" && item.presses.some((press) => press.act === "stop-check"),
+      ),
+      changeCard(process, reader(dana), { number: 23, app: "web", production: true }).mayStop,
+    ];
   };
-  expect([stops(true), stops(false)]).toEqual([true, false]);
+  expect([stops(true), stops(false)]).toEqual([
+    [true, true],
+    [false, undefined],
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/work/processSteps.ts |   return work.mayMerge === true ? [press] : []; →   return work.mayMerge !== false ? [press] : [];
@@ -712,9 +718,18 @@ const tile = (name: string) => ({
   changed: true,
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts | links.parts.some((part) => part.name === name) → links.parts.some((part) => part.name === "app")
-it("WSA-NAMEDBUILD: A build of several parts counts them alone where its tiles name every part it builds, and names them where no tile does; breaks: the progress repeats Checking: api, web over the api and web tiles, or counts parts no tile names", () => {
-  const stepOf = (links?: ReadonlyArray<string>) =>
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts | links.parts.some((part) => part.name === name && part.address !== undefined), → links.parts.some((part) => part.name === name),
+it("WSA-NAMEDBUILD: A build of several parts counts them alone where a tile that opens stands for every part it builds, and names them where none does; breaks: the progress repeats Checking: api, web over the api and web tiles, or counts parts nobody can open", () => {
+  const opens = (name: string) => ({
+    ...tile(name),
+    address: {
+      url: `https://${name}.example`,
+      host: `${name}.example`,
+      groupId: "shop",
+      mateProjectId: "mate",
+    },
+  });
+  const stepOf = (links?: ReadonlyArray<ReturnType<typeof tile>>) =>
     changeCard(buildingParts(), reader(dana), {
       number: 16,
       app: "web",
@@ -722,11 +737,17 @@ it("WSA-NAMEDBUILD: A build of several parts counts them alone where its tiles n
       ...(links === undefined
         ? {}
         : {
-            links: { kind: "building" as const, place: "preview" as const, parts: links.map(tile) },
+            links: { kind: "building" as const, place: "preview" as const, parts: links },
           }),
     }).run?.steps[1];
-  expect([stepOf(["api", "web"]), stepOf(["web"]), stepOf()]).toEqual([
+  expect([
+    stepOf([opens("api"), opens("web")]),
+    stepOf([tile("api"), opens("web")]),
+    stepOf([opens("web")]),
+    stepOf(),
+  ]).toEqual([
     "Checking · 2 of 2",
+    "Checking: api, web · 2 of 2",
     "Checking: api, web · 2 of 2",
     "Checking: api, web · 2 of 2",
   ]);
@@ -2761,8 +2782,8 @@ it("WSA-REVIEWASK: At Pull request, where HQ offers the reader Send back, the ca
   ]).toEqual([["merge"], [], [], ["merge"]]);
 });
 
-// witness: packages/client-runtime/src/zerops/work/changeCard.ts |       word: { ...word, flag: CHANGE_CARD_WORDS.didNotBuild(failedPart.name) }, →       word,
-it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build on its folded row, its tile alone in the failure's ink and its line keeping who is on it; breaks: the folded row hides which part failed, or the card inks the whole path red beside the tile's cross", () => {
+// witness: packages/client-runtime/src/zerops/work/changeCard.ts |     return { ...model, line: { ...model.line, flag }, word: { ...model.word, flag } }; →     return { ...model, word: { ...model.word, flag } };
+it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build on the card and on its folded row, the path keeping its phase's ink; breaks: a part nobody can open hides which one failed, or the card inks the whole path red", () => {
   const build = {
     ...acceptingPreviewBuild,
     state: "failed",
@@ -2789,7 +2810,7 @@ it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did n
   const card = cardFrom(standingLiterals.failed, "dana", links);
   expect([card.word?.flag, card.line?.flag, card.tone === "failed"]).toEqual([
     CHANGE_CARD_WORDS.didNotBuild("api"),
-    undefined,
+    CHANGE_CARD_WORDS.didNotBuild("api"),
     false,
   ]);
 });

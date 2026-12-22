@@ -22,11 +22,10 @@ import {
   type ProviderDriverKind,
   type ThreadId,
 } from "@t3tools/contracts";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, PlugIcon, PlusIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
-import { rightPanelPageHead } from "~/rightPanelKinds";
 import { useEnvironment } from "~/state/environments";
 import { useProposalDecisions } from "~/zerops/proposalRecord";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -35,6 +34,7 @@ import { AskCard, AskFooter } from "../ask/AskCard";
 import { ConversationWatchContext } from "../chat/conversationWatch";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { RightPanelPageEdge } from "../RightPanelPage";
+import { PanelEmpty, PanelFailure, PanelPageBody, PanelReading } from "../sidePanel/PanelPageParts";
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
@@ -43,10 +43,8 @@ import { Failure } from "../ui/failure";
 import { Fact, Facts } from "../ui/facts";
 import { Input } from "../ui/input";
 import { List } from "../ui/list";
-import { Loading } from "../ui/loading";
 import { LogoTile } from "../ui/logo-tile";
 import { PageHeader } from "../ui/page-header";
-import { ScrollArea } from "../ui/scroll-area";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Textarea } from "../ui/textarea";
@@ -92,10 +90,11 @@ import { mcpSignInWaits, type McpLogins, type McpSigner } from "./mcpSignIns";
 const NO_LOGINS: McpLogins = [];
 
 const MCP_WORDS = {
-  builtIn: "Built in",
   readFailed: "Couldn't read the tools.",
   tryAgain: "Try again",
-  none: "No tools yet.",
+  none: "No tools added",
+  noneLine: (mate: string) =>
+    `${mate} already has everything Mate comes with. Add Linear, Sentry or your own.`,
   addTool: "Add a tool",
   groups: {
     waiting: NEEDS_YOU_WORD,
@@ -370,7 +369,7 @@ export function McpPanelBody(props: {
         </Badge>
       ) : null}
 
-      {state.error === null ? null : (
+      {state.error === null || state.list === null ? null : (
         <Failure
           action={<InlineButton onClick={props.onRetry}>{MCP_WORDS.tryAgain}</InlineButton>}
           cause={MCP_WORDS.readFailed}
@@ -379,12 +378,6 @@ export function McpPanelBody(props: {
           size="line"
         />
       )}
-
-      {state.list === null && state.error === null && !props.offline ? (
-        <Card size="rows" variant="flat">
-          <Loading count={3} label="Tools" shape="rows" />
-        </Card>
-      ) : null}
 
       {adding && writable && state.list !== null ? (
         <McpAddCard
@@ -405,10 +398,6 @@ export function McpPanelBody(props: {
           {failure}
         </Text>
       )}
-
-      {state.list !== null && rows.length === 0 && proposals.length === 0 ? (
-        <p className="text-line leading-4.5 text-muted-foreground">{MCP_WORDS.none}</p>
-      ) : null}
 
       {shown.map((group) => (
         <section className="flex flex-col gap-2" data-mcp-group={group.id} key={group.id}>
@@ -482,31 +471,58 @@ export function McpPanelBody(props: {
     </>
   );
 
+  // What stands in the page's place: its read failing or under way, or nothing added yet, with
+  // the one press that adds a tool; the list otherwise.
+  const held =
+    state.list === null ? (
+      state.error !== null ? (
+        <PanelFailure cause={MCP_WORDS.readFailed} onRetry={props.onRetry} why={state.error} />
+      ) : props.offline === true ? (
+        <PanelFailure cause={`${mate} is not answering`} onRetry={props.onRetry} />
+      ) : (
+        <PanelReading label="The tools" />
+      )
+    ) : rows.length === 0 && proposals.length === 0 && pluginRows.length === 0 && !adding ? (
+      <PanelEmpty
+        action={
+          writable ? (
+            <Button
+              disabled={unavailable}
+              onClick={() => setAdding(true)}
+              size="sm"
+              variant="secondary"
+            >
+              <PlusIcon />
+              {MCP_WORDS.addTool}
+            </Button>
+          ) : undefined
+        }
+        mark={<PlugIcon />}
+        title={MCP_WORDS.none}
+      >
+        {MCP_WORDS.noneLine(mate)}
+      </PanelEmpty>
+    ) : null;
+
   if (presentation.kind === "page") {
-    const pageHead = rightPanelPageHead("mcp", props.mateName);
     return (
       <div aria-busy={state.busy} className="flex min-w-0 flex-col gap-6" data-mcp-panel>
         <PageHeader
-          actions={edge}
-          line={pageHead?.line}
+          actions={held === null ? edge : null}
+          line={`${props.mateName ?? "This Mate"}'s agents use these while they work.`}
           size="panel"
-          title={pageHead?.title ?? MCP_WORDS.tools}
+          title={MCP_WORDS.tools}
         />
-        {content}
+        {held ?? content}
       </div>
     );
   }
+  if (held !== null) return held;
   return (
-    <ScrollArea className="h-full">
-      <div
-        aria-busy={state.busy}
-        className="flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 pt-3 pb-8"
-        data-mcp-panel
-      >
-        <RightPanelPageEdge>{edge}</RightPanelPageEdge>
-        {content}
-      </div>
-    </ScrollArea>
+    <div aria-busy={state.busy} className="contents" data-mcp-panel>
+      <RightPanelPageEdge>{edge}</RightPanelPageEdge>
+      <PanelPageBody>{content}</PanelPageBody>
+    </div>
   );
 }
 
@@ -520,7 +536,7 @@ function PluginRow({ row }: { readonly row: McpPluginRow }) {
       data-mcp-plugin-row
       data-mcp-state={row.state}
     >
-      <Tile letters={mcpTileInitials(row.name, false)} />
+      <Tile letters={mcpTileInitials(row.name)} />
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="min-w-0 truncate font-medium text-body">{row.name}</span>
         <span className="line-clamp-2 break-words leading-none">
@@ -639,7 +655,7 @@ function ProposalRowView(props: {
               </Button>
             )
           }
-          tile={<Tile letters={mcpTileInitials(proposal.name, false)} />}
+          tile={<Tile letters={mcpTileInitials(proposal.name)} />}
           title={
             <>
               <span className="min-w-0 truncate font-medium text-body">{proposal.name}</span>
@@ -807,7 +823,6 @@ function ToolRow(props: {
               <Text className="min-w-0 shrink-[2]" truncate variant="note">
                 {row.runs}
               </Text>
-              {row.managed ? <Badge className="shrink-0">{MCP_WORDS.builtIn}</Badge> : null}
             </>
           }
         />
@@ -1040,7 +1055,6 @@ function ToolFacts(props: {
           <span data-mcp-agents-line>{row.agentsLine}</span>
         </Fact>
       )}
-      {row.managed ? <Fact label={MCP_WORDS.comesWith}>{MCP_WORDS.everyMate}</Fact> : null}
       {row.origin === "repo" ? <Fact label={MCP_WORDS.keptIn}>{MCP_WORDS.fromRepo}</Fact> : null}
     </Facts>
   );

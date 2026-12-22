@@ -286,6 +286,7 @@ it.effect(
         "BindLease",
         "LeaseReused",
         "UnbindLease",
+        "CloseUnnamedStart",
       ] as const) {
         const admission = yield* makeUpdateAdmission;
         yield* admission.begin;

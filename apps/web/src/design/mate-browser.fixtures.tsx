@@ -47,6 +47,7 @@ const draft = address({
   host: "appdev-2-3000.nextstore.example",
   place: "draft",
   mate: wren,
+  part: "appdev",
   change: { number: 2 },
   tab: "In progress #2",
   line: ["In progress", "Show delivery estimates", "#2", "temporary"],
@@ -280,3 +281,15 @@ export function mateBrowserFixtures(Browser: typeof MateBrowser) {
     unavailable: fixture([], undefined, { read: "unavailable" }),
   };
 }
+
+/** The addresses these states open, for the side panel's own flow to show one version of them. */
+export const MATE_BROWSER_ADDRESSES = {
+  all,
+  draft,
+  stage,
+  mainPreview,
+  twoAddresses,
+  asleepPreview,
+  production,
+  from: { kind: "conversation", mateProjectId: wren.projectId, draftHost: draft.host },
+} as const;

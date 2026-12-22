@@ -20,7 +20,7 @@ export function useOpenExpressDesign(
       if (documentId === null) return null;
       const ref = threadRef;
       return () => {
-        useRightPanelStore.getState().open(ref, "express");
+        useRightPanelStore.getState().openVisit(ref, "express");
         useExpressOpen.getState().request({ kind: "design", documentId });
       };
     },
@@ -39,7 +39,7 @@ export function useEditPictureInExpress(
   const edit = useCallback(
     (picture: Blob, name: string) => {
       if (!threadRef) return;
-      useRightPanelStore.getState().open(threadRef, "express");
+      useRightPanelStore.getState().openVisit(threadRef, "express");
       useExpressOpen.getState().request({ kind: "picture", picture, name });
     },
     [threadRef],

@@ -23,6 +23,8 @@ const VARIANTS = variantsOf<ButtonVariant>({
   "destructive-ghost": true,
   link: true,
   sidebar: true,
+  address: true,
+  title: true,
   bare: true,
   send: true,
   scrim: true,

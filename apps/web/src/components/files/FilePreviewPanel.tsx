@@ -1,4 +1,5 @@
 import { Alert } from "~/components/ui/alert";
+import { PanelPageBar } from "~/components/sidePanel/PanelPageParts";
 import { resolveDiffThemeName } from "~/lib/diffPresentation";
 import { AssetImage } from "~/assets/AssetImage";
 import type {
@@ -16,6 +17,7 @@ import { CheckIcon, ChevronRight, Code2, CopyIcon, Eye, FolderTree } from "lucid
 import * as Schema from "effect/Schema";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -34,7 +36,6 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { storedValue } from "~/lib/storedState";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { resolvePathLinkTarget } from "~/terminal-links";
-import { PanelBar } from "../ui/panel-bar";
 import { Failure } from "../ui/failure";
 import { Spinner } from "~/components/ui/spinner";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -46,6 +47,7 @@ import type { DraftId } from "~/composerDraftId";
 import { buildFileReviewComment, type ReviewCommentContext } from "~/reviewCommentContext";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 
+import { ChangedFiles, changedFileMarks, type ChangedFile } from "./ChangedFiles";
 import FileBrowserPanel from "./FileBrowserPanel";
 import WrittenFilePanel from "./WrittenFilePanel";
 import {
@@ -71,6 +73,7 @@ import { useFileSaveCoordinator } from "./useFileSaveCoordinator";
 import {
   getProjectFileDraft,
   setProjectFileDraft,
+  UnsavedFiles,
   useProjectFileQuery,
 } from "./projectFilesQueryState";
 import { noticeDoor } from "~/lib/notices";
@@ -90,7 +93,15 @@ interface FilePreviewPanelProps {
   onOpenFile: (relativePath: string) => void;
   /** Drops the open tab's line reveal while it is still `revealRequestId`. */
   onSettleReveal: (revealRequestId: number) => void;
-  onPendingChange: (relativePath: string, pending: boolean) => void;
+  /** What the Draft heading the panel changed, as its change lists them; none for another version. */
+  changes?: {
+    readonly number: number;
+    readonly files: ReadonlyArray<ChangedFile>;
+    /** Opens the Draft's Changes, where a long list is read. */
+    readonly onOpenChanges: () => void;
+  } | null;
+  /** What the folder says while it holds nothing. */
+  empty?: ReactNode;
 }
 
 const fileExplorerPreference = storedValue("t3code.fileExplorerOpen", Schema.Boolean, true);
@@ -154,7 +165,6 @@ interface EditableFileSurfaceProps {
   revealRequestId: number;
   wordWrap: boolean;
   onPostRender: FilePostRender;
-  onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
 interface FileSelectionOverride {
@@ -176,7 +186,6 @@ function EditableFileSurface({
   revealRequestId,
   wordWrap,
   onPostRender,
-  onPendingChange,
 }: EditableFileSurfaceProps) {
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
@@ -205,7 +214,6 @@ function EditableFileSurface({
     cwd,
     relativePath,
     gone,
-    onPendingChange,
   });
   const editor = useMemo(
     () =>
@@ -503,10 +511,9 @@ function RenderedMarkdownSurface({
   contents,
   gone,
   threadRef,
-  onPendingChange,
 }: Pick<
   EditableFileSurfaceProps,
-  "environmentId" | "cwd" | "relativePath" | "contents" | "gone" | "onPendingChange"
+  "environmentId" | "cwd" | "relativePath" | "contents" | "gone"
 > & {
   codeFolder: string;
   threadRef: ScopedThreadRef;
@@ -516,7 +523,6 @@ function RenderedMarkdownSurface({
     cwd,
     relativePath,
     gone,
-    onPendingChange,
   });
 
   return (
@@ -552,7 +558,7 @@ function FileReadFailure({ message }: { readonly message: string }) {
  * the workspace read from its root. Files outside it use the conversation's write record.
  */
 export default function FilePreviewPanel(props: FilePreviewPanelProps) {
-  const { relativePath, cwd, workspaceRoot, onOpenFile, onPendingChange } = props;
+  const { relativePath, cwd, workspaceRoot, onOpenFile } = props;
   const tabPath = useCallback(
     (path: string) => {
       const absolutePath = `${workspaceRoot.replace(/[\\/]+$/u, "")}/${path}`;
@@ -564,10 +570,6 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
   const openRootFile = useCallback(
     (path: string) => onOpenFile(tabPath(path)),
     [onOpenFile, tabPath],
-  );
-  const setRootFilePending = useCallback(
-    (path: string, pending: boolean) => onPendingChange(tabPath(path), pending),
-    [onPendingChange, tabPath],
   );
   if (relativePath !== null && filesTarget(relativePath, null)?.kind === "outside") {
     const target = filesTarget(relativePath, workspaceRoot);
@@ -581,7 +583,6 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
           relativePath={target.path}
           commentFilePath={tabPath(target.path)}
           onOpenFile={openRootFile}
-          onPendingChange={setRootFilePending}
         />
       );
     }
@@ -612,8 +613,15 @@ function WorkspaceFilePreviewPanel({
   revealRequestId,
   onOpenFile,
   onSettleReveal,
-  onPendingChange,
+  changes = null,
+  empty,
 }: FilePreviewPanelProps & { codeFolder?: string; commentFilePath?: string }) {
+  const changed = useMemo(
+    () => (changes === null ? undefined : changedFileMarks(changes.files)),
+    [changes],
+  );
+  // What was typed here and not written yet: said on the page's bar, whichever file is open.
+  const unsavedBadge = <UnsavedFiles cwd={cwd} environmentId={environmentId} />;
   const { resolvedTheme } = useTheme();
   const wordWrap = useClientSettings((settings) => settings.wordWrap);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -674,10 +682,104 @@ function WorkspaceFilePreviewPanel({
     });
   };
 
+  const markdownToggle = isMarkdown ? (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Toggle
+            className="shrink-0"
+            pressed={renderMarkdown}
+            onPressedChange={(pressed) => {
+              setRenderMarkdownPreferred(pressed);
+              // Showing it rendered dismisses the line it was opened at, so it stays
+              // rendered once the panel remounts.
+              if (pressed && revealLine !== null) onSettleReveal(revealRequestId);
+            }}
+            aria-label={renderMarkdown ? "Show markdown source" : "Show rendered markdown"}
+            variant="ghost"
+            size="sm"
+          >
+            {renderMarkdown ? <Code2 className="size-3.5" /> : <Eye className="size-3.5" />}
+          </Toggle>
+        }
+      />
+      <TooltipPopup>
+        {renderMarkdown ? "Show markdown source" : "Show rendered markdown"}
+      </TooltipPopup>
+    </Tooltip>
+  ) : null;
+  const copyPress =
+    copyableContents !== null ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              className="shrink-0"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={isCopied ? "Copied" : "Copy contents"}
+              onClick={() =>
+                copyToClipboard(
+                  // What the editor shows, unsaved edits included.
+                  (relativePath === null
+                    ? undefined
+                    : getProjectFileDraft(environmentId, cwd, relativePath)?.contents) ??
+                    copyableContents,
+                )
+              }
+            >
+              {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+            </Button>
+          }
+        />
+        <TooltipPopup>{isCopied ? "Copied" : "Copy contents"}</TooltipPopup>
+      </Tooltip>
+    ) : null;
+  const explorerToggle =
+    previewPath !== null ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Toggle
+              className="shrink-0"
+              pressed={explorerOpen}
+              onPressedChange={toggleExplorer}
+              aria-label={explorerOpen ? "Hide file explorer" : "Show file explorer"}
+              variant="ghost"
+              size="sm"
+            >
+              <FolderTree className="size-3.5" />
+            </Toggle>
+          }
+        />
+        <TooltipPopup>{explorerOpen ? "Hide file explorer" : "Show file explorer"}</TooltipPopup>
+      </Tooltip>
+    ) : null;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       {relativePath ? (
-        <PanelBar data-surface-subheader>
+        <PanelPageBar
+          end={
+            <>
+              {unsavedBadge}
+              {absolutePath &&
+              (environmentId === primaryEnvironmentId || remoteOpenState.mode !== "local-exec") ? (
+                <OpenInPicker
+                  environmentId={environmentId}
+                  keybindings={keybindings}
+                  availableEditors={availableEditors}
+                  openInCwd={absolutePath}
+                  compact
+                  enableShortcut={false}
+                />
+              ) : null}
+              {markdownToggle}
+              {copyPress}
+              {explorerToggle}
+            </>
+          }
+        >
           <ScrollArea
             radius="none"
             ref={breadcrumbRef}
@@ -717,95 +819,7 @@ function WorkspaceFilePreviewPanel({
               ))}
             </div>
           </ScrollArea>
-          {absolutePath &&
-          (environmentId === primaryEnvironmentId || remoteOpenState.mode !== "local-exec") ? (
-            <OpenInPicker
-              environmentId={environmentId}
-              keybindings={keybindings}
-              availableEditors={availableEditors}
-              openInCwd={absolutePath}
-              compact
-              enableShortcut={false}
-            />
-          ) : null}
-          {isMarkdown ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Toggle
-                    className="shrink-0"
-                    pressed={renderMarkdown}
-                    onPressedChange={(pressed) => {
-                      setRenderMarkdownPreferred(pressed);
-                      // Showing it rendered dismisses the line it was opened at, so it stays
-                      // rendered once the panel remounts.
-                      if (pressed && revealLine !== null) onSettleReveal(revealRequestId);
-                    }}
-                    aria-label={renderMarkdown ? "Show markdown source" : "Show rendered markdown"}
-                    variant="ghost"
-                    size="sm"
-                  >
-                    {renderMarkdown ? <Code2 className="size-3.5" /> : <Eye className="size-3.5" />}
-                  </Toggle>
-                }
-              />
-              <TooltipPopup>
-                {renderMarkdown ? "Show markdown source" : "Show rendered markdown"}
-              </TooltipPopup>
-            </Tooltip>
-          ) : null}
-          {copyableContents !== null ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    className="shrink-0"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={isCopied ? "Copied" : "Copy contents"}
-                    onClick={() =>
-                      copyToClipboard(
-                        // What the editor shows, unsaved edits included.
-                        (relativePath === null
-                          ? undefined
-                          : getProjectFileDraft(environmentId, cwd, relativePath)?.contents) ??
-                          copyableContents,
-                      )
-                    }
-                  >
-                    {isCopied ? (
-                      <CheckIcon className="size-3.5" />
-                    ) : (
-                      <CopyIcon className="size-3.5" />
-                    )}
-                  </Button>
-                }
-              />
-              <TooltipPopup>{isCopied ? "Copied" : "Copy contents"}</TooltipPopup>
-            </Tooltip>
-          ) : null}
-          {previewPath !== null ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Toggle
-                    className="shrink-0"
-                    pressed={explorerOpen}
-                    onPressedChange={toggleExplorer}
-                    aria-label={explorerOpen ? "Hide file explorer" : "Show file explorer"}
-                    variant="ghost"
-                    size="sm"
-                  >
-                    <FolderTree className="size-3.5" />
-                  </Toggle>
-                }
-              />
-              <TooltipPopup>
-                {explorerOpen ? "Hide file explorer" : "Show file explorer"}
-              </TooltipPopup>
-            </Tooltip>
-          ) : null}
-        </PanelBar>
+        </PanelPageBar>
       ) : null}
       {previewPath && file.data?.truncated ? (
         <Alert className="shrink-0" surface="band" variant="warning">
@@ -849,7 +863,6 @@ function WorkspaceFilePreviewPanel({
                 threadRef={threadRef}
                 contents={file.data.contents}
                 gone={file.isGone}
-                onPendingChange={onPendingChange}
               />
             ) : file.data.truncated ? (
               <DiffWorkerPoolProvider>
@@ -894,7 +907,6 @@ function WorkspaceFilePreviewPanel({
                   revealRequestId={revealRequestId}
                   wordWrap={wordWrap}
                   onPostRender={onFilePostRender}
-                  onPendingChange={onPendingChange}
                 />
               </DiffWorkerPoolProvider>
             )
@@ -912,6 +924,20 @@ function WorkspaceFilePreviewPanel({
             )}
           >
             <FileBrowserPanel
+              above={
+                changes === null || changes.files.length === 0 ? null : (
+                  <ChangedFiles
+                    files={changes.files}
+                    number={changes.number}
+                    onOpenChanges={changes.onOpenChanges}
+                    onOpenFile={onOpenFile}
+                  />
+                )
+              }
+              barEnd={unsavedBadge}
+              changed={changed}
+              empty={empty}
+              page={previewPath === null}
               key={`${environmentId}:${cwd}`}
               environmentId={environmentId}
               cwd={cwd}

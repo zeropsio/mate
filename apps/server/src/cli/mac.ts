@@ -33,6 +33,7 @@ import {
   macSshPort,
   macStatusCommand,
   macStatusReport,
+  macTookNoAnswer,
   renderMacStatus,
   macSyncArgs,
   macSyncPrepareCommand,
@@ -162,27 +163,45 @@ const run = (
   return child.status ?? 1;
 };
 
-/** Runs the status probe on the Mac with its output captured; 255 when ssh cannot connect. */
-const probeMac = (record: MacHostRecord, paths: MacHostPaths) => {
-  const child = NodeChildProcess.spawnSync(
-    "ssh",
-    macSshArgs(record, paths, macStatusCommand(record)),
-    {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      timeout: 60_000,
-    },
-  );
-  return { code: child.error ? 255 : (child.status ?? 255), stdout: child.stdout ?? "" };
+/** All the status probe's tries together: under the 90 s zcp gives `mac status`. */
+const PROBE_BUDGET_MS = 60_000;
+const PROBE_RETRY_MS = 5_000;
+
+/**
+ * Runs the status probe on the Mac with its output captured; 255 when ssh cannot connect. A Mac
+ * that takes the connection and gives no SSH answer is tried again while the budget lasts.
+ */
+const probeMac = async (record: MacHostRecord, paths: MacHostPaths) => {
+  const deadline = Date.now() + PROBE_BUDGET_MS;
+  while (true) {
+    const child = NodeChildProcess.spawnSync(
+      "ssh",
+      macSshArgs(record, paths, macStatusCommand(record)),
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: Math.max(1, deadline - Date.now()),
+      },
+    );
+    // ssh gives up connecting long before the budget, so a try the budget cut had connected.
+    const cut = (child.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+    const code = child.error ? 255 : (child.status ?? 255);
+    const busy = cut || (code === 255 && macTookNoAnswer(child.stderr ?? ""));
+    // Another try only while it has the time to connect and answer.
+    if (!busy || cut || deadline - Date.now() < 4 * PROBE_RETRY_MS) {
+      return { code, stdout: child.stdout ?? "", busy };
+    }
+    await new Promise((resolve) => setTimeout(resolve, PROBE_RETRY_MS));
+  }
 };
 
-const statusReport = (paths: MacHostPaths, probe: boolean) => {
+const statusReport = async (paths: MacHostPaths, probe: boolean) => {
   const record = readRecord(paths);
   return macStatusReport({
     projectId: projectId(),
     host: env("hostname") ?? "zcp",
     record,
-    probe: record && probe ? probeMac(record, paths) : undefined,
+    probe: record && probe ? await probeMac(record, paths) : undefined,
   });
 };
 
@@ -198,7 +217,7 @@ const runMac = async (args: ReadonlyArray<string>, baseDir: string): Promise<num
     case "pair": {
       ensureMateKey(paths, projectId());
       const paired = readRecord(paths);
-      const report = statusReport(paths, false);
+      const report = await statusReport(paths, false);
       console.log(
         [
           ...(paired ? [`Paired now with ${paired.name}; pairing again replaces it.`, ""] : []),
@@ -260,7 +279,7 @@ const runMac = async (args: ReadonlyArray<string>, baseDir: string): Promise<num
       return 0;
     }
     case "status": {
-      const report = statusReport(paths, true);
+      const report = await statusReport(paths, true);
       if (command.json) {
         console.log(JSON.stringify(report));
         return 0;

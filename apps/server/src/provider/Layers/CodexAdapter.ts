@@ -58,6 +58,8 @@ import {
   type ProviderAdapterError,
 } from "../Errors.ts";
 import type { CodexAdapterShape } from "../Services/CodexAdapter.ts";
+import { isCompactTurn } from "../compactCommand.ts";
+import { makeCodexCompactedSize } from "./codexCompaction.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
 import { codexServingConfig, servingFileOf } from "../../mateServing.ts";
@@ -938,6 +940,8 @@ export function makeCodexWithdrawnReplies() {
 function mapToRuntimeEvents(
   event: ProviderEvent,
   canonicalThreadId: ThreadId,
+  /** What the conversation holds once compacted (`makeCodexCompactedSize`). */
+  compactedSize: number | undefined,
 ): ReadonlyArray<ProviderRuntimeEvent> {
   if (event.kind === "notification" && event.method.startsWith("collabAgent/")) {
     return mapCollabAgentEvent(event, canonicalThreadId);
@@ -1379,7 +1383,10 @@ function mapToRuntimeEvents(
         ...runtimeEventBase(event, canonicalThreadId),
         eventId: EventId.make(`${event.id}:thread-compacted`),
         type: "thread.state.changed",
-        payload: { state: "compacted" },
+        payload: {
+          state: "compacted",
+          ...(compactedSize === undefined ? {} : { afterTokens: compactedSize }),
+        },
       },
     ];
   }
@@ -1998,9 +2005,11 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         // runtime event the session emitted afterwards was dropped.
         const turnUsage = makeCodexTurnUsage();
         const withdrawnReplies = makeCodexWithdrawnReplies();
+        const compactedSize = makeCodexCompactedSize();
         const eventFiber = yield* Stream.runForEach(runtime.events, (event) =>
           Effect.gen(function* () {
             yield* writeNativeEvent(event);
+            const afterTokens = compactedSize(event);
             // Before the turn's end, which would close them as said.
             const withdrawn = withdrawnReplies(event).map((itemId): ProviderRuntimeEvent => ({
               ...runtimeEventBase(event, event.threadId),
@@ -2098,7 +2107,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const mappedEvents = [
               ...usageEvents,
               ...withdrawn,
-              ...mapToRuntimeEvents(event, event.threadId),
+              ...mapToRuntimeEvents(event, event.threadId, afterTokens),
             ].map((runtimeEvent) =>
               usageLimitMessage && runtimeEvent.type === "turn.completed"
                 ? {
@@ -2198,6 +2207,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     );
 
     const session = yield* requireSession(input.threadId);
+    // Codex reads no slash command in a prompt: its own compaction answers Summarise.
+    if (isCompactTurn(input)) {
+      return yield* session.runtime.compactThread.pipe(
+        Effect.mapError((cause) =>
+          mapCodexRuntimeError(input.threadId, "thread/compact/start", cause),
+        ),
+      );
+    }
     const { cwd } = yield* session.runtime.getSession;
     const modelSelection = yield* codexTurnModelSelection(
       threadPolicies,
@@ -2242,13 +2259,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           : mapCodexRuntimeError(threadId, "turn/interrupt", cause),
       ),
     );
-
-  const compactThread = Effect.fn("compactThread")(function* (threadId: ThreadId) {
-    const session = yield* requireSession(threadId);
-    yield* session.runtime.compactThread.pipe(
-      Effect.mapError((cause) => mapCodexRuntimeError(threadId, "thread/compact/start", cause)),
-    );
-  });
 
   const readThread: CodexAdapterShape["readThread"] = (threadId) =>
     requireSession(threadId).pipe(
@@ -2363,7 +2373,6 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     },
     startSession,
     sendTurn,
-    compaction: { type: "native", start: compactThread },
     interruptTurn,
     readThread,
     uploadFeedback,

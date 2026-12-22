@@ -195,6 +195,15 @@ export default {
       label:
         "Live again after a roll back: Live in v0.2.1, Rolled back in v0.2.2, Live again in v0.2.3",
     },
+    { id: "try-main-beside", label: "Ready, the app alone changed: main's api after Main" },
+    {
+      id: "try-main-many",
+      label: "Ready, the app alone changed: main's three parts behind one press",
+    },
+    {
+      id: "clash-repair",
+      label: "Accepted, its Mate repairing its clash: where it stood, no press",
+    },
     { id: "stops-progress-one", label: "Its tiles at In progress: one service" },
     { id: "stops-progress-three", label: "Its tiles at In progress: three services" },
     { id: "stops-review-one", label: "Its tiles at In review: one service" },
@@ -204,7 +213,7 @@ export default {
     { id: "minimised-held", label: "Minimised, ready while HQ is away: Accept held, no line" },
     { id: "ready-held", label: "Ready while HQ is away: presses held, Reconnecting… beside them" },
     { id: "minimised-at-work", label: "Minimised, ready, its Mate at work on it: no Accept" },
-    { id: "picked", label: "Its side panel open: on the picked ground" },
+    { id: "picked", label: "Its side panel open: on the picked ground, its Accept quiet" },
     { id: "minimised-picked", label: "Minimised and picked: no press, the panel holds it" },
     { id: "minimised-failed", label: "Minimised, failed: the cause, Ask to fix on the row" },
     { id: "minimised-told", label: "Minimised, failed and told: the cause, its Mate on it" },

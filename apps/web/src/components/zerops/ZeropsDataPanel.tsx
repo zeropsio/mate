@@ -51,8 +51,7 @@ import {
   serviceStatusOf,
   type BareServiceWord,
 } from "@t3tools/client-runtime/zerops/platformStatus";
-import { serviceStatusTone, zeropsTypeShort } from "@t3tools/client-runtime/zerops/serviceMap";
-import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
+import { zeropsTypeShort } from "@t3tools/client-runtime/zerops/serviceMap";
 import type {
   EnvironmentId,
   ScopedThreadRef,
@@ -60,7 +59,7 @@ import type {
   ZeropsDataConsoleNode,
   ZeropsDataConsolePath,
 } from "@t3tools/contracts";
-import { Maximize2Icon, Minimize2Icon } from "lucide-react";
+import { DatabaseIcon, Maximize2Icon, Minimize2Icon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { TerminalContextSelection } from "../../lib/terminalContext";
@@ -72,9 +71,9 @@ import { useProjectTopology } from "../../zerops/useProjectTopology";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Input } from "../ui/input";
-import { Row } from "../ui/row";
-import { STATUS_BADGE_TONE } from "./primitives";
-import { RightPanelPageEdge } from "../RightPanelPage";
+import { PanelEmpty, PanelPageBody } from "../sidePanel/PanelPageParts";
+import { dataPickerState } from "./dataPicker.logic";
+import { DataPageBar, DataPicker, type DataServiceRowView } from "./DataPicker";
 import { ZeropsDataFilters } from "./ZeropsDataFilters";
 import { ZeropsDataQuery } from "./ZeropsDataQuery";
 import { ZeropsDataBlob } from "./ZeropsDataBlob";
@@ -105,6 +104,12 @@ interface ZeropsDataPanelProps {
   readonly onToggleMaximized?: (() => void) | undefined;
   /** Pins the measured container width, for tests that render without a DOM. */
   readonly widthForTest?: number | undefined;
+  /** Whose database it is, at the page bar's end: the Mate's, shared by its Drafts. */
+  readonly whose?: string | undefined;
+  /** The Mate's name, for what the page offers while there is no database. */
+  readonly mateName?: string | undefined;
+  /** Writes the ask for a database into the conversation's composer; none for a reader. */
+  readonly onAskForDatabase?: (() => void) | undefined;
 }
 
 interface OpenRow {
@@ -120,16 +125,6 @@ const FAMILY_WORDS: Readonly<Record<string, string>> = {
   object: "Object storage",
   stream: "Message stream",
 };
-/** One service row in the picker, from the console's listing or, while it opens, from Zerops'. */
-interface DataServiceRowView {
-  readonly hostname: string;
-  readonly topologyService: ZeropsTopologyService | undefined;
-  readonly typeWords: string;
-  readonly viewOnly: boolean;
-  readonly canBrowse: boolean;
-  readonly vpnGateReason: string | undefined;
-}
-
 /** Layout guess before the first measurement lands, so the panel does not flash the wrong shape. */
 const ASSUMED_WIDTH_MAXIMIZED = 1200;
 const ASSUMED_WIDTH_INLINE = 420;
@@ -145,6 +140,9 @@ export function ZeropsDataPanel({
   maximized,
   onToggleMaximized,
   widthForTest,
+  whose,
+  mateName,
+  onAskForDatabase,
 }: ZeropsDataPanelProps) {
   const clock = useHourClock();
   const { copyToClipboard } = useCopyToClipboard<void>({ target: "value" });
@@ -262,6 +260,18 @@ export function ZeropsDataPanel({
     }
   }, [environmentId, dataConsoleSupported, databaseAvailable, status]);
 
+  // A read belongs to the pane that asked it: the pane's release drops it (`useDatabasePanel`), so
+  // what was asked is forgotten with it and a remount (StrictMode's second run among them) asks
+  // again.
+  useEffect(
+    () => () => {
+      servicesRequestedForRef.current = null;
+      openedServiceRef.current = null;
+      missingServiceRefreshRef.current = null;
+    },
+    [environmentId, service],
+  );
+
   // A tab named after a service the listing does not carry is the one case a
   // re-discovery can still fix — the service may have been created after the
   // console started. Exactly one refresh per service, then the tab settles on
@@ -288,29 +298,48 @@ export function ZeropsDataPanel({
       });
   }, [dataConsoleSupported, serviceIsMissing, missingServiceKey]);
 
+  // The data services as the console lists them; none until it has.
+  const listed: ReadonlyArray<DataServiceRowView> | null =
+    services === undefined
+      ? null
+      : serviceRows.map((row) => {
+          const affordances = resolveServiceAffordances(row.service);
+          return {
+            hostname: row.service.hostname,
+            topologyService: row.topologyService,
+            typeWords:
+              row.topologyService !== undefined
+                ? zeropsTypeShort(row.topologyService)
+                : (FAMILY_WORDS[row.service.family] ?? row.service.type),
+            viewOnly: row.service.support !== "supported",
+            canBrowse: affordances.canBrowse,
+            vpnGateReason: affordances.vpnGateReason,
+          };
+        });
+
+  // A Mate with one database shows its tables straight away, once: back on the list, it stays.
+  const openedOnly = useRef(false);
+  const only = service === undefined && listed?.length === 1 ? listed[0] : undefined;
+  const onlyHostname = only?.canBrowse === true ? only.hostname : undefined;
+  useEffect(() => {
+    if (onlyHostname === undefined || openedOnly.current) return;
+    openedOnly.current = true;
+    onOpenService(onlyHostname);
+  }, [onOpenService, onlyHostname]);
+
   if (environmentId === null) {
     return null;
   }
 
   if (!dataConsoleSupported) {
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="w-full max-w-3xl">
-          <Card
-            data-zerops-data-panel="picker"
-            data-zerops-surface="data-console-unsupported"
-            size="sm"
-            variant="flat"
-          >
-            <Text render={<p />} variant="note">
-              This Mate doesn't include the data console yet.
-            </Text>
-            <div className="mt-3">
-              <MateSettingsLink environmentId={environmentId} />
-            </div>
-          </Card>
-        </div>
-      </div>
+      <PanelEmpty
+        action={<MateSettingsLink environmentId={environmentId} />}
+        mark={<DatabaseIcon />}
+        title="No data console here yet"
+      >
+        This Mate's version doesn't include it.
+      </PanelEmpty>
     );
   }
   // Replacing the rows outright — a sort, a filter apply, a new query — has
@@ -700,8 +729,7 @@ export function ZeropsDataPanel({
       </div>
     ) : null;
 
-  // Until the console lists its services, whether it is still opening or has opened.
-  const awaitingListing = services === undefined && status !== "unavailable";
+  // Zerops' own data services, standing in until the console lists its own (`dataPickerState`).
   const standInRows: ReadonlyArray<DataServiceRowView> =
     serviceRows.length > 0 || topologyView === undefined
       ? []
@@ -716,97 +744,23 @@ export function ZeropsDataPanel({
             canBrowse: false,
             vpnGateReason: undefined,
           }));
-  const serviceList = (rows: ReadonlyArray<DataServiceRowView>) => (
-    <div className="space-y-1" data-zerops-data-services>
-      {rows.map((row) => (
-        <Row
-          aria-disabled={row.canBrowse ? undefined : true}
-          badges={
-            <>
-              {row.topologyService !== undefined ? (
-                <Badge
-                  dot
-                  data-zerops-data-service-status
-                  tone={STATUS_BADGE_TONE[serviceStatusTone(row.topologyService)]}
-                >
-                  {platformLabel(row.topologyService.status)}
-                </Badge>
-              ) : null}
-              {row.viewOnly ? <Badge data-zerops-data-service-view-only>View only</Badge> : null}
-            </>
-          }
-          data-zerops-data-service={row.hostname}
-          key={row.hostname}
-          line={
-            row.vpnGateReason === undefined ? (
-              row.typeWords
-            ) : (
-              <>
-                {row.typeWords} · <span data-zerops-data-service-vpn-hint>{row.vpnGateReason}</span>
-              </>
-            )
-          }
-          onClick={() => (row.canBrowse ? onOpenService(row.hostname) : undefined)}
-          pressable
-          render={<button disabled={!row.canBrowse} type="button" />}
-          size="xs"
-          title={row.hostname}
-        />
-      ))}
-    </div>
-  );
-
   if (service === undefined) {
+    const state = dataPickerState({
+      unavailable: status === "unavailable" ? { reason: session?.reason } : null,
+      listed,
+      listingFailed: database.readStates.services?.error,
+      standIn: standInRows,
+    });
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="w-full max-w-3xl">
-          <Card data-zerops-data-panel="picker" size="sm" variant="flat">
-            <RightPanelPageEdge>
-              <Button
-                data-zerops-data-refresh
-                onClick={() => requestServices()}
-                size="sm"
-                variant="ghost"
-              >
-                Refresh
-              </Button>
-            </RightPanelPageEdge>
-            <div className="space-y-3">
-              {awaitingListing && standInRows.length > 0
-                ? serviceList(standInRows)
-                : (sessionLine ??
-                  (services !== undefined && services.length === 0 ? (
-                    /* A project with no managed data service rendered a label, a
-                 Refresh and eight hundred pixels of nothing. Saying so is not
-                 an error — most projects have no database — so it is a line,
-                 not a warning. */
-                    <Text render={<p />} variant="note" data-zerops-data-empty>
-                      This project has no database or storage service. Add one and it will be
-                      browsable here.
-                    </Text>
-                  ) : (
-                    serviceList(
-                      serviceRows.map((row) => {
-                        const affordances = resolveServiceAffordances(row.service);
-                        return {
-                          hostname: row.service.hostname,
-                          topologyService: row.topologyService,
-                          typeWords:
-                            row.topologyService !== undefined
-                              ? zeropsTypeShort(row.topologyService)
-                              : (FAMILY_WORDS[row.service.family] ?? row.service.type),
-                          viewOnly: row.service.support !== "supported",
-                          canBrowse: affordances.canBrowse,
-                          vpnGateReason: affordances.vpnGateReason,
-                        };
-                      }),
-                    )
-                  )))}
-              {errorLine}
-            </div>
-          </Card>
-        </div>
-      </div>
+      <DataPicker
+        mateName={mateName}
+        notice={errorLine}
+        onAskForDatabase={onAskForDatabase}
+        onOpenService={onOpenService}
+        onRefresh={() => requestServices()}
+        state={state}
+        whose={whose}
+      />
     );
   }
 
@@ -1310,169 +1264,172 @@ export function ZeropsDataPanel({
     sessionLine === null && notBrowsableLine === null && !database.withheld && !serviceStopped;
 
   return (
-    // The panel's gutter round the card: a full-bleed card put its rounded
-    // corners on the panel's own edges.
-    <div className="flex h-full min-h-0 flex-col p-4">
-      <Card
-        className="min-h-0 flex-1 overflow-hidden"
-        data-zerops-data-panel="service"
-        data-zerops-data-layout={layout}
-        ref={measureRef.current}
-        variant="flat"
-      >
-        <div className="space-y-1 px-3 pt-3 text-caption" data-zerops-data-identity>
-          <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0" style={{ color: "var(--zerops-mate-mark-side)" }}>
-              {service} ·{" "}
-              {platformService
-                ? zeropsTypeShort(platformService)
-                : (selectedService?.type ?? "Type unknown")}{" "}
-              · {platformStatus ? platformLabel(platformStatus) : "Status unknown"} ·{" "}
-              {database.summary?.size === undefined ? "Size unknown" : `${database.summary.size} B`}
-            </span>
-            <span>Read only</span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            {database.summary === undefined && database.readStates.summary?.pending ? (
-              <Loading label="The connection summary" shape="line" />
-            ) : (
-              <span className="truncate">
-                {database.summary?.maskedConnection ?? "No connection summary"}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <DataPageBar onRefresh={refreshDetail} whose={whose} />
+      <PanelPageBody fill>
+        <Card
+          className="min-h-0 flex-1 overflow-hidden"
+          data-zerops-data-panel="service"
+          data-zerops-data-layout={layout}
+          ref={measureRef.current}
+          variant="flat"
+        >
+          <div className="space-y-1 px-3 pt-3 text-caption" data-zerops-data-identity>
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0" style={{ color: "var(--zerops-mate-mark-side)" }}>
+                {service} ·{" "}
+                {platformService
+                  ? zeropsTypeShort(platformService)
+                  : (selectedService?.type ?? "Type unknown")}{" "}
+                · {platformStatus ? platformLabel(platformStatus) : "Status unknown"} ·{" "}
+                {database.summary?.size === undefined
+                  ? "Size unknown"
+                  : `${database.summary.size} B`}
               </span>
+              <span>Read only</span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              {database.summary === undefined && database.readStates.summary?.pending ? (
+                <Loading label="The connection summary" shape="line" />
+              ) : (
+                <span className="truncate">
+                  {database.summary?.maskedConnection ?? "No connection summary"}
+                </span>
+              )}
+              {database.summary ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-zerops-data-copy-connection
+                  onClick={() => copyToClipboard(database.summary!.maskedConnection)}
+                >
+                  {selectedService?.family === "object"
+                    ? "Copy endpoint/path"
+                    : "Copy masked connection"}
+                </Button>
+              ) : summaryUnoffered ? null : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    void database.read({ request: { kind: "summary", service }, target: "summary" })
+                  }
+                >
+                  Retry summary
+                </Button>
+              )}
+            </div>
+            {summaryError === undefined || database.summary ? null : (
+              <p data-zerops-data-summary-error>{summaryError}</p>
             )}
-            {database.summary ? (
+            {affordances?.canQuery && !database.withheld && !serviceStopped ? (
               <Button
                 size="sm"
                 variant="ghost"
-                data-zerops-data-copy-connection
-                onClick={() => copyToClipboard(database.summary!.maskedConnection)}
+                data-zerops-data-query-toggle
+                onClick={() => {
+                  setSqlOpen(!sqlOpen);
+                  setShowList(false);
+                }}
               >
-                {selectedService?.family === "object"
-                  ? "Copy endpoint/path"
-                  : "Copy masked connection"}
+                SQL
               </Button>
-            ) : summaryUnoffered ? null : (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  void database.read({ request: { kind: "summary", service }, target: "summary" })
-                }
-              >
-                Retry summary
-              </Button>
-            )}
-          </div>
-          {summaryError === undefined || database.summary ? null : (
-            <p data-zerops-data-summary-error>{summaryError}</p>
-          )}
-          {affordances?.canQuery && !database.withheld && !serviceStopped ? (
+            ) : null}
             <Button
               size="sm"
               variant="ghost"
-              data-zerops-data-query-toggle
+              data-zerops-data-refresh
               onClick={() => {
-                setSqlOpen(!sqlOpen);
-                setShowList(false);
+                requestServices();
+                for (const entry of Object.values(tree.entries)) {
+                  if (entry.loaded) loadTreePage(entry.path);
+                }
+                refreshDetail();
               }}
             >
-              SQL
+              Refresh
             </Button>
-          ) : null}
-          <Button
-            size="sm"
-            variant="ghost"
-            data-zerops-data-refresh
-            onClick={() => {
-              requestServices();
-              for (const entry of Object.values(tree.entries)) {
-                if (entry.loaded) loadTreePage(entry.path);
-              }
-              refreshDetail();
-            }}
-          >
-            Refresh
-          </Button>
-        </div>
-        <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2">
-          <div className="flex min-w-0 items-center gap-2">
-            {database.withheld ? null : (
-              <ZeropsDataBreadcrumbs
-                collapsedPrefix={treeCollapsedPrefix}
-                onNavigate={handleNavigatePath}
-                path={currentPath}
-              />
-            )}
-            {selectedService !== null && selectedService.support !== "supported" ? (
-              <Badge data-zerops-data-view-only>View only</Badge>
-            ) : null}
           </div>
-          <div className="flex items-center gap-1">
-            {showBrowse && layout === "wide" ? (
-              <Button
-                data-zerops-data-tree-toggle-rail
-                onClick={() => setTreeCollapsed((current) => !current)}
-                size="sm"
-                variant="ghost"
-              >
-                {treeCollapsed ? "Show tree" : "Hide tree"}
-              </Button>
-            ) : null}
-            {onToggleMaximized !== undefined ? (
-              <Button
-                aria-label={maximized ? "Restore panel" : "Maximize panel"}
-                data-zerops-data-maximize
-                onClick={onToggleMaximized}
-                size="icon-sm"
-                variant="ghost"
-              >
-                {maximized ? <Minimize2Icon /> : <Maximize2Icon />}
-              </Button>
-            ) : null}
+          <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2">
+            <div className="flex min-w-0 items-center gap-2">
+              {database.withheld ? null : (
+                <ZeropsDataBreadcrumbs
+                  collapsedPrefix={treeCollapsedPrefix}
+                  onNavigate={handleNavigatePath}
+                  path={currentPath}
+                />
+              )}
+              {selectedService !== null && selectedService.support !== "supported" ? (
+                <Badge data-zerops-data-view-only>View only</Badge>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-1">
+              {showBrowse && layout === "wide" ? (
+                <Button
+                  data-zerops-data-tree-toggle-rail
+                  onClick={() => setTreeCollapsed((current) => !current)}
+                  size="sm"
+                  variant="ghost"
+                >
+                  {treeCollapsed ? "Show tree" : "Hide tree"}
+                </Button>
+              ) : null}
+              {onToggleMaximized !== undefined ? (
+                <Button
+                  aria-label={maximized ? "Restore panel" : "Maximize panel"}
+                  data-zerops-data-maximize
+                  onClick={onToggleMaximized}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  {maximized ? <Minimize2Icon /> : <Maximize2Icon />}
+                </Button>
+              ) : null}
+            </div>
           </div>
-        </div>
 
-        {!showBrowse ? (
-          <div className="shrink-0 px-3 pb-3">
-            {database.withheld
-              ? "Access denied. Protected data is withheld."
-              : serviceStopped
-                ? "Service stopped. Start it before browsing data."
-                : (sessionLine ?? notBrowsableLine)}
-          </div>
-        ) : layout === "wide" ? (
-          <div className="flex min-h-0 flex-1 gap-3 px-3" data-zerops-data-browse>
-            {treeCollapsed ? null : (
+          {!showBrowse ? (
+            <div className="shrink-0 px-3 pb-3">
+              {database.withheld
+                ? "Access denied. Protected data is withheld."
+                : serviceStopped
+                  ? "Service stopped. Start it before browsing data."
+                  : (sessionLine ?? notBrowsableLine)}
+            </div>
+          ) : layout === "wide" ? (
+            <div className="flex min-h-0 flex-1 gap-3 px-3" data-zerops-data-browse>
+              {treeCollapsed ? null : (
+                <div
+                  className="w-60 shrink-0 overflow-y-auto"
+                  data-zerops-data-tree-rail
+                  ref={treeScrollRef}
+                >
+                  {treeView}
+                </div>
+              )}
+              {contentPane}
+              {drawerView === null ? null : (
+                <div className="min-h-0 shrink-0 overflow-y-auto">{drawerView}</div>
+              )}
+            </div>
+          ) : (
+            <div className="relative flex min-h-0 flex-1 flex-col px-3" data-zerops-data-browse>
               <div
-                className="w-60 shrink-0 overflow-y-auto"
-                data-zerops-data-tree-rail
+                className="min-h-0 flex-1 overflow-y-auto"
+                data-zerops-data-list-scroll
+                hidden={!showList}
                 ref={treeScrollRef}
               >
                 {treeView}
               </div>
-            )}
-            {contentPane}
-            {drawerView === null ? null : (
-              <div className="min-h-0 shrink-0 overflow-y-auto">{drawerView}</div>
-            )}
-          </div>
-        ) : (
-          <div className="relative flex min-h-0 flex-1 flex-col px-3" data-zerops-data-browse>
-            <div
-              className="min-h-0 flex-1 overflow-y-auto"
-              data-zerops-data-list-scroll
-              hidden={!showList}
-              ref={treeScrollRef}
-            >
-              {treeView}
+              {!showList ? contentPane : null}
+              {drawerView}
             </div>
-            {!showList ? contentPane : null}
-            {drawerView}
-          </div>
-        )}
+          )}
 
-        {errorLine === null ? null : <div className="shrink-0 px-3 py-2">{errorLine}</div>}
-      </Card>
+          {errorLine === null ? null : <div className="shrink-0 px-3 py-2">{errorLine}</div>}
+        </Card>
+      </PanelPageBody>
     </div>
   );
 }

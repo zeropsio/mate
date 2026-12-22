@@ -23,7 +23,7 @@
  * beside its open twin; `&viewer=unrecorded` for the other reason. A crewmate
  * is not the viewer's to open then, and the tab draws the crew in its place.
  *
- * The tab is the real `CrewPanelBody` in the real `RightPanelTabs`, over a
+ * The tab is the real `CrewPanelBody` in the real side panel frame, over a
  * fixture crew and its crew home.
  *
  * The conversation column draws Fen's own chat at the same phase — the crew
@@ -76,14 +76,14 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { StrictMode, useEffect } from "react";
+import { LockIcon } from "lucide-react";
+import { StrictMode, useEffect, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { RegistryContext } from "@effect/atom-react";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import { AtomRegistry } from "effect/reactivity";
 
-import { RightPanelPage } from "~/components/RightPanelPage";
-import { RightPanelTabs } from "~/components/RightPanelTabs";
+import { HarnessVisit } from "./panel-frame.fixtures";
 import { Text } from "~/components/ui/text";
 import { CrewReportAnchor, CrewReportView, GoneCrewRunRow } from "~/components/ask/CrewReport";
 import { crewReportSaid } from "~/components/ask/crewReport.logic";
@@ -100,12 +100,12 @@ import {
   crewCopies,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewLineUp } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewLockWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   crewAsking,
   crewRunStanding,
   crewWaitLine,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { resolveRightPanelAvailability } from "~/rightPanelKinds";
 import { crewFilesAtom } from "~/zerops/crew/crewCommands";
 import { useCrewViewAskStore } from "~/zerops/crew/crewTab";
 import { readCrewThread, type CrewOfMate, type CrewRead } from "~/zerops/crew/useCrew";
@@ -1565,6 +1565,7 @@ function Column() {
       onAskMate={async () => null}
       onSignIn={noop}
       {...(TAB?.opened === undefined ? {} : { opened: TAB.opened })}
+      {...(TAB?.runs === undefined ? {} : { runs: TAB.runs })}
       providers={CREW_AGENTS}
       reader={{ name: "Dana Novak", picture: null }}
     />
@@ -1684,7 +1685,6 @@ function Harness() {
   }
   if (STATE === "states") return <StateSheet />;
   if (TAB !== undefined || TAB_VIEW) return <TabPage />;
-  const status = STATE === "off" ? "off" : UNCREATED.has(STATE) ? "none" : "applied";
   return (
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
@@ -1709,44 +1709,32 @@ function Harness() {
               : {})}
         />
       )}
-      <RightPanelTabs
-        activeSurfaceId="crew"
-        availability={resolveRightPanelAvailability({
-          projectOpen: true,
-          gitRepo: true,
-          serverThread: true,
-          zeropsProject: "available",
-          crewStatus: status,
-        })}
-        defaultWidth={PANEL}
-        liveAgentCount={0}
-        maximized={MAXIMIZED}
-        mode="inline"
-        onActivate={noop}
-        onAdd={noop}
-        onAddTerminal={noop}
-        onCloseAllSurfaces={noop}
-        onCloseOtherSurfaces={noop}
-        onCloseSurface={noop}
-        onCloseSurfacesToRight={noop}
-        onCopyFilePath={noop}
-        pendingSurfaceIds={new Set()}
-        surfaces={[{ id: "crew", kind: "crew" }]}
-        terminalLabelsById={new Map()}
-        widthStorageKey={`mate:design-crew:panel-width:${String(PANEL)}`}
-      >
-        <RightPanelPage kind="crew" mate="Fen">
-          <RegistryContext value={TAB_REGISTRY}>
-            <Column />
-          </RegistryContext>
-        </RightPanelPage>
-      </RightPanelTabs>
+      <HarnessVisit mate="Fen" visit="crew" width={PANEL}>
+        <RegistryContext value={TAB_REGISTRY}>
+          <Column />
+        </RegistryContext>
+      </HarnessVisit>
     </div>
   );
 }
 
 /** The reader's avatar stands in Reviews while no crewmate does. */
 const DANA = { id: "dana", name: "Dana Novak", picture: null };
+
+/** What a colleague's crew has under way, as the card lists it for a reader. */
+const READ_ALONG_PIECES: NonNullable<ComponentProps<typeof CrewSection>["pieces"]> = [
+  {
+    piece: {
+      taskId: "piece-2",
+      title: "Find an entry by its words",
+      handle: "theo",
+      moves: true,
+      words: null,
+      since: new Date(Date.now() - 1_165_000).toISOString(),
+    },
+    face: { tint: "amber", shape: MATE_SHAPE_OF_TINT.amber, name: "Theo" },
+  },
+];
 
 /**
  * One crew's card as its host draws it, drawn alone: its line and its faces from the same logic,
@@ -1802,7 +1790,16 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
         ghostMenu={undefined}
         line={line}
         lineUp={crewLineUp({ seats, you: DANA, editing: false, size: 44 })}
-        lock={null}
+        lock={
+          crew.reads === true
+            ? {
+                words: crewLockWords("reads-along"),
+                icon: <LockIcon aria-hidden="true" />,
+                press: null,
+              }
+            : null
+        }
+        pieces={crew.reads === true ? READ_ALONG_PIECES : []}
         name={snapshot.crew?.name ?? ""}
         removable={null}
         onFace={noop}
@@ -1822,6 +1819,16 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
             ? {
                 title: snapshot.crew?.briefTitle ?? "",
                 count: {
+                  done: pieces.filter((piece) => piece.state === "landed").length,
+                  total: pieces.length,
+                },
+                // The run card's meter: a segment per piece, the landed ones first.
+                meter: {
+                  segments: pieces
+                    .map((piece) =>
+                      piece.state === "landed" ? ("done" as const) : ("left" as const),
+                    )
+                    .toSorted((a, b) => (a === b ? 0 : a === "done" ? -1 : 1)),
                   done: pieces.filter((piece) => piece.state === "landed").length,
                   total: pieces.length,
                 },
@@ -1883,48 +1890,21 @@ function TabPage() {
     <div className="flex h-screen bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
       <div className="min-w-0 flex-1" />
-      <RightPanelTabs
-        activeSurfaceId="crew"
-        availability={resolveRightPanelAvailability({
-          projectOpen: true,
-          gitRepo: true,
-          serverThread: true,
-          zeropsProject: "available",
-          crewStatus: TAB?.crews[0]?.snapshot.status === "none" ? "none" : "applied",
-        })}
-        defaultWidth={PANEL}
-        liveAgentCount={0}
-        maximized={MAXIMIZED}
-        mode="inline"
-        onActivate={noop}
-        onAdd={noop}
-        onAddTerminal={noop}
-        onCloseAllSurfaces={noop}
-        onCloseOtherSurfaces={noop}
-        onCloseSurface={noop}
-        onCloseSurfacesToRight={noop}
-        onCopyFilePath={noop}
-        pendingSurfaceIds={new Set()}
-        surfaces={[{ id: "crew", kind: "crew" }]}
-        terminalLabelsById={new Map()}
-        widthStorageKey={`mate:design-crew:panel-width:${String(PANEL)}`}
-      >
-        <RightPanelPage kind="crew" mate={OPAL.name}>
-          <RegistryContext value={TAB_REGISTRY}>
-            {TAB === undefined ? (
-              <CrewPanelFrame status="applied">
-                <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
-                  {GIVE_CREWS.map((crew, index) => (
-                    <TabCard crew={crew} give={index === 0} key={crew.snapshot.crewId} />
-                  ))}
-                </div>
-              </CrewPanelFrame>
-            ) : (
-              <Column />
-            )}
-          </RegistryContext>
-        </RightPanelPage>
-      </RightPanelTabs>
+      <HarnessVisit mate={OPAL.name} visit="crew" width={PANEL}>
+        <RegistryContext value={TAB_REGISTRY}>
+          {TAB === undefined ? (
+            <CrewPanelFrame status="applied">
+              <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
+                {GIVE_CREWS.map((crew, index) => (
+                  <TabCard crew={crew} give={index === 0} key={crew.snapshot.crewId} />
+                ))}
+              </div>
+            </CrewPanelFrame>
+          ) : (
+            <Column />
+          )}
+        </RegistryContext>
+      </HarnessVisit>
     </div>
   );
 }

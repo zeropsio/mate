@@ -1,6 +1,8 @@
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
 import { create } from "zustand";
 
+import { pressAddress } from "./pressedAddress";
+
 /**
  * The application's browser opened full screen over the app, in this window, where no conversation
  * has a side panel for it (Settings, the Board). It shows one address of `groupId`'s application,
@@ -19,8 +21,11 @@ interface BrowserOverAppState {
 
 export const useBrowserOverApp = create<BrowserOverAppState>()((set) => ({
   shown: null,
-  open: (groupId, url) =>
-    set({ shown: url === undefined || !isBrowsableUrl(url) ? { groupId } : { groupId, url } }),
+  open: (groupId, url) => {
+    if (url === undefined || !isBrowsableUrl(url)) return set({ shown: { groupId } });
+    pressAddress(url);
+    set({ shown: { groupId, url } });
+  },
   close: () => set({ shown: null }),
 }));
 

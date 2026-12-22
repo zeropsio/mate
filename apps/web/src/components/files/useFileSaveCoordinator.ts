@@ -15,7 +15,6 @@ interface FileSaveOptions {
   relativePath: string;
   /** The Mate says the path no longer holds the text file (`useProjectFileQuery`'s `isGone`). */
   gone: boolean;
-  onPendingChange: (relativePath: string, pending: boolean) => void;
 }
 
 /**
@@ -32,7 +31,6 @@ export function useFileSaveCoordinator({
   cwd,
   relativePath,
   gone,
-  onPendingChange,
 }: FileSaveOptions): Pick<FileSaveCoordinator, "change"> & {
   /** The file's draft: the newest contents any surface on it typed and has not yet written. */
   readonly draftContents: () => string | null;
@@ -59,7 +57,6 @@ export function useFileSaveCoordinator({
             // A quit within the pause still sends the draft; nothing waits for the unload otherwise.
             if (pending) window.addEventListener("beforeunload", flush);
             else window.removeEventListener("beforeunload", flush);
-            onPendingChange(relativePath, pending);
           },
           persist: (nextContents) =>
             writeFile({
@@ -79,7 +76,7 @@ export function useFileSaveCoordinator({
         };
       },
     };
-  }, [cwd, environmentId, onPendingChange, relativePath, writeFile]);
+  }, [cwd, environmentId, relativePath, writeFile]);
 
   // StrictMode replays effect setup. Retired file sessions stay inert, while the
   // replay gets a fresh coordinator instead of reusing a disposed one.

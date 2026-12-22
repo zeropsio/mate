@@ -553,7 +553,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      surface it sits in, which sets --table-ground. */
   --color-table-ground: var(--table-ground, var(--color-card));
   --shadow-popup: var(--zerops-shadow-popup);
-  --shadow-tooltip: var(--zerops-shadow-tooltip);
   --shadow-edge: var(--zerops-shadow-edge);
   /* What floats over the conversation as the composer does: the composer and the app bar. */
   --shadow-composer: var(--chat-composer-shadow);
@@ -576,8 +575,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-block-failed-edge: var(--zerops-block-failed-edge);
   --color-block-ask: var(--zerops-block-ask);
   --color-block-ask-edge: var(--zerops-block-ask-edge);
-  --color-tooltip: var(--zerops-tooltip);
-  --color-tooltip-foreground: var(--zerops-tooltip-foreground);
+  --color-address: var(--zerops-address);
+  --color-address-surface: var(--zerops-address-surface);
+  --color-address-surface-hover: var(--zerops-address-surface-hover);
   --color-shimmer: var(--zerops-shimmer);
   /* The glossary's update role (teal), the spine work is drawn on, and the ink a Mate's face
      draws its eyes and mouth in. */

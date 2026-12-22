@@ -222,6 +222,7 @@ export const makeClaudeSystemMessages = (
         if (context.turnState) {
           context.turnState.latestAssistantUsage = undefined;
           context.turnState.compactedSinceLatestAssistantUsage = true;
+          if (context.turnState.summarised === false) context.turnState.summarised = true;
         }
         // What Claude Code holds now, the system prompt and tools included: a read of its own
         // count from the last response and local estimates, with no model request.

@@ -8,6 +8,7 @@
 import {
   CommandId,
   type EffectId,
+  type RequestId,
   type SessionId,
   type BootId,
   type ConversationId,
@@ -27,6 +28,10 @@ export const wakeFiredCommandId = (wake: WakeId, armedSeq: number): CommandId =>
 /** An effect's terminal outcome: settled once, whoever reports it. */
 export const effectSettledCommandId = (effect: EffectId): CommandId =>
   CommandId.make(`settle:${effect}`);
+
+/** The release's close of an ask where to start that names no branch: once per ask. */
+export const startClosedCommandId = (request: RequestId): CommandId =>
+  CommandId.make(`start-closed:${request}`);
 
 /** A boot's recovery: its id names the boot, so no later boot tells it again. */
 export const RECOVERED_COMMAND_PREFIX = "recover:";

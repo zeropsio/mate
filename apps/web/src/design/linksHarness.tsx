@@ -103,8 +103,6 @@ const production: AppAddress = {
 };
 const ORDERS = "/admin?view=orders#today";
 const PAGES_ANSWER = `#5 lists today's orders on [its orders page](${servingDraft.url}${ORDERS}); Production keeps [the same page](${production.url}${ORDERS}) as before.`;
-const drawsPublicSite = ({ kind }: { kind: string }) => kind === "browser";
-
 const serverOperation: ZeropsOperation = {
   key: "op:dev-server",
   kind: "devServer",
@@ -164,13 +162,12 @@ function AddressAnswer({ state }: { state: string }) {
   const resolveDraftAddress = useDraftAddresses(
     threadRef,
     "group-1",
-    drawsPublicSite,
+    true,
     addresses,
     live || freed || pages ? handover : [],
   );
   const panels = useRightPanelStore((store) => store.byThreadKey[threadKey]);
-  const active = panels?.surfaces.find((surface) => surface.id === panels.activeSurfaceId);
-  const site = active?.kind === "browser" && "url" in active ? active.url : undefined;
+  const site = panels?.isOpen === true && panels.place === "app" ? panels.site?.url : undefined;
   const url = empty ? draft.url : live || freed ? draftAddressUrl : `https://${host}/app`;
   return (
     <ServiceBrowserScope

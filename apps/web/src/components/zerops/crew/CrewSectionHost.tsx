@@ -19,6 +19,9 @@
  * Nothing that runs or changes the crew is offered to a viewer who may not run the logins it
  * reaches (`crewAccess`, D6): its line says why, with the one way out, and it offers no Edit.
  */
+import { MATE_SHAPE_OF_TINT, MATE_TINT_IDS } from "@t3tools/shared/brand";
+import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
+import { useCrewRunMeter } from "./crewPulseReads";
 import { useHourClock } from "../../../hooks/useHourClock";
 import {
   crewCardKind,
@@ -184,6 +187,8 @@ interface CrewSectionHostProps {
   readonly inView: boolean;
   /** A Needs you row of this crew's asked for its task's card (`CrewTabAsk` `task`). */
   readonly showsTask: boolean;
+  /** Its run as the crews card lists it: its pieces under way (`useCrewCardRuns`). */
+  readonly run?: CrewPopoverRun | undefined;
 }
 
 export function CrewSectionHost({
@@ -213,6 +218,7 @@ export function CrewSectionHost({
   onGone,
   inView,
   showsTask,
+  run: runNow,
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
   const clock = useHourClock();
@@ -230,6 +236,8 @@ export function CrewSectionHost({
   const [giving, setGiving] = useState(false);
   const run = snapshot?.run ?? null;
   const runTask = useCrewRunTask(environmentId, run);
+  // Its run's one meter, as the menu and its card in the chat draw it.
+  const runMeter = useCrewRunMeter(environmentId, crewId);
   // What a crewmate held by its agent's usage limit can go on with: whether its run waits on you.
   const openLogins = useCrewOpenLogins(environmentId);
   const [failure, setFailure] = useState<string | null>(null);
@@ -756,6 +764,17 @@ export function CrewSectionHost({
         ghostMenu={locked ? undefined : seatMenu}
         line={line}
         lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
+        pieces={(runNow?.pieces ?? []).flatMap((piece) => {
+          const crewmate = snapshot?.crewmates.find((each) => each.handle === piece.handle);
+          if (crewmate === undefined) return [];
+          const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
+          return [
+            {
+              piece,
+              face: { tint, shape: MATE_SHAPE_OF_TINT[tint], name: crewmate.displayName },
+            },
+          ];
+        })}
         lock={lockRow}
         removable={
           created && mode === "editing"
@@ -796,6 +815,7 @@ export function CrewSectionHost({
                   title: runTask?.title ?? snapshot?.crew?.briefTitle ?? "",
                   count:
                     progress == null ? null : crewPiecesCounted(progress.inCode, progress.total),
+                  meter: runMeter,
                   need: runStanding?.waits == null ? null : crewWaitLine(runStanding.waits),
                   // What a start waits on its Mate for, where the count will stand.
                   waits:

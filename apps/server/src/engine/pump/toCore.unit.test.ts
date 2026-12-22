@@ -20,7 +20,7 @@ it("PU8: A compaction with no post-compaction token count clears the context rea
   } as const;
   const unknown = makeToCore();
   unknown.step({ ...header, type: "usage.context", usage: { usedTokens: 320_000 } }, 0);
-  const marker = unknown.step({ ...header, type: "context.compacted", turn, automatic: true }, 0);
+  const marker = unknown.step({ ...header, type: "context.compacted", turn }, 0);
   expect(marker.signals).toMatchObject([
     { kind: "item-closed", body: { kind: "marker", marker: { kind: "compacted" } } },
   ]);
@@ -37,15 +37,9 @@ it("PU8: A compaction with no post-compaction token count clears the context rea
     },
     0,
   );
-  known.step(
-    { ...header, type: "context.compacted", turn, automatic: true, afterTokens: 90_000 },
-    0,
-  );
+  known.step({ ...header, type: "context.compacted", turn, afterTokens: 90_000 }, 0);
   expect(known.step(end, 0).signals[0]).toMatchObject({ context: { usedTokens: 90_000 } });
-  known.step(
-    { ...header, type: "context.compacted", turn, automatic: true, afterTokens: 40_000 },
-    0,
-  );
+  known.step({ ...header, type: "context.compacted", turn, afterTokens: 40_000 }, 0);
   expect(known.step(end, 0).signals[0]).toMatchObject({
     context: { usedTokens: 40_000, autoCompactWindow: 400_000, autoCompactThreshold: 367_000 },
   });

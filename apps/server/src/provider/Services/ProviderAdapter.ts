@@ -30,21 +30,6 @@ import type { ThreadProfileSupport } from "../../spi/threadToolPolicy.ts";
 
 export type ProviderSessionModelSwitchMode = "in-session" | "unsupported";
 
-/**
- * How ProviderService runs manual context compaction for an adapter.
- * Native adapters expose a start call and must emit a compacted thread state
- * when they finish. Slash-command adapters get the command sent as a turn.
- */
-export type ProviderCompaction<TError> =
-  | {
-      readonly type: "native";
-      readonly start: (
-        threadId: ThreadId,
-        modelSelection?: ProviderSendTurnInput["modelSelection"],
-      ) => Effect.Effect<void, TError>;
-    }
-  | { readonly type: "slash-command"; readonly command: `/${string}` };
-
 export interface ProviderAdapterCapabilities {
   /**
    * Declares whether changing the model on an existing session is supported.
@@ -98,14 +83,13 @@ export interface ProviderAdapterShape<TError> {
   ) => Effect.Effect<ProviderSession, TError>;
 
   /**
-   * Send a turn to an active provider session.
+   * Send a turn to an active provider session. A standalone `/compact` (`isCompactTurn`) is
+   * Summarise: the adapter runs its agent's own compaction as that turn, and its compacted thread
+   * state comes before the turn's end.
    */
   readonly sendTurn: (
     input: ProviderSendTurnInput,
   ) => Effect.Effect<ProviderTurnStartResult, TError>;
-
-  /** Omitted when this adapter does not support manual context compaction. */
-  readonly compaction?: ProviderCompaction<TError>;
 
   /**
    * Interrupt an active turn.

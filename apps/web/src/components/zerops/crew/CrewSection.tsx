@@ -14,6 +14,9 @@
  * reader for, as the run's card does (`crewWaitLine`), in the meter's place, and does what its
  * task's press does: brings the task's card, where it is answered, into view.
  *
+ * A viewer who may not run it reads its work on the same line and its pieces under it, and why it
+ * offers no press under its people (`lock`); at rest, that reason is its line.
+ *
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  */
 import type {
@@ -45,7 +48,8 @@ import { Card } from "../../ui/card";
 import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
-import { Meter } from "../../ui/meter";
+import { List } from "../../ui/list";
+import { Row } from "../../ui/row";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { Spinner } from "../../ui/spinner";
 import { StopGlyph } from "../../ui/stops";
@@ -53,7 +57,13 @@ import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
-import { CrewLineUp } from "../primitives";
+import { CrewLineUp, MateFace } from "../primitives";
+import type { CrewPopoverPiece } from "~/components/chat/appBar/AppBarPopovers";
+import { PiecesMeter } from "~/components/ask/EndedRunRow";
+import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
+import { formatRunClock } from "@t3tools/client-runtime/zerops";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import { useSecondsNowMs } from "~/zerops/useNowMs";
 
 /** Why this viewer may not run or change the crew, and the one way out where there is one. */
 export interface CrewLockRow {
@@ -96,6 +106,8 @@ export interface CrewCardPresses {
   readonly work: {
     readonly title: string;
     readonly count: { readonly done: number; readonly total: number } | null;
+    /** Its run's one meter, as the menu and its card in the chat draw it; `null` before a plan. */
+    readonly meter: CrewRunMeter | null;
     /**
      * What its run waits on the reader for, in the count's place (`crewWaitLine`): its words and how
      * many more wait; `null` while nothing does.
@@ -137,10 +149,66 @@ export interface CrewCardPresses {
   };
 }
 
+/** A piece of its run under way, with the face of the crewmate on it. */
+export interface CrewSectionPiece {
+  readonly piece: CrewPopoverPiece;
+  readonly face: { readonly tint: MateTintId; readonly shape: MateShapeId; readonly name: string };
+}
+
+/** How long a crewmate's turn has run, by the second. */
+function TurnClock({ since }: { readonly since: string }) {
+  const nowMs = useSecondsNowMs(true);
+  const ms = nowMs - Date.parse(since);
+  return Number.isNaN(ms) ? null : (
+    <Text render={<span />} variant="meta">
+      {formatRunClock(Math.max(0, ms))}
+    </Text>
+  );
+}
+
+/**
+ * The run's pieces under way, one row each: who is on it, the piece, and at its end how long its
+ * turn runs or why it waits. Two-line rows, parted by the list's hairline.
+ */
+function PiecesUnderWay({ pieces }: { readonly pieces: ReadonlyArray<CrewSectionPiece> }) {
+  return (
+    <List className="-mx-2.5 mt-3" data-crew-pieces="">
+      {pieces.map(({ piece, face }) => (
+        <Row
+          data-crew-piece={piece.taskId}
+          key={piece.taskId}
+          lead={
+            <MateFace
+              shape={face.shape}
+              size={32}
+              state={piece.moves ? "working" : "idle"}
+              tint={face.tint}
+            />
+          }
+          line={piece.title}
+          meta={
+            piece.moves ? (
+              piece.since === null ? null : (
+                <TurnClock since={piece.since} />
+              )
+            ) : piece.words === null ? null : (
+              <Text render={<span />} variant="meta">
+                {piece.words}
+              </Text>
+            )
+          }
+          title={face.name}
+        />
+      ))}
+    </List>
+  );
+}
+
 export function CrewSection({
   name,
   line,
   lineUp,
+  pieces = [],
   presses,
   lock,
   removable,
@@ -154,8 +222,13 @@ export function CrewSection({
   /** `crewTabLine`'s answer. */
   readonly line: CrewTabLine;
   readonly lineUp: CrewLineUpModel;
+  /** Its run's pieces under way, between its line and its people; none while it does not work. */
+  readonly pieces?: ReadonlyArray<CrewSectionPiece>;
   readonly presses: CrewCardPresses;
-  /** On the line in place of its presses, for a viewer who may not change the crew. */
+  /**
+   * For a viewer who may not change the crew: why, on the line in place of its presses, or under
+   * its people while its work takes the line.
+   */
   readonly lock: CrewLockRow | null;
   /**
    * Remove crew beside Done while the crew is edited: whether it may be removed now
@@ -175,6 +248,9 @@ export function CrewSection({
   const named = line.kind === "edit" || line.kind === "create";
   // While its line asks Remove crew's question, the head offers nothing else.
   const asking = line.kind === "remove";
+  // A viewer who may not run the crew still reads what it does: its work takes the line, and why it
+  // offers no press stands under its people.
+  const reads = lock !== null && line.kind === "work";
   return (
     <Card data-crew-card={line.kind} size="md" variant="flat">
       <section aria-label={name || CREW_WORDS.unnamed} className="flex min-w-0 flex-col">
@@ -217,8 +293,13 @@ export function CrewSection({
           )}
         </div>
         <div className="mt-1.5 flex min-h-7 min-w-0 items-center gap-2" data-crew-line={line.kind}>
-          {lock === null ? <Line line={line} presses={presses} /> : <LockLine lock={lock} />}
+          {lock === null || reads ? (
+            <Line line={line} presses={presses} />
+          ) : (
+            <LockLine lock={lock} />
+          )}
         </div>
+        {pieces.length === 0 ? null : <PiecesUnderWay pieces={pieces} />}
         <CrewLineUp
           className="mt-4"
           ghostMenu={ghostMenu}
@@ -226,6 +307,11 @@ export function CrewSection({
           onFace={onFace}
           onRemove={onRemoveFace}
         />
+        {reads ? (
+          <div className="mt-4 flex min-w-0 items-center gap-2" data-crew-lock="">
+            <LockLine lock={lock} />
+          </div>
+        ) : null}
         {error === null ? null : (
           <Failure cause={error} className="mt-3" role="alert" size="line" />
         )}
@@ -366,13 +452,18 @@ function Line({
             >
               {work.waits}
             </TooltipWhole>
-          ) : work?.count == null ? null : (
-            <span className="ms-auto flex shrink-0 items-center gap-2 text-line text-muted-foreground tabular-nums">
-              <span className="w-10">
-                <Meter tone="primary" value={work.count.done / work.count.total} />
-              </span>
-              {`${String(work.count.done)} of ${String(work.count.total)}`}
+          ) : work?.meter != null ? (
+            // Its pieces done of planned, in the one meter the menu and its card draw.
+            <span className="ms-auto">
+              <PiecesMeter
+                meter={work.meter}
+                words={`${String(work.meter.done)} of ${String(work.meter.total)}`}
+              />
             </span>
+          ) : work?.count == null ? null : (
+            <Text className="ms-auto shrink-0 tabular-nums" render={<span />} variant="meta">
+              {`${String(work.count.done)} of ${String(work.count.total)}`}
+            </Text>
           )}
         </>
       );
@@ -764,7 +855,8 @@ function LockLine({ lock }: { readonly lock: CrewLockRow }) {
     <>
       <span className="flex min-w-0 items-center gap-1.5 text-line text-foreground/85 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
         {lock.icon}
-        <span className="min-w-0 truncate">{lock.words}</span>
+        {/* Why nothing here is a press is said whole: narrow, it wraps. */}
+        <span className="min-w-0">{lock.words}</span>
       </span>
       {lock.press === null ? null : <span className="ms-auto shrink-0">{lock.press}</span>}
     </>

@@ -723,7 +723,7 @@ export function OpenCommandPaletteDialog(props: {
     });
   }
 
-  if (panelDraws({ kind: "file" }, reach)) {
+  if (panelDraws({ kind: "files" }, reach)) {
     actionItems.push({
       kind: "action",
       value: "action:open-file-picker",
@@ -809,7 +809,7 @@ export function OpenCommandPaletteDialog(props: {
   });
 
   const toolsThread = activeThread ?? activeDraftThread;
-  if (toolsThread !== null && toolsThread !== undefined && panelDraws({ kind: "mcp" }, reach)) {
+  if (toolsThread !== null && toolsThread !== undefined && panelDraws({ kind: "tools" }, reach)) {
     const ref = scopeThreadRef(
       toolsThread.environmentId,
       "id" in toolsThread ? toolsThread.id : toolsThread.threadId,
@@ -852,7 +852,7 @@ export function OpenCommandPaletteDialog(props: {
       title: reach.operate ? `Choose ${mateName}'s persona` : `${mateName}'s persona`,
       icon: <PersonaIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
-        useRightPanelStore.getState().open(threadRef, "persona");
+        useRightPanelStore.getState().openVisit(threadRef, "persona");
       },
     });
   }

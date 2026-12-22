@@ -40,6 +40,7 @@ import * as EffectCodexSchema from "effect-codex-app-server/schema";
 
 import { buildCodexInitializeParams } from "./CodexProvider.ts";
 import { codexSessionAppServerArgs } from "./codexLaunchArgs.ts";
+import { makeCodexCompaction } from "./codexCompaction.ts";
 import { makeCodexMcpLogins } from "./codexMcpLogins.ts";
 import { expandHomePath } from "../../pathExpansion.ts";
 import type { CodexFileChange, CodexThreadSetup } from "../../spi/codexThreadProfile.ts";
@@ -208,7 +209,8 @@ export interface CodexSessionRuntimeShape {
   readonly sendTurn: (
     input: CodexSessionRuntimeSendTurnInput,
   ) => Effect.Effect<ProviderTurnStartResult, CodexSessionRuntimeError>;
-  readonly compactThread: Effect.Effect<void, CodexSessionRuntimeError>;
+  /** Codex's own compaction of the conversation, as the turn it runs in. */
+  readonly compactThread: Effect.Effect<ProviderTurnStartResult, CodexSessionRuntimeError>;
   readonly interruptTurn: (turnId?: TurnId) => Effect.Effect<void, CodexSessionRuntimeError>;
   readonly readThread: Effect.Effect<CodexThreadSnapshot, CodexSessionRuntimeError>;
   readonly uploadFeedback: (
@@ -2170,6 +2172,7 @@ export const makeCodexSessionRuntime = (
 
     const currentSessionProviderThreadId = Effect.map(Ref.get(sessionRef), currentProviderThreadId);
 
+    const compaction = makeCodexCompaction(client);
     const mcpLogins = yield* makeCodexMcpLogins(client, runtimeScope);
     // A sign-in arms its waiter when it starts: the app-server restarts the servers before it
     // says the login completed (rust-v0.177.1 app-server/src/request_processors/mcp_processor.rs
@@ -2202,10 +2205,10 @@ export const makeCodexSessionRuntime = (
           if (providerThreadId && payload.threadId !== providerThreadId) {
             return Effect.void;
           }
-          return updateSession(sessionRef, {
-            status: "running",
-            activeTurnId: TurnId.make(payload.turn.id),
-          });
+          const turnId = TurnId.make(payload.turn.id);
+          return updateSession(sessionRef, { status: "running", activeTurnId: turnId }).pipe(
+            Effect.andThen(compaction.turnStarted(turnId)),
+          );
         }),
       ),
     );
@@ -2792,7 +2795,12 @@ export const makeCodexSessionRuntime = (
       getSession: Ref.get(sessionRef),
       compactThread: Effect.gen(function* () {
         const providerThreadId = yield* readProviderThreadId;
-        yield* client.request("thread/compact/start", { threadId: providerThreadId });
+        const turnId = yield* compaction.start(providerThreadId);
+        return {
+          threadId: options.threadId,
+          turnId,
+          resumeCursor: { threadId: providerThreadId },
+        } satisfies ProviderTurnStartResult;
       }),
       sendTurn: (input) =>
         Effect.gen(function* () {

@@ -52,6 +52,7 @@ import {
   macRemoveCommands,
   macScreenPoint,
   macSshArgs,
+  macTookNoAnswer,
   type MacViewRecord,
   macViewStreamCommand,
 } from "./mac/MacHost.ts";
@@ -59,10 +60,14 @@ import { type FileWatch, watchFiles, type WatchFiles } from "./fileWatch.ts";
 import { readKept } from "./keptFile.ts";
 import { makeMacViewParser, type MacViewMessage } from "./mac/macViewWire.ts";
 
-/** One running stream from the Mac: its stdout, then how it exited (255: ssh could not connect). */
+/**
+ * One running stream from the Mac: its stdout, then how it exited (255: ssh could not connect) and
+ * what ssh said on stderr.
+ */
 export interface MacStreamProcess {
   readonly output: Stream.Stream<Uint8Array>;
   readonly exitCode: Effect.Effect<number>;
+  readonly said: Effect.Effect<string>;
 }
 
 export interface ZeropsMacStreamOptions {
@@ -139,6 +144,7 @@ const FRAME_CHANGED: InternalEvent = { kind: "frameChanged" };
 
 type ConnectionOutcome =
   | { readonly kind: "exit"; readonly code: number }
+  | { readonly kind: "busy" }
   | { readonly kind: "view-changed" }
   | { readonly kind: "stalled" }
   | { readonly kind: "broken" };
@@ -167,6 +173,7 @@ const sameState = (left: ZeropsMacStateEvent, right: ZeropsMacStateEvent) =>
   left.status === right.status &&
   left.macName === right.macName &&
   left.app === right.app &&
+  left.busy === right.busy &&
   left.inUse === right.inUse;
 
 export const make = (options: ZeropsMacStreamOptions) =>
@@ -188,8 +195,11 @@ export const make = (options: ZeropsMacStreamOptions) =>
         const {
           pairCommands: _stalePair,
           removeCommands: _staleRemove,
+          busy: _staleBusy,
           ...merged
         } = { ...current, ...patch };
+        // Busy belongs to the status it came with: a patch without a status leaves both.
+        const busy = patch.status === undefined ? current.busy : patch.busy;
         // With no Mac paired there is no Mac's name or app to carry over.
         const { macName: _macName, app: _app, ...unpaired } = merged;
         // An unreadable pairing is no Mac known either; an unreadable view names its Mac.
@@ -203,7 +213,8 @@ export const make = (options: ZeropsMacStreamOptions) =>
         const next: ZeropsMacStateEvent = {
           ...rest,
           type: "state",
-          ...(PERSON_STEP.has(rest.status) ? { pairCommands: options.pairCommands } : {}),
+          ...(busy ? { busy } : {}),
+          ...(PERSON_STEP.has(rest.status) && !busy ? { pairCommands: options.pairCommands } : {}),
           ...(PAIRED.has(rest.status) ? { removeCommands: options.removeCommands } : {}),
         };
         // A frame from an earlier app or session never shows under a state that is not live.
@@ -256,7 +267,13 @@ export const make = (options: ZeropsMacStreamOptions) =>
               }),
           ).pipe(
             Effect.andThen(process.exitCode),
-            Effect.map((code): ConnectionOutcome => ({ kind: "exit", code })),
+            Effect.flatMap((code) =>
+              code === SSH_FAILED_EXIT
+                ? Effect.map(process.said, (said): ConnectionOutcome =>
+                    macTookNoAnswer(said) ? { kind: "busy" } : { kind: "exit", code },
+                  )
+                : Effect.succeed<ConnectionOutcome>({ kind: "exit", code }),
+            ),
             Effect.catch(() => Effect.succeed<ConnectionOutcome>({ kind: "broken" })),
           );
           // Silent past its deadline, counted from the last thing heard.
@@ -330,6 +347,8 @@ export const make = (options: ZeropsMacStreamOptions) =>
           yield* publishState({ status: "unreachable", inUse: false });
         } else if (outcome.kind === "exit" && outcome.code === MAC_VIEW_NO_HELPER_EXIT) {
           yield* publishState({ status: "no-helper", inUse: false });
+        } else if (outcome.kind === "busy") {
+          yield* publishState({ status: "unreachable", busy: true, inUse: false });
         } else if (outcome.kind === "stalled") {
           yield* publishState({ status: "unreachable", inUse: false });
         }
@@ -431,7 +450,11 @@ export const make = (options: ZeropsMacStreamOptions) =>
 const failedProcess: MacStreamProcess = {
   output: Stream.empty,
   exitCode: Effect.succeed(SSH_FAILED_EXIT),
+  said: Effect.succeed(""),
 };
+
+/** How much of ssh's stderr is kept: its reason for ending is a line or two. */
+const SAID_CHARS = 2000;
 
 /** An agent-device press or type is quick; one that runs this long has hung. */
 const DEVICE_TIMEOUT = Duration.seconds(30);
@@ -461,8 +484,22 @@ export const layer = Layer.effect(
       ).pipe(Effect.asVoid),
       openStream: (record, app) =>
         ssh(record, macViewStreamCommand(record, app, MAC_VIEW_FPS)).pipe(
-          Effect.tap((process) => Effect.forkScoped(Stream.runDrain(process.stderr))),
-          Effect.map((process): MacStreamProcess => ({
+          Effect.bindTo("process"),
+          // Read as it comes, its end kept: ssh's reason is its last words.
+          Effect.bind("stderr", ({ process }) =>
+            Effect.forkScoped(
+              process.stderr.pipe(
+                Stream.decodeText(),
+                Stream.catch(() => Stream.empty),
+                Stream.runFold(
+                  () => "",
+                  (said, text) => (said + text).slice(-SAID_CHARS),
+                ),
+              ),
+            ),
+          ),
+          Effect.map(({ process, stderr }): MacStreamProcess => ({
+            said: Fiber.join(stderr),
             output: process.stdout.pipe(Stream.catch(() => Stream.empty)),
             exitCode: process.exitCode.pipe(
               Effect.map(Number),

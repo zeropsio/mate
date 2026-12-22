@@ -15,7 +15,6 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useEffect } from "react";
 import { create } from "zustand";
 
-import { useDiffPanelStore } from "../../diffPanelStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useHqAppMateWork } from "../../zerops/useZeropsMateNextStep";
 import type { QuotedRequestPictures } from "../zerops/process/QuotedRequest";
@@ -37,8 +36,8 @@ export interface DraftlessPanelRead {
   readonly copy: MateWorkCopy;
   readonly mateProjectId: string | undefined;
   readonly groupId: string | undefined;
-  /** Opens the Code page beside its conversation, at what changed. */
-  readonly onOpenCode: (() => void) | undefined;
+  /** Opens the side panel's Files beside its conversation: what its copy holds now. */
+  readonly onOpenFiles: (() => void) | undefined;
   /** Asks the Mate to open a Draft of what it stopped on, as the conversation's own line does. */
   readonly onOpenDraft: () => void;
 }
@@ -75,8 +74,10 @@ export function useDraftOfPanel(read: DraftlessPanelRead | null): number | undef
   return read === null ? undefined : draftOfCopy(lines, read.copy);
 }
 
-/** Opens the Code page beside a conversation at What changed: what its Mate's copies hold now. */
-export function openCodeChanges(conversation: ScopedThreadRef): void {
-  useDiffPanelStore.getState().askChanges(conversation);
-  useRightPanelStore.getState().open(conversation, "git");
+/**
+ * Opens the side panel's Files beside a conversation: what its Mate's copies hold now, its changed
+ * files marked. The panel's Changes is HQ's, which holds no work its Mate has not pushed.
+ */
+export function openMateFiles(conversation: ScopedThreadRef): void {
+  useRightPanelStore.getState().openPlace(conversation, "files");
 }

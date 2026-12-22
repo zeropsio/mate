@@ -93,6 +93,7 @@ export function PreviewPanelShell(props: {
     maxWidth,
     edge: "left",
   });
+  useSidePanelRectangle(isInline && !props.maximized && props.inert !== true ? width : null);
 
   return (
     <div
@@ -114,6 +115,26 @@ export function PreviewPanelShell(props: {
       {props.children}
     </div>
   );
+}
+
+/**
+ * The one rectangle on the right: while the panel stands beside the conversation, a work's or a
+ * Draft's sheet opens inside it rather than over the chat (`WORK_SHEET_PLACE`), so nothing beside
+ * it ever narrows and no second box stands over the panel. The page's root says the panel's width
+ * (`--side-panel-width`, `data-side-panel`) for as long as it stands; closed, maximised or a sheet
+ * of its own on a narrow window, the sheets float over the conversation as before.
+ */
+function useSidePanelRectangle(width: number | null): void {
+  useLayoutEffect(() => {
+    if (width === null) return;
+    const root = document.documentElement;
+    root.dataset.sidePanel = "open";
+    root.style.setProperty("--side-panel-width", `${String(width)}px`);
+    return () => {
+      delete root.dataset.sidePanel;
+      root.style.removeProperty("--side-panel-width");
+    };
+  }, [width]);
 }
 
 /**
@@ -150,19 +171,22 @@ function useClampedMaxWidth(
   }, []);
   useLayoutEffect(() => {
     if (!enabled) return;
-    const parent = hostRef.current?.parentElement;
+    // The row is the nearest box around the panel: a wrapper drawn as its contents has no width.
+    let parent = hostRef.current?.parentElement;
+    while (parent && getComputedStyle(parent).display === "contents") parent = parent.parentElement;
     if (!parent) return;
     // Measure before first paint: the persisted width must be clamped
     // against the row on the initial render, not one observer tick later
     // (the panel would flash over-wide on every mount). clientWidth is
     // integral, so sub-pixel resize deltas bail out of re-rendering.
+    const row = parent;
     const measure = () => {
-      setContainerWidth(parent.clientWidth);
+      setContainerWidth(row.clientWidth);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
-    observer.observe(parent);
+    observer.observe(row);
     return () => {
       observer.disconnect();
     };

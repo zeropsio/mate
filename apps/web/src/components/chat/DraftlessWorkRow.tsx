@@ -30,7 +30,7 @@ import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import type { QuotedRequestPictures } from "../zerops/process/QuotedRequest";
 import { NoticeLine } from "./ConversationRows";
-import { openCodeChanges, useDraftlessPanelFeed, type DraftlessPanelRead } from "./draftlessPanel";
+import { openMateFiles, useDraftlessPanelFeed, type DraftlessPanelRead } from "./draftlessPanel";
 import { draftlessSheetTarget } from "./draftlessSheet.logic";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { useChatDraftlessWork, useRunMate } from "./runResultFacts";
@@ -145,7 +145,7 @@ export function DraftlessWorkRow({
               copy: { repo, host, branch },
               mateProjectId: projectId,
               groupId,
-              onOpenCode: conversation === null ? undefined : () => openCodeChanges(conversation),
+              onOpenFiles: conversation === null ? undefined : () => openMateFiles(conversation),
               onOpenDraft: openDraft,
             },
           ],

@@ -23,6 +23,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 
+import { isCompactTurn } from "../compactCommand.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { withoutPictureOriginals } from "../../providerPictures.ts";
 import * as AcpSessionRuntime from "./AcpSessionRuntime.ts";
@@ -323,6 +324,19 @@ const ANTIGRAVITY_MAX_TEXT_ATTACHMENT_BYTES = 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_BYTES = PROVIDER_SEND_TURN_MAX_FILE_BYTES;
 // agy refuses a whole prompt whose decoded images exceed 30 MiB (-32602).
 const ANTIGRAVITY_MAX_INLINE_IMAGE_BYTES = 30 * 1024 * 1024;
+
+/**
+ * What a turn sends agy: the person's prompt, then Mate's own instructions. agy reads a slash
+ * command only when it comes alone, so Summarise goes without them.
+ */
+export const antigravityTurnPrompt = (
+  input: Pick<ProviderSendTurnInput, "input" | "attachments">,
+  prompt: ReadonlyArray<EffectAcpSchema.ContentBlock>,
+  instructions: ReadonlyArray<string>,
+): ReadonlyArray<EffectAcpSchema.ContentBlock> =>
+  isCompactTurn(input)
+    ? prompt
+    : [...prompt, ...instructions.map((text) => ({ type: "text" as const, text }))];
 
 /**
  * Sends supported uploads as native ACP content. Other files, and native

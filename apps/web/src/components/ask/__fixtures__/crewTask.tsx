@@ -389,7 +389,13 @@ function CrewTab({
               work:
                 row.work === undefined
                   ? null
-                  : { ...row.work, need: row.work.need ?? null, onOpen: onShow, onAnswer: onShow },
+                  : {
+                      ...row.work,
+                      meter: null,
+                      need: row.work.need ?? null,
+                      onOpen: onShow,
+                      onAnswer: onShow,
+                    },
             }}
             removable={row.line.kind === "create" ? null : row.line.kind === "give"}
           />

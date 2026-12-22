@@ -80,6 +80,7 @@ import {
 } from "../../spi/openCodeThreadProfile.ts";
 import { makeOpenCodeTurnUsage, openCodeContextUsage } from "../../spi/responseUsage.ts";
 import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
+import { isCompactTurn } from "../compactCommand.ts";
 import { openCodeBackgroundResult, openCodeJobTask, openCodeRunIsTurn } from "../opencodeJobs.ts";
 import {
   ProviderAdapterProcessError,
@@ -418,6 +419,16 @@ function mapPermissionDecision(reply: "once" | "always" | "reject"): string {
  */
 const declinedNote = (action: string, resources: ReadonlyArray<string>) =>
   `The user declined the ${action} request${resources.length === 0 ? "" : ` (${resources.join(", ")})`}. Do not retry it; continue without it or ask the user how to proceed.`;
+
+/**
+ * Why a turn that is Summarise failed: OpenCode refused the compaction asked for, in its words.
+ * One it started by itself leaves the turn going, so it is only a warning (undefined).
+ */
+export const openCodeSummariseFailure = (failed: {
+  readonly reason: "auto" | "manual";
+  readonly error: { readonly message: string };
+}) =>
+  failed.reason === "manual" ? { message: failed.error.message, usageLimited: false } : undefined;
 
 /**
  * What a failed execution says, for the model its turn ran on (`provider/model`). A quota or rate
@@ -1349,6 +1360,13 @@ export function makeOpenCodeAdapter(
           return;
         case "session.compaction.failed":
         case "session.retry.scheduled":
+          if (event.type === "session.compaction.failed" && turn !== undefined) {
+            const refused = openCodeSummariseFailure(event.data);
+            if (refused !== undefined) {
+              turn.failure = refused;
+              return;
+            }
+          }
           yield* emit({
             ...(yield* buildEventBase({
               threadId: context.session.threadId,
@@ -2212,8 +2230,11 @@ export function makeOpenCodeAdapter(
             rules,
             instructions,
           });
+          const compacting = isCompactTurn(input);
           const commandMatch =
-            context.activeTurn === undefined ? text.match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/) : null;
+            context.activeTurn === undefined && !compacting
+              ? text.match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/)
+              : null;
           const nativeCommand = commandMatch
             ? (yield* loadOpenCodeCommands(context.client, context.directory).pipe(
                 Effect.timeout("10 seconds"),
@@ -2266,18 +2287,27 @@ export function makeOpenCodeAdapter(
                     { signal },
                   ),
                 )
-              : request("session.prompt", (signal) =>
-                  context.client.session.prompt(
-                    {
-                      sessionID: context.openCodeSessionId,
-                      id: promptId,
-                      text,
-                      files,
-                      ...(steering ? { delivery: "steer" as const } : {}),
-                    },
-                    { signal },
+              : compacting
+                ? // OpenCode reads no slash command in a prompt. Its compaction waits in the inbox
+                  // as a prompt does, runs at the next boundary and ends with its execution.
+                  request("session.compact", (signal) =>
+                    context.client.session.compact(
+                      { sessionID: context.openCodeSessionId, id: promptId },
+                      { signal },
+                    ),
+                  )
+                : request("session.prompt", (signal) =>
+                    context.client.session.prompt(
+                      {
+                        sessionID: context.openCodeSessionId,
+                        id: promptId,
+                        text,
+                        files,
+                        ...(steering ? { delivery: "steer" as const } : {}),
+                      },
+                      { signal },
+                    ),
                   ),
-                ),
           );
           turn.submitting -= 1;
           if (Exit.isFailure(submitted)) {
@@ -2322,26 +2352,6 @@ export function makeOpenCodeAdapter(
               ? { resumeCursor: context.session.resumeCursor }
               : {}),
           };
-        }),
-      );
-    });
-
-    const compactThread = Effect.fn("compactThread")(function* (threadId: ThreadId) {
-      const context = yield* ensureSessionContext(sessions, threadId);
-      yield* awaitOpenCodeContextReady(context);
-      yield* context.promptSemaphore.withPermit(
-        Effect.gen(function* () {
-          if (context.activeTurn !== undefined) {
-            return yield* new ProviderAdapterValidationError({
-              provider: PROVIDER,
-              operation: "compactThread",
-              issue: "OpenCode cannot compact while a turn is running.",
-            });
-          }
-          // OpenCode compacts on the session's model; its end is `session.compaction.ended`.
-          yield* request("session.compact", (signal) =>
-            context.client.session.compact({ sessionID: context.openCodeSessionId }, { signal }),
-          );
         }),
       );
     });
@@ -2532,7 +2542,6 @@ export function makeOpenCodeAdapter(
       },
       startSession,
       sendTurn,
-      compaction: { type: "native", start: compactThread },
       interruptTurn,
       respondToRequest,
       respondToUserInput,

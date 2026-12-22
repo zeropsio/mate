@@ -16,5 +16,7 @@ export const mateWorkspaceEntriesFamily: FamilySpec<"mateWorkspaceEntries"> = {
     leaving: "removed",
     demand: "detail",
     mode: "once",
+    // Files opened again shows the last listing while it is read again, never its stand-in.
+    released: "kept",
   },
 };

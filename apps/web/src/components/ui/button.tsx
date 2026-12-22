@@ -13,7 +13,8 @@ import { cn } from "~/lib/utils";
  * beside it, `ghost` is a quiet tool, `destructive` only deletes, stops or acts on Production,
  * `link` reads as a word, `sidebar` is a ghost on the menu's own ground, `send` the composer's
  * message-action ink, `scrim` a ghost on a picture's dark stage, `warning` a count that opens what
- * waits, `bare` a press whose content is its look.
+ * waits, `address` a link to something running, `title` a card's name that opens it, `bare` a press
+ * whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
  * Review, everywhere it stands; 24 px, a step taller on a phone like the kit's xs Select), `2xs` a count on a tile's corner, `lg` only for a page's one hero
  * action; `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
@@ -129,6 +130,14 @@ const controlVariants = cva(
          */
         warning:
           "border-transparent bg-status-attention-surface font-semibold text-status-attention-text tabular-nums [:hover,[data-pressed],[data-popup-open]]:bg-[color-mix(in_oklab,var(--color-status-attention)_22%,var(--color-status-attention-surface))]",
+        /**
+         * An address (`AddressTile`): a link on the link's own quiet ground, its words in the body's
+         * weight, so it reads as something to open and never as an action. With `size="sm"`.
+         */
+        address:
+          "border-transparent bg-address-surface font-normal text-foreground [:hover,[data-pressed]]:bg-address-surface-hover",
+        /** Drawn by `titleButtonClassName` instead: none of the control's look applies. */
+        title: "",
         /** Drawn by `bareButtonClassName` instead: none of the control's look applies. */
         bare: "",
       },
@@ -157,11 +166,19 @@ type ButtonShape = NonNullable<VariantProps<typeof controlVariants>["shape"]>;
 const bareButtonClassName =
   "cursor-pointer rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default";
 
+/**
+ * `title`: a card's name as the press that opens the card, in its own type at its own size: only
+ * the item's hover ground, which stands out past its words by the inset it is given here (its holder
+ * draws it back with a margin), and the focus ring.
+ */
+const titleButtonClassName = `${bareButtonClassName} px-1.5 py-1 transition-colors duration-150 hover:bg-item-hover`;
+
 function buttonVariants({
   variant,
   className,
   ...props
 }: VariantProps<typeof controlVariants> & { readonly className?: string | undefined }): string {
+  if (variant === "title") return cn(titleButtonClassName, className);
   return variant === "bare"
     ? cn(bareButtonClassName, props.shape === "round" && "rounded-full", className)
     : controlVariants({ className, variant, ...props });

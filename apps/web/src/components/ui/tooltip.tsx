@@ -123,10 +123,8 @@ function TooltipTrigger(props: TooltipPrimitive.Trigger.Props) {
 type TooltipVariant = "default" | "rich" | "popup" | "code";
 
 const TOOLTIP_LOOK: Record<TooltipVariant, string> = {
-  // A label in the page's inverse: no edge, a soft lift, one line until it is long. Words inside
-  // that ask for the page's ink or its muted ink get the inverse's, so a second line stays quiet.
-  default:
-    "max-w-72 bg-tooltip text-pretty font-medium text-tooltip-foreground shadow-tooltip [--color-foreground:var(--color-tooltip-foreground)] [--color-muted-foreground:color-mix(in_oklab,var(--color-tooltip-foreground)_72%,transparent)]",
+  // A label, one line until it is long, on the popup's light ground as every other.
+  default: "max-w-72 text-pretty font-medium",
   // A paragraph or a small card (a description, a preview, a chart's readout) on the popup's ground.
   rich: "max-w-80 text-pretty",
   popup: "popup-surface text-popover-foreground shadow-popup",
@@ -134,7 +132,7 @@ const TOOLTIP_LOOK: Record<TooltipVariant, string> = {
   code: "max-w-120 text-left font-mono text-[11px] leading-relaxed",
 };
 
-/** The popup's own card, under `rich` and `code`: its ground, its edge and a small lift. */
+/** The popup's own card, under every tooltip but a preview: its ground, its edge and a small lift. */
 const TOOLTIP_CARD =
   "border bg-popover bg-clip-ground text-popover-foreground shadow-md/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-control)-1px)] before:shadow-edge";
 
@@ -174,7 +172,7 @@ function TooltipPopup({
         <TooltipPrimitive.Popup
           className={cn(
             "relative flex h-(--popup-height,auto) w-(--popup-width,auto) origin-(--transform-origin) whitespace-normal wrap-anywhere rounded-control text-caption transition-[width,height,opacity] duration-150 ease-out-strong data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:duration-0",
-            (variant === "rich" || variant === "code") && TOOLTIP_CARD,
+            variant !== "popup" && TOOLTIP_CARD,
             TOOLTIP_LOOK[variant],
             className,
           )}

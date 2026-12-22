@@ -35,7 +35,12 @@ import { NewTaskPress, type NewTaskAt } from "~/components/zerops/projectAutomat
 import { WAY_OUTSIDE, WAY_PLACES } from "./work-way.fixtures";
 import type { ReactNode } from "react";
 
-import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
+import {
+  MateSetupItems,
+  MateSetupRows,
+  type MateSetupPages,
+  type MateSetupStates,
+} from "~/components/chat/appBar/MateSetupMenu";
 
 import { TaskReviewFixture } from "./change-review.fixtures";
 import {
@@ -48,9 +53,6 @@ import { organizationEvidence } from "./add-mate.fixtures";
 import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { EvidenceFixture } from "./mount";
-
-/** The Mate's project on Platform, which the Services row opens from its end. */
-const PLATFORM = "https://app.zerops.io/project/harness";
 
 /**
  * The Release card for one gate state, through the card's own dispatch (`ReleaseCardFor`), opened as
@@ -558,91 +560,27 @@ const tasksOf = (
 /** The Board's New task where the panel draws it: its dialog is the Board's. */
 const NEW_TASK = (at: NewTaskAt) => <NewTaskPress at={at} />;
 
-/** Every page a Mate's conversation can open before its first helper but the Chief's and Express. */
-const PANEL = {
-  availability: {
-    overview: "hidden",
-    browser: "available",
-    mac: "available",
-    git: "available",
-    agents: "hidden",
-    crew: "available",
-    files: "available",
-    file: "available",
-    data: "available",
-    vault: "available",
-    services: "available",
-    terminal: "available",
-    mcp: "available",
-    persona: "available",
-    express: "hidden",
-    change: "available",
-    draft: "available",
-    task: "available",
-  },
-  liveAgentCount: 0,
-  onAdd: nothing,
-  onAddTerminal: nothing,
-} as const;
-const PAGES = surfaceActions(PANEL);
-const PAGES_WITH_HELPERS = surfaceActions({
-  ...PANEL,
-  availability: { ...PANEL.availability, agents: "available", express: "available" },
+/** The set-up pages a Mate's menu opens for its own person, Adobe Express where the build has it. */
+const SETUP: MateSetupPages = {
+  visits: ["vault", "tools", "persona", "crew", "services", "mac"],
+  visiting: null,
+  onVisit: nothing,
+};
+const SETUP_WITH_EXPRESS: MateSetupPages = { ...SETUP, visits: [...SETUP.visits, "express"] };
+/**
+ * How the rows stand where the menu reads their owner: the crew at rest, the month's cost. The
+ * vault, tools, persona and Mac have no door the menu may read yet.
+ */
+const SETUP_STATES: MateSetupStates = {
+  crew: "Free",
+  services: "$0.20 in 30 days",
+};
+
+/** The set-up pages a colleague watching the Mate opens by their project role (`PANEL_DOORS`). */
+const colleagueSetup = (): MateSetupPages => ({
+  ...SETUP,
+  visits: ["vault", "tools", "persona", "crew", "services"],
 });
-
-/** The pages a colleague watching the Mate is offered by their project role (`PANEL_DOORS`). */
-const COLLEAGUE_PAGES = {
-  READ_ONLY: {
-    browser: "available",
-    agents: "available",
-    crew: "available",
-    vault: "available",
-    services: "available",
-    persona: "available",
-  },
-  BASIC_USER: {
-    browser: "available",
-    git: "available",
-    agents: "available",
-    crew: "available",
-    files: "available",
-    data: "available",
-    vault: "available",
-    services: "available",
-    terminal: "available",
-    persona: "available",
-  },
-} as const;
-
-/** Every page hidden. */
-const NO_PAGE = {
-  overview: "hidden",
-  browser: "hidden",
-  mac: "hidden",
-  git: "hidden",
-  agents: "hidden",
-  crew: "hidden",
-  files: "hidden",
-  file: "hidden",
-  data: "hidden",
-  vault: "hidden",
-  services: "hidden",
-  terminal: "hidden",
-  mcp: "hidden",
-  persona: "hidden",
-  express: "hidden",
-  change: "hidden",
-  draft: "hidden",
-  task: "hidden",
-} as const;
-
-const colleaguePages = (role: keyof typeof COLLEAGUE_PAGES) =>
-  surfaceActions({
-    availability: { ...NO_PAGE, ...COLLEAGUE_PAGES[role] },
-    liveAgentCount: 0,
-    onAdd: nothing,
-    onAddTerminal: nothing,
-  });
 
 /** The reader, standing in Reviews where nobody sits there. */
 const DANA = { name: "Dana", picture: null };
@@ -685,7 +623,7 @@ const stage = (
   project: SHOP,
   tasks: tasksOf(),
   crewPopover: crewPopoverOf(bar, (rest.mate ?? LARK).name),
-  panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} />,
+  panelMenu: <MateSetupItems setup={SETUP} states={SETUP_STATES} />,
   onSettings: nothing,
   onBoard: nothing,
   onProject: nothing,
@@ -735,7 +673,7 @@ export function harnessAppBar({
     tasks: tasksOf(),
     releaseCard: () => null,
     crewPopover: null,
-    panelMenu: <SurfaceMenuItems actions={PAGES} platform={PLATFORM} />,
+    panelMenu: <MateSetupItems setup={SETUP} states={SETUP_STATES} />,
     onSettings: nothing,
     onBoard: nothing,
     onMate,
@@ -1166,20 +1104,16 @@ const WIDE_FIXTURES = {
   "p83-panel-open": stage(812, AT_REST_BAR, {
     open: "mate",
     panelMenu: (
-      <SurfaceMenuItems
-        actions={PAGES_WITH_HELPERS}
-        open={new Set(["browser", "crew"])}
-        platform={PLATFORM}
-      />
+      <MateSetupItems setup={{ ...SETUP_WITH_EXPRESS, visiting: "crew" }} states={SETUP_STATES} />
     ),
   }),
   "p125-read-only-menu": stage(WIDE, BAR, {
     open: "mate",
-    panelMenu: <SurfaceMenuItems actions={colleaguePages("READ_ONLY")} platform={PLATFORM} />,
+    panelMenu: <MateSetupItems setup={colleagueSetup()} states={SETUP_STATES} />,
   }),
   "p126-basic-user-menu": stage(WIDE, BAR, {
     open: "mate",
-    panelMenu: <SurfaceMenuItems actions={colleaguePages("BASIC_USER")} platform={PLATFORM} />,
+    panelMenu: <MateSetupItems setup={colleagueSetup()} states={SETUP_STATES} />,
   }),
   "p51-builder-work": piecesStage(PAX_AT_WORK),
   "p53-two-parts": piecesStage(TWO_PARTS),
@@ -1212,7 +1146,7 @@ const WIDE_FIXTURES = {
   "p84-panel-sheet": stage(onPhone(390), BAR, {
     open: "mate",
     panelSheet: (close) => (
-      <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} platform={PLATFORM} />
+      <MateSetupRows onPicked={close} setup={SETUP_WITH_EXPRESS} states={SETUP_STATES} />
     ),
   }),
   "app-on-main": appOnMain(WIDE),
@@ -1375,7 +1309,9 @@ function appOnMain(column: number): EvidenceFixture<AppBarStageProps> {
           mateProjectId={MATE_LINKS.mateProjectId}
         />
       ),
-      panelSheet: (close) => <SurfaceSheetRows actions={PAGES_WITH_HELPERS} onPicked={close} />,
+      panelSheet: (close) => (
+        <MateSetupRows onPicked={close} setup={SETUP_WITH_EXPRESS} states={SETUP_STATES} />
+      ),
     }),
     evidence: mateLinksFixtures.behind.evidence,
   };

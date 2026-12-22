@@ -30,7 +30,6 @@ import {
 import { mateAddressSites } from "@t3tools/client-runtime/data";
 import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import { flowChange } from "@t3tools/client-runtime/zerops/projectFlow";
-import { gitBlock } from "@t3tools/client-runtime/zerops";
 import { poolPairsOf } from "@t3tools/client-runtime/zerops/serviceMap";
 import {
   changeDetailLiteral,
@@ -49,7 +48,6 @@ import {
 import { deriveMessagesTimelineRows } from "../chat/MessagesTimeline.logic";
 import { chatStandingRow } from "../chat/runResult.logic";
 import { cardChanges } from "./projects/projectCard.logic";
-import { gitWorkRows } from "./matePanels.logic";
 import { menuStandingItem } from "./SidebarProjectReview.logic";
 import { releaseOfferProcess, releaseOfferView } from "./proposal/productionAsk.logic";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
@@ -669,7 +667,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     card.tone === "failed" || card.waits →     card.tone === "failed" || card.waits || step.cell === "C8"
-it("MN557: A change wears the ink its card stands it in on every compact row: the menu's review row, the project card, the chat's result row, the Mate panel's git row and the Git tab's verdict, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
+it("MN557: A change wears the ink its card stands it in on every compact row: the menu's review row, the project card, and the chat's result row, amber only where its card stands it failed or the reader's turn; breaks: a change that clashes with main for a reader it does not ask goes amber on one surface while its card stands it In review", () => {
   const changes = [
     navigationStandingLiteral(5, "Footer links", {
       ...L.conflictReader,
@@ -680,37 +678,15 @@ it("MN557: A change wears the ink its card stands it in on every compact row: th
   ];
   const surfaces = changes.map((change) => {
     const pull = flowChange(changeDetailLiteral(change), "https://hq.example");
-    const standing = changeStandingLine(change, reader)!;
-    const block = gitBlock({
-      checkout: {
-        read: true,
-        repository: change.repos[0]!.repo,
-        isRepo: true,
-        hasRemote: true,
-        headRef: "feat/x",
-        aheadCount: 0,
-        behindCount: 0,
-        hasUpstream: true,
-        changed: [],
-      },
-      changes: { read: true, change: pull },
-      standing,
-      declarations: [],
-      evidence: { remoteReachable: true },
-    });
     return {
       menu: menuItem(change)?.standingLine.ink,
       card: cardChanges({ open: [pull], merged: [], limit: 1, production: undefined })[0]?.tone,
       chat: chatStandingRow(change, groupId, reader)?.tone,
-      panel: gitWorkRows(block, { pull, landedWords: undefined, standing }).find(
-        (row) => row.kind === "change",
-      )?.tone,
-      git: block.verdict?.tone,
     };
   });
   expect(surfaces).toEqual([
-    { menu: "busy", card: "busy", chat: "busy", panel: "busy", git: "busy" },
-    { menu: "attention", card: "attention", chat: "failed", panel: "attention", git: "attention" },
+    { menu: "busy", card: "busy", chat: "busy" },
+    { menu: "attention", card: "attention", chat: "failed" },
   ]);
 });
 

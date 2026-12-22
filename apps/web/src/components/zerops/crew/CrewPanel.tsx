@@ -73,7 +73,9 @@ import type { ArrivalOffer } from "~/zerops/mateArrival";
 
 import { ZeropsMateEmptyState } from "../ZeropsMateEmptyState";
 import { crewDevHosts } from "./CrewEditors.logic";
+import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
 import { CrewSectionHost } from "./CrewSectionHost";
+import { useCrewCardRuns } from "./crewPulseReads";
 import { useCrewReviewer } from "./useCrewReader";
 import { Text } from "~/components/ui/text";
 
@@ -121,6 +123,11 @@ export function CrewPanel({
   );
   const signIn = useMateSignIn(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
+  );
+  // Each crew's pieces under way, as the crews card lists them, drawn on its card.
+  const runs = useCrewCardRuns(
+    environmentId,
+    whoLivesHere.kind === "mate" ? whoLivesHere.mate.name : MATE_WORD,
   );
   if (whoLivesHere.kind === "mate" && mateSignInNeeded(signIn)) {
     return (
@@ -178,6 +185,7 @@ export function CrewPanel({
       // when it is a person chat, else the main one.
       onAskMate={askMate}
       onSignIn={(lock) => onSignIn(lock.agentId)}
+      runs={runs}
       providers={providers}
       reader={reader}
     />
@@ -211,6 +219,8 @@ interface CrewPanelBodyProps {
   readonly makesCrews: boolean;
   /** Opens where the Mate is updated; `null` where that place is not known yet. */
   readonly onUpdateMate: (() => void) | null;
+  /** Each crew's run as the crews card lists it, by crew: its pieces under way on its card. */
+  readonly runs?: Readonly<Record<string, CrewPopoverRun>> | undefined;
   /** The page as it opens: a crew edited or asked to be removed, a new crew held (a harness's states). */
   readonly opened?: {
     readonly editing?: string;
@@ -250,6 +260,7 @@ export function CrewPanelBody({
   makesCrews,
   onUpdateMate,
   opened,
+  runs,
 }: CrewPanelBodyProps) {
   const [asked, setView] = useCrewView(environmentId);
   // The one card being edited or asked to be removed: a crew's id and what is asked of it.
@@ -335,6 +346,7 @@ export function CrewPanelBody({
       onSignIn={onSignIn}
       providers={providers}
       reader={reader}
+      run={runs?.[crewId]}
       setView={setView}
       several={several}
       snapshot={crew?.snapshot ?? null}
@@ -358,7 +370,7 @@ export function CrewPanelBody({
   const offersNew = draft === null && !firstFree && accessOf(null).crew === null;
   return (
     <CrewPanelFrame status={first.crew.status}>
-      <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
+      <div className="flex flex-col gap-4 p-5 pb-6">
         {crews.map((row) => host(row.crewId, row.crew))}
         {drafted === null ? null : host(drafted.id, null)}
         {/* A Mate that cannot name a new crew offers its update in New crew's place. */}

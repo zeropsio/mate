@@ -20,7 +20,7 @@ function buildPatchCacheKey(patch: string, scope = "diff-panel"): string {
   return `${scope}:${normalizedPatch.length}:${primary}:${secondary}`;
 }
 
-export type RenderablePatch =
+type RenderablePatch =
   | {
       kind: "files";
       files: FileDiffMetadata[];
@@ -30,25 +30,6 @@ export type RenderablePatch =
       text: string;
       reason: string;
     };
-
-export interface DiffLineStat {
-  additions: number;
-  deletions: number;
-}
-
-export function getDiffLineStat(files: ReadonlyArray<FileDiffMetadata>): DiffLineStat {
-  return files.reduce<DiffLineStat>(
-    (total, file) => {
-      for (const hunk of file.hunks) {
-        total.additions += hunk.additionLines;
-        total.deletions += hunk.deletionLines;
-      }
-
-      return total;
-    },
-    { additions: 0, deletions: 0 },
-  );
-}
 
 interface RenderablePatchOptions {
   /**
@@ -140,28 +121,6 @@ export function resolveFileDiffPath(fileDiff: FileDiffMetadata): string {
     return raw.slice(2);
   }
   return raw;
-}
-
-export function buildFileDiffRenderKey(fileDiff: FileDiffMetadata): string {
-  const cacheKey = fileDiff.cacheKey;
-  if (!cacheKey) return `${fileDiff.prevName ?? "none"}:${fileDiff.name}`;
-
-  return cacheKey.endsWith(":hydrated") ? cacheKey.slice(0, -":hydrated".length) : cacheKey;
-}
-
-export function getDiffCollapseIconClassName(fileDiff: FileDiffMetadata): string {
-  switch (fileDiff.type) {
-    case "new":
-      return "text-[var(--diffs-addition-base)]";
-    case "deleted":
-      return "text-[var(--diffs-deletion-base)]";
-    case "change":
-    case "rename-pure":
-    case "rename-changed":
-      return "text-[var(--diffs-modified-base)]";
-    default:
-      return "text-muted-foreground/80";
-  }
 }
 
 /**

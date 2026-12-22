@@ -15,6 +15,7 @@ import { expect, it } from "vite-plus/test";
 
 import { legacyStateElement } from "~/design/mount";
 import { useBrowserOverApp } from "~/zerops/browserOverApp";
+import { takePressedAddress } from "~/zerops/pressedAddress";
 import { BrowserOverAppHost } from "./BrowserOverAppHost";
 
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
@@ -118,6 +119,7 @@ it("MB2: An explicit address of a known empty Preview shows why nothing runs the
     expect(browserView([...addresses, preview], preview.host, read, application)).toEqual({
       kind: "closed-address",
       message: "Nothing runs on Mika's Preview yet: nothing accepted yet.",
+      target: preview,
     });
   }
 });
@@ -142,6 +144,7 @@ it("MB-MATESTOPPED: A stopped Mate's Preview, opened in the browser, says its Ma
   expect(browserView([...addresses, preview], preview.host, "ready", application)).toEqual({
     kind: "closed-address",
     message: "Lark is stopped.",
+    target: preview,
   });
 });
 
@@ -223,7 +226,7 @@ it("MB8: An asleep Preview its Mate wakes stays among the Mate bar's versions, a
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | return press.late ? { kind: "late" } : waking; → return waking;
-it("MB9: An asleep Preview is woken when it is shown, reads Waking… while the wake has its time or its run says waking whoever woke it, says it has not woken yet once the wake outlasts its time, says HQ's refusal, and opens once its run says it runs; breaks: a person waits on Waking… for ever, or a refusal reads as waking", () => {
+it("MB9: An asleep Preview stays asleep when it is shown until the person presses Wake it, reads Waking… while the wake has its time or its run says waking whoever woke it, says it has not woken yet once the wake outlasts its time, says HQ's refusal, and opens once its run says it runs; breaks: opening a sleeping app wakes it unasked, a person waits on Waking… for ever, or a refusal reads as waking", () => {
   const none = { kind: "none" } as const;
   const sent = { kind: "sent", late: false } as const;
   const late = { kind: "sent", late: true } as const;
@@ -238,7 +241,18 @@ it("MB9: An asleep Preview is woken when it is shown, reads Waking… while the 
       previewWakeView("waking", late),
       previewWakeView(undefined, sent),
     ].map((view) => view.kind),
-  ).toEqual(["wake", "waking", "late", "refused", "waking", "waking", "open"]);
+  ).toEqual(["asleep", "waking", "late", "refused", "waking", "waking", "open"]);
+});
+
+// witness: apps/web/src/zerops/pressedAddress.ts |   usePressed.setState({ host: null }); →
+it("MB-PRESSWAKE: A sleeping copy opened by a press on its own address wakes on that press, once, and no other address does; breaks: the card says opening wakes it and a second press is needed, or a copy opened once wakes each time it is shown", () => {
+  useBrowserOverApp.getState().open("tea", "https://tea-appdev.example.com/list");
+  expect([
+    takePressedAddress("coffee-appdev.example.com"),
+    takePressedAddress("tea-appdev.example.com"),
+    takePressedAddress("tea-appdev.example.com"),
+  ]).toEqual([false, true, false]);
+  useBrowserOverApp.getState().close();
 });
 
 // witness: apps/web/src/components/zerops/mateBrowser/mateBrowser.logic.ts | : `${Math.floor(seconds / 60)} min ${seconds % 60} s so far`; → : `${seconds} s so far`;

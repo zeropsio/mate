@@ -295,7 +295,7 @@ function MatePlaceMenu({
           <>
             {settings === null && main === null ? null : <MenuSeparator />}
             <MenuGroup>
-              <MenuGroupLabel>{MATE_BAR_WORDS.workspace(mate.name)}</MenuGroupLabel>
+              <MenuGroupLabel>{MATE_BAR_WORDS.setUp(mate.name)}</MenuGroupLabel>
               {panelMenu}
             </MenuGroup>
           </>
@@ -677,7 +677,7 @@ export function AppBarView({
             open from beside the crewmate. */}
           {mate !== null && crewmate !== null && panelMenu !== null ? (
             <MatePlaceMenu
-              launcher={MATE_BAR_WORDS.workspace(mate.name)}
+              launcher={MATE_BAR_WORDS.setUp(mate.name)}
               look={() => (
                 <PlaceSwitchItem>
                   <GripIcon aria-hidden="true" className="size-4 shrink-0" />
