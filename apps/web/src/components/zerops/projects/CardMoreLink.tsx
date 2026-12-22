@@ -18,9 +18,9 @@ export function CardMoreLink({
   readonly label: string;
   readonly to?: "/group/$groupId/settings" | "/group/$groupId/board";
 }) {
-  // Its room stands around the words, as the rows' own over and beside it.
+  // Its room stands around the words, as the rows' own: what follows it stands as far as after a row.
   return (
-    <Text className="justify-self-start px-1.5 py-0.5" variant="description">
+    <Text className="justify-self-start px-1.5 pt-0.5 pb-2.5" variant="description">
       <InlineButton aria-label={label} render={<Link params={{ groupId }} to={to} />} tone="muted">
         + {more} more
       </InlineButton>

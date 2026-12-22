@@ -86,14 +86,18 @@ function CardLane({
         )}
       >
         <SectionHeader count={rows.length} level={3} size="panel" title={name} />
-        {rows.slice(0, shown).map((row) => (
-          <CardTaskRow
-            face={row.holder === null ? undefined : faceOf(row.holder.projectId)}
-            groupId={groupId}
-            key={row.id}
-            row={row}
-          />
-        ))}
+        {/* A row's own room is 4 px wider than a Mate's: drawn back, its mark, words and time stand
+            on theirs. */}
+        <div className="-mx-1 grid gap-0.5">
+          {rows.slice(0, shown).map((row) => (
+            <CardTaskRow
+              face={row.holder === null ? undefined : faceOf(row.holder.projectId)}
+              groupId={groupId}
+              key={row.id}
+              row={row}
+            />
+          ))}
+        </div>
         {more > 0 ? (
           <CardMoreLink
             groupId={groupId}

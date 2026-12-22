@@ -72,7 +72,7 @@ export function WaitRow({
   return (
     // A flat card in the list of them set in the callout's well (`Card`'s `lifting`).
     <Card data-zerops-wait={waitKey} size="rows" variant="lifting">
-      <div className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5">
+      <div className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-3 @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5">
         <span
           aria-hidden="true"
           className="grid size-6 place-items-center rounded-control text-primary"

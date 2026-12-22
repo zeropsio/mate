@@ -10,6 +10,7 @@
  */
 import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { countWords } from "@t3tools/shared/listWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
@@ -53,7 +54,6 @@ import {
 import { NeedsYouWait, WaitRow } from "./NeedsYouWait";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { comingMateLine, stopLine } from "./projectsView.logic";
-import { readyForProductionWords } from "../system/NextRelease.logic";
 import { useReleaseOffers } from "~/zerops/useAppWork";
 import { ComingMateRow } from "../system/MateRow";
 import { PlaceLine } from "../system/PlaceLine";
@@ -537,7 +537,10 @@ function CardMates<T>({
       <SectionHeader
         action={
           onAdd === undefined || addWhy !== null ? undefined : (
-            <SectionAction onClick={onAdd}>+ Add a Mate</SectionAction>
+            // Its words end on the card's own edge, its press reaching past them.
+            <span className="-me-2.5 flex">
+              <SectionAction onClick={onAdd}>+ Add a Mate</SectionAction>
+            </span>
           )
         }
         count={mates.length > 1 ? mates.length : undefined}
@@ -773,8 +776,12 @@ function ProjectCard<T>({
     row: (
       <WaitRow
         face={<PackageIcon className="size-4" />}
-        // The card is the project: its release says what it carries, not the project's name.
-        text={readyForProductionWords(releaseCarries)}
+        // The card is the project and its heading says ready for production: this says how much.
+        text={
+          releaseCarries === undefined
+            ? "Merged changes"
+            : countWords(releaseCarries, "change", "changes")
+        }
         verb={drawn(releaseDoor) ? releaseDoor : null}
         waitKey="release"
       />
@@ -825,7 +832,7 @@ function ProjectCard<T>({
                 </Link>
               </h2>
               {/* The project's menu stays in sight: its verbs are the overview's, not a hover's. */}
-              <span className="-me-1 ms-auto flex flex-none text-muted-foreground">
+              <span className="-me-2 ms-auto flex flex-none text-muted-foreground">
                 {props.renderGroupMenu(entry)}
               </span>
             </div>
@@ -940,15 +947,18 @@ function CardPlace({
       <div className="min-w-0 flex-1">
         <PlaceLine density="compact" groupId={groupId} line={line} sited={sited} />
       </div>
-      <PlaceDoors
-        name={placeLabel(line)}
-        place={place}
-        vault={
-          vault === undefined || onVault === undefined
-            ? undefined
-            : { onOpen: () => onVault(vault) }
-        }
-      />
+      {/* Its last door's mark ends on the card's edge, as the times under it do. */}
+      <span className="-me-1.5 flex shrink-0">
+        <PlaceDoors
+          name={placeLabel(line)}
+          place={place}
+          vault={
+            vault === undefined || onVault === undefined
+              ? undefined
+              : { onOpen: () => onVault(vault) }
+          }
+        />
+      </span>
     </div>
   );
 }
@@ -982,7 +992,9 @@ export function CardBody({ children }: { readonly children: ReactNode }) {
   }, []);
   return (
     <div
-      className="flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [scrollbar-width:thin] data-more:[mask-image:linear-gradient(to_bottom,var(--color-black)_calc(100%-28px),transparent)]"
+      // It reaches 4 px past its room, which a lane's rows take so their marks and words stand on the
+      // Mates' (`CardLane`).
+      className="-mx-1 flex min-h-0 flex-col overflow-y-auto px-1 overscroll-y-contain [scrollbar-width:thin] data-more:[mask-image:linear-gradient(to_bottom,var(--color-black)_calc(100%-28px),transparent)]"
       ref={body}
     >
       {children}
