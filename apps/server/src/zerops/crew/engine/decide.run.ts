@@ -64,10 +64,11 @@ import {
   handsOver,
   isAtWork,
   isFree,
+  isOpenTask,
   isWorking,
   landWaitsOnMate,
   leadOf,
-  loginAtLimit,
+  loginHold,
   mateAsksOf,
   COPY_EFFECTS,
   membersInOrder,
@@ -80,6 +81,7 @@ import {
   runningRun,
   stopKey,
   tasksInOrder,
+  nextRenewal,
   usagePercentOf,
   type CrewState,
   type LeadWake,
@@ -87,7 +89,9 @@ import {
   type PendingEffect,
   type RunRecord,
   type StartHeld,
+  type LimitFacts,
   type StartingRun,
+  type UsageWindow,
   type TaskRecord,
 } from "./state.ts";
 import {
@@ -103,6 +107,7 @@ import {
   stopApp,
 } from "./decide.step.ts";
 import {
+  PLAN_AT_STOP,
   RUN_PAUSED,
   STOPPED_MIDWAY,
   deliver,
@@ -285,7 +290,7 @@ const leadTakesStop = (state: CrewState, task: TaskRecord): boolean =>
  * What the lead of the run on has before the person: it is woken for `key`, or will be, however
  * long its other work takes, and its turn for it has not ended. The person is asked only once that
  * turn ended with nothing moved, or when the lead can be woken no more: its wakes spent, or its
- * login at its limit.
+ * login holding it (`loginHold`).
  */
 const withLead = (state: CrewState, key: string): boolean => {
   const lead = leadOf(state);
@@ -295,7 +300,7 @@ const withLead = (state: CrewState, key: string): boolean => {
   return (
     state.lead.woken[key] === undefined &&
     run.leadWakes < LEAD_WAKES_MAX &&
-    !loginAtLimit(state, lead.login)
+    loginHold(state, lead.login) === null
   );
 };
 
@@ -376,8 +381,8 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   const run = runningRun(b.state);
   if (lead === undefined || run === undefined || !isFree(b.state, lead.handle)) return;
   if (run.leadWakes >= LEAD_WAKES_MAX) return;
-  // Its login's plan refused a turn: no wake goes into that limit, nor replaces the turn it holds.
-  if (loginAtLimit(b.state, lead.login)) return;
+  // Its login holds it: no wake goes into that limit, nor replaces a turn it holds.
+  if (loginHold(b.state, lead.login) !== null) return;
   const next = nextWake(b.state, waitsOnPerson);
   if (next === undefined) return;
   const last = b.state.lead.lastWakeAt;
@@ -468,25 +473,12 @@ export const settleLead = (
   );
 };
 
-/** The run has reached the plan's usage it stops at: its one guard, as a run has no limit. */
-const reachedUsageStop = (state: CrewState, run: RunRecord): boolean => {
-  const stop = run.options.stopAtUsagePercent;
-  const usage = usagePercentOf(state);
-  return stop !== null && usage !== null && usage >= stop;
-};
-
-const amount = (value: number): string =>
-  Number.isInteger(value) ? String(value) : value.toFixed(2);
-
-/** Why a paused run cannot go on under this usage stop, in the section's words. */
-const resumeRefusal = (state: CrewState, run: RunRecord): string | undefined =>
-  reachedUsageStop(state, run)
-    ? `The usage window is at ${amount(usagePercentOf(state) ?? 0)}% — raise the stop or turn it off to resume`
-    : undefined;
-
-/** Stops every running crew turn. */
-const interruptCrew = (b: Builder): void => {
-  for (const member of membersInOrder(b.state)) {
+/** Stops the running turns of `members`, every crewmate's by default. */
+const interruptCrew = (
+  b: Builder,
+  members: ReadonlyArray<MemberRecord> = membersInOrder(b.state),
+): void => {
+  for (const member of members) {
     const active = member.active;
     if (active === null) continue;
     deliver(
@@ -496,6 +488,24 @@ const interruptCrew = (b: Builder): void => {
       { purpose: "stop", taskId: null, principal: b.envelope.principal, text: null },
     );
   }
+};
+
+/**
+ * Stops the running turns of `members`: each piece a stop interrupts is owed a carry-on told `why`,
+ * which goes once the run runs and its crewmate is free and held by nothing (`advanceMember`).
+ */
+const stopTurns = (b: Builder, members: ReadonlyArray<MemberRecord>, why: string): void => {
+  for (const member of members) {
+    const taskId = member.active?.taskId ?? null;
+    if (taskId !== null && b.state.tasks[taskId]?.state === "working") {
+      b.emit({
+        _tag: "CrewmateUpdated",
+        handle: member.handle,
+        set: { carryOn: { why, as: null } },
+      });
+    }
+  }
+  interruptCrew(b, members);
 };
 
 export const pauseRun = (b: Builder, reason: CrewRunReason, detail: string | null): void => {
@@ -513,17 +523,96 @@ export const pauseRun = (b: Builder, reason: CrewRunReason, detail: string | nul
     },
   });
   // Each task its pause interrupts goes on when the run does.
-  for (const member of membersInOrder(b.state)) {
-    const taskId = member.active?.taskId ?? null;
-    if (taskId !== null && b.state.tasks[taskId]?.state === "working") {
-      b.emit({
-        _tag: "CrewmateUpdated",
-        handle: member.handle,
-        set: { carryOn: { why: RUN_PAUSED, as: null } },
-      });
+  stopTurns(b, membersInOrder(b.state), RUN_PAUSED);
+};
+
+const atStop = (state: CrewState, login: string): boolean =>
+  loginHold(state, login)?.kind === "stop";
+
+/**
+ * A login's gauge moved: the reading stands. A login whose reading has just reached the run's
+ * usage stop holds the crewmates on it (`loginHold`): their running turns stop, as a pause stops
+ * them, and the pieces they interrupt go on once it lifts; every other crewmate works on.
+ */
+export const usageRead = (b: Builder, login: string, windows: ReadonlyArray<UsageWindow>): void => {
+  const was = atStop(b.state, login);
+  if (JSON.stringify(b.state.usage[login]?.windows ?? []) !== JSON.stringify(windows)) {
+    b.emit({ _tag: "PlanUsageRead", login, windows, at: b.now });
+  }
+  if (was || !atStop(b.state, login)) return;
+  const held = membersInOrder(b.state).filter((member) => member.login === login);
+  stopTurns(b, held, PLAN_AT_STOP);
+};
+
+/**
+ * A login's hold is woken when the next of its renewals is due (`nextRenewal`), and let be while it
+ * holds nobody.
+ */
+export const followRenewals = (b: Builder): void => {
+  const logins = new Set(membersInOrder(b.state).map((member) => member.login));
+  for (const login of logins) {
+    const due = nextRenewal(b.state, login);
+    if (due === null) b.cancel(USAGE_RENEWS, login, "not-held");
+    else b.arm(USAGE_RENEWS, login, due, { kind: "engine" });
+  }
+};
+
+/** The wake of a held login's next renewal (`followRenewals`). */
+export const USAGE_RENEWS = "usage-renews";
+
+/**
+ * A held login's renewal is due: the plan's windows that renewed leave its reading, and the turns
+ * its plan refused whose limit has lifted go again, their rows gone. What the hold kept goes on
+ * once nothing holds the login any more (`advanceMember`).
+ */
+export const usageRenewed = (b: Builder, login: string): void => {
+  const reading = b.state.usage[login];
+  if (reading !== undefined) {
+    const open = reading.windows.filter(
+      (window) => window.resetsAt === null || window.resetsAt > b.now,
+    );
+    if (open.length !== reading.windows.length) {
+      b.emit({ _tag: "PlanUsageRead", login, windows: open, at: reading.at });
     }
   }
-  interruptCrew(b);
+  for (const row of b.state.attention) {
+    const limit = row.limit;
+    if (limit?.login !== login || limit.resetsAt === null || limit.resetsAt > b.now) continue;
+    b.emit({ _tag: "AttentionCleared", id: row.id });
+    if (row.handle !== null) continueLimited(b, row.handle, row.taskId, limit);
+  }
+};
+
+/**
+ * The turn a usage limit refused, sent again as it went: its open task goes on, or the lead's or a
+ * crewmate's own turn goes again. A turn not the crew's to repeat leaves the crewmate free, and the
+ * crew advances it as any free crewmate.
+ */
+export const continueLimited = (
+  b: Builder,
+  handle: string,
+  taskId: string | null,
+  limit: LimitFacts,
+): void => {
+  const turn = limit.turn;
+  if (turn === null) return;
+  const sent = { text: turn.text, card: turn.card };
+  const task = taskId === null ? undefined : b.state.tasks[taskId];
+  if (task !== undefined && isOpenTask(task.state)) {
+    continueTask(b, task, turn.principal, sent, "continue");
+  } else if (task === undefined) {
+    sendTurn(b, b.member(handle), sent, turn.principal, turn.purpose, null);
+  }
+};
+
+/**
+ * Lets `login`'s crewmates go past the run's usage stop for the rest of the run, up to the plan's
+ * own limit (*Keep going* on its row); every other login keeps the stop.
+ */
+export const passStop = (b: Builder, runId: string, login: string): void => {
+  const run = requireRun(b, runId);
+  if (!atStop(b.state, login)) throw wrongState("that plan is not at the crew's usage stop");
+  b.emit({ _tag: "RunUpdated", set: { pastStop: [...(run.pastStop ?? []), login] } });
 };
 
 /**
@@ -536,12 +625,6 @@ const endCarryOns = (b: Builder): void => {
       b.emit({ _tag: "CrewmateUpdated", handle: member.handle, set: { carryOn: null } });
     }
   }
-};
-
-/** A running run that reached the plan's usage it stops at pauses on it. */
-export const checkUsageStop = (b: Builder): void => {
-  const run = runningRun(b.state);
-  if (run !== undefined && reachedUsageStop(b.state, run)) pauseRun(b, "usage", null);
 };
 
 /** The run's clock counts while the run runs and a crew turn runs; idle time is not its time. */
@@ -1649,13 +1732,8 @@ export const resumeRun = (b: Builder, input: Extract<CrewCommand, { _tag: "resum
   if (moved.kind !== "moved") throw wrongState(`the run is ${runFrom(run)}`);
   const options: CrewRunOptions = {
     ...run.options,
-    ...(input.stopAtUsagePercent === undefined
-      ? {}
-      : { stopAtUsagePercent: input.stopAtUsagePercent }),
     ...(input.landing === undefined ? {} : { landing: input.landing }),
   };
-  const refusal = resumeRefusal(b.state, { ...run, options });
-  if (refusal !== undefined) throw wrongState(refusal);
   b.emit({
     _tag: "RunUpdated",
     set: { state: "running", reason: null, reasonDetail: null, pausedAt: null, options },

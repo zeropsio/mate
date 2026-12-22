@@ -473,7 +473,8 @@ const CrewUsageStop = Schema.NullOr(
 
 /**
  * How a run works, as its start gives it (PRD §4.8); `start` carries exactly these. A run has no
- * spend or time limit: it stops only at the plan's usage it was started with.
+ * spend or time limit. Its usage stop is each login's: a login whose plan reaches it holds only the
+ * crewmates on it, until it renews or the person lets that login go past it (`passStop`).
  */
 export const CrewRunOptions = Schema.Struct({
   /** "Stop at 80 % of the usage window"; `null` when the option is off. */
@@ -485,9 +486,9 @@ export const CrewRunOptions = Schema.Struct({
 export type CrewRunOptions = typeof CrewRunOptions.Type;
 
 /**
- * Why a run is paused or over: your press, the plan's usage it stops at, or a refused dispatch.
- * `budget` and `time` are reasons past runs ended with, at the spend or time limit they were
- * started with; no run started now can end with them, since a run has no such limit any more.
+ * Why a run is paused or over: your press, or a refused dispatch. `budget`, `time` and `usage` are
+ * reasons past runs paused or ended with, at the spend or time limit or the usage stop they were
+ * started with; no run pauses with them now: a usage stop holds only its own login's crewmates.
  */
 export const CrewRunReason = Schema.Literals(["person", "budget", "time", "usage", "refused"]);
 export type CrewRunReason = typeof CrewRunReason.Type;
@@ -641,7 +642,10 @@ export const CrewRun = Schema.Struct({
   /** While it is paused, when it paused; absent otherwise, and from a Mate that does not say. */
   pausedAt: Schema.optionalKey(IsoDateTime),
   spentUsd: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
-  /** The usage window's current use; `null` when the login reports none. */
+  /**
+   * The fullest usage window of the crewmates' logins the run's stop still holds (not let past
+   * it); `null` when none reports any.
+   */
   usagePercent: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),
   options: CrewRunOptions,
 });
@@ -719,11 +723,20 @@ export const CrewAttention = Schema.Struct({
    */
   unshipped: Schema.optionalKey(Schema.Literal(true)),
   /**
-   * A `usage-limit` row's limit: the login whose plan refused the turn and when the plan lifts
-   * (`null`: its provider named no time).
+   * A `usage-limit` row's limit: the login that holds its crewmates and when it lifts by itself
+   * (`null`: unsaid). Held at the run's usage stop, `stop` is that stop and `percent` how full the
+   * plan is; absent both, its plan refused a turn at its own limit. `handles`: every crewmate it
+   * holds, in the crew's order (`handle` is the first); absent from an older server, whose row
+   * holds its `handle` alone.
    */
   limit: Schema.optionalKey(
-    Schema.Struct({ login: TrimmedNonEmptyString, resetsAt: Schema.NullOr(IsoDateTime) }),
+    Schema.Struct({
+      login: TrimmedNonEmptyString,
+      resetsAt: Schema.NullOr(IsoDateTime),
+      percent: Schema.optionalKey(Schema.Number),
+      stop: Schema.optionalKey(Schema.Number),
+      handles: Schema.optionalKey(Schema.Array(CrewHandle)),
+    }),
   ),
   /**
    * A `finish-left` row whose finish was refused because what the run landed is no longer where
@@ -1039,11 +1052,19 @@ const crewCommandVariants = {
   operationContinue: { ...handleRef, operationId: Schema.String },
   operationDiscard: { ...handleRef, operationId: Schema.String },
   /**
-   * The work a crewmate's `usage-limit` row holds goes on, on `login`: a login other than its own
-   * becomes the crewmate's in the Mate's crewmate record and is applied as a fresh conversation, as
-   * a saved *Runs on* is; its own login tries the same agent again.
+   * The work a `usage-limit` row holds goes on, on `login`: a login other than the crewmate's own
+   * becomes its own in the Mate's crewmate record and is applied as a fresh conversation, as a
+   * saved *Runs on* is; its own login tries the same agent again, where its plan refused it.
+   * `alongside`: the row's other crewmates, each moved to its own login by the same press; an
+   * older server moves only the one named.
    */
-  continueOn: { ...handleRef, login: TrimmedNonEmptyString },
+  continueOn: {
+    ...handleRef,
+    login: TrimmedNonEmptyString,
+    alongside: Schema.optionalKey(
+      Schema.Array(Schema.Struct({ handle: CrewHandle, login: TrimmedNonEmptyString })),
+    ),
+  },
   useCrewCopy: { ...handleRef, threadId: ThreadId, expectedPath: Schema.NullOr(Schema.String) },
   start: {
     ...CrewRunOptions.fields,
@@ -1071,6 +1092,11 @@ const crewCommandVariants = {
     landing: Schema.optional(CrewLandingMode),
   },
   stop: runRef,
+  /**
+   * *Keep going* on a login its run's usage stop holds: its crewmates go on past the stop, up to
+   * their plan's own limit, for the rest of the run; every other login keeps the stop.
+   */
+  passStop: { ...runRef, login: TrimmedNonEmptyString },
   /**
    * *Put back* on the crew's task up next: it waits no more. It names the Board task the person
    * saw up next (`from.task`); refused while none waits, or the one waiting is for another task.
@@ -1218,7 +1244,7 @@ export type CrewCommandInput = typeof CrewCommandInput.Type;
  * - `crewmates` — the named crewmates' own: a message or an answer, a new
  *   task's owner, a conversation cleared, memory, the app, Show on dev, a
  *   removal, a branch adopted as a copy;
- * - `job` — the crewmate's, and the login the crew home now names for it;
+ * - `job` — each named crewmate's, and the login the crew home now names for it;
  * - `tasks` — each task's crewmate's;
  * - `claim` — that of the crewmate the dev service's claim names;
  * - `tell` — the lead's, with a lead; else each crewmate mentioned;
@@ -1235,7 +1261,7 @@ export type CrewCommandReach =
   | { readonly kind: "crew" }
   | { readonly kind: "home" }
   | { readonly kind: "crewmates"; readonly handles: ReadonlyArray<string> }
-  | { readonly kind: "job"; readonly handle: string }
+  | { readonly kind: "job"; readonly handles: ReadonlyArray<string> }
   | { readonly kind: "tasks"; readonly taskIds: ReadonlyArray<string> }
   | { readonly kind: "claim"; readonly host: string }
   | { readonly kind: "tell"; readonly handles: ReadonlyArray<string> };
@@ -1254,6 +1280,7 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "start":
     case "startAgain":
     case "resume":
+    case "passStop":
     case "finish":
     case "briefSave":
     case "thawHost":
@@ -1281,8 +1308,12 @@ export function crewCommandReach(command: CrewCommand): CrewCommandReach {
     case "adopt":
       return { kind: "crewmates", handles: [command.branch.replace(/^crew\//u, "")] };
     case "jobSave":
+      return { kind: "job", handles: [command.handle] };
     case "continueOn":
-      return { kind: "job", handle: command.handle };
+      return {
+        kind: "job",
+        handles: [command.handle, ...(command.alongside ?? []).map((move) => move.handle)],
+      };
     case "taskEdit":
     case "discard":
     case "markFresh":
@@ -1349,7 +1380,7 @@ export function crewReachLogins(
     case "crewmates":
       return logins(reach.handles.map(loginOf));
     case "job":
-      return logins([loginOf(reach.handle), homeLoginOf(reach.handle)]);
+      return logins(reach.handles.flatMap((handle) => [loginOf(handle), homeLoginOf(handle)]));
     case "tasks":
       return logins(reach.taskIds.map((taskId) => loginOf(roster.ownerOf(taskId))));
     case "claim":

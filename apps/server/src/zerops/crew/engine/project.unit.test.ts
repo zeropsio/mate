@@ -194,7 +194,7 @@ it("CD29: A working task whose turn stopped waits on you once it has stood unatt
   expect(waits(reviewedByLead, UNATTENDED * 3)).toEqual([]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/project.ts |       if (runningRun(state) !== undefined) return undefined; →       if (wait?.on === "review" && runningRun(state) !== undefined) return undefined;
+// witness: apps/server/src/zerops/crew/engine/project.ts | if (runningRun(state) !== undefined || heldOwner(state, task)) return undefined; → if ((wait?.on === "review" && runningRun(state) !== undefined) || heldOwner(state, task)) return undefined;
 it("CD-REWORKBUILDER: A piece sent back for rework, by its review, a clash with landed code or a failed check, is its builder's while a run is running and asks nobody; with the run paused, or none on, it waits on you; breaks: the person is asked to resolve a clash its builder is already resolving", () => {
   const sentBack = (wait: NonNullable<TaskRecord["wait"]>) =>
     withTasks(applied(), [

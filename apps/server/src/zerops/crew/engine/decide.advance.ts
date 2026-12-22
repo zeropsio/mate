@@ -9,7 +9,7 @@ import {
   handsOver,
   hostFrozen,
   isFree,
-  loginAtLimit,
+  loginHold,
   membersInOrder,
   openTaskOf,
   runningRun,
@@ -23,8 +23,8 @@ import { rotateSession, startTask, continueTask } from "./decide.turns.ts";
 import { land, mergeIn, settleReviews } from "./decide.land.ts";
 import {
   wakeLead,
-  checkUsageStop,
   followClock,
+  followRenewals,
   dependencyWait,
   draftHold,
   shareLandings,
@@ -50,8 +50,8 @@ export const pump = (
   if (member === undefined || member.kind === "lead" || !isFree(b.state, handle)) return;
   if (openTaskOf(b.state, handle) !== undefined) return;
   if (hostFrozen(b.state, member.host)) return;
-  // Its login's plan refused a turn: no piece starts into that limit until the person says.
-  if (loginAtLimit(b.state, member.login)) return;
+  // Its login holds it: no piece starts into that limit until the hold lifts.
+  if (loginHold(b.state, member.login) !== null) return;
   const lane = member.lane?.state;
   if (lane !== undefined && lane !== "ready" && lane !== "kept" && lane !== "unheld") return;
   const run = runningRun(b.state);
@@ -146,9 +146,9 @@ const carryOn = (b: Builder, member: MemberRecord, task: TaskRecord): void => {
 export const advanceMember = (b: Builder, handle: string): void => {
   const member = b.state.members[handle];
   if (member === undefined || !isFree(b.state, handle)) return;
-  // A copy a redeploy may still replace is left alone until it ends; and while its login's plan
-  // refused a turn, nothing goes on into that limit until the person says.
-  if (hostFrozen(b.state, member.host) || loginAtLimit(b.state, member.login)) return;
+  // A copy a redeploy may still replace is left alone until it ends; and while its login holds it
+  // (`loginHold`), nothing goes on into that limit until the hold lifts.
+  if (hostFrozen(b.state, member.host) || loginHold(b.state, member.login) !== null) return;
   if (member.rotateWhenFree !== null) {
     rotateSession(b, member, member.rotateWhenFree.reason, member.rotateWhenFree.as);
   }
@@ -168,19 +168,20 @@ export const advanceMember = (b: Builder, handle: string): void => {
 };
 
 /**
- * The run's clock follows its crew's work, its usage stop is checked, its pool trees' landings go to
+ * The run's clock follows its crew's work, each held login waits for its next renewal
+ * (`followRenewals`), its pool trees' landings go to
  * the branch they share (`shareLandings`), the crew advances, the pool copies nothing needs go back
  * (`giveBackIdleCopies`), and its lead is woken for what is its
  * to do, knowing whether anything of the crew waits on the person (`crewNeedsYou`, which the caller
  * reads).
  */
 export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean): void => {
-  checkUsageStop(b);
   settleReviews(b);
   // Before any builder moves on: what it waits for is on its way to the branch its tree follows.
   shareLandings(b);
   for (const member of membersInOrder(b.state)) advanceMember(b, member.handle);
   giveBackIdleCopies(b);
   wakeLead(b, waitsOnPerson(b.state));
+  followRenewals(b);
   followClock(b);
 };

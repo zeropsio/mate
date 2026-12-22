@@ -429,6 +429,11 @@ export interface RunRecord {
   readonly since: number | null;
   /** When it last paused, while it is paused; `null` (or absent) otherwise. */
   readonly pausedAt?: number | null;
+  /**
+   * The logins the person let go past its usage stop (*Keep going* on a login's row): their
+   * crewmates work on up to their plans' own limits for the rest of the run. Absent: none.
+   */
+  readonly pastStop?: ReadonlyArray<string>;
   /** The lead's wakes since a piece was last done, a person last spoke to it, or it was resumed. */
   readonly leadWakes: number;
   /** The crew-run card whose press started it; absent for any other run. */
@@ -610,6 +615,12 @@ export interface UsageWindow {
   readonly resetsAt: number | null;
 }
 
+/** A login's plan's open usage windows, fullest first, and when the crew read them. */
+export interface UsageReading {
+  readonly windows: ReadonlyArray<UsageWindow>;
+  readonly at: number;
+}
+
 export interface HostRecord {
   readonly frozenSince: number | null;
   readonly crewPorts: ReadonlyArray<{ readonly port: number; readonly routed: boolean | null }>;
@@ -709,11 +720,63 @@ export interface LimitFacts {
 export const limitRowId = (handle: string): string => `usage-limit:${handle}`;
 
 /**
- * A usage-limit row stands on `login`: its plan refused a crewmate's turn, so the crew starts no
- * turn on it, for any crewmate, until the person continues that work (`continueOn`).
+ * Why `login` holds the crewmates who run on it, in this crew: its plan refused one's turn (`plan`:
+ * a usage-limit row stands on it, `limitHeld`), or its reading reached the usage stop of the run on
+ * and the person did not let it past (`stop`, `RunRecord.pastStop`); `null` while it holds nobody.
+ * The crew starts no turn on a held login and stops the ones running as it reaches the stop
+ * (`holdAtStop`); each goes on once the hold ends, by itself where `resetsAt` says when (`null`:
+ * unsaid). `percent` and `stop`: how full the plan is, and the run's stop it reached.
  */
-export const loginAtLimit = (state: Pick<CrewState, "attention">, login: string): boolean =>
-  state.attention.some((row) => row.limit?.login === login);
+export type LoginHold =
+  | { readonly kind: "plan"; readonly resetsAt: number | null }
+  | {
+      readonly kind: "stop";
+      readonly percent: number;
+      readonly stop: number;
+      readonly resetsAt: number | null;
+    };
+
+export const loginHold = (
+  state: Pick<CrewState, "attention" | "run" | "usage">,
+  login: string,
+): LoginHold | null => {
+  const refused = state.attention.flatMap((row) =>
+    row.limit?.login === login ? [row.limit.resetsAt] : [],
+  );
+  if (refused.length > 0) {
+    return { kind: "plan", resetsAt: latestRenewal(refused) };
+  }
+  const run = state.run;
+  const on = run?.state === "running" || run?.state === "paused";
+  const stop = on ? run.options.stopAtUsagePercent : null;
+  if (stop === null || run?.pastStop?.includes(login) === true) return null;
+  const over = (state.usage[login]?.windows ?? []).filter((window) => window.percent >= stop);
+  const fullest = over[0];
+  if (fullest === undefined) return null;
+  return {
+    kind: "stop",
+    percent: fullest.percent,
+    stop,
+    resetsAt: latestRenewal(over.map((window) => window.resetsAt)),
+  };
+};
+
+/** When the last of these renews: a hold lifts once every one did; `null` where one is unsaid. */
+const latestRenewal = (times: ReadonlyArray<number | null>): number | null =>
+  times.includes(null) ? null : Math.max(...(times as ReadonlyArray<number>));
+
+/**
+ * The next moment that may lift `login`'s hold: the soonest of its plan's windows, and of its
+ * refusals, to renew. `null` for a login that holds nobody, or none of whose renewals is said.
+ */
+export const nextRenewal = (state: CrewState, login: string): number | null => {
+  if (loginHold(state, login) === null) return null;
+  const times = [
+    ...(state.usage[login]?.windows ?? []).map((window) => window.resetsAt),
+    ...state.attention.map((row) => (row.limit?.login === login ? row.limit.resetsAt : null)),
+  ].filter((time): time is number => time !== null);
+  return times.length === 0 ? null : Math.min(...times);
+};
 
 /** The crewmate's usage-limit row while it stands: what *Continue on* takes up again. */
 export const limitHeld = (
@@ -804,8 +867,8 @@ export interface CrewState {
   readonly lead: LeadRecord;
   readonly claims: Readonly<Record<string, ClaimRecord>>;
   readonly hosts: Readonly<Record<string, HostRecord>>;
-  /** Each login's plan's open usage windows, fullest first, from the gauges. */
-  readonly usage: Readonly<Record<string, ReadonlyArray<UsageWindow>>>;
+  /** Each login's plan's open usage windows, from the gauges. */
+  readonly usage: Readonly<Record<string, UsageReading>>;
   /** One cursor per observed conversation. */
   readonly cursors: Readonly<Record<string, number>>;
   /** The Mate's own conversation and the run it runs now: a landing waits for it. */
@@ -1216,12 +1279,16 @@ export const laneShown = (state: CrewState, handle: string): boolean =>
 
 /** How full a login's plan is: its fullest open window; `null` with no reading. */
 export const usageOf = (state: Pick<CrewState, "usage">, login: string): number | null =>
-  state.usage[login]?.[0]?.percent ?? null;
+  state.usage[login]?.windows[0]?.percent ?? null;
 
-/** The fullest usage window of the crewmates' logins; `null` before any reading. */
+/**
+ * The fullest usage window of the crewmates' logins the run's stop still holds (not let past it,
+ * `RunRecord.pastStop`); `null` before any reading.
+ */
 export const usagePercentOf = (state: CrewState): number | null => {
+  const past = new Set(state.run?.pastStop ?? []);
   const readings = membersInOrder(state).flatMap((member) => {
-    const reading = usageOf(state, member.login);
+    const reading = past.has(member.login) ? null : usageOf(state, member.login);
     return reading === null ? [] : [reading];
   });
   return readings.length === 0 ? null : Math.max(...readings);

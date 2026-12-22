@@ -272,7 +272,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       const usage = { ...state.usage };
       // None: the login reports no usage now, so no reading stands for it.
       if (event.windows.length === 0) delete usage[event.login];
-      else usage[event.login] = event.windows;
+      else usage[event.login] = { windows: event.windows, at: event.at };
       return { ...state, usage };
     }
     case "DeliveryRecorded": {

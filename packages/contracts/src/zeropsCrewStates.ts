@@ -184,9 +184,10 @@ export const CrewAttentionKind = Schema.Literals([
    */
   "finish-left",
   /**
-   * A crewmate's agent refused its turn at the plan's usage limit (`limit` names the login and when
-   * it lifts): its work waits, sent to no agent, until the person continues it on another agent or
-   * once the limit lifts.
+   * A login that holds its crewmates, one row for the login (`limit` names it, when it lifts and who
+   * waits): its plan refused a turn at its own limit, or reached the run's usage stop. Their work
+   * waits, sent to no agent, until the person moves it to another agent or lets the login past the
+   * stop, or it goes on by itself once the plan renews.
    */
   "usage-limit",
 ]);

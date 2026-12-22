@@ -84,11 +84,11 @@ export const claimTransition = (
 /* -------------------------------------------------------------------- run */
 
 /**
- * Why a run paused: the person's press, a dispatch admission refused (not the
- * login's signer, or no longer a member), or the usage window option ("Stop at
- * 80 % of the usage window"). A run has no spend or time limit.
+ * Why a run paused: the person's press, or a dispatch admission refused (not
+ * the login's signer, or no longer a member). A run has no spend or time limit,
+ * and its usage stop holds only the crewmates of the login that reached it.
  */
-type RunPauseReason = "person" | "admission" | "usage";
+type RunPauseReason = "person" | "admission";
 
 export type RunEvent =
   | { readonly type: "start"; readonly admitted: boolean; readonly lanesReady: boolean }
@@ -260,9 +260,9 @@ export const NO_REPORT = {
 
 /**
  * Why a task stopped mid-way when the crew stopped working on its own, as its
- * row says it: "Stopped mid-way when it neared 80% of your Claude plan's
- * limit." — a clause opening with *when*, in the person's words and with the
- * stop's own figure. No engine noun: the person never meets a *run*.
+ * row says it: "Stopped mid-way when you stopped it." — a clause opening with
+ * *when*, in the person's words. No engine noun: the person never meets a
+ * *run*.
  */
 const runStopWords = (reason: CrewRunReason, stopAtUsagePercent: number | null): string => {
   switch (reason) {
@@ -273,10 +273,11 @@ const runStopWords = (reason: CrewRunReason, stopAtUsagePercent: number | null):
       return "when the money it could spend ran out";
     case "time":
       return "when its time ran out";
+    // A past run's pause at its usage stop, which no run pauses at now: its plan named by nobody.
     case "usage":
       return stopAtUsagePercent === null
-        ? "when it neared your Claude plan's limit"
-        : `when it neared ${stopAtUsagePercent}% of your Claude plan's limit`;
+        ? "when its plan neared its limit"
+        : `when its plan neared ${stopAtUsagePercent}% of its limit`;
     case "refused":
       return "when its next turn was refused";
   }
@@ -284,7 +285,8 @@ const runStopWords = (reason: CrewRunReason, stopAtUsagePercent: number | null):
 
 /**
  * How a turn that left its task `working` ends the task's attempt, and the
- * words for why: the crew stopped working on its own, something else
+ * words for why: the crew stopped working on its own, its crewmate's plan
+ * reached the run's usage stop (`heldAtStop`, that stop), something else
  * interrupted it, it failed, or the crewmate ended it without a report. The
  * next turn of the attempt opens it again.
  */
@@ -299,6 +301,7 @@ export const attemptEndingOf = (input: {
         readonly stopAtUsagePercent: number | null;
       }
     | undefined;
+  readonly heldAtStop: number | null;
 }): { readonly ending: string; readonly detail: string } => {
   switch (input.state) {
     case "interrupted":
@@ -307,6 +310,12 @@ export const attemptEndingOf = (input: {
         return {
           ending: "run-paused",
           detail: runStopWords(input.run.reason ?? "person", input.run.stopAtUsagePercent),
+        };
+      }
+      if (input.heldAtStop !== null) {
+        return {
+          ending: "plan-at-stop",
+          detail: `when its plan reached the crew's usage stop of ${input.heldAtStop}%`,
         };
       }
       return input.run?.state === "stopped"

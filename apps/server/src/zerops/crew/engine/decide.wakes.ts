@@ -1,12 +1,13 @@
 /**
- * A wake on the crew owner fired: a task's wait, a run's start, a claim's request, a frozen host's offer.
+ * A wake on the crew owner fired: a task's wait, a run's start, a claim's request, a frozen host's
+ * offer, a held login's renewal.
  *
  * @module crew/engine/decide.wakes
  */
 import type { WakeId } from "@t3tools/contracts";
 import type { CrewState } from "./state.ts";
 import type { Builder } from "./decide.step.ts";
-import { startStillWaits } from "./decide.run.ts";
+import { startStillWaits, USAGE_RENEWS, usageRenewed } from "./decide.run.ts";
 import { endRequest, releaseClaim } from "./decide.claims.ts";
 
 const wakeKey = (state: CrewState, wakeId: string, kind: string): string =>
@@ -23,6 +24,8 @@ export const wakeFired = (b: Builder, wakeId: WakeId): void => {
       return;
     case "run-start":
       return startStillWaits(b, key);
+    case USAGE_RENEWS:
+      return usageRenewed(b, key);
     case "claim-timeout": {
       const claim = b.state.claims[key];
       if (claim?.state === "requested") endRequest(b, key, "timeout", "timed-out");

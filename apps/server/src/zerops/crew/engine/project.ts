@@ -60,6 +60,7 @@ import {
   leadAnswers,
   isDeliveryRow,
   leadOf,
+  loginHold,
   membersInOrder,
   questionKey,
   runningRun,
@@ -253,6 +254,15 @@ const copyNotSetUpWords = (detail: string | null): string =>
     ? "its copy isn't set up"
     : `its copy isn't set up (${detail.trim()})`;
 
+/**
+ * A piece whose crewmate its login holds (`loginHold`): it goes on once the hold lifts, which the
+ * login's own row says, so it raises no row of its own for a turn the hold stopped.
+ */
+const heldOwner = (state: CrewState, task: TaskRecord): boolean => {
+  const login = state.members[task.owner]?.login;
+  return login !== undefined && loginHold(state, login) !== null;
+};
+
 /** One *Needs you* row per task that needs the person, in board order. */
 const taskAttention = (
   state: CrewState,
@@ -306,7 +316,7 @@ const taskAttention = (
     case "rework":
       // A running run hands a piece sent back to its builder itself (`carryOn`), whatever sent it
       // back: nobody is asked, and one that keeps failing stops for its lead (`stopWithLead`).
-      if (runningRun(state) !== undefined) return undefined;
+      if (runningRun(state) !== undefined || heldOwner(state, task)) return undefined;
       if (wait?.on === "conflict") return row("conflict", { paths: wait.paths });
       if (wait?.on === "review") return row("sent-back", { text: wait.reason });
       if (wait?.on === "check-failed") {
@@ -317,7 +327,7 @@ const taskAttention = (
     case "working": {
       // Its queue waits behind it: after a few idle minutes the person sees why.
       const stopped = task.midway;
-      return stopped === null || nowMs - stopped.since < UNATTENDED_MS
+      return stopped === null || nowMs - stopped.since < UNATTENDED_MS || heldOwner(state, task)
         ? undefined
         : row("stalled", { text: stopped.why, at: iso(stopped.since) });
     }
@@ -436,6 +446,55 @@ const operationOf = (state: CrewState, entry: AttentionRecord): CrewOperation | 
   };
 };
 
+/**
+ * One row per login that holds its crewmates (`loginHold`), never one per crewmate or per piece: the
+ * login, when it lifts, how full its plan is and the run's stop it reached (none: its plan refused a
+ * turn), and every crewmate it holds, in the crew's order. Since when: its first refusal, or the
+ * reading that holds it.
+ */
+const limitAttention = (state: CrewState): ReadonlyArray<CrewAttention> => {
+  const members = membersInOrder(state);
+  const refusals = state.attention.filter((entry) => entry.limit !== undefined);
+  const logins = new Set([
+    ...members.map((member) => member.login),
+    ...refusals.map((entry) => entry.limit!.login),
+  ]);
+  return [...logins].flatMap((login): ReadonlyArray<CrewAttention> => {
+    const hold = loginHold(state, login);
+    if (hold === null) return [];
+    const refused = refusals.filter((entry) => entry.limit!.login === login);
+    const handles = members
+      .filter(
+        (member) =>
+          member.login === login || refused.some((entry) => entry.handle === member.handle),
+      )
+      .map((member) => member.handle);
+    const since =
+      hold.kind === "plan"
+        ? Math.min(...refused.map((entry) => entry.at))
+        : (state.usage[login]?.at ?? state.run?.startedAt ?? 0);
+    return [
+      {
+        id: `usage-limit:${login}`,
+        kind: "usage-limit",
+        handle: handles[0] ?? null,
+        taskId: null,
+        // A usage limit's words are the client's, from its facts.
+        text: null,
+        limit: {
+          login,
+          resetsAt: hold.resetsAt === null ? null : iso(hold.resetsAt),
+          ...(hold.kind === "stop" ? { percent: hold.percent, stop: hold.stop } : {}),
+          handles,
+        },
+        paths: [],
+        host: null,
+        at: iso(since),
+      },
+    ];
+  });
+};
+
 /** Rows the crew raised itself: an effect that failed for good, a copy gone, a redeploy unread. */
 const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
   ...membersInOrder(state)
@@ -450,40 +509,30 @@ const crewAttention = (state: CrewState): ReadonlyArray<CrewAttention> => [
       host: member.host,
       at: iso(member.session.startedAt),
     })),
+  ...limitAttention(state),
+  // A refusal at a plan's limit is its login's row (`limitAttention`).
   ...state.attention
-    .filter((entry) => entry.operation?.row !== false)
+    .filter((entry) => entry.operation?.row !== false && entry.limit === undefined)
     .map((entry): CrewAttention => ({
       id: entry.id,
-      kind:
-        entry.limit !== undefined
-          ? "usage-limit"
-          : entry.id.startsWith("deploy-unreadable:")
-            ? "deploy-unreadable"
-            : followRowHost(entry.id) !== undefined
-              ? "draft-follow-refused"
-              : isDraftRow(entry.id)
-                ? "draft-refused"
-                : isCopyRow(entry.id)
-                  ? "draft-copy-behind"
-                  : isDeliveryRow(state, entry.id)
-                    ? "delivery-failed"
-                    : "interrupted",
+      kind: entry.id.startsWith("deploy-unreadable:")
+        ? "deploy-unreadable"
+        : followRowHost(entry.id) !== undefined
+          ? "draft-follow-refused"
+          : isDraftRow(entry.id)
+            ? "draft-refused"
+            : isCopyRow(entry.id)
+              ? "draft-copy-behind"
+              : isDeliveryRow(state, entry.id)
+                ? "delivery-failed"
+                : "interrupted",
       ...(entry.operation === undefined ? {} : { operation: operationOf(state, entry)! }),
       handle: entry.handle,
       taskId: entry.taskId,
-      // A usage limit's words are the client's, from its facts.
-      text: entry.limit === undefined ? entry.text : null,
+      text: entry.text,
       ...(entry.ask === undefined ? {} : { ask: entry.ask }),
       ...(entry.unshipped === undefined ? {} : { unshipped: entry.unshipped }),
       ...(entry.redeliver === undefined ? {} : { retry: true as const }),
-      ...(entry.limit === undefined
-        ? {}
-        : {
-            limit: {
-              login: entry.limit.login,
-              resetsAt: entry.limit.resetsAt === null ? null : iso(entry.limit.resetsAt),
-            },
-          }),
       paths: [],
       host: entry.id.startsWith("deploy-unreadable:")
         ? entry.id.slice("deploy-unreadable:".length)

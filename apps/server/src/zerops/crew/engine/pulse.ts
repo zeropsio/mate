@@ -10,7 +10,16 @@ import type { CrewAttention, CrewProgress, CrewPulse, CrewSaid } from "@t3tools/
 import * as DateTime from "effect/DateTime";
 
 import { runProgress, waitsOnMate } from "./decide.run.ts";
-import { isAtWork, isWorking, loginAtLimit, membersInOrder, type CrewState } from "./state.ts";
+import {
+  isAtWork,
+  isWorking,
+  loginHold,
+  membersInOrder,
+  openTaskOf,
+  tasksOf,
+  type CrewState,
+  type MemberRecord,
+} from "./state.ts";
 
 /** What the crew's pulse reads beside its state. */
 export interface PulseInput {
@@ -47,8 +56,15 @@ const MOVES_NOTHING: ReadonlySet<string> = new Set([
   "crew.copy.release",
   "crew.app.probe",
 ]);
-/** A run's pause at a limit it was started with, not a person's. */
-const AT_LIMIT: ReadonlySet<string> = new Set(["usage", "budget", "time"]);
+/** A past run's pause at a spend or time limit it was started with, not a person's. */
+const AT_LIMIT: ReadonlySet<string> = new Set(["budget", "time"]);
+
+/** A crewmate its login holds (`loginHold`) that has work to go on with: the lead's, or a piece. */
+const heldWithWork = (state: CrewState, member: MemberRecord): boolean =>
+  loginHold(state, member.login) !== null &&
+  (member.kind === "lead" ||
+    openTaskOf(state, member.handle) !== undefined ||
+    tasksOf(state, member.handle).some((task) => task.state === "queued"));
 
 const iso = (millis: number): string => DateTime.formatIso(DateTime.makeUnsafe(millis));
 
@@ -127,7 +143,8 @@ export const crewPulseOf = (state: CrewState, input: PulseInput): CrewPulse | un
       run.pausedAt ?? lastEnd,
     );
   }
-  if (members.some((member) => loginAtLimit(state, member.login))) return waits("limit");
+  // Nobody works and a login holds crewmates with work: the crew is at its limit.
+  if (members.some((member) => heldWithWork(state, member))) return waits("limit");
   if (input.needs.length > 0) return waits("you");
   if (startHeld || waitsOnMate(state)) return waits("mate");
   return pulse({ kind: "still" }, lastEnd);

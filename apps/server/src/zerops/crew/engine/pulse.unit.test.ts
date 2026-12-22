@@ -145,7 +145,7 @@ it("CD-PULSE: A crew's pulse works while a crewmate has a turn running, named in
     { members: ended, effects: ["crew.deliver"], held: [0] },
     { members: ended, effects: ["crew.taskProgress"] },
     { members: ended, run: { state: "paused", reason: "person", pausedAt: at(5) } },
-    { members: ended, run: { state: "paused", reason: "usage", pausedAt: at(6) } },
+    { members: ended, run: { state: "paused", reason: "budget", pausedAt: at(6) } },
     { members: ended, limitRow: true, needs: true },
     { members: ended, needs: true, asksMate: true },
     { members: ended, asksMate: true },

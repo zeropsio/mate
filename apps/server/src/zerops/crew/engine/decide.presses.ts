@@ -33,12 +33,12 @@ import {
   isWorking,
   leadOf,
   limitHeld,
+  loginHold,
   membersInOrder,
   openTaskOf,
   tasksOf,
   shownStateOf,
   type AttentionRecord,
-  type LimitFacts,
   type MemberRecord,
   type TaskRecord,
 } from "./state.ts";
@@ -72,6 +72,8 @@ import {
   finishRun,
   holdWhileStarting,
   startAgain,
+  continueLimited,
+  passStop,
 } from "./decide.run.ts";
 import { endRequest, requestClaim, grantClaim, releaseClaim } from "./decide.claims.ts";
 import { pump } from "./decide.advance.ts";
@@ -491,21 +493,39 @@ export const pressed = (
       return setUpCopyAgain(b, member);
     }
     case "continueOn": {
-      const member = b.member(press.handle);
-      const row = limitHeld(b.state, member.handle);
-      if (row?.limit === undefined) {
-        throw wrongState(`${member.displayName}'s agent is not at its usage limit`);
-      }
+      // Every crewmate the press moves, each to its own login: the one it names, and those its
+      // login holds beside it (`alongside`), all in one press.
+      const moves = [{ handle: press.handle, login: press.login }, ...(press.alongside ?? [])];
+      const held = moves.map((move) => {
+        const member = b.member(move.handle);
+        const hold = loginHold(b.state, member.login);
+        if (hold === null) {
+          throw wrongState(`${member.displayName}'s agent is not at its usage limit`);
+        }
+        // Its own plan at the run's stop goes on only past the stop, which is the login's own say.
+        if (hold.kind === "stop" && move.login === member.login) {
+          throw wrongState(`${member.displayName}'s plan is at the crew's usage stop`);
+        }
+        return { member, login: move.login, row: limitHeld(b.state, member.handle) };
+      });
       // Another login becomes the crewmate's own, saved and applied as *Runs on* is, so the crew,
       // its card and the crewmate's conversation all say the agent it now runs on.
-      if (press.login !== member.login) {
+      if (held.some(({ member, login }) => login !== member.login)) {
         if (home === undefined)
           throw new Rejected("invalid-definition", "the crew home is unreadable");
         saveHome(b, home, "fresh");
       }
-      b.emit({ _tag: "AttentionCleared", id: row.id });
-      return continueLimited(b, member.handle, row.taskId, row.limit);
+      // A turn its plan refused goes again; a piece the stop interrupted goes on as owed
+      // (`carryOn`), now that nothing holds its crewmate.
+      for (const { member, row } of held) {
+        if (row?.limit === undefined) continue;
+        b.emit({ _tag: "AttentionCleared", id: row.id });
+        continueLimited(b, member.handle, row.taskId, row.limit);
+      }
+      return;
     }
+    case "passStop":
+      return passStop(b, press.runId, press.login);
     case "operationContinue":
     case "operationDiscard": {
       const row = b.state.attention.find((entry) => entry.id === press.operationId);
@@ -773,28 +793,6 @@ const continueOperation = (b: Builder, row: AttentionRecord, as: Principal): voi
       member.kind === "lead" ? "lead-message" : "message",
       null,
     );
-  }
-};
-
-/**
- * The turn a usage limit refused, sent again as it went: its open task goes on, or the lead's or a
- * crewmate's own turn goes again. A turn not the crew's to repeat leaves the crewmate free, and the
- * crew advances it as any free crewmate.
- */
-const continueLimited = (
-  b: Builder,
-  handle: string,
-  taskId: string | null,
-  limit: LimitFacts,
-): void => {
-  const turn = limit.turn;
-  if (turn === null) return;
-  const sent = { text: turn.text, card: turn.card };
-  const task = taskId === null ? undefined : b.state.tasks[taskId];
-  if (task !== undefined && isOpenTask(task.state)) {
-    continueTask(b, task, turn.principal, sent, "continue");
-  } else if (task === undefined) {
-    sendTurn(b, b.member(handle), sent, turn.principal, turn.purpose, null);
   }
 };
 

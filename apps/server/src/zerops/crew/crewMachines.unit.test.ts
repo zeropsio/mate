@@ -285,11 +285,6 @@ it("CM15: Stop ends a run that is running or paused; a run pauses only while run
     to: "paused",
     reason: "admission",
   });
-  expect(runTransition("running", { type: "pause", reason: "usage" })).toEqual({
-    kind: "moved",
-    to: "paused",
-    reason: "usage",
-  });
   expect(runTransition("paused", { type: "resume", admitted: true })).toEqual({
     kind: "moved",
     to: "running",
@@ -344,16 +339,22 @@ it("CM17: A held claim is released by the crewmate's report, the person's press 
 });
 
 // witness: apps/server/src/zerops/crew/crewMachines.ts | input.run?.state === "paused" → input.run?.state === "running"
-it("CM18: A turn interrupted under a paused run ends its task's attempt as paused with the run, under a stopped run as stopped with it, otherwise as interrupted; a failed turn as failed, and a completed one as ended without a report", () => {
+it("CM18: A turn interrupted under a paused run ends its task's attempt as paused with the run, under a stopped run as stopped with it, while its login is at the run's usage stop as stopped there, otherwise as interrupted; a failed turn as failed, and a completed one as ended without a report", () => {
   const stopAtUsagePercent = 80;
   expect(
-    attemptEndingOf({ state: "completed", errorMessage: undefined, run: undefined }).ending,
+    attemptEndingOf({
+      state: "completed",
+      errorMessage: undefined,
+      run: undefined,
+      heldAtStop: null,
+    }).ending,
   ).toBe("no-report");
   expect(
     attemptEndingOf({
       state: "interrupted",
       errorMessage: undefined,
       run: { state: "paused", reason: "person", stopAtUsagePercent },
+      heldAtStop: null,
     }).ending,
   ).toBe("run-paused");
   expect(
@@ -361,6 +362,7 @@ it("CM18: A turn interrupted under a paused run ends its task's attempt as pause
       state: "cancelled",
       errorMessage: undefined,
       run: { state: "stopped", reason: null, stopAtUsagePercent },
+      heldAtStop: null,
     }).ending,
   ).toBe("run-stopped");
   expect(
@@ -368,13 +370,35 @@ it("CM18: A turn interrupted under a paused run ends its task's attempt as pause
       state: "interrupted",
       errorMessage: undefined,
       run: { state: "running", reason: null, stopAtUsagePercent },
+      heldAtStop: null,
     }).ending,
   ).toBe("interrupted");
   expect(
-    attemptEndingOf({ state: "interrupted", errorMessage: undefined, run: undefined }).ending,
+    attemptEndingOf({
+      state: "interrupted",
+      errorMessage: undefined,
+      run: { state: "running", reason: null, stopAtUsagePercent },
+      heldAtStop: stopAtUsagePercent,
+    }),
+  ).toEqual({
+    ending: "plan-at-stop",
+    detail: "when its plan reached the crew's usage stop of 80%",
+  });
+  expect(
+    attemptEndingOf({
+      state: "interrupted",
+      errorMessage: undefined,
+      run: undefined,
+      heldAtStop: null,
+    }).ending,
   ).toBe("interrupted");
   expect(
-    attemptEndingOf({ state: "failed", errorMessage: "Overloaded", run: undefined }).ending,
+    attemptEndingOf({
+      state: "failed",
+      errorMessage: "Overloaded",
+      run: undefined,
+      heldAtStop: null,
+    }).ending,
   ).toBe("failed");
 });
 

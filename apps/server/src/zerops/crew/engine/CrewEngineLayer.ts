@@ -1507,9 +1507,15 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             const current = yield* state;
             const read = yield* readPress(current, press);
             if (read !== undefined) return read;
-            // *Continue on* another login makes it the crewmate's own, as a saved *Runs on* does.
-            const switchesLogin =
-              press._tag === "continueOn" && current.members[press.handle]?.login !== press.login;
+            // *Continue on* another login makes it the crewmate's own, as a saved *Runs on* does:
+            // for each crewmate the press moves, the one it names and those beside it.
+            const moves =
+              press._tag === "continueOn"
+                ? [{ handle: press.handle, login: press.login }, ...(press.alongside ?? [])]
+                : [];
+            const switchesLogin = moves.some(
+              (move) => current.members[move.handle]?.login !== move.login,
+            );
             const needsHome =
               press._tag === "apply" ||
               press._tag === "briefSave" ||
@@ -1522,18 +1528,22 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
                   press._tag === "apply" ? press.mateTint : undefined,
                 )
               : undefined;
-            if (press._tag === "continueOn" && switchesLogin && definition !== undefined) {
+            if (switchesLogin && definition !== undefined) {
               definition = {
                 ...definition,
                 // The old agent's model and effort are no other's: the new login's defaults stand.
                 members: definition.members.map((spec) => {
-                  if (spec.handle !== press.handle) return spec;
+                  const move = moves.find((each) => each.handle === spec.handle);
+                  if (move === undefined || current.members[move.handle]?.login === move.login)
+                    return spec;
                   const { model: _model, effort: _effort, ...rest } = spec;
-                  return { ...rest, login: press.login };
+                  return { ...rest, login: move.login };
                 }),
               };
-              if ((yield* agentOf(press.login)) === undefined)
-                return yield* refuse("invalid-definition", `${press.login} is no agent here`);
+              for (const login of new Set(moves.map((move) => move.login))) {
+                if ((yield* agentOf(login)) === undefined)
+                  return yield* refuse("invalid-definition", `${login} is no agent here`);
+              }
             }
             const refusal = yield* admitAt(doorLogins(current, press, definition), principal);
             if (refusal !== null) return yield* refuse("not-allowed", refusal);

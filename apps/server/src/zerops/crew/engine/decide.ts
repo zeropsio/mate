@@ -29,7 +29,7 @@ import { observed } from "./decide.observed.ts";
 import { readDeploy, recovering, loginsChanged, recovered } from "./decide.host.ts";
 import { pressed, upNextGoes } from "./decide.presses.ts";
 import { settled } from "./decide.effects.ts";
-import { boardTaskStopped, releaseOnceStarted, tellTaskProgress } from "./decide.run.ts";
+import { boardTaskStopped, releaseOnceStarted, tellTaskProgress, usageRead } from "./decide.run.ts";
 import { wakeFired } from "./decide.wakes.ts";
 import { crewNeedsYou } from "./project.ts";
 
@@ -80,10 +80,7 @@ const handle = (b: Builder, input: CrewInput): void => {
     case "Observed":
       return observed(b, input.conversationId, input.from, input.upTo, input.events);
     case "Gauge":
-      if (JSON.stringify(b.state.usage[input.login] ?? []) !== JSON.stringify(input.windows)) {
-        b.emit({ _tag: "PlanUsageRead", login: input.login, windows: input.windows });
-      }
-      return;
+      return usageRead(b, input.login, input.windows);
     case "LoginsChanged":
       return loginsChanged(b, input.logins);
     case "WakeFired":

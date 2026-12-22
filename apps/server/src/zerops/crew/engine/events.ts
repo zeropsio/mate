@@ -112,6 +112,8 @@ type CrewDomainEventDraft =
       readonly _tag: "PlanUsageRead";
       readonly login: string;
       readonly windows: ReadonlyArray<UsageWindow>;
+      /** When the gauge read them. */
+      readonly at: number;
     }
   | {
       readonly _tag: "EffectAsked";

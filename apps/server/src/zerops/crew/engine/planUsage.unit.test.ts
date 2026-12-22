@@ -7,6 +7,7 @@ import { expect, it } from "vite-plus/test";
 
 import { CrewWorld, OPTIONS, OTHER, home, newTask, reader } from "./crewDecideFixture.ts";
 import { movedPlanUsage } from "./planUsage.ts";
+import { loginHold } from "./state.ts";
 
 const NOW = Date.parse("2026-10-11T08:20:00.000Z");
 
@@ -43,46 +44,47 @@ interface Row {
   /** A reading the crew kept from before, as a restart leaves it. */
   readonly earlier?: number;
   readonly usage: ServerProviderUsageLimits | undefined;
-  readonly run: "running" | "paused";
+  /** The login holds its crewmates at the stop. */
+  readonly held: boolean;
 }
 
 const rows: ReadonlyArray<Row> = [
-  { name: "the plan at 23 % / 39 %", usage: PLAN_23_39, run: "running" },
+  { name: "the plan at 23 % / 39 %", usage: PLAN_23_39, held: false },
   {
     name: "the plan at 23 % / 39 % after a reading of 100 % kept from before",
     earlier: 100,
     usage: PLAN_23_39,
-    run: "running",
+    held: false,
   },
-  { name: "a window at 79 %", usage: usage([window("seven_day", 79)]), run: "running" },
+  { name: "a window at 79 %", usage: usage([window("seven_day", 79)]), held: false },
   {
     name: "a window at 85 % that has since reset",
     usage: usage([window("five_hour", 85, "2026-10-11T08:00:00.000Z"), window("seven_day", 39)]),
-    run: "running",
+    held: false,
   },
   {
     name: "an agent that reports no usage, after a reading of 100 % kept from before",
     earlier: 100,
     usage: undefined,
-    run: "running",
+    held: false,
   },
   {
     name: "an account that can never report usage",
     earlier: 100,
     usage: usage([], { reason: "unsupported" }),
-    run: "running",
+    held: false,
   },
   {
     name: "a window at 80 %",
     usage: usage([window("five_hour", 23), window("seven_day", 80)]),
-    run: "paused",
+    held: true,
   },
-  { name: "a window at 85 %", usage: usage([window("five_hour", 85)]), run: "paused" },
+  { name: "a window at 85 %", usage: usage([window("five_hour", 85)]), held: true },
 ];
 
 // witness: apps/server/src/zerops/crew/engine/planUsage.ts | window.resetsAt > nowMs) → window.resetsAt < nowMs)
-it("CD27: A crew run with a usage stop pauses for usage only when the fullest window of the plan still open reaches the stop; a window that has reset, a login that reports no usage and a reading kept from before never pause it", () => {
-  for (const { name, earlier, usage: limits, run } of rows) {
+it("CD27: A login holds its crewmates at the run's usage stop only when the fullest window of its plan still open reaches the stop, and the run itself runs on; a window that has reset, a login that reports no usage and a reading kept from before never hold it", () => {
+  for (const { name, earlier, usage: limits, held } of rows) {
     const w = new CrewWorld();
     w.apply(home(reader("reviewer")));
     if (earlier !== undefined) {
@@ -104,8 +106,8 @@ it("CD27: A crew run with a usage stop pauses for usage only when the fullest wi
     w.press({ _tag: "start", ...OPTIONS, stopAtUsagePercent: 80 }, OTHER);
     w.quiet();
     newTask(w, "reviewer", "Read it");
-    expect([w.state.run?.state, w.state.run?.reason ?? null], name).toEqual(
-      run === "running" ? ["running", null] : ["paused", "usage"],
+    expect([w.state.run?.state, loginHold(w.state, "claudeAgent")?.kind ?? null], name).toEqual(
+      held ? ["running", "stop"] : ["running", null],
     );
   }
 });

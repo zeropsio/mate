@@ -45,6 +45,10 @@ import {
 /** Why a turn a run's pause stopped goes on when the run does. */
 export const RUN_PAUSED = "The run was paused, which stopped your last turn; it goes on now.";
 
+/** Why a turn its login's usage stop stopped goes on once the login has room again. */
+export const PLAN_AT_STOP =
+  "Your plan reached the crew's usage stop, which stopped your last turn; it goes on now.";
+
 /** Why a task left `working` with no turn running goes on when a run starts. */
 export const STOPPED_MIDWAY =
   "Your piece stopped mid-way, with no turn of yours running; the run carries it on now.";

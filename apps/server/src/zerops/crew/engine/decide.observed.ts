@@ -14,6 +14,7 @@ import {
   isOpenTask,
   isTurnPurpose,
   limitRowId,
+  loginHold,
   membersInOrder,
   openTaskOf,
   runOn,
@@ -27,6 +28,7 @@ import {
 } from "./state.ts";
 import { wrongState, type Builder, userOf, crewAs, step, probeApp } from "./decide.step.ts";
 import {
+  PLAN_AT_STOP,
   RUN_PAUSED,
   RESTART_CUT,
   NEW_SESSION,
@@ -454,7 +456,7 @@ const interrupted = (
 /**
  * A crewmate's turn its agent refused at the plan's usage limit: its row says whose plan and when it
  * lifts, and keeps the turn, which goes again only when the person continues it (`continueOn`). The
- * crew starts nothing on that login meanwhile (`loginAtLimit`), never the turn again into the limit.
+ * crew starts nothing on that login meanwhile (`loginHold`), never the turn again into the limit.
  */
 const heldByLimit = (
   b: Builder,
@@ -566,6 +568,13 @@ const runEnded = (
         handle: member.handle,
         set: { carryOn: { why: RUN_PAUSED, as: null } },
       });
+    } else if (loginHold(b.state, member.login)?.kind === "stop") {
+      // Its login is at the run's usage stop: it goes on once the stop no longer holds it.
+      b.emit({
+        _tag: "CrewmateUpdated",
+        handle: member.handle,
+        set: { carryOn: { why: PLAN_AT_STOP, as: null } },
+      });
     } else if (active?.reached === false && delivery?.text != null) {
       sendTurn(
         b,
@@ -605,12 +614,17 @@ const runEnded = (
   turnEnded(b, task, ending);
 };
 
-/** How a turn that left its task `working` ended its attempt, and the words its row gives. */
+/**
+ * How a turn that left its task `working` ended its attempt, and the words its row gives; `login`:
+ * its crewmate's, whose usage stop may be what stopped it.
+ */
 export const midwayEnding = (
   state: CrewState,
   ending: Ending,
+  login?: string,
 ): { readonly ending: string; readonly detail: string } => {
   const run = state.run;
+  const hold = login === undefined ? null : loginHold(state, login);
   return attemptEndingOf({
     state:
       ending.kind === "stopped"
@@ -632,6 +646,7 @@ export const midwayEnding = (
             reason: run.reason,
             stopAtUsagePercent: run.options.stopAtUsagePercent,
           },
+    heldAtStop: hold?.kind === "stop" ? hold.stop : null,
   });
 };
 
@@ -698,7 +713,10 @@ export const turnEnded = (b: Builder, task: TaskRecord, ending: Ending): void =>
     case "completed":
     case "stopped":
     case "cut": {
-      const ended = ending.kind === "completed" ? NO_REPORT : midwayEnding(b.state, ending);
+      const ended =
+        ending.kind === "completed"
+          ? NO_REPORT
+          : midwayEnding(b.state, ending, b.state.members[current.owner]?.login);
       b.emit({
         _tag: "TaskUpdated",
         taskId: current.id,
