@@ -11,7 +11,7 @@
       "value.open names each place whose code or reason is not a constant (a formatted message, a stored row, a box's message, a person's id): its words are made at run time; a code whose every reason is made so is listed with none.",
       "internal/door's test of this file fails when the code refuses with a pair or an open place the file does not hold, or the file holds one the code no longer makes."
     ],
-    "recordedAt": "2026-12-21T22:06:54Z"
+    "recordedAt": "2026-12-22T06:02:24Z"
   },
   "value": {
     "refusals": {
@@ -204,7 +204,6 @@
         "not_project_admin",
         "not_project_reader",
         "not_releaser",
-        "not_same_owner",
         "not_stacked",
         "not_structure_writer",
         "not_taken_here",
@@ -397,6 +396,7 @@
         "not_need_dropper",
         "not_operation_maker",
         "not_own_new_mate",
+        "not_owner",
         "not_owner_or_admin",
         "not_plain",
         "not_project_admin",
@@ -414,6 +414,7 @@
         "operator_not_listed",
         "org_not_found",
         "origin",
+        "owner_only",
         "owner_role_required",
         "personal_app",
         "project_gone",
@@ -467,6 +468,7 @@
         "access",
         "address",
         "after_merge",
+        "answers",
         "application_id",
         "attachment",
         "bad_branch",
@@ -532,6 +534,7 @@
         "repository_without_id",
         "request_id",
         "revision",
+        "rings",
         "seq",
         "service_ids",
         "serving",
@@ -734,6 +737,7 @@
         "repository_without_id",
         "signature_mismatch",
         "signature_missing",
+        "superseded",
         "unrelated_history"
       ],
       "repo_not_found": [
