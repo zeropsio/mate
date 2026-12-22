@@ -1,9 +1,10 @@
 import { expect, it } from "@effect/vitest";
-import { VoiceError } from "@t3tools/contracts";
+import { VoiceError, ZeropsUserId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import {
   OPENAI_URL,
@@ -17,6 +18,7 @@ import { make as makeVoice } from "./Voice.ts";
 import {
   make as makeKeys,
   type StoredVoiceKey,
+  type VoiceKeyOwner,
   type VoiceKeyStore,
   VoiceKeys,
 } from "./VoiceKeys.ts";
@@ -55,10 +57,10 @@ const scriptedOpenAi = Effect.gen(function* () {
   return { acts, refusing, openai };
 });
 
-const setUp = (initial?: StoredVoiceKey) =>
+const setUp = (initial?: StoredVoiceKey, mateOwner?: VoiceKeyOwner) =>
   Effect.gen(function* () {
     const { kept, store } = yield* memoryStore(initial);
-    const keys = yield* makeKeys(store);
+    const keys = yield* makeKeys(store, mateOwner);
     const scripted = yield* scriptedOpenAi;
     const voice = yield* makeVoice.pipe(
       Effect.provideService(VoiceKeys, keys),
@@ -126,6 +128,40 @@ it.effect(
       expect((yield* voice.transcribe(THEO, said)).text).toBe("dobrý den");
       yield* voice.removeKey(THEO);
       expect(Option.isNone(yield* Ref.get(kept))).toBe(true);
+    }),
+);
+
+// witness: apps/server/src/voice/VoiceKeys.ts | (yield* keepsFor(now.stored.value.addedBy)) ? now : NO_KEY → now
+it.effect(
+  "VC-OWNER: A key is there only while its person owns the Mate: one whose save lands after a hand-over is never used or shown, does not stop the new owner's, and nobody but the owner adds one",
+  () =>
+    Effect.gen(function* () {
+      const theo = ZeropsUserId.make("theo");
+      const eva = ZeropsUserId.make("eva");
+      const owner = yield* SubscriptionRef.make<ZeropsUserId | null | undefined>(theo);
+      const { voice, keys, acts, kept } = yield* setUp(theosKey, {
+        owner: SubscriptionRef.get(owner),
+        changes: Stream.map(SubscriptionRef.changes(owner), () => undefined),
+      });
+      const shown = (subject: string) =>
+        Effect.map(voice.state(subject).pipe(Stream.runHead), (now) => Option.getOrThrow(now).key);
+      expect((yield* shown(THEO))?.mine).toBe(true);
+      for (const next of [eva, null, undefined]) {
+        yield* SubscriptionRef.set(owner, next);
+        // Theo's save lands only now.
+        yield* keys.set(THEO, KEY, "cs");
+        expect(yield* shown(THEO)).toBeNull();
+        expect(yield* shown(EVA)).toBeNull();
+        expect((yield* Effect.flip(voice.transcribe(THEO, said))).refusal).toBe("no-key");
+        const again = yield* Effect.flip(voice.setKey(THEO, { key: KEY, language: "cs" }));
+        expect(again.refusal).toBe("not-yours");
+        expect(yield* keys.keptFor).toBe(THEO);
+      }
+      expect(yield* Ref.get(acts)).toEqual([]);
+      yield* SubscriptionRef.set(owner, eva);
+      yield* voice.setKey(EVA, { key: "sk-eva", language: "en" });
+      expect(Option.getOrThrow(yield* Ref.get(kept)).addedBy).toBe(EVA);
+      expect((yield* voice.transcribe(EVA, said)).text).toBe("dobrý den");
     }),
 );
 

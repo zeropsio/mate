@@ -24,10 +24,9 @@
  * hand-over is seen across a restart. HQ naming nobody leaves that record alone, and access loss
  * still signs a person out.
  *
- * Voice's OpenAI key is its adder's (`VoiceKeys`): any pass that finds it kept while HQ names another
- * owner removes it, so one that failed is made up for. So does HQ taking the ownership from its
- * adder and naming nobody, which it does when they lose the project, and `left` or `no_access` for
- * them.
+ * Voice's OpenAI key is there only for the Mate's owner (`VoiceKeys`): any pass that finds one kept
+ * for a person HQ does not name the owner removes it, so one that failed is made up for, and so does
+ * `left` or `no_access` for its person. Until HQ first sent an owner none is removed.
  *
  * @module ZeropsOffboarding
  */
@@ -39,7 +38,6 @@ import {
   type VoiceError,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
-import * as Option from "effect/Option";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -56,7 +54,7 @@ import { type ProjectSigners, ZeropsProjectSigners } from "./ZeropsProjectSigner
 import { type SignerStandings, ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
 import { type SignOutTarget, ZeropsSignOut } from "./ZeropsSignOut.ts";
 import { subscribeChanges } from "./zeropsChanges.ts";
-import { VoiceKeys } from "../voice/VoiceKeys.ts";
+import { ownsMate, VoiceKeys } from "../voice/VoiceKeys.ts";
 import { ZeropsSignIns, type SignInStore } from "./zeropsSignIns.ts";
 
 export class ZeropsOffboarding extends Context.Service<
@@ -119,9 +117,9 @@ export const make = (options: {
   readonly signOut: ZeropsSignOut["Service"]["signOut"];
   /** Take the standings HQ answered since the last pass, the later heard winning per person. */
   readonly takeHeard?: Effect.Effect<SignerStandings>;
-  /** Voice's key: who added it, and its removal. */
+  /** Voice's key: the session subject of who added it, and its removal. */
   readonly voiceKey?: {
-    readonly holder: Effect.Effect<ZeropsUserId | undefined>;
+    readonly holder: Effect.Effect<string | undefined>;
     readonly remove: Effect.Effect<void, VoiceError>;
   };
 }) =>
@@ -149,13 +147,15 @@ export const make = (options: {
         }
         const voiceHolder =
           options.voiceKey === undefined ? undefined : yield* options.voiceKey.holder;
+        const voicePerson =
+          voiceHolder === undefined ? undefined : zeropsUserIdOf(SessionSubject.make(voiceHolder));
+        const voiceStanding = voicePerson === undefined ? undefined : heard[voicePerson];
         if (
           options.voiceKey !== undefined &&
           voiceHolder !== undefined &&
-          ((typeof owner === "string" && voiceHolder !== owner) ||
-            (owner === null && voiceHolder === previous) ||
-            heard[voiceHolder] === "left" ||
-            heard[voiceHolder] === "no_access")
+          ((owner !== undefined && !ownsMate(owner, voiceHolder)) ||
+            voiceStanding === "left" ||
+            voiceStanding === "no_access")
         ) {
           yield* options.voiceKey.remove.pipe(
             Effect.tap(() =>
@@ -220,12 +220,7 @@ export const layer = Layer.effect(
       signOut: (yield* ZeropsSignOut).signOut,
       takeHeard: Ref.getAndSet(pending, {}),
       voiceKey: {
-        holder: Effect.map(voiceKeys.current, (now) =>
-          Option.match(now.stored, {
-            onNone: () => undefined,
-            onSome: (stored) => zeropsUserIdOf(SessionSubject.make(stored.addedBy)),
-          }),
-        ),
+        holder: voiceKeys.keptFor,
         remove: voiceKeys.remove,
       },
     });

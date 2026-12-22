@@ -107,13 +107,13 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsOffboarding.ts | (owner === null && voiceHolder === previous) || → false ||
+// witness: apps/server/src/zerops/ZeropsOffboarding.ts | (owner !== undefined && !ownsMate(owner, voiceHolder)) || → false ||
 it.effect(
-  "RH-VOICE: The voice key leaves with its person: a hand-over to someone else removes it, also after a removal that failed, a hand-over to the person who added it keeps it, and it goes when HQ takes the ownership from that person or says they left",
+  "RH-VOICE: The voice key leaves with its person: any pass removes a key kept for someone HQ does not name the owner, also after a removal that failed, and when HQ says they left; before HQ first sent an owner none is removed",
   () =>
     Effect.gen(function* () {
-      const owner = yield* Ref.make<typeof EVA | null>(EVA);
-      const holder = yield* Ref.make<typeof EVA | undefined>(EVA);
+      const owner = yield* Ref.make<typeof EVA | null | undefined>(undefined);
+      const holder = yield* Ref.make<string | undefined>(`zerops-user:${EVA}`);
       const removed = yield* Ref.make(0);
       const heard = yield* Ref.make<Record<string, "left" | "no_access">>({});
       const service = yield* make({
@@ -127,11 +127,14 @@ it.effect(
       });
       yield* service.checkNow;
       expect(yield* Ref.get(removed)).toBe(0);
-      yield* Ref.set(holder, JAN);
+      yield* Ref.set(owner, EVA);
+      yield* service.checkNow;
+      expect(yield* Ref.get(removed)).toBe(0);
+      yield* Ref.set(holder, `zerops-user:${JAN}`);
       yield* Ref.set(owner, JAN);
       yield* service.checkNow;
       expect(yield* Ref.get(removed)).toBe(0);
-      yield* Ref.set(holder, EVA);
+      yield* Ref.set(holder, `zerops-user:${EVA}`);
       yield* Ref.set(owner, EVA);
       yield* service.checkNow;
       expect(yield* Ref.get(removed)).toBe(0);
@@ -142,12 +145,12 @@ it.effect(
       expect(yield* Ref.get(removed)).toBe(2);
       yield* Ref.set(owner, null);
       yield* service.checkNow;
-      expect(yield* Ref.get(removed)).toBe(2);
-      const left: Record<string, "left" | "no_access"> = { [EVA]: "left" };
-      yield* Ref.set(heard, left);
+      expect(yield* Ref.get(removed)).toBe(3);
+      yield* Ref.set(owner, EVA);
       yield* service.checkNow;
       expect(yield* Ref.get(removed)).toBe(3);
-      yield* Ref.set(holder, JAN);
+      const left: Record<string, "left" | "no_access"> = { [EVA]: "left" };
+      yield* Ref.set(heard, left);
       yield* service.checkNow;
       expect(yield* Ref.get(removed)).toBe(4);
     }),

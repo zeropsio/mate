@@ -48,7 +48,7 @@ export type VoiceAudioType = typeof VoiceAudioType.Type;
 export const VoiceRefusal = Schema.Literals([
   /** No key is added on this Mate. */
   "no-key",
-  /** A key is added, but by another person: only they use it. */
+  /** The Mate, or the key on it, is another person's: only they use voice there. */
   "not-yours",
   /** The key's person never said which language they speak. */
   "no-language",
