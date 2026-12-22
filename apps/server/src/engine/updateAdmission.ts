@@ -27,6 +27,8 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     case "BindLease":
     case "LeaseReused":
     case "UnbindLease":
+    // A candidate's boot closes the old asks its conversations left behind, before its commit.
+    case "CloseUnnamedStart":
     // The crew's start settled: a queue it held goes on.
     case "HoldForCrew":
     // A taken notice's settlement, an answer heard elsewhere, or the mark on one sent.

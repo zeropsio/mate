@@ -519,11 +519,24 @@ export const macPairCommands = (projectId: string, host: string): ReadonlyArray<
 type MacStage = "not-paired" | "unreachable" | "needs-permissions" | "ready";
 
 /**
+ * Whether ssh's own words say the Mac took the connection and then gave no SSH answer in time: it
+ * is awake and on the VPN, and too busy to answer. A Mac that is asleep or off the VPN never takes
+ * the connection ("ssh: connect to host …"), so it never reads as busy.
+ */
+export const macTookNoAnswer = (stderr: string): boolean =>
+  /timed out during banner exchange|^Connection to \S+ port \d+ timed out/m.test(stderr);
+
+/**
  * Where pairing stands and what the user does next. `mac status --json` prints
  * it, and zcp's guided pairing reads it: the shape is the seam between them.
  */
 export interface MacStatusReport {
   readonly stage: MacStage;
+  /**
+   * With `unreachable`: the Mac is connected and too busy to answer. A field beside the stage, not
+   * a stage of its own, since a zcp that does not know a stage refuses the whole status.
+   */
+  readonly busy?: true;
   readonly pairCommands: ReadonlyArray<string>;
   readonly removeCommand: string;
   readonly mac: {
@@ -545,7 +558,9 @@ export const macStatusReport = (input: {
   readonly host: string;
   readonly record: MacHostRecord | undefined;
   /** The ssh run of {@link macStatusCommand}; 255 is ssh's own failure to connect. */
-  readonly probe: { readonly code: number; readonly stdout: string } | undefined;
+  readonly probe:
+    | { readonly code: number; readonly stdout: string; readonly busy: boolean }
+    | undefined;
 }): MacStatusReport => {
   const commands = {
     pairCommands: macPairCommands(input.projectId, input.host),
@@ -569,7 +584,13 @@ export const macStatusReport = (input: {
     node: record.node ?? null,
   };
   if (probe === undefined || probe.code !== 0) {
-    return { stage: "unreachable", mac, missing: [], ...commands };
+    return {
+      stage: "unreachable",
+      ...(probe?.busy ? { busy: true as const } : {}),
+      mac,
+      missing: [],
+      ...commands,
+    };
   }
   const access = reported.get("access") ?? "";
   const missing = PERMISSIONS.filter((permission) => !access.includes(`${permission} allowed`));
@@ -603,6 +624,12 @@ export const renderMacStatus = (
   const who = `${mac.name} (${mac.user}@${mac.address}:${mac.port})`;
   switch (report.stage) {
     case "unreachable":
+      if (report.busy) {
+        return {
+          exitCode: 1,
+          text: `Paired with ${who}. It is awake and connected, but too busy to answer right now, usually from heavy work running on it (a render, a build). Nothing needs doing on the Mac and pairing again does not help: run mac status again in a minute, and keep trying.`,
+        };
+      }
       return {
         exitCode: 1,
         text: `Paired with ${who}, but it does not answer. On the Mac: make sure it is awake and logged in, and connect the VPN (${vpnUp}). If it still does not answer, pair again (${pair}).`,

@@ -31,6 +31,7 @@ import Migration0018 from "./Migrations/0018_EngineSnapshot.ts";
 import Migration0019 from "./Migrations/0019_EngineRunAgent.ts";
 import Migration0020 from "./Migrations/0020_EngineFiledTurn.ts";
 import Migration0021 from "./Migrations/0021_EngineRunAbout.ts";
+import Migration0022 from "./Migrations/0022_EngineUnnamedStart.ts";
 
 export const ENGINE_MIGRATIONS_TABLE = "engine_migrations";
 
@@ -56,6 +57,7 @@ const migrations = {
   "19_EngineRunAgent": Migration0019,
   "20_EngineFiledTurn": Migration0020,
   "21_EngineRunAbout": Migration0021,
+  "22_EngineUnnamedStart": Migration0022,
 } as const;
 
 /** The highest engine migration this server knows. */

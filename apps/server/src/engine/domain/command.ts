@@ -369,6 +369,8 @@ export type Command =
     }
   /** Close a request unanswered: only one its agent does not wait on. The agent is not told. */
   | { readonly _tag: "Dismiss"; readonly requestId: RequestId }
+  /** The boot's: closes the open ask where to start `requestId` that names no branch; any other is left. */
+  | { readonly _tag: "CloseUnnamedStart"; readonly requestId: RequestId }
   | {
       readonly _tag: "Steer";
       readonly runId: RunId;

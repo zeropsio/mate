@@ -34,7 +34,7 @@ import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { releaseTaskTake, send, stop, withdraw } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
-import { boardPutTold, originTold, vaultRestartedTold } from "./decide.asks.ts";
+import { boardPutTold, closeUnnamedStart, originTold, vaultRestartedTold } from "./decide.asks.ts";
 import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
 import { signals } from "./decide.signals.ts";
@@ -159,6 +159,8 @@ const handle = (b: StepBuilder, command: Command): void => {
           seam: command.seam,
         },
       });
+    case "CloseUnnamedStart":
+      return closeUnnamedStart(b, command.requestId);
     case "Archive":
       if (b.state.archived) return;
       // Work at hand ends by a Stop first: an archive never leaves a run working out of sight.

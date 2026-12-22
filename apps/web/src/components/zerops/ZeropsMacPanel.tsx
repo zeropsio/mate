@@ -11,6 +11,7 @@ import {
   ArrowUpRightIcon,
   ChevronDownIcon,
   CircleHelpIcon,
+  HourglassIcon,
   LaptopIcon,
   LinkIcon,
   MoonIcon,
@@ -225,13 +226,15 @@ function macGlyph(status: MacWaitKind) {
   const Badge =
     status === "unreachable"
       ? MoonIcon
-      : status === "not-paired"
-        ? LinkIcon
-        : status === "no-helper"
-          ? RefreshCwIcon
-          : status === "unreadable"
-            ? CircleHelpIcon
-            : undefined;
+      : status === "busy"
+        ? HourglassIcon
+        : status === "not-paired"
+          ? LinkIcon
+          : status === "no-helper"
+            ? RefreshCwIcon
+            : status === "unreadable"
+              ? CircleHelpIcon
+              : undefined;
   return (
     <LogoTile className="relative mb-4" size="xl">
       <LaptopIcon strokeWidth={1.5} />
@@ -254,6 +257,7 @@ function macGlyph(status: MacWaitKind) {
 /** The panel's states with nothing to show: each its glyph, its headline and its one line. */
 type MacWaitKind =
   | "not-paired"
+  | "busy"
   | "unreachable"
   | "no-helper"
   | "no-app"
@@ -353,35 +357,41 @@ export function ZeropsMacPanel({ threadRef }: { readonly threadRef: ScopedThread
               title: "Pair a Mac",
               line: "Build and run macOS apps on it, and use them from here.",
             }
-          : live.status === "unreachable"
+          : live.status === "unreachable" && live.busy
             ? {
-                kind: "unreachable",
-                title: `${macName} isn't answering`,
-                line: "It's asleep, signed out, or off this project's VPN.",
+                kind: "busy",
+                title: `${macName} is busy`,
+                line: "It's connected, but too busy to answer. The Mate tries again on its own.",
               }
-            : live.status === "no-app"
+            : live.status === "unreachable"
               ? {
-                  kind: "no-app",
-                  title: `Nothing open on ${macName}`,
-                  line: "An app a Mate opens there shows here, live.",
+                  kind: "unreachable",
+                  title: `${macName} isn't answering`,
+                  line: "It's asleep, signed out, or off this project's VPN.",
                 }
-              : live.status === "no-helper"
+              : live.status === "no-app"
                 ? {
-                    kind: "no-helper",
-                    title: `Pair ${macName} again`,
-                    line: "It was paired before the live view, so nothing shows here yet.",
+                    kind: "no-app",
+                    title: `Nothing open on ${macName}`,
+                    line: "An app a Mate opens there shows here, live.",
                   }
-                : live.status === "unreadable"
+                : live.status === "no-helper"
                   ? {
-                      kind: "unreadable",
-                      // Never "Pair a Mac" or "Nothing open": the Mate cannot tell which right now.
-                      title:
-                        live.macName === undefined
-                          ? "Can't tell which Mac is set up here"
-                          : `Can't read what's open on ${macName}`,
-                      line: "The Mate tries again on its own.",
+                      kind: "no-helper",
+                      title: `Pair ${macName} again`,
+                      line: "It was paired before the live view, so nothing shows here yet.",
                     }
-                  : null;
+                  : live.status === "unreadable"
+                    ? {
+                        kind: "unreadable",
+                        // Never "Pair a Mac" or "Nothing open": the Mate cannot tell which right now.
+                        title:
+                          live.macName === undefined
+                            ? "Can't tell which Mac is set up here"
+                            : `Can't read what's open on ${macName}`,
+                        line: "The Mate tries again on its own.",
+                      }
+                    : null;
   const line =
     live?.status === "live" && live.inUse
       ? `Someone is using ${macName} right now. Clicks and typing here still reach the app.`

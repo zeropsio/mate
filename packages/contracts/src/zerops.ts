@@ -1171,6 +1171,11 @@ export const ZeropsMacStateEvent = Schema.Struct({
   app: Schema.optional(Schema.String),
   inUse: Schema.Boolean,
   /**
+   * With `unreachable`: the Mac is awake and connected, and too busy to answer. The view keeps
+   * trying and the person has nothing to do, so no `pairCommands` come with it.
+   */
+  busy: Schema.optional(Schema.Boolean),
+  /**
    * The commands the person runs on their Mac, while a step of theirs is what the view waits on
    * (`not-paired`, `unreachable`, `no-helper`): the VPN first, then the pairing.
    */

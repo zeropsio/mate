@@ -17,6 +17,8 @@ export interface ZeropsMacViewState {
   readonly app?: string;
   /** Someone is working on the Mac: input from the view would take over their screen. */
   readonly inUse: boolean;
+  /** With `unreachable`: the Mac is connected and too busy to answer; nothing waits on the person. */
+  readonly busy?: true;
   /** While the view waits on the person (not paired, not answering, an old pairing): what they run on the Mac. */
   readonly pairCommands?: ReadonlyArray<string>;
   /** How to disconnect the paired Mac: its setup removed, then the VPN. */
@@ -38,6 +40,7 @@ export function foldMacViewEvent(
     ...(event.macName === undefined ? {} : { macName: event.macName }),
     ...(event.app === undefined ? {} : { app: event.app }),
     inUse: event.inUse,
+    ...(event.busy === true ? { busy: true as const } : {}),
     ...(event.pairCommands === undefined ? {} : { pairCommands: event.pairCommands }),
     ...(event.removeCommands === undefined ? {} : { removeCommands: event.removeCommands }),
     ...(event.status === "live" && state.frame !== undefined && state.app === event.app
