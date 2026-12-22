@@ -816,7 +816,7 @@ function ConversationView(props: ChatViewProps) {
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   // The store's own reader, for a step that reads it once (zustand's getState is stable).
   const composerDrafts = useComposerDraftStore.getState;
-  const setComposerDraftModelSelection = useComposerDraftStore((store) => store.setModelSelection);
+  const { setModelSelection: setComposerDraftModelSelection } = composerDrafts();
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const setLogicalProjectDraftThreadId = useComposerDraftStore(

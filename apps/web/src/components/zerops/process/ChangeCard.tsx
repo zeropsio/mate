@@ -63,6 +63,7 @@ import { Dot } from "~/components/ui/dot";
 import { Group } from "~/components/ui/group";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
 import { Progress } from "~/components/ui/progress";
+import { Skeleton } from "~/components/ui/skeleton";
 import { Spinner } from "~/components/ui/spinner";
 import { PASSED_STOP, StopGlyph, type StopGlyphTone, type StopIndex } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -412,9 +413,9 @@ function HeadPress({
   const seat = <HeadSeat arrival={arrival} knownBy={knownBy} number={number} />;
   return (
     <Button
-      className="-mx-1.5 -my-1 min-w-0 max-w-full rounded-control px-1.5 py-1 transition-colors hover:bg-foreground/5"
+      className="-mx-1.5 -my-1 min-w-0 max-w-full"
       onClick={(event) => onOpen(event.currentTarget)}
-      variant="bare"
+      variant="title"
     >
       <span
         className={cn(
@@ -1102,7 +1103,7 @@ function OpenCard({
                   <Text render={<span />} variant="meta">
                     {CHANGE_CARD_WORDS.temporary(1)}
                   </Text>
-                  <span className="h-7 w-17 rounded-control bg-primary/5" />
+                  <Skeleton className="h-7 w-17" still surface="card" />
                 </div>
               ) : null
             ) : (

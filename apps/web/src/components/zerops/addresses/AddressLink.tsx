@@ -8,7 +8,6 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { CopyButton } from "~/components/ui/copy-button";
 import { RealName } from "~/components/ui/real-name";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { cn } from "~/lib/utils";
 import { useOpenAddress, type AddressToOpen } from "~/zerops/openInMatePanel";
 
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
@@ -93,7 +92,7 @@ export function AddressTile({
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
   if (address === undefined)
     return (
-      <span className={TILE} {...data}>
+      <span className="flex h-7 max-w-full min-w-0 items-center gap-1.5 text-body" {...data}>
         {children}
       </span>
     );
@@ -106,8 +105,6 @@ export function AddressTile({
     </span>
   );
 }
-
-const TILE = "flex h-7 max-w-full min-w-0 items-center gap-1.5 text-body";
 
 function OpeningTile({
   address,
@@ -123,27 +120,24 @@ function OpeningTile({
 } & { readonly [attribute: `data-${string}`]: string | undefined }) {
   const beside = useAddressOpening(address);
   return (
-    <a
+    <Button
       aria-label={tileLabel(beside === null ? ADDRESS_LINK_WORDS.window : opens, name)}
-      className={cn(
-        TILE,
-        "relative rounded-control bg-address-surface px-2.5 outline-none transition-colors duration-150 hover:bg-address-surface-hover focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2",
-      )}
-      href={address.url}
+      className="max-w-full min-w-0 shrink"
       onClick={(event) => {
         if (beside === null || event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
         beside();
       }}
-      rel="noopener noreferrer"
-      target="_blank"
+      render={<a href={address.url} rel="noopener noreferrer" target="_blank" />}
+      size="sm"
+      variant="address"
       {...data}
     >
       {children}
       {beside === null ? (
         <ArrowUpRightIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       ) : null}
-    </a>
+    </Button>
   );
 }
 

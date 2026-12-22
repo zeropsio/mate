@@ -103,7 +103,7 @@ function useSaying(part: ChangePart, words: string | undefined): Saying | undefi
 function TileMark({ mark, opens }: { readonly mark: ChangePart["mark"]; readonly opens: boolean }) {
   if (!opens) return <PartMark mark={mark} />;
   return mark === "busy" ? (
-    <Spinner className="size-3.5 shrink-0 text-address" />
+    <Spinner className="shrink-0" size="sm" tone="address" />
   ) : (
     <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0 text-address" />
   );
