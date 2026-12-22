@@ -633,7 +633,9 @@ export function UsageLimitsSection({
     return (
       <div className="flex flex-col gap-8">
         <Text render={<p />} variant="description">
-          No coding agent on your connected Mates reports subscription limits.
+          {presentations.size === 0
+            ? "Limits are read from the Mates you have open. Open one to see its agents' limits here."
+            : "No coding agent on the Mates you have open reports subscription limits."}
         </Text>
         {readingLine ? <WaitLine text={READING_LIMITS_LINE} /> : null}
       </div>

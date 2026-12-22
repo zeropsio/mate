@@ -232,7 +232,7 @@ function OrganizationMates({
   );
 }
 
-function RingingMate({ face, name, rings, setRings }: RingingOrganization["mates"][number]) {
+function RingingMate({ chief, face, name, rings, setRings }: RingingOrganization["mates"][number]) {
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const set = async (wanted: boolean) => {
@@ -250,7 +250,7 @@ function RingingMate({ face, name, rings, setRings }: RingingOrganization["mates
     <SettingsRow
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <MateFace size={24} state="idle" {...recordedMateFace(face)} />
+          <MateFace mark={chief} size={24} state="idle" {...recordedMateFace(face)} />
           <span className="truncate">{name}</span>
         </span>
       }

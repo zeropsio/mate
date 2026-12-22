@@ -4,6 +4,8 @@
  * they are not looking at. HQ holds the first three (mate-hq `spec/bell.md`); a press resolves once
  * HQ has the change.
  */
+import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
+import { CHIEF_NAME } from "@t3tools/client-runtime/zerops/chief";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { HqBellView } from "@t3tools/shared/hqIntake";
@@ -28,6 +30,8 @@ import {
 } from "./bellDevice";
 import { readBellMates, setBellMate, useBellMates } from "./bellMates";
 import { useTabShown } from "./browserSignals";
+import { useMateRows } from "./useMateRows";
+import { useOwnChief } from "./ownChief";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
 export const NOT_TURNED_ON =
@@ -137,6 +141,21 @@ export function useBellDevices() {
 }
 
 /** Every organization of the person that has something to say, read through its own HQ session. */
+/**
+ * A Mate as its menu row names it, its application then itself: "Tea · Mira", and the person's own
+ * Chief alone. HQ's list spells a Mate's project out ("Tea - Mira"), the name of one in an
+ * organization that is not open.
+ */
+export function ringingMateName(
+  row: Pick<MateRowFacts, "name" | "application"> | undefined,
+  chief: boolean,
+  listed: string,
+): string {
+  if (chief) return CHIEF_NAME;
+  if (row?.application !== undefined) return `${row.application.name} · ${row.name}`;
+  return listed === "" ? "Unnamed Mate" : listed;
+}
+
 export function useRingingMates() {
   const { client, organizations } = useZeropsSession();
   const hq = configuredHq();
@@ -152,6 +171,8 @@ export function useRingingMates() {
     for (const { orgId, api } of homes) void readBellMates(orgId, api);
   }, [homes]);
   const reads = useBellMates();
+  const rows = useMateRows();
+  const chief = useOwnChief();
   return homes.flatMap(({ orgId, name, api }) => {
     const known = reads[orgId];
     if (known !== undefined && known.failed === null && known.mates?.length === 0) return [];
@@ -164,7 +185,8 @@ export function useRingingMates() {
         readAgain: () => void readBellMates(orgId, api),
         mates: (known?.mates ?? []).map(({ projectId, name: mateName, face, rings }) => ({
           projectId,
-          name: mateName === "" ? "Unnamed Mate" : mateName,
+          name: ringingMateName(rows[projectId], projectId === chief, mateName),
+          chief: projectId === chief,
           face,
           rings,
           setRings: (wanted: boolean) => setBellMate(orgId, api, projectId, wanted),

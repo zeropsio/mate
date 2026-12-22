@@ -30,7 +30,7 @@ import {
   type UsagePeopleStatus,
 } from "./usageEnvironmentIdentities";
 import { useDiscoveryStatus } from "./useDiscoveryStatus";
-import { useZeropsCandidates } from "./useZeropsCandidates";
+import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 import { useProjection } from "./ZeropsAccountData";
 
@@ -50,7 +50,8 @@ export function useUsageEnvironmentIdentities(): {
 } {
   const session = useZeropsSession();
   const signedIn = session.status === "signed-in";
-  const { listing, refresh } = useZeropsCandidates();
+  // The person's own Chief with the menu's Mates: its agents spend and have limits as theirs do.
+  const { listing, refresh } = useZeropsDetailCandidates();
   const environments = useAtomValue(zeropsEnvironmentsAtom);
   const people = useAtomValue(hqPeopleAtom);
   const navigation = useAtomValue(hqNavigationAtom);
