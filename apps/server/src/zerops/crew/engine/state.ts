@@ -202,6 +202,17 @@ export interface MemberRecord {
    * that piece's next turn tells it, as its copy takes them in once it reports done or asks.
    */
   readonly landedMeanwhile: ReadonlyArray<LandedMeanwhile>;
+  /**
+   * The crew's own words for it that came while the crew held it (`crewHolds`): no turn of their
+   * own, they go with its next turn.
+   */
+  readonly kept?: ReadonlyArray<KeptWords>;
+}
+
+/** The crew's words a hold kept from a crewmate, and the piece they are for (`null`: none). */
+export interface KeptWords {
+  readonly taskId: string | null;
+  readonly text: string;
 }
 
 /** Another crewmate's piece that landed under a piece already under way. */
@@ -1267,6 +1278,16 @@ export const isFree = (state: CrewState, handle: string): boolean =>
 
 export const hostFrozen = (state: CrewState, host: string | null): boolean =>
   host !== null && (state.hosts[host]?.frozenSince ?? null) !== null;
+
+/**
+ * The crew starts no turn of its own for the crewmate now: its run is paused, its login holds it
+ * (`loginHold`), or a redeploy froze its copy's host. What the crew sends it meanwhile waits for its
+ * next turn (`sendTurn`); the person's own words go whatever holds it.
+ */
+export const crewHolds = (state: CrewState, member: MemberRecord): boolean =>
+  state.run?.state === "paused" ||
+  loginHold(state, member.login) !== null ||
+  hostFrozen(state, member.host);
 
 /** The hosts a redeploy holds frozen. */
 export const frozenHosts = (state: CrewState): ReadonlyArray<string> =>

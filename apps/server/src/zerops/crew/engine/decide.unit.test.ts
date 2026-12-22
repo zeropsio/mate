@@ -4498,7 +4498,7 @@ it("CD-RUNOWNS: A stopped run drops the pieces it made that never started, so th
   expect([...stopped, w.reply()?.isError]).toEqual(["working", "discarded", "discarded", true]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId); → sendTurn(b, member, sent, member.active.principal, "message", open.id, [], undefined);
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId)) { → if (sendTurn(b, member, sent, principal, "message", open.id, [], undefined)) {
 it("CD138: The lead's message reaches a crewmate on its open piece, into the turn it is running or as the next turn of a built piece, which stays waiting for its Accept; a crewmate with no open piece is refused; breaks: the lead reaches a builder only by asking the person to pass a note, or its note reopens a built piece", () => {
   const w = leadRun(reader("reviewer"));
   const runId = w.state.members.backend!.active!.runId;
@@ -4523,6 +4523,79 @@ it("CD138: The lead's message reaches a crewmate on its open piece, into the tur
     "review",
     true,
   ]);
+});
+
+/** How many times `part` stands in `text`. */
+const count = (text: string, part: string) => text.split(part).length - 1;
+
+const leadSays = (w: CrewWorld, handle: string, text: string) =>
+  w.tool("lead", { tool: "message", input: { handle, text } });
+
+const pause = (w: CrewWorld) => {
+  w.press({ _tag: "pause", runId: w.state.run!.id });
+  w.quiet();
+};
+
+/** The builder's turn the pause stopped ends, its copy saved. */
+const stoppedTurnEnds = (w: CrewWorld) => {
+  w.end("backend", { kind: "stopped", by: PERSON });
+  w.checkpoint("backend");
+};
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | if (principal.kind === "crew" && !OWN_MACHINE.has(purpose) && crewHolds(b.state, now)) { → if (principal.kind === "engine" && !OWN_MACHINE.has(purpose) && crewHolds(b.state, now)) {
+it("CD-HELDWORDS: The lead's messages to a builder in a paused run, into the turn the pause is stopping or after that turn ended, start no turn; Resume carries the piece on in one turn that reads each message once; breaks: a paused crew's lead keeps its builders working and spends the plan the pause was there to keep", () => {
+  const w = leadRun();
+  pause(w);
+  leadSays(w, "backend", "Use the shared tsconfig.");
+  stoppedTurnEnds(w);
+  leadSays(w, "backend", "Keep the HUD small.");
+  const paused = w.turns("backend");
+  w.press({ _tag: "resume", runId: w.state.run!.id });
+  const words = turnWords(w, "backend").join("\n");
+  expect([
+    paused,
+    w.turns("backend"),
+    count(words, "Use the shared tsconfig."),
+    count(words, "Keep the HUD small."),
+  ]).toEqual([["task"], ["task", "continue"], 1, 1]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.effects.ts |     asked.command.steer !== undefined && →     asked.command.steer === undefined &&
+it("CD-HELDSTEER: The lead's message steered into a builder's turn just before a pause stopped it, which that turn no longer took, starts no turn while the run is paused and reaches the builder once, with the turn Resume carries its piece on; breaks: a message on its way as the run paused starts a turn of its own in the paused run, or is lost", () => {
+  const w = leadRun();
+  leadSays(w, "backend", "Use the shared tsconfig.");
+  pause(w);
+  w.fail("crew.deliver", "backend", "The run is not running.");
+  stoppedTurnEnds(w);
+  const paused = w.turns("backend");
+  w.press({ _tag: "resume", runId: w.state.run!.id });
+  const resumed = turnWords(w, "backend").slice(paused.length).join("\n");
+  expect([paused, w.turns("backend"), count(resumed, "Use the shared tsconfig.")]).toEqual([
+    ["task", "message"],
+    ["task", "message", "continue"],
+    1,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | if (principal.kind === "crew" && !OWN_MACHINE.has(purpose) && crewHolds(b.state, now)) { → if (principal.kind !== "engine" && !OWN_MACHINE.has(purpose) && crewHolds(b.state, now)) {
+it("CD-HELDPERSON: A person's own message to a builder in a paused run starts its turn at once, carrying the lead's words the pause kept for it, which no later turn repeats; breaks: pausing a crew silences its person too, or the lead's kept words reach the builder twice", () => {
+  const w = leadRun();
+  pause(w);
+  stoppedTurnEnds(w);
+  leadSays(w, "backend", "Use the shared tsconfig.");
+  goOn(w, "backend");
+  const sent = turnWords(w, "backend").at(-1) ?? "";
+  expect([
+    w.turns("backend").length,
+    w.lastTurnAs("backend")?.kind,
+    sent.startsWith("Go on."),
+    count(sent, "Use the shared tsconfig."),
+  ]).toEqual([2, "person", true, 1]);
+  w.run("backend");
+  w.end("backend");
+  w.checkpoint("backend");
+  w.press({ _tag: "resume", runId: w.state.run!.id });
+  expect(count(turnWords(w, "backend").join("\n"), "Use the shared tsconfig.")).toBe(1);
 });
 
 // witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (ending.kind === "completed" && answersMessage(b.member(current.owner), current)) { → if (false) {

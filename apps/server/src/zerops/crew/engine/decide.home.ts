@@ -169,6 +169,7 @@ const memberFromSpec = (
     app: existing?.app ?? "stopped",
     appFailure: existing?.appFailure ?? null,
     landedMeanwhile: existing?.landedMeanwhile ?? [],
+    kept: existing?.kept ?? [],
   };
 };
 

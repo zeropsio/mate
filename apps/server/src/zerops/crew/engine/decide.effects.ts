@@ -35,7 +35,7 @@ import {
   statsSet,
   laneEnvironmentOf,
 } from "./decide.step.ts";
-import { sendTurn, tellLanded } from "./decide.turns.ts";
+import { sendTurn, steerRefused, tellLanded } from "./decide.turns.ts";
 import { seam, mergeIn, checkPassed, closeWithNothing, handToMate } from "./decide.land.ts";
 import { claimRead, claimReadFailed } from "./decide.claims.ts";
 import { type Ending, midwayEnding, turnEnded } from "./decide.observed.ts";
@@ -720,6 +720,20 @@ const failedForGood = (b: Builder, effectId: EffectId, pending: PendingEffect): 
   // HQ never answered a word of progress: the next move tells it again; nothing waits on the person.
   if (pending.kind === "crew.taskProgress") return;
   const member = pending.handle === null ? undefined : b.state.members[pending.handle];
+  const asked = pending.payload;
+  const delivery = b.state.deliveries[effectId];
+  // A steer its turn no longer took is no failure: the crew decides now what its words do.
+  if (
+    asked.kind === "crew.deliver" &&
+    asked.command._tag === "Send" &&
+    asked.command.steer !== undefined &&
+    member !== undefined &&
+    delivery?.text != null
+  ) {
+    b.emit({ _tag: "DeliveryClosed", effectId });
+    const words = { ...delivery, text: delivery.text };
+    return steerRefused(b, member, words, asked.command.attachments ?? []);
+  }
   if (pending.kind === "crew.copy.acquire" && member !== undefined) {
     // No words of its own: its row says its copy isn't set up, and Rebuild copy asks again.
     return goalOnceBegun(b, copyAcquired(b, member, { _tag: "failed", detail: "" }));

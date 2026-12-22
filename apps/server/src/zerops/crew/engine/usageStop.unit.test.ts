@@ -49,6 +49,25 @@ it("CD-STOPLOGIN: A login whose plan reaches the run's usage stop holds only the
   ]).toEqual(["running", true, true, false, ["task"]]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts |   loginHold(state, member.login) !== null || →   false ||
+it("CD-STOPKEEPS: The lead's message to a crewmate its login's usage stop holds starts no turn; it reaches the crewmate with the turn that carries its piece on once the plan renews; breaks: a crewmate held at its plan's stop works on its lead's messages and spends the plan past the stop", () => {
+  const w = codexAtStop();
+  w.tool("lead", { tool: "message", input: { handle: "frontend", text: "Use the shared nav." } });
+  w.end("frontend", { kind: "stopped", by: { kind: "engine" } });
+  w.checkpoint("frontend");
+  const held = w.turns("frontend");
+  w.now = RENEWS;
+  w.fire("usage-renews", "codex");
+  const last = w.delivered.findLast(
+    (entry) => entry.handle === "frontend" && entry.command._tag === "Send",
+  )?.command;
+  expect([
+    held,
+    w.turns("frontend"),
+    last?._tag === "Send" && last.text.includes("Use the shared nav."),
+  ]).toEqual([["task"], ["task", "continue"], true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | (window) => window.resetsAt === null || window.resetsAt > b.now, → (window) => window.resetsAt === null || window.resetsAt >= b.now,
 it("CD-STOPRENEWS: A piece the usage stop interrupted waits while its login is held and goes on by itself once the plan's window renews, with nobody pressing anything; breaks: a crew held at its stop stayed held days after the plan renewed until someone pressed Keep going", () => {
   const w = codexAtStop();

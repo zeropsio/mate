@@ -296,8 +296,8 @@ export type DeliverCommand =
       /** A person's pictures, by reference; the actor captures them before it tells the crew. */
       readonly attachments?: ReadonlyArray<ChatAttachment>;
       /**
-       * The crewmate's running run this joins (V1 steers a message into a running turn); sent as
-       * a turn of its own when that run no longer takes it.
+       * The crewmate's running run this joins (V1 steers a message into a running turn). A run
+       * that no longer takes it refuses it, and the crew sends it again (`steerRefused`).
        */
       readonly steer?: RunId;
     }

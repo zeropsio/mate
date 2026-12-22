@@ -18,6 +18,7 @@ import { type DeliverCommand, taskAssignment } from "./command.ts";
 import {
   appAddressOf,
   baseOf,
+  crewHolds,
   opensApp,
   isTurnPurpose,
   membersInOrder,
@@ -26,6 +27,7 @@ import {
   reviewedWorkOf,
   tasksInOrder,
   turnOf,
+  runOn,
   type DeliveryPurpose,
   type DeliveryRecord,
   type HeardAnswer,
@@ -37,6 +39,7 @@ import {
   ROTATED_TOO_OFTEN,
   type Builder,
   userOf,
+  dispatchPrincipal,
   stepOrRefuse,
   park,
   taskRefsOf,
@@ -48,6 +51,10 @@ export const RUN_PAUSED = "The run was paused, which stopped your last turn; it 
 /** Why a turn its login's usage stop stopped goes on once the login has room again. */
 export const PLAN_AT_STOP =
   "Your plan reached the crew's usage stop, which stopped your last turn; it goes on now.";
+
+/** Why a piece at work goes on once nothing holds its crewmate, with what the crew wrote meanwhile. */
+const HELD_MEANWHILE =
+  "The crew held your turns and wrote to you meanwhile; it goes on now with what it wrote.";
 
 /** Why a task left `working` with no turn running goes on when a run starts. */
 export const STOPPED_MIDWAY =
@@ -146,10 +153,16 @@ const heardWords = (heard: ReadonlyArray<HeardAnswer>): string =>
     ),
   ].join("\n");
 
+/** Turns whose end moves a machine of its own: a piece's first card (`pump`), a claim's turn. */
+const OWN_MACHINE: ReadonlySet<DeliveryPurpose> = new Set(["task", "claim-start", "claim-release"]);
+
 /**
  * A turn into the crewmate's conversation: a card, or the person's own words. A turn that opens a
  * run (no steer) first opens a new session when its brief, job or login changed, so every turn
  * runs on the current prompt: the lead's turns, which belong to no task of its own, included.
+ *
+ * The crew's own words for a crewmate it holds (`crewHolds`) start no turn and join none: they are
+ * kept, and go with its next turn (`true`: kept). A person's words go whatever holds it.
  */
 export const sendTurn = (
   b: Builder,
@@ -160,7 +173,12 @@ export const sendTurn = (
   taskId: string | null,
   attachments: ReadonlyArray<ChatAttachment> = [],
   steer?: RunId,
-): void => {
+): boolean => {
+  const now = b.state.members[member.handle] ?? member;
+  if (principal.kind === "crew" && !OWN_MACHINE.has(purpose) && crewHolds(b.state, now)) {
+    keep(b, now, sent.text, taskId, principal);
+    return true;
+  }
   if (steer === undefined) {
     rotateIfDue(b, b.state.members[member.handle] ?? member, "turn-start", undefined, principal);
   }
@@ -170,13 +188,21 @@ export const sendTurn = (
   if (heard.length > 0 || landsOn !== null) {
     b.emit({ _tag: "LeadUpdated", set: { heard: [], landsOn: null } });
   }
-  // Landings told to the piece this turn is for; any other piece's are past telling.
+  // Landings and kept words told to the piece this turn is for; any other piece's are past telling.
   const landed = fresh.landedMeanwhile.filter((piece) => piece.taskId === taskId);
-  if (fresh.landedMeanwhile.length > 0) {
-    b.emit({ _tag: "CrewmateUpdated", handle: fresh.handle, set: { landedMeanwhile: [] } });
+  const kept = (fresh.kept ?? []).filter(
+    (words) => words.taskId === null || words.taskId === taskId,
+  );
+  if (fresh.landedMeanwhile.length > 0 || (fresh.kept ?? []).length > 0) {
+    b.emit({
+      _tag: "CrewmateUpdated",
+      handle: fresh.handle,
+      set: { landedMeanwhile: [], kept: [] },
+    });
   }
   const text = [
     sent.text,
+    ...kept.map((words) => words.text),
     ...(landsOn === null ? [] : [landsOn]),
     ...(heard.length > 0 ? [heardWords(heard)] : []),
     ...(landed.length > 0 ? [landedWords(landed)] : []),
@@ -211,6 +237,57 @@ export const sendTurn = (
     },
     { purpose, taskId, principal, text, card: sent.card },
   );
+  return false;
+};
+
+/**
+ * The crew's words for a crewmate it holds, kept for its next turn. A piece at work is owed that
+ * turn, which goes once nothing holds it (`carryOn`): as the run's starter while a run is on, else
+ * as the words came.
+ */
+const keep = (
+  b: Builder,
+  member: MemberRecord,
+  text: string,
+  taskId: string | null,
+  principal: Principal,
+): void => {
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: { kept: [...(member.kept ?? []), { taskId, text }] },
+  });
+  const task = taskId === null ? undefined : b.state.tasks[taskId];
+  if (task?.state !== "working" || member.carryOn !== null) return;
+  b.emit({
+    _tag: "CrewmateUpdated",
+    handle: member.handle,
+    set: {
+      carryOn: { why: HELD_MEANWHILE, as: runOn(b.state) === undefined ? principal : null },
+    },
+  });
+};
+
+/**
+ * Words steered into a crewmate's turn that the turn no longer took (it ended, or its agent takes
+ * no steer): they go as a turn of their own, decided now as any turn is (`sendTurn`), so a hold
+ * that came meanwhile keeps them for its next turn.
+ */
+export const steerRefused = (
+  b: Builder,
+  member: MemberRecord,
+  delivery: DeliveryRecord & { readonly text: string },
+  attachments: ReadonlyArray<ChatAttachment>,
+): void => {
+  sendTurn(
+    b,
+    member,
+    { text: delivery.text, card: delivery.card },
+    delivery.principal,
+    isTurnPurpose(delivery.purpose) ? delivery.purpose : "message",
+    delivery.taskId,
+    attachments,
+  );
 };
 
 /**
@@ -234,8 +311,8 @@ export const tellLanded = (
       .map((piece) => ({ handle: piece.owner, number: piece.number, title: piece.title }));
     if (told.length === 0) continue;
     if (member.active !== null && member.active.taskId === open.id) {
-      const { principal, runId } = member.active;
-      sendTurn(b, member, landedCard(open, told), principal, "message", open.id, [], runId);
+      const as = dispatchPrincipal(b.state, open);
+      sendTurn(b, member, landedCard(open, told), as, "message", open.id, [], member.active.runId);
       continue;
     }
     b.emit({
@@ -437,6 +514,7 @@ export const sendOnNewSession = (
  * rework, nudge or carry-on. The task steps as a message does (a rework's turn opens its next
  * attempt), then the turn goes, after a new session when one is due. A built piece does not step:
  * the turn reaches its builder and the piece waits for its Accept until the builder reports again.
+ * `true`: a hold kept its words for the crewmate's next turn (`sendTurn`).
  */
 export const continueTask = (
   b: Builder,
@@ -445,10 +523,10 @@ export const continueTask = (
   sent: { readonly text: string; readonly card: SentCard["card"] | null },
   purpose: DeliveryPurpose,
   attachments: ReadonlyArray<ChatAttachment> = [],
-): void => {
+): boolean => {
   const member = b.member(task.owner);
   const rotated = rotateIfDue(b, member, "turn-start", task, principal);
-  if (rotated === false) return;
+  if (rotated === false) return false;
   const built = BUILT_STATES.has(task.state);
   const reworked = task.state === "rework";
   const moved = built
@@ -465,11 +543,11 @@ export const continueTask = (
         },
       );
   // A rework past its cap stopped the task instead: nothing goes to its crewmate.
-  if (!built && moved.state !== "working") return;
+  if (!built && moved.state !== "working") return false;
   // A new session starts from its task's card, which says why the session is new.
   const carried =
     rotated.fresh !== null && sent.card === null
       ? carriedCard(moved, rotated.fresh, sent.text)
       : sent;
-  sendTurn(b, b.member(task.owner), carried, principal, purpose, moved.id, attachments);
+  return sendTurn(b, b.member(task.owner), carried, principal, purpose, moved.id, attachments);
 };

@@ -695,14 +695,21 @@ const messageCrewmate = (b: Builder, lead: MemberRecord, input: CrewMessageInput
     return replyError(b, `@${handle} has no open piece: give it one with crew_propose.`);
   }
   const sent = messageCard(open, lead.handle, input.text);
+  const kept = `@${handle}'s turns are held now: it reads your message with its next turn on piece ${open.number}.`;
+  // The lead's words are the crew's, whoever the turn they join runs for.
+  const principal = dispatchPrincipal(b.state, open);
   if (member.active !== null) {
-    sendTurn(b, member, sent, member.active.principal, "message", open.id, [], member.active.runId);
+    if (sendTurn(b, member, sent, principal, "message", open.id, [], member.active.runId)) {
+      return replyText(b, kept);
+    }
     return replyText(b, `Sent to @${handle} while it works on piece ${open.number}.`);
   }
   if (open.state === "merging" || open.state === "landing" || copyWriting(b.state, handle)) {
     return replyError(b, busyWords(handle));
   }
-  continueTask(b, open, dispatchPrincipal(b.state, open), sent, "message");
+  if (continueTask(b, open, principal, sent, "message")) {
+    return replyText(b, kept);
+  }
   const now = b.state.tasks[open.id]?.state;
   if (now !== undefined && BUILT_STATES.has(now)) {
     return replyText(

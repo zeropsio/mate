@@ -829,13 +829,13 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 },
                 crewCommand.principal,
               );
-              // Joins the running run (V1's steer); a turn of its own when that run is gone.
+              // Joins the running run (V1's steer). A run that no longer takes it refuses it, and
+              // the crew decides what its words do then (`steerRefused`).
               return crewCommand.steer === undefined || pictures.length > 0
                 ? send
                 : {
                     ...send,
                     command: { _tag: "Steer", runId: crewCommand.steer, text: crewCommand.text },
-                    fallback: send.command,
                   };
             }
             case "Stop":

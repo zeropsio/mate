@@ -30,8 +30,6 @@ export interface DeliverPayload {
   /** The person, or the run's starter, the command acts for. */
   readonly principal: Principal;
   readonly command: Command;
-  /** Told instead when `command` is refused (a steer whose run no longer takes it). */
-  readonly fallback?: Command;
 }
 
 export type DeliverValue = Omit<Extract<CommandResult, { readonly _tag: "Accepted" }>, "_tag">;
@@ -58,23 +56,12 @@ export const makeDeliver = Effect.gen(function* () {
             outcome: { kind: "failed", reason: NO_CONVERSATION, refused: true },
           } satisfies HandlerResult;
         }
-        const tell = (command: Command, commandId: string) =>
-          conversations.tell({
-            commandId: CommandId.make(commandId),
-            conversationId: payload.conversationId,
-            principal: payload.principal,
-            command,
-          });
-        const first = yield* tell(
-          payload.command,
-          payload.fallback === undefined
-            ? deliveryCommandId(row.effectId)
-            : `${deliveryCommandId(row.effectId)}:joined`,
-        );
-        const result =
-          first._tag === "Rejected" && payload.fallback !== undefined
-            ? yield* tell(payload.fallback, deliveryCommandId(row.effectId))
-            : first;
+        const result = yield* conversations.tell({
+          commandId: CommandId.make(deliveryCommandId(row.effectId)),
+          conversationId: payload.conversationId,
+          principal: payload.principal,
+          command: payload.command,
+        });
         if (result._tag === "Rejected") {
           return {
             _tag: "Done",
