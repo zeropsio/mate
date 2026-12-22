@@ -383,12 +383,17 @@ function ReleaseTray({
   const marked = look === "releasing" || look === "rollingBack" || look === "failed";
   return (
     <Collapsible
-      className="flex min-h-0 flex-[0_1_auto] flex-col border-t border-rule"
+      className="relative isolate flex min-h-0 flex-[0_1_auto] flex-col border-t border-rule"
       data-release-tray=""
       onOpenChange={setAsked}
       open={open}
       render={<section aria-labelledby={titleId} />}
     >
+      {/* Dots spread from the panel's bottom right corner, behind the release's words. */}
+      <span
+        aria-hidden="true"
+        className="surface-dots pointer-events-none absolute inset-x-0 bottom-0 -z-1 h-full max-h-32"
+      />
       <div
         className={cn(
           "relative flex shrink-0 items-center gap-3 px-5 pt-5 transition-[padding] duration-200 ease-out-strong motion-reduce:transition-none",
