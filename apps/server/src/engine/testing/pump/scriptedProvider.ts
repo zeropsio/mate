@@ -86,11 +86,8 @@ export interface ScriptedProviderOptions {
   slowSendMs?: number | undefined;
   /** The next send never comes back: the driver holds it with nothing said. */
   holdNextSend?: boolean | undefined;
-  /**
-   * The next send meets a session that died under it: the old session's exit comes, then
-   * ProviderService re-creates the session on its own and the send goes into it.
-   */
-  recoverOnNextSend?: boolean | undefined;
+  /** The agent dies between the engine's live check and the next send, which finds no session. */
+  diesBeforeNextSend?: boolean | undefined;
 }
 
 export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
@@ -276,10 +273,13 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
             options.holdNextSend = false;
             return yield* Effect.never;
           }
-          if (options.recoverOnNextSend === true) {
-            options.recoverOnNextSend = false;
+          if (options.diesBeforeNextSend === true) {
+            options.diesBeforeNextSend = false;
+            yield* die(yield* sessionOf(input.threadId), "The agent was killed.");
             yield* emit("session.exited", input.threadId, { payload: { exitKind: "error" } });
-            yield* emit("session.started", input.threadId);
+            return yield* Effect.fail(
+              new ScriptedError("ProviderAdapterSessionNotFoundError", "No session on the thread."),
+            );
           }
           if (options.slowSendMs !== undefined) yield* Effect.sleep(options.slowSendMs);
           const session = yield* sessionOf(input.threadId);
@@ -836,13 +836,6 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
             method: "claude/system/session_state_changed",
             payload: { type: "system", subtype: "session_state_changed", state: "idle" },
           },
-        }),
-      /** ProviderService re-created the session on its own, as a call that met a dead one does. */
-      recover: (thread: string) =>
-        Effect.gen(function* () {
-          const session = live(thread);
-          session.alive = true;
-          yield* emit("session.started", thread);
         }),
       /** A Codex helper's own thread: no conversation owns it. */
       foreign: (thread: string) => emit("turn.started", thread, { turnId: "X" }),

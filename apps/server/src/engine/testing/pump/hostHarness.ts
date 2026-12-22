@@ -23,7 +23,6 @@ export const makeHostHarness = (
     readonly failFirst?: number;
     readonly pictures?: CallPictures;
     readonly interruptTurn?: Effect.Effect<void>;
-    readonly stopSession?: Effect.Effect<void>;
     readonly changed?: Effect.Effect<void>;
   } = {},
 ) =>
@@ -47,7 +46,6 @@ export const makeHostHarness = (
       subscribe: () => Effect.die("not used") as never,
     } as unknown as ConversationsShape;
     const provider = {
-      stopSession: () => options.stopSession ?? Effect.void,
       interruptTurn: () => options.interruptTurn ?? Effect.void,
     } as unknown as ProviderServiceShape;
     const host = yield* makeSessionHost(

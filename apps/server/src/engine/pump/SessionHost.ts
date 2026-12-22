@@ -14,10 +14,6 @@
  * 3. streamed text goes to the live plane; an open item's words so far go into the record every
  *    `TEXT_KEPT_EVERY_MS` while it streams, so a kill loses no more than that.
  *
- * A session ProviderService re-created on its own (a call that met a dead session recovers it) is
- * a replacement nobody asked for: the engine's session is recorded as exited and the unasked one
- * is closed, so the next run opens its own.
- *
  * @module engine/pump/SessionHost
  */
 import * as Clock from "effect/Clock";
@@ -52,10 +48,6 @@ import { signalsCommandId } from "../domain/ids.ts";
 import type { LiveBusShape } from "../LiveBus.ts";
 import { publishedPage, type CallPictures } from "./callPictures.ts";
 import { makeToCore, type SendEvidence, TEXT_KEPT_EVERY_MS } from "./toCore.ts";
-
-/** How an unasked session reads in the record. */
-const UNASKED_SESSION =
-  "The session was re-created without the engine asking; the engine closed it.";
 
 export interface SessionHost {
   readonly conversationId: ConversationId;
@@ -242,9 +234,9 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     return Deferred.succeed(send.done, evidence);
   };
 
-  const closeWaiting = (session: SessionId | null, words: string) =>
+  const closeWaiting = (session: SessionId, words: string) =>
     Effect.forEach(
-      [...waiting].filter(([, send]) => session === null || send.session === session),
+      [...waiting].filter(([, send]) => send.session === session),
       ([turn]) => resolve(turn, { _tag: "Closed", words }),
       { discard: true },
     );
@@ -330,7 +322,6 @@ export const makeSessionHost = Effect.fnUntraced(function* (
       readonly asked: boolean;
     }> = [];
     const pictures = new Map<string, ReadonlyArray<SpiToolCallImage>>();
-    let unasked = false;
     for (const next of inputs) {
       // A call's payload rides its close for the step's own rules; what it wrote, cut from it once,
       // is the one part of it stored. Its result, output and pictures never are.
@@ -365,14 +356,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
                 : deps.live.settle(input.conversationId, op.key),
           );
         }
-        if (step.session?._tag === "Closed") {
-          closed.push({
-            session: signal.session,
-            words: step.session.words,
-            asked: step.session.asked,
-          });
-        }
-        if (step.session?._tag === "Opened" && step.session.implicit) unasked = true;
+        if (step.closed !== null) closed.push({ session: signal.session, ...step.closed });
       }
     }
     // A closing call's pictures are stored first: its record names them by reference.
@@ -419,7 +403,6 @@ export const makeSessionHost = Effect.fnUntraced(function* (
         forkInSession,
       );
     }
-    if (unasked) yield* replaceUnasked;
     if (!keeping && toCore.unkept()) {
       keeping = true;
       yield* Effect.sleep(TEXT_KEPT_EVERY_MS).pipe(
@@ -438,29 +421,6 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     if (session === null || gate?.state !== "open") return;
     const kept = toCore.keepText(yield* Clock.currentTimeMillis);
     if (kept.length > 0) yield* tell(session, gate, kept);
-  });
-
-  /** ProviderService re-created the session on its own: the engine's is gone, the new one closed. */
-  const replaceUnasked = Effect.gen(function* () {
-    const session = current;
-    current = null;
-    yield* closeWaiting(null, UNASKED_SESSION);
-    if (session !== null) {
-      exited = { session, words: UNASKED_SESSION };
-      const gate = gates.get(session);
-      if (gate?.state === "open") {
-        yield* tell(session, gate, [{ kind: "session-exited", reason: UNASKED_SESSION }]);
-      }
-    }
-    yield* Effect.logWarning("engine pump: the provider re-created a session on its own", {
-      thread: input.thread,
-    });
-    yield* deps.provider.stopSession({ threadId: input.thread }).pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning("engine pump: the unasked session would not close", { cause }),
-      ),
-      forkInSession,
-    );
   });
 
   const loop = yield* Queue.takeAll(inbox).pipe(

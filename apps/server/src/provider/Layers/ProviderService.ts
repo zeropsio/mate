@@ -11,7 +11,6 @@ import { subscribeUpdateChanges } from "../../update/subscribeChanges.ts";
  * @module ProviderServiceLive
  */
 import {
-  ModelSelection,
   ProviderInterruptTurnInput,
   ProviderRespondToRequestInput,
   ProviderRespondToUserInputInput,
@@ -57,6 +56,7 @@ import {
 } from "../../observability/Metrics.ts";
 import {
   type ProviderAdapterError,
+  ProviderAdapterSessionNotFoundError,
   ProviderValidationError,
   ProviderWorkspaceMissingError,
 } from "../Errors.ts";
@@ -65,7 +65,6 @@ import * as ProviderAdapterRegistry from "../Services/ProviderAdapterRegistry.ts
 import * as ProviderService from "../Services/ProviderService.ts";
 import * as ProviderSessionDirectory from "../Services/ProviderSessionDirectory.ts";
 import * as ProviderEventLoggers from "./ProviderEventLoggers.ts";
-const isModelSelection = Schema.is(ModelSelection);
 
 type ProviderServiceMethod<Name extends keyof ProviderService.ProviderService["Service"]> =
   ProviderService.ProviderService["Service"][Name];
@@ -134,16 +133,6 @@ function toRuntimePayloadFromSession(
       ? { lastRuntimeEventAt: extra.lastRuntimeEventAt }
       : {}),
   };
-}
-
-function readPersistedModelSelection(
-  runtimePayload: ProviderSessionDirectory.ProviderRuntimeBinding["runtimePayload"],
-): ModelSelection | undefined {
-  if (!runtimePayload || typeof runtimePayload !== "object" || Array.isArray(runtimePayload)) {
-    return undefined;
-  }
-  const raw = "modelSelection" in runtimePayload ? runtimePayload.modelSelection : undefined;
-  return isModelSelection(raw) ? raw : undefined;
 }
 
 function readPersistedCwd(
@@ -425,92 +414,12 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     () => reconcileInstanceSubscriptions,
   ).pipe(Effect.forkScoped);
 
-  const recoverSessionForThread = Effect.fn("recoverSessionForThread")(function* (input: {
-    readonly binding: ProviderSessionDirectory.ProviderRuntimeBinding;
-    readonly operation: string;
-  }) {
-    const bindingInstanceId = yield* requireBindingInstanceId(input.operation, input.binding);
-    yield* Effect.annotateCurrentSpan({
-      "provider.operation": "recover-session",
-      "provider.kind": input.binding.provider,
-      "provider.instance_id": bindingInstanceId,
-      "provider.thread_id": input.binding.threadId,
-    });
-    return yield* Effect.gen(function* () {
-      const adapter = yield* registry.getByInstance(bindingInstanceId);
-      const hasResumeCursor =
-        input.binding.resumeCursor !== null && input.binding.resumeCursor !== undefined;
-      const hasActiveSession = yield* adapter.hasSession(input.binding.threadId);
-      if (hasActiveSession) {
-        const activeSessions = yield* adapter.listSessions();
-        const existing = activeSessions.find(
-          (session) => session.threadId === input.binding.threadId,
-        );
-        if (existing) {
-          yield* upsertSessionBinding(
-            { ...existing, providerInstanceId: bindingInstanceId },
-            input.binding.threadId,
-          );
-          return { adapter, session: existing } as const;
-        }
-      }
-
-      if (!hasResumeCursor) {
-        return yield* toValidationError(
-          input.operation,
-          `Cannot recover thread '${input.binding.threadId}' because no provider resume state is persisted.`,
-        );
-      }
-
-      const persistedCwd = readPersistedCwd(input.binding.runtimePayload);
-      const persistedModelSelection = readPersistedModelSelection(input.binding.runtimePayload);
-
-      return yield* startRecorded({
-        adapter,
-        instanceId: bindingInstanceId,
-        threadId: input.binding.threadId,
-        start: adapter.startSession({
-          threadId: input.binding.threadId,
-          provider: input.binding.provider,
-          providerInstanceId: bindingInstanceId,
-          ...(persistedCwd ? { cwd: persistedCwd } : {}),
-          ...(persistedModelSelection ? { modelSelection: persistedModelSelection } : {}),
-          ...(hasResumeCursor ? { resumeCursor: input.binding.resumeCursor } : {}),
-          runtimeMode: input.binding.runtimeMode ?? "full-access",
-        }),
-        record: (resumed) =>
-          Effect.gen(function* () {
-            if (resumed.provider !== adapter.provider) {
-              return yield* toValidationError(
-                input.operation,
-                `Adapter/provider mismatch while recovering thread '${input.binding.threadId}'. Expected '${adapter.provider}', received '${resumed.provider}'.`,
-              );
-            }
-
-            yield* upsertSessionBinding(
-              { ...resumed, providerInstanceId: bindingInstanceId },
-              input.binding.threadId,
-            );
-            return { adapter, session: resumed } as const;
-          }),
-      });
-    }).pipe(
-      withMetrics({
-        counter: providerSessionsTotal,
-        attributes: providerMetricAttributes(input.binding.provider, {
-          operation: "recover",
-        }),
-      }),
-    );
-  });
-
-  const resolveRoutableSession = Effect.fn("resolveRoutableSession")(function* (input: {
+  /** The adapter a thread's binding names, and whether it holds a session on the thread. */
+  const resolveRoute = Effect.fn("resolveRoute")(function* (input: {
     readonly threadId: ThreadId;
     readonly operation: string;
-    readonly allowRecovery: boolean;
   }) {
-    const bindingOption = yield* directory.getBinding(input.threadId);
-    const binding = Option.getOrUndefined(bindingOption);
+    const binding = Option.getOrUndefined(yield* directory.getBinding(input.threadId));
     if (!binding) {
       return yield* toValidationError(
         input.operation,
@@ -519,39 +428,26 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     }
     const instanceId = yield* requireBindingInstanceId(input.operation, binding);
     const adapter = yield* registry.getByInstance(instanceId);
+    const isActive = yield* adapter.hasSession(input.threadId);
+    return { adapter, instanceId, threadId: input.threadId, isActive } as const;
+  });
 
-    const hasRequestedSession = yield* adapter.hasSession(input.threadId);
-    if (hasRequestedSession) {
-      return {
-        adapter,
-        instanceId,
+  /**
+   * The route of a call only a live session takes. With none the call fails as "session gone" and
+   * nothing is called: the engine alone opens a session.
+   */
+  const resolveLiveSession = Effect.fn("resolveLiveSession")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly operation: string;
+  }) {
+    const routed = yield* resolveRoute(input);
+    if (!routed.isActive) {
+      return yield* new ProviderAdapterSessionNotFoundError({
+        provider: routed.adapter.provider,
         threadId: input.threadId,
-        runtimeMode: binding.runtimeMode,
-        isActive: true,
-      } as const;
+      });
     }
-
-    if (!input.allowRecovery) {
-      return {
-        adapter,
-        instanceId,
-        threadId: input.threadId,
-        runtimeMode: binding.runtimeMode,
-        isActive: false,
-      } as const;
-    }
-
-    const recovered = yield* recoverSessionForThread({
-      binding,
-      operation: input.operation,
-    });
-    return {
-      adapter: recovered.adapter,
-      instanceId,
-      threadId: input.threadId,
-      runtimeMode: recovered.session.runtimeMode,
-      isActive: true,
-    } as const;
+    return routed;
   });
 
   /**
@@ -854,10 +750,9 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     return yield* sendLanes(
       parsed.threadId,
       Effect.gen(function* () {
-        const routed = yield* resolveRoutableSession({
+        const routed = yield* resolveLiveSession({
           threadId: parsed.threadId,
           operation: "ProviderService.sendTurn",
-          allowRecovery: true,
         });
         metricProvider = routed.adapter.provider;
         metricModel = parsed.modelSelection?.model;
@@ -927,10 +822,9 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
       });
       let metricProvider = "unknown";
       return yield* Effect.gen(function* () {
-        const routed = yield* resolveRoutableSession({
+        const routed = yield* resolveLiveSession({
           threadId: input.threadId,
           operation: "ProviderService.interruptTurn",
-          allowRecovery: true,
         });
         metricProvider = routed.adapter.provider;
         yield* Effect.annotateCurrentSpan({
@@ -961,10 +855,9 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
       });
       let metricProvider = "unknown";
       return yield* Effect.gen(function* () {
-        const routed = yield* resolveRoutableSession({
+        const routed = yield* resolveLiveSession({
           threadId: input.threadId,
           operation: "ProviderService.respondToRequest",
-          allowRecovery: true,
         });
         metricProvider = routed.adapter.provider;
         yield* Effect.annotateCurrentSpan({
@@ -996,10 +889,9 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     });
     let metricProvider = "unknown";
     return yield* Effect.gen(function* () {
-      const routed = yield* resolveRoutableSession({
+      const routed = yield* resolveLiveSession({
         threadId: input.threadId,
         operation: "ProviderService.respondToUserInput",
-        allowRecovery: true,
       });
       metricProvider = routed.adapter.provider;
       yield* Effect.annotateCurrentSpan({
@@ -1033,10 +925,9 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
       });
       let metricProvider = "unknown";
       return yield* Effect.gen(function* () {
-        const routed = yield* resolveRoutableSession({
+        const routed = yield* resolveRoute({
           threadId: input.threadId,
           operation: "ProviderService.stopSession",
-          allowRecovery: false,
         });
         metricProvider = routed.adapter.provider;
         yield* Effect.annotateCurrentSpan({
@@ -1177,24 +1068,10 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
         schema: ProviderUploadFeedbackInput,
         payload: rawInput,
       });
-      let routed = yield* resolveRoutableSession({
+      const routed = yield* resolveLiveSession({
         threadId: input.threadId,
         operation: "ProviderService.uploadFeedback",
-        allowRecovery: false,
       });
-      if (routed.adapter.uploadFeedback === undefined) {
-        return yield* toValidationError(
-          "ProviderService.uploadFeedback",
-          `Provider '${routed.adapter.provider}' does not support feedback uploads.`,
-        );
-      }
-      if (!routed.isActive) {
-        routed = yield* resolveRoutableSession({
-          threadId: input.threadId,
-          operation: "ProviderService.uploadFeedback",
-          allowRecovery: true,
-        });
-      }
       const uploadFeedback = routed.adapter.uploadFeedback;
       if (uploadFeedback === undefined) {
         return yield* toValidationError(

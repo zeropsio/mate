@@ -284,15 +284,7 @@ const TABLE: ReadonlyArray<readonly [input: string, ...outcomes: ReadonlyArray<s
     "ended usage-limit",
     "stays",
   ],
-  [
-    "session-exited",
-    "admitted",
-    "stays",
-    "ended crashed",
-    "ended crashed",
-    "ended crashed",
-    "stays",
-  ],
+  ["session-exited", "admitted", "stays", "stays", "ended crashed", "ended crashed", "stays"],
   ["agent-caught-up", "stays", "stays", "stays", "stays", "stays", "stays"],
 ];
 
