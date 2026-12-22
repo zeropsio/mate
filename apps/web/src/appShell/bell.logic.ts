@@ -35,9 +35,13 @@ const UNREAD: Ring = {
 const conversationPath = (orgId: string, environmentId: string, threadId: string) =>
   `/org/${[orgId, environmentId, threadId].map(encodeURIComponent).join("/")}`;
 
-/** The organization an address names, `null` for one that names none. */
+/**
+ * The organization an address under the app's root names, `null` for one that names none: the
+ * organization's own (`routes/org.$orgId.index.tsx`, with or without its trailing slash) or a
+ * conversation in it.
+ */
 export function organizationInPath(pathname: string): string | null {
-  const named = /^\/org\/([^/]+)\//u.exec(pathname)?.[1];
+  const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1];
   if (named === undefined) return null;
   try {
     return decodeURIComponent(named);

@@ -31,6 +31,15 @@ it("SW-BELL-OPENS: A push names the Mate and why it waits, and its press leads t
   expect(organizationInPath("/env-1/thread-1")).toBeNull();
 });
 
+// witness: apps/web/src/appShell/bell.logic.ts | const named = /^\/org\/([^/]+)(?:\/|$)/u.exec(pathname)?.[1]; → const named = /^\/org\/([^/]+)\//u.exec(pathname)?.[1];
+it("SW-ORGADDRESS: An organization's own address names it with or without its trailing slash, as a conversation's address in it does, and no other address names one; breaks: a link to an organization opens the one the browser had last.", () => {
+  expect(organizationInPath("/org/org-2")).toBe("org-2");
+  expect(organizationInPath("/org/org-2/")).toBe("org-2");
+  expect(organizationInPath("/org/org-2/env-1/thread-1")).toBe("org-2");
+  expect(organizationInPath("/org/")).toBeNull();
+  expect(organizationInPath("/organizations/org-2")).toBeNull();
+});
+
 // witness: apps/web/src/appShell/bell.logic.ts | ?? "Is waiting for you" → ?? ""
 it("SW-BELL-UNREAD: A push this build cannot read still shows a notification that opens the app, and one of a kind it does not know still names the Mate; breaks: a browser takes the permission away for a push that shows nothing.", () => {
   expect(ringOf(undefined).path).toBe("/");
