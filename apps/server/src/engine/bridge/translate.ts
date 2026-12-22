@@ -768,6 +768,11 @@ export function makeTranslator(options: TranslatorOptions): Translator {
         if (isCaughtUp(event)) emit(owner, { type: "agent.caught-up" });
         return;
       case "session.exited": {
+        // The thread's old process, gone late: this session's own start says how it ends until it opened.
+        if (owner.phase === "opening") {
+          drop("no-session", event.type);
+          return;
+        }
         const exitKind = event.payload.exitKind;
         const cause: SessionCloseCause =
           owner.closeAsked ??

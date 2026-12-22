@@ -47,3 +47,33 @@ it.effect(
       );
     }),
 );
+
+// witness: apps/server/src/engine/effects/providerSend.ts | yield* Fiber.interrupt(call); → yield* Effect.void;
+it.effect(
+  "PSE-LATECALL: A message whose agent dies while its files are still copied never enters the session the next message opened; breaks: the new session gets the old message too, after its run already ended",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      yield* engine.assignAgent(mate, agent);
+      yield* world.tell({ _tag: "Send", text: "First." });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      world.provider.options.slowSendMs = 20_000;
+      yield* world.tell({ _tag: "Send", text: "Second, with a file." });
+      yield* world.agent((provider, thread) => provider.crash(thread));
+      world.provider.options.slowSendMs = undefined;
+      yield* world.advance(6_000);
+      yield* world.tell({ _tag: "Send", text: "Third." });
+      yield* world.agent((provider, thread) => provider.finish(thread));
+      yield* world.advance(20_000);
+      assert.deepStrictEqual(
+        {
+          reached: world.provider.sessions.get(world.thread)?.turns,
+          open: world.provider.sessions.get(world.thread)?.open,
+          runs: (yield* world.runs).map(({ state }) => state),
+        },
+        { reached: 2, open: null, runs: ["ended", "ended", "ended"] },
+      );
+    }),
+);

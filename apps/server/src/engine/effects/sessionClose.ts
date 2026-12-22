@@ -1,7 +1,6 @@
 /**
- * `session.close` (process-bound, lane `control`): stops the session, with no recovery —
- * ProviderService never re-creates a session to close it. An idle close, or one for replaced
- * tools, keeps a session whose background work still lives.
+ * `session.close` (process-bound, lane `control`): stops the session. An idle close, or one for
+ * replaced tools, keeps a session whose background work still lives.
  *
  * @module engine/effects/sessionClose
  */

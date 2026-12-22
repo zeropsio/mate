@@ -63,13 +63,17 @@ interface SendPayload {
 
 /**
  * Whether a send's call found no session on the thread: it died between the check and the call, so
- * the message reached no agent. Its exit may be told before the call answers.
+ * the message reached no agent. Its exit may be told before the call answers. A call that does not
+ * answer (its files still copied) is ended: the thread's next session is never handed its message.
  */
-const foundNoSession = (call: Fiber.Fiber<boolean>) =>
-  Effect.map(
-    Effect.interruptible(Effect.timeoutOption(Fiber.await(call), CALL_ANSWER_BOUND)),
-    (answer) => Option.isSome(answer) && Exit.isSuccess(answer.value) && answer.value.value,
+const foundNoSession = Effect.fnUntraced(function* (call: Fiber.Fiber<boolean>) {
+  const answer = yield* Effect.interruptible(
+    Effect.timeoutOption(Fiber.await(call), CALL_ANSWER_BOUND),
   );
+  if (Option.isSome(answer)) return Exit.isSuccess(answer.value) && answer.value.value;
+  yield* Fiber.interrupt(call);
+  return false;
+});
 
 /** Records a send, makes the call in the session's scope, and waits on the bridge's evidence. */
 export const makeDeliver = Effect.gen(function* () {
