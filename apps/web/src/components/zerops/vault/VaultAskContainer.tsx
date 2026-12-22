@@ -299,8 +299,7 @@ function VaultAskHome({
   const restartAtHq = useCallback(
     async (
       scope: Parameters<typeof write>[0],
-      writeValue: () => Promise<string | null>,
-      written = true,
+      writeValue: (() => Promise<string | null>) | null,
     ): Promise<string | null> => {
       if (project === undefined || home === undefined)
         return "This environment's project is not known yet.";
@@ -317,7 +316,6 @@ function VaultAskHome({
           restart: ask.restart ?? [],
         },
         writeValue,
-        written,
         () => stepTo("restart"),
       );
     },
@@ -356,10 +354,7 @@ function VaultAskHome({
   );
   const onUseGiven = useCallback(() => {
     const scope = askScopeRef(view, ask);
-    void press(
-      "useGiven",
-      viaHq && scope !== null ? () => restartAtHq(scope, async () => null, false) : savedAndTold,
-    );
+    void press("useGiven", viaHq && scope !== null ? () => restartAtHq(scope, null) : savedAndTold);
   }, [ask, press, restartAtHq, savedAndTold, view, viaHq]);
   const vault = vaultAskState(view, ask);
   // Saved but not restarted (a restart failed, or a reload since the save): finishing says so —

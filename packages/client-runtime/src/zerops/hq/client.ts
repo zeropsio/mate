@@ -541,10 +541,14 @@ export type HqProposalEffect =
     }
   | { readonly kind: "access.set"; readonly changes: ReadonlyArray<HqStartedAccessChange> }
   | {
-      /** A value the browser already wrote: HQ restarts the services that read it, in turn. */
+      /**
+       * A value the browser writes after this start, into `writes`: HQ sees the write at Zerops,
+       * restarts the services that read it in turn, and takes the approval back where none came.
+       */
       readonly kind: "env.set";
       readonly projectId: string;
       readonly serviceIds: ReadonlyArray<string>;
+      readonly writes: HqVaultRestartsStart["writes"];
     }
   | {
       readonly kind: "mate.message" | "chief.message";
@@ -564,6 +568,8 @@ export interface HqVaultRestartsStart {
   /** Where the values are written: services' own vaults, and Shared. */
   readonly writes: { readonly serviceIds: ReadonlyArray<string>; readonly shared: boolean };
   readonly keys: ReadonlyArray<string>;
+  /** The values stood in the vault before this start: HQ waits for no write. */
+  readonly written?: true;
   /** The Mate told `vault-restarted` at the end, and the ask it answers. */
   readonly tell?: { readonly mateProjectId: string; readonly ask: string };
 }

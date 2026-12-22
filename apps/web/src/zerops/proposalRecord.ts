@@ -14,8 +14,9 @@
  * A read HQ did not answer is said on its cards, each of which can ask again, and is asked again
  * when the tab wakes (shown again after a while away, back online).
  *
- * Which approvals this tab carries out itself (a value's vault write) is memory only: one a reload
- * interrupted is not running here, and its card says its end was not seen.
+ * Which approvals this tab carries out itself (a tool added to the Mate) is memory only: one a
+ * reload interrupted is not running here, and its card says its end was not seen. An approval HQ
+ * took back (a value never written) is read as undecided, and its card opens again.
  */
 import {
   mateProposalsDecidedAt,
@@ -426,6 +427,7 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
       }
       const ids = new Set([id]);
       const asOf = generation;
+      const held = decisions;
       const done = Promise.resolve().then(async () => {
         if (again?.ids === ids) again = null;
         if (generation !== asOf) return;
@@ -433,6 +435,18 @@ export function makeProposalRecord(wakes: PlatformSignals["listen"]) {
           const records = await at.read([...ids]);
           if (generation !== asOf) return;
           adopt(records);
+          const kept = new Set(records.map((each) => each.id));
+          // An approval HQ held before this read and holds no more was taken back.
+          decisions = Object.fromEntries(
+            Object.entries(decisions).filter(
+              ([each, now]) =>
+                !ids.has(each) ||
+                kept.has(each) ||
+                now.state !== "running" ||
+                now.operationId === undefined ||
+                held[each] !== now,
+            ),
+          );
           for (const each of ids) answered.add(each);
           changed();
         } catch {
@@ -543,7 +557,8 @@ export function useProposalOperationId(id: string): string | undefined {
  * operation carrying out its approval stands in navigation: while it runs, each change of it reads
  * HQ's decision again, so every tab draws the end HQ recorded. When a proposal of the
  * conversation's Mate was last decided (`mateProposalsDecidedAt`, HQ's mate-detail) moves, an
- * undecided or running card reads again, so another person's Send or Not now reaches every open tab.
+ * undecided or running card reads again, so another person's Send or Not now, or an approval HQ took
+ * back, reaches every open tab.
  * Never on a timer: a repeated read hides a missing event and loads HQ.
  */
 export function useProposalDecision(
@@ -571,8 +586,8 @@ export function useProposalDecision(
   useEffect(() => {
     if (at === null || decided === firstHeard.current) return;
     firstHeard.current = decided;
-    if (waits && decided !== undefined) void record.reread(at, id);
-  }, [at, id, waits, decided]);
+    if (waits && (decided !== undefined || running)) void record.reread(at, id);
+  }, [at, id, waits, running, decided]);
   const approve = useCallback(
     async (
       operationId: string,
