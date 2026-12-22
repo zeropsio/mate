@@ -48,17 +48,26 @@ const COLUMNS =
 /** The columns a row's name and how it stands take before its meters: what a head or a foot spans. */
 const BEFORE_METERS = "col-span-2 @2xl/services:col-span-3";
 
-/** A service's mark in its tile: a Mate's computer by the Mate's mark, every other by its kind. */
-export function ServiceMarkTile({ mark }: { readonly mark: ServiceMark }) {
+/**
+ * A service's mark in its tile: a Mate's computer by the Mate's mark, every other by its kind. `sm`
+ * on a compact line, `md` at the start of an `md` row.
+ */
+export function ServiceMarkTile({
+  mark,
+  size = "sm",
+}: {
+  readonly mark: ServiceMark;
+  readonly size?: "sm" | "md";
+}) {
   if (mark === "computer")
     return (
-      <LogoTile size="sm">
-        <MateMark className="size-3.5" />
+      <LogoTile size={size}>
+        <MateMark className={size === "sm" ? "size-3.5" : "size-4"} />
       </LogoTile>
     );
   const Icon = MARK[mark];
   return (
-    <LogoTile size="sm">
+    <LogoTile size={size}>
       <Icon className="text-muted-foreground" />
     </LogoTile>
   );

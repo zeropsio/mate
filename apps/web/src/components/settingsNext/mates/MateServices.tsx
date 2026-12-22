@@ -1,9 +1,10 @@
 /**
  * A Mate's services: what its own Zerops project runs, what each holds and used over the last day,
- * and what each cost over the last 30 days. One list in two places: the Mate's page and the
+ * and what each cost over the last 30 days. The same rows in two places, the Mate's page and the
  * Services tab beside its conversation, so the two never read apart.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
+import { ServerIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { formatCents } from "@t3tools/shared/usageFormat";
@@ -15,6 +16,15 @@ import { Row } from "~/components/ui/row";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { RightPanelPageEdge } from "~/components/RightPanelPage";
+import {
+  PanelEmpty,
+  PanelGroup,
+  PanelPageBody,
+  PanelReading,
+  PanelRowEnd,
+  PanelRows,
+} from "~/components/sidePanel/PanelPageParts";
 import { PartMark } from "~/components/zerops/addresses/PartMark";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import {
@@ -168,8 +178,8 @@ function ServiceStanding({
 /**
  * One service: its mark, its name with its technical name after it (how it stands before that,
  * where it runs but not plainly), what it cost over the last 30 days at the row's end, and its
- * second line (`serviceLine`). The row opens the service on Zerops; the core and the rest of the
- * cost open nothing.
+ * second line (`serviceLine`). The row opens the service on Zerops, marked at its end; the core
+ * and the rest of the cost open nothing and hold that column empty, so every cost ends on one edge.
  */
 function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
   const standingFirst =
@@ -191,7 +201,7 @@ function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
     );
   const shared = {
     badges,
-    lead: <ServiceMarkTile mark={row.mark} />,
+    lead: <ServiceMarkTile mark={row.mark} size="md" />,
     line: serviceLine(row),
     meta: cost,
     size: "md",
@@ -199,13 +209,13 @@ function MateServiceRow({ row }: { readonly row: BandServiceRow }) {
     "data-mate-service": row.serviceId,
   } as const;
   return row.kind === undefined || row.mark === "core" ? (
-    <Row {...shared} />
+    <Row {...shared} control={<PanelRowEnd does="none" />} />
   ) : (
     <Row {...shared} externalHref={serviceDashboardUrl(row.serviceId)} />
   );
 }
 
-/** The head over a Mate's services: their cost over the last 30 days, and its project on Zerops. */
+/** The head over a Mate's services on its page: their cost over the last 30 days, and its project on Zerops. */
 function MateServicesHead({
   cents,
   projectUrl,
@@ -232,8 +242,8 @@ function MateServicesHead({
 }
 
 /**
- * A Mate's services, the same on its page and in its Services tab: a head with their cost over
- * the last 30 days and the link to its project on Zerops, then one row per service in its card.
+ * A Mate's services on its page: a head with their cost over the last 30 days and the link to its
+ * project on Zerops, then one row per service in its card, the same rows as its Services tab.
  * While they are read the head holds its line and the card three rows' room.
  */
 export function MateServiceList({ services }: { readonly services: MateServicesView | undefined }) {
@@ -242,17 +252,7 @@ export function MateServiceList({ services }: { readonly services: MateServicesV
       <MateServicesHead cents={services?.cents} projectUrl={services?.projectUrl} />
       <Card size="rows">
         {services === undefined ? (
-          <Loading label="Reading services">
-            {Array.from({ length: 3 }, (_, index) => (
-              <div className="flex min-h-14 items-center gap-3 px-3.5" key={index}>
-                <Skeleton className="size-8 shrink-0" />
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <Skeleton className="h-3 w-1/3" />
-                  <Skeleton className="h-3 w-2/3" />
-                </div>
-              </div>
-            ))}
-          </Loading>
+          <Loading count={3} label="Reading services" shape="rows" />
         ) : (
           <List>
             {services.rows.map((row) => (
@@ -265,13 +265,41 @@ export function MateServiceList({ services }: { readonly services: MateServicesV
   );
 }
 
-/** The Services tab beside a Mate's conversation: its own project's list, read while it is open. */
+/**
+ * The Services tab beside a Mate's conversation, read while it is open: its project on Zerops at
+ * the head's edge, then its services under their cost over the last 30 days.
+ */
 export function MateServicesPanel({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const project = useZeropsEnvironmentProject(environmentId);
   const services = useMateServices(project?.projectId);
   return (
-    <div className="min-w-0 p-3" data-mate-services-panel="">
-      <MateServiceList services={services} />
+    <div className="flex min-h-0 flex-1 flex-col" data-mate-services-panel="">
+      {project === undefined ? null : (
+        <RightPanelPageEdge>
+          <PlatformLink href={zeropsProjectUrl(project.projectId)} marked />
+        </RightPanelPageEdge>
+      )}
+      {services === undefined ? (
+        <PanelReading label="Reading services" />
+      ) : services.rows.length === 0 ? (
+        <PanelEmpty mark={<ServerIcon />} title="No services yet">
+          {`What ${services.mate} runs shows here, with what it costs.`}
+        </PanelEmpty>
+      ) : (
+        <PanelPageBody>
+          <PanelGroup
+            count={services.cents === undefined ? undefined : formatCents(services.cents)}
+            data-mate-services=""
+            title="Last 30 days"
+          >
+            <PanelRows>
+              {services.rows.map((row) => (
+                <MateServiceRow key={row.serviceId} row={row} />
+              ))}
+            </PanelRows>
+          </PanelGroup>
+        </PanelPageBody>
+      )}
     </div>
   );
 }
