@@ -1,7 +1,8 @@
 /**
  * Dictation in a message box: press, speak, Done, and the words wait at the cursor. It never
  * sends. What was said belongs to the draft it was said into: with another conversation open, or a
- * question over the draft, it is written down there all the same.
+ * question over the draft, or with the box gone, it is written down there all the same, by the Mate
+ * it was said to.
  */
 import {
   type SpokenInsertion,
@@ -82,9 +83,11 @@ interface DictationBox {
   };
 }
 
-/** What the running dictation was started in. */
+/** What the running dictation was started in: its draft, and the Mate that writes it down. */
 interface DictationStart {
   readonly owner: string;
+  readonly environmentId: EnvironmentId;
+  readonly names: () => ReadonlyArray<string>;
   readonly target: ComposerThreadTarget;
   readonly question: string | null;
 }
@@ -105,18 +108,23 @@ export function useComposerDictation(box: DictationBox): ComposerDictation {
   const key = voice?.key ?? null;
   const offered = key?.mine === true;
   // What a press or an answer reads: the box as it is then.
-  const now = { box, owner, started, transcribe, services, mate, language: key?.language };
+  const now = { box, owner, started, transcribe, language: key?.language };
   const nowRef = useRef(now);
   useLayoutEffect(() => {
     nowRef.current = now;
   });
+
+  /** The box is on the page. */
+  const drawnRef = useRef(false);
 
   const [{ controller, recorder }] = useState(() => {
     const microphone: BrowserRecorder = createBrowserRecorder(() => edgeRef.current?.wake());
     /** The draft the words belong to while the field holds something else, or nothing. */
     const behind = (): DictationStart | null => {
       const { box: at, owner: atOwner, started: start } = nowRef.current;
-      return start !== null && (start.owner !== atOwner || !at.open) ? start : null;
+      return start !== null && (!drawnRef.current || start.owner !== atOwner || !at.open)
+        ? start
+        : null;
     };
     const readDraft = (): VoiceDraft | null => {
       const start = behind();
@@ -162,23 +170,11 @@ export function useComposerDictation(box: DictationBox): ComposerDictation {
           },
         },
         transcribe: async ({ sound, type }) => {
-          const at = nowRef.current;
-          const { known, messages } = at.box.names();
-          const result = await at.transcribe({
-            environmentId: at.box.environmentId,
-            input: {
-              audio: await base64Of(sound),
-              type,
-              names: dictationNames({
-                first: [
-                  at.mate?.name,
-                  at.mate?.project,
-                  ...known,
-                  ...(at.services ?? []).map(({ name }) => name),
-                ],
-                messages,
-              }),
-            },
+          const { started: start, transcribe: send } = nowRef.current;
+          if (start === null) throw new VoiceInputFailure("unreachable");
+          const result = await send({
+            environmentId: start.environmentId,
+            input: { audio: await base64Of(sound), type, names: start.names() },
           });
           if (result._tag === "Success") return result.value.text;
           if (isAtomCommandInterrupted(result)) throw new VoiceInputFailure("unreachable");
@@ -191,7 +187,15 @@ export function useComposerDictation(box: DictationBox): ComposerDictation {
       }),
     };
   });
-  useEffect(() => () => controller.cancel(), [controller]);
+  // The page went elsewhere: what was said is written down in its draft, as below.
+  useEffect(() => {
+    drawnRef.current = true;
+    return () => {
+      drawnRef.current = false;
+      if (controller.state.phase === "recording") void controller.finish();
+      else if (controller.state.phase !== "writing") controller.cancel();
+    };
+  }, [controller]);
 
   const here = started === null || started.owner === owner;
   const running = state.phase !== "idle" && state.phase !== "failed";
@@ -203,7 +207,20 @@ export function useComposerDictation(box: DictationBox): ComposerDictation {
   }, [controller, left]);
 
   const start = () => {
-    const mine = { owner, target: box.target, question: box.question };
+    const { environmentId, target, question, names } = box;
+    const mine: DictationStart = {
+      owner,
+      environmentId,
+      target,
+      question,
+      names: () => {
+        const { known, messages } = names();
+        return dictationNames({
+          first: [mate?.name, mate?.project, ...known, ...(services ?? []).map(({ name }) => name)],
+          messages,
+        });
+      },
+    };
     nowRef.current = { ...nowRef.current, started: mine };
     setStarted(mine);
     void controller.start();

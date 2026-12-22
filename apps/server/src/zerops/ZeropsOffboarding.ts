@@ -31,8 +31,10 @@
  * other person's. The baseline stays at the owner who left: a Mate stopped or unlinked meanwhile
  * does it at its next start or link, and the next owner named is still a hand-over.
  *
- * Voice's OpenAI key is its adder's (`VoiceKeys`): the same pass removes it once HQ names another
- * owner or says `left` or `no_access` for them.
+ * Voice's OpenAI key is its adder's (`VoiceKeys`): any pass that finds it kept while HQ names another
+ * owner removes it, so one that failed is made up for. So does HQ taking the ownership from its
+ * adder and naming nobody, which it does when they lose the project, and `left` or `no_access` for
+ * them.
  *
  * @module ZeropsOffboarding
  */
@@ -163,7 +165,8 @@ export const make = (options: {
         if (
           options.voiceKey !== undefined &&
           voiceHolder !== undefined &&
-          ((handOver && voiceHolder !== owner) ||
+          ((typeof owner === "string" && voiceHolder !== owner) ||
+            (owner === null && voiceHolder === previous) ||
             heard[voiceHolder] === "left" ||
             heard[voiceHolder] === "no_access")
         ) {
@@ -204,8 +207,8 @@ export const make = (options: {
   });
 
 /**
- * While this is a Zerops project, one pass at start, whenever HQ answers the signers' standing and
- * whenever HQ names another owner or none.
+ * While this is a Zerops project, one pass at start, whenever HQ answers the signers' standing,
+ * whenever HQ names another owner or none and whenever voice's key changes.
  */
 export const layer = Layer.effect(
   ZeropsOffboarding,
@@ -243,7 +246,7 @@ export const layer = Layer.effect(
       const heard = signerStanding.heard.pipe(
         Stream.mapEffect((standings) => Ref.update(pending, (kept) => ({ ...kept, ...standings }))),
       );
-      const moved = yield* subscribeChanges([heard, mateOwner.changes]);
+      const moved = yield* subscribeChanges([heard, mateOwner.changes, voiceKeys.changes]);
       yield* Effect.forkScoped(
         Effect.andThen(service.checkNow, Effect.forever(Effect.andThen(moved, service.checkNow))),
       );
