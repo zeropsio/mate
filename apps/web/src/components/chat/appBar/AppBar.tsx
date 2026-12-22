@@ -32,7 +32,6 @@ import {
   SettingsIcon,
   SquareKanbanIcon,
   TriangleAlertIcon,
-  XIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -147,8 +146,6 @@ export interface AppBarViewProps {
   readonly onBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
-  /** Leaves the project's page; its close stands last on that page, which offers the release itself. */
-  readonly onClose?: (() => void) | undefined;
   /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
   readonly releaseCard: ((shown: ReleaseCardShown) => ReactNode) | null;
   /** Opens what has a sheet of its own (a roll back, a first Put it live), from its press. */
@@ -401,21 +398,6 @@ function ReleaseRoom() {
   );
 }
 
-/** The close at a bar's end, the way off its page: the project's own and the Board's. */
-export function BarClose({
-  label,
-  onClose,
-}: {
-  readonly label: string;
-  readonly onClose: () => void;
-}) {
-  return (
-    <Button aria-label={label} onClick={onClose} shape="round" size="icon-md" variant="ghost-muted">
-      <XIcon aria-hidden="true" />
-    </Button>
-  );
-}
-
 /** Whether the bar was drawn once: a count that mounts after that arrived while the person looked. */
 const BarDrawnContext = createContext<{ readonly current: boolean } | null>(null);
 
@@ -549,7 +531,6 @@ export function AppBarView({
   panelSheet,
   onBoard,
   onProject,
-  onClose,
   releaseCard,
   onReleaseSheet,
   onMate,
@@ -884,11 +865,7 @@ export function AppBarView({
               />
             </>
           )}
-          {onProjectPlace ? (
-            onClose === undefined ? null : (
-              <BarClose label={MATE_BAR_WORDS.closeProject} onClose={onClose} />
-            )
-          ) : releaseCard === null || inPanel ? null : bar.release === null ? (
+          {releaseCard === null || inPanel || onProjectPlace ? null : bar.release === null ? (
             <ReleaseRoom />
           ) : (
             <ReleasePart

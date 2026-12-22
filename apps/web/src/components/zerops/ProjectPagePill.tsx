@@ -14,7 +14,6 @@ export function ProjectPagePill({
   projectName,
   page,
   mateRoute,
-  onClose,
 }: {
   readonly groupId: string;
   /** The project's name for its part without a Mate; `undefined` while unread. */
@@ -22,8 +21,6 @@ export function ProjectPagePill({
   readonly page: ProjectPage;
   /** The Mate the page names (Mate settings' `mate`), by its menu key: the pill names that Mate. */
   readonly mateRoute?: string | undefined;
-  /** Leaves the project's own page (`useCloseProject`); no other page's bar has a close. */
-  readonly onClose?: (() => void) | undefined;
 }) {
   const pill = projectPagePill(page, useCurrentMate(groupId, mateRoute));
   // Before the project's name is read the pill would stand as Board alone and then grow; its seat
@@ -37,15 +34,9 @@ export function ProjectPagePill({
           here={pill.here}
           key={pill.current.environmentId}
           mate={pill.current.mate}
-          onClose={onClose}
         />
       ) : (
-        <ProjectAppBar
-          groupId={groupId}
-          here={pill.here}
-          onClose={onClose}
-          projectName={projectName ?? null}
-        />
+        <ProjectAppBar groupId={groupId} here={pill.here} projectName={projectName ?? null} />
       )}
     </AppBarSeat>
   );

@@ -110,8 +110,7 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 ## 5. Surfaces
 
 - **Pill**: Mate · Board · Project with its version, then Release only where it does something.
-  On the project's own page a close stands in Release's place: it goes back to the page the project was
-  opened from, and the page itself offers the release.
+  The project's own page has no Release in the pill: the page itself offers it.
   The Board has no pill: its line holds a close alone, which goes back to the page the Board was
   opened from. Its Merged lane offers the release.
   In a Mate's conversation the release stands at the foot of the panel of its work instead: folded to

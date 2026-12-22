@@ -29,7 +29,6 @@ import { GeneralSection } from "./GeneralSection";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
-import { useCloseProject } from "./projectClose";
 import { placeSubPages, type RepositoryQuery, type SettingsSearch } from "./settingsNext.logic";
 import { useAddressTime } from "~/components/zerops/system/useAddressTime";
 import { useProjectName } from "~/zerops/projectDoor";
@@ -43,7 +42,6 @@ export function SettingsNext({
   readonly search: SettingsSearch;
 }) {
   const projectName = useProjectName(groupId);
-  const closeProject = useCloseProject();
   return (
     <ZeropsHostedFrame
       pill={
@@ -51,7 +49,6 @@ export function SettingsNext({
           groupId={groupId}
           // On a Mate's settings the pill names that Mate.
           mateRoute={search.mate}
-          onClose={closeProject}
           page="project"
           projectName={projectName}
         />

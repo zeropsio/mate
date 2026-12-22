@@ -1,5 +1,5 @@
 /**
- * **Take** on a Board task, wherever the task stands: its Board row and its panel, and its card in
+ * **Take** on a Board task, reading Assign, wherever the task stands: its Board row and its panel, and its card in
  * a conversation. Into the reader's one Mate at once; where they have several, or a Mate of theirs
  * has a crew that can take it, a choice (`takeMenu`): each Mate by its name, under it its crews.
  */
@@ -50,7 +50,7 @@ export function TakePress({
   if (menu.kind === "press")
     return (
       <Button
-        aria-label={`Take “${title}” into ${menu.mate.name}`}
+        aria-label={`Assign “${title}” to ${menu.mate.name}`}
         disabled={disabled}
         onClick={() => {
           take.onTake(taskId, menu.mate.projectId);
@@ -58,16 +58,16 @@ export function TakePress({
         size={size}
         variant={variant}
       >
-        Take
+        Assign
       </Button>
     );
   return (
     <Menu>
       <MenuTrigger
         disabled={disabled}
-        render={<Button aria-label={`Take “${title}” into…`} size={size} variant={variant} />}
+        render={<Button aria-label={`Assign “${title}” to…`} size={size} variant={variant} />}
       >
-        Take
+        Assign
         <ChevronDownIcon aria-hidden="true" />
       </MenuTrigger>
       <MenuPopup align={align} width="sm">

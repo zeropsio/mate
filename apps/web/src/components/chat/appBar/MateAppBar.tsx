@@ -413,12 +413,10 @@ export function ProjectAppBar({
   groupId,
   projectName,
   here,
-  onClose,
 }: {
   readonly groupId: string;
   readonly projectName: string | null;
   readonly here: BarHere;
-  readonly onClose?: (() => void) | undefined;
 }) {
   const parts = useProjectParts(groupId);
   const bar = mateBar({
@@ -440,7 +438,6 @@ export function ProjectAppBar({
       here={here}
       mate={null}
       onBoard={parts.onBoard}
-      onClose={onClose}
       onProject={parts.onProject}
       onReleaseSheet={parts.onReleaseSheet}
       panelMenu={null}
@@ -459,12 +456,10 @@ export function MateAppBarOffChat({
   environmentId,
   mate,
   here,
-  onClose,
 }: {
   readonly environmentId: EnvironmentId;
   readonly mate: ZeropsMateIdentity;
   readonly here: BarHere;
-  readonly onClose?: (() => void) | undefined;
 }) {
   const mainThread = useMateMainConversation(environmentId);
   const watching = useMateWatching(environmentId);
@@ -474,7 +469,6 @@ export function MateAppBarOffChat({
       environmentId={environmentId}
       here={here}
       mate={mate}
-      onClose={onClose}
       threadId={mainThread ?? null}
       watching={watching}
     />
@@ -488,7 +482,6 @@ export function MateAppBar({
   crewmateHandle,
   watching,
   here = "mate",
-  onClose,
   sidePanel = null,
 }: {
   readonly environmentId: EnvironmentId;
@@ -503,8 +496,6 @@ export function MateAppBar({
    * elsewhere. In a crewmate's conversation the person stands on neither.
    */
   readonly here?: BarHere;
-  /** Leaves the project's page the bar stands over. */
-  readonly onClose?: (() => void) | undefined;
   /** The side panel's pages; without them (off a conversation) the side panel press stands dimmed. */
   readonly sidePanel?: AppBarSidePanel | null;
 }) {
@@ -848,7 +839,6 @@ export function MateAppBar({
         here={crewmateHere === null ? here : null}
         onMate={toMate}
         onBoard={projectParts.onBoard}
-        onClose={onClose}
         onProject={projectParts.onProject}
         onReleaseSheet={projectParts.onReleaseSheet}
         releaseCard={projectParts.releaseCard}

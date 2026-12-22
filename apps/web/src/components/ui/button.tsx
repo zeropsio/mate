@@ -33,7 +33,7 @@ const controlVariants = cva(
     variants: {
       /**
        * Presses are rectangles. `round` is for the two presses drawn round: a round icon press
-       * (the composer's send and stop, the app bar's close) and a pill press (a quiet choice under a
+       * (the composer's send and stop, the Board's close) and a pill press (a quiet choice under a
        * name, like Shuffle; the app bar's own, beside its place switch).
        */
       shape: {

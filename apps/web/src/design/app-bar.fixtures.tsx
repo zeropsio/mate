@@ -1191,11 +1191,10 @@ const WIDE_FIXTURES = {
   "p124-no-mate": stage(WIDE, BAR, {
     mate: null,
     here: "project",
-    onClose: nothing,
     panelMenu: null,
   }),
-  "project-page": stage(WIDE, BAR, { here: "project", onClose: nothing }),
-  "project-page-390": stage(PHONE, BAR, { here: "project", onClose: nothing }),
+  "project-page": stage(WIDE, BAR, { here: "project" }),
+  "project-page-390": stage(PHONE, BAR, { here: "project" }),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "tasks" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),

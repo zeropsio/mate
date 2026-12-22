@@ -19,8 +19,9 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
-import { BarClose } from "~/components/chat/appBar/AppBar";
+import { XIcon } from "lucide-react";
 import { AppBarSeat } from "~/components/chat/appBar/MateAppBar";
+import { Button } from "~/components/ui/button";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { Atom } from "effect/reactivity";
 import {
@@ -247,9 +248,16 @@ export function BoardPage({
   // Its line holds the way back to the page it was opened from, and nothing else.
   const pill = (
     <AppBarSeat>
-      <span className="ms-auto flex [-webkit-app-region:no-drag]">
-        <BarClose label={MATE_BAR_WORDS.closeBoard} onClose={closeBoard} />
-      </span>
+      <Button
+        aria-label={MATE_BAR_WORDS.closeBoard}
+        className="ms-auto [-webkit-app-region:no-drag]"
+        onClick={closeBoard}
+        shape="round"
+        size="icon-md"
+        variant="ghost-muted"
+      >
+        <XIcon aria-hidden="true" />
+      </Button>
     </AppBarSeat>
   );
   // HQ refuses this project to the reader: the page says so, and draws no Board under it.
