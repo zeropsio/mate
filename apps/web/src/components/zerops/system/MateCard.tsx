@@ -2,7 +2,8 @@
  * A Mate on its project's own page: a card in a grid, one height whatever the Mate says.
  * Its face stands at its left, carrying its state. Its first line is who and when (its name, when
  * it last moved) and, at the line's end, its two doors (`PlaceDoors`, `look="card"`): its main
- * preview (`MateMainPreview`) and its Vault. Its second line is what it says, cut at the card's
+ * preview (`MateMainPreview`) and its Vault; in a narrow card (a phone's) they stand on a line of
+ * their own under its words, so its name is never cut for them. Its second line is what it says, cut at the card's
  * edge; an automated Mate's, after it, what it spent this month. Its changes waiting for review
  * are not counted here: its main preview's pop leads to its tasks. The whole card opens its
  * conversation: what the Mate asks is answered there and on the Board, so the card carries no
@@ -57,6 +58,7 @@ function CompactCard({
   stamp,
   children,
   end,
+  endDrops = false,
   verbs,
   press,
   surface,
@@ -66,6 +68,8 @@ function CompactCard({
   readonly stamp?: ReactNode;
   readonly children: ReactNode;
   readonly end?: ReactNode;
+  /** `end` is wide: in a narrow card it drops to a line of its own under the words. */
+  readonly endDrops?: boolean;
   /** A verb only this card has, on a line under its words. */
   readonly verbs?: ReactNode;
   readonly press?: ReactElement<{ className?: string; children?: ReactNode }> | undefined;
@@ -120,12 +124,24 @@ function CompactCard({
         )}
         {end === undefined || end === null ? null : (
           // On the first line's own 20 px: a door's extra height overhangs it.
-          <span className="relative z-1 col-start-3 row-start-1 -my-1 flex items-center self-center">
+          <span
+            className={cn(
+              "relative z-1 col-start-3 row-start-1 -my-1 flex items-center self-center",
+              // Its first door's icon stands on the words' edge.
+              endDrops &&
+                "@max-[26rem]/mate-card:col-span-2 @max-[26rem]/mate-card:col-start-2 @max-[26rem]/mate-card:row-start-3 @max-[26rem]/mate-card:-ms-2.5",
+            )}
+          >
             {end}
           </span>
         )}
         {verbs === undefined || verbs === null ? null : (
-          <span className="relative z-1 col-span-2 col-start-2 row-start-3 flex flex-wrap items-center gap-1.5 pt-2">
+          <span
+            className={cn(
+              "relative z-1 col-span-2 col-start-2 row-start-3 flex flex-wrap items-center gap-1.5 pt-2",
+              endDrops && "@max-[26rem]/mate-card:row-start-4",
+            )}
+          >
             {verbs}
           </span>
         )}
@@ -157,9 +173,10 @@ export function OverviewMateCard({
 }) {
   const said = line ?? reading.text;
   return (
-    <li className="grid">
+    <li className="@container/mate-card grid">
       <CompactCard
         end={drawn(doors) ? doors : null}
+        endDrops
         face={face}
         press={onOpen === undefined ? undefined : <Button onClick={onOpen} variant="bare" />}
         stamp={time}

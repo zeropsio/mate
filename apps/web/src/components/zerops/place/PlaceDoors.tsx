@@ -8,8 +8,8 @@
  *
  * On a line (`look="line"`) the Vault is quiet and says its word where the line has the room, its
  * icon alone where it has not: the line's box is named `@container/place` by whoever draws it. At
- * a card's foot (`look="card"`) the doors are quiet and always worded: the narrowest card holds
- * both words.
+ * a card (`look="card"`) the doors are quiet and always worded: a narrow card gives them a line of
+ * their own.
  */
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
 import { ChevronDownIcon, GlobeIcon, KeyRound } from "lucide-react";
@@ -44,7 +44,7 @@ export const PLACE_DOOR_WORDS = {
   vault: "Vault",
 } as const;
 
-/** A door's word: there where the line is wide enough, always at a card's foot. */
+/** A door's word: there where the line is wide enough, always on a card. */
 const WORD: Record<Look, string> = {
   line: "hidden text-line @xl/place:inline",
   card: "text-line",
