@@ -29,7 +29,13 @@ const base = {
 } as const;
 const none = { key: null };
 const key = (mine: boolean, extra: object = {}) => ({
-  key: { mine, hint: "x7Qa", addedAt: "2026-12-21T19:00:00.000Z", ...extra },
+  key: {
+    mine,
+    hint: "x7Qa",
+    sound: "vesper" as const,
+    addedAt: "2026-12-21T19:00:00.000Z",
+    ...extra,
+  },
 });
 const typed = "sk-design-state";
 

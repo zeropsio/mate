@@ -133,7 +133,6 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "SPOKEN_LANGUAGES",
       "spokenLanguageGuess",
       "VOICE_SOUNDS",
-      "voiceSoundOf",
       "useCallStore",
       "startCall",
       "callLine",

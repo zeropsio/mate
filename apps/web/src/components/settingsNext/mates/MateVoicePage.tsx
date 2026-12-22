@@ -32,7 +32,6 @@ import {
   SPOKEN_LANGUAGES,
   spokenLanguageGuess,
   VOICE_SOUNDS,
-  voiceSoundOf,
   type VoiceWords,
 } from "~/zerops/voice/voice.logic";
 import { VoiceSentence } from "~/components/zerops/VoiceSentence";
@@ -315,7 +314,7 @@ export function MateVoicePageView({
                   setError(null);
                   void onSpeech({ sound }).then(setError);
                 }}
-                value={voiceSoundOf(key)}
+                value={key.sound}
               />
             }
             line="Another one is heard from the next call."

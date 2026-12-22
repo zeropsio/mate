@@ -2,14 +2,7 @@
  * Voice's words: the languages a person may say they speak, the voices a Mate may have, its Voice
  * row, and every failure of a key.
  */
-import {
-  VOICE_SOUND_DEFAULT,
-  type VoiceKeyView,
-  type VoiceLanguage,
-  type VoiceRefusal,
-  type VoiceSound,
-  type VoiceState,
-} from "@t3tools/contracts";
+import type { VoiceLanguage, VoiceRefusal, VoiceSound, VoiceState } from "@t3tools/contracts";
 
 export const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 export const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
@@ -71,9 +64,6 @@ const isSound = (value: string): value is VoiceSound => Object.hasOwn(VOICE_SOUN
 export const VOICE_SOUNDS = Object.entries(VOICE_SOUND_NAMES).flatMap(([value, label]) =>
   isSound(value) ? [{ value, label }] : [],
 );
-
-/** The voice the Mate speaks with on this key's calls. */
-export const voiceSoundOf = (key: VoiceKeyView): VoiceSound => key.sound ?? VOICE_SOUND_DEFAULT;
 
 /** The Voice row's line on the Mate's page. */
 export function voiceRowLine(state: VoiceState | null): string | undefined {

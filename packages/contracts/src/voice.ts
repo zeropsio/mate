@@ -43,8 +43,6 @@ export const VoiceSound = Schema.Literals([
   "verse",
 ]);
 export type VoiceSound = typeof VoiceSound.Type;
-/** The voice of a Mate nobody picked one for. */
-export const VOICE_SOUND_DEFAULT: VoiceSound = "vesper";
 
 /** Why voice did not do what was asked, as the person can act on it. */
 export const VoiceRefusal = Schema.Literals([
@@ -89,8 +87,8 @@ export const VoiceKeyView = Schema.Struct({
   addedBy: Schema.optionalKey(ZeropsUserId),
   /** What its person speaks; absent on a key kept before it was asked for. */
   language: Schema.optionalKey(VoiceLanguage),
-  /** The voice the Mate speaks with; absent while nobody picked one. */
-  sound: Schema.optionalKey(VoiceSound),
+  /** The voice the Mate speaks with, picked or not. */
+  sound: VoiceSound,
   /** OpenAI turned it down after it was added: set again or replaced. */
   refused: Schema.optionalKey(VoiceRefusal),
 });

@@ -100,6 +100,7 @@ it.effect(
         addedAt: theosKey.addedAt,
         addedBy: "theo",
         language: "cs",
+        sound: "vesper",
       });
       expect(Option.getOrThrow(theirs).key?.mine).toBe(false);
       expect(JSON.stringify([mine, theirs])).not.toContain(KEY);
@@ -206,9 +207,9 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/voice/Voice.ts | sound: sound ?? VOICE_SOUND_DEFAULT, → sound: VOICE_SOUND_DEFAULT,
+// witness: apps/server/src/voice/Voice.ts | stored.sound ?? "vesper"; → "vesper";
 it.effect(
-  "VC-SPEECH: A call is in the language and the voice its key's person picked, only they pick them, and a replaced key keeps the voice",
+  "VC-SPEECH: A call is in the language and the voice its key's person picked, the page names the voice that speaks, only the key's person picks them, and a replaced key keeps the voice",
   () =>
     Effect.gen(function* () {
       const { voice, asked, kept } = yield* setUp(theosKey);
@@ -216,7 +217,13 @@ it.effect(
         "not-yours",
       );
       yield* voice.openCall(THEO, calling);
+      const named = Effect.map(
+        voice.state(THEO).pipe(Stream.runHead),
+        (state) => Option.getOrThrow(state).key?.sound,
+      );
+      expect(yield* named).toBe("vesper");
       yield* voice.setSpeech(THEO, { sound: "cedar" });
+      expect(yield* named).toBe("cedar");
       yield* voice.openCall(THEO, calling);
       yield* voice.setSpeech(THEO, { language: "sk" });
       yield* voice.openCall(THEO, calling);

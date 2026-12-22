@@ -14,6 +14,7 @@ const key = {
   hint: "x7Qa",
   addedAt: "2026-12-21T19:00:00.000Z",
   language: "cs",
+  sound: "vesper",
 } as const;
 
 // witness: apps/web/src/zerops/voice/voice.logic.ts | if (code !== "en" && isLanguage(code)) return code; → if (isLanguage(code)) return code;

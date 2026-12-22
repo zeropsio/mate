@@ -8,7 +8,6 @@
 import {
   SessionSubject,
   VoiceError,
-  VOICE_SOUND_DEFAULT,
   type VoiceCallOpened,
   type VoiceCallOpenInput,
   type VoiceCallState,
@@ -16,6 +15,7 @@ import {
   type VoiceRefusal,
   type VoiceSetKeyInput,
   type VoiceSetSpeechInput,
+  type VoiceSound,
   type VoiceState,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
@@ -60,6 +60,10 @@ export class Voice extends Context.Service<
   }
 >()("t3/voice/Voice") {}
 
+/** The voice a call speaks with: the picked one, else this. */
+const soundOf = (stored: { readonly sound?: VoiceSound | undefined }): VoiceSound =>
+  stored.sound ?? "vesper";
+
 /** The key as `subject` may know it. */
 export const voiceStateOf = (subject: string, keyState: VoiceKeyState): VoiceState => {
   const stored = Option.getOrUndefined(keyState.stored);
@@ -72,7 +76,7 @@ export const voiceStateOf = (subject: string, keyState: VoiceKeyState): VoiceSta
       addedAt: stored.addedAt,
       ...(addedBy === undefined ? {} : { addedBy }),
       ...(stored.language === undefined ? {} : { language: stored.language }),
-      ...(stored.sound === undefined ? {} : { sound: stored.sound }),
+      sound: soundOf(stored),
       ...(keyState.refused === undefined ? {} : { refused: keyState.refused }),
     },
   };
@@ -159,7 +163,8 @@ export const make = Effect.gen(function* () {
     removeKey: (subject) => Effect.andThen(notAnothers(subject), keys.remove),
     openCall: (subject, { offer, ...input }) =>
       Effect.gen(function* () {
-        const { key, language, sound } = yield* usableKey(subject);
+        const stored = yield* usableKey(subject);
+        const { key, language } = stored;
         if (language === undefined) return yield* Effect.fail(noLanguage());
         const persona = yield* settings.getSettings.pipe(
           Effect.map((now) => now.persona?.instructions),
@@ -169,7 +174,7 @@ export const make = Effect.gen(function* () {
         const session = callSessionBody({
           input,
           language,
-          sound: sound ?? VOICE_SOUND_DEFAULT,
+          sound: soundOf(stored),
           persona,
         });
         return yield* calls.open(subject, key, heard(key)(openai.openCall(key, session, offer)));
