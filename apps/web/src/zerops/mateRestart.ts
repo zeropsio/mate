@@ -8,6 +8,7 @@ import type { ServiceStatus } from "@t3tools/client-runtime/zerops/platformStatu
 import { restartWay } from "@t3tools/client-runtime/data";
 import type { TargetKey } from "@t3tools/client-runtime/zerops/environments";
 import { useRecoveryCommand } from "./recoveryOutcomes";
+import { failureWords } from "@t3tools/shared/failureWords";
 import { useCallback } from "react";
 
 import { randomUUID } from "~/lib/utils";
@@ -72,8 +73,9 @@ export function useReviveFailedMate(): (serviceId: string | undefined) => boolea
           projectId: candidate.project.id,
           id: randomUUID(),
         })
-        .then(({ progress }) => {
-          const refusal = restartRefusal(progress);
+        .then(({ progress }) => restartRefusal(progress))
+        .catch((cause: unknown) => failureWords(cause, "The restart was not sent."))
+        .then((refusal) => {
           if (refusal !== null) noticeDoor.add({ type: "error", title: refusal });
         });
       return true;

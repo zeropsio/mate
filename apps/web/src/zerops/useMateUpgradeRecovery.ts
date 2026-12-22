@@ -5,16 +5,22 @@
  * reconnects, a healthy old one is not success. The container store does the reading; this hook
  * only says where the verb stands.
  *
- * The restart is the account's `mate-restart` operation, restarting the container as it is.
+ * The restart is the one every other screen submits (`mateRestartIntent`): restarted at Zerops as it
+ * is, or, failed, brought back by HQ, since Zerops refuses to restart a failed container.
  *
  * This door uses the verified platform inventory, so it also works before a Mate connection.
  */
-import { mateUpgradeRecovery, type MateUpgradeRecovery } from "@t3tools/client-runtime/data";
+import {
+  mateRestartIntent,
+  mateUpgradeRecovery,
+  type MateUpgradeRecovery,
+} from "@t3tools/client-runtime/data";
 import { matePage, type MatePageFacts } from "@t3tools/client-runtime/data/projections/mate";
 import { Atom } from "effect/reactivity";
 import { useEffect, useRef, useState } from "react";
 import { normalizeOrigin } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
+import { randomUUID } from "~/lib/utils";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
 import { useAccountOperations } from "./accountOperations";
 import { useInventoryCandidates, useInventoryRead } from "./inventoryContext";
@@ -129,17 +135,19 @@ export function useMateUpgradeRecovery(
       setState("waiting");
       setFollowing(null);
       setError(null);
-      const restart = {
-        kind: "mate-restart",
+      const id = randomUUID();
+      const restart = mateRestartIntent({
         orgId,
         projectId: candidate.project.id,
         serviceId: candidate.service.id,
-      } as const;
+        status: candidate.service.status,
+        id,
+      });
       // The container's initAt is read before the verb: the restart is over once it moves.
       void readContainerInitAt(key)
         .then(async (initAt) => {
           if (alive.current !== isCurrent || !isCurrent()) return;
-          const { requestId, progress } = await operations.submit(restart);
+          const { requestId, progress } = await operations.submit(restart, id);
           if (alive.current !== isCurrent || !isCurrent()) return;
           if (
             progress.stage === "accepted" ||
