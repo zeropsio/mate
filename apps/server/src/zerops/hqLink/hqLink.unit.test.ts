@@ -922,6 +922,43 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | if (linkFrameBytes(frame) <= MATE_LINK_FRAME_MAX) { → if (false) {
+it.effect(
+  "HL-FEWFRAMES: A first report over the byte limit goes in as few frames as hold it, the small values together; breaks: a Mate with a large report makes HQ store it once per value after every release",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const operator: MateOperator = { update: null, standUp: null };
+        const page = { label: "x".repeat(100), purpose: "app" as const, path: "/" };
+        const bytesOf = (pages: ReadonlyArray<unknown>) => linkFrameBytes(JSON.stringify(pages));
+        const pages = Array.from(
+          {
+            length: Math.floor(
+              (MATE_LINK_FRAME_MAX - 700) / bytesOf([{ key: "page-100", ...page }]),
+            ),
+          },
+          (_, i) => ({ key: `page-${100 + i}`, ...page }),
+        );
+        const large: HqRun = {
+          ...mainRun,
+          pages: { state: "described", pages },
+          pagesAt: { commit: "c".repeat(40) },
+        };
+        const { sockets } = yield* rig({
+          runs: () => [large],
+          operator: () => operator,
+          attention: Stream.make(ATTENTION),
+          health: Stream.concat(Stream.make(HEALTH), Stream.never),
+        });
+        const socket = yield* linked(sockets, 0);
+        const values = socket.wire.filter(({ type }) => type === "values");
+        expect(
+          values.map(({ type: _type, ...members }) => Object.keys(members).toSorted()),
+        ).toEqual([["attention", "health", "operator", "overview"], ["runs"]]);
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (Option.isNone(report)) return yield* tellReport({}); → if (Option.isNone(report)) return;
 it.effect(
   "HL-UNREAD: A Mate whose report cannot be read still tells its attention; breaks: a question the Mate asks its person never reaches HQ while its settings cannot be read",

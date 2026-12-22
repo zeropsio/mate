@@ -528,8 +528,9 @@ const encodeUp = Schema.encodeSync(Schema.fromJsonString(KeyLinkUp));
 type UpValues = Omit<ValuesUp, "type">;
 
 /**
- * A burst's up values as the frames that carry them: one `values` frame, or one per member when
- * together they do not fit a frame; a member that alone does not fit is left out, logged.
+ * A burst's up values as the frames that carry them: one `values` frame, or as few as hold its
+ * members in order when together they do not fit one; a member that alone does not fit is left
+ * out, logged.
  */
 const valuesFrames = Effect.fnUntraced(function* (values: UpValues) {
   const members = Object.entries(values).filter(([, member]) => member !== undefined);
@@ -537,12 +538,24 @@ const valuesFrames = Effect.fnUntraced(function* (values: UpValues) {
   const whole = encodeUp({ type: "values", ...values });
   if (linkFrameBytes(whole) <= MATE_LINK_FRAME_MAX) return [whole];
   const frames: Array<string> = [];
+  let filling: { readonly members: UpValues; readonly frame: string } | undefined;
   for (const [kind, member] of members) {
     const alone = encodeUp({ type: "values", [kind]: member });
     const size = linkFrameBytes(alone);
-    if (size <= MATE_LINK_FRAME_MAX) frames.push(alone);
-    else yield* Effect.logWarning("Mate up value exceeds the link's byte limit", kind, size);
+    if (size > MATE_LINK_FRAME_MAX) {
+      yield* Effect.logWarning("Mate up value exceeds the link's byte limit", kind, size);
+      continue;
+    }
+    const joined: UpValues = { ...filling?.members, [kind]: member };
+    const frame = encodeUp({ type: "values", ...joined });
+    if (linkFrameBytes(frame) <= MATE_LINK_FRAME_MAX) {
+      filling = { members: joined, frame };
+      continue;
+    }
+    if (filling !== undefined) frames.push(filling.frame);
+    filling = { members: { [kind]: member }, frame: alone };
   }
+  if (filling !== undefined) frames.push(filling.frame);
   return frames;
 });
 const encodeOperator = Schema.encodeSync(Schema.fromJsonString(MateOperator));
