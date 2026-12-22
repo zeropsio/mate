@@ -208,7 +208,21 @@ const stoppedService = (name: string, cents: number, tierStop: BandServiceRow["t
  * address, and a production of eight parts, its front door on six domains, one part turning its
  * address on, one with none, and two that HQ stopped.
  */
+const MIXED_PRODUCTION: Partial<PlacePageRecord> = {
+  addresses: read([zerops("web")]),
+  services: services(
+    service("web", "Bun 1.4", "runtime", usage(0.1, 0.21, 0.2, 2), 18),
+    service("bot", "Bun 1.4", "runtime", usage(0.02, 0.12, 0.1), 7),
+    service("chat", "Bun 1.4", "runtime", usage(0.04, 0.18, 0.1), 9),
+    service("jobs", "Bun 1.4", "runtime", usage(0.02, 0.14, 0.1), 7),
+    service("db", "PostgreSQL 18", "data", usage(0.05, 0.31, 0.4, 3), 26),
+  ),
+};
 export const placeWorkAnswers: Partial<Record<PlaceWorkKey, Partial<PlacePageRecord>>> = {
+  "first-release": MIXED_PRODUCTION,
+  "parts-offer": MIXED_PRODUCTION,
+  "parts-working": MIXED_PRODUCTION,
+  "parts-signed-out": MIXED_PRODUCTION,
   inside: { addresses: read([off("app")]) },
   "many-parts": {
     addresses: read(

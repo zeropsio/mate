@@ -19,12 +19,15 @@ export function PutLivePlanned({
   edits,
   opened,
   shapes,
+  mate,
   ...confirm
 }: Omit<ConfirmProps, "shape" | "onShape" | "plan" | "creates"> & {
   readonly services: ReadonlyArray<PlanService>;
   readonly shape: NonNullable<ConfirmProps["shape"]>;
   readonly edits?: PlanEdits | undefined;
   readonly opened?: string | undefined;
+  /** The person's own Mate here (`ProductionServices`). */
+  readonly mate?: string | undefined;
 }) {
   const held = useProductionPlan(services, first, edits, shapes);
   return (
@@ -35,6 +38,7 @@ export function PutLivePlanned({
       plan={
         <ProductionServices
           disabled={confirm.sending}
+          mate={mate}
           onEdit={held.edit}
           onReset={held.reset}
           opened={opened}

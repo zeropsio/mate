@@ -26,6 +26,8 @@ import {
   type ReleaseSheetProject,
   type RollbackList,
 } from "~/components/zerops/review/ZeropsReleaseReview";
+import { ContainerMoves, ReadyTick } from "~/components/zerops/place/ContainerNotes";
+import type { ContainerMove } from "~/zerops/containerNote.logic";
 import type {
   ReleasePressState,
   ReleaseProgress,
@@ -187,7 +189,9 @@ function Rollback({
   permission = ALLOWED,
   others,
   steps,
+  moves,
 }: {
+  readonly moves?: Parameters<typeof RollbackReviewView>[0]["moves"];
   readonly permission?: Parameters<typeof RollbackReviewView>[0]["permission"];
   readonly others?: Parameters<typeof RollbackReviewView>[0]["others"];
   readonly steps?: Parameters<typeof RollbackReviewView>[0]["steps"];
@@ -204,6 +208,7 @@ function Rollback({
       leaving={leaving}
       permission={permission}
       others={others}
+      moves={moves}
       steps={steps}
       nextTag="v0.1.58"
       project={FERNWOOD}
@@ -1066,6 +1071,28 @@ const releasedTags = (
   mayPush: true,
   onPushAgain: noop,
 });
+/** What a release does to a part's containers, as the comments of its two versions say it. */
+const MORE: ContainerMove = {
+  kind: "moves",
+  hostname: "app",
+  from: "1",
+  to: "2–4",
+  why: "It can run on several now.",
+};
+const FEWER: ContainerMove = {
+  kind: "moves",
+  hostname: "app",
+  from: "2–4",
+  to: "1",
+  why: "On several, people would miss each other's messages.",
+};
+const NEW_PART: ContainerMove = {
+  kind: "new",
+  hostname: "jobs",
+  why: "On several, the report would be sent twice.",
+};
+const BACK: ContainerMove = { ...FEWER, why: "v0.1.55 doesn't say it can run on several." };
+
 const RELEASE_SHEETS = [
   { id: "p65-ready", props: { over: PLANT } },
   {
@@ -1081,6 +1108,34 @@ const RELEASE_SHEETS = [
     props: { over: { changesPending: true, expected: 2, servicePlanPending: true } },
   },
   { id: "release", props: {} },
+  {
+    id: "release-more-containers",
+    props: { over: { moves: <ContainerMoves moves={[MORE]} /> } },
+  },
+  {
+    id: "release-fewer-containers",
+    props: {
+      over: {
+        moves: (
+          <ContainerMoves moves={[FEWER]}>
+            <ReadyTick mate="Juno" parts={["app"]} />
+          </ContainerMoves>
+        ),
+      },
+    },
+  },
+  {
+    id: "release-new-part",
+    props: {
+      over: {
+        moves: (
+          <ContainerMoves moves={[NEW_PART]}>
+            <ReadyTick mate="Juno" parts={["jobs"]} />
+          </ContainerMoves>
+        ),
+      },
+    },
+  },
   {
     id: "release-one",
     props: {
@@ -1897,6 +1952,7 @@ export const releaseReviewFixtures = {
     ]),
   ) as Record<(typeof RELEASE_SHEETS)[number]["id"], EvidenceFixture<ChangeReviewStageProps>>),
   rollback: withSession(<Rollback />),
+  "rollback-fewer-containers": withSession(<Rollback moves={<ContainerMoves moves={[BACK]} />} />),
   "rollback-comparing": withSession(
     <Rollback comingBack={{ state: "reading" }} leaving={{ state: "reading" }} />,
   ),

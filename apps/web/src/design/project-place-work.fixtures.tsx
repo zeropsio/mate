@@ -15,6 +15,7 @@ import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
 import { ChangeSiteTiles } from "~/components/zerops/addresses/ChangeSiteTiles";
+import { PartsOnOne, type ReadyAskState } from "~/components/zerops/place/ContainerNotes";
 import { PlaceNextCard } from "~/components/zerops/place/PlaceNext";
 import { ReleaseCount } from "~/components/zerops/place/ReleaseSummary";
 import { STAGE_SEAT_WORDS } from "~/components/zerops/place/StageSeat";
@@ -38,6 +39,11 @@ export type PlaceWorkKey =
   | "inside"
   | "many-parts"
   | "no-key"
+  | "first-release"
+  | "parts-offer"
+  | "parts-working"
+  | "parts-signed-out"
+  | "parts-unknown"
   | "stage-being-created"
   | "stage-being-removed";
 
@@ -167,6 +173,47 @@ const history = (
   />
 );
 
+/** Production after its first release: nothing next, one release live, and what `services` says. */
+const firstRelease = (services: PlaceWorkParts["services"]): PlaceWorkParts => ({
+  verdict: null,
+  next: null,
+  history: (
+    <PlaceReleaseHistory
+      groupId="nursery"
+      nameOf={() => "Dana"}
+      onOpen={none}
+      onRollBack={none}
+      pending={NOTHING}
+      releases={[
+        release(0, {
+          standing: "live",
+          word: "Live",
+          rollBack: false,
+          by: "dana",
+          taggedAt: "2026-12-19T10:19:00Z",
+        }),
+      ]}
+      summaryOf={() => ({ count: 1, faces: [axel] })}
+      when={() => "Today 10:19"}
+    />
+  ),
+  turnOn: none,
+  tierStops: NO_TIER_STOPS,
+  services,
+});
+const partsOnOne = (state: ReadyAskState) => (
+  <PartsOnOne
+    mate="Lark"
+    onAsk={none}
+    onSignIn={none}
+    parts={[
+      { hostname: "chat", why: "On several, people would miss each other's messages." },
+      { hostname: "jobs", why: "Not known yet whether it can run on more." },
+    ]}
+    state={state}
+  />
+);
+
 const running = (over: Partial<RunningLine>): RunningLine => ({
   id: "build-app",
   service: "app",
@@ -247,6 +294,26 @@ export const placeWorkFixtures: Readonly<Record<PlaceWorkKey, PlaceWorkParts>> =
     clock: { since: RUN_SINCE },
   }),
   "stage-being-removed": underWay({ words: ["Being removed"], clock: { since: RUN_SINCE } }),
+  "first-release": firstRelease(null),
+  "parts-offer": firstRelease(partsOnOne("offer")),
+  "parts-working": firstRelease(partsOnOne("working")),
+  "parts-signed-out": firstRelease(partsOnOne("signed-out")),
+  "parts-unknown": {
+    verdict: null,
+    next: nextRelease(false),
+    history,
+    turnOn: none,
+    tierStops: NO_TIER_STOPS,
+    services: (
+      <PartsOnOne
+        mate="Lark"
+        onAsk={none}
+        onSignIn={none}
+        parts={[{ hostname: "app", why: "Not known yet whether it can run on more." }]}
+        state="offer"
+      />
+    ),
+  },
   releases: {
     verdict: null,
     next: nextRelease(false),

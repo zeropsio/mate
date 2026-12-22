@@ -36,6 +36,17 @@ export default {
       label:
         "Nursery Demo Stage being removed: its head says Being removed with its clock, nothing else runs",
     },
+    { id: "place-first-release", label: "Production after its first release, as today" },
+    {
+      id: "place-parts-offer",
+      label: "The same, two parts on one container that a Mate can get onto more: Ask Lark",
+    },
+    { id: "place-parts-working", label: "The same, asked with the Put live: Lark is on it" },
+    { id: "place-parts-signed-out", label: "The same, Lark waits for the person to sign it in" },
+    {
+      id: "place-parts-unknown",
+      label: "A production live since before the comments: Not known yet, Ask Lark",
+    },
     {
       id: "p2red-place-production",
       label: "p2-red Production: its deploy failed, the raw error under Details, its fixing verbs",

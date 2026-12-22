@@ -134,4 +134,33 @@ describe("productionPlan", () => {
       search: { cpuMode: "SHARED", maxCpu: 2, maxRam: 2 },
     });
   });
+
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |   const several = customers && (service.note === undefined || service.note.kind === "several"); →   const several = customers;
+  it("CDS-PLAN-NOTES: For real customers only a part whose comment says several gets more than one container, one on one says why, and a Mate is offered the parts not right on one for good; breaks: a chat kept in one container's memory starts on two and people miss each other's messages", () => {
+    const part = (hostname: string, note: PlanService["note"]): PlanService => ({
+      ...app,
+      hostname,
+      note,
+    });
+    const parts = [
+      part("web", { kind: "several" }),
+      part("bot", { kind: "one-fine", why: "Only one may answer the chat." }),
+      part("chat", { kind: "one-for-now", why: "people would miss each other's messages." }),
+      part("jobs", { kind: "not-known" }),
+    ];
+    const plan = productionPlan(parts, "available", {});
+    expect(plan.rows.map(({ settings, why }) => [settings.ha, settings.upTo, why])).toEqual([
+      [true, 4, undefined],
+      [false, 1, "Only one may answer the chat."],
+      [false, 1, "On several, people would miss each other's messages."],
+      [false, 1, "Not known yet whether it can run on more."],
+    ]);
+    expect(plan.toReady).toEqual(["chat", "jobs"]);
+    expect(productionPlan(parts, "available", { chat: { upTo: 2 } }).toReady).toEqual(["jobs"]);
+    const small = productionPlan(parts, "small", {});
+    expect(small.toReady).toEqual([]);
+    expect(small.rows.every(({ why, settings }) => why === undefined && settings.upTo === 1)).toBe(
+      true,
+    );
+  });
 });

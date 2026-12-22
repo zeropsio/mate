@@ -244,6 +244,8 @@ export interface ReleaseReviewViewProps {
   /** The project it is of: over its title, and its Board at its foot. */
   readonly project: ReleaseSheetProject;
   readonly problems?: ReadonlyArray<ReleaseSheetProblem> | undefined;
+  /** The parts whose containers it changes (`ContainerMoves`); none where nothing moves. */
+  readonly moves?: ReactNode;
   /**
    * What the release reads that production's vault lacks: `reading` while its code and
    * production's vault are read (the plan stays, the button waits), then each value a row of the
@@ -1452,8 +1454,13 @@ function ProductionReleaseView(props: ReleaseReviewViewProps) {
       seat={props.seat}
       added={offered || values === undefined ? undefined : valuesAdded(values.steps)}
       needs={
-        !offered || values === undefined ? undefined : (
-          <ReleaseValueRows values={{ steps: values.steps, onSave: values.onSave }} />
+        !offered || (values === undefined && props.moves === undefined) ? undefined : (
+          <>
+            {values === undefined ? null : (
+              <ReleaseValueRows values={{ steps: values.steps, onSave: values.onSave }} />
+            )}
+            {props.moves}
+          </>
         )
       }
       beside={
@@ -1837,6 +1844,8 @@ export interface RollbackReviewViewProps {
   readonly titleId?: string | undefined;
   readonly onRollBack: () => void;
   readonly onClose: () => void;
+  /** The parts whose containers going back changes (`ContainerMoves`); none where nothing moves. */
+  readonly moves?: ReactNode;
 }
 
 /** One of a roll back's lists: its changes and how many, or what is said in their place. */
@@ -1990,6 +1999,7 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
       }
       project={props.project}
       seat={props.seat}
+      needs={props.moves}
       foot={foot}
       onClose={props.onClose}
       onPress={(pressedOne) => {

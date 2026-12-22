@@ -6,6 +6,7 @@
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
+import type { ContainerNote } from "~/zerops/containerNote.logic";
 import type { ProductionSlot, PutLiveSheetView } from "~/zerops/putLive.logic";
 
 import { NOW } from "./time.fixtures";
@@ -30,6 +31,24 @@ export const LIVE_SHAPES = [
     needs:
       "An app that works as several copies at once: sessions and uploads in the database or storage, not in one copy; jobs and migrations run once; a reconnect when the database switches servers.",
     costs: "What its 5 copies use, plus the Serious core's monthly fee.",
+  },
+] as const;
+
+/** What each part's comment in `zerops.yaml` says: one of each kind. */
+export const PART_NOTES: Readonly<Record<string, ContainerNote>> = {
+  web: { kind: "several" },
+  bot: { kind: "one-fine", why: "Only one may answer the chat." },
+  chat: { kind: "one-for-now", why: "people would miss each other's messages." },
+  jobs: { kind: "not-known" },
+};
+
+/** The answers once the comments are read: no promise that every part is highly available. */
+export const NOTED_SHAPES = [
+  LIVE_SHAPES[0],
+  {
+    ...LIVE_SHAPES[1],
+    figures:
+      "Higher cost: the database and every part that is ready run on several servers, and keep running when one fails or Zerops does maintenance.",
   },
 ] as const;
 

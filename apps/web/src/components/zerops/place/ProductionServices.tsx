@@ -36,6 +36,7 @@ import { Row } from "../../ui/row";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
+import { ReadyTick } from "./ContainerNotes";
 
 const SCALING_DOCS = "https://docs.zerops.io/features/scaling";
 
@@ -49,8 +50,11 @@ export function ProductionServices({
   disabled,
   onEdit,
   onReset,
+  mate,
 }: {
   readonly plan: ProductionPlan;
+  /** The person's own Mate here, which the press sends to get parts ready; none without one. */
+  readonly mate?: string | undefined;
   /** The service open as the dialog opens: a design state. */
   readonly opened?: string | undefined;
   readonly disabled?: boolean | undefined;
@@ -82,6 +86,11 @@ export function ProductionServices({
           />
         ))}
       </List>
+      {mate === undefined || plan.toReady.length === 0 ? null : (
+        <div className="py-1">
+          <ReadyTick disabled={disabled} mate={mate} parts={plan.toReady} />
+        </div>
+      )}
       <Total plan={plan} />
       {plan.severalContainers ? (
         <Text render={<p />} variant="note">
@@ -167,7 +176,12 @@ function ServiceRow({
             }
             controlStays
             line={
-              <WholeParts parts={[...row.words.split(PART), ...(row.edited ? ["changed"] : [])]} />
+              <>
+                <WholeParts
+                  parts={[...row.words.split(PART), ...(row.edited ? ["changed"] : [])]}
+                />
+                {row.why === undefined ? null : <span className="block">{row.why}</span>}
+              </>
             }
             lineUnderControl
             lineWraps
@@ -208,41 +222,43 @@ function Settings({
   const freeMost = (words: string) => (limits.freeTier ? ` Free tier: up to ${words}.` : "");
   return (
     <>
-      <Setting
-        label="Highly available"
-        note={
-          !service.haOffered
-            ? "This type runs on one server only."
-            : service.managed
-              ? settings.ha
-                ? `${service.servers ?? "Several"} servers: keeps running when one fails. Can't be changed later.`
-                : "One server: down while it fails or is maintained. Can't be changed later."
-              : settings.ha
-                ? "At least 2 containers: keeps serving when one fails. Turn off if your app can't run as several at once."
-                : oneOrMany(
-                    settings.upTo,
-                    "One container: down while it fails. Turn on once your app can run as several at once.",
-                    "No spare container: down while its only one fails at low load. Set Containers to 1 if your app can't run as several at once.",
-                  )
-        }
-      >
-        <Switch
-          aria-label={`Highly available: ${service.hostname}`}
-          checked={settings.ha}
-          disabled={disabled === true || !service.haOffered}
-          onCheckedChange={(ha) => onEdit({ ha })}
-        />
-      </Setting>
+      {service.note !== undefined ? null : (
+        <Setting
+          label="Highly available"
+          note={
+            !service.haOffered
+              ? "This type runs on one server only."
+              : service.managed
+                ? settings.ha
+                  ? `${service.servers ?? "Several"} servers: keeps running when one fails. Can't be changed later.`
+                  : "One server: down while it fails or is maintained. Can't be changed later."
+                : settings.ha
+                  ? "At least 2 containers: keeps serving when one fails. Turn off if your app can't run as several at once."
+                  : oneOrMany(
+                      settings.upTo,
+                      "One container: down while it fails. Turn on once your app can run as several at once.",
+                      "No spare container: down while its only one fails at low load. Set Containers to 1 if your app can't run as several at once.",
+                    )
+          }
+        >
+          <Switch
+            aria-label={`Highly available: ${service.hostname}`}
+            checked={settings.ha}
+            disabled={disabled === true || !service.haOffered}
+            onCheckedChange={(ha) => onEdit({ ha })}
+          />
+        </Setting>
+      )}
       {service.managed ? null : (
         <Setting
           label="Containers, up to"
-          note={`Zerops adds and removes containers with load.${freeMost(String(limits.containers.most))}`}
+          note={`${service.note !== undefined && settings.upTo === 1 ? "One container: down while it fails." : "Zerops adds and removes containers with load."}${freeMost(String(limits.containers.most))}`}
         >
           <Stepper
             disabled={disabled}
             label="Containers, up to"
             max={limits.containers.most}
-            min={leastContainers(settings)}
+            min={service.note === undefined ? leastContainers(settings) : 1}
             onChange={(upTo) => onEdit({ upTo })}
             value={settings.upTo}
           />

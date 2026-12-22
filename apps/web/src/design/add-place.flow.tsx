@@ -35,6 +35,8 @@ import {
   LIVE_SHAPES,
   LIVE_SLOTS,
   LIVE_VIEW,
+  NOTED_SHAPES,
+  PART_NOTES,
 } from "./add-place.fixtures";
 import { ADD_STAGE_MODEL, BRANCH_DRAFT, NEW_DRAFT } from "./stages.fixtures";
 
@@ -351,6 +353,26 @@ const PLAN_CROWDED: ReadonlyArray<PlanService> = [
   },
 ];
 
+const appPart = (hostname: string): PlanService => ({
+  hostname,
+  kind: "Bun 1.4",
+  managed: false,
+  haOffered: true,
+  limits: PAID,
+});
+/** An app of four parts and a database, as today's window has it, and with each part's comment. */
+const PLAN_MIXED: ReadonlyArray<PlanService> = [
+  appPart("web"),
+  appPart("bot"),
+  appPart("chat"),
+  appPart("jobs"),
+  PLAN_ALMANAC[0]!,
+];
+const PLAN_NOTED = PLAN_MIXED.map((service) => {
+  const note = PART_NOTES[service.hostname];
+  return note === undefined ? service : { ...service, note };
+});
+
 const PLANS: Partial<
   Record<
     State,
@@ -359,6 +381,8 @@ const PLANS: Partial<
       readonly shape: "small" | "available";
       readonly edits?: PlanEdits;
       readonly opened?: string;
+      /** The comments are read: the answers' words and the person's Mate go with them. */
+      readonly noted?: true;
     }
   >
 > = {
@@ -388,6 +412,10 @@ const PLANS: Partial<
     shape: "available",
     edits: { notificationsworker: { ha: false, upTo: 1 }, cron: { ha: false, upTo: 1 } },
   },
+  "plan-mixed": { services: PLAN_MIXED, shape: "available" },
+  "plan-mixed-notes": { services: PLAN_NOTED, shape: "available", noted: true },
+  "plan-mixed-small": { services: PLAN_MIXED, shape: "small" },
+  "plan-mixed-small-notes": { services: PLAN_NOTED, shape: "small", noted: true },
   "plan-max": {
     services: PLAN_ALMANAC,
     shape: "available",
@@ -415,9 +443,10 @@ function PlanDialog({ state }: { readonly state: State }) {
       sending={false}
       setupMissing={false}
       way={undefined}
+      mate={plan.noted ? "Lark" : undefined}
       services={plan.services}
       shape={plan.shape}
-      shapes={LIVE_SHAPES}
+      shapes={plan.noted ? NOTED_SHAPES : LIVE_SHAPES}
       view={LIVE_VIEW.picked}
       zeropsName="Almanac - production"
     />

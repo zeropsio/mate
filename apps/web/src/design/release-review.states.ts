@@ -22,6 +22,19 @@ export default {
     { id: "p98-failed", label: "P98 · v0.4.2 failed at api: Release again, or ask Lark" },
     { id: "release-reading", label: "Release · reading what goes out and what production needs" },
     { id: "release", label: "A release" },
+    {
+      id: "release-more-containers",
+      label: "Release · its app can run on several now: 1 to 2–4 containers, with Keep 1",
+    },
+    {
+      id: "release-fewer-containers",
+      label: "Release · its app cannot any more: 2–4 to 1 container, why, Keep 2–4, Juno's line",
+    },
+    { id: "release-new-part", label: "Release · it brings a new part, on one container for now" },
+    {
+      id: "rollback-fewer-containers",
+      label: "Roll back · the older version says nothing: 2–4 to 1 container, with Keep 2–4",
+    },
     { id: "release-one", label: "Release · one change, one service" },
     { id: "release-create", label: "Release · ready, with a service to create first" },
     {

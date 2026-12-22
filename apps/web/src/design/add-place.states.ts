@@ -120,6 +120,20 @@ export default {
       label:
         "Put live with the app's widest values: 10 containers, 8 dedicated cores, 47.875 GB of memory",
     },
+    {
+      id: "plan-mixed",
+      label: "Put live, For real customers, an app of four parts and a database, as today",
+    },
+    {
+      id: "plan-mixed-notes",
+      label:
+        "The same with the parts' comments read: one ready, one fine on one, one for now, one not known; the ticked line",
+    },
+    { id: "plan-mixed-small", label: "The same app, Trying it out, as today" },
+    {
+      id: "plan-mixed-small-notes",
+      label: "The same app, Trying it out, with the comments read: none of it is said",
+    },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },
     { id: "live-failed", label: "Production that stopped: the dialog again, its steps a link" },

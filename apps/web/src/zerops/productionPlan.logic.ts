@@ -14,6 +14,8 @@ import type { PutLiveShapeChoice } from "./putLive.logic";
 type ProductionShape = PutLiveShapeChoice["shape"];
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
+import { mayBecomeReady, whyOne, type ContainerNote } from "./containerNote.logic";
+
 /** A service the release creates, by what a person may set on it. */
 export interface PlanService {
   readonly hostname: string;
@@ -31,6 +33,11 @@ export interface PlanService {
   readonly servers?: number | undefined;
   /** What the organization may set it to (`serviceTypeLimits`, `useServiceTypeLimits`). */
   readonly limits: ServiceLimits;
+  /**
+   * Whether an app's part may run in several containers, as its setup's comment says it; none on a
+   * managed service, and where nothing reads the comments yet.
+   */
+  readonly note?: ContainerNote | undefined;
 }
 
 /**
@@ -111,9 +118,11 @@ export type PlanEdits = Readonly<Record<string, Partial<ServiceSettings>>>;
  */
 export function presetOf(service: PlanService, shape: ProductionShape): ServiceSettings {
   const customers = shape === "available";
+  // A part whose comment does not say it can run in several starts on one, for customers too.
+  const several = customers && (service.note === undefined || service.note.kind === "several");
   return {
-    ha: customers && service.haOffered,
-    upTo: !service.managed && customers ? CUSTOMERS_UP_TO : 1,
+    ha: several && service.haOffered,
+    upTo: !service.managed && several ? CUSTOMERS_UP_TO : 1,
     cpu: "shared",
     cores: 2,
     memory: 2,
@@ -145,6 +154,12 @@ export function settingsOf(
 ): ServiceSettings {
   const merged = { ...presetOf(service, shape), ...edits[service.hostname] };
   const { limits } = service;
+  if (service.note !== undefined) {
+    // Its number alone says it: more than one is at least two.
+    const upTo = clamp(merged.upTo, 1, limits.containers.most);
+    merged.upTo = upTo;
+    merged.ha = upTo > 1;
+  }
   return {
     ha: service.haOffered && merged.ha,
     upTo: service.managed ? 1 : clamp(merged.upTo, leastContainers(merged), limits.containers.most),
@@ -241,11 +256,21 @@ function containerWords(service: PlanService, settings: ServiceSettings): string
     : `${least} ${oneOrMany(least, "container", "containers")}`;
 }
 
-/** A row's plan in words: "HA · 2–4 containers · Shared, up to 2 cores · up to 2 GB". */
-export function planWords(service: PlanService, settings: ServiceSettings): string {
+/**
+ * A row's plan in words: "HA · 2–4 containers · Shared, up to 2 cores · up to 2 GB". A part with a
+ * comment says its number alone, and that one is for now where a Mate can get it onto more.
+ */
+export function planWords(
+  service: PlanService,
+  settings: ServiceSettings,
+  shape?: ProductionShape,
+): string {
+  const { note } = service;
+  const forNow =
+    note !== undefined && shape === "available" && settings.upTo === 1 && mayBecomeReady(note);
   return [
-    settings.ha ? "HA" : "Non-HA",
-    containerWords(service, settings),
+    ...(note === undefined ? [settings.ha ? "HA" : "Non-HA"] : []),
+    `${containerWords(service, settings)}${forNow ? " for now" : ""}`,
     `${settings.cpu === "shared" ? "Shared" : "Dedicated"}, up to ${cores(settings.cores)}`,
     `up to ${gigabytes(settings.memory)}`,
   ].join(" · ");
@@ -257,6 +282,8 @@ export interface PlanRow {
   readonly words: string;
   readonly price: Price | undefined;
   readonly edited: boolean;
+  /** For real customers: why the part is on one, in its comment's words. */
+  readonly why: string | undefined;
 }
 
 export interface ProductionPlan {
@@ -273,6 +300,8 @@ export interface ProductionPlan {
   readonly edited: string | undefined;
   /** Some runtime may run as several containers: what the app must handle stands under the rows. */
   readonly severalContainers: boolean;
+  /** For real customers: the parts on one that a Mate can get onto more. */
+  readonly toReady: ReadonlyArray<string>;
 }
 
 /** Only what differs from the answer, as it will run: "1 container, dedicated, up to 4 GB". */
@@ -305,7 +334,8 @@ export function productionPlan(
     return {
       service,
       settings,
-      words: planWords(service, settings),
+      words: planWords(service, settings, shape),
+      why: shape === "available" && service.note !== undefined ? whyOne(service.note) : undefined,
       price: priceOf(service, settings),
       edited: KEYS.some((key) => settings[key] !== preset[key]),
     };
@@ -330,7 +360,15 @@ export function productionPlan(
         ? undefined
         : `${[...Map.groupBy(edited, (row) => changeWords(row.service, shape, row.settings))].map(([words, rows]) => `${listWords(rows.map((row) => row.service.hostname))}: ${words}`).join("; ")}.`,
     // By the most a runtime grows to, HA or not: a non-HA worker growing to 4 runs its jobs four times.
-    severalContainers: rows.some((row) => !row.service.managed && row.settings.upTo > 1),
+    severalContainers: rows.some(
+      (row) => !row.service.managed && row.service.note === undefined && row.settings.upTo > 1,
+    ),
+    toReady:
+      shape === "available"
+        ? rows.flatMap(({ service: { hostname, note }, settings }) =>
+            note !== undefined && settings.upTo === 1 && mayBecomeReady(note) ? [hostname] : [],
+          )
+        : [],
   };
 }
 
