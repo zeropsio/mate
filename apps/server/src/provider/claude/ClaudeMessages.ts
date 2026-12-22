@@ -368,11 +368,12 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
       }
       yield* backfillThinkingFromSnapshot(context, message);
       // A refused limit's reply is the CLI's own sentence ("You've hit your monthly spend limit…"),
-      // not the agent's words: the run's usage-limit end says it in Mate's, with its ways on.
+      // not the agent's words: the run's usage-limit end says it in Mate's, with its ways on. So is
+      // a refused login's ("Run `claude auth login`…"), which the run's own failure says.
       if (context.turnState.summarised === false) {
         // Before it compacts for a Summarise, Claude Code only says why it does not: the turn's end.
         context.turnState.summaryRefusal = extractAssistantTextBlocks(message).join("\n").trim();
-      } else if (message.error !== "rate_limit") {
+      } else if (message.error !== "rate_limit" && message.error !== "authentication_failed") {
         yield* backfillAssistantTextBlocksFromSnapshot(context, message);
       }
     }
