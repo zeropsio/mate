@@ -1,0 +1,254 @@
+{
+  "you_hi": {
+    "text": "Ahoj, tak co je hotové?",
+    "ms": 1920,
+    "step": 20,
+    "level": "ALj////77su6wdfo7ezs7vDx8vDt6uPMXgAAAAAAAAAAAAAAAABa7///5XkAAD06AABAnrSa3/ny8fHw9fPs2cG8y+Lv4HgAACLU9PLbusf0+fn28urm2sm8qE8AAAAA",
+    "open": "ANT/////53FOUni86OzQjG1oZmNgXVlPJAAAAAAAAAAAAAAAAAA2w///s0AAADEcAAAWICs9dKCTbmJia4OQeVZRW5XEjTQAABt6q7WVS2W0xsjJzMW/tZx/ViIAAAAA",
+    "spread": "QA0AAAAAABZsIgAAAAAADWOMssjh4Ml+XQkAC4Num5iVZUVQV00uCQwJBw0jVien3Xxl7eDkIA4IXsLJso5TEjEsAwAAAAAMLFIPCwoAAB4qLS80NjI2MBkbLCwyclZS",
+    "words": [
+      ["Ahoj,", 0.02],
+      ["tak", 0.76],
+      ["co", 1],
+      ["je", 1.18],
+      ["hotové?", 1.36]
+    ]
+  },
+  "mate_hi": {
+    "text": "Ahoj. Výběr času. Máš ho vedle, můžeme ho projít.",
+    "ms": 5420,
+    "step": 20,
+    "level": "AAAmAAgAaO7///ji2tjo9f/89OjZy8Kvf0UKGDUAAAAAAAAAAAAAAAAAAAAAAAAADgAAElZ5nc/q6ejnyKSLdNT1/v79/////+Pe2LQ0AAATL3KUp6Gi9vvim3h9fWdYU15YVJqwrJVkSQgoIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgcAITC1ef5//z///jZmpWHjYp9eHGYwuD0+/786LersMzu9N+GYmCSw8/Q4Nzf3drSuZdiAgATLRoCAAQAAAIAAACLwtbg6/D09vDetIyPq83g5dy6z9DV2trb28/CucTZ4M1bNAYlOq/n0Nrv6urq49nAuK+mn5FsAQAAAAAAABkbKhUmAxwAIAAAAA==",
+    "open": "AAAXAAYAYPD84biKhIOPpbysi3RkVE5FPioHEBoAAAAAAAAAAAAAAAAAAAAAAAAACQAACSIvPFBbWFdXT0A1Mlpve4yp1f///7eulGgZAAAMH0FQTmdh5PfLY1JMODIuKS8yP0heZVI1RwcfFgAAAAAAAAAAAAAAAAAAAAAAAAAAAAUPADJMVpfU0ZDY5saCSEw7QERJQkBTbpTQ9//8wGNRWXeXk288Jis+UVpjoqexqay2gUQxAQAMKBcCAAMAAAIAAAA0SlNmdXh2c2ZZRjk7R2aXontYW1+Pn6CimHhiXHOfspM1HwQWM3XGo4msppd1WVFGRUJAPDUoAAAAAAAAABgSIRImAxcAEwAAAA==",
+    "spread": "njpCOj5ABgAAAgcXNjUTDQACCQ4wT3mLf4iIdI9eUEKSk5OTk5OTk5OTk5OTk5M6QDFXhIy2xqGzvtLJeRYXY3RYZWZOOyMaAgsOGiQ/Mr6pqM/k//J6DQwCOZmYs5+1pK+jmjwAAAAVGiI5VzI7k5OTk5OTk5OTk5OTk5OTIUA9Lio6dSowNwAADFUTCBpEyOz+/f/5n4tcJAYAAAAAAAAcJAAGEhwKIpy6QUEgAAsMEBIGBjI0RE0ZNExrhndbLxEZRYxENS4BAAAFEzB48f//y2McBgILGgsAAAAAAAYYKQcAAAAAAAAFWgUAAAwAAQMioeD/w4+Kpd7TjnVLWj5Calutw5JgNTg3Lzpkkw==",
+    "words": [
+      ["Ahoj.", 0.12],
+      ["Výběr", 1.04],
+      ["času.", 1.58],
+      ["Máš", 2.66],
+      ["ho", 2.97],
+      ["vedle,", 3.2],
+      ["můžeme", 3.94],
+      ["ho", 4.45],
+      ["projít.", 4.66]
+    ]
+  },
+  "you_points": {
+    "text": "Ten nadpis je moc velký. A ty časy bych chtěl po půl hodině.",
+    "ms": 4000,
+    "step": 20,
+    "level": "2P7/9+739vHu9fT1/PvXTQAADAAAAN//9M3ArqOgieHu9Pn28PX6/Pj8+uF2AFGkrpumwcH4//z59PDs2XoAADNSxdfQxbipoJaCUgAAAAAAAAAAAAAAAAAAAAC2//7ZVgAAhvL976MmAEiInYnv/+69u6SjpLz7+enUx7m//f//+LtpTUxDPFJQW1wAAAAi4fz59vPu692GAACU8f72rx0Ac93q7Ozu9PXw3ce9yOLx9eTMtdP7//f6+PPu6ebk3dC9lDEAAAA=",
+    "open": "cKWxpXVqa3NtY2OY1uKPJAAACQAAAGRvZE4/ISgcO1ZfY3CKj2RkZpvh4oEvABYmL0hKSVKv1cjVxKiSbzIAACQoSFBQTUhBPTkwHgAAAAAAAAAAAAAAAAAAAADR//+uLAAAOmVoZEEOACY1PD2l7b5YPi0nJExnamlYSEJOdXdyaUkzN0M1NFBcaE0AAAARXHievMipmHY3AABYv9SyWgwAL2Jrc292jpaGbFFQVX++p2dLQE1jaGZjY2FgXmFxiJqXZxgAAAA=",
+    "spread": "N09UTCkOBw0JCg4cGgkAAx5hUrb/P3GwnprJfnDJtMHR07d2MRsaEQAAAAAFWltvjMFyEScXFCANGyoWBQoiJy1IttHm3dva0qiZlDg8QVU5O0pIQmFzqYxPSlMIAAAAAAtVa5/AoHvF6P////8OBwIoanp/hY27sXcfAAA1W32FiK7bwKmRSlAbCg+1x+LnxaE/GBUtHAIGCx8AAAAAAAUvHQAAAAACAAgSARwrGAAAByIdRdLQuEEIAAUuZ5iEaFAqFBaFnLk=",
+    "words": [
+      ["Ten", 0],
+      ["nadpis", 0.24],
+      ["je", 0.67],
+      ["moc", 0.85],
+      ["velký.", 1.09],
+      ["A", 1.84],
+      ["ty", 1.96],
+      ["časy", 2.13],
+      ["bych", 2.42],
+      ["chtěl", 2.71],
+      ["po", 3.06],
+      ["půl", 3.24],
+      ["hodině.", 3.47]
+    ]
+  },
+  "mate_note": {
+    "text": "Jo, píšu si to.",
+    "ms": 1280,
+    "step": 20,
+    "level": "AABhqsLW7/////7zyFo2KSQICknS8fTv59ywmaOln5x9xeDg39q4ZW9rcW3J1qMoAAAom+jh1buBNBEZAwAAAA==",
+    "open": "AAAjPkdRa5WorsLAgjgiFhQFBjxWYF9bWVRDP0A9Q0pCVWhvcm5UQUIxNTtfc0sRAAAgarPMwolOMgwUAwAAAA==",
+    "spread": "ls/EydOQTRUBAAAAAAwACBkSJ35wpa+8i9z/////////ZB0NAAg6dY20sK5HJTE4YWJ+HwMAAAAQLTYwP0Eyng==",
+    "words": [
+      ["Jo,", 0.04],
+      ["píšu", 0.28],
+      ["si", 0.65],
+      ["to.", 0.87]
+    ]
+  },
+  "you_maybe": {
+    "text": "Možná by tam někdy mohla být i fotka. Ale to teď nech.",
+    "ms": 3680,
+    "step": 20,
+    "level": "5fz///z57da/mbHc9fP3+fr6+vnvw7qw4P76310AWO7//u7r8vLw8vb18e7r0LGp1d/Izfj57un09fb0+PDPv9Tl8v//88a3r6nX6+jl4dJ9AAAlPwQAAF/F293a0JIoHCVj5Pf23FkAACUwAAAJn+vy59mtaQAAAAAAAAAAAAAAAAAAAABF7v//+uzm6fLtyEkAAHzu9eyiIwAAufb167BBABRe3+/w6ubh28udOzEpJScNAAAAAA==",
+    "open": "WmNkmNrFclNIPkRaaJv2///////0X0RBZHhvXCQANcH//8pqZ2JfYGNkbH+EX0BAVVhJUmhraWNeYGq55bpvUnWRyf//+ntCPjxSW1pZVlAuAAAbKgMAACZMVVVUTjYREhg+ruPViSkAAB4jAAAHbNP///q2QwAAAAAAAAAAAAAAAAAAAABQ/////9CFkb6kbSAAAD+QrqRRDwAAWo6gik4YAAwpV2JmlbCqm35KJCIdHSELAAAAAA==",
+    "spread": "KisnAAAACNH///83DRALDAsMBgAAAAAVapiWjF9lNwYHAQALDQwAAQAffXJWPUOIflkMusKxklEUFwoAAAAAFwAAAQAAAAAAAF/Q3dLGxqRIsVxdL1L4/5HNyri6yairq7sgAAAAAAAbaG54REElCgcFAQAAABI0RU9QRjxoSUtWooRtRFMSAAAAAAYNEBwjISZOaCEVCQAADBtJNEw9MDHQqeTVExQfNTI6PS9svcG/sH6SgXEzYA==",
+    "words": [
+      ["Možná", 0],
+      ["by", 0.37],
+      ["tam", 0.56],
+      ["někdy", 0.81],
+      ["mohla", 1.18],
+      ["být", 1.55],
+      ["i", 1.8],
+      ["fotka.", 1.93],
+      ["Ale", 2.68],
+      ["to", 2.88],
+      ["teď", 3.03],
+      ["nech.", 3.22]
+    ]
+  },
+  "mate_leave": {
+    "text": "Dobře, fotku nechám být.",
+    "ms": 2240,
+    "step": 20,
+    "level": "AAAjAAAKmbGpgsn////ns5e1+f/LnZ7L7Pb49vXt1K+NXAcAAAAAACMvUFCE6vbITDYoM21CAABFkN3q6OLi5fTs0Xl8XF9fXo7o8vT19vHs593Y2dXEkXh9xNLMycSfLCUAAAAAPDBNNR4hIQAAAA==",
+    "open": "AAAVAAAENz8+NF2Zua6NTjlkdndfSEhihJisssvmwG1ALAQAAAAAACMqU1hWrqBqKx8ZKE41AABQSnGOgV9fdpSRZ0JQRVBJTky50N3r6tjHtZRrYlhQOC0zT01MS0g9EQ8AAAAANSkyKxYfHAAAAA==",
+    "spread": "Ujg4O1acVV4hiZIZAAEDAAMnEStrp61COjY3MBsQDCpRTHdrVo22jYOUcF4cAAANIgcAjKKceEYJAAAAACQ1ERQ5gL/dvaq6uqQcCgQAAAAAAgAPIBUTJiNfd8zHorqXnX1YTj5zTGLEs6NIR0c9kw==",
+    "words": [
+      ["Dobře,", 0.12],
+      ["fotku", 0.82],
+      ["nechám", 1.25],
+      ["být.", 1.76]
+    ]
+  },
+  "you_cancel": {
+    "text": "A to Zrušit dej pryč.",
+    "ms": 1460,
+    "step": 20,
+    "level": "ALz///nOTQAAtPr99dzJxM7s4fD69ee8l46wnY/k+dJtBD29vq+f5P/99vPy7+KTAAAAKtzo4/jx5NCRCwAVeJmcootOAAAAAA==",
+    "open": "ANj///+RKAAAXpy2nmBKRk1nbXSDe2lKRzpDOTdcZ1YoAhpMR0A8Y4urlHRoYVw5AAAAGIeSa3JqYVo6BAANNTo6PDYqAAAAAA==",
+    "spread": "QREAAAAAAAJFFhIMCBNNn0Q3KSkAAACG/P////+vroFssp0/AACfeWM/QZK/0JZkPUlfOQ4fX46xxYx3pYTj////////mj1NZg==",
+    "words": [
+      ["A", 0.02],
+      ["to", 0.14],
+      ["Zrušit", 0.33],
+      ["dej", 0.76],
+      ["pryč.", 1.01]
+    ]
+  },
+  "mate_ask": {
+    "text": "Můžu. Jak ale potom zákazník objednávku zruší?",
+    "ms": 4500,
+    "step": 20,
+    "level": "AAAjADsAAAAdp8rh8v3///////ns06eJjo6+ycKzk1ABLBYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB8AYrLP7f///8A1ERZhS4FbPG+lzeDo6ejn+v770EMYDwBo0evecicAAF7J+/nx7+Pe3dvYyqeeuOXs7Onl2LMnBx9Dtu/16MWmj5W/1tzd29nSskADHA0pZj99uNbXoY5suebs8vewg5vP3+Ll7e3u7uvgw2lJX0xKOTUAJjnD1tvd17qgo8De2uXn3KN8koh/hHhvUICfoJ6bl5eOcz4bACkAAAAA",
+    "open": "AAAWACMAAAALP01XYpSdoqKdk4FtWUg9QT9SXFlNRi8BJxIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABIAJERQgtDY0YQsCxBPNlVPOFiNvdPe0sC9/P//wjUaDABPo6p5OxsAAEyQ/ffY0JVlZWZ7ZkZBYbTe7OjbvoAdBhY7gOjYp2VHOTtLXWNmZ2ZeRxkBCwsgPypWqLCSRzoqUWNxlKBlMzxQWV10oLLFzsi2hT0+ZFJVQS4ALDFacnpzbFBGQ1d3anV0Y05QUEA4MjMxJzE9PTo4Nzc0LBkOABwAAAAA",
+    "spread": "ZzQuRkA/M01nTUJAQgAAAAAAAAARkeX///+cRQ8TCxsdMDk6k5OTk5OTk5OTk5OTk5OTk5OTk5OTRHvCmmmCPx0jHhcqEiSnaCIGAAACAAAECQsAAAAAAAAABgw+AAADFAAAFmgAAAAAAAAGDwoAADxZEQAAAAAAAAAcBguKEgAAABZWh1kbAAAAAAYNOEtkTZSHBxEBAAAAAAAAVU1VMSgqKVYfIiwOAQMAAAAABWSRenRHJjMuAAAAAAAAAC9LWzIMIwwIHXjJ/////////+Sqk7PBgWdLO5Nsg106QZOT",
+    "words": [
+      ["Můžu.", 0.08],
+      ["Jak", 1.2],
+      ["ale", 1.51],
+      ["potom", 1.82],
+      ["zákazník", 2.28],
+      ["objednávku", 2.97],
+      ["zruší?", 3.82]
+    ]
+  },
+  "you_order": {
+    "text": "Hm, to je pravda. Tak ho nech, jen menší. To je všechno, udělej to.",
+    "ms": 5200,
+    "step": 20,
+    "level": "fri7xNnu+vn28/Lw7+7s5djNwbCQPgAAAAAAAAAAAAAAAAA15P7++fj3+fr2434AANrd+f//98Cvvca7wPb99eSzagAAAAAAAAAAAAAAAAAAAADU///4lQMQfqDGyeTz8PL59/Ty7eW7VT46Mi0mAAAAAAAAAAAAAAC22un7//vx9/n28/z///7+9vf687yXo6Wgo4nE4tfHvK6hmIJEAAAAAAAAAAAAAAAAAAAAovv//fn59/v69M5aHSoteJ6yq57N//zhgUlIRtv7/Pn8+/jrymUAAAAAAAAAAAAAAAAAgOHw7N3Ht/D///rx8v799/b19eqTAAAAjfH28OO4XwAAAAA=",
+    "open": "Q1BQT2VbY2hoaGdnZmVla2tlW1VHIQAAAAAAAAAAAAAAAAAkgKu2h2llZneJfDkAAIiGzf//1V0/SEpDTo3i//+0RgAAAAAAAAAAAAAAAAAAAACy///cWQESaVtVU47TvWxpb6m9vJxZLyswIyMkAAAAAAAAAAAAAABEUFhmd5OTZmVuamRlbaqnkGhmYEc+PD07OzNHVFNOSkM+OTAZAAAAAAAAAAAAAAAAAAAAVJy0q3poZGt/i2YlFBocMj5DQD1WhpR1Oj85NlVlaaPa7fbLizcAAAAAAAAAAAAAAAAAP2tycFNHQ19tg5eGhLaqiXNxZ145AAAAR5fE4e+tOgAAAAA=",
+    "spread": "JyghLgAACAsMCggMCQoGAQAAAAAAAwIADiJ5c4iiPktdSkhUGw0GGJPKzrGAMxtdWhQgJhUJAwBCTxIAjk4YBwAAAB0wR1NLMVNVSE1UW01FMz0ADAgBCidFLDYlFgAAAAcZIDQzNydKqbi6vKyZoH56Vyg5O0FaoOnf48q4qXs0Fg0DBhgXEDBOKBgMAMH////////53N3f3M28pqOMNzJOZCsyRj5TVlFROVQ/HhIKBDes1MOfTymVmrG6//////+halE8q6GwYRUNFRMDAAAAAAAPEhEja46glvX/m3ZFBAAAACclbr7CiEQYDiI3V6CtyrJriJxVPQ4MAAAAAA5WUF8=",
+    "words": [
+      ["Hm,", 0],
+      ["to", 0.7],
+      ["je", 0.84],
+      ["pravda.", 0.97],
+      ["Tak", 1.66],
+      ["ho", 1.83],
+      ["nech,", 1.95],
+      ["jen", 2.44],
+      ["menší.", 2.71],
+      ["To", 3.48],
+      ["je", 3.63],
+      ["všechno,", 3.78],
+      ["udělej", 4.5],
+      ["to.", 4.89]
+    ]
+  },
+  "mate_ok": {
+    "text": "Dobře.",
+    "ms": 620,
+    "step": 20,
+    "level": "AABYjINeh9///8mWhXrJ7+eUdZO5vbWskVgsAAAAAA==",
+    "open": "AAAgMzEkS5fq9Z9FNjBooopEOERmeYF7TDAfAAAAAA==",
+    "spread": "Q39uRg4wmw8AAAAAACEgBSSntns2ODVAUoJncHVgkw==",
+    "words": [["Dobře.", 0.04]]
+  },
+  "mate_will": {
+    "text": "Zmenším nadpis i Zrušit a časy dám po půl hodině.",
+    "ms": 4080,
+    "step": 20,
+    "level": "AAA1oqqiqrfO5vj///////779uehbpGUoYx8ytvc3ODi39vX1tXS0NHW4Ons0U0NABNLOAAFAa3k6Obh0alfXGZlWFFXQh8AAwCZzeft38i6u93yz+rx7ty3hIOilJCUgLjf5ujeiwcVLQA8JEMBD33F4ccrTzBnkpHe/u65hnd4dnaW2+LVlIiW4v//+/79+/n39Ozf2NXSxoEOAABF0PTsnk06ATy84+/z8/Py9fz71bG20urx2Zd/aJDG4eHZ0sjJw7mqi14LAAAO",
+    "open": "AAAVQURGRkxVWV5jfZCPiHNpZV1ALzgzRUE5T1lbXmx5eGVjXmR6a2Bbhq+8pTsMAA43JgAEAU94gYN7akguKy00LyosIQ8AAgA7TltrYlFMSnKbZHuKg3JTSUtKPDxCPk92g4FzRgQMFwAwGicBD12rv30lQBUmTlyRz6prWT8yOD9GdHVpRDRGjtvU3+/38url1L2UYmBjZTYHAAA2n7KbViw0ATBggJaWj4iFiaqyfI5we5mKXT0wKDpKU1VXWFZfbGpcRTYHAAAI",
+    "spread": "OmeBTnFzjHQpO1pIDBcgKy80MCGK8v//////yYV4dD4lCQgOBQMABh8wAwEAACsUBXyAi2VEklhNVT9KV6HVxsirrqClmMqFttGQ1MVeaXdrhRgDNwkBBAlz3Pz//////ptdXFZZLENJR25ubBNpEgAAAAcWIcXw39EaAwImlpetnsGONUNdDxt3GAULCQMEBAAAAAAAFg8CAB0SHCZLAAAAAAAABnIeAAAAAAAAAAAACQQQCAAAJAYmudDuvFMYASIsHiQzaYB8d204",
+    "words": [
+      ["Zmenším", 0.04],
+      ["nadpis", 0.67],
+      ["i", 1.23],
+      ["Zrušit", 1.39],
+      ["a", 1.94],
+      ["časy", 2.1],
+      ["dám", 2.5],
+      ["po", 2.81],
+      ["půl", 3.05],
+      ["hodině.", 3.37]
+    ]
+  },
+  "mate_hold": {
+    "text": "Dobře, nechám to ležet.",
+    "ms": 2140,
+    "step": 20,
+    "level": "AABiorSjsvb//9+7qtX9/cOhqc/z///++/Pkx6SDWh0ACwAAJZi/097r5sV3eWhqb3vh8fHx7uzo4tnZ19GvLCIUU8j8//jv7e7v9vr69diikofJ1cZiKl0TOQIAAD8jNhsAAB0SPgAAIwA=",
+    "open": "AAAjO0E8T4uvqHtOQmZzb1VWTGKdyM/f5e3Un11BKxEACQAADjlKUF+Fi2JNUVhbUEObucvWz8W6qm5nZVxFEw8JRH/i5cWelpOIoaiXfF9FOjtldG8wFzoOJgEAAD4ZKRkAABcPLAAAHQA=",
+    "spread": "T3qKTkdEpRQDAwAAJDgUNpa7mT8XEhgdIRIHEiwrGhcnJTY+kl03UTksOInH4KGq08stFQ0HAwACAAwWDRUeKBUrfwQAAAYLBQwVExUxV2zE//pFVyBLbWAtMDI6Uy98pmVKLSodKzM1PUQ=",
+    "words": [
+      ["Dobře,", 0.04],
+      ["nechám", 0.58],
+      ["to", 1.19],
+      ["ležet.", 1.45]
+    ]
+  },
+  "mate_done": {
+    "text": "Hotovo. Nadpis i Zrušit jsou menší, časy jsou po půl hodině.",
+    "ms": 5500,
+    "step": 20,
+    "level": "AAANaK7Q8v//+3EmJzIAe/H//+++qqnP5+rZp1s9GS4rAgIAAAAAAAAAAAAAAAAAAAAAGQAgEwAAlM/k7///////r0JGMyJvXQIuKrjz+Pn05Lp0a3JhYlpRQRoaX7XV4+bew62uye/yzOvt5MmJh5+YlZWH2unkry0ONAA2Xq65v8C+on2Af3t4gni+7/r27ufk4t3c3uXx8Orp6ODBa16HiYuQgmzH0s/Ny8nGvqqGcDsjIBISDlKLlo/w+N6RgoB6aHJrZp3Y3d3a2drVu3Z2bXJsd3LG5+rl3M6fS0oNAK7065IwAAAAmNzo9PX18PHv7cqvr87l7euigXODuNvm5d7Z1tPNxbaVVRgLFwAAAAA=",
+    "open": "AAAKOGh5ot/owUUfIiEATdD//898Ym2nz+ObVj1AEicoAQEAAAAAAAAAAAAAAAAAAAAAEQAWCgAAN05YYqDDy8esZDI3HiJVLwEcHFR8gIJ8b1I5LjQ1LyonHgwNJk1jcXRnUEdEXZWiYHp7cV5ESE1BPj0+Y3BuUhQIGwAiJURISUhHPjU1Mjc4NUJ12P3pzbqpl15ZXIOUhWtgXllNKyk2MDo3Pi5NU1FOTUxJRj8xKhYODwsJBiRKTlPAyZ5fWz8yLjEzNUZ6cWFXVVZTSzc4ODY7NTt2vcCxnX9RISMGAHrGmUwbAAAAUW+EkY6FgYaXm3RjXHuakXJENCsxRVRaWllXXGVvb2ZNMw4HDQAAAAA=",
+    "spread": "PU5nHB0tEAAAADgFAAWhfQAAAAAAAgAAAAAACiQSNSAjLDc9eJOTk5OTk5OTk5OTk40wNUY2PjuJT0pDOgAFAgAAJUQAAmKCtm1bYXsva2lde6zT0MKjsqejfZKcqm1EQ0xjc2qCNQADPhAFDkGz+P//////e3ViU1lPSXSp+JqTk5/g7Pfh2sC7qI8LAAAAAAAAAAcUHgALIiQrNTE3weX5//////++lI+XopChoajox5ropFmz3ePT+a0EAwZSjaGunbCtwnQ6W298hZSmzPPRurebuakFAAAAAAACBQQmXAgAAAAAAARKRgAAAAAAAAAAABAjIwwAABswHWbo57WOXSIUIiJFRUNMjJmSpGZ9cFw=",
+    "words": [
+      ["Hotovo.", 0.06],
+      ["Nadpis", 0.68],
+      ["i", 1.3],
+      ["Zrušit", 1.48],
+      ["jsou", 2.1],
+      ["menší,", 2.54],
+      ["časy", 3.16],
+      ["jsou", 3.6],
+      ["po", 4.04],
+      ["půl", 4.3],
+      ["hodině.", 4.66]
+    ]
+  },
+  "mate_long": {
+    "text": "Výběr času je seznam po hodinách. U každé hodiny je tlačítko, a když je plno,",
+    "ms": 6740,
+    "step": 20,
+    "level": "AAA4EhwAAAAARXaU0PX6+ffVqpWJ0fr/////////1ebbrzIEABFZhZ+kjuL//M+Jh4yHd3l7Z6nS2Nrb3N7f4+nv8/fuuoCChoZs4v/11K6WlMjZ3+jo5eLazcfAr3sKIgATv/3758Seyef18qeIcp7Y6uja1dTUyb63sq+nmYdmQTstLiUhMSQvIQkAAAAAAgAAAAAAAAAAAAAAAAAAAAAKAAksFQBa4Pj2zHR4HXSr/P/74caqi3RhctTy9/z//+PKw9Tl7eOghWqe0eft7OHg4eLo6uro5uLb1M/O0Nbf6ueiGAAAJVuq2OXn23QVAB5WfnR1ydnOhigUNSsAADtS0Orv8OzfwpdpEgAAAAAAGpnH3OPGj4uUwI52kdfv8uvGnKGXimau0N/m45YaCgAAm+jw8O7r6+Tg3t3e397YzLh7LgAAAA8AAAAqEQAAAA==",
+    "open": "AAAiChIAAAAAGy47UF5fXl1TQjg1V2hzgqDS////h8mkbx4DAAknQE9hXKni7aBZUUE1NjI2OVB+h4d/eXBpZ2+Hq8m9Y1FGPTxAk8KSZVJAPU5YfrbBxb+vcmRdTjAEEQAQgeHLuYh4h666mU44Lj9khH5cW4Kcj5aSioh8YU07PCcnIhsYIRsmFwcAAAAAAQAAAAAAAAAAAAAAAAAAAAAGAAUdDAAnb4J8XjE2EGRVx9uye11HNywlQW6YtNDn0IhpaoGWkWk/Myk9UWBub15eYm6EjI+LhntvaGRiY2+HqqJhDAAAHTlYg8LNuVURABYrOTI0TFVNMhAIJBoAAEQ1gLzI1uHSnV84CwAAAAAAGXqyxbyCPzY+SjgtRWBtbGdSREE+PyxCVmZ2hVUQBQAAbLyyrp+Nh3JcW1tti5eShGA4GgAAAAwAAAAgCwAAAA==",
+    "spread": "skQtOjM2N0Bllaart5GdpKdbFQ12fV1kZlM4HBYHJQoaLiUokbnl9fPi1AwAAABkip6iorKruDUAAAAAAAMcSF9HNCoqVZimrbacAAANJDxVRjoiAAAAAAAAAAAABSwdEjJXAAAAAAcQBAAAASIcjtVINDYpHAEIAQAAAAAADS1EguSfvtDBxraruaqtuLhbSzc9k5OTk5OTk5OTk5OTkys+LDU2TWkCAAAAAAQHFJZvMB44TJXa4KJ6jUM6MSAQChAiHRYHCTAmJNjwtZdzUzIbCicwOjc3Mjk7LS8xNjU9GxsINVkxhrA7FgYABC41MI7g4f//yJGrppyLxN2zYh8vAAAAAAAAAAAAAAYIDhANBgIBAQkSKiqAq0UbhUxkj5PI///////dfmlcLCATRUN2MAAAAAQRDQ0tPi8XAAAAAAAWHxQmMzEyMCAXKjStkw==",
+    "words": [
+      ["Výběr", 0.04],
+      ["času", 0.52],
+      ["je", 0.92],
+      ["seznam", 1.16],
+      ["po", 1.72],
+      ["hodinách.", 1.96],
+      ["U", 3.28],
+      ["každé", 3.51],
+      ["hodiny", 4.2],
+      ["je", 5],
+      ["tlačítko,", 5.35],
+      ["a", 6.64],
+      ["když", 6.64],
+      ["je", 6.65],
+      ["plno,", 6.65]
+    ]
+  }
+}

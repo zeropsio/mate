@@ -1,5 +1,5 @@
 /**
- * The line a person's voice draws in the message box's top edge while they dictate: it runs from
+ * The line a person's voice draws in the message box's top edge while they talk: it runs from
  * the right, where they speak, and dies away to the left. The numbers are the voice design's.
  *
  * It costs nothing in silence: frames run only while a voice, or what is left of one, still moves
@@ -42,6 +42,12 @@ export interface VoiceString {
   /** Something is heard: draw until the edge lies still again. */
   readonly wake: () => void;
   readonly stop: () => void;
+}
+
+/** A sound's strength as an ear takes it: 0 in a quiet room, 1 for speech close to the microphone. */
+export function loudnessOf(rms: number): number {
+  if (rms <= 0) return 0;
+  return Math.max(0, Math.min(1, (20 * Math.log10(rms) + 50) / 35));
 }
 
 export const smooth = (from: number, to: number, value: number): number => {

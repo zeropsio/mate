@@ -15,7 +15,7 @@ import {
 
 import type { Command } from "./command.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
-import { requeuedWith, steeredWith, toldWith } from "./told.ts";
+import { calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { actsForSomeone, admitNext, isAutoCompaction, queueRun } from "./decide.runs.ts";
 import type { ItemFrom } from "@t3tools/contracts";
@@ -45,12 +45,6 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
   // The agent hears the note after the words: it answers where the person reads (`steeredWith`);
   // in a run another Mate's message started, that the turn's end still goes back to that Mate.
   // The note names the message by its item, which the agent's `queue_after_this` moves behind the turn.
-  const mate = mateSenderOf(b.state, run);
-  const told = (item: ItemId) =>
-    steeredWith(toldWith(command.text, command.context), {
-      item,
-      ...(mate === undefined ? {} : { mate }),
-    });
   // A Board send keeps its mark, as a send's item does: its words go back with `/board`. So does
   // one sent on a call.
   const from: ItemFrom =
@@ -62,6 +56,12 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
           ...(command.about === undefined ? {} : { about: command.about }),
         }
       : typedAbout(command.about);
+  const mate = mateSenderOf(b.state, run);
+  const told = (item: ItemId) =>
+    steeredWith(calledWith(toldWith(command.text, command.context), from), {
+      item,
+      ...(mate === undefined ? {} : { mate }),
+    });
   steerInto(b, run, session.id, command.text, attachments, told, from);
 };
 
@@ -171,7 +171,7 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
     joins: null,
     principal: item.by.principal,
     maintenance: false,
-    text: requeuedWith(body.text),
+    text: requeuedWith(calledWith(body.text, body.from)),
   });
   b.emit({
     _tag: "ItemOpened",

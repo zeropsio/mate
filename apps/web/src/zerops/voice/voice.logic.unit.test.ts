@@ -1,11 +1,11 @@
-import { VoiceRefusal } from "@t3tools/contracts";
+import { VoiceRefusal, VoiceSound } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import {
   keyRefusedWords,
   SPOKEN_LANGUAGES,
   spokenLanguageGuess,
-  voiceFailureLine,
+  VOICE_SOUNDS,
   voiceRowLine,
 } from "./voice.logic";
 
@@ -35,19 +35,9 @@ it("VW-ROW: the Mate's row says Off without a key and what the key still needs w
   expect(voiceRowLine({ key: unsaid })).toBe("Choose your language");
 });
 
-// witness: apps/web/src/zerops/voice/voice.logic.ts | text: kept → text: !kept
-it("VW-FAILURE: every refusal has words and a press, and only a kept recording is said to be kept", () => {
-  const at = { mateName: "Nova", kept: false, appSettings: false };
-  for (const refusal of VoiceRefusal.literals) {
+// witness: apps/web/src/zerops/voice/voice.logic.ts | isSound(value) ? [{ value, label }] : [] → []
+it("VW-FAILURE: every refusal of a key has words, and every voice can be chosen", () => {
+  for (const refusal of VoiceRefusal.literals)
     expect(keyRefusedWords(refusal, "Nova").text).not.toBe("");
-    expect(voiceFailureLine(refusal, at).press).not.toBeNull();
-  }
-  expect(voiceFailureLine("openai-failed", at).words.text).toBe("The text didn’t come back.");
-  expect(voiceFailureLine("openai-failed", { ...at, kept: true }).words.text).toBe(
-    "The text didn’t come back. Your recording is kept while you stay here.",
-  );
-  expect(voiceFailureLine("microphone-blocked", { ...at, appSettings: true }).words.text).toBe(
-    "Allow the microphone for Mate in Settings.",
-  );
-  expect(voiceFailureLine("key-refused", at).press).toBe("settings");
+  expect(VOICE_SOUNDS.map(({ value }) => value)).toEqual([...VoiceSound.literals]);
 });

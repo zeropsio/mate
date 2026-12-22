@@ -1511,6 +1511,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 answer.kind === "board"
                   ? ""
                   : input.summary,
+              ...(input.fromCall === true ? { call: true as const } : {}),
             };
           },
         );

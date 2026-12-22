@@ -1,17 +1,21 @@
 /**
- * Voice's words: the languages a person may say they speak, the Mate's Voice row, and every failure
- * of a key or a dictation with the one press that helps.
+ * Voice's words: the languages a person may say they speak, the voices a Mate may have, its Voice
+ * row, and every failure of a key.
  */
-import type { VoiceInputFailureCode, VoiceInputState } from "@t3tools/client-runtime/voice-input";
-import type { VoiceLanguage, VoiceRefusal, VoiceState } from "@t3tools/contracts";
+import {
+  VOICE_SOUND_DEFAULT,
+  type VoiceKeyView,
+  type VoiceLanguage,
+  type VoiceRefusal,
+  type VoiceSound,
+  type VoiceState,
+} from "@t3tools/contracts";
 
 export const OPENAI_KEYS_URL = "https://platform.openai.com/api-keys";
 export const OPENAI_BILLING_URL = "https://platform.openai.com/settings/organization/billing";
 
 /** A language a person may say they speak. */
 export type SpokenLanguage = VoiceLanguage;
-/** Where a dictation stands. */
-export type DictationPhase = VoiceInputState["phase"];
 
 /** What a person may say they speak, each in its own words. */
 const VOICE_LANGUAGE_NAMES: Record<VoiceLanguage, string> = {
@@ -50,6 +54,25 @@ export function spokenLanguageGuess(browser: ReadonlyArray<string>): VoiceLangua
   }
   return "en";
 }
+
+const VOICE_SOUND_NAMES: Record<VoiceSound, string> = {
+  marin: "Marin",
+  coral: "Coral",
+  sage: "Sage",
+  cedar: "Cedar",
+  ash: "Ash",
+  verse: "Verse",
+};
+
+const isSound = (value: string): value is VoiceSound => Object.hasOwn(VOICE_SOUND_NAMES, value);
+
+/** The voices a Mate may speak with, by the names OpenAI gives them. */
+export const VOICE_SOUNDS = Object.entries(VOICE_SOUND_NAMES).flatMap(([value, label]) =>
+  isSound(value) ? [{ value, label }] : [],
+);
+
+/** The voice the Mate speaks with on this key's calls. */
+export const voiceSoundOf = (key: VoiceKeyView): VoiceSound => key.sound ?? VOICE_SOUND_DEFAULT;
 
 /** The Voice row's line on the Mate's page. */
 export function voiceRowLine(state: VoiceState | null): string | undefined {
@@ -99,81 +122,3 @@ export const keptKeyRefusedWords = (refusal: VoiceRefusal, mateName: string): Vo
   refusal === "key-refused"
     ? { text: "OpenAI no longer takes this key. Replace it." }
     : keyRefusedWords(refusal, mateName);
-
-export interface VoiceFailure {
-  readonly words: VoiceWords;
-  /** The one press that helps; none where only the browser's own settings do. */
-  readonly press: "again" | "settings" | null;
-}
-
-/**
- * Why a dictation gave no text, said over the message box. `kept` is a recording that trying again
- * sends once more; `appSettings` a phone or app whose own settings hold the microphone.
- */
-export function voiceFailureLine(
-  code: VoiceInputFailureCode,
-  {
-    mateName,
-    kept,
-    appSettings,
-  }: { readonly mateName: string; readonly kept: boolean; readonly appSettings: boolean },
-): VoiceFailure {
-  switch (code) {
-    case "microphone-blocked":
-      return {
-        words: {
-          text: appSettings
-            ? "Allow the microphone for Mate in Settings."
-            : "Allow the microphone for this page in your browser.",
-        },
-        press: "again",
-      };
-    case "microphone-failed":
-      return { words: { text: "No microphone could be used." }, press: "again" };
-    case "key-refused":
-      return { words: { text: "OpenAI refused your key." }, press: "settings" };
-    case "model-refused":
-      return {
-        words: { text: "Your key may not use OpenAI’s voice model." },
-        press: "settings",
-      };
-    case "no-credit":
-      return {
-        words: {
-          text: "Your OpenAI credit has run out. ",
-          link: { label: "Add more ↗", href: OPENAI_BILLING_URL },
-        },
-        press: "again",
-      };
-    case "too-busy":
-      return { words: { text: "OpenAI is too busy right now." }, press: "again" };
-    case "unreachable":
-      return { words: { text: `${mateName} can’t be reached right now.` }, press: "again" };
-    case "no-key":
-      return { words: { text: "The key was removed." }, press: "settings" };
-    case "not-yours":
-      return {
-        words: { text: `Only ${mateName}’s owner can dictate here now.` },
-        press: "settings",
-      };
-    case "no-language":
-      return { words: { text: "Choose the language you speak first." }, press: "settings" };
-    case "nothing-heard":
-      return {
-        words: { text: "Nothing was heard. Is the right microphone on?" },
-        press: "again",
-      };
-    case "language-unclear":
-      return { words: { text: "That wasn’t clear enough to write down." }, press: "again" };
-    case "openai-failed":
-    case "storage-failed":
-      return {
-        words: {
-          text: kept
-            ? "The text didn’t come back. Your recording is kept while you stay here."
-            : "The text didn’t come back.",
-        },
-        press: "again",
-      };
-  }
-}

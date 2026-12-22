@@ -8,7 +8,13 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { mateVoiceRead } from "@t3tools/client-runtime/state/voice";
-import type { EnvironmentId, VoiceLanguage, VoiceRefusal, VoiceState } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  VoiceLanguage,
+  VoiceRefusal,
+  VoiceSetSpeechInput,
+  VoiceState,
+} from "@t3tools/contracts";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -40,7 +46,7 @@ export function useVoiceKey(environmentId: EnvironmentId, mateName: string, orgI
   const nameOf = usePersonNames(orgId ?? undefined);
   const addedBy = state?.key?.addedBy;
   const setKey = useAtomCommand(voiceEnvironment.setKey, QUIET);
-  const setLanguage = useAtomCommand(voiceEnvironment.setLanguage, QUIET);
+  const setSpeech = useAtomCommand(voiceEnvironment.setSpeech, QUIET);
   const removeKey = useAtomCommand(voiceEnvironment.removeKey, QUIET);
   const failure = (
     result: Awaited<ReturnType<typeof setKey>>,
@@ -64,11 +70,13 @@ export function useVoiceKey(environmentId: EnvironmentId, mateName: string, orgI
       ),
     remove: async () =>
       failure(await removeKey({ environmentId, input: {} }), "The key could not be removed."),
-    /** Keeps what the person speaks. */
-    speak: async (language: VoiceLanguage) =>
+    /** Keeps what the person speaks and the Mate's voice, whichever is given. */
+    speak: async (speech: VoiceSetSpeechInput) =>
       failure(
-        await setLanguage({ environmentId, input: { language } }),
-        "The language could not be saved.",
+        await setSpeech({ environmentId, input: speech }),
+        speech.sound === undefined
+          ? "The language could not be saved."
+          : "The voice could not be saved.",
       ),
   };
 }

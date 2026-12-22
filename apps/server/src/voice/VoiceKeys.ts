@@ -27,6 +27,8 @@ import {
   VoiceError,
   VoiceLanguage,
   type VoiceRefusal,
+  type VoiceSetSpeechInput,
+  VoiceSound,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 
@@ -43,6 +45,8 @@ export const StoredVoiceKey = Schema.Struct({
   addedAt: Schema.String,
   /** What its person speaks; absent on a key kept before it was asked for. */
   language: Schema.optionalKey(VoiceLanguage),
+  /** The voice the Mate speaks to them with; absent while they picked none. */
+  sound: Schema.optionalKey(VoiceSound),
 });
 export type StoredVoiceKey = typeof StoredVoiceKey.Type;
 
@@ -144,8 +148,8 @@ export class VoiceKeys extends Context.Service<
       key: string,
       language: VoiceLanguage,
     ) => Effect.Effect<void, VoiceError>;
-    /** Keeps what the key's person speaks; nothing while no key is kept. */
-    readonly speaks: (language: VoiceLanguage) => Effect.Effect<void, VoiceError>;
+    /** Keeps how the person's calls sound; nothing while no key is kept. */
+    readonly speaks: (speech: VoiceSetSpeechInput) => Effect.Effect<void, VoiceError>;
     readonly remove: Effect.Effect<void, VoiceError>;
     /** OpenAI's answer on a use of the key: a refusal marks it, a success clears the mark. */
     readonly heard: (key: string, refused: VoiceRefusal | undefined) => Effect.Effect<void>;
@@ -200,20 +204,24 @@ export const make = (store: VoiceKeyStore, mateOwner?: VoiceKeyOwner) =>
       set: (subject, key, language) =>
         Effect.gen(function* () {
           const addedAt = DateTime.formatIso(yield* DateTime.now);
+          // A key replaced by its own person keeps the voice they picked.
+          const before = Option.getOrUndefined((yield* SubscriptionRef.get(state)).stored);
+          const sound = before?.addedBy === subject ? before.sound : undefined;
           const stored: StoredVoiceKey = {
             key,
             addedBy: subject,
             addedAt,
             language,
+            ...(sound === undefined ? {} : { sound }),
           };
           yield* store.write(stored);
           yield* SubscriptionRef.set(state, { stored: Option.some(stored), refused: undefined });
         }),
-      speaks: (language) =>
+      speaks: (speech) =>
         Effect.gen(function* () {
           const now = yield* SubscriptionRef.get(state);
           if (Option.isNone(now.stored)) return;
-          const stored: StoredVoiceKey = { ...now.stored.value, language };
+          const stored: StoredVoiceKey = { ...now.stored.value, ...speech };
           yield* store.write(stored);
           yield* SubscriptionRef.set(state, { ...now, stored: Option.some(stored) });
         }),

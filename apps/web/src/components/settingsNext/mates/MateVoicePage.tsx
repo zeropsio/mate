@@ -1,10 +1,10 @@
 /**
- * A Mate's Voice page (Mate settings › Voice): the OpenAI key its voice runs on and the language
- * its person speaks. The key goes to the Mate's own server once, which tries it at OpenAI and keeps
+ * A Mate's Voice page (Mate settings › Voice): the OpenAI key its calls run on, the language
+ * its person speaks and the voice the Mate has. The key goes to the Mate's own server once, which tries it at OpenAI and keeps
  * it where only the computer's root reads it; the page learns only whose it is and its last four
  * characters. What it costs, what leaves for OpenAI and who can read the key stand on the page.
  */
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -31,6 +31,8 @@ import {
   type SpokenLanguage,
   SPOKEN_LANGUAGES,
   spokenLanguageGuess,
+  VOICE_SOUNDS,
+  voiceSoundOf,
   type VoiceWords,
 } from "~/zerops/voice/voice.logic";
 import { VoiceSentence } from "~/components/zerops/VoiceSentence";
@@ -46,7 +48,7 @@ export interface MateVoicePageViewProps {
   /** Resolves with the failure's words, or null once the key was taken. */
   readonly onSave: (key: string, language: SpokenLanguage) => Promise<VoiceWords | null>;
   readonly onRemove: () => Promise<VoiceWords | null>;
-  readonly onLanguage: (language: SpokenLanguage) => Promise<VoiceWords | null>;
+  readonly onSpeech: ReturnType<typeof useVoiceKey>["speak"];
   /** The form as a design state shows it: typed, being checked or refused. */
   readonly initialForm?: {
     readonly typed: string;
@@ -55,31 +57,34 @@ export interface MateVoicePageViewProps {
   };
 }
 
-function LanguagePick({
+function Pick<Value extends string>({
   id,
+  name,
+  choices,
   value,
   onPick,
   disabled = false,
-  compact = false,
 }: {
   readonly id?: string;
-  readonly value: SpokenLanguage | null;
-  readonly onPick: (language: SpokenLanguage) => void;
+  /** A row's control beside its words; a form's field has its own label. */
+  readonly name?: string;
+  readonly choices: ReadonlyArray<{ readonly value: Value; readonly label: ReactNode }>;
+  readonly value: Value | null;
+  readonly onPick: (value: Value) => void;
   readonly disabled?: boolean;
-  /** A row's control beside its words, not a form's field. */
-  readonly compact?: boolean;
 }) {
+  const compact = name !== undefined;
   return (
     <Select
       disabled={disabled}
-      items={SPOKEN_LANGUAGES}
+      items={choices}
       onValueChange={(next) => {
         if (next !== null) onPick(next);
       }}
       value={value}
     >
       <SelectTrigger
-        aria-label={compact ? "Language you speak" : undefined}
+        aria-label={name}
         className={compact ? "w-auto" : undefined}
         id={id}
         size={compact ? "sm" : "default"}
@@ -87,8 +92,8 @@ function LanguagePick({
         <SelectValue placeholder="Choose" />
       </SelectTrigger>
       <SelectPopup align="end" alignItemWithTrigger={false}>
-        {SPOKEN_LANGUAGES.map(({ value: language, label }) => (
-          <SelectItem key={language} value={language}>
+        {choices.map(({ value: choice, label }) => (
+          <SelectItem key={choice} value={choice}>
             {label}
           </SelectItem>
         ))}
@@ -170,7 +175,13 @@ function KeyForm({
         </div>
         <div className="grid content-start gap-2">
           <Label htmlFor={languageId}>Language you speak</Label>
-          <LanguagePick disabled={checking} id={languageId} onPick={setLanguage} value={language} />
+          <Pick
+            choices={SPOKEN_LANGUAGES}
+            disabled={checking}
+            id={languageId}
+            onPick={setLanguage}
+            value={language}
+          />
         </div>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
@@ -208,7 +219,7 @@ export function MateVoicePageView({
   keyOwner,
   onSave,
   onRemove,
-  onLanguage,
+  onSpeech,
   initialForm,
 }: MateVoicePageViewProps) {
   const [replacing, setReplacing] = useState(false);
@@ -221,7 +232,7 @@ export function MateVoicePageView({
     const owner = keyOwner ?? "another person";
     return (
       <Text data-mate-voice-page="other" render={<p />} variant="description">
-        Voice runs on {owner}’s OpenAI key. Only {keyOwner ?? "they"} can dictate to {mateName}.
+        Voice runs on {owner}’s OpenAI key. Only {keyOwner ?? "they"} can call {mateName}.
       </Text>
     );
   }
@@ -234,8 +245,9 @@ export function MateVoicePageView({
   );
   const leaves = (
     <Text render={<p />} variant="note">
-      What you dictate goes to OpenAI, outside the EU, with names from the conversation and the
-      project so they are spelled right. Mate keeps none of the sound.
+      During a call your voice goes to OpenAI, outside the EU, with the conversation’s last
+      messages, names from the project and what {mateName} writes meanwhile. Mate keeps none of the
+      sound.
     </Text>
   );
 
@@ -243,7 +255,8 @@ export function MateVoicePageView({
     return (
       <div className="grid gap-4" data-mate-voice-page="none">
         <Text render={<p />} variant="description">
-          Dictate to {mateName} instead of typing. It runs on your own OpenAI key.
+          Talk with {mateName} instead of typing. It sends what you agree on and tells you how it
+          goes. It runs on your own OpenAI key.
         </Text>
         {writable ? (
           <>
@@ -252,7 +265,8 @@ export function MateVoicePageView({
             </Card>
             <div className="grid gap-2">
               <Text render={<p />} variant="note">
-                OpenAI bills your key about 27 cents for an hour of dictation.
+                OpenAI bills your key: about 3 dollars for an hour of a call, and a little for
+                thinking.
               </Text>
               {leaves}
               {reach}
@@ -273,23 +287,41 @@ export function MateVoicePageView({
         <List>
           <Row
             control={
-              <LanguagePick
-                compact
+              <Pick
+                choices={SPOKEN_LANGUAGES}
                 disabled={!writable}
+                name="Language you speak"
                 onPick={(language) => {
                   setError(null);
-                  void onLanguage(language).then(setError);
+                  void onSpeech({ language }).then(setError);
                 }}
                 value={key.language ?? null}
               />
             }
             line={
               key.language === undefined
-                ? "Choose it, then you can dictate."
-                : "What you dictate is written down in it."
+                ? "Choose it, then you can call."
+                : `${mateName} speaks it too.`
             }
             size="sm"
             title="Language you speak"
+          />
+          <Row
+            control={
+              <Pick
+                choices={VOICE_SOUNDS}
+                disabled={!writable}
+                name={`${mateName}’s voice`}
+                onPick={(sound) => {
+                  setError(null);
+                  void onSpeech({ sound }).then(setError);
+                }}
+                value={voiceSoundOf(key)}
+              />
+            }
+            line="Another one is heard from the next call."
+            size="sm"
+            title={`${mateName}’s voice`}
           />
           {replacing ? null : (
             <Row
@@ -312,7 +344,7 @@ export function MateVoicePageView({
                       onClick={() => {
                         void askConfirm({
                           title: `Remove the OpenAI key from ${mateName}?`,
-                          description: "Dictation stops here until a key is added again.",
+                          description: "You can’t call it until a key is added again.",
                           confirm: "Remove key",
                           tone: "destructive",
                         }).then((confirmed) => {
@@ -334,7 +366,7 @@ export function MateVoicePageView({
                 ) : undefined
               }
               data-mate-voice-key=""
-              line={`Added by you · ends ${key.hint} · about 27 cents an hour`}
+              line={`Added by you · ends ${key.hint} · about 3 dollars an hour`}
               lineWraps
               size="sm"
               title="OpenAI key"
@@ -385,7 +417,7 @@ export function MateVoicePage({
     <MateVoicePageView
       keyOwner={voice.keyOwner}
       mateName={mateName}
-      onLanguage={voice.speak}
+      onSpeech={voice.speak}
       onRemove={voice.remove}
       onSave={voice.save}
       state={voice.state}

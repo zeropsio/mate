@@ -38,10 +38,12 @@ import { EnvironmentAuthorizationError } from "./auth.ts";
 import {
   VoiceError,
   VoiceSetKeyInput,
-  VoiceSetLanguageInput,
+  VoiceSetSpeechInput,
   VoiceState,
-  VoiceTranscribeInput,
-  VoiceTranscript,
+  VoiceCallOpened,
+  VoiceCallOpenInput,
+  VoiceCallState,
+  VoiceCallWatchInput,
 } from "./voice.ts";
 import { ClientActivityReportInput } from "./background.ts";
 import {
@@ -300,8 +302,8 @@ export const WS_METHODS = {
   zeropsMacForget: "zerops.mac.forget",
   voiceSetKey: "voice.key.set",
   voiceRemoveKey: "voice.key.remove",
-  voiceSetLanguage: "voice.language.set",
-  voiceTranscribe: "voice.transcribe",
+  voiceSetSpeech: "voice.speech.set",
+  voiceCallOpen: "voice.call.open",
   zeropsMateUpdate: "zerops.mate.update",
   zeropsMateCheckUpdate: "zerops.mate.checkUpdate",
   zeropsExtendGrant: "zerops.grant.extend",
@@ -346,6 +348,7 @@ export const WS_METHODS = {
   subscribeZeropsBrowserStream: "subscribeZeropsBrowserStream",
   subscribeZeropsMacStream: "subscribeZeropsMacStream",
   subscribeVoice: "subscribeVoice",
+  subscribeVoiceCall: "subscribeVoiceCall",
   subscribeZeropsDataConsole: "subscribeZeropsDataConsole",
   subscribeZeropsCrew: "subscribeZeropsCrew",
   subscribeEngineConversation: "subscribeEngineConversation",
@@ -914,6 +917,17 @@ const WsSubscribeVoiceRpc = Rpc.make(WS_METHODS.subscribeVoice, {
   stream: true,
 });
 
+/**
+ * Holds the caller's call open and says when the server ended it. It may drop and come back; a call
+ * nobody holds for a while is hung up.
+ */
+const WsSubscribeVoiceCallRpc = Rpc.make(WS_METHODS.subscribeVoiceCall, {
+  payload: VoiceCallWatchInput,
+  success: VoiceCallState,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
 /** Adds or replaces the caller's OpenAI key for voice, once OpenAI accepts it. */
 const WsVoiceSetKeyRpc = Rpc.make(WS_METHODS.voiceSetKey, {
   payload: VoiceSetKeyInput,
@@ -926,16 +940,19 @@ const WsVoiceRemoveKeyRpc = Rpc.make(WS_METHODS.voiceRemoveKey, {
   error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
 });
 
-/** Says which language the caller speaks on their key; their next dictation uses it. */
-const WsVoiceSetLanguageRpc = Rpc.make(WS_METHODS.voiceSetLanguage, {
-  payload: VoiceSetLanguageInput,
+/** Says which language the caller speaks on their key; their next call is in it. */
+const WsVoiceSetSpeechRpc = Rpc.make(WS_METHODS.voiceSetSpeech, {
+  payload: VoiceSetSpeechInput,
   error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
 });
 
-/** One recording for dictation, as text: nothing is kept. */
-const WsVoiceTranscribeRpc = Rpc.make(WS_METHODS.voiceTranscribe, {
-  payload: VoiceTranscribeInput,
-  success: VoiceTranscript,
+/**
+ * Opens one call of the caller with the Mate. Asked once per press and never again by itself: an
+ * answer lost on the way may already have a paid session behind it.
+ */
+const WsVoiceCallOpenRpc = Rpc.make(WS_METHODS.voiceCallOpen, {
+  payload: VoiceCallOpenInput,
+  success: VoiceCallOpened,
   error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
 });
 
@@ -1318,8 +1335,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeVoiceRpc,
   WsVoiceSetKeyRpc,
   WsVoiceRemoveKeyRpc,
-  WsVoiceSetLanguageRpc,
-  WsVoiceTranscribeRpc,
+  WsVoiceSetSpeechRpc,
+  WsVoiceCallOpenRpc,
+  WsSubscribeVoiceCallRpc,
   WsZeropsMateUpdateRpc,
   WsZeropsMateCheckUpdateRpc,
   WsZeropsExtendGrantRpc,

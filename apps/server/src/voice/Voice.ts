@@ -1,19 +1,21 @@
 /**
- * Voice — dictation on the key of the person who added it (`VoiceKeys`), through OpenAI
- * (`OpenAiVoice`). A transcript is an answer to the page that asked: nothing here writes into a
- * conversation, and neither the recording nor its text is kept.
+ * Voice — a call with the Mate on the key of the person who added it (`VoiceKeys`), through OpenAI
+ * (`OpenAiVoice`, held by `VoiceCalls`). What a call is told to be and what it may do are fixed here;
+ * nothing here writes into a conversation, and no sound passes through the Mate.
  *
  * @module voice/Voice
  */
 import {
   SessionSubject,
   VoiceError,
-  type VoiceLanguage,
+  VOICE_SOUND_DEFAULT,
+  type VoiceCallOpened,
+  type VoiceCallOpenInput,
+  type VoiceCallState,
   type VoiceRefusal,
   type VoiceSetKeyInput,
+  type VoiceSetSpeechInput,
   type VoiceState,
-  type VoiceTranscribeInput,
-  type VoiceTranscript,
   zeropsUserIdOf,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -22,24 +24,32 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as ServerSettings from "../serverSettings.ts";
+import { callSessionBody } from "./callPrompts.ts";
 import { OpenAiVoice } from "./OpenAiVoice.ts";
+import * as VoiceCallsModule from "./VoiceCalls.ts";
 import { type VoiceKeyState, VoiceKeys } from "./VoiceKeys.ts";
 
 export class Voice extends Context.Service<
   Voice,
   {
     readonly state: (subject: string) => Stream.Stream<VoiceState>;
-    /** Keeps the key once OpenAI lets it write speech down; another person's stays theirs. */
+    /** Keeps the key once OpenAI takes it; another person's stays theirs. */
     readonly setKey: (subject: string, input: VoiceSetKeyInput) => Effect.Effect<void, VoiceError>;
-    readonly setLanguage: (
+    readonly setSpeech: (
       subject: string,
-      language: VoiceLanguage,
+      speech: VoiceSetSpeechInput,
     ) => Effect.Effect<void, VoiceError>;
     readonly removeKey: (subject: string) => Effect.Effect<void, VoiceError>;
-    readonly transcribe: (
+    readonly openCall: (
       subject: string,
-      input: VoiceTranscribeInput,
-    ) => Effect.Effect<VoiceTranscript, VoiceError>;
+      input: VoiceCallOpenInput,
+    ) => Effect.Effect<VoiceCallOpened, VoiceError>;
+    /** Holds the person's call while the page listens; says when the server ended it. */
+    readonly watchCall: (
+      subject: string,
+      callId: string,
+    ) => Stream.Stream<VoiceCallState, VoiceError>;
   }
 >()("t3/voice/Voice") {}
 
@@ -55,6 +65,7 @@ export const voiceStateOf = (subject: string, keyState: VoiceKeyState): VoiceSta
       addedAt: stored.addedAt,
       ...(addedBy === undefined ? {} : { addedBy }),
       ...(stored.language === undefined ? {} : { language: stored.language }),
+      ...(stored.sound === undefined ? {} : { sound: stored.sound }),
       ...(keyState.refused === undefined ? {} : { refused: keyState.refused }),
     },
   };
@@ -63,7 +74,7 @@ export const voiceStateOf = (subject: string, keyState: VoiceKeyState): VoiceSta
 const noKey = () =>
   new VoiceError({
     refusal: "no-key",
-    detail: "Add an OpenAI key in this Mate's settings to dictate.",
+    detail: "Add an OpenAI key in this Mate's settings to talk with it.",
   });
 const notYours = () =>
   new VoiceError({
@@ -83,15 +94,12 @@ const ABOUT_THE_KEY: ReadonlySet<VoiceRefusal> = new Set([
   "model-refused",
   "no-credit",
 ]);
-/** The refusals of a recording OpenAI did hear on this key. */
-const ABOUT_THE_RECORDING: ReadonlySet<VoiceRefusal> = new Set([
-  "nothing-heard",
-  "language-unclear",
-]);
 
 export const make = Effect.gen(function* () {
   const keys = yield* VoiceKeys;
   const openai = yield* OpenAiVoice;
+  const calls = yield* VoiceCallsModule.VoiceCalls;
+  const settings = yield* ServerSettings.ServerSettingsService;
 
   /** The key `subject` may use, with what they speak, or why not. */
   const usableKey = (subject: string) =>
@@ -125,11 +133,7 @@ export const make = Effect.gen(function* () {
       effect.pipe(
         Effect.tap(() => keys.heard(key, undefined)),
         Effect.tapError((error) =>
-          ABOUT_THE_KEY.has(error.refusal)
-            ? keys.heard(key, error.refusal)
-            : ABOUT_THE_RECORDING.has(error.refusal)
-              ? keys.heard(key, undefined)
-              : Effect.void,
+          ABOUT_THE_KEY.has(error.refusal) ? keys.heard(key, error.refusal) : Effect.void,
         ),
       );
 
@@ -144,19 +148,28 @@ export const make = Effect.gen(function* () {
         yield* theirs(subject);
         yield* keys.set(subject, trimmed, input.language);
       }),
-    setLanguage: (subject, language) => Effect.andThen(usableKey(subject), keys.speaks(language)),
+    setSpeech: (subject, speech) => Effect.andThen(usableKey(subject), keys.speaks(speech)),
     removeKey: (subject) => Effect.andThen(notAnothers(subject), keys.remove),
-    transcribe: (subject, input) =>
+    openCall: (subject, { offer, ...input }) =>
       Effect.gen(function* () {
-        const { key, language } = yield* usableKey(subject);
+        const { key, language, sound } = yield* usableKey(subject);
         if (language === undefined) return yield* Effect.fail(noLanguage());
-        const audio = Buffer.from(input.audio, "base64");
-        const text = yield* heard(key)(
-          openai.transcribe(key, { audio, type: input.type, language, names: input.names }),
+        const persona = yield* settings.getSettings.pipe(
+          Effect.map((now) => now.persona?.instructions),
+          // The Mate talks without its persona rather than not at all.
+          Effect.orElseSucceed(() => undefined),
         );
-        return { text };
+        const session = callSessionBody({
+          input,
+          language,
+          sound: sound ?? VOICE_SOUND_DEFAULT,
+          persona,
+        });
+        return yield* calls.open(subject, key, heard(key)(openai.openCall(key, session, offer)));
       }),
+    watchCall: (subject, callId) =>
+      Stream.unwrap(Effect.map(usableKey(subject), ({ key }) => calls.watch(subject, key, callId))),
   });
 });
 
-export const layer = Layer.effect(Voice, make);
+export const layer = Layer.effect(Voice, make).pipe(Layer.provide(VoiceCallsModule.layer));

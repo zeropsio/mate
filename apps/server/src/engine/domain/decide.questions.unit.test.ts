@@ -117,7 +117,7 @@ it("ED63: An answer is refused with no open request, for a request whose callbac
   }
 });
 
-// witness: apps/server/src/engine/domain/decide.questions.ts | answer: command.answer, → answer: { answers: questionAnswer(command.answer).answers },
+// witness: apps/server/src/engine/domain/decide.questions.ts | : command.answer, → : { answers: questionAnswer(command.answer).answers },
 it("ED64: A question's answer goes to the agent with its pictures, by their asset reference, and an answer with pictures the agent failed to take opens the question again", () => {
   const asked = signal({
     kind: "request-opened",
@@ -360,4 +360,29 @@ it("ED73: A failed answer leaves the run waiting on its request, and an answer t
   ]);
   expect(log.at(-1)).toMatchObject({ _tag: "RequestClosed", state: "expired" });
   expect(state.requests).toEqual({});
+});
+
+// witness: apps/server/src/engine/domain/decide.questions.ts | command.call === true ? calledAnswer(command.answer) : command.answer → command.answer
+it("ED-CALLEDANSWER: An answer said on a call reaches the agent with what speech means after its last words, into its waiting call as in a message, and the person's record keeps the plain words", () => {
+  const said = { answers: { "0": "pnpm", "1": ["api", "web"] } };
+  const given = (scene: ReturnType<typeof play>) =>
+    scene.effects.find(({ kind }) => kind === "provider.respond")?.payload as
+      | { readonly answer: { readonly answers: Record<string, string> } }
+      | undefined;
+  const answer: Command = {
+    _tag: "Answer",
+    requestId: requestId(r(1), 1),
+    answer: said,
+    summary: "Answered",
+    call: true,
+  };
+  const waited = play([...running, waitedAsk, answer]);
+  const heard = given(waited)?.answer.answers;
+  expect(heard?.["0"]).toBe("pnpm");
+  expect(heard?.["1"]).toMatch(/^api\nweb\n\n<zerops-note>They said this to you on a voice call/);
+  expect(waited.events.find((e) => e._tag === "RequestAnswered")).toMatchObject(said);
+  const byWord = play([...afterTurn, answer]);
+  const text = "Which package manager?\npnpm\n\nWhat should it be named?\napi\nweb";
+  expect(byWord.events.find((e) => e._tag === "ItemOpened")).toMatchObject({ body: { text } });
+  expect(byWord.state.runs[r(2)]?.text).toContain("on a voice call");
 });

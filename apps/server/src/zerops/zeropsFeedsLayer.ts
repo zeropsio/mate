@@ -412,7 +412,7 @@ const liveLayer = Layer.mergeAll(
     Layer.provide(ZeropsLoginsLive),
     Layer.provide(ZeropsProjectSignersModule.layer),
     Layer.provide(ZeropsSignerStandingModule.layer),
-    // The key dictation uses (memoized by reference): the pass removes it with its person.
+    // The key a call runs on (memoized by reference): the pass removes it with its person.
     Layer.provide(VoiceKeysModule.layer),
   ),
   // Voice on its person's OpenAI key: one key per Mate.

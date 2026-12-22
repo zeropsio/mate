@@ -382,6 +382,7 @@ export const engineRespondToUserInput =
           : { attachmentsByQuestionId: input.attachmentsByQuestionId }),
       },
       summary: "Answered",
+      ...(input.fromCall === true ? { fromCall: true as const } : {}),
       ...(input.commandId === undefined ? {} : { commandId: input.commandId }),
     });
 

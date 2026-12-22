@@ -3,18 +3,16 @@ import { VoiceError, ZeropsUserId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
 
-import {
-  OPENAI_URL,
-  OpenAiVoice,
-  heardText,
-  openAiUrlFor,
-  refusalOf,
-  transcriptionFields,
-} from "./OpenAiVoice.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import { callSessionBody } from "./callPrompts.ts";
+import { OPENAI_URL, OpenAiVoice, openAiUrlFor, refusalOf } from "./OpenAiVoice.ts";
 import { make as makeVoice } from "./Voice.ts";
+import { make as makeCalls, VoiceCalls } from "./VoiceCalls.ts";
 import {
   make as makeKeys,
   type StoredVoiceKey,
@@ -42,19 +40,23 @@ const memoryStore = (initial?: StoredVoiceKey) =>
 const scriptedOpenAi = Effect.gen(function* () {
   const acts = yield* Ref.make<ReadonlyArray<string>>([]);
   const refusing = yield* Ref.make<VoiceError | undefined>(undefined);
+  const asked: Array<Readonly<Record<string, unknown>>> = [];
   const act = (what: string) => Ref.update(acts, (now) => [...now, what]);
   const answer = Effect.flatMap(Ref.get(refusing), (error) =>
     error === undefined ? Effect.void : Effect.fail(error),
   );
   const openai = OpenAiVoice.of({
     check: (key) => Effect.andThen(act(`check ${key}`), answer),
-    transcribe: (key, recording) =>
-      Effect.andThen(
-        act(`transcribe ${key} ${recording.language} ${recording.names.join(",")}`),
-        Effect.as(answer, "dobrý den"),
-      ),
+    openCall: (key, session, offer) =>
+      Effect.gen(function* () {
+        yield* act(`open ${key}`);
+        yield* answer;
+        asked.push(session);
+        return { callId: `call-${asked.length}`, answer: `answer to ${offer}` };
+      }),
+    hangUp: (_key, callId) => act(`hang up ${callId}`),
   });
-  return { acts, refusing, openai };
+  return { acts, refusing, openai, asked };
 });
 
 const setUp = (initial?: StoredVoiceKey, mateOwner?: VoiceKeyOwner) =>
@@ -62,9 +64,15 @@ const setUp = (initial?: StoredVoiceKey, mateOwner?: VoiceKeyOwner) =>
     const { kept, store } = yield* memoryStore(initial);
     const keys = yield* makeKeys(store, mateOwner);
     const scripted = yield* scriptedOpenAi;
+    const calls = yield* makeCalls.pipe(
+      Effect.provideService(VoiceKeys, keys),
+      Effect.provideService(OpenAiVoice, scripted.openai),
+    );
     const voice = yield* makeVoice.pipe(
       Effect.provideService(VoiceKeys, keys),
       Effect.provideService(OpenAiVoice, scripted.openai),
+      Effect.provideService(VoiceCalls, calls),
+      Effect.provide(ServerSettings.ServerSettingsService.layerTest()),
     );
     return { kept, keys, voice, ...scripted };
   });
@@ -75,7 +83,7 @@ const theosKey: StoredVoiceKey = {
   addedAt: "2026-12-21T20:00:00.000Z",
   language: "cs",
 };
-const said = { audio: "AAAA", type: "audio/webm", names: ["zerops-api"] } as const;
+const calling = { offer: "offer", mateName: "Mia", names: ["zerops-api"], messages: [] } as const;
 
 // witness: apps/server/src/voice/Voice.ts | hint: stored.key.slice(-4), → hint: stored.key,
 it.effect(
@@ -109,23 +117,25 @@ it("VC-DEVPEER: Only a dev build talks to a scripted OpenAI, and only on a loopb
 
 // witness: apps/server/src/voice/Voice.ts | : stored.addedBy !== subject → : false
 it.effect(
-  "VC-HOLDER: Dictation refuses with no key, on another person's key and before a language is chosen, and OpenAI is not asked; another person neither replaces nor removes the key",
+  "VC-HOLDER: A call refuses with no key, on another person's key and before a language is chosen, and OpenAI is not asked; another person neither replaces nor removes the key",
   () =>
     Effect.gen(function* () {
       const none = yield* setUp();
-      expect((yield* Effect.flip(none.voice.transcribe(THEO, said))).refusal).toBe("no-key");
+      expect((yield* Effect.flip(none.voice.openCall(THEO, calling))).refusal).toBe("no-key");
       const { language: _unsaid, ...older } = theosKey;
       const unsaid = yield* setUp(older);
-      expect((yield* Effect.flip(unsaid.voice.transcribe(THEO, said))).refusal).toBe("no-language");
+      expect((yield* Effect.flip(unsaid.voice.openCall(THEO, calling))).refusal).toBe(
+        "no-language",
+      );
       expect(yield* Ref.get(unsaid.acts)).toEqual([]);
       const { voice, acts, kept } = yield* setUp(theosKey);
-      expect((yield* Effect.flip(voice.transcribe(EVA, said))).refusal).toBe("not-yours");
+      expect((yield* Effect.flip(voice.openCall(EVA, calling))).refusal).toBe("not-yours");
       const replaced = yield* Effect.flip(voice.setKey(EVA, { key: "sk-eva", language: "en" }));
       expect(replaced.refusal).toBe("not-yours");
       expect((yield* Effect.flip(voice.removeKey(EVA))).refusal).toBe("not-yours");
       expect(yield* Ref.get(acts)).toEqual([]);
       expect(Option.getOrThrow(yield* Ref.get(kept))).toEqual(theosKey);
-      expect((yield* voice.transcribe(THEO, said)).text).toBe("dobrý den");
+      expect((yield* voice.openCall(THEO, calling)).answer).toBe("answer to offer");
       yield* voice.removeKey(THEO);
       expect(Option.isNone(yield* Ref.get(kept))).toBe(true);
     }),
@@ -152,7 +162,7 @@ it.effect(
         yield* keys.set(THEO, KEY, "cs");
         expect(yield* shown(THEO)).toBeNull();
         expect(yield* shown(EVA)).toBeNull();
-        expect((yield* Effect.flip(voice.transcribe(THEO, said))).refusal).toBe("no-key");
+        expect((yield* Effect.flip(voice.openCall(THEO, calling))).refusal).toBe("no-key");
         const again = yield* Effect.flip(voice.setKey(THEO, { key: KEY, language: "cs" }));
         expect(again.refusal).toBe("not-yours");
         expect(yield* keys.keptFor).toBe(THEO);
@@ -161,13 +171,13 @@ it.effect(
       yield* SubscriptionRef.set(owner, eva);
       yield* voice.setKey(EVA, { key: "sk-eva", language: "en" });
       expect(Option.getOrThrow(yield* Ref.get(kept)).addedBy).toBe(EVA);
-      expect((yield* voice.transcribe(EVA, said)).text).toBe("dobrý den");
+      expect((yield* voice.openCall(EVA, calling)).answer).toBe("answer to offer");
     }),
 );
 
 // witness: apps/server/src/voice/Voice.ts | ? keys.heard(key, error.refusal) → ? Effect.void
 it.effect(
-  "VC-REFUSED: A key OpenAI refuses on use shows as refused until OpenAI hears a recording on it, even an empty one; a key OpenAI refuses is never kept",
+  "VC-REFUSED: A key OpenAI refuses on use shows as refused until OpenAI opens a call on it; a key OpenAI refuses is never kept",
   () =>
     Effect.gen(function* () {
       const { voice, refusing, kept } = yield* setUp(theosKey);
@@ -176,13 +186,13 @@ it.effect(
         (state) => Option.getOrThrow(state).key?.refused,
       );
       yield* Ref.set(refusing, new VoiceError({ refusal: "no-credit", detail: "no credit" }));
-      yield* Effect.flip(voice.transcribe(THEO, said));
+      yield* Effect.flip(voice.openCall(THEO, calling));
       expect(yield* refused).toBe("no-credit");
       yield* Ref.set(refusing, new VoiceError({ refusal: "openai-failed", detail: "down" }));
-      yield* Effect.flip(voice.transcribe(THEO, said));
+      yield* Effect.flip(voice.openCall(THEO, calling));
       expect(yield* refused).toBe("no-credit");
-      yield* Ref.set(refusing, new VoiceError({ refusal: "nothing-heard", detail: "silence" }));
-      yield* Effect.flip(voice.transcribe(THEO, said));
+      yield* Ref.set(refusing, undefined);
+      yield* voice.openCall(THEO, calling);
       expect(yield* refused).toBeUndefined();
       yield* Ref.set(refusing, new VoiceError({ refusal: "key-refused", detail: "refused" }));
       const next = yield* Effect.flip(voice.setKey(THEO, { key: " sk-other ", language: "cs" }));
@@ -191,43 +201,111 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/voice/OpenAiVoice.ts | [...new Set([language, "en"])] → ["en"]
+// witness: apps/server/src/voice/Voice.ts | sound: sound ?? VOICE_SOUND_DEFAULT, → sound: VOICE_SOUND_DEFAULT,
 it.effect(
-  "VC-LANGUAGE: What the key's person speaks goes to OpenAI with English beside it and the names said, each on one line without angle brackets, and only they set it",
+  "VC-SPEECH: A call is in the language and the voice its key's person picked, only they pick them, and a replaced key keeps the voice",
   () =>
     Effect.gen(function* () {
-      const { voice, acts, kept } = yield* setUp(theosKey);
-      expect((yield* Effect.flip(voice.setLanguage(EVA, "de"))).refusal).toBe("not-yours");
-      yield* voice.setLanguage(THEO, "sk");
-      expect(Option.getOrThrow(yield* Ref.get(kept))).toEqual({ ...theosKey, language: "sk" });
-      yield* voice.transcribe(THEO, said);
-      expect(yield* Ref.get(acts)).toEqual([`transcribe ${KEY} sk zerops-api`]);
-      const fields = transcriptionFields("cs", ["zerops-api", "<b>\nweb", " ", "zerops-api"]);
-      const all = (name: string) => fields.filter(([field]) => field === name).map(([, v]) => v);
-      expect(all("languages[]")).toEqual(["cs", "en"]);
-      expect(all("language")).toEqual([]);
-      expect(all("keywords[]")).toContain("zerops-api");
-      expect(all("keywords[]")).toContain("b web");
-      expect(new Set(all("keywords[]")).size).toBe(all("keywords[]").length);
-      expect(all("prompt")[0]).toContain("česky");
-      expect(transcriptionFields("en", []).filter(([name]) => name === "languages[]")).toEqual([
-        ["languages[]", "en"],
+      const { voice, asked, kept } = yield* setUp(theosKey);
+      expect((yield* Effect.flip(voice.setSpeech(EVA, { language: "de" }))).refusal).toBe(
+        "not-yours",
+      );
+      yield* voice.openCall(THEO, calling);
+      yield* voice.setSpeech(THEO, { sound: "cedar" });
+      yield* voice.openCall(THEO, calling);
+      yield* voice.setSpeech(THEO, { language: "sk" });
+      yield* voice.openCall(THEO, calling);
+      expect(asked.map((session) => session.audio)).toEqual([
+        { output: { voice: "marin" } },
+        { output: { voice: "cedar" } },
+        { output: { voice: "cedar" } },
       ]);
+      expect(asked[0]!.instructions).toContain("v ženském rodě");
+      expect(asked[1]!.instructions).toContain("v mužském rodě");
+      expect(asked[2]!.instructions).toContain("Speak Slovak");
+      yield* voice.setKey(THEO, { key: "sk-next", language: "sk" });
+      expect(Option.getOrThrow(yield* Ref.get(kept)).sound).toBe("cedar");
     }),
 );
 
-// witness: apps/server/src/voice/OpenAiVoice.ts | if (body.languages?.length === 0) → if (false)
+// witness: apps/server/src/voice/callPrompts.ts | maskSecrets(text ?? "") → (text ?? "")
+it("VC-FACTS: What the page tells a call stands in it on one line and without credentials, in what the voice and the one behind it are told, and the page chooses neither the model nor what the call may do", () => {
+  const secret = `sk-proj-${"a1B2".repeat(12)}`;
+  const body = callSessionBody({
+    input: {
+      ...calling,
+      personName: "Theo",
+      lastResult: `Form\nis done ${secret}`,
+      messages: [{ by: "person", text: "Fix\n\nthe form" }],
+    },
+    language: "en",
+    sound: "marin",
+    persona: undefined,
+  });
+  const words = JSON.stringify(body);
+  expect(words).not.toContain(secret);
+  expect(body.input[0]!.content[0]!.text).toContain("they: Fix the form");
+  expect(body.delegation.responses.instructions).toContain("Last finished: Form is done");
+  expect(body.delegation.responses.tools.map(({ name }) => name)).toEqual([
+    "send",
+    "stop",
+    "answer",
+    "here",
+    "hang_up",
+  ]);
+  expect(body.client.data_channel.allowed_client_events).not.toContain("session.update");
+});
+
+const endOf = (states: Stream.Stream<{ readonly ended: string | null }, VoiceError>) =>
+  states.pipe(
+    Stream.runLast,
+    Effect.map((last) => Option.getOrThrow(last).ended),
+  );
+
+// witness: apps/server/src/voice/VoiceCalls.ts | return call.listeners === 0 && !ended.has(callId) → return false
 it.effect(
-  "VC-UNSURE: Silence and speech in no language OpenAI is sure of give no text, each with its own reason",
+  "VC-LEFT: A call nobody listens to for 20 seconds is hung up once; a page that comes back within them goes on, and one that comes later is told",
   () =>
     Effect.gen(function* () {
-      expect((yield* Effect.flip(heardText({ text: " ", languages: [] }))).refusal).toBe(
-        "nothing-heard",
+      const { voice, acts } = yield* setUp(theosKey);
+      const { callId } = yield* voice.openCall(THEO, calling);
+      const first = yield* Effect.forkChild(endOf(voice.watchCall(THEO, callId)));
+      yield* TestClock.adjust("60 seconds");
+      yield* Fiber.interrupt(first);
+      yield* TestClock.adjust("15 seconds");
+      const again = yield* Effect.forkChild(endOf(voice.watchCall(THEO, callId)));
+      yield* TestClock.adjust("60 seconds");
+      expect(yield* Ref.get(acts)).toEqual([`open ${KEY}`]);
+      yield* Fiber.interrupt(again);
+      yield* TestClock.adjust("21 seconds");
+      expect(yield* Ref.get(acts)).toEqual([`open ${KEY}`, "hang up call-1"]);
+      expect(yield* endOf(voice.watchCall(THEO, callId))).toBe("left");
+    }),
+);
+
+// witness: apps/server/src/voice/VoiceCalls.ts | if (before !== null) yield* end(before, "moved"); → if (before !== null) yield* Effect.void;
+it.effect(
+  "VC-ONE: A newer call ends the older once it stands, one OpenAI refuses leaves the older on, and a key removed ends the call",
+  () =>
+    Effect.gen(function* () {
+      const { voice, acts, refusing } = yield* setUp(theosKey);
+      const one = yield* voice.openCall(THEO, calling);
+      const firstEnd = yield* Effect.forkChild(endOf(voice.watchCall(THEO, one.callId)));
+      yield* TestClock.adjust("1 second");
+      yield* Ref.set(refusing, new VoiceError({ refusal: "too-busy", detail: "busy" }));
+      yield* Effect.flip(voice.openCall(THEO, calling));
+      expect(yield* Ref.get(acts)).not.toContain("hang up call-1");
+      yield* Ref.set(refusing, undefined);
+      const two = yield* voice.openCall(THEO, calling);
+      expect(yield* Fiber.join(firstEnd)).toBe("moved");
+      const secondEnd = yield* Effect.forkChild(endOf(voice.watchCall(THEO, two.callId)));
+      yield* TestClock.adjust("1 second");
+      yield* voice.removeKey(THEO);
+      expect(yield* Fiber.join(secondEnd)).toBe("key-removed");
+      yield* TestClock.adjust("1 second");
+      expect(yield* Ref.get(acts)).toEqual(
+        expect.arrayContaining(["hang up call-1", "hang up call-2"]),
       );
-      expect((yield* Effect.flip(heardText({ text: "Дякую", languages: [] }))).refusal).toBe(
-        "language-unclear",
-      );
-      expect(yield* heardText({ text: " Ahoj ", languages: [{ code: "cs" }] })).toBe("Ahoj");
     }),
 );
 

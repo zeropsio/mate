@@ -11,7 +11,6 @@ export function ComposerFoldedAnswerRow({
   onExpand,
   tasksBadge,
   stashBadge,
-  dictation,
   actions,
 }: {
   readonly customAnswer: string | undefined;
@@ -19,8 +18,6 @@ export function ComposerFoldedAnswerRow({
   readonly onExpand: () => void;
   readonly tasksBadge: ReactNode;
   readonly stashBadge: ReactNode;
-  /** Done and Cancel of a dictation that listens; nothing else of it shows here. */
-  readonly dictation: ReactNode;
   readonly actions: ReactNode;
 }) {
   return (
@@ -46,7 +43,6 @@ export function ComposerFoldedAnswerRow({
           </Button>
           {tasksBadge}
           {stashBadge}
-          {dictation}
           {multiSelect ? actions : null}
         </div>
       </Card>

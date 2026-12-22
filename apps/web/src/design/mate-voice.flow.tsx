@@ -25,7 +25,7 @@ const base = {
   writable: true,
   onSave: answer,
   onRemove: answer,
-  onLanguage: answer,
+  onSpeech: answer,
 } as const;
 const none = { key: null };
 const key = (mine: boolean, extra: object = {}) => ({

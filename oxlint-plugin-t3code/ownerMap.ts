@@ -111,27 +111,35 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
-    // A Mate's voice key (Karel 12-21): whether there is one, whose, its language, and dictation on
-    // it. The composer and the Voice page render these answers and never read the stream themselves.
+    // A Mate's voice key (Karel 12-21): whether there is one, whose, its language, and the call
+    // on it. The composer and the Voice page render these answers and never read the stream themselves.
     concept: "a Mate's voice",
     owner: [
       `${WEB}/zerops/voice/useMateVoice.ts`,
-      `${WEB}/components/chat/dictation/useComposerDictation.tsx`,
       `${WEB}/zerops/voice/voice.logic.ts`,
+      `${WEB}/zerops/voice/call/callSession.ts`,
+      `${WEB}/zerops/voice/call/call.logic.ts`,
+      `${WEB}/components/chat/call/useComposerCall.tsx`,
+      `${WEB}/zerops/voice/call/played/usePlayedCall.ts`,
     ],
     answer: [
       "useVoiceState",
       "useVoiceKey",
-      "useComposerDictation",
       "voiceRowLine",
-      "voiceFailureLine",
       "keyRefusedWords",
       "keptKeyRefusedWords",
       "MateVoiceState",
       "SpokenLanguage",
       "SPOKEN_LANGUAGES",
       "spokenLanguageGuess",
-      "DictationPhase",
+      "VOICE_SOUNDS",
+      "voiceSoundOf",
+      "useCallStore",
+      "startCall",
+      "callLine",
+      "callPose",
+      "useComposerCall",
+      "usePlayedCall",
     ],
     derive: [],
   },

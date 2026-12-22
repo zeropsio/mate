@@ -129,6 +129,7 @@ export interface EngineCallWire {
           readonly requestId: string;
           readonly answer: EngineAnswer;
           readonly summary: string;
+          readonly fromCall?: true;
         }
       | {
           readonly kind: "dismiss";
@@ -258,6 +259,7 @@ export function makeEngineCallWire(
               requestId: command.requestId as never,
               answer: command.answer,
               summary: command.summary,
+              ...(command.fromCall === true ? { fromCall: true as const } : {}),
             }),
           );
         case "dismiss":
@@ -645,6 +647,7 @@ export function makeMateEngineOperations(options: {
         readonly requestId: string;
         readonly answer: EngineAnswer;
         readonly summary: string;
+        readonly fromCall?: true;
         /** The answer's own id where its press already made one. */
         readonly commandId?: string;
       },
@@ -664,6 +667,7 @@ export function makeMateEngineOperations(options: {
           requestId: target.requestId,
           answer: target.answer,
           summary: target.summary,
+          ...(target.fromCall === true ? { fromCall: true as const } : {}),
         }),
         target.commandId,
       ),

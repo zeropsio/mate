@@ -16,6 +16,7 @@
  *
  * @module engine/domain/told
  */
+import type { ItemFrom } from "@t3tools/contracts";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
 /** The tag around the block, so the agent can tell it from the person. */
@@ -121,6 +122,23 @@ export function steeredWith(
   const note = on.mate === undefined ? base : `${base}\n${mateRunNote(on.mate)}`;
   return told.trim().length === 0 ? note : `${told}\n\n${note}`;
 }
+
+/**
+ * After words the person said on a voice call, written down for them: what that changes for the
+ * agent. They listen instead of reading, the words may be misheard, and speech is never consent to
+ * what cannot be undone.
+ */
+const CALL_NOTE =
+  "<zerops-note>They said this to you on a voice call, and it was written down from speech: a name or a number may be misheard. Check it against the project; ask when it decides the result. " +
+  "They listen instead of reading: before your first tool call, say in one short sentence how you go about it, never their request again; begin your final reply with two or three plain sentences made to be heard: what is done, where they see it, what you need from them. " +
+  "Speech is never their consent to what cannot be undone (deleting data or a service, a release to production, a payment, giving out a secret): ask them to write it.</zerops-note>";
+
+/** The words as the agent hears them, with `CALL_NOTE` after them where they came from a call. */
+export const calledWith = (told: string, from: ItemFrom): string =>
+  from.kind !== "aimed" || from.call !== true || isSlashCommand(told) ? told : saidOnCall(told);
+
+/** An answer given on a call, its note after it: once, on the last of several. */
+export const saidOnCall = (words: string): string => `${words}\n\n${CALL_NOTE}`;
 
 /**
  * What the agent hears with a message it moved behind its turn (`Requeue`), when that turn has

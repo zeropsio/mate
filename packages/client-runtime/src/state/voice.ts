@@ -1,16 +1,17 @@
 /**
- * Voice's writes on a Mate, over its own server: adding and removing the key, the language spoken,
- * and a dictation's transcript. Whether a key is added and whose is a feed (`mateVoice`). The key
+ * Voice on a Mate, over its own server: adding and removing the key, the language and the voice, and
+ * a call's session. Whether a key is added and whose is a feed (`mateVoice`). The key
  * itself never reaches a client.
  *
  * - all — server scope `AuthOrchestrationOperateScope`.
  */
-import { type VoiceState, WS_METHODS } from "@t3tools/contracts";
+import { type EnvironmentId, type VoiceState, WS_METHODS } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import type { MateFeedReading } from "../data/projections/mateFeeds.ts";
-import { createEnvironmentRpcCommand } from "./runtime.ts";
+import { subscribe } from "../rpc/client.ts";
+import { createEnvironmentRpcCommand, followStreamInEnvironment } from "./runtime.ts";
 
 /**
  * Whether a key is added and whose, or null while the Mate has not said: a server from before
@@ -31,13 +32,24 @@ export function createVoiceEnvironmentAtoms<R, E>(
       label: "environment-data:voice:removeKey",
       tag: WS_METHODS.voiceRemoveKey,
     }),
-    setLanguage: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:voice:setLanguage",
-      tag: WS_METHODS.voiceSetLanguage,
+    setSpeech: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:voice:setSpeech",
+      tag: WS_METHODS.voiceSetSpeech,
     }),
-    transcribe: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:voice:transcribe",
-      tag: WS_METHODS.voiceTranscribe,
+    /** Asked once: a second session would speak and cost beside the first. */
+    openCall: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:voice:openCall",
+      tag: WS_METHODS.voiceCallOpen,
+    }),
+    /** Held for as long as the call is on: the server hangs up a call nobody listens to. */
+    watchCall: Atom.family((key: string) => {
+      const [environmentId, callId] = JSON.parse(key) as [EnvironmentId, string];
+      return runtime.atom(
+        followStreamInEnvironment(
+          environmentId,
+          subscribe(WS_METHODS.subscribeVoiceCall, { callId }),
+        ),
+      );
     }),
   };
 }

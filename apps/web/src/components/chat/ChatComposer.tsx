@@ -199,7 +199,7 @@ import {
 } from "./ComposerCommandMenu";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
-import { useComposerDictation } from "./dictation/useComposerDictation";
+import { useComposerCall } from "./call/useComposerCall";
 import { ComposerAskArrival, ComposerAskFace, useComposerAskName } from "./ComposerAsk";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -433,8 +433,8 @@ interface ChatComposerProps {
    */
   zeropsSendBlockReason: string | null;
   externalDrawerAttached: boolean;
-  /** The room over the composer where a dictation says why it gave no text. */
-  dictationLane?: HTMLElement | null | undefined;
+  /** The room over the composer where a call stands. */
+  callLane?: HTMLElement | null | undefined;
   /** Picking /usage-limits from the menu is the action itself; the draft keeps nothing of it. */
   onUsageLimitsCommand?: (() => void) | undefined;
   /** Mate's own /mcp: opens the conversation's Tools; nothing is sent. */
@@ -1962,49 +1962,40 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [applyPromptReplacement, readComposerSnapshot],
   );
 
-  const [openedByDictation, setOpenedByDictation] = useState(false);
-  const dictation = useComposerDictation({
+  const [openedByCall, setOpenedByCall] = useState(false);
+  /** The phone's folded box shows the words a call put in it, without the keyboard. */
+  const openForCall = () => {
+    if (!isComposerCollapsedMobile) return;
+    setIsComposerFocused(true);
+    setOpenedByCall(true);
+  };
+  const call = useComposerCall({
     environmentId,
+    threadRef: routeThreadRef,
     target: composerDraftTarget,
-    question: activePendingProgress?.activeQuestion?.id ?? null,
     open: !composerInputClosed("editor", {
       connecting: false,
       projectMissing: projectSelectionRequired,
       waits: composerWaits,
     }),
-    lane: props.dictationLane ?? null,
-    read: () => {
-      const { value, expandedCursor } = readComposerSnapshot();
-      return { text: value, cursor: expandedCursor };
+    lane: props.callLane ?? null,
+    names: [
+      ...(mentionCrewmates ?? []).map(({ handle }) => handle),
+      ...(mentionMates ?? []).map(({ name }) => name),
+    ],
+    onWritten: openForCall,
+    onSent: () => {
+      if (!openedByCall) return;
+      setOpenedByCall(false);
+      setIsComposerFocused(false);
     },
-    put: (at, words) => {
-      // The words wait for the person: a phone's keyboard stays down, and a field they went on
-      // to keeps the cursor.
-      const held = document.activeElement;
-      const inComposer = composerFormRef.current?.contains(held) === true;
-      applyPromptReplacement(at, at, words, {
-        focusEditorAfterReplace: inComposer || (!isMobileViewport && held === document.body),
-      });
-    },
-    onLanded: () => {
-      if (!isComposerCollapsedMobile) return;
-      setIsComposerFocused(true);
-      setOpenedByDictation(true);
-    },
-    names: () => ({
-      known: [
-        ...(mentionCrewmates ?? []).map(({ handle }) => handle),
-        ...(mentionMates ?? []).map(({ name }) => name),
-      ],
-      messages: (activeThread?.messages ?? []).map(({ text }) => text),
-    }),
   });
-  // Opened to show dictated words, without the keyboard, it holds no focus whose leaving would
+  // Opened to show the call's words, without the keyboard, it holds no focus whose leaving would
   // fold it: a touch anywhere else does.
   useEffect(() => {
-    if (!openedByDictation) return;
+    if (!openedByCall) return;
     const fold = (event: PointerEvent) => {
-      setOpenedByDictation(false);
+      setOpenedByCall(false);
       const form = composerFormRef.current;
       if (event.target instanceof Node && form?.contains(event.target)) return;
       if (form?.contains(document.activeElement)) return;
@@ -2012,9 +2003,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     };
     window.addEventListener("pointerdown", fold, { capture: true });
     return () => window.removeEventListener("pointerdown", fold, { capture: true });
-  }, [openedByDictation]);
-  const dictating = dictation.running;
-  const dismissDictation = dictation.dismiss;
+  }, [openedByCall]);
 
   /**
    * Attaches a context at the caret: the same inline-placeholder insertion the
@@ -2360,12 +2349,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const submitComposer = useCallback(
     (event?: { preventDefault: () => void }, intent: ComposerSubmissionIntent = "foreground") => {
-      // What is being said is part of the message: Done comes before Send.
-      if (dictating) {
-        event?.preventDefault();
-        return;
-      }
-      dismissDictation();
       // A send while a pasted image is still being read would strand that
       // image: the turn snapshot wouldn't include it, and it would surface
       // in the *next* draft instead. Only oversized images hit this — small
@@ -2435,8 +2418,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       blurMobileComposerAfterSend,
       composerFiles,
       composerImages,
-      dictating,
-      dismissDictation,
       environmentId,
       hasSendableContent,
       isSendDisabled,
@@ -3042,13 +3023,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // same send `/board` makes, and the composer is back in Chat; a manual task is put through HQ.
   const submitInMode = useCallback(
     (event?: { preventDefault: () => void }, intent?: ComposerSubmissionIntent) => {
-      if (dictating) {
-        event?.preventDefault();
-        return;
-      }
       if (composerMode === "manual") {
         event?.preventDefault();
-        dismissDictation();
         void putManualTask();
         return;
       }
@@ -3063,16 +3039,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       }
       submitComposer(event, intent);
     },
-    [
-      applyPromptReplacement,
-      composerMode,
-      dictating,
-      dismissDictation,
-      leaveTaskMode,
-      promptRef,
-      putManualTask,
-      submitComposer,
-    ],
+    [applyPromptReplacement, composerMode, leaveTaskMode, promptRef, putManualTask, submitComposer],
   );
   const scheduleComposerCollapseCheck = useCallback(() => {
     const folds = (focusWithin: boolean) =>
@@ -3374,7 +3341,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             onExpand={expandMobileComposer}
             tasksBadge={inlineTasksBadge}
             stashBadge={inlineStashBadge}
-            dictation={dictating ? dictation.presses(true) : null}
             actions={phonePendingAnswerActions}
           />
         ) : null}
@@ -3468,8 +3434,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               composerProviderState.composerFrameClassName,
             )}
           >
-            {dictation.edge}
-            {dictation.line}
+            {call.lane}
+            {call.landed}
             <div
               ref={composerSurfaceRef}
               data-chat-composer-surface="true"
@@ -3491,20 +3457,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               {showCollapsedMobilePromptRow ? (
                 <ComposerFoldedPromptRow
                   words={collapsedPromptWords}
-                  placeholder={dictation.placeholder ?? promptFieldWords}
+                  placeholder={promptFieldWords}
                   aim={isComposerApprovalState ? undefined : composerDraft.aim}
                   availability={agentAvailability}
                   onExpand={expandMobileComposer}
                   tasksBadge={inlineTasksBadge}
                   stashBadge={inlineStashBadge}
-                  dictation={
-                    // Beside a badge the microphone waits in the opened box.
-                    dictating || (inlineTasksBadge === null && inlineStashBadge === null)
-                      ? dictation.presses(true)
-                      : null
+                  call={
+                    // Beside a badge the call waits in the opened box.
+                    inlineTasksBadge === null && inlineStashBadge === null ? call.entry(true) : null
                   }
                   contextMeter={contextMeter}
-                  sendDisabled={collapsedComposerPrimaryActionDisabled || dictating}
+                  sendDisabled={collapsedComposerPrimaryActionDisabled}
                   onSend={submitComposer}
                 />
               ) : null}
@@ -3636,12 +3600,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onCommandKeyDown={onComposerCommandKey}
                       onPaste={onComposerPaste}
                       placeholder={
-                        dictation.placeholder ??
-                        (composerMode === "auto" && boardTask !== null
+                        composerMode === "auto" && boardTask !== null
                           ? `What you want, in your words. ${boardTask.mateName} writes the task.`
                           : composerMode === "manual"
                             ? "Exactly what should be done"
-                            : promptFieldWords)
+                            : promptFieldWords
                       }
                       disabled={composerInputClosed("editor", {
                         connecting: false,
@@ -3668,7 +3631,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       {inlineTasksBadge}
                       {inlineStashBadge}
                       {attachFilesButton}
-                      {dictation.presses(false)}
+                      {call.entry(false)}
                       {phonePendingAnswerActions}
                     </div>
                   ) : null}
@@ -3878,13 +3841,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     )}
                     {showMobilePendingAnswerActions ? null : inlineTasksBadge}
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
-                    {showMobilePendingAnswerActions ? null : dictation.presses(false)}
+                    {showMobilePendingAnswerActions ? null : call.entry(false)}
                     {showChatActions || resumeCompaction ? contextMeter : null}
                     {composerMode === "chat" ? null : (
                       <Button
                         data-chat-composer-put={composerMode}
                         disabled={
-                          dictating ||
                           !hasSendableContent ||
                           taskPut.kind === "working" ||
                           (composerMode === "manual"
@@ -3909,13 +3871,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         backgroundWork={phase === "running" ? null : backgroundWork}
                         stopping={stopping ?? false}
                         isSendBusy={isSendBusy || heldSend !== null}
-                        sendDisabledReason={
-                          dictating
-                            ? "Finish the dictation first"
-                            : pressWaits
-                              ? null
-                              : sendDisabledReason
-                        }
+                        sendDisabledReason={pressWaits ? null : sendDisabledReason}
                         sendHint={pressWaits ? "Goes to the Mate as soon as it can" : sendHint}
                         away={sendsAway}
                         unavailableAgentName={unavailableAgentName}

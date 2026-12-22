@@ -1,7 +1,6 @@
 /**
- * OpenAiVoice — the Mate server's only words with OpenAI for voice: whether a key may write speech
- * down, and one recording as text. The model and what it is told are fixed here; a page gives only
- * its recording and the names that may be said in it.
+ * OpenAiVoice — the Mate server's only words with OpenAI for voice: whether a key works, a call
+ * opened and a call hung up. The sound itself goes between the page and OpenAI.
  *
  * Only a dev build (a version with `-dev.`, which `bench push` places under a dev pin and no
  * release carries) may talk to a scripted OpenAI instead: a loopback address written in
@@ -20,53 +19,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { VoiceError, type VoiceAudioType, type VoiceLanguage } from "@t3tools/contracts";
+import { VoiceCallId, VoiceError, type VoiceCallOpened } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
 import { readServerVersion } from "../environment/serverVersion.ts";
 
-export const VOICE_TRANSCRIBE_MODEL = "gpt-transcribe";
-
-/** The product's own words, said in every language as they are written. */
-const PRODUCT_NAMES = ["Zerops", "Mate", "Board", "Draft", "Preview", "Stage", "Production"];
-
-/**
- * What the recording is, told in the language spoken: OpenAI asks for a prompt in the recording's
- * language, so a language without one is sent none.
- */
-const PROMPTS: Partial<Record<VoiceLanguage, string>> = {
-  cs: "Vývojář diktuje zprávu agentovi, který programuje. Mluví česky a anglické názvy nechává anglicky: deploy, commit, branch, pull request, merge, build, Draft, Preview, Stage, Production.",
-  sk: "Vývojár diktuje správu agentovi, ktorý programuje. Hovorí po slovensky a anglické názvy necháva po anglicky: deploy, commit, branch, pull request, merge, build, Draft, Preview, Stage, Production.",
-  en: "A developer dictates a message to a coding agent: deploy, commit, branch, pull request, merge, build, Draft, Preview, Stage, Production.",
-};
-
-/** One recording to write down. */
-export interface VoiceRecording {
-  readonly audio: Uint8Array;
-  readonly type: VoiceAudioType;
-  readonly language: VoiceLanguage;
-  readonly names: ReadonlyArray<string>;
-}
-
-/** The fields of OpenAI's transcription besides the file, in its own spelling. */
-export const transcriptionFields = (
-  language: VoiceLanguage,
-  names: ReadonlyArray<string>,
-): ReadonlyArray<readonly [string, string]> => {
-  // One keyword with a line break or an angle bracket refuses the whole request.
-  const keywords = [...PRODUCT_NAMES, ...names]
-    .map((name) => name.replace(/[<>\s]+/g, " ").trim())
-    .filter((name) => name !== "");
-  const prompt = PROMPTS[language];
-  return [
-    ["model", VOICE_TRANSCRIBE_MODEL],
-    ["response_format", "json"],
-    // English beside theirs: names and code are said in it whatever the person speaks.
-    ...[...new Set([language, "en"])].map((code) => ["languages[]", code] as const),
-    ...[...new Set(keywords)].map((name) => ["keywords[]", name] as const),
-    ...(prompt === undefined ? [] : [["prompt", prompt] as const]),
-  ];
-};
+/** The model a key is tried on. */
+const VOICE_CHECK_MODEL = "gpt-transcribe";
 
 /** One second of silence (16 kHz, mono, 16 bit), to try a key on. */
 export const silentWav = (): Uint8Array => {
@@ -92,14 +51,21 @@ export class OpenAiVoice extends Context.Service<
   OpenAiVoice,
   {
     /**
-     * Answers once OpenAI lets `key` write speech down. It asks for just that, on a second of
-     * silence: a key limited to this model may be refused the list of models.
+     * Answers once OpenAI takes `key`: it writes down a second of silence. A key limited to one
+     * model may be refused the list of models.
      */
     readonly check: (key: string) => Effect.Effect<void, VoiceError>;
-    readonly transcribe: (
+    /**
+     * Opens a call: `session` is what it is told to be, `offer` the page's connection. Asked
+     * once, never again by itself: a lost answer may have a paid session behind it.
+     */
+    readonly openCall: (
       key: string,
-      recording: VoiceRecording,
-    ) => Effect.Effect<string, VoiceError>;
+      session: Readonly<Record<string, unknown>>,
+      offer: string,
+    ) => Effect.Effect<VoiceCallOpened, VoiceError>;
+    /** Ends a call at OpenAI; one that is over already is no failure. */
+    readonly hangUp: (key: string, callId: string) => Effect.Effect<void, VoiceError>;
   }
 >()("t3/voice/OpenAiVoice") {}
 
@@ -131,9 +97,6 @@ export const refusalOf = (status: number, body: string): VoiceError => {
       refusal: "no-credit",
       detail: "OpenAI says this key's account has no credit left or reached its limit.",
     });
-  // A press let go at once.
-  if (says("audio_too_short"))
-    return new VoiceError({ refusal: "nothing-heard", detail: "No speech was heard." });
   if (status === 429 || status === 503)
     return new VoiceError({ refusal: "too-busy", detail: "OpenAI is too busy right now." });
   return new VoiceError({
@@ -147,61 +110,28 @@ const unreachable = () =>
 
 const isVoiceError = Schema.is(VoiceError);
 
-const TranscriptionBody = Schema.Struct({
-  text: Schema.String,
-  /** The languages it is sure it heard; empty when it is sure of none. */
-  languages: Schema.optionalKey(Schema.Array(Schema.Struct({ code: Schema.String }))),
+const OpenedBody = Schema.Struct({
+  session: Schema.Struct({ id: VoiceCallId }),
+  transport: Schema.Struct({ sdp: Schema.String }),
 });
-
-/** The text to insert, or why there is none. */
-export const heardText = (
-  body: typeof TranscriptionBody.Type,
-): Effect.Effect<string, VoiceError> => {
-  const text = body.text.trim();
-  if (text === "")
-    return Effect.fail(
-      new VoiceError({ refusal: "nothing-heard", detail: "No speech was heard." }),
-    );
-  if (body.languages?.length === 0)
-    return Effect.fail(
-      new VoiceError({ refusal: "language-unclear", detail: "The speech was not clear enough." }),
-    );
-  return Effect.succeed(text);
-};
 
 export const make = (baseUrl: string) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
-    const url = `${baseUrl.replace(/\/+$/, "")}/v1/audio/transcriptions`;
-    /** Sends one recording; a status outside 2xx is the person's refusal. */
-    const send = (key: string, recording: VoiceRecording) => {
-      const form = new FormData();
-      for (const [name, value] of transcriptionFields(recording.language, recording.names))
-        form.append(name, value);
-      form.append(
-        "file",
-        new Blob([recording.audio], { type: recording.type }),
-        `speech.${recording.type.slice("audio/".length)}`,
+    const api = `${baseUrl.replace(/\/+$/, "")}/v1`;
+    /** Asks once; a status outside 2xx is the person's refusal. */
+    const ask = (key: string, request: HttpClientRequest.HttpClientRequest) =>
+      client.execute(HttpClientRequest.bearerToken(request, key)).pipe(
+        Effect.mapError(unreachable),
+        Effect.flatMap((response) =>
+          response.status >= 200 && response.status < 300
+            ? Effect.succeed(response)
+            : response.text.pipe(
+                Effect.orElseSucceed(() => ""),
+                Effect.flatMap((body) => Effect.fail(refusalOf(response.status, body))),
+              ),
+        ),
       );
-      return client
-        .execute(
-          HttpClientRequest.post(url).pipe(
-            HttpClientRequest.bearerToken(key),
-            HttpClientRequest.bodyFormData(form),
-          ),
-        )
-        .pipe(
-          Effect.mapError(unreachable),
-          Effect.flatMap((response) =>
-            response.status >= 200 && response.status < 300
-              ? Effect.succeed(response)
-              : response.text.pipe(
-                  Effect.orElseSucceed(() => ""),
-                  Effect.flatMap((body) => Effect.fail(refusalOf(response.status, body))),
-                ),
-          ),
-        );
-    };
     /** The whole answer, its body too, within `limit`. */
     const within =
       (limit: Duration.Duration) =>
@@ -211,17 +141,48 @@ export const make = (baseUrl: string) =>
           Effect.mapError((error) => (isVoiceError(error) ? error : unreachable())),
         );
     return OpenAiVoice.of({
-      check: (key) =>
-        send(key, { audio: silentWav(), type: "audio/wav", language: "en", names: [] }).pipe(
-          Effect.asVoid,
-          within(Duration.seconds(20)),
+      check: (key) => {
+        const form = new FormData();
+        form.append("model", VOICE_CHECK_MODEL);
+        form.append("response_format", "json");
+        form.append("file", new Blob([silentWav()], { type: "audio/wav" }), "speech.wav");
+        return ask(
+          key,
+          HttpClientRequest.post(`${api}/audio/transcriptions`).pipe(
+            HttpClientRequest.bodyFormData(form),
+          ),
+        ).pipe(Effect.asVoid, within(Duration.seconds(20)));
+      },
+      openCall: (key, session, offer) =>
+        ask(
+          key,
+          HttpClientRequest.post(`${api}/live/sessions`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              session,
+              transport: { type: "webrtc", sdp: offer },
+            }),
+          ),
+        ).pipe(
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(OpenedBody)),
+          Effect.map((body) => ({ callId: body.session.id, answer: body.transport.sdp })),
+          within(Duration.seconds(15)),
         ),
-      transcribe: (key, recording) =>
-        send(key, recording).pipe(
-          Effect.flatMap(HttpClientResponse.schemaBodyJson(TranscriptionBody)),
-          within(Duration.seconds(90)),
-          Effect.flatMap(heardText),
-        ),
+      hangUp: (key, callId) =>
+        client
+          .execute(
+            HttpClientRequest.post(`${api}/live/sessions/${callId}/hangup`).pipe(
+              HttpClientRequest.bearerToken(key),
+            ),
+          )
+          .pipe(
+            Effect.mapError(unreachable),
+            Effect.flatMap(({ status }) =>
+              (status >= 200 && status < 300) || status === 404 || status === 409
+                ? Effect.void
+                : Effect.fail(refusalOf(status, "")),
+            ),
+            within(Duration.seconds(10)),
+          ),
     });
   });
 

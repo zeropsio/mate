@@ -18,7 +18,7 @@ export function ComposerFoldedPromptRow({
   onExpand,
   tasksBadge,
   stashBadge,
-  dictation,
+  call,
   contextMeter,
   sendDisabled,
   onSend,
@@ -31,8 +31,8 @@ export function ComposerFoldedPromptRow({
   readonly onExpand: () => void;
   readonly tasksBadge: ReactNode;
   readonly stashBadge: ReactNode;
-  /** The microphone, or its presses while it runs. */
-  readonly dictation: ReactNode;
+  /** The press that begins a call. */
+  readonly call: ReactNode;
   readonly contextMeter: ReactNode;
   readonly sendDisabled: boolean;
   readonly onSend: () => void;
@@ -64,7 +64,7 @@ export function ComposerFoldedPromptRow({
       {tasksBadge}
       {stashBadge}
       <span className="contents" data-chat-composer-collapsed-controls="true">
-        {dictation}
+        {call}
         {contextMeter}
       </span>
       <Button

@@ -1,5 +1,5 @@
 /**
- * The names a dictation may say, sent with it so that they are written as they are spelled here:
+ * The names a call may say, sent with it so that they are heard and said as they are spelled here:
  * the Mate and its project first, then its services and crew, then what the conversation's last
  * messages name. A credential in a message is spelled like a name and is none: it is masked first.
  */
@@ -14,7 +14,7 @@ const REFUSED = /[<>\r\n]/u;
 
 const MESSAGES_READ = 8;
 
-export function dictationNames({
+export function spokenNames({
   first,
   messages,
 }: {

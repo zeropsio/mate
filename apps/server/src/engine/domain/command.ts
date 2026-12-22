@@ -366,6 +366,8 @@ export type Command =
       readonly answer: unknown;
       /** What the record shows of the answer: never a vault value. */
       readonly summary: string;
+      /** Said on a voice call: its words carry what that means for the agent (`calledWith`). */
+      readonly call?: true;
     }
   /** Close a request unanswered: only one its agent does not wait on. The agent is not told. */
   | { readonly _tag: "Dismiss"; readonly requestId: RequestId }

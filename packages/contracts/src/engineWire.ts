@@ -627,6 +627,8 @@ export const EngineAnswerInput = Schema.Struct({
   answer: EngineAnswer,
   /** What the record shows of the answer: never a secret's value. */
   summary: Schema.String,
+  /** Said on a voice call with the Mate: the agent hears it with what that means. */
+  fromCall: Schema.optionalKey(Schema.Literal(true)),
 });
 export type EngineAnswerInput = typeof EngineAnswerInput.Type;
 

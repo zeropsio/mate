@@ -1197,6 +1197,8 @@ const ThreadUserInputRespondCommand = Schema.Struct({
   requestId: ApprovalRequestId,
   answers: ProviderUserInputAnswers,
   attachmentsByQuestionId: Schema.optional(UserInputAttachments),
+  /** Said on a voice call with the Mate. */
+  fromCall: Schema.optional(Schema.Literal(true)),
   createdAt: IsoDateTime,
 });
 

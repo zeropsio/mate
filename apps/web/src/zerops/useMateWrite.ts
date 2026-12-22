@@ -104,6 +104,8 @@ export function useMateWrite(
     onDone?: () => void,
     which = "send",
     onFailed?: (words: string) => void,
+    /** From a voice call: marked so, under the id the call gave it. */
+    call?: { readonly messageId: string },
   ) => {
     if (environmentId === null || threadId === null || detail === undefined || shell === undefined)
       return false;
@@ -123,13 +125,19 @@ export function useMateWrite(
     const toldVault = notes.length > 0 ? context.told : [];
     return act.press(
       which,
-      JSON.stringify(["send", text]),
+      JSON.stringify(["send", text, ...(call === undefined ? [] : [call.messageId])]),
       (commandId) =>
         startTurn({
           environmentId,
           input: {
             threadId,
-            message: { messageId: MessageId.make(commandId), role: "user", text, attachments: [] },
+            message: {
+              messageId: MessageId.make(call?.messageId ?? commandId),
+              role: "user",
+              text,
+              attachments: [],
+            },
+            ...(call === undefined ? {} : { fromCall: true as const }),
             modelSelection: shell.modelSelection,
             ...(notes.length > 0 ? { agentNotes: notes } : {}),
             runtimeMode: shell.runtimeMode,
@@ -155,6 +163,9 @@ export function useMateWrite(
     text: string,
     onDone?: () => void,
     which = "answer",
+    onFailed?: (words: string) => void,
+    /** Said on a voice call: the agent is told so. */
+    fromCall?: true,
   ) => {
     if (environmentId === null || threadId === null) return false;
     return act.press(
@@ -167,10 +178,12 @@ export function useMateWrite(
             threadId,
             requestId: ApprovalRequestId.make(requestId),
             answers: { [questionId]: text },
+            ...(fromCall === undefined ? {} : { fromCall }),
             commandId: CommandId.make(commandId),
           },
         }),
       onDone,
+      onFailed,
     );
   };
 
