@@ -310,18 +310,15 @@ function LaneRows({
 function NoWork({
   mateName,
   working,
-  waiting,
   face,
   titleId,
 }: {
   readonly mateName: string;
   readonly working: boolean;
-  /** The Backlog holds a task to assign. */
-  readonly waiting: boolean;
   readonly face: ReactNode;
   readonly titleId: string | undefined;
 }) {
-  const words = MATE_BAR_WORDS.noWork(mateName, waiting)[working ? "working" : "free"];
+  const words = MATE_BAR_WORDS.noWork(mateName)[working ? "working" : "free"];
   return (
     <section
       aria-labelledby={titleId}
@@ -331,7 +328,7 @@ function NoWork({
       <Text className="font-medium" id={titleId} render={<h2 />} variant="lead">
         {words.title}
       </Text>
-      <Text className="max-w-69" render={<p />} variant="description">
+      <Text className="max-w-64" render={<p />} variant="description">
         {words.line}
       </Text>
       {/* Cut by the rule it stands behind, a third of it under the edge, and by nothing else: it
@@ -566,13 +563,7 @@ export function TasksList({
           />
         ))}
         {!read ? null : active.length === 0 ? (
-          <NoWork
-            face={face(86)}
-            mateName={mateName}
-            titleId={titleId}
-            waiting={backlog.rows.length > 0}
-            working={working}
-          />
+          <NoWork face={face(86)} mateName={mateName} titleId={titleId} working={working} />
         ) : (
           <div className="grid min-w-0 gap-3 pt-4 pb-3.5">
             {hold === undefined ? null : (

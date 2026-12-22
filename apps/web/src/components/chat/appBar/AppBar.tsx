@@ -179,6 +179,8 @@ function BarMateFace({ face, size }: { readonly face: BarFace; readonly size: 20
       size={size}
       state={face.state}
       tint={face.tint}
+      // Looking over the rule in the Mate's empty panel, it is large and alone: its eyes follow.
+      tracks={size === 86}
     />
   );
 }

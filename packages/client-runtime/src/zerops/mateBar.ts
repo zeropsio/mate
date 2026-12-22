@@ -947,16 +947,14 @@ export const MATE_BAR_WORDS = {
   taskBoard: "Task Board",
   openBoard: "Open Task board",
   /** The panel's Backlog holds none, beside its name. */
-  noTasks: "No tasks",
+  noTasks: "No Tasks",
   /** The Board's close, back to the page it was opened from. */
   closeBoard: "Close Task board",
   /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
-  noWork: (mateName: string, waiting: boolean) => ({
+  noWork: (mateName: string) => ({
     free: {
       title: `${mateName} is ready for a task`,
-      line: waiting
-        ? `Tell ${mateName} what to do in the chat, or assign a task from the backlog.`
-        : `Tell ${mateName} what to do in the chat. The backlog has no tasks to assign yet.`,
+      line: `Tell ${mateName} what to do in the chat, or assign a task from the backlog.`,
     },
     working: {
       title: `${mateName} is working`,
