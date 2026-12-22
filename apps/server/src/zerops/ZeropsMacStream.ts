@@ -146,7 +146,8 @@ type ConnectionOutcome =
   | { readonly kind: "exit"; readonly code: number }
   | { readonly kind: "busy" }
   | { readonly kind: "view-changed" }
-  | { readonly kind: "stalled" }
+  /** Silent past its deadline; `heard`: it had sent something on this connection first. */
+  | { readonly kind: "stalled"; readonly heard: boolean }
   | { readonly kind: "broken" };
 
 const toBase64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
@@ -257,11 +258,13 @@ export const make = (options: ZeropsMacStreamOptions) =>
           const process = yield* options.openStream(record, view.app);
           const parser = makeMacViewParser();
           const lastHeardAt = yield* Ref.make(yield* Clock.currentTimeMillis);
+          const heard = yield* Ref.make(false);
           const consume: Effect.Effect<ConnectionOutcome> = Stream.runForEach(
             process.output,
             (chunk) =>
               Effect.gen(function* () {
                 yield* Ref.set(lastHeardAt, yield* Clock.currentTimeMillis);
+                yield* Ref.set(heard, true);
                 for (const message of parser.push(chunk)) yield* handleMessage(message);
                 if (parser.broken) return yield* Effect.fail("broken" as const);
               }),
@@ -281,7 +284,7 @@ export const make = (options: ZeropsMacStreamOptions) =>
             while (true) {
               const left =
                 (yield* Ref.get(lastHeardAt)) + stallMs - (yield* Clock.currentTimeMillis);
-              if (left <= 0) return { kind: "stalled" };
+              if (left <= 0) return { kind: "stalled", heard: yield* Ref.get(heard) };
               yield* Effect.sleep(Duration.millis(left));
             }
           });
@@ -350,7 +353,14 @@ export const make = (options: ZeropsMacStreamOptions) =>
         } else if (outcome.kind === "busy") {
           yield* publishState({ status: "unreachable", busy: true, inUse: false });
         } else if (outcome.kind === "stalled") {
-          yield* publishState({ status: "unreachable", inUse: false });
+          // Silent from its start, the Mac took the connection (ssh gives up on one not taken well
+          // before this deadline): awake, and too busy. One that went silent after it had sent
+          // something may be busy or have gone to sleep, which the next try finds out.
+          yield* publishState(
+            outcome.heard
+              ? { status: "connecting", inUse: false }
+              : { status: "unreachable", busy: true, inUse: false },
+          );
         }
         // A connection that streamed a while counts as recovered: its next try starts quick.
         if ((yield* Clock.currentTimeMillis) - startedAt >= stallMs) attempt = 0;

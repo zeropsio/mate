@@ -1,10 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import {
   decodeMacViewRecord,
@@ -130,5 +132,51 @@ it.effect(
       const gone = yield* firstState(NOT_REACHED);
       expect(gone).toMatchObject({ status: "unreachable", pairCommands: ["pair"] });
       expect(gone).not.toHaveProperty("busy");
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsMacStream.ts | : { status: "unreachable", busy: true, inUse: false }, → : { status: "unreachable", inUse: false },
+it.effect(
+  "RH-MACSILENT: A Mac that takes the connection and sends nothing reads as busy, while one that went silent after it had answered is asked again before anything is said of it; breaks: the Mac tab says a Mac that is awake and connected is asleep",
+  () =>
+    Effect.gen(function* () {
+      /** The first word on the Mac after a connection that sends `first` and then nothing; every later one is never reached. */
+      const wordAfter = (first: Stream.Stream<Uint8Array>) =>
+        Effect.gen(function* () {
+          let opened = 0;
+          const stream = yield* make({
+            pairCommands: ["pair"],
+            removeCommands: ["remove"],
+            readRecord: Effect.succeed(mac),
+            readView: Effect.succeed({ app: "Notes", at: 1 }),
+            watch: Effect.succeed({ next: Effect.never }),
+            forget: Effect.void,
+            openStream: () =>
+              Effect.sync(() => {
+                opened += 1;
+                return {
+                  output: opened === 1 ? Stream.concat(first, Stream.never) : Stream.empty,
+                  exitCode: Effect.succeed(255),
+                  said: Effect.succeed(NOT_REACHED),
+                };
+              }),
+            runDevice: () => Effect.die("no device in this case"),
+          });
+          const events = yield* stream.subscribe;
+          const word = yield* events.pipe(
+            Stream.filter((event) => event.type === "state" && event.status !== "connecting"),
+            Stream.runHead,
+            Effect.map(Option.getOrUndefined),
+            Effect.forkScoped,
+          );
+          yield* TestClock.adjust("1 minute");
+          return yield* Fiber.join(word);
+        }).pipe(Effect.scoped);
+      const silent = yield* wordAfter(Stream.empty);
+      expect(silent).toMatchObject({ status: "unreachable", busy: true });
+      expect(silent).not.toHaveProperty("pairCommands");
+      const slept = yield* wordAfter(Stream.make(new Uint8Array([0])));
+      expect(slept).toMatchObject({ status: "unreachable", pairCommands: ["pair"] });
+      expect(slept).not.toHaveProperty("busy");
     }),
 );
