@@ -157,6 +157,10 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
       retryDetail?.({ family: "memberProjectRoles", ownerId: clientUserId }),
     [retryDetail],
   );
+  /** The person's *Try again* on the team, once reading it failed. */
+  const retryMembers = useCallback(() => {
+    if (clientId !== null) retryDetail?.({ family: "organizationMembers", ownerId: clientId });
+  }, [clientId, retryDetail]);
 
   // Where each project belongs: its Mate project, or itself outside any.
   const places = useMemo(() => {
@@ -301,5 +305,6 @@ export function useTeam(grantsOf?: ReadonlyArray<string>) {
     deleteAccessChange,
     operations: operationsOf,
     retryGrants,
+    retryMembers,
   };
 }

@@ -3,36 +3,41 @@
  * token — as a card, by name, invitations last: their face, name, role and e-mail, a developer's or
  * guest's projects under it, an invitation not joined yet saying it waits for them to join — by
  * the name its inviter typed where Zerops knows only the address. A card opens that person's own
- * page. The heading carries the count, a search by name or e-mail and, for an organization owner or
- * admin, *Invite* — and on each invitation they may change, *Send again*, which has the viewer
+ * page. The bar carries the count, Find by name or e-mail and, for an organization owner or admin,
+ * *Invite* — and on each invitation they may change, *Send again*, which has the viewer
  * confirm it's them in Zerops where their session needs it, as an invitation does. A person with an
  * access change the viewer started at HQ shows it on their card (`AccessOperationRow`); one whose
  * person the team does not list stands above the cards.
  */
 import { Link, useRouter } from "@tanstack/react-router";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { PlusIcon, SearchIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge } from "../ui/badge";
+import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty";
 import { Button, InlineButton } from "../ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
+import { Skeleton } from "../ui/skeleton";
+import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PersonAvatar } from "../zerops/primitives";
 import { FaceCard, FaceCardLine, FaceCards } from "../zerops/system/FaceCard";
-import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import { SettingsBarEnd } from "./SettingsBar";
+import { SettingsPageContainer, useSettingsSearchTarget } from "./settingsLayout";
+import { SettingsFind } from "./settingsParts";
 import { forgetInvitationSent, invitationSentTo } from "./invitationSent";
 import type { AccessOperationRow as AccessOperation } from "@t3tools/client-runtime/data";
 import { AccessOperationRow } from "./AccessOperationRow";
 import {
   arrivingRow,
-  reachWords,
   sentInvitationKeys,
   shownTeam,
   teamCards,
   teamSearchShown,
   type TeamCard,
   type TeamPerson,
+  type TeamReach,
   type TeamSendAgain,
   type TeamView,
 } from "./teamSettings.logic";
@@ -44,7 +49,7 @@ import { cn } from "~/lib/utils";
 /** Settings → Team. */
 export function TeamSettings() {
   const team = useTeam();
-  const { view, operations, continueAccessChange, deleteAccessChange } = team;
+  const { view, operations, continueAccessChange, deleteAccessChange, retryMembers } = team;
   const { presses, sendAgain } = useTeamResend(team);
   // Taken once on arrival: the visit keeps it, nothing after it sees it again.
   const [sent] = useState(invitationSentTo);
@@ -56,6 +61,7 @@ export function TeamSettings() {
   }, [router]);
   return (
     <TeamList
+      onAgain={retryMembers}
       onContinue={continueAccessChange}
       onDelete={deleteAccessChange}
       onSendAgain={sendAgain}
@@ -87,6 +93,7 @@ export function TeamList({
   onSendAgain,
   onContinue,
   onDelete,
+  onAgain,
 }: {
   readonly view: TeamView;
   /** What the search starts with. */
@@ -102,6 +109,8 @@ export function TeamList({
   /** Absent: an access change's row offers nothing. */
   readonly onContinue?: OperationPresses["onContinue"];
   readonly onDelete?: OperationPresses["onDelete"];
+  /** Reads the team again where reading it failed. */
+  readonly onAgain?: () => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
   const placed = useMemo(
@@ -142,107 +151,128 @@ export function TeamList({
     focused.current = true;
     invite.current.focus();
   }, [sent.length, inviteShown]);
+  // Where a found "Team" lands.
+  const targetRef = useSettingsSearchTarget<HTMLDivElement>("team");
   return (
-    <SettingsPageContainer width="wide">
-      <SettingsSection
-        count={view.kind === "people" ? view.count : undefined}
-        headerAction={
-          view.kind === "people" ? (
-            <>
-              {teamSearchShown(view.people.length, query) ? (
-                <div className="w-60 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
-                  <InputGroup>
-                    <InputGroupAddon>
-                      <SearchIcon aria-hidden="true" />
-                    </InputGroupAddon>
-                    <InputGroupInput
-                      aria-label="Search the team"
-                      onChange={(event) => setQuery(event.currentTarget.value)}
-                      placeholder="Search by name or e-mail"
-                      size="sm"
-                      type="search"
-                      value={query}
-                    />
-                  </InputGroup>
-                </div>
-              ) : null}
-              {view.invite.length > 0 ? (
-                <Button
-                  data-zerops-surface="invite-team"
-                  ref={(node: HTMLElement | null) => {
-                    invite.current = node;
-                  }}
-                  render={<Link to="/settings/team/invite" />}
-                  size="sm"
-                >
-                  <PlusIcon aria-hidden="true" />
-                  Invite
-                </Button>
-              ) : null}
-            </>
-          ) : null
-        }
-        headerActionWraps
-        id="team"
-        title="Team"
-      >
-        <div className="grid gap-5 px-3 sm:px-4">
-          {view.kind === "reading" ? (
-            <Loading count={4} label="Who is on the team" shape="rows" />
-          ) : view.kind === "unreadable" ? (
-            <Failure cause={view.line} />
-          ) : shown.length === 0 ? (
-            <EmptyState mark={<SearchIcon aria-hidden="true" />}>
-              Nobody matches “{query.trim()}”.
-            </EmptyState>
-          ) : (
-            <>
-              {placed.unplaced.length === 0 ? null : (
-                <ul aria-label="Access changes" className="grid gap-2 pb-3">
-                  {placed.unplaced.map((operation) => (
-                    <li key={operation.id}>
-                      <AccessOperationRow operation={operation} {...rowPresses} />
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <FaceCards label="People" phone="rows">
-                {shown.map((card) => (
-                  <li
-                    className={cn(
-                      "grid",
-                      // An invitation just sent grows in once, top first; the only row that animates.
-                      arriving.includes(card.person.key) &&
-                        "motion-safe:animate-card-arrive motion-safe:overflow-clip motion-safe:[overflow-clip-margin:4px] motion-safe:*:min-h-0",
-                    )}
-                    key={card.person.key}
-                    onAnimationEnd={
-                      arriving.includes(card.person.key)
-                        ? () => {
-                            setArrivalPlayed(true);
-                          }
-                        : undefined
-                    }
+    <SettingsPageContainer>
+      {view.kind === "people" ? (
+        <SettingsBarEnd>
+          {/* How many, invitations apart: the bar names the page, this counts it. */}
+          <Text className="me-1.5 max-sm:hidden" variant="meta">
+            {view.count}
+          </Text>
+          {teamSearchShown(view.people.length, query) ? (
+            <SettingsFind label="Find a person" onChange={setQuery} value={query} />
+          ) : null}
+          {inviteShown ? (
+            <Button
+              data-zerops-surface="invite-team"
+              ref={(node: HTMLElement | null) => {
+                invite.current = node;
+              }}
+              render={<Link to="/settings/team/invite" />}
+              size="sm"
+            >
+              <PlusIcon aria-hidden="true" />
+              Invite
+            </Button>
+          ) : null}
+        </SettingsBarEnd>
+      ) : null}
+      <div className="grid gap-5" id="team" ref={targetRef} tabIndex={-1}>
+        {view.kind === "reading" ? (
+          <Loading label="Who is on the team">
+            <FaceCards label="People" phone="rows">
+              {STAND_INS.map((key) => (
+                <li className="grid" key={key}>
+                  <FaceCard
+                    figure={<Skeleton className="size-16" shape="pill" />}
+                    title={<Skeleton className="h-4 w-28" />}
                   >
-                    <PersonCard
-                      card={card}
-                      {...(onSendAgain === undefined ? {} : { onSendAgain })}
-                      {...(rowPresses === undefined ? {} : { rowPresses })}
-                    />
+                    <Skeleton className="mt-1 h-3 w-36" />
+                  </FaceCard>
+                </li>
+              ))}
+            </FaceCards>
+          </Loading>
+        ) : view.kind === "unreadable" ? (
+          <Card>
+            <Failure
+              action={
+                view.refused || onAgain === undefined ? undefined : (
+                  <Button onClick={onAgain} size="sm" variant="secondary">
+                    Try again
+                  </Button>
+                )
+              }
+              cause={view.line}
+            />
+          </Card>
+        ) : shown.length === 0 ? (
+          <Card>
+            <EmptyState mark={query.trim() === "" ? undefined : <SearchIcon aria-hidden="true" />}>
+              {query.trim() === "" ? "Nobody is listed yet." : `Nobody matches “${query.trim()}”.`}
+            </EmptyState>
+          </Card>
+        ) : (
+          <>
+            {placed.unplaced.length === 0 ? null : (
+              <ul aria-label="Access changes" className="grid gap-2">
+                {placed.unplaced.map((operation) => (
+                  <li key={operation.id}>
+                    <AccessOperationRow operation={operation} {...rowPresses} />
                   </li>
                 ))}
-              </FaceCards>
-              {view.kind === "people" && view.people.length === 1 && view.invite.length > 0 ? (
-                <EmptyState size="row">
-                  Only you so far. People you invite sign in with their own Zerops account.
-                </EmptyState>
-              ) : null}
-            </>
-          )}
-        </div>
-      </SettingsSection>
+              </ul>
+            )}
+            <FaceCards label="People" phone="rows">
+              {shown.map((card) => (
+                <li
+                  className={cn(
+                    "grid",
+                    // An invitation just sent grows in once, top first; the only row that animates.
+                    arriving.includes(card.person.key) &&
+                      "motion-safe:animate-card-arrive motion-safe:overflow-clip motion-safe:[overflow-clip-margin:4px] motion-safe:*:min-h-0",
+                  )}
+                  key={card.person.key}
+                  onAnimationEnd={
+                    arriving.includes(card.person.key)
+                      ? () => {
+                          setArrivalPlayed(true);
+                        }
+                      : undefined
+                  }
+                >
+                  <PersonCard
+                    card={card}
+                    {...(onSendAgain === undefined ? {} : { onSendAgain })}
+                    {...(rowPresses === undefined ? {} : { rowPresses })}
+                  />
+                </li>
+              ))}
+            </FaceCards>
+            {view.kind === "people" && view.people.length === 1 && view.invite.length > 0 ? (
+              <EmptyState size="row">
+                Only you so far. People you invite sign in with their own Zerops account.
+              </EmptyState>
+            ) : null}
+          </>
+        )}
+      </div>
     </SettingsPageContainer>
   );
+}
+
+/** The cards a team read stands in for: one row of them. */
+const STAND_INS = ["a", "b", "c", "d"] as const;
+
+/** What a developer or guest reaches, as their card says it: "Plant shop, Harbor", "5 projects". */
+function reachLine(reach: TeamReach): string | null {
+  if (reach.kind === "everything") return null;
+  const total = reach.projects.length + reach.unnamed;
+  if (total === 0) return "No projects yet";
+  if (reach.unnamed === 0 && total <= 2) return reach.projects.map(({ name }) => name).join(", ");
+  return oneOrMany(total, "1 project", `${String(total)} projects`);
 }
 
 /**
@@ -260,8 +290,7 @@ function PersonCard({
   readonly rowPresses?: OperationPresses;
 }) {
   const { person } = card;
-  const reach =
-    person.reach === null || person.reach.kind === "everything" ? null : reachWords(person.reach);
+  const reach = person.reach === null ? null : reachLine(person.reach);
   const offer = onSendAgain === undefined ? null : card.offer;
   const foot =
     card.operations.length > 0 ? (
@@ -313,11 +342,7 @@ function PersonCard({
           <Address address={person.email} />
         </FaceCardLine>
       )}
-      {reach === null ? null : (
-        <FaceCardLine data-part="reach">
-          {reach.charAt(0).toUpperCase() + reach.slice(1)}
-        </FaceCardLine>
-      )}
+      {reach === null ? null : <FaceCardLine data-part="reach">{reach}</FaceCardLine>}
     </FaceCard>
   );
 }

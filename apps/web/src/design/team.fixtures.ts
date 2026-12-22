@@ -215,11 +215,13 @@ const lostInvitation = {
 export const failedTeam = {
   kind: "unreadable",
   line: "Couldn’t read this organization’s members.",
+  refused: false,
 } satisfies TeamView;
 
 export const refusedTeam = {
   kind: "unreadable",
   line: "Zerops doesn’t show you this organization’s members.",
+  refused: true,
 } satisfies TeamView;
 
 const ownerTeam = {

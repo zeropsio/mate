@@ -115,7 +115,12 @@ export interface TeamPerson {
 
 export type TeamView =
   | { readonly kind: "reading" }
-  | { readonly kind: "unreadable"; readonly line: string }
+  | {
+      readonly kind: "unreadable";
+      readonly line: string;
+      /** Zerops refused it: reading again changes nothing. */
+      readonly refused: boolean;
+    }
   | {
       readonly kind: "people";
       readonly people: ReadonlyArray<TeamPerson>;
@@ -147,7 +152,7 @@ export const teamGrantIds = (
 ): ReadonlyArray<string> => list.flatMap((member) => (byGrants(member) ? [member.id] : []));
 
 /** What a person reaches, in words: "everything", "on Snap and Fernwood", "on 3 projects". */
-export function reachWords(reach: TeamReach): string {
+function reachWords(reach: TeamReach): string {
   if (reach.kind === "everything") return "everything";
   const total = reachedProjectCount(reach);
   if (total === 0) return "no projects yet";
@@ -186,10 +191,10 @@ const rankOf = (roleCode: string | undefined) =>
 
 export function teamPeople(input: TeamInput): TeamView {
   const { members } = input;
-  if (members.refused) return { kind: "unreadable", line: UNREADABLE.refused };
+  if (members.refused) return { kind: "unreadable", line: UNREADABLE.refused, refused: true };
   if (!members.known)
     return members.status === "failed"
-      ? { kind: "unreadable", line: UNREADABLE.failed }
+      ? { kind: "unreadable", line: UNREADABLE.failed, refused: false }
       : { kind: "reading" };
 
   const ranked = members.list.flatMap((member) => {
