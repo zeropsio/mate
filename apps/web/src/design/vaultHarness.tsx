@@ -212,7 +212,6 @@ function Harness() {
         activeSurfaceId="vault"
         availability={resolveRightPanelAvailability({
           projectOpen: true,
-          serverThread: true,
           zeropsProject: "available",
           crewStatus: "applied",
         })}

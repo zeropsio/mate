@@ -5295,7 +5295,6 @@ function ConversationView(props: ChatViewProps) {
   const rightPanelAvailability = panelAvailability(
     resolveRightPanelAvailability({
       projectOpen: activeProject !== null,
-      serverThread: isServerThread,
       hasHelpers: agentPanelModel.hasAgents,
       zeropsProject: zeropsChrome.projectAvailability,
       crewStatus: crew.status,

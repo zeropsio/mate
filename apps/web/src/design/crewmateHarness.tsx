@@ -567,7 +567,6 @@ function Panel() {
       activeSurfaceId="crew"
       availability={resolveRightPanelAvailability({
         projectOpen: true,
-        serverThread: true,
         zeropsProject: "available",
         crewStatus: "applied",
       })}

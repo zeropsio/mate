@@ -18,7 +18,6 @@ export type RightPanelAvailability = "available" | "unavailable" | "unknown" | "
 
 export interface RightPanelAvailabilityInput {
   readonly projectOpen: boolean;
-  readonly serverThread: boolean;
   /** The conversation's Helpers roster has a run, including one that has already ended. */
   readonly hasHelpers?: boolean;
   readonly zeropsProject: "available" | "unavailable" | "unknown";

@@ -20,7 +20,6 @@ const readPanel = () =>
 
 const project: RightPanelAvailabilityInput = {
   projectOpen: true,
-  serverThread: true,
   zeropsProject: "available",
   crewStatus: null,
 };

@@ -13,7 +13,6 @@ import {
 
 const mate: RightPanelAvailabilityInput = {
   projectOpen: true,
-  serverThread: true,
   zeropsProject: "available",
   crewStatus: null,
 };
