@@ -54,15 +54,13 @@ interface ReleaseSteps {
 }
 
 /** The step the dialog stands on, the list or the change `opensOn`, and the ways between them. */
-export function useReleaseSteps(opensOn?: number): ReleaseSteps {
+export function useReleaseSteps(opensOn?: ReleaseDialogChange): ReleaseSteps {
   const [step, setStep] = useState<ReleaseDialogStep>(
     opensOn === undefined
       ? RELEASE_DIALOG_START
-      : { view: "change", change: { number: opensOn }, rowKey: "", releaseScroll: 0 },
+      : { view: "change", change: opensOn, rowKey: "", releaseScroll: 0 },
   );
-  const [shown, setShown] = useState<ReleaseDialogChange | undefined>(
-    opensOn === undefined ? undefined : { number: opensOn },
-  );
+  const [shown, setShown] = useState<ReleaseDialogChange | undefined>(opensOn);
   // What `go` reads: every step goes through it, so it is never behind the state.
   const stepRef = useRef(step);
   const box = useRef<HTMLDivElement | null>(null);
@@ -205,7 +203,7 @@ export function ZeropsReleaseSteps({
               : cn(STEP, STEP_ASIDE, "z-1 translate-x-full")
           }
           inert={!onChange}
-          key={shown.number}
+          key={shown.kind === "change" ? shown.number : shown.kind}
           ref={changeAt}
         >
           {change}

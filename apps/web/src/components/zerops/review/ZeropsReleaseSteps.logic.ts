@@ -6,10 +6,10 @@
  * pressed taking the focus again; Esc on the release closes the dialog.
  */
 
-/** The change a release row opens: its repository and its number there. */
-export interface ReleaseDialogChange {
-  readonly number: number;
-}
+/** What a row opens in place: a change by its number, or the project's release, from a list of work. */
+export type ReleaseDialogChange =
+  | { readonly kind: "change"; readonly number: number }
+  | { readonly kind: "release" };
 
 export type ReleaseDialogStep =
   | {

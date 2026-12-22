@@ -109,7 +109,7 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
 
 ## 5. Surfaces
 
-- **Pill**: Mate · Board · Project with its version, then Release only where it does something.
+- **Pill**: Mate · Board · Project with its version. A release is made in the Mate's work panel.
   The top bar belongs to the Mate you are in; the side
   panel's button sits beside it. No Mate list or home icon in it.
 - **Menu**: Orientation and notifications. A group has a project link on its row; a button goes
@@ -202,12 +202,11 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   wrong".
 - Show a person where who did it changes what the reader understands: who wrote a message, who must
   answer, whose change it is. A surface where nobody acts shows no one.
-- The project pill (Mate · Board · project with its version · Release where it does something) is how a person moves
+- The project pill (Mate · Board · project with its version) is how a person moves
   between a project's places and states, so every project surface keeps it on top and no page
   draws a head that replaces or repeats it.
 - The pill's controls keep their place when the view changes, so a hand finds each where it was; a
-  control that does nothing in a view stays in place, greyed out. Release is the exception: it
-  stands only where it does something, and the version chip then ends the pill.
+  control that does nothing in a view stays in place, greyed out.
 - Notices sit in one place, by the composer, stacked and expandable. One event shows as one
   coherent thing, and an HQ outage shows as one calm notice, never as a flicker of many.
 - The UI is instant and live: the menu changes the moment its data does and never re-renders

@@ -89,7 +89,7 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { panelPageStates } from "./PanelPageStates";
-import { TaskPress, type TasksPanelContent } from "./TasksPanel";
+import { TaskPress, type PanelRelease, type TasksPanelContent } from "./TasksPanel";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
@@ -334,7 +334,7 @@ function useProjectParts(groupId: string | null) {
     },
     onReleaseSheet: (
       opens: Exclude<ReleaseOpens, { readonly kind: "card" }>,
-      from: HTMLElement,
+      from: HTMLElement | null,
     ) => {
       if (groupId === null) return;
       if (opens.kind === "put-live") return openPutLive(groupId);
@@ -344,8 +344,8 @@ function useProjectParts(groupId: string | null) {
     releaseCard:
       groupId === null
         ? null
-        : ({ tag, close }: { readonly tag: string | undefined; readonly close: () => void }) => (
-            <AppReleaseCard groupId={groupId} onClose={close} tag={tag} />
+        : ({ tag, titleId, close }: Parameters<PanelRelease["card"]>[0]) => (
+            <AppReleaseCard groupId={groupId} onClose={close} tag={tag} titleId={titleId} />
           ),
   };
 }
@@ -411,7 +411,7 @@ function DraftRowPress({
 
 /**
  * A project's app bar with no current Mate (a reader, a link from elsewhere, a new device): the
- * Board, the project and Release in their places, and no Mate's part.
+ * Board and the project in their places, and no Mate's part. A release is made on the Board.
  */
 export function ProjectAppBar({
   groupId,
@@ -443,10 +443,9 @@ export function ProjectAppBar({
       mate={null}
       onBoard={parts.onBoard}
       onProject={parts.onProject}
-      onReleaseSheet={parts.onReleaseSheet}
       panelMenu={null}
       project={projectName === null ? null : { name: projectName }}
-      releaseCard={parts.releaseCard}
+      releaseCard={null}
       tasks={NO_PANEL}
     />
   );

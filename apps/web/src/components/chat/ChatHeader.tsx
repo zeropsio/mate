@@ -523,7 +523,7 @@ export const ChatHeader = memo(function ChatHeader({
         className={cn(
           "@container/header-actions flex min-w-0 flex-1 items-center",
           // Across the app bar, what follows it takes its gap only while it shows something, so
-          // Release ends where the header's edge begins.
+          // the work button ends where the header's edge begins.
           lead === "strip" ? "gap-0" : "gap-1 sm:gap-3",
         )}
         onContextMenu={handleHeaderContextMenu}

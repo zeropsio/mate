@@ -4,8 +4,9 @@
  * Mate is a menu of its own, its settings, its app on main as a second level and its workspace's
  * pages; the Mate's crews follow it,
  * and in a crewmate's conversation that crewmate stands raised in their place. At its end what the
- * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) and off the Mate lead to
- * the Board, then Release, which opens the release's card.
+ * person acts on: the Mate's work, which opens as a panel (`TasksPanel`) with the project's release
+ * in it, and wears the release's mark while one is ready, on its way or failed; off the Mate its
+ * place leads to the Board.
  *
  * As its column narrows the presses fold to their marks by the column's own width, never the
  * window's: first the tasks' words, then the project's name.
@@ -20,15 +21,12 @@ import {
   MATE_BAR_WORDS,
   type BarHere,
   type MateBar,
-  type MateBarRelease,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
 import {
-  CheckIcon,
   ChevronDownIcon,
   FolderIcon,
   GlobeIcon,
-  RocketIcon,
   SettingsIcon,
   SquareKanbanIcon,
   TriangleAlertIcon,
@@ -63,8 +61,6 @@ import { PlaceSwitch, PlaceSwitchItem } from "~/components/ui/place-switch";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Row } from "~/components/ui/row";
 import { Sheet, SheetPopup, SheetTrigger } from "~/components/ui/sheet";
-import { Spinner } from "~/components/ui/spinner";
-import { Text } from "~/components/ui/text";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { CrewLights } from "~/components/zerops/crew/CrewLights";
 import { MateFace, type MateFaceProps } from "~/components/zerops/primitives";
@@ -72,8 +68,9 @@ import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 
-import { tasksPanelView } from "./tasksPanel.logic";
-import { TasksPanel, type TasksPanelContent } from "./TasksPanel";
+import { RELEASE_MARK } from "./releaseMark";
+import { releaseMarked, tasksPanelView } from "./tasksPanel.logic";
+import { TasksPanel, type PanelRelease, type TasksPanelContent } from "./TasksPanel";
 import { registerThreadSyncSlot } from "../threadSyncSlot";
 
 /** A face as the bar wears it. */
@@ -91,7 +88,7 @@ export interface BarFace {
 
 /**
  * Which of the bar's popups stands open on its first frame: the design harness opens one;
- * `appOnMain` is the Mate's menu with its app on main open.
+ * `appOnMain` is the Mate's menu with its app on main open, `release` the work panel on its release.
  */
 type AppBarOpen = "mate" | "appOnMain" | "crew" | "tasks" | "release" | { readonly task: number };
 
@@ -132,13 +129,11 @@ export interface AppBarViewProps {
   readonly onBoard: () => void;
   /** Goes to the project's page. */
   readonly onProject?: (() => void) | undefined;
-  /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
-  readonly releaseCard:
-    | ((shown: { readonly tag: string | undefined; readonly close: () => void }) => ReactNode)
-    | null;
-  /** Opens what has a sheet of its own (a roll back, a first Put it live), from its press. */
+  /** The release's card, for the Mate's work panel; `null`: no release here. */
+  readonly releaseCard: PanelRelease["card"] | null;
+  /** Opens what has a sheet of its own (a roll back, a first Put it live), from the work button. */
   readonly onReleaseSheet?:
-    | ((opens: Exclude<ReleaseOpens, { readonly kind: "card" }>, from: HTMLElement) => void)
+    | ((opens: Exclude<ReleaseOpens, { readonly kind: "card" }>, from: HTMLElement | null) => void)
     | undefined;
   /** Goes to the Mate's own conversation. */
   readonly onMate?: (() => void) | undefined;
@@ -303,46 +298,6 @@ function MatePlaceMenu({
   );
 }
 
-/** A release, or a roll back, that just landed: a check in Production's ink. */
-function ReleasedMark() {
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-4 items-center justify-center rounded-full bg-success-foreground text-primary-foreground"
-    >
-      <CheckIcon className="size-3 text-primary-foreground" />
-    </span>
-  );
-}
-
-/** The Release button's mark before its word, where its state has one. */
-const RELEASE_MARK: Readonly<Record<MateBarRelease["look"], ReactNode>> = {
-  rest: null,
-  offered: null,
-  current: null,
-  releasing: <Spinner aria-hidden="true" size="sm" tone="busy" />,
-  rollingBack: <Spinner aria-hidden="true" size="sm" tone="busy" />,
-  released: <ReleasedMark />,
-  rolledBack: <ReleasedMark />,
-  failed: <TriangleAlertIcon aria-hidden="true" className="size-4 text-status-failed-text" />,
-};
-
-/**
- * Release's place while HQ has said nothing of the application's releases: its own box at rest,
- * unseen, so the work button beside it stands where it will (it jumped 124 px left as Release came).
- */
-function ReleaseRoom() {
-  return (
-    <span aria-hidden="true" className="invisible flex">
-      <Button tabIndex={-1} variant="secondary">
-        <RocketIcon />
-        <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release.rest}</span>
-        <span className="size-3.5" />
-      </Button>
-    </span>
-  );
-}
-
 /** Whether the bar was drawn once: a count that mounts after that arrived while the person looked. */
 const BarDrawnContext = createContext<{ readonly current: boolean } | null>(null);
 
@@ -363,98 +318,6 @@ function BarCount({ children }: { readonly children: ReactNode }) {
     >
       <span className="min-w-0 overflow-clip">{children}</span>
     </span>
-  );
-}
-
-/** The button's words to a screen reader: its word, then what waits. */
-const releaseLabel = (release: MateBarRelease): string => {
-  const word =
-    release.version === undefined
-      ? MATE_BAR_WORDS.release[release.look]
-      : `${MATE_BAR_WORDS.release[release.look]} ${release.version}`;
-  return release.waits === null ? word : `${word}, ${MATE_BAR_WORDS.releaseWaits(release.waits)}`;
-};
-
-/** Release: the release's card under it, or at once the sheet of what has no card. */
-function ReleasePart({
-  release,
-  defaultOpen,
-  releaseCard,
-  onReleaseSheet,
-}: {
-  readonly release: MateBarRelease;
-  readonly defaultOpen: boolean;
-  readonly releaseCard: NonNullable<AppBarViewProps["releaseCard"]>;
-} & Pick<AppBarViewProps, "onReleaseSheet">) {
-  const [open, setOpen] = useState(defaultOpen);
-  const close = () => {
-    setOpen(false);
-  };
-  const { opens } = release;
-  const mark = RELEASE_MARK[release.look];
-  // What waits for a release stays off the button: it reads the same whether or not work waits,
-  // and its card says what the next release takes. A run or a failure still says itself.
-  const glyph = mark ?? <RocketIcon aria-hidden="true" />;
-  const words = (
-    <>
-      {glyph}
-      {/* A failed release says so at every width: its mark alone names nothing. */}
-      {release.look === "failed" ? (
-        <span className="@md/app-bar:hidden">{MATE_BAR_WORDS.releaseFailedShort}</span>
-      ) : null}
-      <span className="hidden @md/app-bar:inline">{MATE_BAR_WORDS.release[release.look]}</span>
-      {/* What just went live, quietly beside the word; the card names it whole. */}
-      {release.version === undefined ? null : (
-        <Text className="hidden @md/app-bar:inline" render={<span />} variant="meta">
-          {release.version}
-        </Text>
-      )}
-    </>
-  );
-  const press = (
-    <Button
-      aria-description={release.said}
-      aria-label={releaseLabel(release)}
-      className="group/release [--mark-ground:var(--color-popover)]"
-      variant="secondary"
-    />
-  );
-  if (opens.kind !== "card")
-    return (
-      <Button
-        aria-description={release.said}
-        aria-label={releaseLabel(release)}
-        className="[--mark-ground:var(--color-popover)]"
-        onClick={(event) => onReleaseSheet?.(opens, event.currentTarget)}
-        variant="secondary"
-      >
-        {words}
-      </Button>
-    );
-  return (
-    <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={press}>
-        {words}
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-3.5 transition-transform duration-200 ease-out-strong group-data-popup-open/release:rotate-180 motion-reduce:transition-none"
-        />
-      </PopoverTrigger>
-      <PopoverPopup
-        align="end"
-        collisionPadding={8}
-        data-zerops-surface="app-bar-release"
-        initialFocus={keyboardOpens}
-        padding="none"
-        sideOffset={8}
-        width="lg"
-      >
-        {/* A site opened beside the chat from its tiles closes it, so the panel shows. */}
-        <LeaveDialogContext value={close}>
-          {releaseCard({ tag: opens.tag, close })}
-        </LeaveDialogContext>
-      </PopoverPopup>
-    </Popover>
   );
 }
 
@@ -480,8 +343,13 @@ export function AppBarView({
   onTasksAskTaken,
   mateFaceSlot,
 }: AppBarViewProps) {
-  const opensTask = typeof open === "object" ? open.task : undefined;
-  const [tasksOpen, setTasksOpen] = useState(open === "tasks" || opensTask !== undefined);
+  const opensOn =
+    typeof open === "object"
+      ? { kind: "change" as const, number: open.task }
+      : open === "release"
+        ? { kind: "release" as const }
+        : undefined;
+  const [tasksOpen, setTasksOpen] = useState(open === "tasks" || opensOn !== undefined);
   const [tasksFrom, setTasksFrom] = useState<HTMLElement | null>(null);
   const crews = bar.crew;
   const onProjectPlace = here === "project" || here === "board";
@@ -498,6 +366,9 @@ export function AppBarView({
   }, [onTasksAskTaken, takesTasksAsk]);
   const tasksView = tasksPanelView(bar);
   const { open: openTasks, waits } = tasksView;
+  const { release } = bar;
+  // The release has no button of its own: the work button says one is ready, runs or failed.
+  const marked = releaseCard !== null && release !== null && releaseMarked(release);
   const drawnRef = useRef(false);
   useEffect(() => {
     drawnRef.current = true;
@@ -668,7 +539,11 @@ export function AppBarView({
               <Button
                 aria-expanded={tasksOpen}
                 aria-haspopup="dialog"
-                aria-label={MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}
+                aria-label={
+                  marked
+                    ? `${MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)}, ${MATE_BAR_WORDS.workRelease(release)}`
+                    : MATE_BAR_WORDS.workSaid(mate.name, openTasks, waits)
+                }
                 className="[--mark-ground:var(--color-popover)]"
                 data-pressed={tasksOpen ? "" : undefined}
                 onClick={(event) => {
@@ -698,6 +573,16 @@ export function AppBarView({
                     </BarCount>
                   </span>
                 )}
+                {marked ? (
+                  <BarCount>
+                    <span
+                      className="flex size-4 items-center justify-center"
+                      data-work-release-mark=""
+                    >
+                      {RELEASE_MARK[release.look]}
+                    </span>
+                  </BarCount>
+                ) : null}
                 {bar.unread === undefined ? null : (
                   // HQ sent changes this build could not read: the count beside it is not whole.
                   <TriangleAlertIcon
@@ -715,20 +600,19 @@ export function AppBarView({
                 mateName={mate.name}
                 onOpenChange={setTasksOpen}
                 open={tasksOpen}
-                opensOn={opensTask}
+                opensOn={opensOn}
+                release={
+                  releaseCard === null || release === null
+                    ? null
+                    : {
+                        release,
+                        card: releaseCard,
+                        onSheet: (opens) => onReleaseSheet?.(opens, tasksFrom),
+                      }
+                }
                 working={mate.state === "working"}
               />
             </>
-          )}
-          {releaseCard === null ? null : bar.release === null ? (
-            <ReleaseRoom />
-          ) : (
-            <ReleasePart
-              defaultOpen={open === "release"}
-              onReleaseSheet={onReleaseSheet}
-              release={bar.release}
-              releaseCard={releaseCard}
-            />
           )}
         </div>
       </div>

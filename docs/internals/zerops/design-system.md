@@ -198,10 +198,10 @@ One word for each thing:
 - A step is named by its act, in the past once done: Plan, Planned; Build, Built; Open a Draft, Draft opened.
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
-- **pill** — the app bar's navigation. The pill reads Mate · Board · Project with its version from every entry,
-  then Release, the project's release in the same word on every bar, a Mate's conversation's included: with
-  nothing merged that Production lacks it says **Released** and its card what Production runs, never a slide
-  with nothing to release.
+- **pill** — the app bar's navigation. The pill reads Mate · Board · Project with its version from every entry.
+  It has no Release: the project's release stands in the Mate's work panel, a row while one waits, runs,
+  failed or just landed, that opens it whole there; the work button wears its mark while the reader can
+  make one, one runs or one failed. Off the Mate, the Board's Merged lane offers it.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's
   own object stays a **change**, and **Pull request** names the ladder's stop where it stands once accepted.
 - **release** — "Putting {version} live", "{service} gets {version}". No commit hash names a release.
