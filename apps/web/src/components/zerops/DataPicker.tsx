@@ -5,6 +5,7 @@
  */
 import type { ZeropsTopologyService } from "@t3tools/client-runtime/zerops/topology";
 import { serviceStatusTone } from "@t3tools/client-runtime/zerops/serviceMap";
+import type { VaultServiceKind } from "@t3tools/client-runtime/zerops";
 import { platformLabel } from "@t3tools/client-runtime/zerops/platformStatus";
 import { DatabaseIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -20,16 +21,18 @@ import {
 } from "../sidePanel/PanelPageParts";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
+import { Text } from "../ui/text";
 import type { DataPickerStateOf } from "./dataPicker.logic";
-import { STATUS_BADGE_TONE } from "./primitives";
+import { ServiceKindTile, STATUS_BADGE_TONE } from "./primitives";
 
 /** One data service as the list draws it, from the console's listing or, while it opens, Zerops'. */
 export interface DataServiceRowView {
   readonly hostname: string;
   readonly topologyService: ZeropsTopologyService | undefined;
   readonly typeWords: string;
+  /** What it is (`managedKind`): its mark. */
+  readonly kind: VaultServiceKind;
   readonly viewOnly: boolean;
   readonly canBrowse: boolean;
   readonly vpnGateReason: string | undefined;
@@ -49,28 +52,11 @@ function ServiceRows({
       {rows.map((row) => (
         <Row
           aria-disabled={row.canBrowse ? undefined : true}
-          badges={
-            <>
-              {row.topologyService !== undefined ? (
-                <Badge
-                  dot
-                  data-zerops-data-service-status
-                  tone={STATUS_BADGE_TONE[serviceStatusTone(row.topologyService)]}
-                >
-                  {platformLabel(row.topologyService.status)}
-                </Badge>
-              ) : null}
-              {row.viewOnly ? <Badge data-zerops-data-service-view-only>View only</Badge> : null}
-            </>
-          }
           data-zerops-data-service={row.hostname}
           key={row.hostname}
           control={<PanelRowEnd does={row.canBrowse ? "opens" : "none"} />}
-          lead={
-            <LogoTile>
-              <DatabaseIcon />
-            </LogoTile>
-          }
+          controlStays
+          lead={<ServiceKindTile kind={row.kind} />}
           line={
             row.vpnGateReason === undefined ? (
               row.typeWords
@@ -79,6 +65,22 @@ function ServiceRows({
                 {row.typeWords} · <span data-zerops-data-service-vpn-hint>{row.vpnGateReason}</span>
               </>
             )
+          }
+          // Running is what a database does: only one that does not run says how it stands.
+          meta={
+            row.topologyService !== undefined && serviceStatusTone(row.topologyService) !== "ok" ? (
+              <Badge
+                data-zerops-data-service-status
+                dot
+                tone={STATUS_BADGE_TONE[serviceStatusTone(row.topologyService)]}
+              >
+                {platformLabel(row.topologyService.status)}
+              </Badge>
+            ) : row.viewOnly ? (
+              <Text data-zerops-data-service-view-only render={<span />} variant="meta">
+                View only
+              </Text>
+            ) : undefined
           }
           onClick={() => (row.canBrowse ? onOpenService(row.hostname) : undefined)}
           pressable

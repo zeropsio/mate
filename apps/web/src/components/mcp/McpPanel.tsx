@@ -644,6 +644,7 @@ function PluginRow(props: {
       {row.error === null ? (
         <Row
           control={<PanelRowEnd does="none" />}
+          controlStays
           lead={<LogoTile>{letters}</LogoTile>}
           line={row.from}
           meta={state}

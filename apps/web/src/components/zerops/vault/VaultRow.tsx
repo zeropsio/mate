@@ -236,6 +236,7 @@ export function VaultRow(props: VaultRowProps) {
       head={
         <Row
           control={<PanelRowEnd does="unfolds" open={open} />}
+          controlStays
           holdLine
           lead={<ValueMark sensitive={value.sensitive} />}
           line={line}

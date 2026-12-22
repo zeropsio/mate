@@ -162,6 +162,7 @@ function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: numbe
         }
         meta={<HelperClock helper={agent} />}
         control={<PanelRowEnd does={onOpen === null ? "none" : "opens"} />}
+        controlStays
         line={line}
       />
     </div>
@@ -324,6 +325,7 @@ function PhaseSection({
           ) : undefined
         }
         control={<PanelRowEnd does="unfolds" open={chosen} />}
+        controlStays
       />
       {chosen
         ? orderHelperRows(phase.members).map((member) => (
@@ -421,6 +423,7 @@ function WorkflowGroup({
             .filter((part) => part !== null && part !== "")
             .join(" · ")}
           control={<PanelRowEnd does="unfolds" open={open} />}
+          controlStays
         />
         {scriptOpen && canShowScript ? (
           <WorkflowScriptView

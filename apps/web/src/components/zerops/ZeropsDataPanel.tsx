@@ -17,6 +17,7 @@
  * reads its projection and expresses detail intents; drafts, selection, sort and layout
  * remain local. The adapter fences superseded calls and appends pages in their own target.
  */
+import { managedKind } from "@t3tools/client-runtime/zerops";
 import { clockWords } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import { Failure } from "~/components/ui/failure";
@@ -305,6 +306,7 @@ export function ZeropsDataPanel({
           return {
             hostname: row.service.hostname,
             topologyService: row.topologyService,
+            kind: managedKind(row.topologyService?.type ?? row.service.type),
             typeWords:
               row.topologyService !== undefined
                 ? zeropsTypeShort(row.topologyService)
@@ -736,6 +738,7 @@ export function ZeropsDataPanel({
           .map((entry) => ({
             hostname: entry.hostname,
             topologyService: entry,
+            kind: managedKind(entry.type),
             typeWords: zeropsTypeShort(entry),
             viewOnly: false,
             // Nothing opens before the console answers what each service offers.

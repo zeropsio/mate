@@ -224,6 +224,7 @@ function CrewAtWork({
             <Row
               {...row}
               control={<PanelRowEnd does="opens" />}
+              controlStays
               key={face.handle}
               pressable
               render={<button onClick={() => onFace(face.handle)} type="button" />}
@@ -235,6 +236,7 @@ function CrewAtWork({
           : [
               <Row
                 control={onFace === undefined ? undefined : <PanelRowEnd does="none" />}
+                controlStays
                 key={`you:${kind}`}
                 lead={<PersonAvatar name={you.name} picture={you.picture ?? null} size={32} />}
                 line={caption}

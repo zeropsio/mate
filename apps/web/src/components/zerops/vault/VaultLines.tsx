@@ -61,6 +61,7 @@ export function VaultLines(props: VaultLinesProps) {
           <div data-vault-notlive="">
             <Row
               control={<PanelRowEnd does="none" />}
+              controlStays
               data-vault-notlive-item={`restart:${notLive.restarts[0]?.serviceId ?? ""}`}
               lead={
                 <LogoTile>
@@ -90,6 +91,7 @@ export function VaultLines(props: VaultLinesProps) {
         {unset.length === 0 ? null : (
           <Row
             control={<PanelRowEnd does="none" />}
+            controlStays
             data-vault-needs="unset"
             lead={
               <LogoTile>

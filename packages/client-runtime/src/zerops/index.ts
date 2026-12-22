@@ -179,6 +179,7 @@ export {
   RUNTIME_WORDS,
   serviceKindWords,
   serviceTypeWords,
+  managedKind,
   typeWord,
   type VaultServiceKind,
 } from "./serviceTypeWords.ts";

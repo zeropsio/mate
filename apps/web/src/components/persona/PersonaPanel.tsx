@@ -456,6 +456,7 @@ export function PersonaPanelBody(
               <Row
                 aria-disabled={pending !== null || undefined}
                 control={<PanelRowEnd does="opens" />}
+                controlStays
                 data-persona-template={KEPT_KEY}
                 lead={<PersonaTile icon={PenLineIcon} />}
                 line={model.kept.instructions}
@@ -836,6 +837,7 @@ function TemplateRow(props: {
       aria-current={inUse ? "true" : undefined}
       aria-disabled={props.disabled || undefined}
       control={<PanelRowEnd does={inUse ? "chosen" : "opens"} />}
+      controlStays
       data-persona-current={row.current ?? undefined}
       data-persona-template={row.key}
       lead={

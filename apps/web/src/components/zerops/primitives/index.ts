@@ -16,3 +16,4 @@ export type { StepGlyphState } from "./StepGlyph";
 export { STATUS_BADGE_TONE } from "./statusBadgeTone";
 export { BoardPressWords, RunsThen } from "./ProjectWays";
 export { WordsOf } from "./WordsOf";
+export { ServiceKindTile } from "./ServiceKindTile";

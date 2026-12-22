@@ -54,6 +54,10 @@ export const MANAGED_WORDS: Readonly<
   valkey: { kind: "cache", words: "Cache · Valkey" },
 };
 
+/** What a service Zerops runs is, by its type; a type not known is a database. */
+export const managedKind = (serviceType: string | null): VaultServiceKind =>
+  MANAGED_WORDS[typeWord(serviceType) ?? ""]?.kind ?? "database";
+
 /**
  * A declared service type as a person reads it, with its version: `postgresql@18` → "Database ·
  * PostgreSQL 18", `nodejs@22` → "Node.js app 22"; a type nobody named here stays as written.

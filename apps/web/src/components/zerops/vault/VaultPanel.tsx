@@ -24,18 +24,7 @@ import type {
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-import {
-  ArrowLeftRightIcon,
-  BoxIcon,
-  DatabaseIcon,
-  EllipsisIcon,
-  HardDriveIcon,
-  KeyRoundIcon,
-  PlusIcon,
-  SearchIcon,
-  TextIcon,
-  ZapIcon,
-} from "lucide-react";
+import { EllipsisIcon, KeyRoundIcon, PlusIcon, TextIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useNowMs } from "~/zerops/useNowMs";
@@ -57,7 +46,7 @@ import { Button } from "../../ui/button";
 import { EmptyState } from "../../ui/empty";
 import { Failure } from "../../ui/failure";
 import { List } from "../../ui/list";
-import { LogoTile } from "../../ui/logo-tile";
+import { ServiceKindTile } from "../primitives";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
@@ -782,19 +771,15 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
               {made.map((scope) => {
                 const open = openMade.has(scope.id);
                 const { kind, words } = serviceWords(scope);
-                const Mark = SERVICE_MARK[kind];
                 return (
                   <VaultFold
                     data-vault-app={scope.hostname ?? undefined}
                     head={
                       <Row
                         control={<PanelRowEnd does="unfolds" open={open} />}
+                        controlStays
                         holdLine
-                        lead={
-                          <LogoTile>
-                            <Mark />
-                          </LogoTile>
-                        }
+                        lead={<ServiceKindTile kind={kind} />}
                         line={words}
                         meta={oneOrMany(
                           scope.values.length,
@@ -852,13 +837,3 @@ export function VaultPanelBody(props: VaultPanelBodyProps) {
     </div>
   );
 }
-
-/** A service Zerops runs, by what it is. */
-const SERVICE_MARK = {
-  app: BoxIcon,
-  database: DatabaseIcon,
-  cache: ZapIcon,
-  search: SearchIcon,
-  storage: HardDriveIcon,
-  messaging: ArrowLeftRightIcon,
-} as const;
