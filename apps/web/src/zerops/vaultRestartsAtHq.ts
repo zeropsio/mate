@@ -68,7 +68,8 @@ export type VaultRestartsRun = (
 
 const NO_RESTARTS = Atom.make<HqOperation | undefined>(undefined);
 
-const writesOf = (scope: VaultScopeRef): HqVaultRestartsStart["writes"] => ({
+/** Where a save writes, as HQ looks for its write at Zerops. */
+export const writesOf = (scope: VaultScopeRef): HqVaultRestartsStart["writes"] => ({
   serviceIds: scope.kind === "shared" ? [] : [scope.serviceId],
   shared: scope.kind === "shared",
 });
@@ -98,8 +99,8 @@ export function useVaultRestartsOpen(project: Project | undefined): boolean {
 /**
  * A Mate's ask for a value saved with HQ restarting its readers: starts them, `write`s the value
  * (`null` once written, else why not) and marks it written or unwritten; `onWritten` once it is.
- * A value given before (`written: false`) has no write HQ could read, so the mark is awaited and a
- * mark HQ did not take frees the press. `null` once HQ restarts them, else why not.
+ * A value given before (`write` null) starts them as written: nothing is left to this tab.
+ * `null` once HQ restarts them, else why not.
  */
 export async function restartAskAtHq(
   run: VaultRestartsRun,
@@ -111,8 +112,7 @@ export async function restartAskAtHq(
     readonly scope: VaultScopeRef;
     readonly restart: ReadonlyArray<Service>;
   },
-  write: () => Promise<string | null>,
-  written: boolean,
+  write: (() => Promise<string | null>) | null,
   onWritten: () => void,
 ): Promise<string | null> {
   const { orgId, projectId } = ask;
@@ -131,21 +131,23 @@ export async function restartAskAtHq(
       serviceIds: ask.restart.map((service) => service.serviceId),
       writes: writesOf(ask.scope),
       keys: [ask.key],
+      ...(write === null ? { written: true } : {}),
       ...(tellAsk === null ? {} : { tell: { mateProjectId: ask.mateProjectId, ask: tellAsk } }),
     },
   });
   if (!started.ok) return started.message ?? "HQ did not start the restarts.";
+  if (write === null) {
+    onWritten();
+    return null;
+  }
   const refused = await write();
   if (refused !== null) {
     void run({ kind: "mark-restarts-unwritten", orgId, projectId, id });
     return refused;
   }
-  const marked = run({ kind: "mark-restarts-written", orgId, projectId, id });
+  // Without the mark HQ reads Zerops for the write itself.
+  void run({ kind: "mark-restarts-written", orgId, projectId, id });
   onWritten();
-  if (!written) {
-    const mark = await marked;
-    if (!mark.ok) return mark.message ?? "HQ did not hear that the value is there.";
-  }
   return null;
 }
 

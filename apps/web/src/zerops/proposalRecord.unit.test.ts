@@ -91,6 +91,26 @@ it("CDS-DECISIONWAKE: The tab's visible wake asks HQ again every decision it lef
   });
 });
 
+// witness: apps/web/src/zerops/proposalRecord.ts | now.state !== "running" || → true ||
+it("CDS-DECISIONTAKENBACK: An approval HQ held running and answers no more is dropped at the next read, and its card is undecided again; breaks: an approved value that was never written holds its card on running until a reload", async () => {
+  const running: HqProposalDecision = {
+    ...DONE,
+    outcome: null,
+    operation: { id: "op-1", phase: "accepted", ended: null },
+  } as never;
+  const held = [running];
+  const at = { ...hqThatMisses(0, []).at, read: async () => [...held] };
+  const record = makeProposalRecord(tab().listen);
+  await record.reread(at, "mcp-flora");
+  const before = entryOf(record, "mcp-flora");
+  held.pop();
+  await record.reread(at, "mcp-flora");
+  expect([before, entryOf(record, "mcp-flora")]).toEqual([
+    { known: true, unread: false, state: "running" },
+    { known: true, unread: false, state: undefined },
+  ]);
+});
+
 // witness: apps/web/src/zerops/proposalRecord.ts | if (again !== null && again.at === at) { → if (false) {
 it("CDS-DECISIONHEARD: A decision heard has every undecided card of the conversation read HQ in one call, and the next one heard reads again; breaks: each open card asks HQ apart at every decision, in every open tab", async () => {
   const hq = hqThatMisses(0, [DONE]);

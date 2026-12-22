@@ -5,8 +5,9 @@
  * one start at HQ (`approve-proposal`): HQ writes the decision, carries the effect out on the
  * person's token — a message through its mailbox — and records how it ended, whatever becomes of
  * this tab, and every tab draws that record; its maker alone is offered Continue where it waits
- * for their sign-in. A value is the vault panel's write from this tab first, then the same one
- * start, whose effect is the restarts of the services that read it. What the person decided is kept at HQ by proposal id (`proposalRecord.ts`), so a
+ * for their sign-in. A value is the same one start, whose effect is the restarts of the services
+ * that read it, then the vault panel's write from this tab: HQ sees the write at Zerops with the
+ * tab closed, and takes the approval back where none came. What the person decided is kept at HQ by proposal id (`proposalRecord.ts`), so a
  * reload draws it as it was and no card offers Approve twice. A reveal is its own card
  * (`RevealAskContainer`), as is the release offer (`ProductionAskContainers`).
  */
@@ -56,6 +57,7 @@ import { usePlacePage } from "~/zerops/usePlaceAddresses";
 import { useDetailDemand, useProjection } from "~/zerops/ZeropsAccountData";
 import { useKnownMate, useZeropsMateDirectory } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
+import { writesOf } from "~/zerops/vaultRestartsAtHq";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import {
   DECISION_UNREAD,
@@ -231,7 +233,7 @@ function Proposal({
     approve: startApproval,
     readAgain,
   } = decisionHandle;
-  // A value being written from this tab, before its start at HQ: the card is running from the press.
+  // A value this tab writes once HQ took its approval.
   const [writing, setWriting] = useState(false);
   const stage = proposalCardStage({ decision, sending: sending || writing });
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -322,7 +324,7 @@ function Proposal({
         : { orgId: home.orgId, projectId: proposal.projectId },
     [home, proposal],
   );
-  const { write } = useVaultWriter(vaultProject, view);
+  const { run, write } = useVaultWriter(vaultProject, view);
   // A domain's project's addresses: what approving it puts in place besides it, then how far it
   // is from answering.
   const domainPlace = useMemo(
@@ -461,10 +463,12 @@ function Proposal({
   );
   /**
    * An approved value's restarts as the card says them while HQ runs them: those this tab sent,
-   * else, in another tab or after a reload, those the vault names now.
+   * else, in another tab or after a reload, those the vault names now. Until HQ saw the value
+   * written, its operation holds no project and nothing restarts.
    */
   const envRestartPhase = (): ProposalCardProps["restartPhase"] => {
     if (proposal.kind !== "env.set" || stage !== "running" || writing) return undefined;
+    if (sentPlan === null && own === undefined) return undefined;
     const plan = sentPlan ?? envRestarts;
     if (plan === null || plan.restart.length === 0) return undefined;
     return { kind: "restarting", words: restartingWords(plan.restart) };
@@ -531,35 +535,50 @@ function Proposal({
           },
         };
       default:
-        // A value is written from this tab first (`approveValue`).
+        // A value is written from this tab once its approval stands (`approveValue`).
         return null;
     }
   };
 
   /**
-   * A value written from this tab, then its approval started at HQ, whose effect restarts the
-   * services that read it in turn and records how that ended: a write Zerops refused leaves the
-   * card open, saying why.
+   * A value's approval started at HQ, then the value written from this tab: HQ restarts the
+   * services that read it once Zerops holds it, and records how that ended. A write Zerops refused
+   * is told to HQ, which takes the approval back: the card opens again, saying why.
    */
   const approveValue = async () => {
-    if (proposal.kind !== "env.set" || envWrite === null || "refused" in envWrite) return;
+    if (
+      home === undefined ||
+      proposal.kind !== "env.set" ||
+      envWrite === null ||
+      "refused" in envWrite
+    )
+      return;
     const plan = envRestarts ?? { restart: [], notRunning: [], deploying: [] };
+    const id = randomUUID();
+    const marked = (kind: "mark-restarts-written" | "mark-restarts-unwritten") =>
+      void run({ kind, orgId: home.orgId, projectId: proposal.projectId, id });
     setWriting(true);
     try {
-      const { outcome, change } = await write(envWrite.scope, envWrite.write);
-      if (!outcome.ok) {
-        setRefusal(outcome.message ?? "Zerops did not write it.");
-        return;
-      }
-      // The project's own Mate hears of it with its next message, as of a write in its panel.
-      if (change !== null) recordVaultWrite(proposal.projectId, change);
-      setSentPlan(plan);
-      const refused = await startApproval(randomUUID(), {
+      const refused = await startApproval(id, {
         kind: "env.set",
         projectId: proposal.projectId,
         serviceIds: plan.restart.map((service) => service.serviceId),
+        writes: writesOf(envWrite.scope),
       });
-      if (refused !== null) setRefusal(refused.words);
+      if (refused !== null) {
+        setRefusal(refused.words);
+        return;
+      }
+      const { outcome, change } = await write(envWrite.scope, envWrite.write);
+      if (!outcome.ok) {
+        setRefusal(outcome.message ?? "Zerops did not write it.");
+        marked("mark-restarts-unwritten");
+        return;
+      }
+      marked("mark-restarts-written");
+      // The project's own Mate hears of it with its next message, as of a write in its panel.
+      if (change !== null) recordVaultWrite(proposal.projectId, change);
+      setSentPlan(plan);
     } finally {
       setWriting(false);
     }
