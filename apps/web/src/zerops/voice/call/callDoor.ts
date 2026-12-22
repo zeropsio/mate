@@ -1,0 +1,120 @@
+/**
+ * The one way out of a call to OpenAI: the event line, and what the Mate's server opens the session
+ * with. Everything that is told goes through `told`, so no credential leaves and nothing is longer
+ * than it may be. The line itself is held here alone: nobody else can send on it.
+ * What a message says in its own words may still name a secret the mask does not know: a stated limit,
+ * told on the Voice page before a key is kept. Variables, files, terminal output and tool results are
+ * no such text and never come here.
+ */
+import {
+  VOICE_CALL_FACT_MAX_CHARS,
+  VOICE_NAME_MAX_CHARS,
+  type VoiceCallOpenInput,
+} from "@t3tools/contracts";
+import { maskSecrets } from "@t3tools/shared/messagePreview";
+
+import { spokenNames } from "~/zerops/voice/spokenNames";
+
+import type { Here } from "./callEngine";
+import { hereOf, type WorkNow } from "./callWork";
+
+type Json = Readonly<Record<string, unknown>>;
+
+/** The most one text on the line may hold: a whole result with the words around it. */
+const TOLD_MOST_CHARS = 4_000;
+const MESSAGES_TOLD = 4;
+/** The protocol's own words, never a person's or the Mate's. */
+const PROTOCOL = new Set(["type", "event_id", "call_id", "role", "delegation_id"]);
+
+/** Every text in it, however deep: masked whole first, then cut. */
+function told<T>(value: T, most: number): T;
+function told(value: unknown, most: number): unknown {
+  if (typeof value === "string") return maskSecrets(value).slice(0, most);
+  if (Array.isArray(value)) return value.map((each) => told(each, most));
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, told(each, most)]));
+}
+
+/** An event as it leaves. What a function gave is masked text by text before it becomes one. */
+const toldEvent = (event: unknown): unknown => {
+  if (Array.isArray(event)) return event.map(toldEvent);
+  if (typeof event !== "object" || event === null) return told(event, TOLD_MOST_CHARS);
+  return Object.fromEntries(
+    Object.entries(event).map(([key, each]: readonly [string, unknown]) => [
+      key,
+      PROTOCOL.has(key)
+        ? each
+        : key === "output"
+          ? JSON.stringify(told(each, TOLD_MOST_CHARS))
+          : toldEvent(each),
+    ]),
+  );
+};
+
+/** The line of events beside the voices, closed to everything but `post`. */
+export function openDoor(peer: Pick<RTCPeerConnection, "createDataChannel">) {
+  const wire = peer.createDataChannel("oai-events");
+  const waiting: string[] = [];
+  wire.addEventListener("open", () => {
+    for (const raw of waiting.splice(0)) wire.send(raw);
+  });
+  return {
+    post: (event: Json) => {
+      const raw = JSON.stringify(toldEvent(event));
+      if (wire.readyState === "open") wire.send(raw);
+      else if (wire.readyState === "connecting") waiting.push(raw);
+    },
+    isOpen: () => wire.readyState === "open",
+    listen: (hears: (raw: string) => void, closed: () => void) => {
+      wire.addEventListener("message", ({ data }) => hears(String(data)));
+      wire.addEventListener("close", closed);
+    },
+  };
+}
+
+/** Who is on the call and what may be named on it. */
+export interface CallWho {
+  readonly mateName: string;
+  readonly personName: string | undefined;
+  readonly projectName: string | undefined;
+  /** The names known here, the likeliest first. */
+  readonly known: ReadonlyArray<string | null | undefined>;
+}
+
+const factsOf = (here: Here): Pick<VoiceCallOpenInput, "work" | "lastResult" | "waits"> => {
+  const { question } = here;
+  const waits =
+    question === null ? here.needs_press : [question.text, ...question.choices].join(" / ");
+  const work = [here.work, here.last_remark].filter((part) => part !== null);
+  return {
+    ...(here.work === "resting" ? {} : { work: work.join("; ") }),
+    ...(here.last_result === null ? {} : { lastResult: here.last_result }),
+    ...(waits === null ? {} : { waits }),
+  };
+};
+
+/** What the session is opened with; `work` is absent where the page had not read it in time. */
+export function openingOf(
+  /** The browser's own offer of a connection: no words, and masking would break it. */
+  offer: string,
+  { mateName, personName, projectName, known }: CallWho,
+  work: WorkNow | undefined,
+  now: number,
+): VoiceCallOpenInput {
+  const said = work?.messages.filter(({ closed }) => closed) ?? [];
+  const names = {
+    mateName,
+    ...(personName === undefined ? {} : { personName }),
+    ...(projectName === undefined ? {} : { projectName }),
+    names: spokenNames({ first: known, messages: said.map(({ text }) => text) }),
+  };
+  const facts = {
+    ...(work === undefined ? {} : factsOf(hereOf(work, now))),
+    messages: said.slice(-MESSAGES_TOLD).map(({ by, text }) => ({ by, text: text.trim() })),
+  };
+  return {
+    offer,
+    ...told(names, VOICE_NAME_MAX_CHARS),
+    ...told(facts, VOICE_CALL_FACT_MAX_CHARS),
+  };
+}

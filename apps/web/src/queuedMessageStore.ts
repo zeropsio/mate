@@ -67,6 +67,8 @@ export interface QueuedComposerMessage {
    * with — a person's Retry included.
    */
   about?: MessageAbout;
+  /** The call wrote and sent it (`ComposerSendIds.fromCall`): so it stays, whatever ids it goes with. */
+  fromCall?: true;
   /**
    * The run that broke off which a press sent it to go on with (`ComposerSendIds.continues`):
    * whatever ids it goes with.
@@ -112,7 +114,12 @@ interface QueuedMessageStoreState {
    */
   requeueAtFront: (threadKey: string, message: QueuedComposerMessage) => void;
   /** The person's Retry: the held message's hold and reason go. Null when already gone. */
-  release: (threadKey: string, id: string) => QueuedComposerMessage | null;
+  release: (
+    threadKey: string,
+    id: string,
+    /** The ids it goes under, where whoever releases it follows it by them. */
+    sendIds?: QueuedComposerMessage["sendIds"],
+  ) => QueuedComposerMessage | null;
   /** Removes and returns every queued message for the thread, oldest first. */
   drain: (threadKey: string) => QueuedComposerMessage[];
 }
@@ -209,11 +216,12 @@ export const useQueuedMessageStore = create<QueuedMessageStoreState>()((set, get
       const { holdUntilUserAction: _held, heldReason: _reason, ...rest } = message;
       putAtFront(threadKey, { ...rest, retries: (message.retries ?? 0) + 1 });
     },
-    release: (threadKey, id) => {
+    release: (threadKey, id, sendIds) => {
       const entry = get().queuesByThreadKey[threadKey]?.find((message) => message.id === id);
       if (!entry) return null;
       // The ids stay only where no answer came (`holdAtFront`): the Mate may have taken it.
-      const { holdUntilUserAction: _held, heldReason: _reason, ...released } = entry;
+      const { holdUntilUserAction: _held, heldReason: _reason, ...rest } = entry;
+      const released = sendIds === undefined ? rest : { ...rest, sendIds };
       set((state) => ({
         queuesByThreadKey: {
           ...state.queuesByThreadKey,
@@ -268,13 +276,17 @@ export function queuedSendAttemptIds(input: {
    * The queued message: the ids its interrupted attempt went with, and a page's ask and what it
    * was written about, which its ids carry whichever they are.
    */
-  readonly message: Pick<QueuedComposerMessage, "sendIds" | "fromPanel" | "about" | "continues">;
+  readonly message: Pick<
+    QueuedComposerMessage,
+    "sendIds" | "fromPanel" | "fromCall" | "about" | "continues"
+  >;
   readonly mint: () => ComposerSendIds;
 }): NonNullable<QueuedComposerMessage["sendIds"]> {
-  const { sendIds, fromPanel, about, continues } = input.message;
+  const { sendIds, fromPanel, fromCall, about, continues } = input.message;
   const ids = input.given ?? sendIds ?? input.mint();
   const asked = fromPanel === true ? { ...ids, fromPanel: true as const } : ids;
-  const aimed = about === undefined ? asked : { ...asked, about };
+  const called = fromCall === true ? { ...asked, fromCall: true as const } : asked;
+  const aimed = about === undefined ? called : { ...called, about };
   return continues === undefined ? aimed : { ...aimed, continues };
 }
 

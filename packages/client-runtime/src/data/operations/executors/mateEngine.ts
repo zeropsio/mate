@@ -95,6 +95,8 @@ export interface EngineCallWire {
           readonly fromPanel?: true;
           /** Sent to be put on the Board: its bubble says so. */
           readonly forBoard?: true;
+          /** Sent for the person on a voice call: its bubble says so. */
+          readonly fromCall?: true;
           /** The Draft the person aimed it at: its turn names it from its start. */
           readonly about?: MessageAbout;
           /** The run that broke off which the press goes on with (`EngineSendInput.continues`). */
@@ -127,6 +129,7 @@ export interface EngineCallWire {
           readonly requestId: string;
           readonly answer: EngineAnswer;
           readonly summary: string;
+          readonly fromCall?: true;
         }
       | {
           readonly kind: "dismiss";
@@ -145,6 +148,8 @@ export interface EngineCallWire {
           readonly about?: MessageAbout;
           /** Sent to be put on the Board (`/board`): the item keeps that mark. */
           readonly forBoard?: true;
+          /** Sent for the person on a voice call: its bubble says so. */
+          readonly fromCall?: true;
           /** As a send's: set in the steer's own step. */
           readonly settings?: NonNullable<EngineSendInput["settings"]>;
         }
@@ -217,6 +222,7 @@ export function makeEngineCallWire(
                 : { interactionMode: command.interactionMode }),
               ...(command.fromPanel === true ? { fromPanel: true as const } : {}),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
+              ...(command.fromCall === true ? { fromCall: true as const } : {}),
               ...(command.about === undefined ? {} : { about: command.about }),
               ...(command.continues === undefined ? {} : { continues: command.continues }),
               ...(command.settings === undefined ? {} : { settings: command.settings }),
@@ -253,6 +259,7 @@ export function makeEngineCallWire(
               requestId: command.requestId as never,
               answer: command.answer,
               summary: command.summary,
+              ...(command.fromCall === true ? { fromCall: true as const } : {}),
             }),
           );
         case "dismiss":
@@ -274,6 +281,7 @@ export function makeEngineCallWire(
               ...(command.attachments === undefined ? {} : { attachments: command.attachments }),
               ...(command.about === undefined ? {} : { about: command.about }),
               ...(command.forBoard === true ? { forBoard: true as const } : {}),
+              ...(command.fromCall === true ? { fromCall: true as const } : {}),
               ...(command.settings === undefined ? {} : { settings: command.settings }),
             }),
           );
@@ -555,6 +563,8 @@ export function makeMateEngineOperations(options: {
         readonly fromPanel?: true;
         /** Sent to be put on the Board: its bubble says so. */
         readonly forBoard?: true;
+        /** Sent for the person on a voice call: its bubble says so. */
+        readonly fromCall?: true;
         /** The Draft the person aimed it at: its turn names it from its start. */
         readonly about?: MessageAbout;
         /** The run that broke off which the press goes on with: its run joins it. */
@@ -583,6 +593,7 @@ export function makeMateEngineOperations(options: {
             : { interactionMode: target.interactionMode }),
           ...(target.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(target.forBoard === true ? { forBoard: true as const } : {}),
+          ...(target.fromCall === true ? { fromCall: true as const } : {}),
           ...(target.about === undefined ? {} : { about: target.about }),
           ...(target.continues === undefined ? {} : { continues: target.continues }),
           ...(target.settings === undefined ? {} : { settings: target.settings }),
@@ -636,6 +647,7 @@ export function makeMateEngineOperations(options: {
         readonly requestId: string;
         readonly answer: EngineAnswer;
         readonly summary: string;
+        readonly fromCall?: true;
         /** The answer's own id where its press already made one. */
         readonly commandId?: string;
       },
@@ -655,6 +667,7 @@ export function makeMateEngineOperations(options: {
           requestId: target.requestId,
           answer: target.answer,
           summary: target.summary,
+          ...(target.fromCall === true ? { fromCall: true as const } : {}),
         }),
         target.commandId,
       ),
@@ -687,6 +700,8 @@ export function makeMateEngineOperations(options: {
         readonly about?: MessageAbout;
         /** Sent to be put on the Board (`/board`): the item keeps that mark. */
         readonly forBoard?: true;
+        /** Sent for the person on a voice call: its bubble says so. */
+        readonly fromCall?: true;
         /** As a send's: set in the steer's own step. */
         readonly settings?: NonNullable<EngineSendInput["settings"]>;
       },
@@ -709,6 +724,7 @@ export function makeMateEngineOperations(options: {
           ...(target.attachments === undefined ? {} : { attachments: target.attachments }),
           ...(target.about === undefined ? {} : { about: target.about }),
           ...(target.forBoard === undefined ? {} : { forBoard: target.forBoard }),
+          ...(target.fromCall === undefined ? {} : { fromCall: target.fromCall }),
           ...(target.settings === undefined ? {} : { settings: target.settings }),
         }),
         target.commandId,

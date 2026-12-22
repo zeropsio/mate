@@ -13,7 +13,7 @@ import {
 
 import type { Command } from "./command.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
-import { toldWith } from "./told.ts";
+import { calledWith, toldWith } from "./told.ts";
 import { ENGINE_ACTOR, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { workLives } from "./decide.lostWork.ts";
 import { turnDueWakeId, closeSession } from "./decide.sessions.ts";
@@ -35,13 +35,15 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   const continues =
     command.continues === undefined ? undefined : continuable(b.state, command.continues);
   // The agent hears the context with the words; the person's item keeps only what they typed.
-  const told =
-    command.told ??
-    (command.maintenance === true || command.card !== undefined
-      ? command.text
-      : toldWith(command.text, command.context));
   // Where it came from goes with it wherever it goes: queued, or into a sleeping turn.
   const from = command.from ?? TYPED;
+  const told = calledWith(
+    command.told ??
+      (command.maintenance === true || command.card !== undefined
+        ? command.text
+        : toldWith(command.text, command.context)),
+    from,
+  );
   // A Mate's message waits for the turn asleep on the person's answer: it is never that answer; nor
   // is a taken task's brief, which starts a run of its own.
   const taskId = takenBrief(b, from);

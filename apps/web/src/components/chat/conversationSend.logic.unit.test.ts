@@ -7,14 +7,24 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
+  TurnId,
 } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
+import { type ComposerSendIds, useComposerDraftStore } from "../../composerDraftStore";
 import {
   isQueuedMessageDue,
+  queuedSendAttemptIds,
   useQueuedMessageStore,
   type QueuedComposerMessage,
 } from "../../queuedMessageStore";
-import { conversationStillRead, sendRoute } from "./conversationSend.logic";
+import { callBoxOf } from "../../zerops/voice/call/callBox";
+import {
+  composerSendIds,
+  conversationStillRead,
+  queuedSentBy,
+  savedSendOf,
+  sendRoute,
+} from "./conversationSend.logic";
 
 type Input = Parameters<typeof sendRoute>[0];
 
@@ -212,4 +222,85 @@ it("CS-PROJECT-READING: A press waits while the Mate's project is still read, an
   expect(conversationStillRead(read)).toBe(true);
   expect(conversationStillRead({ ...read, projectKnown: true })).toBe(false);
   expect(conversationStillRead({ ...read, projectsRead: true })).toBe(false);
+});
+
+// witness: apps/web/src/components/chat/conversationSend.logic.ts | if (given !== undefined && given.fromCall !== true) → if (given !== undefined)
+it("CS-CALLASPRESS: An order of a call, through the box or past unfinished words in it, carries field by field what a press on Send carries: route, words, model and mode, what it is about, and what is saved until it lands; breaks: Ask to change loses its Draft, or a closed page loses the order", () => {
+  const text = "Zmenši nadpis.";
+  const about = { kind: "change", appId: "app-1", number: 7 } as const;
+  const target = { environmentId, threadId };
+  const drafts = useComposerDraftStore.getState();
+  const after = {
+    id: MessageId.make("before"),
+    role: "user" as const,
+    text: "Dřív.",
+    turnId: TurnId.make("turn-1"),
+    createdAt,
+    updatedAt: createdAt,
+    streaming: false,
+  };
+  const atWork: Input = { ...running, thread: { ...thread, messages: [after] } };
+  drafts.aimComposer(target, about);
+  const aim = drafts.getComposerAim(target);
+  const mint = (id: string): ComposerSendIds => ({
+    commandId: CommandId.make(`command-${id}`),
+    messageId: MessageId.make(id),
+  });
+  const messageOf = (route: ReturnType<typeof sendRoute>) => {
+    if (route.kind !== "queue" && route.kind !== "turn") throw new Error(route.kind);
+    return route.message;
+  };
+  const idsOf = (given: ComposerSendIds | undefined) =>
+    composerSendIds({ given, aim, mint: () => mint("pressed") });
+  const beside = ({ commandId: _c, messageId: _m, fromCall: _f, ...rest }: ComposerSendIds) => rest;
+
+  drafts.setPrompt(target, "rozepsané");
+  const box = callBoxOf(target, environmentId, threadId, {
+    stop: async () => true,
+    answer: async () => true,
+    taken: () => false,
+  });
+  box.sendPast(text, "call-a", after.id);
+  const queued = Object.values(useQueuedMessageStore.getState().queuesByThreadKey)
+    .flat()
+    .find(({ prompt }) => prompt === text)!;
+  expect(drafts.getComposerDraft(target)?.prompt).toBe("rozepsané");
+
+  for (const followUps of ["queue", "steer"] as const) {
+    const route = sendRoute({ ...atWork, followUps, prompt: text });
+    const pressed = idsOf(undefined);
+    expect(beside(pressed.ids)).toEqual({ about: aim });
+
+    const through = idsOf({ ...mint("call-b"), fromCall: true });
+    expect(through.ids.messageId).toBe("call-b");
+    expect(beside(through.ids)).toEqual(beside(pressed.ids));
+    expect(through.aimed).toBe(pressed.aimed);
+
+    const past = sendRoute({
+      ...atWork,
+      followUps,
+      prompt: "rozepsané",
+      queuedMessage: queued,
+      sentBy: queuedSentBy(queued, followUps),
+    });
+    expect(past).toEqual(route);
+    const pastIds = queuedSendAttemptIds({
+      given: undefined,
+      message: queued,
+      mint: () => mint("never"),
+    });
+    expect(beside(pastIds)).toEqual(beside(pressed.ids));
+    // The same aim, not one that reads the same: as it lands, the box's is over.
+    expect(queued.about).toBe(aim);
+
+    const saved = useComposerDraftStore.getState().getComposerDraft(target)?.pendingSends ?? [];
+    expect(queued.savedSend).toBe(pastIds.messageId);
+    // Saved, and in nobody's way: the box's own Send is free.
+    expect(saved).toEqual([
+      { ...savedSendOf(messageOf(route), pastIds.messageId, []), phase: "failed" },
+    ]);
+  }
+  // The store is one for every test file: nothing of this one stays in it.
+  useQueuedMessageStore.setState({ queuesByThreadKey: {} });
+  drafts.clearComposerContent(target);
 });

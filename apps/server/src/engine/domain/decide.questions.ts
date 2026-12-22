@@ -18,6 +18,7 @@ import { Rejected, type StepBuilder } from "./decide.step.ts";
 import { markResumed } from "./decide.runs.ts";
 import { steerInto } from "./decide.steer.ts";
 import { send } from "./decide.send.ts";
+import { saidOnCall } from "./told.ts";
 import {
   answerBoard,
   answerVault,
@@ -47,7 +48,10 @@ export const answer = (b: StepBuilder, command: Extract<Command, { _tag: "Answer
     requestId: request.id,
     key: request.key,
     sessionId,
-    answer: command.answer,
+    answer:
+      command.call === true
+        ? calledAnswer(command.answer, request, b.state.session?.driver)
+        : command.answer,
   });
   b.emit({
     _tag: "RequestAnswered",
@@ -89,6 +93,8 @@ const answerByMessage = (
   // The message carries every attachment as V1's does: pictures and files, each also named.
   const attachments = Object.values(byQuestion).flat();
   const text = replies.join("\n\n");
+  // The person's record keeps the plain words; the agent hears what a spoken answer means.
+  const told = command.call === true ? saidOnCall(text) : text;
   // The question's record keeps the answer, as one given on its card does: every agent's answered
   // question draws the same. The message carrying it names the question and draws nothing.
   const from = { kind: "answer", request: request.id } as const;
@@ -110,7 +116,7 @@ const answerByMessage = (
   ) {
     // The agent waits inside the turn that asked (Codex sleeps until the input comes): the
     // answer goes into that turn, as V1's turn start does, measured on Codex 0.161.0.
-    const effect = steerInto(b, asking, session.id, text, attachments, text, from);
+    const effect = steerInto(b, asking, session.id, text, attachments, told, from);
     b.emit({ ...answered, effectId: effect });
     b.result = { ...b.result, requestId: request.id, runId: asking.id };
     return;
@@ -120,6 +126,7 @@ const answerByMessage = (
   send(b, {
     _tag: "Send",
     text,
+    told,
     attachments,
     from,
     ...(b.state.interactionMode === null ? {} : { interactionMode: b.state.interactionMode }),
@@ -154,6 +161,42 @@ export const dismiss = (b: StepBuilder, id: RequestId): void => {
   b.emit({ _tag: "RequestClosed", runId: request.runId, requestId: id, state: "dismissed" });
   b.result = { ...b.result, requestId: id, runId: request.runId };
   resumeIfAnswered(b, request.runId);
+};
+
+/** Agents that read an answer as text; every other matches it against the options it offered. */
+const READ_ANSWERS: ReadonlySet<string | undefined> = new Set(["claudeAgent", "codex"]);
+
+/** Whether the question offered these very words, or nothing says what it offered. */
+const offered = (request: OpenRequest, said: string): boolean =>
+  request.asked === undefined ||
+  request.asked.some((entry) => {
+    const { options } = (entry ?? {}) as { readonly options?: ReadonlyArray<unknown> };
+    return (options ?? []).some((option) => {
+      const { label, value } = (option ?? {}) as {
+        readonly label?: string;
+        readonly value?: string;
+      };
+      return label === said || value === said;
+    });
+  });
+
+/**
+ * The answer as the agent hears it from a call: the note after the last one's words, but an option
+ * goes alone to an agent that matches it.
+ */
+const calledAnswer = (
+  answer: unknown,
+  request: OpenRequest,
+  driver: string | undefined,
+): unknown => {
+  const whole = (answer ?? {}) as { readonly answers?: Readonly<Record<string, unknown>> };
+  const last = Object.entries(whole.answers ?? {}).at(-1);
+  const said = last === undefined ? null : saidOf(last[1]);
+  return last === undefined ||
+    said === null ||
+    (!READ_ANSWERS.has(driver) && offered(request, said))
+    ? answer
+    : { ...whole, answers: { ...whole.answers, [last[0]]: saidOnCall(said) } };
 };
 
 /** What a question's record keeps of its answer: the words and pictures, by question id. */

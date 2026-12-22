@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { PendingUserInput } from "@t3tools/client-runtime/pending-requests";
@@ -119,6 +119,17 @@ export function usePendingUserInputDraft({
     });
   }, [answers, asked, environmentId, questionIndex, requestId, threadId]);
 
+  const latestAnswers = useRef(answersByRequestId);
+  useLayoutEffect(() => {
+    latestAnswers.current = answersByRequestId;
+  });
+  /** What is typed into a question at the moment it is asked for, not as a render left it. */
+  const typedAnswer = useCallback(
+    (askedRequestId: string, questionId: string) =>
+      latestAnswers.current[askedRequestId]?.[questionId]?.customAnswer,
+    [],
+  );
+
   const forget = useCallback(
     (answeredRequestId: string) => {
       forgottenRequestIds.current.add(answeredRequestId);
@@ -135,5 +146,6 @@ export function usePendingUserInputDraft({
     pendingUserInputQuestionIndexByRequestId: questionIndexByRequestId,
     setPendingUserInputQuestionIndexByRequestId: setQuestionIndexByRequestId,
     forget,
+    typedAnswer,
   };
 }

@@ -115,7 +115,7 @@ const SECRET_MASK = "••••••";
 
 /** Credentials that say what they are by their shape alone. */
 const SHAPED_SECRETS: ReadonlyArray<RegExp> = [
-  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu,
+  /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/gu,
   /\beyJ[\w-]{5,}\.eyJ[\w-]{5,}\.[\w-]{5,}/gu,
   /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{20,}|xox[abposr]-[\w-]{10,})/gu,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/gu,
@@ -124,7 +124,31 @@ const SHAPED_SECRETS: ReadonlyArray<RegExp> = [
   /\bAIza[\w-]{35}\b/gu,
 ];
 const BEARER = /\b(Bearer|Basic)\s+[\w.~+/-]+=*/gu;
-const URL_PASSWORD = /(\b[a-z][a-z\d+.-]*:\/\/[^\s:/@]+:)([^\s@/]+)(@)/giu;
+const URL_PASSWORD = /(\b[a-z][a-z\d+.-]*:\/\/[^\s:/@]*:)([^\s/]+)(@)/giu;
+/**
+ * A name and its value with nothing between them but a mark, wherever in a word they stand: a field
+ * of compact JSON (quoted again inside a string too), a part of a connection string or of a URL's
+ * query. An unquoted value ends where the next part begins: a sign inside it is the value's own.
+ */
+const EMBEDDED_NAME = /(?<![\p{L}\d_.-])([\p{L}_][\p{L}\d_.-]*)\\*["'`]?\s?(?::=|=>|=|:)[ \t]?/gu;
+const EMBEDDED_VALUE =
+  /\\+"[\s\S]*?\\+"|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|(?:(?!,\s*\\*["']?[\p{L}_][\p{L}\d_.-]*\\*["']?[:=]|[;&][\p{L}_][\p{L}\d_.-]*[:=]|;\s|\}(?:[\s,;)\]}"'`\\]|$)|["'`](?:[\s,;:.)\]}|/<\\]|$)|\\+["'`nrt])\S)+/uy;
+/** A name whose value stands under it, a YAML block. */
+const BLOCK =
+  /^([ \t]*)([\p{L}_][\p{L}\d_.-]*):[ \t]*[|>][-+]?[ \t]*\n(?:\1[ \t]+\S.*(?:\n|$))+/gmu;
+
+/**
+ * Up to three words, as a label names a thing: "Password", "API key", "DB_PASSWORD". A word begins
+ * with a letter or a digit, never with a mark: a long row of `_` is read once, not over and over.
+ */
+const LABEL = String.raw`((?:[\p{L}\d][\p{L}\d_.-]* ){0,2}[\p{L}\d][\p{L}\d_.-]*)`;
+/** A label in markdown, bold, in code or as a list's item, up to its value: "- **Password:** x". */
+const LABELLED = new RegExp(
+  String.raw`(?:^[ \t]*(?:(?:[-*+]|\d{1,3}[.)])[ \t]+)?|(?<![\p{L}\d*_~\x60])[*_~\x60]+)${LABEL}[*_~\x60]*\s?(:=|=>|=|:|[–—]|-(?=\s))[*_~\x60]*[ \t]*`,
+  "gmu",
+);
+const CELL_LABEL = new RegExp(`^${LABEL}$`, "u");
+const MARKS_ONLY = /^[*_~`]+$/u;
 
 /** The words that name a credential, in the languages its owners write in. */
 const SECRET_WORDS = new Set([
@@ -163,6 +187,8 @@ const NAMED = /^([^=:]+?)(:=|=>|=|:)(.*)$/u;
 /** A value that points at a credential rather than being one: `process.env.KEY`, `$TOKEN`. */
 const REFERENCE = /^(?:\$|process\.env|os\.environ|env\.|getenv|<|\{|\[|\()/u;
 const TRAILING = /[,;.)!?…]+$/u;
+/** How many tokens there were or may be, no token. */
+const COUNT = /^\d+$/u;
 
 function nameParts(name: string): ReadonlyArray<string> {
   return name
@@ -225,7 +251,86 @@ function maskSecretsOnce(text: string): string {
   let masked = text;
   for (const shape of SHAPED_SECRETS) masked = masked.replace(shape, SECRET_MASK);
   masked = masked.replace(BEARER, `$1 ${SECRET_MASK}`).replace(URL_PASSWORD, `$1${SECRET_MASK}$3`);
-  return maskNamedSecrets(masked);
+  masked = masked.replace(BLOCK, (block, indent: string, name: string) =>
+    namesSecret(name) ? `${indent}${name}: ${SECRET_MASK}\n` : block,
+  );
+  return maskNamedSecrets(maskEmbedded(maskCells(maskLabelled(masked))));
+}
+
+/** Whether a value under a secret's name is one: not masked yet, no reference, no count. */
+const isSecretValue = (name: string, value: string): boolean =>
+  value !== "" &&
+  !value.includes(SECRET_MASK) &&
+  !REFERENCE.test(value) &&
+  !MARKS_ONLY.test(value) &&
+  !(COUNT.test(value) && /tokens$/iu.test(name));
+
+/** Whether a label's own last words name the credential: "Admin password", never "Password rules". */
+function labelNamesSecret(label: string): boolean {
+  const words = label.split(" ");
+  const last = words.at(-1)!;
+  if (namesSecret(last)) return true;
+  const before = words.at(-2);
+  return before !== undefined && !namesSecret(before) && namesSecret(`${before} ${last}`);
+}
+
+function maskLabelled(text: string): string {
+  let masked = "";
+  let done = 0;
+  for (const { 0: labelled, 1: label = "", 2: mark = "", index } of text.matchAll(LABELLED)) {
+    if (index < done || !labelNamesSecret(label)) continue;
+    const start = index + labelled.length;
+    EMBEDDED_VALUE.lastIndex = start;
+    const value = EMBEDDED_VALUE.exec(text)?.[0].replace(TRAILING, "") ?? "";
+    if (!isSecretValue(label, value)) continue;
+    // A dash joins prose too.
+    if (/[–—-]/u.test(mark) && !secretLike(value)) continue;
+    masked += `${text.slice(done, start)}${SECRET_MASK}`;
+    done = start + value.length;
+  }
+  return masked + text.slice(done);
+}
+
+const cellWords = (cell: string) => cell.trim().replace(/^[*_~`]+|[*_~`:]+$/gu, "");
+
+/** A table's cell whose left neighbour names a credential. */
+function maskCells(text: string): string {
+  if (!text.includes("|")) return text;
+  return text
+    .split("\n")
+    .map((line) => {
+      const cells = line.split("|");
+      return cells
+        .map((cell, index) => {
+          const label = cellWords(cells[index - 1] ?? "");
+          const value = cellWords(cell);
+          return CELL_LABEL.test(label) &&
+            labelNamesSecret(label) &&
+            !/\s/u.test(value) &&
+            secretLike(value) &&
+            isSecretValue(label, value)
+            ? cell.replace(cell.trim(), () => SECRET_MASK)
+            : cell;
+        })
+        .join("|");
+    })
+    .join("\n");
+}
+
+function maskEmbedded(text: string): string {
+  let masked = "";
+  let from = 0;
+  for (const { 0: named, 1: name = "", index } of text.matchAll(EMBEDDED_NAME)) {
+    // It stands inside a value masked already.
+    if (index < from || !namesSecret(name)) continue;
+    const start = index + named.length;
+    EMBEDDED_VALUE.lastIndex = start;
+    const value = EMBEDDED_VALUE.exec(text)?.[0].replace(TRAILING, "") ?? "";
+    if (!isSecretValue(name, value)) continue;
+    masked += `${text.slice(from, start)}${SECRET_MASK}`;
+    from = start + value.length;
+  }
+  return masked + text.slice(from);
 }
 
 function maskNamedSecrets(text: string): string {
@@ -281,7 +386,7 @@ function maskNamedSecrets(text: string): string {
       end -= TRAILING.exec(text.slice(at, end))?.[0].length ?? 0;
     }
     const value = text.slice(at, end);
-    if (value.length === 0 || value.includes(SECRET_MASK) || REFERENCE.test(value)) continue;
+    if (!isSecretValue(name, value)) continue;
     if (!marked && !secretLike(value)) continue;
     cuts.push({ start: at, end });
     while (index + 1 < words.length && words[index + 1]!.start < end) index += 1;

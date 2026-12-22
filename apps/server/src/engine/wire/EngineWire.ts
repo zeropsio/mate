@@ -284,7 +284,7 @@ const decodeResult = Schema.decodeUnknownEffect(Schema.fromJsonString(CommandRes
  * a task never comes over the wire.
  */
 export const sendFrom = (
-  input: Pick<EngineSendInput, "text" | "fromPanel" | "forBoard" | "about" | "taken">,
+  input: Pick<EngineSendInput, "text" | "fromPanel" | "forBoard" | "fromCall" | "about" | "taken">,
 ): ItemFrom => {
   if (input.taken !== undefined)
     return {
@@ -293,12 +293,18 @@ export const sendFrom = (
       source: input.taken.source,
       ask: input.text,
     };
-  if (input.fromPanel !== true && input.forBoard !== true && input.about === undefined)
+  if (
+    input.fromPanel !== true &&
+    input.forBoard !== true &&
+    input.fromCall !== true &&
+    input.about === undefined
+  )
     return { kind: "person" };
   return {
     kind: "aimed",
     ...(input.fromPanel === true ? { panel: true as const } : {}),
     ...(input.forBoard === true ? { board: true as const } : {}),
+    ...(input.fromCall === true ? { call: true as const } : {}),
     ...(input.about === undefined ? {} : { about: input.about }),
   };
 };
@@ -1505,6 +1511,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                 answer.kind === "board"
                   ? ""
                   : input.summary,
+              ...(input.fromCall === true ? { call: true as const } : {}),
             };
           },
         );
@@ -1540,6 +1547,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
                     }),
                 ...(input.about === undefined ? {} : { about: input.about }),
                 ...(input.forBoard === true ? { board: true as const } : {}),
+                ...(input.fromCall === true ? { call: true as const } : {}),
               }),
             ),
           ),

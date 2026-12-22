@@ -4,6 +4,7 @@ import { type CSSProperties, use, useLayoutEffect, useMemo, useRef, useState } f
 import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 import { takeWordsStood } from "./wordsLanding";
 import { FoldRoom } from "./timelinePanelStand";
+import { FromCallNote } from "./call/FromCallNote";
 import { CollapsibleUserMessageBody, UserMessageBody } from "./TimelineUserMessageBody";
 import {
   createMessageAttachmentPreviewProjector,
@@ -300,6 +301,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
           For the Board
         </Text>
       ) : null}
+      {row.message.fromCall === true ? <FromCallNote /> : null}
       {/* The time and actions sit beside the bubble's foot rather than under it:
         a hover-only strip in flow would add a blank line under every message.
         The receipt stays: it is how the person knows the Mate read it. */}

@@ -4,6 +4,7 @@ import type {
   CrewSnapshot,
   StandUpVerdictReading,
   TerminalSummary,
+  VoiceState,
   ZeropsAgentAuthSnapshot,
   ZeropsLifecycle,
   ZeropsMateCopies,
@@ -24,6 +25,8 @@ export interface MateFeedValues {
   readonly mateAgentAuth: ZeropsAgentAuthSnapshot;
   /** zcp's stand-up verdict as the Mate reads it (`subscribeZeropsStandUpVerdict`). */
   readonly mateStandUpVerdict: StandUpVerdictReading;
+  /** Voice's key as this person may know it (`subscribeVoice`). */
+  readonly mateVoice: VoiceState;
   readonly mateCrew: CrewSnapshot;
   readonly mateCrewFiles: CrewFiles;
   readonly mateTerminal: ReadonlyArray<TerminalSummary>;
@@ -73,6 +76,7 @@ export const MATE_FEED_FAMILIES = {
   mateCopies: spec("mateCopies", "realtime"),
   mateAgentAuth: spec("mateAgentAuth", "realtime"),
   mateStandUpVerdict: spec("mateStandUpVerdict", "realtime"),
+  mateVoice: spec("mateVoice", "realtime"),
   mateCrew: spec("mateCrew", "realtime"),
   // Read when an editor mounts, again after its own write or its reload; no timer reads it beside.
   mateCrewFiles: spec("mateCrewFiles", "once"),

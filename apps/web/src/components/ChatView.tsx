@@ -14,7 +14,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAgentAdmissionPlacement } from "../zerops/AgentAdmissionComposition";
 import { AgentAdmissionExplanation } from "./chat/AgentAdmissionExplanation";
-import { conversationStillRead } from "./chat/conversationSend.logic";
+import { conversationStillRead, queuedSentBy } from "./chat/conversationSend.logic";
 import { RUN_END_PRESSES } from "./chat/runCard.logic";
 import {
   resolveZeropsProviderAvailability,
@@ -842,6 +842,7 @@ function ConversationView(props: ChatViewProps) {
   const composerTerminalContextsRef = useRef<TerminalContextDraft[]>([]);
   const localComposerRef = useRef<ChatComposerHandle | null>(null);
   const composerRef = useComposerHandleContext() ?? localComposerRef;
+  const [callLane, setCallLane] = useState<HTMLDivElement | null>(null);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [conversationOverlays, setConversationOverlays] = useState(() =>
     closedConversationOverlays(routeThreadKey, draftId),
@@ -1675,6 +1676,7 @@ function ConversationView(props: ChatViewProps) {
     pendingUserInputQuestionIndexByRequestId,
     setPendingUserInputQuestionIndexByRequestId,
     forget: forgetPendingUserInputDraft,
+    typedAnswer: typedPendingAnswer,
   } = usePendingUserInputDraft({ environmentId, threadId, activePendingUserInput });
   // A file's failure is said in the conversation it was attached in: preparing a picture takes a
   // while, and the person may have opened another conversation by then.
@@ -2452,8 +2454,9 @@ function ConversationView(props: ChatViewProps) {
   const stopConversation = useStopConversation();
   const onInterrupt = useCallback(async () => {
     const { activeThread, phase, setThreadError, afterTurn } = interruptContextRef.current;
-    if (!activeThread) return;
-    if (!afterTurn && buildRunningThreadTurnInterruptInput(activeThread, phase) === null) return;
+    if (!activeThread) return false;
+    if (!afterTurn && buildRunningThreadTurnInterruptInput(activeThread, phase) === null)
+      return false;
     // Stop also cancels the queue: the messages return to the composer instead
     // of starting a new turn the moment the interrupted one settles.
     restoreQueuedMessagesRef.current(
@@ -2475,6 +2478,7 @@ function ConversationView(props: ChatViewProps) {
       turnOver: afterTurn,
     });
     if (answer.kind === "refused") setThreadError(activeThread.id, answer.reason);
+    return answer.kind === "taken";
   }, [stopConversation]);
   /**
    * Take it back: the message no agent has yet ends unsent and its words come back to the composer
@@ -4808,7 +4812,8 @@ function ConversationView(props: ChatViewProps) {
   // as nothing gates it: mid-turn it goes as the Mate's next run (`sendRoute`), so nothing waits in
   // the tab for the turn's end. One at a time: the next waits until the server took this one.
   const sendQueuedMessage = useEffectEvent((message: QueuedComposerMessage) => {
-    void onSend(undefined, message.submissionIntent, message, undefined, "queue");
+    const sentBy = queuedSentBy(message, settings.followUps);
+    void onSend(undefined, message.submissionIntent, message, undefined, sentBy);
   });
   const nextQueuedMessage = queuedMessages[0] ?? null;
   // Approvals and questions block the agent; a steer landing on top of them
@@ -4919,7 +4924,7 @@ function ConversationView(props: ChatViewProps) {
   );
 
   const onRespondToUserInput = useCallback(
-    async (requestId: ApprovalRequestId, answers: Record<string, unknown>) => {
+    async (requestId: ApprovalRequestId, answers: Record<string, unknown>, fromCall = false) => {
       if (!activeThreadId) return;
       const attachmentsByQuestionId = questionAttachments.forResponse();
       if (attachmentsByQuestionId === null) return;
@@ -4930,7 +4935,13 @@ function ConversationView(props: ChatViewProps) {
         () =>
           respondToThreadUserInput({
             environmentId,
-            input: { threadId: activeThreadId, requestId, answers, attachmentsByQuestionId },
+            input: {
+              threadId: activeThreadId,
+              requestId,
+              answers,
+              attachmentsByQuestionId,
+              ...(fromCall ? { fromCall: true as const } : {}),
+            },
           }),
       );
       if (result?._tag === "Success") {
@@ -4952,6 +4963,31 @@ function ConversationView(props: ChatViewProps) {
       forgetPendingUserInputDraft,
     ],
   );
+
+  // What was typed into a question that another answer took goes to the draft, never away.
+  const carryTypedAnswerToDraft = useCallback(
+    (typed: string | undefined) => {
+      const prompt =
+        useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
+      const next = carryDisplacedCustomAnswerIntoPrompt(prompt, typed);
+      if (next !== prompt) setComposerDraftPrompt(composerDraftTarget, next);
+    },
+    [composerDraftTarget, setComposerDraftPrompt],
+  );
+
+  // Said on a call, it answers as a press on the question does.
+  const onAnswerFromCall = async (
+    { id, questionId }: { readonly id: string; readonly questionId: string },
+    value: string,
+  ): Promise<boolean> => {
+    const requestId = activePendingUserInput?.requestId;
+    if (requestId === undefined || requestId !== id) return false;
+    const result = await onRespondToUserInput(requestId, { [questionId]: value }, true);
+    if (result?._tag !== "Success") return false;
+    // Read now, with what was typed while the answer was on its way.
+    carryTypedAnswerToDraft(typedPendingAnswer(requestId, questionId));
+    return true;
+  };
 
   // Closes an async question without messaging the agent. The server records
   // the dismissal so every client releases the composer.
@@ -5005,15 +5041,10 @@ function ConversationView(props: ChatViewProps) {
       }
       // The option replaces the custom answer. Anything typed there is the
       // user's text, so it goes back to the thread draft instead of vanishing.
-      const displacedAnswer =
+      carryTypedAnswerToDraft(
         pendingUserInputAnswersByRequestId[activePendingUserInput.requestId]?.[questionId]
-          ?.customAnswer;
-      const currentPrompt =
-        useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.prompt ?? "";
-      const nextPrompt = carryDisplacedCustomAnswerIntoPrompt(currentPrompt, displacedAnswer);
-      if (nextPrompt !== currentPrompt) {
-        setComposerDraftPrompt(composerDraftTarget, nextPrompt);
-      }
+          ?.customAnswer,
+      );
       setPendingUserInputAnswersByRequestId((existing) => {
         const question =
           (activePendingProgress?.activeQuestion?.id === questionId
@@ -5042,10 +5073,9 @@ function ConversationView(props: ChatViewProps) {
     [
       activePendingProgress?.activeQuestion,
       activePendingUserInput,
-      composerDraftTarget,
+      carryTypedAnswerToDraft,
       composerRef,
       pendingUserInputAnswersByRequestId,
-      setComposerDraftPrompt,
     ],
   );
 
@@ -5053,8 +5083,10 @@ function ConversationView(props: ChatViewProps) {
     (
       questionId: string,
       value: string,
-      nextCursor: number,
-      expandedCursor: number,
+      // The composer places its own cursor. Focusing the editor from here, before it holds
+      // `value`, made it say its old words again, over the new ones.
+      _nextCursor: number,
+      _expandedCursor: number,
       _cursorAdjacentToMention: boolean,
     ) => {
       if (!activePendingUserInput) {
@@ -5075,16 +5107,8 @@ function ConversationView(props: ChatViewProps) {
           ),
         },
       }));
-      const snapshot = composerRef.current?.readSnapshot();
-      if (
-        snapshot?.value !== value ||
-        snapshot.cursor !== nextCursor ||
-        snapshot.expandedCursor !== expandedCursor
-      ) {
-        composerRef.current?.focusAt(nextCursor);
-      }
     },
-    [activePendingUserInput, composerRef],
+    [activePendingUserInput],
   );
 
   const onAdvanceActivePendingUserInput = useCallback(() => {
@@ -5991,7 +6015,7 @@ function ConversationView(props: ChatViewProps) {
                 <ConversationOpeningArrival onArrive={scheduleComposerFocus} />
                 <div
                   className={cn(
-                    "relative z-10",
+                    "group/footer relative z-10",
                     // A held composer keeps its room unseen; that room lets presses through to
                     // what stands under it (a sign-in's last cards), its other parts still reached.
                     zeropsArrivalHoldsComposer
@@ -6001,7 +6025,8 @@ function ConversationView(props: ChatViewProps) {
                   data-footer-parts=""
                 >
                   {isDraftHeroState ? (
-                    <div className="absolute inset-x-0 bottom-full z-0">
+                    // Makes room for a call over the box; the box itself keeps its place.
+                    <div className="absolute inset-x-0 bottom-full z-0 transition-transform duration-300 ease-out-strong group-has-data-call-lane/footer:-translate-y-9 motion-reduce:transition-none">
                       <div
                         className="pb-9"
                         style={
@@ -6064,6 +6089,11 @@ function ConversationView(props: ChatViewProps) {
                         : undefined
                     }
                   >
+                    {/* In a new conversation the box stands mid-page: a call beginning over it moves nothing. */}
+                    <div
+                      ref={setCallLane}
+                      className={cn(isDraftHeroState && "absolute inset-x-0 bottom-full")}
+                    />
                     <div
                       data-room-held={zeropsFooter === "held" ? "" : undefined}
                       data-slot="composer-shell"
@@ -6187,6 +6217,8 @@ function ConversationView(props: ChatViewProps) {
                               onMcpCommand={openConversationTools}
                               boardTask={boardTask}
                               externalDrawerAttached={externalComposerDrawerAttached}
+                              callLane={callLane}
+                              onAnswerFromCall={onAnswerFromCall}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}
                               pendingApprovals={pendingApprovals}

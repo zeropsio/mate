@@ -193,6 +193,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly about?: MessageAbout;
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
   readonly forBoard?: true;
+  /** Sent for the person on a voice call with the Mate: its bubble says so. */
+  readonly fromCall?: true;
   /**
    * HQ's id of the task the message is for (its brief, a follow-up): every task of an automated
    * Mate runs in its one conversation. Absent on an older task's own conversation, which names it.
@@ -279,6 +281,7 @@ const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessa
         ...(from.panel === true ? { fromPanel: true as const } : {}),
         ...(from.about?.kind === "change" ? { about: from.about } : {}),
         ...(from.board === true ? { forBoard: true as const } : {}),
+        ...(from.call === true ? { fromCall: true as const } : {}),
       };
     default:
       return {};

@@ -11,17 +11,18 @@ export const TYPED: ItemFrom = { kind: "person" };
 
 /**
  * What a message steered into a sleeping turn keeps of where it came from, as a steer into a
- * running one does: a task's brief, the Draft it is about, a Board press's mark, and of a word on
- * a task only that task. A page's mark stays with a queued message alone.
+ * running one does: a task's brief, the Draft it is about, a Board press's mark, a call's,
+ * and of a word on a task only that task. A page's mark stays with a queued message alone.
  */
 export const steeredFrom = (from: ItemFrom): ItemFrom => {
   switch (from.kind) {
     case "aimed":
-      return from.about === undefined && from.board !== true
+      return from.about === undefined && from.board !== true && from.call !== true
         ? TYPED
         : {
             kind: "aimed",
             ...(from.board === true ? { board: true as const } : {}),
+            ...(from.call === true ? { call: true as const } : {}),
             ...(from.about === undefined ? {} : { about: from.about }),
           };
     case "task-message":

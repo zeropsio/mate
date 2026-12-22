@@ -1,0 +1,117 @@
+/**
+ * A conversation's message box as a call uses it: its draft, the send every message goes by, and
+ * the messages that wait in the chat to go by it.
+ */
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { type EnvironmentId, MessageId, type ThreadId } from "@t3tools/contracts";
+
+import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import { sendOutcomeOf } from "~/hooks/useComposerSendRequests";
+import { newCommandId } from "~/lib/utils";
+import { type QueuedComposerMessage, useQueuedMessageStore } from "~/queuedMessageStore";
+
+import { type CallBox, sameWords } from "./callHands";
+
+export function callBoxOf(
+  target: ComposerThreadTarget,
+  environmentId: EnvironmentId,
+  threadId: ThreadId | undefined,
+  own: Pick<CallBox, "stop" | "answer" | "taken">,
+): CallBox {
+  const drafts = () => useComposerDraftStore.getState();
+  const queue = () => useQueuedMessageStore.getState();
+  const key =
+    threadId === undefined ? "" : scopedThreadKey(scopeThreadRef(environmentId, threadId));
+  const waiting = () => queue().queuesByThreadKey[key] ?? [];
+  /** A message refused loses the id it went under, never the one it stands under. */
+  const standsAs = new Map<string, string>();
+  const waitingAs = (id: string) =>
+    waiting().find(
+      (message) =>
+        message.id === id || message.id === standsAs.get(id) || message.sendIds?.messageId === id,
+    );
+  const heldWith = (text: string) =>
+    waiting().find(
+      ({ fromCall, holdUntilUserAction, prompt }) =>
+        fromCall === true && holdUntilUserAction === true && sameWords(prompt, text),
+    );
+  /** A message as a press on Send makes one: saved until it lands, about what the box is aimed at. */
+  const pressed = (
+    text: string,
+    messageId: MessageId,
+    after: string | null,
+  ): Omit<QueuedComposerMessage, "id"> => {
+    const content = {
+      prompt: text,
+      images: [],
+      files: [],
+      terminalContexts: [],
+      reviewComments: [],
+    };
+    drafts().saveComposerSend(target, {
+      messageId,
+      precedingMessageId: after === null ? null : MessageId.make(after),
+      content: { ...content, persistedAttachments: [], nonPersistedImageIds: [] },
+    });
+    const about =
+      threadId === undefined
+        ? undefined
+        : drafts().getComposerAim(scopeThreadRef(environmentId, threadId));
+    return {
+      ...content,
+      submissionIntent: "foreground",
+      fromCall: true,
+      savedSend: messageId,
+      ...(about === undefined ? {} : { about }),
+      createdAt: new Date().toISOString(),
+    };
+  };
+  return {
+    ...own,
+    read: () => drafts().getComposerDraft(target)?.prompt ?? "",
+    write: (text) => drafts().setPrompt(target, text),
+    bare: () => {
+      const draft = drafts().getComposerDraft(target);
+      return (
+        draft === null ||
+        [
+          draft.images,
+          draft.files,
+          draft.persistedAttachments,
+          draft.terminalContexts,
+          draft.reviewComments,
+        ].every(({ length }) => length === 0)
+      );
+    },
+    send: (text, id) => {
+      const messageId = MessageId.make(id);
+      const outcome = sendOutcomeOf(messageId);
+      const ids = { commandId: newCommandId(), messageId, fromCall: true as const };
+      return drafts().requestSend(target, text, ids) ? outcome : null;
+    },
+    sendPast: (text, id, after) => {
+      // Said again, the one that stands there goes from its place, never a second beside it; where
+      // the Mate gave no answer to it, under the ids it may have taken it by.
+      const held = heldWith(text);
+      const sendIds = held?.sendIds ?? {
+        commandId: newCommandId(),
+        messageId: MessageId.make(id),
+        fromCall: true as const,
+      };
+      const outcome = sendOutcomeOf(sendIds.messageId);
+      const going =
+        held === undefined
+          ? queue().enqueue(key, { ...pressed(text, sendIds.messageId, after), sendIds })
+          : queue().release(key, held.id, sendIds);
+      if (going !== null) standsAs.set(sendIds.messageId, going.id);
+      return { id: sendIds.messageId, outcome };
+    },
+    holds: (text) => heldWith(text) !== undefined,
+    waits: (id) => waitingAs(id) !== undefined,
+    stuck: (id) => {
+      const message = waitingAs(id);
+      const ahead = waiting().slice(0, message === undefined ? 0 : waiting().indexOf(message));
+      return ahead.some(({ holdUntilUserAction }) => holdUntilUserAction === true);
+    },
+  };
+}

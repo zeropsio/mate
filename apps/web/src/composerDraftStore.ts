@@ -113,6 +113,15 @@ const composerPersistStorage: PersistStorage<ComposerPersistState> = {
   removeItem: (name) => composerDebouncedStorage.removeItem(name),
 };
 
+/** What a send saves is written at once, so the page may go before the message lands. */
+function flushComposerDrafts() {
+  try {
+    composerDebouncedStorage.flush();
+  } catch {
+    // An unavailable site store still leaves the live message and its files in memory.
+  }
+}
+
 // Flush pending composer draft writes before page unload to prevent data loss.
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   const flush = () => composerDebouncedStorage.flush();
@@ -440,6 +449,8 @@ export interface ComposerSendIds {
    * the conversation — neither its title nor its subject.
    */
   readonly fromPanel?: true;
+  /** The Mate sent it for the person on a voice call: its bubble says so. */
+  readonly fromCall?: true;
   /**
    * What a page wrote it about (a review's fix: the change, `MessageAbout`): its Mate's row says
    * it works on it while its run is on.
@@ -710,6 +721,11 @@ interface ComposerDraftStoreState {
     attachments: PersistedComposerImageAttachment[],
   ) => void;
   clearComposerContent: (threadRef: ComposerThreadTarget, sending?: ComposerSend) => void;
+  /**
+   * Saves a message that goes past what the composer holds, a call's order beside unfinished words:
+   * the draft keeps everything, and its own Send is not held up.
+   */
+  saveComposerSend: (threadRef: ComposerThreadTarget, send: ComposerSend) => void;
   settleComposerSend: (
     threadRef: ScopedThreadRef,
     messageId: MessageId,
@@ -3371,13 +3387,25 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             }
             return { draftsByThreadKey: nextDraftsByThreadKey };
           });
-          if (sending) {
-            try {
-              composerDebouncedStorage.flush();
-            } catch {
-              // An unavailable site store still leaves the live message and its files in memory.
-            }
-          }
+          if (sending) flushComposerDrafts();
+        },
+        saveComposerSend: (threadRef, send) => {
+          const threadKey = resolveComposerDraftKey(get(), threadRef) ?? "";
+          if (threadKey.length === 0) return;
+          set((state) => {
+            const current = state.draftsByThreadKey[threadKey] ?? EMPTY_THREAD_DRAFT;
+            const pendingSends = [
+              ...(current.pendingSends ?? []),
+              { ...send, phase: "failed" as const },
+            ];
+            return {
+              draftsByThreadKey: {
+                ...state.draftsByThreadKey,
+                [threadKey]: { ...current, pendingSends },
+              },
+            };
+          });
+          flushComposerDrafts();
         },
         settleComposerSend: (threadRef, messageId, outcome, retryImages) => {
           set((state) => {

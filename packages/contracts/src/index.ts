@@ -38,6 +38,7 @@ export * from "./zeropsCrew.ts";
 export * from "./usage.ts";
 export * from "./rpc.ts";
 export * from "./shellBridge.ts";
+export * from "./voice.ts";
 export * from "./agentUsage.ts";
 export * from "./engine.ts";
 export * from "./mateTask.ts";

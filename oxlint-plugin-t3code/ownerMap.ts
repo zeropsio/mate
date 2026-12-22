@@ -120,6 +120,39 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A Mate's voice key (Karel 12-21): whether there is one, whose, its language, and the call
+    // on it. The composer and the Voice page render these answers and never read the stream themselves.
+    concept: "a Mate's voice",
+    owner: [
+      `${WEB}/zerops/voice/useMateVoice.ts`,
+      `${WEB}/zerops/voice/voice.logic.ts`,
+      `${WEB}/zerops/voice/call/callSession.ts`,
+      `${WEB}/zerops/voice/call/call.logic.ts`,
+      `${WEB}/components/chat/call/ComposerCall.tsx`,
+      `${WEB}/zerops/voice/call/played/usePlayedCall.ts`,
+    ],
+    answer: [
+      "useVoiceState",
+      "useVoiceKey",
+      "voiceRowLine",
+      "keyRefusedWords",
+      "keptKeyRefusedWords",
+      "MateVoiceState",
+      "SpokenLanguage",
+      "SPOKEN_LANGUAGES",
+      "spokenLanguageGuess",
+      "VOICE_SOUNDS",
+      "useCallStore",
+      "startCall",
+      "voiceCallLine",
+      "callPose",
+      "ComposerCall",
+      "useVoiceUnread",
+      "usePlayedCall",
+    ],
+    derive: [],
+  },
+  {
     // HQ rings a person's devices (Karel 12-21): whether this one rings, which Mates do and what
     // the settings page presses are told here, so no surface asks HQ or the browser again.
     concept: "whether a Mate rings the person, and where",

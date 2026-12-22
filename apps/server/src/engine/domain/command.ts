@@ -366,6 +366,8 @@ export type Command =
       readonly answer: unknown;
       /** What the record shows of the answer: never a vault value. */
       readonly summary: string;
+      /** Said on a voice call: its words carry what that means for the agent (`calledWith`). */
+      readonly call?: true;
     }
   /** Close a request unanswered: only one its agent does not wait on. The agent is not told. */
   | { readonly _tag: "Dismiss"; readonly requestId: RequestId }
@@ -383,6 +385,8 @@ export type Command =
       readonly about?: MessageAbout;
       /** Sent to be put on the Board (`/board`): its item keeps it, as a send's does. */
       readonly board?: true;
+      /** Sent for the person on a voice call: its item keeps it, as a send's does. */
+      readonly call?: true;
       /** As `Send`'s: the person's agent, model and mode for the next run, set in this step. */
       readonly settings?: TurnSettings;
     }

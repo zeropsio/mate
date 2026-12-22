@@ -490,6 +490,8 @@ export const EngineSendInput = Schema.Struct({
   fromPanel: Schema.optionalKey(Schema.Literal(true)),
   /** Sent to be put on the Board: its Mate proposes it as a task. Its bubble says so. */
   forBoard: Schema.optionalKey(Schema.Literal(true)),
+  /** Sent on a voice call with the Mate, for the person: its bubble says so. */
+  fromCall: Schema.optionalKey(Schema.Literal(true)),
   /** The Draft the person aimed it at (`MessageAbout`): its turn names it from its start. */
   about: Schema.optionalKey(MessageAbout),
   /**
@@ -625,6 +627,8 @@ export const EngineAnswerInput = Schema.Struct({
   answer: EngineAnswer,
   /** What the record shows of the answer: never a secret's value. */
   summary: Schema.String,
+  /** Said on a voice call with the Mate: the agent hears it with what that means. */
+  fromCall: Schema.optionalKey(Schema.Literal(true)),
 });
 export type EngineAnswerInput = typeof EngineAnswerInput.Type;
 
@@ -649,6 +653,8 @@ export const EngineSteerInput = Schema.Struct({
   about: Schema.optionalKey(MessageAbout),
   /** As `EngineSendInput`'s: sent to be put on the Board (`/board`); the item keeps it. */
   forBoard: Schema.optionalKey(Schema.Literal(true)),
+  /** Sent on a voice call with the Mate, for the person: its bubble says so. */
+  fromCall: Schema.optionalKey(Schema.Literal(true)),
   /** As `EngineSendInput`'s: set in the steer's own step. */
   settings: Schema.optionalKey(turnSettings),
 });

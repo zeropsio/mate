@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { newsOf, NOTHING_TOLD, type ToldOfWork } from "./callNews";
+import type { WorkMessage, WorkNow, WorkRun } from "./callWork";
+
+const RUN: WorkRun = {
+  id: "run-1",
+  card: "card-1",
+  ordinal: 1,
+  on: true,
+  since: null,
+  end: null,
+  answerId: null,
+};
+const said = (id: string, text: string, more: Partial<WorkMessage> = {}): WorkMessage => ({
+  id,
+  by: "mate",
+  text,
+  closed: true,
+  card: "card-1",
+  fromCall: false,
+  heldBy: null,
+  ...more,
+});
+const work = (messages: ReadonlyArray<WorkMessage>, more: Partial<WorkNow> = {}): WorkNow => ({
+  messages,
+  runs: [RUN],
+  paused: null,
+  waits: null,
+  ...more,
+});
+const ORDER = said("order", "Zmenši nadpis.", { by: "person", fromCall: true });
+const FIRST = said("first", "Podívám se na tu stránku.");
+
+/** The work's pictures one after another, at their seconds: what the call told at each. */
+function told(pictures: ReadonlyArray<readonly [seconds: number, now: WorkNow]>) {
+  let before = work([]);
+  let known: ToldOfWork = NOTHING_TOLD;
+  return pictures.map(([seconds, now]) => {
+    const after = newsOf(before, now, known, { czech: false, at: seconds * 1000 });
+    before = now;
+    known = after.told;
+    return after.news.map(({ kind, text }) => `${kind}: ${text}`);
+  });
+}
+const ENDED: WorkRun = { ...RUN, on: false, end: { kind: "completed" }, answerId: "result" };
+
+describe("what a call tells of the work", () => {
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | from === -1 ? [] : now.messages.slice(from) → now.messages
+  it("VCH-PAST: An older page read by a scroll up is no news", () => {
+    const old = said("old", "Loňský výsledek.");
+    const [, scrolled, after] = told([
+      [1, work([ORDER, FIRST])],
+      [90, work([old, ORDER, FIRST])],
+      [170, work([old, ORDER, FIRST, said("second", "Našel jsem to.")])],
+    ]);
+    expect(scrolled).toEqual([]);
+    expect(after).toHaveLength(1);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | at - next.at >= REMARKS_APART_MS → true
+  it("VCH-APART: The first remark after an order is told, the next only once a minute, the others are only known", () => {
+    const second = said("second", "Našel jsem to.");
+    const third = said("third", "Ještě to zkouším.");
+    const [first, soon, later] = told([
+      [1, work([ORDER, FIRST])],
+      [20, work([ORDER, FIRST, second])],
+      [70, work([ORDER, FIRST, second, third])],
+    ]);
+    expect(first).toEqual([expect.stringMatching(/^say: .*Podívám se/u)]);
+    expect(soon).toEqual([expect.stringMatching(/^know: .*Našel jsem/u)]);
+    expect(later).toEqual([expect.stringMatching(/^say: .*Ještě to zkouším/u)]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | && !results.has(id) →
+  it("VCH-RESULT: The result is told once, as the end of the work", () => {
+    const result = said("result", "Nadpis je menší.");
+    const [, ended, after] = told([
+      [1, work([ORDER, FIRST])],
+      [30, work([ORDER, FIRST, result], { runs: [ENDED] })],
+      [31, work([ORDER, FIRST, result], { runs: [ENDED] })],
+    ]);
+    expect(ended).toEqual([expect.stringMatching(/^say: The work ended\..*Nadpis je menší/u)]);
+    expect(after).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | (ran.get(id) ?? ordinal > latest) → (ran.get(id) ?? false)
+  it("VCH-BOTHENDS: Two works that ended between two looks are both told, oldest first", () => {
+    const result = said("result", "Nadpis je menší.");
+    const second = said("second-result", "Tlačítko je pryč.");
+    const [, ended] = told([
+      [1, work([ORDER, FIRST])],
+      [
+        30,
+        work([ORDER, FIRST, result, second], {
+          runs: [ENDED, { ...ENDED, id: "run-2", card: "card-2", ordinal: 2, answerId: second.id }],
+        }),
+      ],
+    ]);
+    expect(ended).toEqual([
+      expect.stringMatching(/^say: .*Nadpis je menší/u),
+      expect.stringMatching(/^say: .*Tlačítko je pryč/u),
+    ]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | result === undefined && answerId !== null → false
+  it("VCH-RESULTSEEN: A result the call may not read is said to stand on the screen, never to be missing", () => {
+    const [ended] = told([[1, work([ORDER], { runs: [ENDED] })]]);
+    expect(ended).toEqual([expect.stringMatching(/^say: .*stands on the screen/u)]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | before.runs.length === 0 && → false &&
+  it("VCH-OLDWORK: Work that ended before the call is not news once it is read", () => {
+    const history = [ORDER, said("result", "Nadpis je menší.")];
+    const { news } = newsOf(
+      work(history, { runs: [] }),
+      work(history, { runs: [ENDED] }),
+      NOTHING_TOLD,
+      { czech: false, at: 0 },
+    );
+    expect(news).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | case "stopped": → case "none" as never:
+  it("VCH-STOPPED: Work its person stopped is not told to them", () => {
+    const [ended] = told([
+      [
+        1,
+        work([ORDER], {
+          runs: [
+            {
+              ...ENDED,
+              end: { kind: "stopped", by: { kind: "person", subject: "" } },
+              answerId: null,
+            },
+          ],
+        }),
+      ],
+    ]);
+    expect(ended).toEqual([]);
+  });
+
+  // witness: apps/web/src/zerops/voice/call/callNews.ts | now.waits.id !== before.waits?.id → true
+  it("VCH-ASKED: A question is told once, with what may be chosen", () => {
+    const waits = {
+      kind: "question",
+      id: "request-1",
+      questionId: "0",
+      text: "Kam?",
+      choices: [
+        { label: "Nahoru", value: "top" },
+        { label: "Dolů", value: "bottom" },
+      ],
+      allowText: true,
+    } as const;
+    const [asked, still] = told([
+      [1, work([ORDER], { waits })],
+      [2, work([ORDER], { waits })],
+    ]);
+    expect(asked).toEqual([expect.stringMatching(/^say: .*Kam\?.*1 Nahoru \/ 2 Dolů/u)]);
+    expect(still).toEqual([]);
+    const over = newsOf(work([ORDER], { waits }), work([ORDER], { runs: [ENDED] }), NOTHING_TOLD, {
+      czech: false,
+      at: 0,
+    });
+    expect(over.news).toContainEqual(expect.objectContaining({ settled: "request-1" }));
+  });
+});

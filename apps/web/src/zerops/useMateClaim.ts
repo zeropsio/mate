@@ -12,16 +12,20 @@ import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "./accountOperations
 
 const UNREAD = Atom.make(false);
 
-export function useMateClaim(
-  project: { readonly orgId: string; readonly projectId: string } | null | undefined,
-): (() => Promise<unknown>) | null {
-  const orgId = project?.orgId;
-  const projectId = project?.projectId;
-  const ownerless = useProjection(
+type MateProject = { readonly orgId: string; readonly projectId: string } | null | undefined;
+
+/** HQ's state names nobody the Mate's owner; false while it is not read. */
+export const useMateOwnerless = (project: MateProject): boolean =>
+  useProjection(
     mateOwnerless,
-    orgId === undefined || projectId === undefined ? null : { orgId, projectId },
+    project == null ? null : { orgId: project.orgId, projectId: project.projectId },
     UNREAD,
   );
+
+export function useMateClaim(project: MateProject): (() => Promise<unknown>) | null {
+  const orgId = project?.orgId;
+  const projectId = project?.projectId;
+  const ownerless = useMateOwnerless(project);
   const operations = useAccountOperationsOptional();
   return useMemo(
     () =>

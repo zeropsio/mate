@@ -65,7 +65,9 @@ import {
   type MentionableMate,
 } from "../../zerops/mateMentions";
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -177,6 +179,7 @@ import {
 import { useDatabaseCatalog, useDatabaseMentionRead } from "../../zerops/useDatabase";
 import { useZeropsDataMentions } from "../../zerops/useZeropsDataMentions";
 import { ComposerPendingReviewComments } from "./ComposerPendingReviewComments";
+import { CatchBoundary } from "@tanstack/react-router";
 import { ComposerAim } from "./ComposerAim";
 import { shouldUseCompactComposerPrimaryActions } from "../composerFooterLayout";
 import {
@@ -199,6 +202,7 @@ import {
 } from "./ComposerCommandMenu";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
+import { useVoiceState } from "~/zerops/voice/useMateVoice";
 import { ComposerAskArrival, ComposerAskFace, useComposerAskName } from "./ComposerAsk";
 import { ComposerPendingApprovalPanel } from "./ComposerPendingApprovalPanel";
 import { ComposerPendingUserInputPanel } from "./ComposerPendingUserInputPanel";
@@ -284,6 +288,12 @@ import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
 import { noticeDoor } from "~/lib/notices";
+
+const CallOnBox = lazy(() =>
+  import("./call/ComposerCall").then((module) => ({ default: module.ComposerCall })),
+);
+/** A call that could not load leaves the box as it is without one. */
+const NoCall = () => null;
 
 /** Stable empty skills and commands while no provider is selected, so the menu items keep their identity. */
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -432,6 +442,15 @@ interface ChatComposerProps {
    */
   zeropsSendBlockReason: string | null;
   externalDrawerAttached: boolean;
+  /** The room over the composer where a call stands. */
+  callLane?: HTMLElement | null | undefined;
+  /** Answers the question that waits with what its person said on a call; false: it was not taken. */
+  onAnswerFromCall?:
+    | ((
+        question: { readonly id: string; readonly questionId: string },
+        value: string,
+      ) => Promise<boolean>)
+    | undefined;
   /** Picking /usage-limits from the menu is the action itself; the draft keeps nothing of it. */
   onUsageLimitsCommand?: (() => void) | undefined;
   /** Mate's own /mcp: opens the conversation's Tools; nothing is sent. */
@@ -525,7 +544,8 @@ interface ChatComposerProps {
   backgroundWork: { readonly stopping: boolean; readonly onStop: () => void } | null;
   /** A person's Stop is in force (`conversationStop`): the Stop says so. */
   stopping?: boolean;
-  onInterrupt: () => void;
+  /** Stops the conversation's work; false: nothing was stopped. */
+  onInterrupt: () => Promise<boolean>;
   onRespondToApproval: (
     requestId: ApprovalRequestId,
     decision: ProviderApprovalDecision,
@@ -1958,6 +1978,62 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     },
     [applyPromptReplacement, readComposerSnapshot],
   );
+
+  const [openedByCall, setOpenedByCall] = useState(false);
+  /** The phone's folded box shows the words a call put in it, without the keyboard. */
+  const openForCall = () => {
+    if (!isComposerCollapsedMobile) return;
+    setIsComposerFocused(true);
+    setOpenedByCall(true);
+  };
+  // The call loads for a person whose own key the Mate holds, and for nobody else. One begun stays
+  // through its end, also when the key goes under it. A crewmate's chat has none.
+  const callable = useVoiceState(environmentId)?.key?.mine === true;
+  const [callLoaded, setCallLoaded] = useState(callable);
+  if (callable && !callLoaded) setCallLoaded(true);
+  const callDrawn = callLoaded && crewmateModel === undefined;
+  const [callEntry, setCallEntry] = useState<HTMLElement | null>(null);
+  const callEntryPlace = callDrawn ? <span ref={setCallEntry} className="contents" /> : null;
+  const callProps = {
+    environmentId,
+    threadRef: routeThreadRef,
+    target: composerDraftTarget,
+    open: !composerInputClosed("editor", {
+      connecting: false,
+      projectMissing: projectSelectionRequired,
+      waits: composerWaits,
+    }),
+    lane: props.callLane ?? null,
+    entry: callEntry,
+    thumb: isComposerCollapsedMobile,
+    names: [
+      ...(mentionCrewmates ?? []).map(({ handle }) => handle),
+      ...(mentionMates ?? []).map(({ name }) => name),
+    ],
+    taken: composerMode !== "chat",
+    onStop: onInterrupt,
+    onAnswer: props.onAnswerFromCall ?? (async () => false),
+    onWritten: openForCall,
+    onSent: () => {
+      if (!openedByCall) return;
+      setOpenedByCall(false);
+      setIsComposerFocused(false);
+    },
+  };
+  // Opened to show the call's words, without the keyboard, it holds no focus whose leaving would
+  // fold it: a touch anywhere else does.
+  useEffect(() => {
+    if (!openedByCall) return;
+    const fold = (event: PointerEvent) => {
+      setOpenedByCall(false);
+      const form = composerFormRef.current;
+      if (event.target instanceof Node && form?.contains(event.target)) return;
+      if (form?.contains(document.activeElement)) return;
+      setIsComposerFocused(false);
+    };
+    window.addEventListener("pointerdown", fold, { capture: true });
+    return () => window.removeEventListener("pointerdown", fold, { capture: true });
+  }, [openedByCall]);
 
   /**
    * Attaches a context at the caret: the same inline-placeholder insertion the
@@ -3392,6 +3468,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               composerProviderState.composerFrameClassName,
             )}
           >
+            {callDrawn ? (
+              <CatchBoundary getResetKey={() => environmentId} errorComponent={NoCall}>
+                <Suspense fallback={null}>
+                  <CallOnBox {...callProps} />
+                </Suspense>
+              </CatchBoundary>
+            ) : null}
             <div
               ref={composerSurfaceRef}
               data-chat-composer-surface="true"
@@ -3419,6 +3502,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onExpand={expandMobileComposer}
                   tasksBadge={inlineTasksBadge}
                   stashBadge={inlineStashBadge}
+                  call={
+                    // Beside a badge the call waits in the opened box.
+                    inlineTasksBadge === null && inlineStashBadge === null ? callEntryPlace : null
+                  }
                   contextMeter={contextMeter}
                   sendDisabled={collapsedComposerPrimaryActionDisabled}
                   onSend={submitComposer}
@@ -3583,6 +3670,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       {inlineTasksBadge}
                       {inlineStashBadge}
                       {attachFilesButton}
+                      {callEntryPlace}
                       {phonePendingAnswerActions}
                     </div>
                   ) : null}
@@ -3792,6 +3880,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     )}
                     {showMobilePendingAnswerActions ? null : inlineTasksBadge}
                     {showMobilePendingAnswerActions ? null : inlineStashBadge}
+                    {showMobilePendingAnswerActions ? null : callEntryPlace}
                     {showChatActions || resumeCompaction ? contextMeter : null}
                     {composerMode === "chat" ? null : (
                       <Button

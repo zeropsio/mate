@@ -1119,6 +1119,8 @@ export const ThreadTurnStartCommand = Schema.Struct({
   fromPanel: Schema.optional(Schema.Literal(true)),
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
   forBoard: Schema.optional(Schema.Literal(true)),
+  /** Written and sent for the person on a voice call with the Mate: its bubble says so. */
+  fromCall: Schema.optional(Schema.Literal(true)),
   /** What a page wrote it about (`MessageAbout`): its Mate's row works on it while its run is on. */
   about: Schema.optional(MessageAbout),
   /** The run that broke off which the press goes on with (`EngineSendInput.continues`). */
@@ -1152,6 +1154,8 @@ const ClientThreadTurnStartCommand = Schema.Struct({
   fromPanel: Schema.optional(Schema.Literal(true)),
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
   forBoard: Schema.optional(Schema.Literal(true)),
+  /** Written and sent for the person on a voice call with the Mate: its bubble says so. */
+  fromCall: Schema.optional(Schema.Literal(true)),
   /**
    * The person queued it while a turn works: the Mate's conversation holds it as its next run,
    * never steered into the working one.
@@ -1193,6 +1197,8 @@ const ThreadUserInputRespondCommand = Schema.Struct({
   requestId: ApprovalRequestId,
   answers: ProviderUserInputAnswers,
   attachmentsByQuestionId: Schema.optional(UserInputAttachments),
+  /** Said on a voice call with the Mate. */
+  fromCall: Schema.optional(Schema.Literal(true)),
   createdAt: IsoDateTime,
 });
 

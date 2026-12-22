@@ -20,6 +20,62 @@ type SendComposer = Omit<
   "prompt" | "selectedModelOptionsForDispatch"
 >;
 
+/**
+ * The ids a composer's send goes with, and the Draft its words are about (`aimComposer`). A call's
+ * words are the person's own: they go about what the composer is aimed at, as a press on Send does;
+ * a page's ask says itself what it is about.
+ */
+export function composerSendIds<Ids extends { readonly fromCall?: true }, About>(input: {
+  readonly given: Ids | undefined;
+  readonly aim: About | undefined;
+  readonly mint: () => NoInfer<Ids>;
+}): { readonly ids: Ids | (Ids & { readonly about: About }); readonly aimed: About | undefined } {
+  const { given, aim } = input;
+  if (given !== undefined && given.fromCall !== true) return { ids: given, aimed: undefined };
+  const ids = given ?? input.mint();
+  return { ids: aim === undefined ? ids : { ...ids, about: aim }, aimed: aim };
+}
+
+/** What stays of a message until it lands: a page that goes before then gives it back. */
+export function savedSendOf<Id, Image, Kept, Attached, Terminal, Comment>(
+  message: {
+    readonly thread: {
+      readonly messages: ReadonlyArray<{ readonly id: Id; readonly turnId: string | null }>;
+    };
+    readonly promptTyped: string;
+    readonly images: Image[];
+    readonly files: Attached[];
+    readonly terminalContexts: Terminal[];
+    readonly reviewComments: Comment[];
+  },
+  messageId: Id,
+  savedPictures: Kept[],
+) {
+  const { promptTyped, images, files, terminalContexts, reviewComments } = message;
+  return {
+    messageId,
+    precedingMessageId:
+      message.thread.messages.findLast(({ turnId }) => turnId !== null)?.id ?? null,
+    content: {
+      prompt: promptTyped,
+      images,
+      persistedAttachments: savedPictures,
+      nonPersistedImageIds: [],
+      files,
+      terminalContexts,
+      reviewComments,
+    },
+  };
+}
+
+/** Who sends a queued message: a call's is the person's own, mid-turn as they set theirs to go. */
+export function queuedSentBy(
+  { fromCall, retries }: { readonly fromCall?: true; readonly retries?: number },
+  followUps: "queue" | "steer",
+): "person" | "queue" {
+  return fromCall === true && retries === undefined && followUps === "steer" ? "person" : "queue";
+}
+
 interface SendRouteInput {
   prompt: string;
   hasNonPromptContent: boolean;

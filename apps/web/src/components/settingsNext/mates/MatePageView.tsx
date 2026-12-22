@@ -36,6 +36,7 @@ export const MATE_SUB_PAGE_TITLES = {
   tools: "Tools",
   addresses: "Addresses",
   vault: "Vault",
+  voice: "Voice",
 } as const satisfies Record<MateSubPage, string>;
 
 /** A press the page draws: its words, whether it can be pressed now, and what it runs. */
@@ -303,6 +304,37 @@ export function MateHowItWorks({ persona, tools, vault, connected, open }: MateH
               title={MATE_SUB_PAGE_TITLES[id]}
             />
           ))}
+        </List>
+      </Card>
+    </Section>
+  );
+}
+
+/**
+ * What still waits to be tried by more people, last under the page's Advanced. Ready for everyone,
+ * a row moves from here among `MateHowItWorks`' own.
+ */
+export function MateExperimental({
+  voice,
+  open,
+}: {
+  /** Voice's line (`voiceRowLine`). */
+  readonly voice: string;
+  readonly open: MateHowItWorksAnswers["open"];
+}) {
+  return (
+    <Section data-mate-experimental="" level={3} title="Experimental">
+      <Card size="rows">
+        <List>
+          <Row
+            holdLine
+            line={voice}
+            meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
+            pressable
+            render={open("voice")}
+            size="sm"
+            title={MATE_SUB_PAGE_TITLES.voice}
+          />
         </List>
       </Card>
     </Section>

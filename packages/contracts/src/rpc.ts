@@ -35,6 +35,17 @@ import {
   EngineWireError,
 } from "./engineWire.ts";
 import { EnvironmentAuthorizationError } from "./auth.ts";
+import {
+  VoiceError,
+  VoiceSetKeyInput,
+  VoiceSetSpeechInput,
+  VoiceState,
+  VoiceCallEndedInput,
+  VoiceCallOpened,
+  VoiceCallOpenInput,
+  VoiceCallState,
+  VoiceCallWatchInput,
+} from "./voice.ts";
 import { ClientActivityReportInput } from "./background.ts";
 import {
   AssetAccessError,
@@ -290,6 +301,11 @@ export const WS_METHODS = {
   zeropsLoginRemove: "zerops.login.remove",
   zeropsMacInput: "zerops.mac.input",
   zeropsMacForget: "zerops.mac.forget",
+  voiceSetKey: "voice.key.set",
+  voiceRemoveKey: "voice.key.remove",
+  voiceSetSpeech: "voice.speech.set",
+  voiceCallOpen: "voice.call.open",
+  voiceCallEnded: "voice.call.ended",
   zeropsMateUpdate: "zerops.mate.update",
   zeropsMateCheckUpdate: "zerops.mate.checkUpdate",
   zeropsExtendGrant: "zerops.grant.extend",
@@ -333,6 +349,8 @@ export const WS_METHODS = {
   subscribeZeropsStandUpVerdict: "subscribeZeropsStandUpVerdict",
   subscribeZeropsBrowserStream: "subscribeZeropsBrowserStream",
   subscribeZeropsMacStream: "subscribeZeropsMacStream",
+  subscribeVoice: "subscribeVoice",
+  subscribeVoiceCall: "subscribeVoiceCall",
   subscribeZeropsDataConsole: "subscribeZeropsDataConsole",
   subscribeZeropsCrew: "subscribeZeropsCrew",
   subscribeEngineConversation: "subscribeEngineConversation",
@@ -893,6 +911,59 @@ const WsSubscribeZeropsMacStreamRpc = Rpc.make(WS_METHODS.subscribeZeropsMacStre
   stream: true,
 });
 
+/** Voice on this Mate as the caller may know it: whether a key is added and whose. */
+const WsSubscribeVoiceRpc = Rpc.make(WS_METHODS.subscribeVoice, {
+  payload: Schema.Struct({}),
+  success: VoiceState,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+/**
+ * Holds the caller's call open and says when the server ended it. It may drop and come back; a call
+ * nobody holds for a while is hung up.
+ */
+const WsSubscribeVoiceCallRpc = Rpc.make(WS_METHODS.subscribeVoiceCall, {
+  payload: VoiceCallWatchInput,
+  success: VoiceCallState,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+/** Adds or replaces the caller's OpenAI key for voice, once OpenAI accepts it. */
+const WsVoiceSetKeyRpc = Rpc.make(WS_METHODS.voiceSetKey, {
+  payload: VoiceSetKeyInput,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
+/** Removes the voice key. */
+const WsVoiceRemoveKeyRpc = Rpc.make(WS_METHODS.voiceRemoveKey, {
+  payload: Schema.Struct({}),
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
+/** Says which language the caller speaks on their key; their next call is in it. */
+const WsVoiceSetSpeechRpc = Rpc.make(WS_METHODS.voiceSetSpeech, {
+  payload: VoiceSetSpeechInput,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
+/**
+ * Opens one call of the caller with the Mate. Asked once per press and never again by itself: an
+ * answer lost on the way may already have a paid session behind it.
+ */
+const WsVoiceCallOpenRpc = Rpc.make(WS_METHODS.voiceCallOpen, {
+  payload: VoiceCallOpenInput,
+  success: VoiceCallOpened,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
+/** The caller's page ended its call: the Mate hangs it up and notes how it went, in numbers. */
+const WsVoiceCallEndedRpc = Rpc.make(WS_METHODS.voiceCallEnded, {
+  payload: VoiceCallEndedInput,
+  error: EnvironmentAuthorizationError,
+});
+
 /** A click or typed text for the app in the Mac's live view: the person's own, so it goes ahead while they use the Mac. */
 const WsZeropsMacInputRpc = Rpc.make(WS_METHODS.zeropsMacInput, {
   payload: ZeropsMacInput,
@@ -1269,6 +1340,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeZeropsMacStreamRpc,
   WsZeropsMacInputRpc,
   WsZeropsMacForgetRpc,
+  WsSubscribeVoiceRpc,
+  WsVoiceSetKeyRpc,
+  WsVoiceRemoveKeyRpc,
+  WsVoiceSetSpeechRpc,
+  WsVoiceCallOpenRpc,
+  WsVoiceCallEndedRpc,
+  WsSubscribeVoiceCallRpc,
   WsZeropsMateUpdateRpc,
   WsZeropsMateCheckUpdateRpc,
   WsZeropsExtendGrantRpc,

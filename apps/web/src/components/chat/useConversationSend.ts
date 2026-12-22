@@ -112,13 +112,16 @@ import {
 } from "../ChatView.logic";
 import type { useLocalDispatchState } from "../useLocalDispatchState";
 import { readComposerFileDataUrl, type ChatComposerHandle } from "./ChatComposer";
-import { sendRoute, type SendRoute } from "./conversationSend.logic";
+import { composerSendIds, savedSendOf, sendRoute, type SendRoute } from "./conversationSend.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 import { useWordsBackReading } from "../../composerWordsBack";
 
-/** A turn was accepted, or the asker gets the reason the composer declined. */
-type ComposerSendEnd = "sent" | { readonly declined: string };
+/**
+ * A turn was accepted; it waits in the conversation and goes again by itself, its asker told then;
+ * or the asker gets the reason the composer declined.
+ */
+type ComposerSendEnd = "sent" | "goes-again" | { readonly declined: string };
 const declined = (why: string): ComposerSendEnd => ({ declined: why });
 const LOCAL_COMMAND = "The composer ran it as its own command.";
 const UPLOAD_UNFINISHED = "An attachment did not finish uploading.";
@@ -355,16 +358,16 @@ export function useConversationSend(input: ConversationSendInput) {
   ) => {
     if (savedSend !== undefined) settleComposerSend(routeThreadRef, savedSend, outcome);
   };
+  /** Whoever asked for a queued message hears that it stays with its person, and why. */
+  const tellItStays = (ids: ComposerSendIds | undefined, why: string) => {
+    if (ids !== undefined) tellSendOutcome(ids.messageId, { kind: "waits", why });
+  };
   // Stop and Cancel put queued content back without dropping any attachments.
   const restoreQueuedMessagesToComposer = (messages: ReadonlyArray<QueuedComposerMessage>) => {
     if (messages.length === 0) return;
     // A queued request back in the composer never went: its asker hears so.
     for (const message of messages) {
-      if (message.sendIds !== undefined)
-        tellSendOutcome(message.sendIds.messageId, {
-          kind: "waits",
-          why: "It was stopped before it went.",
-        });
+      tellItStays(message.sendIds, "It was stopped before it went.");
       settleSavedSend(message.savedSend, "accepted");
     }
     // The draft holds at most the per-turn cap of attachments. The pictures'
@@ -527,6 +530,10 @@ export function useConversationSend(input: ConversationSendInput) {
         // Cancel makes the failed replay editable without letting it retry at every boundary.
         if (queuedMessage && activeThreadKey) {
           const outcome = queuedSendOutcome({ kind: "too-long" }, 0);
+          tellItStays(
+            queuedMessage.sendIds,
+            outcome.action === "hold" ? outcome.reason : route.why,
+          );
           useQueuedMessageStore
             .getState()
             .holdAtFront(
@@ -627,21 +634,16 @@ export function useConversationSend(input: ConversationSendInput) {
       firstMessage: isFirstMessage,
     } = route.message;
     const threadIdForSend = activeThread.id;
-    // The person's words go about the Draft their composer is aimed at (`aimComposer`).
-    const aimed =
-      queuedMessage === undefined && sendIds === undefined
-        ? getComposerAim(routeThreadRef)
-        : undefined;
-    const aimSent = aimed === undefined ? undefined : getComposerAimSent(routeThreadRef);
     // Every send knows its ids: one whose answer never came goes again with the same ones.
-    const ids: ComposerSendIds | undefined =
-      queuedMessage === undefined && sendIds === undefined
-        ? {
-            commandId: newCommandId(),
-            messageId: newMessageId(),
-            ...(aimed === undefined ? {} : { about: aimed }),
-          }
-        : sendIds;
+    const { ids, aimed } =
+      queuedMessage === undefined
+        ? composerSendIds({
+            given: sendIds,
+            aim: getComposerAim(routeThreadRef),
+            mint: () => ({ commandId: newCommandId(), messageId: newMessageId() }),
+          })
+        : { ids: sendIds, aimed: undefined };
+    const aimSent = aimed === undefined ? undefined : getComposerAimSent(routeThreadRef);
 
     const accountStillOpen = captureAccountLifetime();
     const releaseSend = sendFlights.begin(routeThreadKey);
@@ -700,6 +702,8 @@ export function useConversationSend(input: ConversationSendInput) {
           );
           settleSavedSend(message.savedSend, "failed");
         }
+        // Whoever asked for it hears that it stays; one that goes again is told once it went.
+        if (outcome.action !== "requeue") tellItStays(attemptIds, outcome.reason);
       };
       // A live send that failed goes back into the composer, unless the user
       // has started writing something else there in the meantime.
@@ -845,20 +849,10 @@ export function useConversationSend(input: ConversationSendInput) {
         if (!accountStillOpen()) {
           return declined(SEND_INTERRUPTED);
         }
-        clearComposerDraftContent(composerDraftTarget, {
-          messageId: messageIdForSend,
-          precedingMessageId:
-            activeThread.messages.findLast((message) => message.turnId !== null)?.id ?? null,
-          content: {
-            prompt: promptTyped,
-            images: composerImagesSnapshot,
-            persistedAttachments: savedPictures,
-            nonPersistedImageIds: [],
-            files: composerFilesSnapshot,
-            terminalContexts: composerTerminalContextsSnapshot,
-            reviewComments: composerReviewCommentsSnapshot,
-          },
-        });
+        clearComposerDraftContent(
+          composerDraftTarget,
+          savedSendOf(route.message, messageIdForSend, savedPictures),
+        );
         clearVisibleComposerAfterSend();
       }
 
@@ -886,6 +880,7 @@ export function useConversationSend(input: ConversationSendInput) {
           text: outgoingMessageText,
           ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
+          ...(attemptIds?.fromCall === true ? { fromCall: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
           // Waiting behind the run at work, it says so from its first frame: its run is next.
           ...((
@@ -998,6 +993,7 @@ export function useConversationSend(input: ConversationSendInput) {
             reviewComments: composerReviewCommentsSnapshot,
             agentNotes: notes,
             vaultChanges,
+            ...(attemptIds?.fromCall === true ? { fromCall: true as const } : {}),
             submissionIntent: resolvedSubmissionIntent,
             createdAt: messageCreatedAt,
           });
@@ -1030,7 +1026,7 @@ export function useConversationSend(input: ConversationSendInput) {
         }
         input.undockDraftHero();
         resetLocalDispatch();
-        return declined(failureWhy);
+        return goesAgain ? "goes-again" : declined(failureWhy);
       };
 
       // A page's ask never names the thread. Settings and attachments must both settle before dispatch.
@@ -1078,7 +1074,12 @@ export function useConversationSend(input: ConversationSendInput) {
       if (backgroundThreadRef) {
         beginBackgroundDraftSubmissionByRef(backgroundThreadRef);
       }
-      const sendContext = queuedMessage ? null : turnContextFor(outgoingMessageText);
+      // A call's message begins in the queue, so nobody has read what it is told with yet.
+      const sendContext =
+        queuedMessage === undefined ||
+        (queuedMessage.fromCall === true && queuedMessage.agentNotes === undefined)
+          ? turnContextFor(outgoingMessageText)
+          : null;
       // A Put on board's note leads: it is what the turn is for.
       const contextNotes = agentNotesFor(
         outgoingMessageText,
@@ -1140,6 +1141,7 @@ export function useConversationSend(input: ConversationSendInput) {
           // A page's ask never names the conversation (`ComposerSendIds.fromPanel`).
           ...(attemptIds?.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
+          ...(attemptIds?.fromCall === true ? { fromCall: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
           ...(attemptIds?.continues === undefined ? {} : { continues: attemptIds.continues }),
           ...(route.kind === "queue" ? { queued: true as const } : {}),
