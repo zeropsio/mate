@@ -280,8 +280,10 @@ function DialogMediaClose({ label = "Close" }: { readonly label?: string }) {
 
 /**
  * A step through the media dialog's pictures: on the stage at the window's start or end edge,
- * 16 px in and halfway down, so it never covers the picture. Its owner moves the picture; the
- * arrow keys should do the same.
+ * 16 px in and halfway down, clear of the picture where the window leaves room for it. Where it
+ * does not (a phone, the picture nearly the window's width) it stands over the picture's edge,
+ * never under it, on a disc of the stage's own dark so its light arrow reads over a light
+ * picture too. Its owner moves the picture; the arrow keys should do the same.
  */
 function DialogMediaStep({
   side,
@@ -296,7 +298,7 @@ function DialogMediaStep({
     <Button
       aria-label={label}
       className={cn(
-        "fixed top-1/2 size-10 -translate-y-1/2",
+        "fixed top-1/2 z-20 size-10 -translate-y-1/2 bg-stage/66",
         side === "before" ? "start-4" : "end-4",
       )}
       data-side={side}
