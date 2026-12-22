@@ -13,8 +13,8 @@
  *
  * A crew not created yet is a new crew's card: the page's own (`held`), of which nothing is written
  * until *Create crew*, or one whose home the Mate's proposal wrote. *Create crew* writes its whole
- * home, each builder placed, and applies it; Cancel leaves nothing. A Mate with no crew at all has
- * the first crew's card with nobody in it (`CrewNoneCard`), No crew yet, with New crew.
+ * home, each builder placed, and applies it; Cancel leaves nothing. A Mate with no crew at all is
+ * the page's empty state, No crew yet, with what a crew is for and its first press (`firstPress`).
  *
  * Nothing that runs or changes the crew is offered to a viewer who may not run the logins it
  * reaches (`crewAccess`, D6): its line says why, with the one way out, and it offers no Edit.
@@ -88,8 +88,15 @@ import {
 } from "@t3tools/shared/crewHome";
 import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
 import { useNavigate } from "@tanstack/react-router";
-import { LockIcon, PlusIcon } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from "react";
+import { LockIcon, PlusIcon, UsersIcon } from "lucide-react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
@@ -110,6 +117,7 @@ import { useCrewPools } from "../../../zerops/crew/useCrewPools";
 import { useCrewRunTask } from "../../../zerops/crew/useCrewRunTask";
 import { useTaskPutBack } from "../../../zerops/crew/useTaskPutBack";
 import { useMateAppId } from "../../../zerops/useTaskSession";
+import { PanelEmpty, PanelPageBody } from "../../sidePanel/PanelPageParts";
 import { Button } from "../../ui/button";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
@@ -118,7 +126,7 @@ import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN, crewNeedFixable } from "./CrewRows.logic";
 import { useCrewOpenLogins } from "./useCrewLimit";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
-import { CrewNoneCard, CrewSection, NeedPress } from "./CrewSection";
+import { CrewSection, NeedPress } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
 /** No crewmate asks: a crew not made yet, or one whose feed has not answered. */
@@ -179,8 +187,13 @@ interface CrewSectionHostProps {
    * carry): this crew's own once it stands, a standing one for a new crew; `null` for none.
    */
   readonly crewmatesFrom: string | null;
-  /** No crew yet: New crew adds one card in the editing state. */
-  readonly onNew: (() => void) | null;
+  /**
+   * No crew yet: the empty page's press (New crew, or the Mate's update where it cannot make one);
+   * `null` where it offers none.
+   */
+  readonly firstPress: ReactNode;
+  /** The only thing on the page: the crew draws the page's body itself, or its empty state. */
+  readonly alone: boolean;
   /** The crew went: removed, or a new one cancelled. */
   readonly onGone: () => void;
   /** The app bar asked for this crew: its card is brought into view. */
@@ -214,7 +227,8 @@ export function CrewSectionHost({
   onMode,
   held,
   crewmatesFrom,
-  onNew,
+  firstPress,
+  alone,
   onGone,
   inView,
   showsTask,
@@ -242,9 +256,9 @@ export function CrewSectionHost({
   const openLogins = useCrewOpenLogins(environmentId);
   const [failure, setFailure] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const card = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (inView) card.current?.scrollIntoView({ block: "nearest" });
+    if (inView) cardRef.current?.scrollIntoView({ block: "nearest" });
   }, [inView]);
   // The card of the task its run works, in the conversation the run reports to.
   const taskCard = run === null ? null : crewTaskCardOf(run);
@@ -625,7 +639,7 @@ export function CrewSectionHost({
 
   if (view !== null) {
     return (
-      <section className="flex flex-1 flex-col" data-zerops-crew>
+      <section className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-zerops-crew>
         <div
           className="flex flex-1 flex-col motion-safe:animate-crew-view-forward"
           data-crew-screen={`crewmate:${view.handle ?? "new"}`}
@@ -679,15 +693,18 @@ export function CrewSectionHost({
         };
 
   // A crew not made, nobody seated in its home and not one the page holds: no crew yet, where the
-  // Mate has no other; beside others it is nothing to show.
+  // Mate has no other, saying what a crew is for, or why this viewer may not make one; beside
+  // others it is nothing to show.
   if (kind === "none") {
     if (several) return null;
     return (
-      <CrewNoneCard
-        lineUp={crewLineUp({ seats: [], you: reader, editing: false, size: 44 })}
-        lock={lockRow}
-        onNew={onNew}
-      />
+      <PanelEmpty
+        action={lockRow === null ? firstPress : lockRow.press}
+        mark={<UsersIcon />}
+        title={CREW_WORDS.noCrew}
+      >
+        {lockRow === null ? CREW_WORDS.noCrewLine : lockRow.words}
+      </PanelEmpty>
     );
   }
 
@@ -745,13 +762,13 @@ export function CrewSectionHost({
     </MenuPopup>
   );
 
-  return (
+  const section = (
     <div
       className="motion-safe:animate-crew-view-back"
       data-crew-id={crewId}
       data-crew-screen="crew"
       data-zerops-crew
-      ref={card}
+      ref={cardRef}
     >
       <CrewSection
         error={lastError}
@@ -868,4 +885,5 @@ export function CrewSectionHost({
       )}
     </div>
   );
+  return alone ? <PanelPageBody>{section}</PanelPageBody> : section;
 }

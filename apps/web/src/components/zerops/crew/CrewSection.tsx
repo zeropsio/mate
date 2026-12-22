@@ -1,13 +1,15 @@
 /**
- * A crew's card on the Crew tab (FINAL "The Crew tab"): its name with Edit, one line under it by the
- * crew's state (`crewTabLine`), and its line-up at 44 (`CrewLineUp`). Every state keeps one line,
- * so the card keeps its height and nothing under it moves, but *Remove crew*'s question: what it
- * would lose is said in full, wrapping, never cut off.
+ * A crew on the Crew tab: a group of the page (`PanelGroup`) headed by the crew's name with Edit at
+ * its end, over its card: one line by the crew's state (`crewTabLine`), what it works on now with
+ * its meter; then who does what now, a row each; then its people by role (`CrewLineUp`). Every
+ * state keeps one line, so the card keeps its height and nothing under it moves, but *Remove
+ * crew*'s question: what it would lose is said in full, wrapping, never cut off.
  *
- * Edit turns the card into its editing state where it stands: the name a field, a ghost seat after
- * each seat group's faces, a remove mark on each face, *Remove crew* and Done on the line, which
- * opens with the crew's *Lead asks before building* where it has a lead. *Remove crew* asks on that
- * same line. A new crew is this editing state with *Create crew* and Cancel.
+ * Edit turns the card into its editing state where it stands: Done (and *Remove crew*) at the
+ * heading's end in Edit's place, the name a field at the card's top, a ghost seat after each seat
+ * group's faces, a remove mark on each face, and the line holding the crew's *Lead asks before
+ * building* where it has a lead. *Remove crew* asks on the line. A new crew is this editing state
+ * with *Create crew* and Cancel at the heading's end.
  *
  * A crew that waits on the reader ends its line in one ghost press: the needs-you dot, then what
  * waits (`CrewTabNeed`), and a quiet "+N" for the rest. At work it says what its run waits on the
@@ -16,6 +18,8 @@
  *
  * A viewer who may not run it reads its work on the same line and its pieces under it, and why it
  * offers no press under its people (`lock`); at rest, that reason is its line.
+ *
+ * Every part of the card stands on the page's rows' text edge, 16 px in from the card's.
  *
  * Presentational: every press is a callback, so the host (`CrewSectionHost`) owns the commands.
  */
@@ -43,6 +47,7 @@ import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
+import { PanelGroup, PanelRowEnd } from "../../sidePanel/PanelPageParts";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Dot } from "../../ui/dot";
@@ -167,14 +172,16 @@ function TurnClock({ since }: { readonly since: string }) {
 }
 
 /**
- * The run's pieces under way, one row each: who is on it, the piece, and at its end how long its
- * turn runs or why it waits. Two-line rows, parted by the list's hairline.
+ * The run's pieces under way, one row each: the face of who is on it as its mark, their name, the
+ * piece under it, and at its end how long its turn runs or why it waits. Rows of the page's kind,
+ * parted by the list's hairline.
  */
 function PiecesUnderWay({ pieces }: { readonly pieces: ReadonlyArray<CrewSectionPiece> }) {
   return (
-    <List className="-mx-2.5 mt-3" data-crew-pieces="">
+    <List data-crew-pieces="">
       {pieces.map(({ piece, face }) => (
         <Row
+          control={<PanelRowEnd does="none" />}
           data-crew-piece={piece.taskId}
           key={piece.taskId}
           lead={
@@ -197,6 +204,7 @@ function PiecesUnderWay({ pieces }: { readonly pieces: ReadonlyArray<CrewSection
               </Text>
             )
           }
+          size="md"
           title={face.name}
         />
       ))}
@@ -246,115 +254,78 @@ export function CrewSection({
   readonly onRemoveFace: ((handle: string) => void) | undefined;
 }) {
   const named = line.kind === "edit" || line.kind === "create";
-  // While its line asks Remove crew's question, the head offers nothing else.
+  // While its line asks Remove crew's question, the heading offers nothing else.
   const asking = line.kind === "remove";
   // A viewer who may not run the crew still reads what it does: its work takes the line, and why it
   // offers no press stands under its people.
   const reads = lock !== null && line.kind === "work";
-  return (
-    <Card data-crew-card={line.kind} size="md" variant="flat">
-      <section aria-label={name || CREW_WORDS.unnamed} className="flex min-w-0 flex-col">
-        <div className="flex h-7 min-w-0 items-center gap-2">
-          {named ? (
-            <>
-              <CrewNameField name={name} onName={onName} />
-              {/* Its presses end the name's row, so neither row holds a hole. */}
-              {lock !== null ? null : line.kind === "edit" ? (
-                <span className="flex shrink-0 items-center gap-2">
-                  {removable === null ? null : (
-                    <RemoveCrewPress
-                      busy={presses.busy}
-                      onRemove={presses.onRemoveCrew}
-                      removable={removable}
-                    />
-                  )}
-                  <Button onClick={presses.onDone} size="sm">
-                    {WORK_ENDED_WORD}
-                  </Button>
-                </span>
-              ) : line.kind === "create" ? (
-                <CreatePresses
-                  missing={line.missing}
-                  name={name}
-                  placesUnread={line.placesUnread}
-                  presses={presses}
-                />
-              ) : null}
-            </>
-          ) : (
-            <span className="min-w-0 flex-1 truncate font-semibold text-foreground text-typed">
-              {name}
-            </span>
-          )}
-          {named || asking || lock !== null ? null : (
-            <Button className="-me-2.5 ms-auto" onClick={presses.onEdit} size="sm" variant="ghost">
-              {CREW_WORDS.edit}
-            </Button>
-          )}
-        </div>
-        <div className="mt-1.5 flex min-h-7 min-w-0 items-center gap-2" data-crew-line={line.kind}>
-          {lock === null || reads ? (
-            <Line line={line} presses={presses} />
-          ) : (
-            <LockLine lock={lock} />
-          )}
-        </div>
-        {pieces.length === 0 ? null : <PiecesUnderWay pieces={pieces} />}
-        <CrewLineUp
-          className="mt-4"
-          ghostMenu={ghostMenu}
-          lineUp={lineUp}
-          onFace={onFace}
-          onRemove={onRemoveFace}
-        />
-        {reads ? (
-          <div className="mt-4 flex min-w-0 items-center gap-2" data-crew-lock="">
-            <LockLine lock={lock} />
-          </div>
-        ) : null}
-        {error === null ? null : (
-          <Failure cause={error} className="mt-3" role="alert" size="line" />
+  // The heading's end: Edit at rest; Done, and Remove crew, while edited; Create crew and Cancel
+  // for a new one; nothing for a viewer who may not change it, or while Remove crew asks.
+  const action =
+    lock !== null || asking ? undefined : line.kind === "edit" ? (
+      <span className="flex items-center gap-2">
+        {removable === null ? null : (
+          <RemoveCrewPress
+            busy={presses.busy}
+            onRemove={presses.onRemoveCrew}
+            removable={removable}
+          />
         )}
-      </section>
-    </Card>
-  );
-}
-
-/**
- * No crew yet: the first crew's card where it will stand, on a crew card's own lines, so New crew
- * changes it in place. Nobody sits in it but the person who reviews.
- */
-export function CrewNoneCard({
-  lineUp,
-  lock,
-  onNew,
-}: {
-  /** The line-up of a crew nobody sits in. */
-  readonly lineUp: CrewLineUpModel;
-  /** For a viewer who may not make a crew: why, in place of New crew. */
-  readonly lock: CrewLockRow | null;
-  readonly onNew: (() => void) | null;
-}) {
+        <Button onClick={presses.onDone} size="sm">
+          {WORK_ENDED_WORD}
+        </Button>
+      </span>
+    ) : line.kind === "create" ? (
+      <CreatePresses
+        missing={line.missing}
+        name={name}
+        placesUnread={line.placesUnread}
+        presses={presses}
+      />
+    ) : (
+      <Button onClick={presses.onEdit} size="sm" variant="ghost">
+        {CREW_WORDS.edit}
+      </Button>
+    );
   return (
-    <Card data-crew-card="none" size="md" variant="flat">
-      <section aria-label={CREW_WORDS.noCrew} className="flex min-w-0 flex-col">
-        <div className="flex h-7 min-w-0 items-center gap-2">
-          <span className="min-w-0 flex-1 truncate font-semibold text-foreground text-typed">
-            {CREW_WORDS.noCrew}
-          </span>
-        </div>
-        <div className="mt-1.5 flex h-7 min-w-0 items-center gap-2" data-crew-line="none">
-          {lock !== null ? (
-            <LockLine lock={lock} />
-          ) : onNew === null ? null : (
-            <Button onClick={onNew} size="sm">
-              {CREW_WORDS.newCrew}
-            </Button>
+    <PanelGroup action={action} data-crew-card={line.kind} title={name || CREW_WORDS.unnamed}>
+      <Card size="rows" variant="flat">
+        <section aria-label={name || CREW_WORDS.unnamed} className="flex min-w-0 flex-col">
+          {named ? (
+            <div className="flex min-w-0 px-2.5 pt-2">
+              <CrewNameField name={name} onName={onName} />
+            </div>
+          ) : null}
+          <div
+            className="flex min-h-10 min-w-0 items-center gap-2 px-2.5 py-1.5"
+            data-crew-line={line.kind}
+          >
+            {lock === null || reads ? (
+              <Line line={line} presses={presses} />
+            ) : (
+              <LockLine lock={lock} />
+            )}
+          </div>
+          {pieces.length === 0 ? null : <PiecesUnderWay pieces={pieces} />}
+          <div className="px-2.5 pt-3 pb-2.5">
+            <CrewLineUp
+              ghostMenu={ghostMenu}
+              lineUp={lineUp}
+              onFace={onFace}
+              onRemove={onRemoveFace}
+            />
+          </div>
+          {reads ? (
+            <div className="flex min-w-0 items-center gap-2 px-2.5 pb-2.5" data-crew-lock="">
+              <LockLine lock={lock} />
+            </div>
+          ) : null}
+          {error === null ? null : (
+            <Failure cause={error} className="mx-2.5 mb-2.5" role="alert" size="line" />
           )}
-        </div>
-        <CrewLineUp className="mt-4" lineUp={lineUp} />
-      </section>
-    </Card>
+        </section>
+      </Card>
+    </PanelGroup>
   );
 }
 
@@ -527,7 +498,7 @@ function Line({
         </>
       );
     }
-    // Its presses stand on the name's row (`CreatePresses`): its line holds what the crew does.
+    // Its presses stand at the heading's end: its line holds what the crew does.
     case "edit":
     case "create":
       return <AsksFirstSwitch presses={presses} />;
@@ -549,10 +520,7 @@ function Line({
   }
 }
 
-/**
- * A crew edited or made: its presses at the end of its name's row, Done for one that stands,
- * Create crew and Cancel for a new one; nothing for any other line.
- */
+/** A new crew's presses at its heading's end: Create crew, and Cancel. */
 function CreatePresses({
   missing,
   name,
@@ -594,7 +562,6 @@ function CreatePresses({
         </Tooltip>
       )}
       <Button
-        className="-me-2.5"
         disabled={presses.busy || creating}
         onClick={presses.onCancel}
         size="sm"

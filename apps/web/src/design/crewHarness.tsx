@@ -93,6 +93,7 @@ import { TEXT_EDGE } from "~/components/chat/runTray";
 import { crewAsksFirst } from "~/components/zerops/crew/CrewEditors.logic";
 import { crewGoalMarkdown } from "~/components/zerops/crew/CrewGoal.logic";
 import { CrewPanelBody, CrewPanelFrame } from "~/components/zerops/crew/CrewPanel";
+import { PanelPageBody } from "~/components/sidePanel/PanelPageParts";
 import { CrewSection } from "~/components/zerops/crew/CrewSection";
 import { crewNeedFixable } from "~/components/zerops/crew/CrewRows.logic";
 import {
@@ -1987,11 +1988,11 @@ function TabPage() {
         <RegistryContext value={TAB_REGISTRY}>
           {TAB === undefined ? (
             <CrewPanelFrame status="applied">
-              <div className="flex flex-col gap-4 px-5 pt-4 pb-6">
+              <PanelPageBody>
                 {GIVE_CREWS.map((crew, index) => (
                   <TabCard crew={crew} give={index === 0} key={crew.snapshot.crewId} />
                 ))}
-              </div>
+              </PanelPageBody>
             </CrewPanelFrame>
           ) : (
             <Column />

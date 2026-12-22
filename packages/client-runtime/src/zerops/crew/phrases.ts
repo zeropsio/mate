@@ -1165,10 +1165,12 @@ export const CREW_WORDS = {
   removeCrewOff: "A crew with a task cannot be removed",
   remove: "Remove",
   keepIt: "Keep it",
-  /** The press after the last crew that adds another. */
+  /** The press at the Crew tab's head that adds a crew. */
   newCrew: "New crew",
   /** The Crew tab of a Mate with no crew. */
   noCrew: "No crew yet",
+  /** Under it: what a crew is for. */
+  noCrewLine: "A lead plans a task, builders build its parts, and a reviewer reads each one.",
   /** A ghost seat's menu: someone the Mate has no crewmate for yet. */
   newCrewmate: "New crewmate…",
   /** Under a crewmate the Mate proposes that it does not have yet. */

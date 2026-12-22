@@ -2,14 +2,15 @@
  * The Crew tab — right-panel kind `crew` — the home of a Mate's crews (the owner,
  * 2026-09-29: "shouldn't we put the 'setup crew' screen from the zerops tab to
  * the 'crew' tab?"). It is offered for every Mate whose crew mode is on, crew
- * or not (`rightPanelKinds.ts`), so setting one up has a home: one card per
+ * or not (`rightPanelKinds.ts`), so setting one up has a home: one group per
  * crew in the order they were made, nothing folded and nothing moving when one
- * is pressed, then New crew — or, in place of the crews, one crewmate
- * (`CrewSectionHost`). A new crew is the page's own card until Create crew
- * writes it. The Mate's crews work one at a time.
+ * is pressed, New crew at the page's head — or, in place of the crews, one
+ * crewmate (`CrewSectionHost`). With no crew the page is its empty state with
+ * that press. A new crew is the page's own card until Create crew writes it.
+ * The Mate's crews work one at a time.
  *
- * A tab kept open after crew mode went off says so; a feed not read yet draws
- * nothing.
+ * A tab kept open after crew mode went off says so; a feed not read yet holds
+ * the page's rows.
  *
  * The crew is exactly as closed as its conversations (D6, `crewAccess`): a
  * viewer who may not run its logins reads it, and is offered nothing that
@@ -42,8 +43,11 @@ import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 import type { ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { PlusIcon, UsersIcon } from "lucide-react";
 
-import { ScrollArea } from "~/components/ui/scroll-area";
+import { RightPanelPageEdge } from "~/components/RightPanelPage";
+import { PanelEmpty, PanelPageBody, PanelReading } from "~/components/sidePanel/PanelPageParts";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { useMateMakesCrews } from "~/zerops/crew/useMateMakesCrews";
 import { useServerConfigs, useThreadShells } from "~/state/entities";
@@ -77,7 +81,6 @@ import type { CrewPopoverRun } from "~/components/chat/appBar/AppBarPopovers";
 import { CrewSectionHost } from "./CrewSectionHost";
 import { useCrewCardRuns } from "./crewPulseReads";
 import { useCrewReviewer } from "./useCrewReader";
-import { Text } from "~/components/ui/text";
 
 /** The Crew tab beside one conversation. */
 export function CrewPanel({
@@ -244,8 +247,8 @@ export interface CrewDraft {
 type CardMode = Exclude<CrewCardMode, "new">;
 
 /**
- * The tab's column for the crews it is handed — what a harness draws too: one card per crew in the
- * order they were made, then New crew; or, in place of the crews, one crewmate.
+ * The tab's column for the crews it is handed — what a harness draws too: one group per crew in the
+ * order they were made, New crew at the head's edge; or, in place of the crews, one crewmate.
  */
 export function CrewPanelBody({
   environmentId,
@@ -274,12 +277,15 @@ export function CrewPanelBody({
   // A new crew New crew added: the page's own until Create crew writes it and the Mate applies it.
   const [held, setDraft] = useState<CrewDraft | null>(opened?.draft ?? null);
   const first = crews[0];
-  if (first === undefined || first.crew.status === null) return null;
+  if (first === undefined || first.crew.status === null)
+    return <PanelReading label="Reading the crews" />;
   if (!hasCrewSurface(first.crew.status) || first.crew.snapshot === null) {
     return (
-      <Text className="p-4" render={<p />} variant="description" data-crew-panel="off">
-        {crewRefusalSentence("unavailable", null)}
-      </Text>
+      <CrewPanelFrame status="off">
+        <PanelEmpty mark={<UsersIcon />} title="No crews here">
+          {crewRefusalSentence("unavailable", null)}
+        </PanelEmpty>
+      </CrewPanelFrame>
     );
   }
   const ids = crews.map((row) => row.crewId);
@@ -308,8 +314,26 @@ export function CrewPanelBody({
           onCreated: (made: string) => setDraft({ id: made, definition: draft.definition }),
         }
       : null;
-  const host = (crewId: string, crew: CrewRead | null) => (
+  // A Mate's update, where it cannot name a new crew: its press, saying why.
+  const mateWord = mate?.name ?? MATE_WORD;
+  const updatePress =
+    onUpdateMate === null ? null : (
+      <Tooltip>
+        <TooltipTrigger render={<Button onClick={onUpdateMate} size="sm" variant="secondary" />}>
+          {crewUpdateMatePress(mateWord)}
+        </TooltipTrigger>
+        <TooltipPopup>{crewUpdateToMake(mateWord)}</TooltipPopup>
+      </Tooltip>
+    );
+  const newCrewPress = (id: string) => (
+    <Button onClick={() => setDraft({ id, definition: null })} size="sm" variant="secondary">
+      <PlusIcon aria-hidden="true" />
+      {CREW_WORDS.newCrew}
+    </Button>
+  );
+  const host = (crewId: string, crew: CrewRead | null, alone: boolean) => (
     <CrewSectionHost
+      alone={alone}
       access={accessOf(crew?.snapshot ?? null)}
       cost={costOf(crew?.snapshot ?? null)}
       crewId={crewId}
@@ -338,10 +362,14 @@ export function CrewPanelBody({
         setView(null);
       }}
       onMode={(mode) => setModed(mode === "shown" ? null : { crewId, mode })}
-      onNew={
-        firstFree && draft === null && accessOf(null).crew === null && makesCrews
-          ? () => setDraft({ id: crewId, definition: null })
-          : null
+      firstPress={
+        !firstFree || draft !== null
+          ? null
+          : !makesCrews
+            ? updatePress
+            : accessOf(null).crew === null
+              ? newCrewPress(crewId)
+              : null
       }
       onSignIn={onSignIn}
       providers={providers}
@@ -359,58 +387,44 @@ export function CrewPanelBody({
     return (
       <CrewPanelFrame status={first.crew.status}>
         {row !== undefined
-          ? host(row.crewId, row.crew)
+          ? host(row.crewId, row.crew, true)
           : viewed === drafted?.id
-            ? host(drafted.id, null)
+            ? host(drafted.id, null, true)
             : null}
       </CrewPanelFrame>
     );
   }
-  // New crew follows the last card, for one who may change the crews, while no new one is held.
+  // New crew stands at the head's edge, for one who may change the crews, while no new one is held
+  // and some crew stands; a Mate that cannot name a new crew offers its update there instead.
   const offersNew = draft === null && !firstFree && accessOf(null).crew === null;
+  const edge = !offersNew ? null : makesCrews ? newCrewPress(NEW_CREW) : updatePress;
   return (
     <CrewPanelFrame status={first.crew.status}>
-      <div className="flex flex-col gap-4 p-5 pb-6">
-        {crews.map((row) => host(row.crewId, row.crew))}
-        {drafted === null ? null : host(drafted.id, null)}
-        {/* A Mate that cannot name a new crew offers its update in New crew's place. */}
-        {(offersNew || (firstFree && draft === null)) && !makesCrews ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Text variant="description">{crewUpdateToMake(mate?.name ?? MATE_WORD)}</Text>
-            {onUpdateMate === null ? null : (
-              <Button onClick={onUpdateMate} size="sm" variant="secondary">
-                {crewUpdateMatePress(mate?.name ?? MATE_WORD)}
-              </Button>
-            )}
-          </div>
-        ) : offersNew ? (
-          <Button
-            className="self-start"
-            onClick={() => setDraft({ id: NEW_CREW, definition: null })}
-            size="sm"
-            variant="secondary"
-          >
-            {CREW_WORDS.newCrew}
-          </Button>
-        ) : null}
-      </div>
+      {edge === null ? null : <RightPanelPageEdge>{edge}</RightPanelPageEdge>}
+      {several ? (
+        <PanelPageBody>
+          {crews.map((row) => host(row.crewId, row.crew, false))}
+          {drafted === null ? null : host(drafted.id, null, false)}
+        </PanelPageBody>
+      ) : (
+        // One crew, or none: it draws the page's body, or its empty state, itself.
+        host(first.crewId, first.crew, true)
+      )}
     </CrewPanelFrame>
   );
 }
 
-/** The tab's scrolling column, the host in it — and a harness's view, drawn alone. */
+/** The tab's column, the host in it — and a harness's view, drawn alone. */
 export function CrewPanelFrame({
   status,
   children,
 }: {
-  readonly status: "none" | "applied";
+  readonly status: "none" | "applied" | "off";
   readonly children: ReactNode;
 }) {
   return (
-    <ScrollArea className="h-full">
-      <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col" data-crew-panel={status}>
-        {children}
-      </div>
-    </ScrollArea>
+    <div className="flex min-h-0 flex-1 flex-col" data-crew-panel={status}>
+      {children}
+    </div>
   );
 }
