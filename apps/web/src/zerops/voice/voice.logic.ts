@@ -88,7 +88,7 @@ export function keyRefusedWords(refusal: VoiceRefusal, mateName: string): VoiceW
     case "storage-failed":
       return { text: `The key could not be saved on ${mateName}’s computer.` };
     case "not-yours":
-      return { text: `Someone else has added a key to ${mateName}.` };
+      return { text: `Only ${mateName}’s owner can add a key.` };
     default:
       return { text: "OpenAI did not answer, so the key was not saved." };
   }
@@ -152,7 +152,10 @@ export function voiceFailureLine(
     case "no-key":
       return { words: { text: "The key was removed." }, press: "settings" };
     case "not-yours":
-      return { words: { text: "Voice runs on someone else’s key now." }, press: "settings" };
+      return {
+        words: { text: `Only ${mateName}’s owner can dictate here now.` },
+        press: "settings",
+      };
     case "no-language":
       return { words: { text: "Choose the language you speak first." }, press: "settings" };
     case "nothing-heard":

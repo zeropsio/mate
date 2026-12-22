@@ -6,7 +6,7 @@
  * none: not from its project's Zerops `OWNER` override, nor from who signed a login in. HQ sends it
  * as the `owner` link value; the link keeps it (`ZeropsLinkValues`) and hands it here (`named`),
  * and everything else in the Mate that asks whose it is reads `owner`: the hand-over sign-out
- * (`ZeropsOffboarding`).
+ * (`ZeropsOffboarding`) and voice's key (`VoiceKeys`).
  * The act gate (`ZeropsHqLink.actingIn`) reads it too, so the owner it names holds across link
  * loss and a refused key.
  *

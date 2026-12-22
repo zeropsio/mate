@@ -68,7 +68,7 @@ const noKey = () =>
 const notYours = () =>
   new VoiceError({
     refusal: "not-yours",
-    detail: "Voice here runs on another person's OpenAI key; only they use it.",
+    detail: "Only this Mate's owner uses voice here, on their own OpenAI key.",
   });
 
 const noLanguage = () =>
@@ -104,7 +104,13 @@ export const make = Effect.gen(function* () {
           : Effect.succeed(stored);
     });
 
-  /** Passes unless the key kept is another person's. */
+  /** Passes for the Mate's owner: a key anybody else adds would not be there. */
+  const theirs = (subject: string) =>
+    Effect.flatMap(keys.keepsFor(subject), (kept) =>
+      kept ? notAnothers(subject) : Effect.fail(notYours()),
+    );
+
+  /** Passes unless the key there is another person's. */
   const notAnothers = (subject: string) =>
     Effect.flatMap(keys.current, (now) =>
       Option.exists(now.stored, (stored) => stored.addedBy !== subject)
@@ -131,11 +137,11 @@ export const make = Effect.gen(function* () {
     state: (subject) => Stream.map(keys.changes, (keyState) => voiceStateOf(subject, keyState)),
     setKey: (subject, input) =>
       Effect.gen(function* () {
-        yield* notAnothers(subject);
+        yield* theirs(subject);
         const trimmed = input.key.trim();
         yield* openai.check(trimmed);
-        // OpenAI took its time: another person's key may have been kept meanwhile.
-        yield* notAnothers(subject);
+        // OpenAI took its time: the Mate may have gone to someone else meanwhile.
+        yield* theirs(subject);
         yield* keys.set(subject, trimmed, input.language);
       }),
     setLanguage: (subject, language) => Effect.andThen(usableKey(subject), keys.speaks(language)),

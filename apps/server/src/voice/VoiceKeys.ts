@@ -1,9 +1,11 @@
 /**
  * VoiceKeys — the one OpenAI key voice runs on in this Mate, and whose it is.
  *
- * The key belongs to the person who added it (their session subject). Only they use it, while they
- * act in the Mate; the offboarding pass removes it once the Mate goes to someone else or they lose
- * the project (`ZeropsOffboarding`).
+ * The key is kept with the person who added it (their session subject) and is there only while HQ
+ * names them the Mate's owner: `current` and `changes` read that with the key, so whoever the Mate
+ * goes to, and whenever a save lands, nobody else's key is ever used or shown. The offboarding pass
+ * takes such a key off the disk (`ZeropsOffboarding`). Outside a Zerops Mate nobody is named owner
+ * and the key is there for its person.
  *
  * In a Zerops container the key is a root-only file, written and read through `sudo`, so an
  * ordinary read in the container (the agent's tools, a terminal) does not show it. Outside a
@@ -20,11 +22,18 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { VoiceError, VoiceLanguage, type VoiceRefusal } from "@t3tools/contracts";
+import {
+  SessionSubject,
+  VoiceError,
+  VoiceLanguage,
+  type VoiceRefusal,
+  zeropsUserIdOf,
+} from "@t3tools/contracts";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunnerModule from "../processRunner.ts";
+import { type MateOwner, ZeropsMateOwner } from "../zerops/ZeropsMateOwner.ts";
 
 /** The key as the Mate keeps it. */
 export const StoredVoiceKey = Schema.Struct({
@@ -118,8 +127,14 @@ export interface VoiceKeyState {
 export class VoiceKeys extends Context.Service<
   VoiceKeys,
   {
+    /** The key while its person owns the Mate; none otherwise, whatever is kept. */
     readonly current: Effect.Effect<VoiceKeyState>;
+    /** `current` at once, then whenever the key or the Mate's owner changes. */
     readonly changes: Stream.Stream<VoiceKeyState>;
+    /** Whether a key `subject` adds would be there: the Mate is theirs. */
+    readonly keepsFor: (subject: string) => Effect.Effect<boolean>;
+    /** Whose key is kept, also one that is no longer there for anybody: what offboarding removes. */
+    readonly keptFor: Effect.Effect<string | undefined>;
     /** Keeps `key` as `subject`'s, replacing any other. */
     readonly set: (
       subject: string,
@@ -134,8 +149,22 @@ export class VoiceKeys extends Context.Service<
   }
 >()("t3/voice/VoiceKeys") {}
 
-export const make = (store: VoiceKeyStore) =>
+/** Whose the Mate is, as HQ names it, and word that it moved. */
+export type VoiceKeyOwner = Pick<ZeropsMateOwner["Service"], "owner" | "changes">;
+
+const NO_KEY: VoiceKeyState = { stored: Option.none(), refused: undefined };
+
+/** Whether `subject` is the person HQ names the Mate's owner; nobody is while HQ names none. */
+export const ownsMate = (owner: MateOwner, subject: string): boolean =>
+  typeof owner === "string" && zeropsUserIdOf(SessionSubject.make(subject)) === owner;
+
+/** `mateOwner` is absent outside a Zerops Mate, where no one is named its owner. */
+export const make = (store: VoiceKeyStore, mateOwner?: VoiceKeyOwner) =>
   Effect.gen(function* () {
+    const keepsFor = (subject: string) =>
+      mateOwner === undefined
+        ? Effect.succeed(true)
+        : Effect.map(mateOwner.owner, (owner) => ownsMate(owner, subject));
     const initial = yield* store.read.pipe(
       Effect.catch((error) =>
         Effect.as(
@@ -148,9 +177,23 @@ export const make = (store: VoiceKeyStore) =>
       stored: initial,
       refused: undefined,
     });
+    const current = Effect.gen(function* () {
+      const now = yield* SubscriptionRef.get(state);
+      if (Option.isNone(now.stored)) return now;
+      return (yield* keepsFor(now.stored.value.addedBy)) ? now : NO_KEY;
+    });
     return VoiceKeys.of({
-      current: SubscriptionRef.get(state),
-      changes: SubscriptionRef.changes(state),
+      current,
+      changes: Stream.mapEffect(
+        mateOwner === undefined
+          ? SubscriptionRef.changes(state)
+          : Stream.merge(mateOwner.changes, SubscriptionRef.changes(state)),
+        () => current,
+      ),
+      keepsFor,
+      keptFor: Effect.map(SubscriptionRef.get(state), (now) =>
+        Option.getOrUndefined(Option.map(now.stored, (stored) => stored.addedBy)),
+      ),
       set: (subject, key, language) =>
         Effect.gen(function* () {
           const addedAt = DateTime.formatIso(yield* DateTime.now);
@@ -171,10 +214,7 @@ export const make = (store: VoiceKeyStore) =>
           yield* store.write(stored);
           yield* SubscriptionRef.set(state, { ...now, stored: Option.some(stored) });
         }),
-      remove: Effect.andThen(
-        store.remove,
-        SubscriptionRef.set(state, { stored: Option.none(), refused: undefined }),
-      ),
+      remove: Effect.andThen(store.remove, SubscriptionRef.set(state, NO_KEY)),
       heard: (key, refused) =>
         SubscriptionRef.update(state, (now) =>
           Option.isSome(now.stored) && now.stored.value.key === key && now.refused !== refused
@@ -195,6 +235,6 @@ export const layer = Layer.effect(
             `${config.secretsDir}/voice-openai.json`,
           )
         : secretKeyStore(yield* ServerSecretStore.ServerSecretStore);
-    return yield* make(store);
+    return yield* make(store, config.zerops === undefined ? undefined : yield* ZeropsMateOwner);
   }),
 ).pipe(Layer.provide(ProcessRunnerModule.layer));
