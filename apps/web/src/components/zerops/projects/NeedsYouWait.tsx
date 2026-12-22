@@ -1,14 +1,13 @@
 /**
  * A project card's Needs you row: one entry of Needs you's list (`needsYouList`), as the card draws
- * it, with the press its entry owes (`needsYouAct`). A change's press goes through HQ in place
- * (`useChangeAskPress`, the press its chat card makes), a task given to the viewer's Mate is taken
- * in place, a Mate's plan, question, reply or question to another Mate opens under the row to be
- * answered there, and every other press goes where its ask is met.
+ * it, with the press its entry owes (`needsYouAct`): a Mate's plan, question, reply or question to
+ * another Mate opens under the row to be answered there, and every other press goes where its ask
+ * is met (`useGoTo`), a change's to its sheet, where it is read before it is accepted or merged.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { useChangeAskPress } from "~/zerops/useChangeSheet";
+import { cn } from "~/lib/utils";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useSendCard } from "~/zerops/useSendCard";
@@ -23,7 +22,6 @@ import {
   needsYouAct,
   projectWaitLabel,
   type NeedsYouEntry,
-  type WaitingItem,
   type WaitingMateItem,
 } from "~/zerops/waiting.logic";
 import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
@@ -33,7 +31,6 @@ import { Card } from "../../ui/card";
 import { Skeleton } from "../../ui/skeleton";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { ProposalCardContainer } from "../proposal/ProposalCardContainer";
 import { CardMateWrite } from "./overviewSlots";
@@ -53,8 +50,9 @@ type AskMateIn = (
 ) => void;
 
 /**
- * One wait on a card's ground: who wants it, a sentence, its one verb; a narrow card puts the verb
- * under the sentence. What it opens to stands under them.
+ * One wait, a row on the card's own ground inside the callout: who wants it, a sentence, its one
+ * verb; a narrow card puts the verb under the sentence. What it opens to stands under them, its
+ * sentence then whole.
  */
 export function WaitRow({
   waitKey,
@@ -70,41 +68,23 @@ export function WaitRow({
   readonly children?: ReactNode;
 }) {
   return (
-    // A flat card in the list of them set in the callout's well (`Card`'s `lifting`).
-    <Card data-zerops-wait={waitKey} size="rows" variant="lifting">
-      <div className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-3 @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5">
+    <Card data-zerops-wait={waitKey} size="rows" variant="flat">
+      <div className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 @max-[17rem]/waits:grid-cols-[24px_minmax(0,1fr)] @max-[17rem]/waits:items-start @max-[17rem]/waits:gap-y-1.5">
         <span
           aria-hidden="true"
           className="grid size-6 place-items-center rounded-control text-primary"
         >
           {face}
         </span>
-        <span className="line-clamp-3 text-body leading-4.75">{text}</span>
+        <span className={cn("text-body leading-4.75", children == null && "line-clamp-3")}>
+          {text}
+        </span>
         <span className="flex @max-[17rem]/waits:col-start-2">{verb}</span>
         {children}
       </div>
     </Card>
   );
 }
-
-/** What a wait says: its row's title and its change's number, or a hold's cause and its count. */
-function waitWords(entry: NeedsYouEntry): string {
-  if (entry.kind === "hold")
-    return `${entry.hold.cause} · ${String(entry.items.length)} changes wait`;
-  const { item, row } = entry;
-  const number = row.mark?.number ?? changeNumber(item);
-  return number === undefined || row.title.includes(`#${String(number)}`)
-    ? row.title
-    : `${row.title} #${String(number)}`;
-}
-
-/** A change's number, which it keeps at every stop, where the ask is a change's. */
-const changeNumber = (item: WaitingItem): number | undefined =>
-  item.kind === "work"
-    ? item.change.number
-    : isMateWait(item)
-      ? item.mate.change?.number
-      : undefined;
 
 /** A Needs you entry as its project's card draws it, with its press and what that opens. */
 export function NeedsYouWait({
@@ -115,33 +95,27 @@ export function NeedsYouWait({
   readonly openMate: OpenMateIn;
 }) {
   const act = needsYouAct(entry);
-  const label = projectWaitLabel(entry);
-  const word = entry.kind === "hold" ? entry.word : (entry.row.word ?? "");
   const go = useGoTo(openMate);
   const askMate = useAskMate();
   const [open, setOpen] = useState(false);
-  const verb =
-    act.press === "change" ? (
-      <ChangeAskPress act={act} key={act.act} label={label} word={word} />
-    ) : (
-      <Button
-        aria-expanded={act.press === "open" ? open : undefined}
-        aria-label={label}
-        onClick={(event) => {
-          if (act.press === "open") setOpen(!open);
-          else go(entry, event.currentTarget);
-        }}
-        size="sm"
-        variant="secondary"
-      >
-        {word}
-      </Button>
-    );
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
-      text={waitWords(entry)}
-      verb={verb}
+      text={entry.kind === "hold" ? entry.title : entry.row.title}
+      verb={
+        <Button
+          aria-expanded={act.press === "open" ? open : undefined}
+          aria-label={projectWaitLabel(entry)}
+          onClick={(event) => {
+            if (act.press === "open") setOpen(!open);
+            else go(entry, event.currentTarget);
+          }}
+          size="sm"
+          variant="secondary"
+        >
+          {entry.kind === "hold" ? entry.word : entry.row.word}
+        </Button>
+      }
       waitKey={entry.key}
     >
       {open && act.press === "open" && entry.kind === "one" && isMateWait(entry.item) ? (
@@ -154,8 +128,8 @@ export function NeedsYouWait({
 }
 
 /**
- * Where an ask is met when its press goes there (`needsYouAct`'s `go` and `take`), the one place
- * every press lands: the change's sheet, the release at its version, the Board's task, the
+ * Where an ask is met when its press goes there (`needsYouAct`'s `go`), the one place every press
+ * lands: the change's sheet, the release at its version, the Board's task, the
  * crewmate on its Mate's Crew tab, the GitHub connection, a given task taken in place, a failed
  * Mate asked to fix it, else the conversation that asks.
  */
@@ -236,79 +210,6 @@ function useGoTo(openMate: OpenMateIn) {
   };
 }
 
-/**
- * A change's press (`useChangeAskPress`, the press its chat card and the tasks panel make). Before
- * it is pressed it reads nothing: pressed, it mounts the press and sends it once.
- */
-function ChangeAskPress({
-  act,
-  word,
-  label,
-}: {
-  readonly act: Extract<NeedsYouAct, { readonly press: "change" }>;
-  readonly word: string;
-  readonly label: string;
-}) {
-  const [pressed, setPressed] = useState(false);
-  if (!pressed)
-    return (
-      <Button aria-label={label} onClick={() => setPressed(true)} size="sm" variant="secondary">
-        {word}
-      </Button>
-    );
-  return <ArmedChangePress act={act} label={label} word={word} />;
-}
-
-function ArmedChangePress({
-  act,
-  word,
-  label,
-}: {
-  readonly act: Extract<NeedsYouAct, { readonly press: "change" }>;
-  readonly word: string;
-  readonly label: string;
-}) {
-  const press = useChangeAskPress({ appId: act.appId, number: act.number }, act.act);
-  const sent = useRef(false);
-  const { press: send } = press;
-  // Sent once, as it mounts: the press that armed it.
-  useEffect(() => {
-    if (sent.current) return;
-    sent.current = true;
-    send();
-  }, [send]);
-  if (press.pending || (press.held === undefined && press.said === undefined))
-    return (
-      <Text
-        className="flex h-7 items-center gap-1.5 px-2"
-        render={<span />}
-        role="status"
-        variant="remark"
-      >
-        <Spinner aria-hidden="true" size="xs" tone="busy" />
-        {word}
-      </Text>
-    );
-  const button = (
-    <Button
-      aria-disabled={press.held === undefined ? undefined : true}
-      aria-label={label}
-      onClick={press.press}
-      size="sm"
-      variant="secondary"
-    >
-      {word}
-    </Button>
-  );
-  // Why it did not go, or cannot: HQ's words, under the pointer as the tasks panel's press says them.
-  return (
-    <Tooltip>
-      <TooltipTrigger render={button} />
-      <TooltipPopup>{press.held ?? press.said}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 /** What a press opens to under its row: a Mate's plan or question, its reply, its question to another Mate. */
 function WaitBody({
   act,
@@ -340,7 +241,10 @@ function MateAnswer({
   const { mate } = item;
   return (
     <>
-      {mate.text === undefined ? null : (
+      {/* A question's words stand whole in the row above; a plan's, and what is asked where to
+          start, only here. */}
+      {mate.text === undefined ||
+      (item.kind === "question" && mate.startQuestion !== true) ? null : (
         <Text render={<p />} variant="description">
           {mate.text}
         </Text>
@@ -348,10 +252,9 @@ function MateAnswer({
       <div className="flex flex-wrap gap-1.5">
         <CardMateWrite
           environmentId={mate.environmentId}
-          lift={{ kind: item.kind === "plan" ? "plan" : "question" }}
+          asks={item.kind === "plan" ? "plan" : "question"}
           name={mate.name}
           onAsk={(text) => askMate(mate.projectId, text, { threadId: mate.threadId })}
-          onFix={() => undefined}
           onOpen={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
           threadId={mate.threadId}
         />

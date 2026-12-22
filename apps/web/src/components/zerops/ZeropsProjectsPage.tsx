@@ -1,6 +1,6 @@
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useReleaseOffers } from "~/zerops/useAppWork";
-import { rowAppId, rowFace, rowName, rowTint } from "~/zerops/mateRowFallback";
+import { rowAppId, rowFace, rowName } from "~/zerops/mateRowFallback";
 import { makeOrganizationRef } from "@t3tools/client-runtime/zerops/data";
 import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import { useAddMateOffer } from "../../zerops/useHqOffers";
@@ -53,7 +53,7 @@ import { Spinner } from "../ui/spinner";
 import { menuMateVisibilities, shownHqProjectPeopleAtom } from "@t3tools/client-runtime/data";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useViewerWaits } from "~/components/zerops/useSidebarWaiting";
-import { needsYouIn, needsYouList, signInAsked } from "~/zerops/waiting.logic";
+import { needsYouEntries, needsYouIn, needsYouList, signInAsked } from "~/zerops/waiting.logic";
 import { isSignInAgain } from "~/zerops/waitingKinds";
 import { useApplicationEnvironmentFacts } from "~/zerops/useAddEnvironment";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
@@ -123,7 +123,7 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { invalidateZerops } from "~/zerops/accountInvalidations";
 
-import { MateFace, STATUS_BADGE_TONE } from "./primitives";
+import { STATUS_BADGE_TONE } from "./primitives";
 import { useOverviewSlots } from "./projects/overviewSlots";
 import { OverviewCardMate } from "./projects/OverviewCardMate";
 import { ArrivalWelcome } from "./projects/ArrivalWelcome";
@@ -176,6 +176,7 @@ import {
 } from "./projects/projectsView.logic";
 import { OverviewFilterEmpty, OverviewFilters } from "./projects/OverviewFilters";
 import { OverviewCardsStandIn, OverviewStandInBody } from "./projects/OverviewStandIn";
+import { WaitsElsewhere } from "./projects/ProjectCards";
 import { useLoadFill } from "~/lib/loadFills";
 
 import { groupIsEmpty } from "./projects/emptyApps.logic";
@@ -1401,7 +1402,6 @@ export function ZeropsProjectsContent({
   );
   const flowGroups = useProjectsPageRows({
     groups: projectGroups,
-    flows: projectFlow,
     lines: groupLines,
   });
   // The overview's filter (`overviewKeeps`): what waits on the viewer is the menu's own list
@@ -1411,19 +1411,22 @@ export function ZeropsProjectsContent({
   const releaseOffers = useReleaseOffers();
   const mineView = useMineMates();
   // What waits on the viewer in each project: Needs you's entries there, in its order
-  // (`needsYouIn`), which its card asks and its filter and order read.
-  const projectAsks = useMemo(() => {
-    const list = needsYouList(waiting.items);
-    return new Map(
+  // (`needsYouIn`), which its card asks and its filter and order read; and what waits on no card,
+  // as their Chief's asks and a Mate's in no project do, which Needs you says by itself.
+  const { projectAsks, asksElsewhere } = useMemo(() => {
+    const entries = needsYouEntries(needsYouList(waiting.items));
+    const asks = new Map(
       flowGroups.map((entry) => [
         entry.group.groupId,
         needsYouIn(
-          list,
+          entries,
           entry.group.groupId,
           new Set(entry.flow.mates.map((mate) => mate.projectId)),
         ),
       ]),
     );
+    const onCards = new Set([...asks.values()].flat());
+    return { projectAsks: asks, asksElsewhere: entries.filter((entry) => !onCards.has(entry)) };
   }, [flowGroups, waiting.items]);
   const filterFacts = useMemo(() => {
     const mine = new Set(
@@ -2004,10 +2007,14 @@ export function ZeropsProjectsContent({
       ) : null}
       {inBar ? <div className="-mt-1.5">{filters}</div> : null}
       {/* Said once what it says is read: HQ's projects, and for Mine whose Mates are the viewer's. */}
+      {project === undefined && search.show === "waiting" && projectFlow.groupsRead ? (
+        <WaitsElsewhere openMate={openMateById} waits={asksElsewhere} />
+      ) : null}
       {project === undefined &&
       search.show !== undefined &&
       keptGroups.length === 0 &&
       projectFlow.groupsRead &&
+      (search.show !== "waiting" || waiting.count === 0) &&
       (search.show !== "mine" || mineView !== undefined) &&
       (search.show !== "working" || waitsKnown) ? (
         <OverviewFilterEmpty onShow={onShow} show={search.show} />
@@ -2058,13 +2065,6 @@ export function ZeropsProjectsContent({
               />
             ),
           };
-        }}
-        mateTint={(candidate: ZeropsCandidatePresentation) =>
-          rowTint(mateFacts, candidate.project.id)
-        }
-        renderMateFace={(candidate: ZeropsCandidatePresentation, size) => {
-          const { tint, shape } = rowFace(mateFacts, candidate.project.id);
-          return <MateFace shape={shape} size={size} state={mateFace(candidate)} tint={tint} />;
         }}
         cardPlaces={overview.cardPlaces}
         productionOffer={({ group }) => environmentsOf(group)?.production ?? NO_PRODUCTION_OFFER}

@@ -1,5 +1,5 @@
 /** Words and action targets for the web's Needs you rows. */
-import type { NeedsYouItem, NeedsYouPerson, NeedsYouStand } from "@t3tools/client-runtime/data";
+import type { NeedsYouItem, NeedsYouPerson } from "@t3tools/client-runtime/data";
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -80,8 +80,6 @@ export interface WaitingChange {
   readonly repository?: string | undefined;
   readonly number: number;
   readonly title: string;
-  /** The current Work title and standing as the Mate's row says them. */
-  readonly line?: string | undefined;
   /** What HQ's Work ask needs of the person on it (`workNeedWord`). */
   readonly need?: HqWorkAsk["kind"] | undefined;
   /** Who asked the person for it by name, as the author of a change asks one merger. */
@@ -130,11 +128,6 @@ export interface WaitingMate {
   readonly at?: string | undefined;
   /** The task given to it, where that is what waits. */
   readonly given?: WaitingGiven | undefined;
-  /**
-   * What it is on (`ZeropsAgentActivity.subject`): the task its plan or question is about, which
-   * names the row where its own words are what it said, not what is asked.
-   */
-  readonly subject?: string | undefined;
   /** Its last words (`ZeropsAgentActivity.snippet`): the reply a `replied` wait opens to. */
   readonly reply?: string | undefined;
   /** The question to another Mate a `send` wait is about: its card's proposal, and who it asks. */
@@ -250,12 +243,8 @@ export interface WaitingTask {
   readonly put?: true | undefined;
 }
 
-/**
- * Where the waiting work stands, as Needs you carries it (`NeedsYouStand`); none for a chat. `since`:
- * when it began asking, where that is known (HQ's ask, a Mate's question).
- */
+/** `since`: when it began asking, where that is known (HQ's ask, a Mate's question). */
 export type WaitingItem = {
-  readonly stand?: NeedsYouStand | undefined;
   readonly since?: string | undefined;
 } & (
   | { readonly kind: WaitingKind; readonly key: string; readonly mate: WaitingMate }
@@ -308,10 +297,9 @@ export type NeedsYouEntry =
       readonly kind: "hold";
       readonly key: string;
       readonly hold: SharedHold;
-      /** The project whose changes it holds, and its name. */
+      /** The project whose changes it holds. */
       readonly groupId: string;
-      readonly appName: string;
-      /** What it holds, counted, and where: "4 changes wait · Plant shop". */
+      /** The hold's cause and what it holds, counted. */
       readonly title: string;
       /** The press that frees them all (`workNeedWord`). */
       readonly word: string;
@@ -408,8 +396,7 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
       key: JSON.stringify([change.groupId, hold.need, hold.repo]),
       hold,
       groupId: change.groupId,
-      appName: change.appName,
-      title: `${counted} wait · ${change.appName}`,
+      title: `${hold.cause} · ${counted} wait`,
       word: HOLD_PRESSES[hold.need] ?? workNeedWord(hold.need),
       phrase: workNeedPhrase(hold.need, `${counted} of ${change.appName}`),
       items: group.items.map((held) => ({ item: held, row: { ...needsYouRow(held), word: null } })),
@@ -435,28 +422,31 @@ export function needsYouList(items: ReadonlyArray<WaitingItem>): NeedsYouList {
   };
 }
 
+/** Every entry of Needs you, in the list's order; sign-ins again come last, as the list says them. */
+export const needsYouEntries = (list: NeedsYouList): ReadonlyArray<NeedsYouEntry> => [
+  ...list.work,
+  ...[...list.signIns.shown, ...list.signIns.folded].map((row): NeedsYouEntry => ({
+    kind: "one",
+    key: row.item.key,
+    ...row,
+  })),
+];
+
 /**
- * Needs you's entries in one project, in the list's order: what its card on the overview asks.
- * An item is the project's where it names the project, or its Mate is one of the project's
- * (`mates`); a hold, where it holds the project's changes. Sign-ins again come last, as the list
- * says them.
+ * Needs you's entries in one project (`needsYouEntries`): what its card on the overview asks. An
+ * item is the project's where it names the project, or its Mate is one of the project's (`mates`);
+ * a hold, where it holds the project's changes.
  */
-export function needsYouIn(
-  list: NeedsYouList,
+export const needsYouIn = (
+  entries: ReadonlyArray<NeedsYouEntry>,
   groupId: string,
   mates: ReadonlySet<string>,
-): ReadonlyArray<NeedsYouEntry> {
-  const ours = (item: WaitingItem) =>
-    waitingGroupId(item) === groupId || mates.has(waitingProjectId(item) ?? "");
-  return [
-    ...list.work.filter((entry) =>
-      entry.kind === "hold" ? entry.groupId === groupId : ours(entry.item),
-    ),
-    ...[...list.signIns.shown, ...list.signIns.folded].flatMap((row): Array<NeedsYouEntry> =>
-      ours(row.item) ? [{ kind: "one", key: row.item.key, ...row }] : [],
-    ),
-  ];
-}
+): ReadonlyArray<NeedsYouEntry> =>
+  entries.filter((entry) =>
+    entry.kind === "hold"
+      ? entry.groupId === groupId
+      : waitingGroupId(entry.item) === groupId || mates.has(waitingProjectId(entry.item) ?? ""),
+  );
 
 /**
  * Whether a Mate's sign-in stands among what waits on the viewer, so its project's card asks it in
@@ -514,9 +504,9 @@ export function waitingNextKey(event: {
   );
 }
 
-/** What an entry's press does and opens to: a hold's goes to the connection and opens to its changes. */
+/** What an entry's press does: a hold's goes to the connection that frees its changes. */
 export const needsYouAct = (entry: NeedsYouEntry): NeedsYouAct =>
-  entry.kind === "hold" ? { press: "go", body: "held" } : waitingAct(entry.item);
+  entry.kind === "hold" ? { press: "go" } : waitingAct(entry.item);
 
 /**
  * A row's press named for a screen reader: its own change or task and where it is, so two asks of

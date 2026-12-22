@@ -1,6 +1,6 @@
 /** Projects presentation joins each row's keyed owner evidence, independently of its neighbors. */
 import { useAtomValue } from "@effect/atom-react";
-import { accountReadsAtom, projectSummary } from "@t3tools/client-runtime/data";
+import { accountReadsAtom } from "@t3tools/client-runtime/data";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { groupFlow, type CanonicalGroupTreeView } from "@t3tools/client-runtime/zerops";
 import { Atom } from "effect/reactivity";
@@ -8,24 +8,16 @@ import { useMemo } from "react";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 import { groupNameUnread } from "../ZeropsGroupTree.logic";
-import {
-  changesUnknownOf,
-  flowStepsAwaiting,
-  groupFlowInputOf,
-  groupMemberFactsOf,
-  lastMergedCode,
-} from "./projectsView.logic";
+import { groupFlowInputOf, groupMemberFactsOf } from "./projectsView.logic";
 import { mateActivityAtom } from "~/zerops/mateActivityAtoms";
 import { mateConversationsReadAtom } from "~/zerops/useMenuMateReadings";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { applicationFlowAtom } from "~/zerops/applicationFlow";
-import type { ProjectFlows } from "~/zerops/projectFlows";
 
 type Row = ProjectsFlowGroup<ZeropsCandidatePresentation>;
 
 interface ProjectsRowsInput {
   readonly groups: CanonicalGroupTreeView<ZeropsCandidatePresentation>["groups"];
-  readonly flows: ProjectFlows;
   readonly lines: ReadonlyMap<string, string | undefined>;
 }
 
@@ -52,23 +44,6 @@ function projectsRowsAtom(input: ProjectsRowsInput) {
             ? undefined
             : get(account.data.project(mateRow, { orgId: account.orgId, projectId })),
       );
-      const app =
-        account?.orgId == null
-          ? undefined
-          : get(
-              account.data.project(projectSummary, { orgId: account.orgId, appId: group.groupId }),
-            );
-      const reads = input.flows.flows.get(group.groupId);
-      const changesUnknown = changesUnknownOf({
-        offers: app === undefined ? undefined : { readRefused: app.changesRefused },
-        changesFailure: reads?.changesFailure,
-      });
-      const awaiting = flowStepsAwaiting({
-        read: reads !== undefined,
-        changesKnown: reads?.changesKnown === true,
-        changesUnknown,
-        readOut: input.flows.hqAddress !== undefined,
-      });
       const isStop = (role: string | undefined) => role === "stage" || role === "prod";
       const flow = groupFlow(
         groupFlowInputOf({
@@ -82,8 +57,6 @@ function projectsRowsAtom(input: ProjectsRowsInput) {
       return {
         group,
         flow,
-        awaiting: awaiting.steps,
-        changesAwaiting: awaiting.changes,
         mates: new Map(
           // Its Mates as their rows say (`mateRow.mate`, through `groupMemberFactsOf`).
           environments
@@ -98,8 +71,6 @@ function projectsRowsAtom(input: ProjectsRowsInput) {
         others: environments.filter(
           ({ role }, index) => members[index]?.mate === undefined && !isStop(role),
         ),
-        // Navigation owns no last-merged summary. Already-held detail may enrich this fallback.
-        lastMerged: reads === undefined ? undefined : lastMergedCode(reads.merged),
         line: input.lines.get(group.groupId),
         placeholder: groupNameUnread(group),
       };
@@ -116,7 +87,7 @@ function projectsRowsAtom(input: ProjectsRowsInput) {
 }
 
 export function useProjectsPageRows(input: ProjectsRowsInput): ReadonlyArray<Row> {
-  const { groups, flows, lines } = input;
-  const atom = useMemo(() => projectsRowsAtom({ groups, flows, lines }), [groups, flows, lines]);
+  const { groups, lines } = input;
+  const atom = useMemo(() => projectsRowsAtom({ groups, lines }), [groups, lines]);
   return useAtomValue(atom);
 }

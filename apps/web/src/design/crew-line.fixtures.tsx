@@ -1,7 +1,6 @@
 import type { CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import type { MateMarkState, MateTintId } from "@t3tools/shared/brand";
 
-import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { CrewPulseRow } from "~/components/zerops/crew/CrewPulseRow";
 
@@ -35,22 +34,20 @@ export const line = (minutes: number, fields: Partial<CrewPulseLine>): CrewPulse
 
 interface Scene {
   readonly line: CrewPulseLine;
-  readonly press?: string;
 }
 
-/** A crew's line at the widths it stands at: the composer's, the same with its crew named, a card's. */
-export function CrewLineScene({ line: drawn, press }: Scene) {
-  const end = press === undefined ? undefined : <Button size="sm">{press}</Button>;
+/** A crew's line with room to spare, the same with its crew named, and at an overview card's width. */
+export function CrewLineScene({ line: drawn }: Scene) {
   return (
     <div className="grid w-full max-w-3xl gap-4">
       <Card size="sm">
-        <CrewPulseRow end={end} line={drawn} />
+        <CrewPulseRow line={drawn} />
       </Card>
       <Card size="sm">
-        <CrewPulseRow end={end} line={drawn} named />
+        <CrewPulseRow line={drawn} named />
       </Card>
       <Card className="w-80" size="sm">
-        <CrewPulseRow end={end} line={drawn} />
+        <CrewPulseRow line={drawn} />
       </Card>
     </div>
   );
@@ -68,7 +65,6 @@ export const crewLineScenes = {
       faces: [face("pax", "olive", "needs")],
       words: "Pax asks you something",
     }),
-    press: "Answer",
   },
   paused: { line: line(95, { state: "waits", words: "The crew is paused" }) },
   "up-next": {

@@ -38,7 +38,7 @@ function MateLinks() {
             face={<MateFace size={32} state="idle" tint="violet" />}
             name={name}
             onOpen={undefined}
-            reading={{ text: "Ready for the next task", tone: "muted", lift: undefined }}
+            reading={{ text: "Ready for the next task", tone: "muted" }}
             time={null}
           />
         </ul>

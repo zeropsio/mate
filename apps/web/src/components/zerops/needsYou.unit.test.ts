@@ -264,26 +264,6 @@ it("MN485: Needs you stands the changes of one project that one press frees toge
   });
 });
 
-// witness: apps/web/src/zerops/waiting.logic.ts |       (group) => group.change.groupId === change.groupId && sameHold(group.hold, hold), →       (group) => group.change.groupId === change.groupId && sameHold(group.hold, hold) && group.items.every((held) => held.stand?.state === item.stand?.state),
-it("MN-HOLDSTOP: The changes of one project that one press frees stand as one Needs you row whatever stop each stands at, and whether or not that stop is read; breaks: GitHub's lost connection reads as a row per stop, and a change leaves and rejoins the row as its Work is read", () => {
-  const stand = ["stand", "herbs"] as const;
-  const at = (item: WaitingItem, state?: "making" | "checked"): WaitingItem =>
-    state === undefined ? item : { ...item, stand: { state } };
-  expect(
-    listed([
-      at(waitingChange("box", stand, "reconnect"), "making"),
-      at(waitingChange("pick", stand, "reconnect"), "checked"),
-      waitingChange("pay", stand, "reconnect"),
-    ]).work,
-  ).toEqual([
-    [
-      ["box", null],
-      ["pick", null],
-      ["pay", null],
-    ],
-  ]);
-});
-
 // witness: apps/web/src/zerops/waitingKinds.ts |   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept"); →   workNeedWord(change?.need ?? "accept");
 it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix it ends its Needs you row in Sign in, not Fix; breaks: the row offers Fix, a press its signed-out Mate cannot take", () => {
   const fix = waitingChange("fix", ["stand", "herbs"], "fix");
@@ -295,8 +275,8 @@ it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix 
   expect([needsYouRow(fix).word, needsYouRow(signedOut).word]).toEqual(["Fix", "Sign in"]);
 });
 
-// witness: apps/web/src/zerops/waitingKinds.ts |           ? NEED_WORDS.start →           ? workNeedWord("take")
-it("MN-START: A task put for a stopped Mate offers Start and opens that Mate, never Take; breaks: Needs you offers Take for a Mate the Board draws off", () => {
+// witness: apps/web/src/zerops/waitingKinds.ts |           ? NEED_WORDS.open →           ? workNeedWord("take")
+it("MN-START: A task put for a stopped Mate says the Mate is stopped and opens it, where it starts, never Take; breaks: Needs you offers Take for a Mate the Board draws off", () => {
   const mate = { projectId: "wren", name: "Wren", tint: "violet", shape: "squircle" } as const;
   const given = { appId: "shop", taskId: "docs", title: "Fix the docs header" };
   const row = (stopped: boolean) => {
@@ -310,12 +290,12 @@ it("MN-START: A task put for a stopped Mate offers Start and opens that Mate, ne
         given: { ...given, ...(stopped ? { stopped } : {}) },
       },
     };
-    const { word, opens } = needsYouRow(item);
-    return { word, opens, phrase: waitingPhrase(item) };
+    const { title, word } = needsYouRow(item);
+    return { stopped: title.includes("Wren is stopped"), word, phrase: waitingPhrase(item) };
   };
   expect([row(false), row(true)]).toEqual([
-    { word: "Take", opens: "board", phrase: "Take Wren's task" },
-    { word: "Start", opens: "conversation", phrase: "Start Wren" },
+    { stopped: false, word: "Take", phrase: "Take Wren's task" },
+    { stopped: true, word: "Open", phrase: "Start Wren" },
   ]);
 });
 
@@ -379,8 +359,8 @@ it("MN-KEPTORDER: The overview keeps its cards in the order they first stood whi
   expect(keptOrder(undefined, ["pots", "ferns"])).toEqual(["pots", "ferns"]);
 });
 
-// witness: apps/web/src/zerops/waitingKinds.ts | crewAskWords(crew.crewmate.name, crew.need, crew.title, question) → crewAskWords(crew.crewmate.name, crew.need, undefined, question)
-it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece it waits on, the Mate it is in on the line under, and leaves its act to its press; breaks: a lead's plan reads only the lead's name, with no piece, or says Accept twice", () => {
+// witness: apps/web/src/zerops/waitingKinds.ts | crewAskWords(crew.crewmate.name, crew.need, crew.title) → crewAskWords(crew.crewmate.name, crew.need, undefined)
+it("MN-CREWPLAN: A crewmate's need in Needs you names whose crew it is, the crewmate and the piece it waits on, and leaves its act to its press; breaks: a lead's plan reads only the lead's name, with no piece, or says Accept twice", () => {
   const crewNeed = (title: string | undefined, need: WaitingCrewNeed): WaitingItem => ({
     kind: "crew",
     key: `crew:${need.kind}`,
@@ -395,12 +375,12 @@ it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece
   const rowOf = (item: WaitingItem) => {
     const [entry] = needsYouList([item]).work;
     if (entry?.kind !== "one") return null;
-    const { title, place, word } = entry.row;
+    const { title, word } = entry.row;
     return {
+      crew: title.startsWith("Opal's crew"),
       lena: title.includes("Lena"),
       piece: ["Gift wrapping", "Pot size"].some((piece) => title.includes(piece)),
       act: word !== null && title.includes(word),
-      place,
     };
   };
   expect([
@@ -408,18 +388,17 @@ it("MN-CREWPLAN: A crewmate's need in Needs you names the crewmate and the piece
     rowOf(crewNeed("Pot size", { kind: "ready", taskId: "t-2" })),
     rowOf(crewNeed(undefined, { kind: "chat" })),
   ]).toEqual([
-    { lena: true, piece: true, act: false, place: "Opal" },
-    { lena: true, piece: true, act: false, place: "Opal" },
-    { lena: true, piece: false, act: false, place: "Opal" },
+    { crew: true, lena: true, piece: true, act: false },
+    { crew: true, lena: true, piece: true, act: false },
+    { crew: true, lena: true, piece: false, act: false },
   ]);
 });
 
-// witness: apps/web/src/zerops/waitingKinds.ts | placeOf(`${mate.name} replied`, mate.text) ?? → mate.text ??
-it('MN-REPLIED: A task the reader took whose Mate replied without a change stands in Needs you as that Mate\'s reply to it — its face, "<Mate> replied · <task>", its project under it — and its press is Read reply, which opens the reply with Mark done under it; breaks: HQ asks the reader to mark it done and Needs you says nothing, or names the task with no word of who answered it', () => {
+// witness: apps/web/src/zerops/waitingKinds.ts | mate.text === undefined ? `${mate.name} replied` : `${mate.name} replied · ${mate.text}` → mate.text ?? `${mate.name} replied`
+it('MN-REPLIED: A task the reader took whose Mate replied without a change stands in Needs you as that Mate\'s reply to it — "<Mate> replied · <task>" — and its press is Read reply, which opens the reply with Mark done under it; breaks: HQ asks the reader to mark it done and Needs you says nothing, or names the task with no word of who answered it', () => {
   const replied: WaitingItem = {
     kind: "replied",
     key: "t:lark:cats",
-    stand: { state: "making" },
     mate: {
       projectId: "lark",
       name: "Lark",
@@ -434,15 +413,11 @@ it('MN-REPLIED: A task the reader took whose Mate replied without a change stand
   const row = needsYouRow(replied);
   expect({
     title: row.title,
-    place: row.place,
     word: row.word,
-    opens: row.opens,
     lead: waitingPhrase(replied),
   }).toEqual({
     title: "Lark replied · Which plants are safe for cats?",
-    place: "Plant shop",
     word: "Read reply",
-    opens: "conversation",
     lead: "Lark replied",
   });
 });

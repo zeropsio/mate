@@ -73,7 +73,7 @@ export function useApplicationPlaces(groupId: string): ApplicationPlaces {
   );
   const flows = useCompactProjectFlows(useMemo(() => (groupId === "" ? [] : [groupId]), [groupId]));
   const placeLines = useAtomValue(placeLineAtom(groupId));
-  const rows = useProjectsPageRows({ groups, flows, lines: NO_LINES });
+  const rows = useProjectsPageRows({ groups, lines: NO_LINES });
   const entry = rows[0];
   const read = flows.flows.get(groupId);
   const work = useAppWork(groupId || null);

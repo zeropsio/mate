@@ -88,11 +88,10 @@ it("CDS-SENDASK: A Mate's question that waits for a Send says who wants to ask w
   });
   expect(needsYouRow(held)).toMatchObject({
     title: "Juno wants to ask Dispo",
-    place: "Coffee",
     word: "Send",
   });
   expect(waitingAct(held)).toEqual({ press: "open", body: "send" });
-  expect(waitingAct(waitingRowOf(item, facts))).toEqual({ press: "go", body: "none" });
+  expect(waitingAct(waitingRowOf(item, facts))).toEqual({ press: "go" });
 });
 
 // witness: apps/web/src/zerops/waitingRow.ts | (projectId === null ? undefined : crews.get(projectId)?.environmentId) → undefined

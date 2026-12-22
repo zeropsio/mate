@@ -1877,6 +1877,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useMatesListingSettled` from `zerops/fixMates.ts`: a name the listing lacks says nothing before it",
   },
   {
+    concept: "asking a Mate to fix a place",
+    owner: [`${WEB}/components/zerops/projects/usePlaceFix.ts`],
+    answer: ["usePlaceFix"],
+    derive: [],
+    read: "`usePlaceFix` from `components/zerops/projects/usePlaceFix.ts`: which of the viewer's Mates is asked, with the problem written, on the overview's card and the project's page alike",
+  },
+  {
     concept: "a vault save's restarts at HQ",
     owner: [`${WEB}/zerops/vaultRestartsAtHq.ts`],
     answer: [
@@ -2279,7 +2286,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useAppNeedsYou",
       "AppNeedsYou",
       "needsYouList",
-      // Needs you's entries in one project, in its order: what its overview card asks.
+      // Needs you's entries, and those in one project: what its overview card asks.
+      "needsYouEntries",
       "needsYouIn",
       "signInAsked",
       "waitingCountWords",

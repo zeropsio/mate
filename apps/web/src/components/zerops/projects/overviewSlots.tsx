@@ -29,12 +29,7 @@ import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { PlaceItem } from "~/components/zerops/system/placeItem";
 import type { CardProductionVerbs } from "./CardGroupMenu";
 import { ApprovalDetail } from "../../chat/ApprovalDetail";
-import {
-  historyOffered,
-  placeLines,
-  releaseProductionRuns,
-  type CardMateReading,
-} from "./projectCard.logic";
+import { historyOffered, placeLines, releaseProductionRuns } from "./projectCard.logic";
 import type { ProjectsFlowGroup } from "./ZeropsProjectsFlow";
 
 export function useOverviewSlots<T extends PlaceItem>(input: {
@@ -124,30 +119,31 @@ export function CardMateSlot({
   }
 }
 
+/** What a waiting Mate asks that its card answers in place. */
+type CardMateAsk = "plan" | "question";
+
 /**
- * A lifted Mate's buttons, answered in place as the menu's Needs you list answers them
+ * A waiting Mate's plan or question answered in place, under its row in its card's Needs you
  * (`useMateWrite`): Accept sends its plan to be built, Ask <Mate> to change it asks for another; a
  * question's options and Answer… answer it; an approval's choices decide it. What cannot be
  * answered here — several questions at once, a Mate with no conversation open — opens it.
  */
 export function CardMateWrite({
   name,
-  lift,
+  asks,
   environmentId,
   threadId,
   onOpen,
   onAsk,
-  onFix,
 }: {
   readonly name: string;
-  readonly lift: NonNullable<CardMateReading["lift"]>;
+  readonly asks: CardMateAsk;
   readonly environmentId: string | undefined;
   readonly threadId: string | undefined;
   /** Opens its conversation. */
   readonly onOpen: () => void;
   /** Asks it in words through its conversation, where nothing answers in place. */
   readonly onAsk: (text: string) => void;
-  readonly onFix: () => void;
 }) {
   const write = useMateWrite(
     environmentId === undefined ? null : EnvironmentId.make(environmentId),
@@ -160,8 +156,7 @@ export function CardMateWrite({
   const settle = (pressed: boolean) => setUnread(!pressed && !act.view.busy);
   const shared = {
     name,
-    lift,
-    onFix,
+    asks,
     act: act.view,
     pressed: act.which,
     error: unread
@@ -169,13 +164,13 @@ export function CardMateWrite({
       : (act.view.failure ?? undefined),
   };
   const inPlace = environmentId !== undefined && threadId !== undefined;
-  if (lift.kind === "plan") {
+  if (asks === "plan") {
     const plan =
       detail === undefined
         ? null
         : findLatestProposedPlan(detail.proposedPlans, detail.latestTurn?.turnId ?? null);
     return (
-      <CardMateLiftActions
+      <CardMateAnswer
         {...shared}
         onApprove={
           !inPlace
@@ -199,9 +194,6 @@ export function CardMateWrite({
       />
     );
   }
-  if (lift.kind !== "question") {
-    return <CardMateLiftActions {...shared} onApprove={undefined} onReply={onAsk} />;
-  }
   const decision = mateDecision({
     name,
     kind: requests.approvals.length > 0 ? "approval" : "input",
@@ -224,7 +216,7 @@ export function CardMateWrite({
             />
           </span>
         ) : null}
-        <CardMateLiftActions
+        <CardMateAnswer
           {...shared}
           allowText={false}
           choices={decision.choices.map((choice) => ({
@@ -246,7 +238,7 @@ export function CardMateWrite({
     );
   if (decision?.kind === "question")
     return (
-      <CardMateLiftActions
+      <CardMateAnswer
         {...shared}
         allowText={decision.allowText}
         choices={decision.choices.map((choice) => ({
@@ -271,7 +263,7 @@ export function CardMateWrite({
     );
   // Still being read, several questions at once, or nothing open to answer in: its conversation.
   return (
-    <CardMateLiftActions
+    <CardMateAnswer
       {...shared}
       onApprove={undefined}
       onReply={(text) => (decision?.kind === "questions" ? onOpen() : onAsk(text))}
@@ -281,7 +273,7 @@ export function CardMateWrite({
 
 const NO_CHOICES: ReadonlyArray<CardMateChoice> = [];
 
-/** A choice a lifted Mate offers in place: a question's option, an approval's decision. */
+/** A choice offered in place: a question's option, an approval's decision. */
 interface CardMateChoice {
   readonly label: string;
   readonly primary: boolean;
@@ -289,18 +281,16 @@ interface CardMateChoice {
 }
 
 /**
- * A lifted Mate's buttons: a plan's Accept and Ask <Mate> to change it, a question's options and
- * Answer…, a failure's Ask <Mate> to fix it. Ask <Mate> to change it and Answer…
- * open a reply in the card; Escape gives the buttons back. What its conversation answers in
+ * A waiting Mate's buttons: a plan's Accept and Ask <Mate> to change it, a question's options and
+ * Answer…. Ask <Mate> to change it and Answer… open a reply in the card; Escape gives the buttons back. What its conversation answers in
  * place (`useMateWrite`) is one act (`act`): the pressed button says its working word, every press holds while it
  * is under way, and its wait and failure are said under them.
  */
-export function CardMateLiftActions({
+export function CardMateAnswer({
   name,
-  lift,
+  asks,
   onApprove,
   onReply,
-  onFix,
   choices = NO_CHOICES,
   allowText = true,
   act,
@@ -308,11 +298,10 @@ export function CardMateLiftActions({
   error,
 }: {
   readonly name: string;
-  readonly lift: NonNullable<CardMateReading["lift"]>;
+  readonly asks: CardMateAsk;
   /** Approves the plan in place; `undefined` while its plan is still being read. */
   readonly onApprove: (() => void) | undefined;
   readonly onReply: (text: string) => void;
-  readonly onFix: () => void;
   /** A question's options, an approval's choices. */
   readonly choices?: ReadonlyArray<CardMateChoice>;
   /** Whether it takes an answer in words. */
@@ -325,7 +314,7 @@ export function CardMateLiftActions({
 }) {
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
-  const label = lift.kind === "plan" ? `Tell ${name} what to change` : `Answer ${name}`;
+  const label = asks === "plan" ? `Tell ${name} what to change` : `Answer ${name}`;
   const busy = act?.busy === true;
   /** A press's words: the act's working word on the press that sent it. */
   const wordOf = (which: string, words: string) =>
@@ -375,7 +364,7 @@ export function CardMateLiftActions({
         {said}
       </>
     );
-  switch (lift.kind) {
+  switch (asks) {
     case "plan":
       return (
         <>
@@ -409,7 +398,5 @@ export function CardMateLiftActions({
           {said}
         </>
       );
-    case "fix":
-      return <Button onClick={onFix}>Ask {name} to fix it</Button>;
   }
 }

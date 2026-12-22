@@ -1,7 +1,6 @@
 /**
  * A crew's line: whether it runs, who works, how far it is and since when, the one model every
- * place that says it draws (over the composer, under its Mate on the overview, at the head of its
- * block in the crews card). It reads the pulse its Mate worked out (`CrewPulse`) from the Mate's
+ * place that says it draws. It reads the pulse its Mate worked out (`CrewPulse`) from the Mate's
  * own frame or from HQ's digest of the Mate; it never works out by itself whether a crew runs.
  *
  * Pure: a Mate older than the pulse sends none, and its crews have no line.
@@ -18,7 +17,7 @@ import type { CrewDigest } from "@t3tools/shared/mateLink";
 
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
-import { crewRunTasks } from "./crewRunStanding.ts";
+import { crewPiecesCounted, crewRunTasks } from "./crewRunStanding.ts";
 import {
   CREW_PROCESS_WORDS,
   CREW_PULSE_WORDS,
@@ -176,7 +175,8 @@ export function crewPulseLine(input: {
         input.owner,
       ),
     since: pulse.since,
-    progress: input.progress !== null && input.progress.total > 0 ? input.progress : null,
+    progress:
+      input.progress === null ? null : crewPiecesCounted(input.progress.done, input.progress.total),
   };
 }
 

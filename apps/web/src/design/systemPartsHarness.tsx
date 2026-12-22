@@ -502,7 +502,7 @@ function Harness() {
               face={face("rose", 32, "working")}
               name="Juno"
               onOpen={() => acted.push("mate:pepa")}
-              reading={{ text: "building the call line", tone: "muted", lift: undefined }}
+              reading={{ text: "building the call line", tone: "muted" }}
               time={<MateRowTime dot={undefined}>12m</MateRowTime>}
             />
             <MateRow
@@ -512,7 +512,6 @@ function Harness() {
               reading={{
                 text: "Which region should the shop run in?",
                 tone: "ink",
-                lift: undefined,
               }}
               time={<MateRowTime dot="attention">21d</MateRowTime>}
             />
@@ -520,7 +519,7 @@ function Harness() {
               face={face("olive", 32)}
               name="Oak"
               onOpen={undefined}
-              reading={{ text: undefined, tone: "muted", lift: undefined }}
+              reading={{ text: undefined, tone: "muted" }}
               time={<MateRowTime dot={undefined}>22d</MateRowTime>}
             />
           </div>

@@ -13,8 +13,6 @@ import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environ
 import { projectNameInApp, readZeropsMembership } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { heldCandidates, listingSettled } from "@t3tools/client-runtime/zerops/projections";
-import { useAtomValue } from "@effect/atom-react";
-import { shownHqPersonFactsAtom } from "@t3tools/client-runtime/data";
 import { useMemo } from "react";
 
 import { useThreadShells } from "../state/entities";
@@ -91,13 +89,7 @@ export function runFixMate(
  */
 export function useFixMates(
   mate: { readonly projectId: string; readonly groupId: string | undefined } | undefined,
-  /**
-   * `operated`: only the Mates the person operates in HQ (`entry`): a project's page asks the
-   * first of them to fix a failing place, on Overview and Places alike.
-   */
-  only?: "operated",
 ): ReadonlyArray<FixMateOption> {
-  const personFacts = useAtomValue(shownHqPersonFactsAtom);
   const { listing } = useZeropsCandidates();
   const candidates = heldCandidates(listing).rows;
   const mine = useMineMates();
@@ -122,17 +114,14 @@ export function useFixMates(
         .filter((at): at is string => at !== undefined)
         .toSorted()
         .at(-1);
-    const options = fixMatesOf({
+    return fixMatesOf({
       projectId,
       groupId,
       candidates: candidates.filter((candidate) => signIns[candidate.project.id] !== true),
       isMine: (candidate) => mine?.includes(candidate.project.id),
       visitedAt,
     });
-    return only === undefined
-      ? options
-      : options.filter((option) => personFacts[option.mateProjectId]?.entry === "operates");
-  }, [candidates, groupId, mine, only, personFacts, projectId, shells, signIns, visits]);
+  }, [candidates, groupId, mine, projectId, shells, signIns, visits]);
 }
 
 /**

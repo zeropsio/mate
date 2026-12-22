@@ -8,8 +8,6 @@ import {
   productionRunsOf,
   releaseContentsSummary,
 } from "@t3tools/client-runtime/zerops";
-import { useAskMateToFix } from "~/zerops/fixRequest";
-import { useFixMates } from "~/zerops/fixMates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -74,7 +72,7 @@ import { costWords } from "./projectAutomation/taskBoard.logic";
 import { ProjectMerging, ProjectMergingRow } from "./projectMerging/ProjectMerging";
 import { openMains } from "./projectMerging/projectMerging.logic";
 import { useReleaseOffer } from "./ZeropsReleaseVerb";
-import { placeLabel } from "./projects/projectCard.logic";
+import { usePlaceFix } from "./projects/usePlaceFix";
 import { HiddenEnvironmentAsks } from "./projects/ReadAccessRequests";
 import { ZeropsProjectsContent } from "./ZeropsProjectsPage";
 import { PageHeader } from "../ui/page-header";
@@ -255,29 +253,6 @@ function useProjectAutomated(groupId: string): ProjectPageAutomated | undefined 
       />
     ),
     spentOf: (projectId) => mateSpent(spent, projectId),
-  };
-}
-
-/**
- * "Ask <Mate> to fix it" on a place that is not well: the person's own Mate in the project they
- * last talked to (`useFixMates`), its composer written with the problem — none where the person has
- * no Mate here.
- */
-function usePlaceFix(groupId: string): ProjectPageFacts["fixOf"] {
-  const fixer = useFixMates({ projectId: groupId, groupId })[0];
-  const askToFix = useAskMateToFix();
-  if (fixer === undefined) return undefined;
-  return (line) => {
-    const problem = {
-      what: `${placeLabel(line)}: ${line.words.join(", ")}`,
-      ask: "Find out why and fix it.",
-    };
-    return {
-      name: fixer.name,
-      onAsk: () => {
-        askToFix(fixer.mateProjectId, problem);
-      },
-    };
   };
 }
 

@@ -151,7 +151,7 @@ function CompactCard({
 }
 
 /**
- * Props: `MateRowProps` less its parts (its main preview is behind its door); `doors` (its
+ * Props: `MateRowProps`; `doors` (its
  * `PlaceDoors`, `look="card"`); `spent` (an automated Mate's spend this month, held whole at its line's
  * end); `actions` (a verb its container needs, never an answer).
  * Its words are one line whatever they say, so no state of the Mate changes the card's height.
@@ -167,7 +167,7 @@ export function OverviewMateCard({
   mark,
   doors,
   spent,
-}: Omit<MateRowProps, "parts"> & {
+}: MateRowProps & {
   readonly doors?: ReactNode;
   readonly spent?: string | undefined;
 }) {

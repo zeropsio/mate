@@ -66,6 +66,7 @@ import { Text } from "~/components/ui/text";
 import { Section } from "~/components/ui/section";
 import { useStagesBeingRemoved } from "../system/useStagesBeingRemoved";
 import { stageRemovingLine } from "../projects/projectCard.logic";
+import type { usePlaceFix } from "../projects/usePlaceFix";
 
 /** What the page reads beyond the overview's group: the project's environments and its release. */
 export interface ProjectPageFacts {
@@ -109,18 +110,12 @@ export interface ProjectPageFacts {
    */
   readonly declared: boolean;
   /** "Ask <Mate> to fix it" on a place that is not well, where the person has a Mate to ask. */
-  readonly fixOf?: ((line: PlaceLineData) => PlaceFix | undefined) | undefined;
+  readonly fixOf?: ReturnType<typeof usePlaceFix>;
   /**
    * Changing the address of a production said to be deployed outside Mate, or taking it back
    * (`useAppOutsideProduction`): who may, and the press. Absent outside an account.
    */
   readonly outside?: OutsideControl | undefined;
-}
-
-/** The one verb on a place that is not well: the person's Mate, asked with the problem written. */
-interface PlaceFix {
-  readonly name: string;
-  readonly onAsk: () => void;
 }
 
 /**

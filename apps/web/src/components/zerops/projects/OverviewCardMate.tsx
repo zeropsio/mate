@@ -10,7 +10,7 @@ const OWNER_ON_ROW = "top-auto -right-1 -bottom-0.75 left-auto size-3.5 text-4xs
 /**
  * A Mate on its project's card, read as its row in the menu reads it (`useMateFaceLine`): the one
  * face, the same owner's mark, the same line 2 and the same right edge with its time. What waits
- * on the viewer is its card's Needs you's, never lifted on the row.
+ * on the viewer is its card's Needs you's.
  */
 import { mateCrewLines, mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { mateCrewPulse, type CrewPulseLine } from "@t3tools/client-runtime/zerops/crew/crewPulse";
@@ -130,10 +130,10 @@ export function OverviewCardMate({
     signInAsked,
     draftWords: true,
   });
-  // A Mate still coming up, or that never came, says only that: nothing of it is lifted.
-  const said =
+  // A Mate still coming up, or that never came, says only that.
+  const reading: CardMateReading =
     view.coming !== undefined
-      ? ({ text: undefined, tone: "muted", lift: undefined } satisfies CardMateReading)
+      ? { text: undefined, tone: "muted" }
       : cardMateReading({
           view,
           question: question?.kind === "mate" ? question.question : undefined,
@@ -145,19 +145,12 @@ export function OverviewCardMate({
             pausedUntil: (at) => formatUpcomingTimestamp(at, timestampFormat),
           }),
         });
-  // What waits on the viewer is its card's Needs you's, and its page's conversation's: nothing lifts.
-  const reading: CardMateReading = { ...said, lift: undefined };
   // Its crews' one line (`mateCrewPulse`). It comes with the card, whose first fill waits for HQ's
   // Mates (`useBoardWhileSeen`); where they answer later, or a crew starts, it opens in the row.
   const crewLine = mateCrewPulse(crewLines);
   const crew =
     crewLine === null || view.coming !== undefined || deleting || outsideHq ? null : (
-      <CrewPulseRow
-        // While it moves, the row above it already counts the time.
-        end={crewLine.state === "works" ? false : undefined}
-        line={crewLine}
-        named={crewLines.length > 1}
-      />
+      <CrewPulseRow line={crewLine} named={crewLines.length > 1} />
     );
   const faceDrawn = (
     <>
@@ -197,7 +190,7 @@ export function OverviewCardMate({
     // On its project's page (`OverviewMateCard`): its main preview is behind its door, with nothing
     // merged yet too (its pop says so and leads to its tasks), and its vault is beside it. Its
     // changes are its tasks' and the Board's, never counted on the card. What it asks is answered
-    // in its conversation and on the Board, so the card lifts nothing; only a verb its container
+    // in its conversation and on the Board; only a verb its container
     // needs (Start) stands on it.
     const doorsAvailable = view.coming === undefined && !deleting && !outsideHq;
     return (
