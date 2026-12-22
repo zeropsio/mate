@@ -2243,6 +2243,7 @@ it("MN537: Delete names every repository it removes, with its role; breaks: Dele
     github: null,
     mainHead: sha,
     updatedAt: "2026-12-08T10:00:00Z",
+    main: { branch: "main", head: sha, movedAt: null, movedBy: null },
   });
   const holdings = applicationHoldings(
     [repo("app", "project"), repo(RECIPE_REPO, "setup"), repo("mailpit", "utility")],

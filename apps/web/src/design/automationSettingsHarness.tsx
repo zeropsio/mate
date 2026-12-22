@@ -65,7 +65,7 @@ const repository = (
     readonly repo: string | null;
     readonly githubAppId: number | null;
   } | null = null,
-) => ({ id, fullName, private: true, defaultBranch: "main", usedBy });
+) => ({ id, fullName, private: true, defaultBranch: "main", usedBy, archived: false });
 // The organization's own app, on its GitHub organization: one repository through it, another it
 // reaches connected with a token.
 const ACME: FixtureApp = {
@@ -96,6 +96,7 @@ const ACME: FixtureApp = {
         repository(13, "acme/web"),
       ],
       suspended: false,
+      createsRepositories: false,
       state: "accepted",
       manageUrl: "https://github.com/organizations/acme/settings/installations/1",
       addedBy: "user-dana",
@@ -129,6 +130,7 @@ const PERSONAL: FixtureApp = {
         }),
       ],
       suspended: false,
+      createsRepositories: false,
       state: "accepted",
       manageUrl: "https://github.com/settings/installations/2",
       addedBy: "user-jane",
@@ -147,6 +149,7 @@ const PERSONAL: FixtureApp = {
         repository(32, "octo-org/api"),
       ],
       suspended: false,
+      createsRepositories: false,
       state: "accepted",
       manageUrl: "https://github.com/organizations/octo-org/settings/installations/3",
       addedBy: null,
@@ -158,6 +161,7 @@ const PERSONAL: FixtureApp = {
       repositorySelection: "selected",
       repositories: [repository(41, "stranger-labs/site")],
       suspended: false,
+      createsRepositories: false,
       state: "waiting",
       manageUrl: "https://github.com/organizations/stranger-labs/settings/installations/4",
       addedBy: null,

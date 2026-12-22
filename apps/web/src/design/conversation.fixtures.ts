@@ -266,6 +266,7 @@ export const change: HqNavigationChange = {
   standing: { draft: { kind: "ready" }, change: null },
   may: ["accept", "drop"],
   asks: true,
+  open: null,
 };
 const branch = "hide-sold-out-products";
 const hqRevision = { kind: "hq", incarnation: "conversation-fixture", revision: 1 } as const;

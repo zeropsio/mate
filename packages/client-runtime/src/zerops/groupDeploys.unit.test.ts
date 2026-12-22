@@ -101,7 +101,17 @@ it("ZV-RELEASE-JOBS: A production's release reads the jobs HQ names for it, by i
     keyHeld: true,
     keyInvalid: false,
     jobs,
-    release: { id: "7", tag: "v1.4.0", endedAt: null, leftOut: [], jobs: ["42", "43", "45"] },
+    release: {
+      id: "7",
+      tag: "v1.4.0",
+      endedAt: null,
+      leftOut: [],
+      jobs: ["42", "43", "45"],
+      requestedBy: "user-1",
+      state: "rolling",
+      failed: [],
+      steps: [],
+    },
     birth: null,
   };
   const read = (release: HqNavigationEnvironment["release"]) =>

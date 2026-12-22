@@ -30,7 +30,7 @@ export const MatePresence = Schema.Struct({
   overview: Schema.Literals(["live", "stored", "none"]),
   /**
    * The Mate announced a restart (or its update) and HQ holds its link's place while it comes back:
-   * sent only while true. Absent from an HQ that does not announce restarts.
+   * sent only while true.
    */
   restarting: Schema.optionalKey(Schema.Boolean),
   /**

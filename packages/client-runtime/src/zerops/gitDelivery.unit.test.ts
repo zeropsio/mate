@@ -35,6 +35,8 @@ const release: Release = {
   state: "approved",
   reason: null,
   rollbackOf: null,
+  effects: [],
+  tags: [],
 };
 
 /** A push HQ confirmed: the branch's head moved to the commit. */
@@ -88,6 +90,10 @@ const environment = (jobs: ReadonlyArray<HqPushNavigationJob>): GitDeliveryEnvir
     state: "failed",
     endedAt: AT,
     leftOut: [],
+    requestedBy: "user-1",
+    failed: [],
+    steps: [],
+    jobs: [],
   },
 });
 

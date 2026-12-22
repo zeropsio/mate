@@ -145,14 +145,14 @@ function releaseOf(read: ProjectionReads, appId: string): ProjectReleaseRead {
     failed,
     rolledOut,
     says: offer.gate.allow
-      ? [offer.fromRoot === true ? RELEASE_FROM_ROOT : undefined, halves]
+      ? [offer.fromRoot ? RELEASE_FROM_ROOT : undefined, halves]
           .filter((words) => words !== undefined)
           .join(" · ") || null
       : (releaseOfferWords(offer) ?? null),
     halves: halves ?? null,
     releasers: offer.releasers ?? null,
     putLiveBy,
-    fromRoot: offer.fromRoot === true,
+    fromRoot: offer.fromRoot,
     hidden,
   };
 }

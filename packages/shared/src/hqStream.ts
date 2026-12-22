@@ -108,9 +108,8 @@ const AttentionScope = Schema.Struct({
   projectId: Schema.String,
   /**
    * `apart`: the reader takes the Mate's health as its own value ({@link HQ_ATTENTION_HEALTH_KEY}),
-   * so a health sample never resends the Mate's record. An HQ from before it passes the key by
-   * and sends health inside the record, as it does to a reader that does not ask; the scope's
-   * key ({@link hqScopeKey}) is the same either way, so a reader reads either HQ's answer.
+   * so a health sample never resends the Mate's record. Without it health is inside the record;
+   * the scope's key ({@link hqScopeKey}) is the same either way.
    */
   health: Schema.optionalKey(Schema.Literal("apart")),
 });
@@ -274,18 +273,12 @@ export const HqScopeChanged = Schema.Struct({
 export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const APP_WORK_PROTOCOL = 1;
-/** HQ serves the `app-deploys` scope; an HQ that does not refuses a request naming it whole. */
-export const APP_DEPLOYS_PROTOCOL = 1;
-/** HQ serves the `mate-detail` scope; an HQ that does not refuses a request naming it whole. */
-export const MATE_DETAIL_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   build: Schema.optionalKey(Schema.String),
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
-  appDeploys: Schema.optionalKey(Schema.Literal(APP_DEPLOYS_PROTOCOL)),
-  mateDetail: Schema.optionalKey(Schema.Literal(MATE_DETAIL_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -577,7 +570,7 @@ export const HqNavigationMate = Schema.Struct({
    * HQ adds later reads as none of these, never as an undecodable navigation.
    */
   state: Schema.optionalKey(Schema.String),
-  /** Its stage (`HqMateStage`); absent from an HQ that names none, and for a Mate in no application. */
+  /** Its stage (`HqMateStage`); absent for a Mate in no application. */
   stage: Schema.optionalKey(HqNavigationMateStage),
   /**
    * Who may ask it (`mate-hq spec/mate-link.md` Who may ask): `people`, any Mate of its organization
@@ -714,7 +707,7 @@ export const HqNavigationEnvironment = Schema.Struct({
   deleteProjectOnRemoval: Schema.optionalKey(Schema.Boolean),
   /**
    * A Zerops environment's own HQ row (`hq_environment`), which a Stage's removal names so HQ
-   * removes the Stage the person reviewed; its `id` stays its project's. Absent from an older HQ.
+   * removes the Stage the person reviewed; its `id` stays its project's. Absent for a production on Git.
    */
   environmentId: Schema.optionalKey(Schema.String),
   /** Its newest jobs, newest first, and each service's newest live one where it is older. */
@@ -775,7 +768,7 @@ const NavigationChangeRecord = Schema.Struct({
   /**
    * What new work may stand on, on an open change (spec/mate-link.md, startPlace): its latest
    * Accepted version (`accepted`), nothing until a person Accepts its current revision
-   * (`accept_first`), or nothing as it holds several repositories. Absent from an HQ before it.
+   * (`accept_first`), or nothing as it holds several repositories. Absent on any other.
    */
   startPlace: Schema.optionalKey(Schema.Literals(["accepted", "accept_first", "multi_repository"])),
   number: HqChange.from.fields.number,
@@ -813,8 +806,7 @@ export type HqNavigationChange = typeof HqNavigationChange.Type;
 export const HqNavigationChanges = Schema.Array(HqNavigationChange);
 /**
  * A reader's ask as navigation lists it: the Work ask, and the title of the Work it asks about, so
- * every list of asks names its work without reading that Work's row. Absent from an HQ before it
- * said so.
+ * every list of asks names its work without reading that Work's row. Absent where it has none.
  */
 export const HqNavigationAsk = Schema.Struct({
   ...HqWorkAsk.fields,
@@ -870,9 +862,9 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   gate: HqDecision,
   /**
    * Whether this reader may release or roll back Production at all, whatever the offer holds; a
-   * closed one's `reason` is the sentence a person reads. Absent from an HQ before it said so.
+   * closed one's `reason` is the sentence a person reads.
    */
-  releaser: Schema.optionalKey(HqDecision),
+  releaser: HqDecision,
   /**
    * Who of the application's merge limit may release now, by Zerops user id, sorted; present only
    * where the application limits who merges and releases, `[]` while nobody named may.
@@ -893,9 +885,9 @@ export const HqNavigationReleaseOffer = Schema.Struct({
   otherTiers: Schema.optionalKey(Schema.Boolean),
   /**
    * HQ records nothing some Production part runs (no deploy receipt or push there), so its
-   * candidate counts that part from the root; absent from an HQ before it said so.
+   * candidate counts that part from the root.
    */
-  fromRoot: Schema.optionalKey(Schema.Boolean),
+  fromRoot: Schema.Boolean,
 });
 export type HqNavigationReleaseOffer = typeof HqNavigationReleaseOffer.Type;
 export const HqNavigationRelease = Schema.NullOr(HqNavigationReleaseOffer);
@@ -909,9 +901,9 @@ export const HqNavigationIntake = Schema.Struct({
   public: Schema.optionalKey(Schema.Literal(true)),
   /**
    * The GitHub issue source's health from HQ's last comment attempt on an issue of `repo`; null
-   * before any attempt. Absent from an HQ that does not answer it yet.
+   * before any attempt.
    */
-  health: Schema.optionalKey(Schema.NullOr(HqSourceHealth)),
+  health: Schema.NullOr(HqSourceHealth),
 });
 export type HqNavigationIntake = typeof HqNavigationIntake.Type;
 

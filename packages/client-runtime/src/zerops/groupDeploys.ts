@@ -92,7 +92,7 @@ export interface ReleaseCreation {
   readonly reason: string | undefined;
   /** Why HQ would not use production's deploy key, where that stopped it (its job's `deployKey`). */
   readonly deployKey?: "missing" | "dead" | "widened";
-  /** The services it creates, as HQ names them; `undefined` from an HQ that names none. */
+  /** The services it creates, as HQ names them; `undefined` where its job names none. */
   readonly services: ReadonlyArray<string> | undefined;
   /** When HQ began it, and when it ended; ISO 8601. */
   readonly at: string;

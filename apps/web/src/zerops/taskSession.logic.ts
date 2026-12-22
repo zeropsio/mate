@@ -89,8 +89,8 @@ const UNKNOWN: TaskSession = {
 
 /**
  * Where the Mate's latest task stands, as navigation says it, while it is this one. HQ says a task
- * its Mate finished with an open linked change (`done`). An older HQ can omit both `ended` and
- * `done`; the task record or an open pull request then supplies the link state. `undefined`: it
+ * its Mate finished with an open linked change (`done`). Where it says neither
+ * `ended` nor `done`, the task record or an open pull request supplies the link state. `undefined`: it
  * is not this task, or it has not been read.
  */
 function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
@@ -100,7 +100,7 @@ function fromNavigation(input: TaskSessionInput): TaskStatus | undefined {
     case "earlier":
       return undefined;
     case "ended":
-      // Older HQ can name the task as ended while its pull request is still open.
+      // Its task can end before its pull request does.
       return chain.ended === "done" && chain.pullRequest !== undefined
         ? chain.pullRequest.state === "open"
           ? "review"

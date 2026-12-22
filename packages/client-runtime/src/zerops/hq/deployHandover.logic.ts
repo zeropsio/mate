@@ -44,8 +44,7 @@ const outcomeOf = (environment: string, job: HqJob): HqDeployOutcome => ({
 });
 
 /**
- * The answer as the review says it: a planned one (or one from an HQ that does not say) as HQ
- * answered it; a handed-over one as its rollout's jobs in the application's `environments`, each
+ * The answer as the review says it: one not handed over as HQ answered it; a handed-over one as its rollout's jobs in the application's `environments`, each
  * environment's oldest first; while there are none, HQ's note once the application's `rollouts`
  * read it planned, or a wait for planning — also where they do not list it.
  */

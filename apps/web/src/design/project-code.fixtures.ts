@@ -11,6 +11,7 @@ export const weather: RepoListEntry = {
   mainHead: null,
   updatedAt: syncedAt,
   remote: null,
+  main: { branch: "main", head: null, movedAt: null, movedBy: null },
 };
 
 const remote = {

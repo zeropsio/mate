@@ -120,7 +120,7 @@ export type RevealPhase =
   | { readonly kind: "shown" }
   /** Refused for a reason a retry may fix: the source's words, and Try again. */
   | { readonly kind: "failed"; readonly words: string }
-  /** Refused where no retry helps (an HQ that records no reveals): the source's words alone. */
+  /** Refused where no retry helps (HQ will not record this person's reveal): the source's words alone. */
   | { readonly kind: "stuck"; readonly words: string }
   /** Refused for the person's role, which no retry fixes: the source's words. */
   | { readonly kind: "refused"; readonly words: string };

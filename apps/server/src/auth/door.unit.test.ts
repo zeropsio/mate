@@ -104,7 +104,7 @@ const mate = (
   holds: { readonly key: string | undefined } | { readonly reader: ZeropsMateKeyReader } = {
     key: MATE_KEY,
   },
-  /** HQ's answer to `GET /api/mate/ticket-keys` (an HQ before signing: 404), and the Mate's state directory. */
+  /** HQ's answer to `GET /api/mate/ticket-keys` (404 where HQ has none), and the Mate's state directory. */
   keys: { readonly answer?: () => Effect.Effect<HqAnswer>; readonly stateDir?: string } = {},
 ) =>
   Effect.gen(function* () {
@@ -536,7 +536,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsTicketDoor.ts | yield* fileSystem.writeFileString(written, text); → yield* fileSystem.writeFileString(written, "{}");
 it.effect(
-  "AU-TICKET-KEYS: HQ's ticket keys are read at the start and at each welcome of the link, kept on disk across a restart while HQ cannot answer, and an HQ that names none (404) leaves every ticket asked about as before; breaks: a restart during HQ's outage opens the Mate to forged first frames again, or an HQ before signing locks everyone out",
+  "AU-TICKET-KEYS: HQ's ticket keys are read at the start and at each welcome of the link, kept on disk across a restart while HQ cannot answer, and an HQ that names none (404) leaves every ticket asked about as before; breaks: a restart during HQ's outage opens the Mate to forged first frames again, or an HQ with no keys locks everyone out",
   () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

@@ -59,6 +59,8 @@ const release = (n: number, over: Partial<FlowReleaseRow> = {}): FlowReleaseRow 
   standing: undefined,
   word: "Approved",
   rollBack: true,
+  effects: [],
+  tags: [],
   failedEntries: [],
   ...over,
 });

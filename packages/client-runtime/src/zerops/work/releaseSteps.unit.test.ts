@@ -23,6 +23,9 @@ const rollout = {
   endedAt: null,
   leftOut: [],
   steps: running,
+  requestedBy: "user-1",
+  failed: [],
+  jobs: [],
 } satisfies ReleaseRollout;
 
 // witness: packages/client-runtime/src/zerops/work/releaseSteps.ts | return rollout != null && tag != null && rollout.tag === tag ? rollout.steps : undefined; → return rollout != null && tag != null ? rollout.steps : undefined;

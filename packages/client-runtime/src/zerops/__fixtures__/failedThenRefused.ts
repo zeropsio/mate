@@ -23,6 +23,8 @@ export const failedThenRefused = {
     endedAt: ENDED,
     leftOut: [],
     failed: FAILED,
+    steps: [],
+    jobs: [],
   } satisfies ReleaseRollout,
   failed: FAILED,
   /** The deploys of it that failed, as production's jobs list them, the refused attempt last. */
@@ -34,6 +36,8 @@ export const failedThenRefused = {
   row: {
     tag: "v1.0.9",
     verdict: "approved",
+    effects: [],
+    tags: [],
     detail: undefined,
     line: "",
     entries: [{ service: "api", commit: SHA }],

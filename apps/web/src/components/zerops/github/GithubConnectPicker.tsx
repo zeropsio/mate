@@ -754,7 +754,7 @@ const pickable = (project: string, repo: string) => (account: PickerAccount) =>
   account.mine ||
   account.reach.some(
     ({ repository }) =>
-      repository.archived !== true &&
+      !repository.archived &&
       (repository.usedBy === null ||
         (repository.usedBy.application === project && repository.usedBy.repo === repo)),
   );

@@ -63,7 +63,7 @@ it("AD127: Navigation refreshes the Board only when HQ advances the application'
   const projectId = "mate";
   const app = {
     id: APP.appId,
-    intake: { repo: "web", label: "work", waiting: 0 },
+    intake: { repo: "web", label: "work", waiting: 0, health: null },
   } satisfies HqAppBoardValue;
   const placement = {
     projectId,

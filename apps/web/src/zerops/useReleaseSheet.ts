@@ -435,7 +435,7 @@ export function useReleaseSheetReader() {
   return { viewer, nameOf, personOf, readerAt };
 }
 
-/** A release the review lists from what HQ recorded; an HQ that records none is compared instead. */
+/** A release the review lists from what HQ recorded; one with no record is compared instead. */
 const COMPARED = { compare: true } as const;
 /** What production runs and builds from, read from the store; nothing is compared. */
 const PLANNED = { plan: true } as const;
@@ -1255,7 +1255,7 @@ type RecordedOutside =
 
 /**
  * The commits outside changes come from what HQ stored when it has stored them: the person's ask
- * only unfolds them. An HQ that stores none counts them from the offer, and compares the release,
+ * only unfolds them. Where it stored none the offer counts them, and the release is compared,
  * so reads its repositories, only once the person asks to see them.
  */
 function useOutsideCommits({

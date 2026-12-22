@@ -8,7 +8,6 @@
  *   crew. The whole overview first in a server run, then only the sections that changed, at most
  *   one frame per {@link MATE_OVERVIEW_EVERY_MS}. Bounded: texts to {@link MATE_LINK_TEXT_MAX}
  *   characters, titles to {@link MATE_TITLE_MAX}, a frame to {@link MATE_LINK_FRAME_MAX} bytes.
- *   An older Mate's `summary` is a type this build does not know.
  * - **Up**, in the overview of a Mate whose conversation runs on the engine, the engine's own rows
  *   (`conversations`, `ConversationRow` in `@t3tools/contracts`) beside the main chat's shell
  *   fields, and the protocol they speak (`identity.engine`). Both keys are optional: a V1 Mate sends
@@ -567,31 +566,26 @@ export const InventoryLine = Schema.Struct({
 /** The most inventory lines HQ admits, within the common link frame's byte limit. */
 export const MATE_INVENTORY_LINES_MAX = 752;
 
-/** The inventory as an up value: the `inventory` frame, and a `values` frame's member, without its `type`. */
-const InventoryValue = Schema.Struct({
+/** The inventory as an up value. */
+export const InventoryValue = Schema.Struct({
   version: Schema.optionalKey(LinkVersion),
   at: IsoDateTime,
   lines: Schema.Array(InventoryLine).check(Schema.isMaxLength(MATE_INVENTORY_LINES_MAX)),
   unobserved: Schema.Array(TrimmedNonEmptyString),
 });
-export const InventoryUp = Schema.Struct({
-  type: Schema.Literal("inventory"),
-  ...InventoryValue.fields,
-});
-export type InventoryUp = typeof InventoryUp.Type;
+export type InventoryValue = typeof InventoryValue.Type;
 
 /**
  * What runs for the Mate's application in its project, whole, as zcp composed it (HQ's protocol,
  * Runs): an up value, sent after the first overview and again whenever a run is added, changes or
  * ends; `at` is when the Mate composed it, later than any report before it.
  */
-const RunsValue = Schema.Struct({
+export const RunsValue = Schema.Struct({
   version: Schema.optionalKey(LinkVersion),
   at: IsoDateTime,
   runs: Schema.Array(HqRun),
 });
-export const RunsUp = Schema.Struct({ type: Schema.Literal("runs"), ...RunsValue.fields });
-export type RunsUp = typeof RunsUp.Type;
+export type RunsValue = typeof RunsValue.Type;
 
 const TaskStopId = Schema.String.check(Schema.isUUID());
 
@@ -626,8 +620,8 @@ const OperatorValue = Schema.Struct({
 
 /**
  * The up values one event at the Mate produced (an overview read with its operator and runs, a
- * health sample, an attention, an inventory), at most one of each kind, each its frame without its
- * `type` (mate-hq `spec/mate-link.md`, "One frame for a burst"). HQ stores them in one transaction
+ * health sample, an attention, an inventory), at most one of each kind (mate-hq
+ * `spec/mate-link.md`, "One frame for a burst"). HQ stores them in one transaction
  * and answers `acked`. Values that together do not fit a frame go as several.
  */
 export const ValuesUp = Schema.Struct({
@@ -645,13 +639,6 @@ export const MateLinkUp = Schema.Union([
   Schema.Struct({ type: Schema.Literal("auto-update-policy"), requestId: Schema.String }),
   UsageLinkUp,
   Schema.Struct({ type: Schema.Literal("pong") }),
-  Schema.Struct({ type: Schema.Literal("overview"), ...WholeOverviewValue.fields }),
-  Schema.Struct({ type: Schema.Literal("overview"), ...PartOverviewValue.fields }),
-  Schema.Struct({ type: Schema.Literal("health"), ...HealthValue.fields }),
-  Schema.Struct({ type: Schema.Literal("attention"), ...AttentionValue.fields }),
-  InventoryUp,
-  RunsUp,
-  Schema.Struct({ type: Schema.Literal("operator"), ...OperatorValue.fields }),
   ValuesUp,
   /** The Mate worked HQ's delivery `id`. */
   Schema.Struct({ type: Schema.Literal("delivery-ack"), id: DeliveryId }),
@@ -688,10 +675,10 @@ export type LinkUsageSender = typeof LinkUsageSender.Type;
 
 /** What opens a link, in HQ's `welcome`: the ping period and the usage sender. */
 const OpeningFields = {
-  /** HQ's ping period on this link; absent on older HQs, which have no receive-silence guard. */
-  pingIntervalMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-  /** The longest wait the Mate takes at random before it redials after this link's planned end or drop; absent on older HQs. */
-  relinkSpreadMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  /** HQ's ping period on this link. */
+  pingIntervalMs: Schema.Int.check(Schema.isGreaterThan(0)),
+  /** The longest wait the Mate takes at random before it redials after this link's planned end or drop. */
+  relinkSpreadMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** Absent while HQ names no usage sender for the link. */
   usage: Schema.optionalKey(LinkUsageSender),
 };
@@ -726,8 +713,7 @@ const TaskMessageDown = Schema.Struct({
   delivery: Schema.optionalKey(DeliveryId),
   /**
    * The task's change, where it opened one: its number in the application and its branch on HQ's git, the
-   * branch a follow-up's working copy starts from. An older HQ names none; an older Mate reads
-   * past it.
+   * branch a follow-up's working copy starts from.
    */
   change: Schema.optionalKey(
     Schema.Struct({
@@ -771,7 +757,7 @@ const ProviderKeysDown = Schema.Struct({
   /**
    * The model the organization picked for its automated Mates, as an OpenCode slug
    * (`nebius/zai-org/GLM-5.3-Flash`, one of `automatedModels`), told again when it changes.
-   * Absent: none picked, or an older HQ — the Mate's default. An older Mate reads past it.
+   * Absent: none picked — the Mate's default.
    */
   model: Schema.optionalKey(TrimmedNonEmptyString),
   version: Schema.optionalKey(DownVersion),
@@ -782,8 +768,7 @@ const ProviderKeysDown = Schema.Struct({
  * HQ with nothing in the URL and proves itself with its project key in the first frame; HQ sends
  * its state. No ticket rides on it: the Mate redeems each ticket a browser presents at HQ's
  * Mate door ({@link TicketRedeemed}). It tells HQ nothing of the organisation's
- * members, and an older HQ's `access` frame is no frame of this union. The frames of tasks, usage
- * and the update policy ride on it.
+ * members. The frames of tasks, usage and the update policy ride on it.
  */
 
 /**
@@ -836,7 +821,7 @@ export const MateStateAnswer = Schema.Struct({
         /**
          * The commit the Mate's main's preview of the repository runs as HQ names it: `mainHead`
          * while it follows main, the pinned commit while held, `null` held with none pinned;
-         * absent from an HQ before it, which reads as following.
+         * absent, it follows main.
          */
         stageHead: Schema.optionalKey(Schema.NullOr(Sha)),
       }),
@@ -884,7 +869,7 @@ export const LinkCommandDown = Schema.Struct({
   timeoutMs: ExecRunInput.fields.timeoutMs,
   /**
    * `parts`: HQ takes the output as `command-output` frames before the result, each stream up to
-   * {@link LINK_COMMAND_OUTPUT_MAX}. Absent: an older HQ, answered in the result frame alone.
+   * {@link LINK_COMMAND_OUTPUT_MAX}. Absent: answered in the result frame alone.
    */
   output: Schema.optionalKey(Schema.Literal("parts")),
 });
@@ -960,7 +945,7 @@ export const KeyLinkUp = Schema.Union([
   Schema.Struct({ type: Schema.Literal("message-taken"), id: Schema.String }),
   /**
    * The Mate could not read the message (an `about` this build does not know): HQ logs `about`, what the
-   * Mate read there, and stops sending it until the Mate's messages protocol rises. An older HQ ignores it.
+   * Mate read there, and stops sending it until the Mate's messages protocol rises.
    */
   Schema.Struct({
     type: Schema.Literal("message-refused"),
@@ -1039,13 +1024,12 @@ export const KeyLinkDown = Schema.Union([
     ...OpeningFields,
   }),
   /**
-   * A session HQ ended: a delivery, kept for the Mate's later links until it answers `delivery-ack`;
-   * one without `delivery` closes it on this link alone.
+   * A session HQ ended: a delivery, kept for the Mate's later links until it answers `delivery-ack`.
    */
   Schema.Struct({
     type: Schema.Literal("close-session"),
     sessionId: Schema.String,
-    delivery: Schema.optionalKey(DeliveryId),
+    delivery: DeliveryId,
   }),
   /** A delivery: HQ queued the Preview build `id` for the Mate to take; the build is read from HQ. */
   Schema.Struct({
@@ -1055,8 +1039,8 @@ export const KeyLinkDown = Schema.Union([
   }),
   /**
    * A delivery: `main` of the application's repository `repo` moved to `sha`, the value zcp moves
-   * its `main` to, with the commit the Mate's main's preview now runs (`stageHead`, absent from
-   * an HQ before it).
+   * its `main` to, with the commit the Mate's main's preview now runs (`stageHead`, absent
+   * while it follows main).
    */
   Schema.Struct({
     type: Schema.Literal("merged"),
@@ -1098,13 +1082,13 @@ export const KeyLinkDown = Schema.Union([
   /**
    * A delivery: a person opened the open change #`number`'s asleep previews; zcp starts every
    * stopped preview of the change. `previews` and `branch` are the change's previews word and
-   * branch HQ read with the wake (an HQ before them sends neither).
+   * branch HQ read with the wake.
    */
   Schema.Struct({
     type: Schema.Literal("wake"),
     number: Schema.Number,
-    previews: Schema.optionalKey(Schema.String),
-    branch: Schema.optionalKey(Schema.String),
+    previews: Schema.String,
+    branch: Schema.String,
     delivery: DeliveryId,
   }),
   /**

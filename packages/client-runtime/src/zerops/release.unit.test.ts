@@ -17,6 +17,8 @@ const WEB = "5e6f7a8b".repeat(5);
 const OLD = "9c9c9c9c".repeat(5);
 
 const release = (tag: string, entries: ReadonlyArray<ReleaseEntry>): FlowRelease => ({
+  effects: [],
+  tags: [],
   tag,
   verdict: "approved",
   detail: undefined,

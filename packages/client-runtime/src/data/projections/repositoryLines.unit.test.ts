@@ -22,6 +22,7 @@ const kept = (name: string) =>
     updatedAt: syncedAt,
     remote: null,
     github: null,
+    main: { branch: "main", head: null, movedAt: null, movedBy: null },
   }) as const;
 const synced = (name: string): RepoListEntry & { readonly github: string } => ({
   ...kept(name),
@@ -105,10 +106,11 @@ it("PJ-MIRROR-PAUSED: A mirror HQ says stands still for HQ's own production rule
 });
 
 // witness: packages/client-runtime/src/zerops/repoState.ts |   const branchWords = branch === undefined ? undefined : `follows ${branch}`; →   const branchWords = undefined;
-it("PJ-MAIN-BRANCH: A repository kept on GitHub names on its line the default branch Mate's main follows there, as HQ names it, and one whose HQ names none says its push alone; breaks: a repository following trunk reads as if it followed a main", () => {
-  const trunk = { ...synced("app"), mirror: { syncedAt, divergedSince: null, branch: "trunk" } };
+it("PJ-MAIN-BRANCH: A repository kept on GitHub names on its line the default branch Mate's main follows there, as HQ names it; breaks: a repository following trunk reads as if it followed a main", () => {
+  const app = synced("app");
+  const trunk = { ...app, main: { ...app.main, branch: "trunk" } };
   expect([
     repositoryLinesOf([trunk], context).lines[0]?.text,
     repositoryLinesOf([synced("web")], context).lines[0]?.text,
-  ]).toEqual(["follows trunk · pushed 4 minutes ago", "pushed 4 minutes ago"]);
+  ]).toEqual(["follows trunk · pushed 4 minutes ago", "follows main · pushed 4 minutes ago"]);
 });

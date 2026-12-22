@@ -343,7 +343,7 @@ const tagAskedAgain = (
 ): boolean => {
   const listed = releasesOf(read, intent.appId)
     .find(({ tag }) => tag === intent.tag)
-    ?.tags?.find(({ repo }) => repo === intent.repo)?.github;
+    ?.tags.find(({ repo }) => repo === intent.repo)?.github;
   if (listed == null) return false;
   const result = receipt.acceptance.kind === "accepted" ? receipt.acceptance.result : undefined;
   const answered = isPushTagAgainAnswer(result) ? result.tag.github : null;

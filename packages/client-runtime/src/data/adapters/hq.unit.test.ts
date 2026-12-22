@@ -2275,6 +2275,9 @@ it.effect(
           hash,
           vault: { state: "known", gaps: [] },
           operations: [],
+          steps: [],
+          jobs: [],
+          tags: [],
         }) as unknown as ReleaseServicePlan;
       const started = yield* Deferred.make<void>();
       const older = yield* Deferred.make<ReleaseServicePlan>();
@@ -2320,64 +2323,25 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "app-deploys") return deploysServed ? [registered] : []; → void 0;
+// witness: packages/client-runtime/src/data/families/hqMateDetail.ts | ...(appId === undefined || appId === "" ? {} : { appId }), →
 it.effect(
-  "AD-DEPLOYS-SERVED: An application's app-deploys is asked only of an HQ whose Core says it serves it; breaks: an HQ before it refuses the whole request as malformed, the app-detail asked beside it with it, and the screen stays reading",
+  "AD-MATE-DETAIL-ASKED: A Mate's mate-detail is asked of HQ with the application it is placed in; breaks: HQ answers it for no application, and the Mate's stage and parts stay empty",
   () =>
     Effect.gen(function* () {
-      const appId = APPLICATION_DETAIL.appId;
-      for (const [core, asked] of [
-        [{}, 0],
-        [{ appDeploys: 1 }, 1],
-      ] as const) {
-        const { fixture, link, fiber } = yield* opened("org");
-        const release = link.demandDetail({ family: "hqAppDeliveries", ownerId: appId });
-        yield* settle;
-        const ready = scopeReady(NAVIGATION);
-        yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1, ...core } });
-        yield* settle;
-        const deploys = fixture.sent
-          .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
-          .filter(({ scope }) => scope.kind === "app-deploys");
-        expect(deploys).toHaveLength(asked);
-        release();
-        link.stop();
-        yield* Fiber.interrupt(fiber);
-      }
-    }),
-);
-
-// witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "mate-detail") return mateDetailServed ? [registered] : []; → void 0;
-it.effect(
-  "AD-MATE-DETAIL-SERVED: A Mate's mate-detail is asked only of an HQ whose Core says it serves it, with the application it is placed in; breaks: an HQ before it refuses the whole request as malformed, and every scope asked with it stays reading",
-  () =>
-    Effect.gen(function* () {
-      for (const [core, asked] of [
-        [{}, 0],
-        [{ mateDetail: 1 }, 1],
-      ] as const) {
-        const { fixture, link, fiber } = yield* opened("org");
-        const release = link.demandDetail({
-          family: "hqMateDetail",
-          ownerId: "mate-project/app-1",
-        });
-        yield* settle;
-        const ready = scopeReady(NAVIGATION);
-        yield* fixture.send({ ...ready, core: { ...ready.core, appWork: 1, ...core } });
-        yield* settle;
-        const mates = fixture.sent
-          .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
-          .filter(({ scope }) => scope.kind === "mate-detail");
-        expect(mates).toHaveLength(asked);
-        if (asked === 1)
-          expect(mates[0]!.scope).toEqual({
-            kind: "mate-detail",
-            projectId: "mate-project",
-            appId: "app-1",
-          });
-        release();
-        link.stop();
-        yield* Fiber.interrupt(fiber);
-      }
+      const { fixture, link, fiber } = yield* opened("org");
+      const release = link.demandDetail({
+        family: "hqMateDetail",
+        ownerId: "mate-project/app-1",
+      });
+      yield* settle;
+      const mates = fixture.sent
+        .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+        .filter(({ scope }) => scope.kind === "mate-detail");
+      expect(mates.map(({ scope }) => scope)).toEqual([
+        { kind: "mate-detail", projectId: "mate-project", appId: "app-1" },
+      ]);
+      release();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
     }),
 );

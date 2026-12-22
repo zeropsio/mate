@@ -471,8 +471,8 @@ export const HqAppTask = Schema.Struct({
   /** Where to follow it in Mate (its own conversation, or its Mate's page). */
   link: Schema.NullOr(Schema.String),
   /**
-   * The Board's fields, answered only to a read that opts in (`HQ_BOARD_READ`); an HQ that answers
-   * without them names none of a task's sources, takers or linked changes, and no `taken` state.
+   * The Board's fields, answered only to a read that opts in (`HQ_BOARD_READ`); without it a task
+   * names no source, taker or linked change, and no `taken` state.
    * Where it came from (a person's Put on board is `conversation`; their New task on the Board
    * itself, `board`).
    */
@@ -502,18 +502,16 @@ export const HqAppTask = Schema.Struct({
   /**
    * What its automated Mate said it did: the closing words of its latest done, which the Mate
    * wrote for everyone where the task came from. `null` while it is not done, and for a task a
-   * person took; absent from an HQ that keeps none.
+   * person took.
    */
   result: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /**
    * Its Mate's latest word on the crew run for it (`HqTaskProgress`), kept while a person has it
-   * taken and after it ended; `null` for a task nobody took or whose Mate told none; absent from an
-   * HQ that keeps none.
+   * taken and after it ended; `null` for a task nobody took or whose Mate told none.
    */
   progress: Schema.optionalKey(KnownTaskProgress),
   /**
    * The Mate its put named to take it (`HqPutTaskRequest.forMate`), by project id; `null`: any Mate.
-   * Absent from an HQ that keeps none.
    */
   forMate: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** Whether its put made it urgent: in line before every task that is not. */
@@ -740,7 +738,7 @@ export type HqTaskMessageRequest = typeof HqTaskMessageRequest.Type;
  * `PATCH /api/apps/:appId/tasks/:taskId` `{title?, brief?}`, at least one, bounded as a put: a
  * person's put's words changed by its putter or an owner or admin while no Mate works on it
  * (`editTaskPermission`); HQ answers {@link HqTaskAnswer}, the task with its new words. Another
- * state is refused `409 task_started`; an HQ older than the route answers `404`.
+ * state is refused `409 task_started`.
  */
 export const HqEditTaskRequest = Schema.Struct({
   title: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(BOARD_TITLE_MAX))),
@@ -761,7 +759,7 @@ export type HqTaskStartedRequest = typeof HqTaskStartedRequest.Type;
  * `POST /api/mate/tasks/:taskId/progress` `{seq, state, done, total}` → `204` (the Mate's project
  * key): its Mate's latest word on the crew run for a task its person took on this Mate, `done` of
  * `total` the run's pieces. HQ keeps it only while the task is taken here and only above the `seq`
- * it holds; a `seq` not above answers `204` and changes nothing. An older HQ answers `404`.
+ * it holds; a `seq` not above answers `204` and changes nothing.
  */
 export const HqTaskProgressRequest = Schema.Struct({
   seq: Schema.Int.check(Schema.isGreaterThan(0)),

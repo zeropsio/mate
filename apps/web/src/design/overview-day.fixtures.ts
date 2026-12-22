@@ -223,6 +223,7 @@ function change(entry: DayChange, at: string): HqNavigationChange {
     standing,
     may: entry.ask === "merge" ? ["review", "merge"] : ["review"],
     asks: entry.ask !== undefined,
+    open: null,
     ...(entry.accepted === true
       ? { acceptedVersion: { number: 1, acceptedAt: at, heads: { app: head }, title: entry.title } }
       : {}),
@@ -477,6 +478,10 @@ export function overviewDay(
                         state: "live" as const,
                         endedAt: minutesAgo(3_000),
                         leftOut: [],
+                        requestedBy: "user-1",
+                        failed: [],
+                        steps: [],
+                        jobs: [],
                       }
                     : {
                         id: `${project.id}-rollout`,
@@ -485,6 +490,9 @@ export function overviewDay(
                         state: "failed" as const,
                         endedAt: minutesAgo(5),
                         leftOut: [],
+                        failed: [],
+                        steps: [],
+                        jobs: [],
                       },
               },
             ],
@@ -500,6 +508,7 @@ export function overviewDay(
               gate: { allow: true },
               releaser: { allow: true },
               inFlight: null,
+              fromRoot: false,
             },
     });
   });

@@ -68,7 +68,7 @@ export function startPlaceRows(
       rows.push({ kind: "into", number: place.change, answer: `into:${place.change}` });
       continue;
     }
-    // HQ's word when it gives one; from an HQ that does not say, the place stands where zcp put it.
+    // HQ's word when it gives one; without one the place stands where zcp put it.
     const standsOnAccepted =
       now?.startPlace === undefined ? place.version !== undefined : now.startPlace === "accepted";
     const version = standsOnAccepted ? (now?.acceptedVersion?.number ?? place.version) : undefined;

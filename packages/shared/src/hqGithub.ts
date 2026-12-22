@@ -40,8 +40,8 @@ export const HqGithubRepository = Schema.Struct({
   fullName: Schema.String,
   private: Schema.Boolean,
   defaultBranch: Schema.String,
-  /** GitHub's own flag: archived, it takes no push. Absent from an HQ before it read it: not archived. */
-  archived: Schema.optionalKey(Schema.Boolean),
+  /** GitHub's own flag: archived, it takes no push. */
+  archived: Schema.Boolean,
   /**
    * The Mate code repository whose remote (through any app, or a token) is this GitHub repository:
    * its HQ application id and repository name, and the organization's app its remote goes through
@@ -78,10 +78,9 @@ export const HqGithubReadInstallation = Schema.Struct({
   addedBy: Schema.NullOr(Schema.String),
   /**
    * GitHub granted the app repository creation (or administration) at write on this account, so
-   * HQ can create a repository there (`POST …/remote/app/new`). Absent from recordings and an older
-   * HQ: read as `false`.
+   * HQ can create a repository there (`POST …/remote/app/new`).
    */
-  createsRepositories: Schema.optionalKey(Schema.Boolean),
+  createsRepositories: Schema.Boolean,
 });
 export type HqGithubReadInstallation = typeof HqGithubReadInstallation.Type;
 

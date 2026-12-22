@@ -5,7 +5,7 @@
  * nothing, an invited Owner or Admin hears what is theirs to run. Said once, on the person's first
  * visit as HQ records it (their first sign-in there, on any browser) that finds projects someone
  * else started; later visits are quiet, the person who set HQ up is never welcomed, and someone who
- * started a Mate here is no newcomer. An older HQ that keeps no first sign-in leaves it to this
+ * started a Mate here is no newcomer. While HQ does not answer it is left to this
  * browser's memory, and an Owner or Admin unwelcomed. Pure: the viewer's membership, their first
  * sign-in and what each project offers them arrive read.
  */
@@ -49,7 +49,7 @@ const FIRST_VISIT_MS = 12 * 60 * 60 * 1000;
 
 /**
  * Whether this is the person's first Mate visit as HQ records it: within their first session's
- * life, never for the person who set HQ up. `null` where HQ does not say (an older HQ).
+ * life, never for the person who set HQ up. `null` while HQ's record is not read.
  */
 export function firstVisit(signIn: ArrivalSignIn | undefined, nowMs: number): boolean | null {
   if (signIn === undefined) return null;
@@ -60,7 +60,7 @@ export function firstVisit(signIn: ArrivalSignIn | undefined, nowMs: number): bo
 
 /**
  * Whether HQ's word on a first visit is in for the welcome to decide: its organization record read
- * — or HQ down or refusing, when the browser's memory decides as for an older HQ, so the welcome is
+ * — or HQ down or refusing, when the browser's memory decides, so the welcome is
  * never lost waiting on HQ.
  */
 export function signInSettled(input: {

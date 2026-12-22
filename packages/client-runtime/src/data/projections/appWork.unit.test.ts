@@ -265,6 +265,7 @@ it.effect(
                 hash: "a".repeat(64),
                 vault: { state: "known", gaps: [] },
                 operations: [],
+                tags: [],
               };
             }),
           signal: (scope, step) =>
@@ -415,6 +416,8 @@ const releaseOffer = {
   summary: { subjects: ["Checkout"], changeCount: 2, total: 2, more: 0, atLeast: false },
   gate: { allow: true },
   inFlight: null,
+  releaser: { allow: true },
+  fromRoot: false,
 } as const;
 
 /** A store reading navigation's application and its releases, its offer set by `app`. */
@@ -562,6 +565,7 @@ it("PJ241: A named change takes its Work title from its own record, the applicat
       may: [],
       asks: false,
       work: verdict(number, title),
+      open: null,
     }) satisfies HqChange;
   const named = (keys: ReadonlyArray<string>) =>
     namedWork.derive(readsOfState(store.state()), { orgId: ORG, appId, keys });
@@ -653,6 +657,7 @@ it("PJ-SHEETSTAGE: A change's sheet stands its change as the application's detai
       standing: { draft: null, change: merged ? { kind: "merged", reason: "in Mate" } : null },
       may: [],
       asks: false,
+      open: null,
     }) satisfies HqChange;
   const review = {
     mergeBase: sha,
@@ -732,6 +737,7 @@ it("PJ302: Each open Draft HQ lists stands as its work card stands it, from its 
       standing: { draft: null, change: null },
       may: [],
       asks: false,
+      open: null,
     }) satisfies HqChange;
   const detailScope = hqAppDetailScope(ORG, appId);
   start(store, detailScope);

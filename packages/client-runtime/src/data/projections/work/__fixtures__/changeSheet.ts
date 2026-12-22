@@ -109,13 +109,14 @@ export const KIT_CHANGE: HqChange = {
   standing: { draft: null, change: null },
   may: [],
   asks: false,
+  open: null,
 };
 
 /** The files HQ recorded of the kit's change. */
 const KIT_FILES: ReadonlyArray<RecordedChangeFile> = [
-  { path: "src/server/routes/status.ts", added: 38, deleted: 0, binary: false },
-  { path: "src/server/index.ts", added: 3, deleted: 2, binary: false },
-  { path: ".nvmrc", added: 1, deleted: 1, binary: false },
+  { path: "src/server/routes/status.ts", added: 38, deleted: 0, binary: false, status: "M" },
+  { path: "src/server/index.ts", added: 3, deleted: 2, binary: false, status: "M" },
+  { path: ".nvmrc", added: 1, deleted: 1, binary: false, status: "M" },
 ];
 
 /** The open Drafts a change brought over before the Preview holds, by number, as their Work names them. */

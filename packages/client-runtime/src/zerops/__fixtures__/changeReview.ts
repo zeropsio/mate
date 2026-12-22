@@ -100,7 +100,13 @@ export function reviewFiles(
 ): KitReviewFiles {
   const patches = diff.split(/\n(?=diff --git )/u);
   return {
-    files: counts.map(([path, added, deleted]) => ({ path, added, deleted, binary: false })),
+    files: counts.map(([path, added, deleted]) => ({
+      path,
+      added,
+      deleted,
+      binary: false,
+      status: "M",
+    })),
     diffs: new Map(
       counts.map(([path], index) => [
         path,
@@ -331,6 +337,7 @@ export function reviewChange({
                   binary: false,
                   added: file.additions,
                   deleted: file.deletions,
+                  status: "M",
                 }))
               : null,
           },

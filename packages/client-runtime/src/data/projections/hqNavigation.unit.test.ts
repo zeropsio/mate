@@ -59,6 +59,7 @@ const CHANGE = {
   standing: { draft: null, change: null },
   may: [],
   asks: false,
+  open: null,
 } as const;
 const person = {
   mine: true,
@@ -225,15 +226,17 @@ const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(sta
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) → if (release !== undefined && release.requestedBy === viewer)
 it("PJ198: A production release HQ says failed or refused asks the requester even when it created no delivery jobs, a failed deploy followed by a refused attempt too; breaks: the Board asks about a release still on its way or live", () => {
-  const withoutRequester = {
+  const failed = {
     id: "rollout",
     tag: "v1.0.0",
     state: "failed",
     endedAt: "2026-12-03T08:00:00Z",
     leftOut: [],
+    requestedBy: "user",
+    failed: [],
+    steps: [],
+    jobs: [],
   } satisfies ReleaseRollout;
-  const failed = { ...withoutRequester, requestedBy: "user" };
-  const { state: _unsaid, ...older } = failed;
   const cases: ReadonlyArray<readonly [ReleaseRollout, boolean]> = [
     [failed, true],
     [{ ...failed, failed: failedThenRefused.failed }, true],
@@ -242,8 +245,6 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
     [{ ...failed, state: "rolling", endedAt: null }, false],
     [{ ...failed, state: "planned", endedAt: null }, false],
     [{ ...failed, state: "live" }, false],
-    [older, false],
-    [withoutRequester, false],
   ];
   for (const [release, asksReader] of cases) {
     const app = hqAppDeploysFamily.hq!.decode(
@@ -308,6 +309,9 @@ it("PJ276: A failed release reads failed to everyone who sees the project, whoev
     endedAt: "2026-12-03T08:00:00Z",
     leftOut: [],
     requestedBy: "colleague",
+    failed: [],
+    steps: [],
+    jobs: [],
   } satisfies ReleaseRollout;
   const app = hqAppDeploysFamily.hq!.decode(
     {
@@ -820,6 +824,8 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
             code: "first-setup",
           },
           inFlight: null,
+          releaser: { allow: true },
+          fromRoot: false,
         },
         putLive,
       },

@@ -72,6 +72,7 @@ const change = {
   standing: { draft: null, change: null },
   may: [],
   asks: false,
+  open: null,
 } satisfies HqChange;
 
 const revision = { heads: { web: head }, text: "description-3", state: "ready" } as const;

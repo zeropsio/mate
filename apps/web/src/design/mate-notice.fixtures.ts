@@ -181,6 +181,7 @@ const conflictingChange: HqChange = {
   standing: { draft: null, change: { kind: "conflict", notice: "taken" } },
   may: [],
   asks: false,
+  open: null,
 };
 
 export const noticeChanges = {

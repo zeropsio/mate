@@ -8,15 +8,19 @@ import { releaseStalled } from "./release.ts";
 import { releaseFailureOf } from "./releaseFacts.ts";
 
 const at = (state: ReleaseRollout["state"], tag = "v1.0.0"): ReleaseRollout => ({
-  id: `rollout-${state ?? "unsaid"}`,
+  id: `rollout-${state}`,
   tag,
-  ...(state === undefined ? {} : { state }),
+  requestedBy: "ada",
+  state,
   endedAt: null,
   leftOut: [],
+  failed: [],
+  steps: [],
+  jobs: [],
 });
 
 // witness: packages/client-runtime/src/zerops/productionRollout.ts | if (states.every((state) => state === "live" || state === "refused")) return "refused"; → if (states.some((state) => state === "refused")) return "refused";
-it("ZV-ROLLOUT-JOIN: Production's standing joins HQ's word over productions: on its way while any is, refused only where HQ refused each that is not live, unknown where an HQ says no state; breaks: a production that failed reads refused beside one HQ refused", () => {
+it("ZV-ROLLOUT-JOIN: Production's standing joins HQ's word over productions: on its way while any is, refused only where HQ refused each that is not live; breaks: a production that failed reads refused beside one HQ refused", () => {
   const joined = (...rollouts: ReadonlyArray<ReleaseRollout | null>) =>
     productionRolloutOf(rollouts, "v1.0.0")?.state;
   expect([
@@ -26,9 +30,8 @@ it("ZV-ROLLOUT-JOIN: Production's standing joins HQ's word over productions: on 
     joined(at("live"), at("refused")),
     joined(at("failed"), at("refused")),
     joined(at("failed"), null, at("refused", "v0.9.0")),
-    joined(at(undefined), at("live")),
     joined(null),
-  ]).toEqual(["rolling", "planned", "live", "refused", "failed", "failed", undefined, undefined]);
+  ]).toEqual(["rolling", "planned", "live", "refused", "failed", "failed", undefined]);
   expect(productionRolloutOf([null, at("rolling", "v2.0.0")])?.tag).toBe("v2.0.0");
 });
 

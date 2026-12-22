@@ -112,7 +112,7 @@ export type UsageOwnersStatus = "resolving" | "resolved" | "unavailable";
 /**
  * Where HQ's people stand for the Usage page: `idle` with nobody signed in, `loading` until HQ or
  * this browser's memory of it names them, `ready` once named, `failed` where HQ answered naming
- * nobody — one from before the overviews.
+ * nobody.
  */
 export type UsagePeopleStatus = "idle" | "loading" | "ready" | "failed";
 

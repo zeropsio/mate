@@ -82,6 +82,7 @@ const repository = (
   private: true,
   defaultBranch: "main",
   usedBy,
+  archived: false,
 });
 
 const installation = (
@@ -190,6 +191,7 @@ const entry = (
   role: "project",
   name,
   mainHead: null,
+  main: { branch: "main", head: null, movedAt: null, movedBy: null },
   updatedAt: ago(30),
   ...(canDelete ? { canDelete: { allow: true } } : {}),
   ...rest,

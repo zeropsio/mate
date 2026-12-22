@@ -156,7 +156,7 @@ export const make = Effect.gen(function* () {
         Effect.logWarning("zerops ticket door: the ticket keys could not be kept", cause),
       ),
     );
-  /** HQ's `200` replaces the keys, its `404` (an HQ before signing) leaves none; anything else keeps them. */
+  /** HQ's `200` replaces the keys, its `404` leaves none; anything else keeps them. */
   const fetchKeys = Effect.gen(function* () {
     const environment = config.zerops;
     if (environment === undefined) return;

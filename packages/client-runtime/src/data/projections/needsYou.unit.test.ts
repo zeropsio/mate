@@ -161,6 +161,7 @@ it("PJ204: Needs you follows navigation Work asks even when another Work has rev
     may: ["review", "accept"],
     next: { move: "accept", who: [viewer] },
     updatedAt: at,
+    open: null,
   } as const;
   const current = {
     task: null,
@@ -420,6 +421,9 @@ it("PJ209: Needs you never lists a ready release, and lists a failed release for
                 endedAt: at,
                 leftOut: [],
                 requestedBy: viewer,
+                failed: [],
+                steps: [],
+                jobs: [],
               },
             },
           ],
@@ -551,6 +555,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
         asks: true,
         may: ["review", "accept"],
         updatedAt: at,
+        open: null,
       },
     ],
   });
@@ -1337,6 +1342,7 @@ it("PJ376: A Mate's changes that wait on the reader's review are read from its N
         may: ["review", "accept"],
         next: { move: "accept", who: [viewer] },
         updatedAt: at,
+        open: null,
       },
     ],
   };
@@ -1391,6 +1397,7 @@ it("PJ-SIGNIN: A change whose ask would wake its Mate waits on the reader's Sign
       asks: true,
       may: ["review", "accept"],
       updatedAt: at,
+      open: null,
     }) as const;
   // HQ's applications, again after the seed: the application its Mate's changes wait in.
   const apps = hqAppChangesScope(orgId);
@@ -1439,6 +1446,7 @@ it("PJ-STOPPEDASK: A change whose ask would have its Mate act (Fix, Try again) a
       asks: true,
       may: ["review", "accept"],
       updatedAt: at,
+      open: null,
     }) as const;
   const apps = hqAppChangesScope(orgId);
   store.dispatch({ kind: "stream", key: apps, event: { kind: "attempt" }, now: 0 });
@@ -1529,6 +1537,7 @@ it("PJ-SIGNONCE: A Mate whose sign-in waits on the reader is asked it once: by i
               asks: true,
               may: ["review" as const, "accept" as const],
               updatedAt: at,
+              open: null,
             })),
           },
         },

@@ -31,6 +31,7 @@ const repo = (name: string): RepoListEntry => ({
   mainHead: MAIN,
   updatedAt: at,
   usedBytes: 1_000_000,
+  main: { branch: "main", head: MAIN, movedAt: null, movedBy: null },
 });
 
 const main = (repo: string, state: HqRun["state"], commit = MAIN): HqRun => ({
@@ -131,13 +132,16 @@ const CHANGES: ReadonlyArray<HqChange> = [
   landed(5, "2026-12-13T08:40:00Z", "Pay by card", MAIN),
 ];
 
-/** Its repositories kept on GitHub: app's default branch there is press, api's main (HQ's `mirror.branch`). */
+/** Its repositories kept on GitHub: app's default branch there is press, api's main (HQ's `main.branch`). */
 const KEPT: Readonly<Record<string, string>> = { app: "press", api: "main" };
 const kept = (name: string): RepoListEntry => ({
   ...repo(name),
   ...(KEPT[name] === undefined
     ? {}
-    : { mirror: { syncedAt: at, divergedSince: null, branch: KEPT[name] } }),
+    : {
+        mirror: { syncedAt: at, divergedSince: null },
+        main: { ...repo(name).main, branch: KEPT[name] },
+      }),
 });
 
 const evidence = (

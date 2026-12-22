@@ -839,7 +839,7 @@ export const mateMainPreviewHosts: Projection<string, ReadonlyArray<MainPreviewH
 
 /**
  * A Mate's stage (`HqMateStage`) as its `mate-detail` carries it; none while that is unread or
- * from an HQ that names none, where its main's previews follow main as before.
+ * for a Mate in no application.
  */
 export const mateStageOf: Projection<{ readonly projectId: string }, StageHold | undefined> = {
   name: "mateStageOf",

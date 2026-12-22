@@ -519,8 +519,22 @@ function page(
 const repos = {
   kind: "repos",
   value: [
-    { role: "project", name: "api", mainHead: null, updatedAt: createdAt, remote: null },
-    { role: "project", name: "site", mainHead: commit, updatedAt: createdAt, remote: null },
+    {
+      role: "project",
+      name: "api",
+      mainHead: null,
+      updatedAt: createdAt,
+      remote: null,
+      main: { branch: "main", head: null, movedAt: null, movedBy: null },
+    },
+    {
+      role: "project",
+      name: "site",
+      mainHead: commit,
+      updatedAt: createdAt,
+      remote: null,
+      main: { branch: "main", head: commit, movedAt: null, movedBy: null },
+    },
   ],
 } as const satisfies DetailRecord;
 const publicAddresses = ["tea-stage", "tea-production", "tea-docs-stage"].map((projectId) => ({

@@ -362,6 +362,7 @@ function askingOverview(
               standing: draft.standing,
               may: ["review"],
               asks: true,
+              open: null,
             },
           ]
         : [],

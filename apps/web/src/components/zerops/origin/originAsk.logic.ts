@@ -360,7 +360,7 @@ function mountStepOf(input: {
     .find((each) => each.repository.fullName.toLowerCase() === wanted);
   const usedBy = reach?.repository.usedBy ?? null;
   if (reach !== undefined)
-    return reach.repository.archived === true
+    return reach.repository.archived
       ? { kind: "archived", repository: reach.repository.fullName }
       : usedBy !== null
         ? {

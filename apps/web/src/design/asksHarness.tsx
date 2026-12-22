@@ -1026,13 +1026,21 @@ const MIRROR_READY = {
       manageUrl: "https://github.com/organizations/acme/settings/installations/7001",
       createsRepositories: false,
       repositories: [
-        { id: 1, fullName: "acme/shop", private: true, defaultBranch: "main", usedBy: null },
+        {
+          id: 1,
+          fullName: "acme/shop",
+          private: true,
+          defaultBranch: "main",
+          usedBy: null,
+          archived: false,
+        },
         {
           id: 2,
           fullName: "acme/api",
           private: true,
           defaultBranch: "main",
           usedBy: { application: "app-store", repo: "api", githubAppId: 41 },
+          archived: false,
         },
       ],
     },
@@ -1046,7 +1054,14 @@ const MIRROR_READY = {
       manageUrl: "https://github.com/organizations/octo-org/settings/installations/7002",
       createsRepositories: false,
       repositories: [
-        { id: 3, fullName: "octo-org/site", private: false, defaultBranch: "main", usedBy: null },
+        {
+          id: 3,
+          fullName: "octo-org/site",
+          private: false,
+          defaultBranch: "main",
+          usedBy: null,
+          archived: false,
+        },
       ],
     },
   ],
@@ -1080,6 +1095,7 @@ const MIRROR_APPS_ANOTHERS: GitMirrorApps = {
           private: false,
           defaultBranch: "main",
           usedBy: { application: "app-store", repo: "site", githubAppId: 41 },
+          archived: false,
         },
       ],
     },
@@ -1163,7 +1179,14 @@ const ADA_INSTALLED: ReadyApps = {
       manageUrl: "https://github.com/settings/installations/7003",
       createsRepositories: false,
       repositories: [
-        { id: 5, fullName: "ada-lee/blog", private: false, defaultBranch: "main", usedBy: null },
+        {
+          id: 5,
+          fullName: "ada-lee/blog",
+          private: false,
+          defaultBranch: "main",
+          usedBy: null,
+          archived: false,
+        },
       ],
     },
   ],
@@ -1182,7 +1205,14 @@ const ADA_WAITING: ReadyApps = {
       manageUrl: "https://github.com/settings/installations/7004",
       createsRepositories: false,
       repositories: [
-        { id: 6, fullName: "ada-lee/notes", private: true, defaultBranch: "main", usedBy: null },
+        {
+          id: 6,
+          fullName: "ada-lee/notes",
+          private: true,
+          defaultBranch: "main",
+          usedBy: null,
+          archived: false,
+        },
       ],
     },
   ],
@@ -1437,6 +1467,7 @@ function Mirror() {
                 name: MIRROR.repo,
                 mainHead: null,
                 updatedAt: "2026-11-09T10:00:00Z",
+                main: { branch: "main", head: null, movedAt: null, movedBy: null },
               }}
               fresh={new Set()}
               nameOf={(id) => PEOPLE[id]}

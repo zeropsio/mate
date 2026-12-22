@@ -2350,7 +2350,7 @@ it("WSA-REVIEW-OPEN: A change GitHub's reviewer asked changes of draws Open the 
         githubReview: { state: "changes_requested", said: "Use capitals.", url },
       },
     },
-  } as Parameters<typeof navigationStandingLiteral>[2];
+  } as unknown as Parameters<typeof navigationStandingLiteral>[2];
   const change = navigationStandingLiteral(22, "Show opening hours", literal);
   const standingReader = { mateName: "Opal", userId: "dana", person: () => "Dana" };
   const step = changeWorkStep(change, standingReader);

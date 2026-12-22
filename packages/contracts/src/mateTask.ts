@@ -93,7 +93,7 @@ export const ConversationSource = Schema.Struct({
   conversationId: TrimmedNonEmptyString,
   /**
    * The conversation's item it was put at: its trace card stands after it. Null or absent where the
-   * put named none (an older Mate, an older HQ): the card stands at the conversation's end.
+   * put named none (an older Mate): the card stands at the conversation's end.
    */
   itemId: Schema.optionalKey(Schema.NullOr(TrimmedNonEmptyString)),
   title: SourceTitle,
@@ -195,8 +195,8 @@ export const MateTask = Schema.Struct({
   limits: MateTaskLimits,
   /**
    * Who its commits are by, where its application mirrors to GitHub through the organization's
-   * app and HQ knows the app's bot; absent otherwise (a token's mirror, none, GitHub out of reach),
-   * and from an older HQ: the Mate leaves its working copies' author as it is.
+   * app and HQ knows the app's bot; absent otherwise (a token's mirror, none, GitHub out of reach):
+   * the Mate leaves its working copies' author as it is.
    */
   commitAuthor: Schema.optionalKey(MateTaskCommitAuthor),
 });

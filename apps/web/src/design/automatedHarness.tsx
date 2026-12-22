@@ -153,7 +153,7 @@ const KEY_SET: OrgAiKeysRead = {
 };
 const NONE: AppIntakeRead = { intake: null, action: { kind: "idle" }, answer: null };
 const TAKING: AppIntakeRead = {
-  intake: { repo: "acme/tea-shop", label: "mate", waiting: 3 },
+  intake: { repo: "acme/tea-shop", label: "mate", waiting: 3, health: null },
   action: { kind: "done", verb: "set" },
   answer: null,
 };

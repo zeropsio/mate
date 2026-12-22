@@ -4,7 +4,7 @@ import { draftSettingLiterals, newWorkStartLiteral } from "./__fixtures__/draftS
 import { draftSettingRows } from "./draftSettings.ts";
 
 // witness: packages/client-runtime/src/zerops/draftSettings.ts | newWorkStart: newWorkStart?.value, → newWorkStart: newWorkStart?.value ?? "ask",
-it("ZV314: The new work setting shows the value HQ holds and stays absent until HQ supplies one; breaks: the page offers a setting an older HQ cannot save", () => {
+it("ZV314: The new work setting shows the value HQ holds and stays absent until HQ supplies one; breaks: the page offers a setting before HQ's value is read", () => {
   const { dropDeletesBranch } = draftSettingLiterals.all;
   expect(draftSettingRows(undefined, dropDeletesBranch)?.newWorkStart).toBeUndefined();
   expect(draftSettingRows(newWorkStartLiteral, undefined)?.newWorkStart).toBe("ask");

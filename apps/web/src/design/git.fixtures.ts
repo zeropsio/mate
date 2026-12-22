@@ -59,6 +59,7 @@ function app(
       standing: row.standing,
       may: row.may,
       asks: row.asks,
+      open: null,
     })),
     releaseOffer: null,
     projectIds,
@@ -74,6 +75,7 @@ function repo(name: string, usedBytes: number, follows?: string): RepoListEntry 
     role: "project",
     name,
     mainHead: null,
+    main: { branch: "main", head: null, movedAt: null, movedBy: null },
     updatedAt: at,
     usedBytes,
     ...(follows ? { follows } : {}),
@@ -113,6 +115,7 @@ function change(
     standing: { draft: null, change: { kind: conflicting ? "conflict" : "mergeable" } },
     may: conflicting ? ["review", "drop"] : ["review", "merge", "drop"],
     asks: true,
+    open: null,
   };
 }
 

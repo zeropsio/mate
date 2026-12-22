@@ -288,6 +288,7 @@ function gitFlow(
       via: "token" as const,
       githubAppId: null,
     },
+    main: { branch: "main", head: sha, movedAt: null, movedBy: null },
   };
   const { environments: environmentInputs } = canonicalGroupStopsOf({
     environments: [environment],

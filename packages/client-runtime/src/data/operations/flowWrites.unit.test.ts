@@ -90,6 +90,8 @@ it.effect("OP36: A release HQ records as refused ends failed, in HQ's words", ()
       state: "refused",
       reason: "Production is busy.",
       rollbackOf: null,
+      effects: [],
+      tags: [],
     };
     const operations = submitThroughHq(store, {
       release: async () => ({ made, deploys: undefined }),
@@ -129,6 +131,8 @@ it.effect(
         state: "approved",
         reason: null,
         rollbackOf: null,
+        effects: [],
+        tags: [],
       };
       const writes: unknown[] = [];
       const store = makeAccountStore(AtomRegistry.make());
@@ -152,6 +156,7 @@ it.effect(
           candidateKey,
           vault: { state: "known", gaps: [] },
           operations: [{ kind: "create", service: "api", settings: {}, cost: "" }],
+          tags: [],
         },
         "available",
         candidateKey,
@@ -245,6 +250,8 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
         gate: { allow: true },
         releaseTarget: ATTACHMENT,
         inFlight: null,
+        releaser: { allow: true },
+        fromRoot: false,
       },
     },
   });
@@ -253,8 +260,21 @@ function gitProduction(preflight: ReadonlyArray<HqGitReleasePreflight>) {
     repos: {
       kind: "repos",
       value: [
-        { role: "setup", name: "group", mainHead: GROUP, updatedAt: AT },
-        { role: "project", name: "api", mainHead: API, updatedAt: AT, remote: REMOTE },
+        {
+          role: "setup",
+          name: "group",
+          mainHead: GROUP,
+          updatedAt: AT,
+          main: { branch: "main", head: GROUP, movedAt: null, movedBy: null },
+        },
+        {
+          role: "project",
+          name: "api",
+          mainHead: API,
+          updatedAt: AT,
+          remote: REMOTE,
+          main: { branch: "main", head: API, movedAt: null, movedBy: null },
+        },
       ],
     },
     ...Object.fromEntries(
@@ -595,6 +615,7 @@ function navigationLists(store: AccountStore, changes: ReadonlyArray<HqChange>) 
             standing: { draft: null, change: null },
             may: ["merge"],
             asks: false,
+            open: null,
           })),
         },
       } as never,

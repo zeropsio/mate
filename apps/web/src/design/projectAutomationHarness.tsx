@@ -860,7 +860,7 @@ const SCHEDULE = {
 };
 const SOURCES = (waiting: number) =>
   sourceRows({
-    intake: { repo: SHOP, label: "mate", waiting },
+    intake: { repo: SHOP, label: "mate", waiting, health: null },
     slack: known({ channel: { appId: "plant-shop", channelId: "C042", channel: "shop-requests" } }),
     discord: known({ channel: null }),
     webhooks: known([]),
@@ -870,7 +870,7 @@ const SOURCES = (waiting: number) =>
   });
 /** Seven sources, Discord not connected to the organization. */
 const SEVEN = sourceRows({
-  intake: { repo: SHOP, label: "mate", waiting: 1 },
+  intake: { repo: SHOP, label: "mate", waiting: 1, health: null },
   slack: known({ channel: { appId: "plant-shop", channelId: "C042", channel: "shop-requests" } }),
   discord: known({ channel: { appId: "plant-shop", channelId: "D7", channel: "greenhouse" } }),
   webhooks: known([{ id: "w1" }, { id: "w2" }]),
@@ -3107,7 +3107,7 @@ const SESSIONS: ReadonlyArray<readonly [string, TaskSession]> = [
 ];
 
 const INTAKE: AppIntakeRead = {
-  intake: { repo: "acme/tea-shop", label: "mate", waiting: 1 },
+  intake: { repo: "acme/tea-shop", label: "mate", waiting: 1, health: null },
   action: { kind: "idle" },
   answer: null,
 };

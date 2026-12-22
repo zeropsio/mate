@@ -277,6 +277,7 @@ const DRAFT_CHANGE: HqChange = {
   standing: { draft: null, change: { kind: "mergeable" } },
   may: ["review"],
   asks: true,
+  open: null,
 };
 const owner = JSON.stringify({ link: { appId: "nextstore", number: 2 } });
 /** HQ's record of Draft #2 with the files it changed, as its Changes count and its Files read it. */
@@ -454,7 +455,13 @@ const asleepDraft: AppAddress = { ...A.draft, open: false, answers: "stopped", s
 const recorded = (
   files: ReadonlyArray<readonly [path: string, added: number, deleted: number, binary?: boolean]>,
 ): KitReviewFiles => ({
-  files: files.map(([path, added, deleted, binary = false]) => ({ path, added, deleted, binary })),
+  files: files.map(([path, added, deleted, binary = false]) => ({
+    path,
+    added,
+    deleted,
+    binary,
+    status: "M",
+  })),
   diffs: new Map(),
 });
 

@@ -18,7 +18,13 @@ const appsSeeing = (repositories: ReadonlyArray<{ readonly fullName: string }>) 
   installations: [{ appId: 5, account: "KRLS2020", standing: "accepted", repositories }],
 });
 const lineOf = (apps: ReturnType<typeof appsSeeing>) =>
-  repoState({ remote: stoppedRemote as never }, { apps, orgName: "Acme", now: NOW }).line;
+  repoState(
+    {
+      remote: stoppedRemote as never,
+      main: { branch: "main", head: null, movedAt: null, movedBy: null },
+    },
+    { apps, orgName: "Acme", now: NOW },
+  ).line;
 
 // witness: packages/client-runtime/src/zerops/repoState.ts |           : unseen →           : false
 it("ZV-APP-UNSEEN: An app remote stopped on an account where the app is installed but no longer sees the repository says the app may no longer see it, and GitHub's refusal stays the words where it still lists it; breaks: the person reads 'GitHub refused the app's access' and looks for a broken install instead of the repository dropped from its Repository access (audit 22)", () => {

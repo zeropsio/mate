@@ -19,8 +19,8 @@ import {
 import type { HqDecision } from "@t3tools/shared/hqOffers";
 
 /**
- * A closed decision's code: HQ's `code` beside the sentence it sends as `reason`; an HQ before the code
- * sends only the sentence, which is then what is read.
+ * A closed decision's code: HQ's `code` beside the sentence it sends as `reason`; a refusal without a code is read
+ * by its sentence.
  */
 function codeOf(decision: Extract<HqDecision, { readonly allow: false }>): string {
   return decision.code ?? decision.reason;
@@ -38,12 +38,10 @@ const NOBODY_NAMED: ReleaseMergers = { mergers: undefined, nameOf: () => undefin
  * Whether this reader may release or roll back the application's Production at all, whatever the
  * offer holds (HQ's `releaseOffer.releaser`): who may act on a release or a roll back, and a
  * refusal in HQ's words, naming who releases where the application's limit on who merges holds
- * it. `undefined` while HQ has not said: nothing is claimed, and HQ decides at the press.
+ * it. `undefined` while the application is not read: nothing is claimed, and HQ decides at the press.
  */
 export function releaserOf(
-  app:
-    | { readonly releaseOffer?: { readonly releaser?: HqDecision } | null | undefined }
-    | undefined,
+  app: { readonly releaseOffer?: { readonly releaser: HqDecision } | null | undefined } | undefined,
   { mergers, nameOf }: ReleaseMergers = NOBODY_NAMED,
   verb: Exclude<LimitedVerb, "merge"> = "release",
 ): ReleaseGate | undefined {
@@ -211,7 +209,7 @@ export function releaseOthersOf(
 export function rollbackOthersOf(
   offer:
     | {
-        readonly releaser?: HqDecision | undefined;
+        readonly releaser: HqDecision;
         readonly releasers?: ReadonlyArray<string> | undefined;
       }
     | null

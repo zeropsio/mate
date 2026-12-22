@@ -18,7 +18,7 @@ function draft<const T extends HqDraftStanding>(
   may: ReadonlyArray<HqChangePress>,
   asks: boolean,
 ) {
-  return { standing: { draft, change: null }, may, asks } as const;
+  return { standing: { draft, change: null }, may, asks, open: null } as const;
 }
 
 function change<const T extends HqAcceptedChangeStanding>(
@@ -26,7 +26,7 @@ function change<const T extends HqAcceptedChangeStanding>(
   may: ReadonlyArray<HqChangePress>,
   asks: boolean,
 ) {
-  return { standing: { draft: null, change }, may, asks } as const;
+  return { standing: { draft: null, change }, may, asks, open: null } as const;
 }
 
 const acceptAndDrop = ["accept", "drop"] as const;
@@ -186,12 +186,14 @@ export const standingLiterals = {
     standing: { draft: { kind: "ready" }, change: { kind: "newer-work" } },
     may: acceptAndDrop,
     asks: true,
+    open: null,
   },
   newerWorkAuthorWorking: {
     standing: { draft: { kind: "working" }, change: { kind: "newer-work" } },
     may: ["drop"],
     asks: false,
     next: { who: "mate", move: "describe" },
+    open: null,
   },
   newerWorkMerger: change({ kind: "newer-work" }, reviewAndDrop, false),
   newerWorkReader: change({ kind: "newer-work" }, review, false),
@@ -271,6 +273,7 @@ export const newerDraftReader = {
   may: [],
   asks: false,
   next: { who: ["dana"], move: "accept" },
+  open: null,
 } as const;
 
 /**
@@ -316,6 +319,7 @@ export function navigationStandingLiteral(
       stands: null,
       ask: answer.asks ? { kind, since } : null,
     },
+    open: null,
     ...answer,
   };
 }
@@ -629,6 +633,7 @@ const sitesRepo = {
   url: "https://hq.example/git/team/sprig/dev.git",
   mainHead: null,
   updatedAt: sitesAcceptedAt,
+  main: { branch: "main", head: null, movedAt: null, movedBy: null },
 } satisfies RepoListEntry;
 
 const sitesDraftChange = {
@@ -1038,6 +1043,7 @@ function overviewChange(
     updatedAt: overviewAt,
     comments: 0,
     authorUserId: "dana",
+    open: null,
     ...answer,
     ...fields,
   };
@@ -1251,6 +1257,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     standing,
     may,
     asks,
+    open,
     next,
     asked,
     mergeCandidates,
@@ -1270,6 +1277,7 @@ export function navigationOfOverviewLiteral(change: HqChange): HqNavigationChang
     standing,
     may,
     asks,
+    open,
     ...(next === undefined ? {} : { next }),
     ...(asked === undefined ? {} : { asked }),
     ...(mergeCandidates === undefined ? {} : { mergeCandidates }),

@@ -35,7 +35,7 @@ interface RevealAskCardProps {
   readonly onReadAgain?: (() => void) | undefined;
   /** Whether the viewer may reveal it again once it hid. */
   readonly mayReveal: boolean;
-  /** Whether pressing again may help where it failed; an HQ that records no reveals never will. */
+  /** Whether pressing again may help where it failed; one HQ will not record never will. */
   readonly mayRetry: boolean;
   readonly onReveal: () => void;
   readonly onNotNow: () => void;

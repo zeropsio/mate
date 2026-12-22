@@ -25,6 +25,7 @@ const opened = {
   subjectId: null,
   subjectLabel: "Add a contact page",
   sha: null,
+  endedAt: null,
 } satisfies HqActivityEntry;
 
 const members = new Map([
@@ -67,6 +68,7 @@ const refresh = {
   subjectId: null,
   subjectLabel: null,
   sha: null,
+  endedAt: null,
 } satisfies HqActivityEntry;
 
 const mates = new Map([

@@ -19,8 +19,8 @@ export interface GitMirrorRepository {
   readonly fullName: string;
   readonly private: boolean;
   readonly defaultBranch: string;
-  /** Archived on GitHub: it takes no push, so no connect. Absent: not archived. */
-  readonly archived?: boolean;
+  /** Archived on GitHub: it takes no push, so no connect. */
+  readonly archived: boolean;
   /**
    * The Mate code repository already connected to it (any app or a token), else `null`; both
    * names `null` where it is an application the viewer may not read. `githubAppId`: the org app
@@ -43,7 +43,7 @@ export interface GitMirrorInstallation {
   /** Zerops user id of the person whose install trip added it; `null` when added on GitHub. */
   readonly addedBy: string | null;
   readonly manageUrl: string;
-  /** HQ can create a repository on this account through the app (absent from an older HQ: `false`). */
+  /** HQ can create a repository on this account through the app. */
   readonly createsRepositories: boolean;
   readonly repositories: ReadonlyArray<GitMirrorRepository>;
 }
@@ -157,7 +157,7 @@ export function useGitMirrorApps(shown = true): {
               standing,
               addedBy: installation.addedBy,
               manageUrl: installation.manageUrl,
-              createsRepositories: installation.createsRepositories ?? false,
+              createsRepositories: installation.createsRepositories,
               repositories: installation.repositories,
             },
           ];

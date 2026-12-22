@@ -192,6 +192,8 @@ it("MN-ENDED-UNREAD: A release card whose releases HQ has not answered yet offer
     inFlight: undefined,
     waiting: 2,
     git: false,
+    releaser: { allow: true },
+    fromRoot: false,
   };
   const cold = releaseOfferView({
     ...base,
@@ -261,6 +263,8 @@ it("MN-ROLLOUT-WORD: A release card says its release goes live only while HQ's r
     inFlight,
     waiting: 0,
     git: false,
+    releaser: { allow: true },
+    fromRoot: false,
   });
   const input = {
     params: { head: "f".repeat(40), suggestion: "v0.1.1" },
@@ -602,6 +606,7 @@ it("MN181: Each reader surface shows an HQ Draft with View and no author presses
         url: lease.repo!,
         mainHead: null,
         updatedAt: firstAt,
+        main: { branch: "main", head: null, movedAt: null, movedBy: null },
       },
     ],
     leases: [lease],

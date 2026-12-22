@@ -129,6 +129,7 @@ export const LIVE_REPOS: ReadonlyArray<typeof RepoListEntry.Type> = [
     },
     mainHead: null,
     updatedAt: ago(60),
+    main: { branch: "main", head: null, movedAt: null, movedBy: null },
   },
 ];
 
