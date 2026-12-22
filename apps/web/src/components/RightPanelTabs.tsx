@@ -121,7 +121,7 @@ const SURFACE_DISABLED_REASONS = {
   browser: "Opens from a Mate's chat",
   mac: "Opens from a Mate's chat",
   data: "Opens from a Mate's chat",
-  git: "Only for Git repositories",
+  git: "Opens from a Mate's chat",
   crew: "Opens from a Mate's chat in crew mode",
   mcp: "Opens from a chat",
   persona: "Update this Mate to give it a persona",

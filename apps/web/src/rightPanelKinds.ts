@@ -99,7 +99,7 @@ const RIGHT_PANEL_KIND_META = {
       label: "Code",
       description: "See what changed, file by file.",
       shortcut: "G",
-      unavailableHint: "Available for Git repositories.",
+      unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => input.zeropsProject,
   },
