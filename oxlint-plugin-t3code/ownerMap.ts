@@ -307,10 +307,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // Whether an agent's account is at its usage limit and until when, as its provider reports its
+    // Whether an agent's plan is at its usage limit and until when, as its provider reports its
     // windows, and the agent a limit's work goes on with: the composer's model control, the
-    // picker's rail, the agents' settings rows and the limit pause read these answers, never a
-    // conversation's pause, which lifts when its work goes on with another agent.
+    // picker's agent rows, the agents' settings rows and the limit pause read these answers, never
+    // a conversation's pause, which lifts when its work goes on with another agent.
     concept: "agent usage limit",
     owner: [`${WEB}/components/chat/agentUsageLimit.ts`],
     answer: [
