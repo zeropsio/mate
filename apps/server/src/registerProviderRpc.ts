@@ -66,19 +66,20 @@ export const registerProviderRpc = ({
         WS_METHODS.providerUploadFeedback,
         Effect.flatMap(sessionThread(input.threadId), (thread) =>
           thread === undefined
-            ? Effect.fail(
-                new ProviderUploadFeedbackError({ threadId: input.threadId, sessionGone: true }),
-              )
+            ? Effect.fail(new ProviderUploadFeedbackError({ threadId: input.threadId }))
             : providerService.uploadFeedback({ ...input, threadId: thread }).pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new ProviderUploadFeedbackError({
-                      threadId: input.threadId,
-                      ...(cause._tag === "ProviderAdapterSessionNotFoundError"
-                        ? { sessionGone: true }
-                        : {}),
-                      cause,
-                    }),
+                Effect.catch((cause) =>
+                  Effect.flatMap(providerService.listSessions(), (sessions) =>
+                    Effect.fail(
+                      new ProviderUploadFeedbackError({
+                        threadId: input.threadId,
+                        ...(sessions.some((session) => session.threadId === thread)
+                          ? {}
+                          : { sessionGone: true }),
+                        cause,
+                      }),
+                    ),
+                  ),
                 ),
               ),
         ),

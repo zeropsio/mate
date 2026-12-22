@@ -361,21 +361,20 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/engine/bridge/translate.ts | if (owner.phase === "opening") { → if (owner.phase === "closed") {
+// witness: apps/server/src/engine/bridge/translate.ts | if (owner.phase === "opening" && !owner.announced) { → if (owner.phase === "opening") {
 it.effect(
-  "PU-LATEEXIT: The exit of the thread's old process, told while the next session opens, does not end that session, and its own exit once open does; breaks: a Grok that dies as a message comes gets a new session at once taken for dead, and the message is refused",
+  "PU-LATEEXIT: The exit of the thread's old process, told while the next session opens, does not end that session, and the session's own exit does, with its words, also before it is recorded as started; breaks: a message after a Grok died is refused, or a Claude that dies as it starts leaves its reason untold",
   () =>
     Effect.gen(function* () {
       const { host } = yield* makeHostHarness({ driver: "grok" });
-      const exit = () =>
-        hostEvent("session.exited", { provider: "grok", payload: { exitKind: "error" } });
+      const exit = (reason: string) =>
+        hostEvent("session.exited", { provider: "grok", payload: { exitKind: "error", reason } });
       yield* host.begin(S1);
       yield* host.record({ kind: "start", session: S1, from: "resume" });
-      yield* host.offer(exit());
-      yield* host.record({ kind: "started" });
-      yield* host.openGate(S1);
+      yield* host.offer(exit("The old one."));
       assert.strictEqual(yield* host.exitWords(S1), undefined);
-      yield* host.offer(exit());
-      assert.notStrictEqual(yield* host.exitWords(S1), undefined);
+      yield* host.offer(hostEvent("session.started", { provider: "grok", payload: {} }));
+      yield* host.offer(exit("Its own."));
+      assert.strictEqual(yield* host.exitWords(S1), "Its own.");
     }),
 );
