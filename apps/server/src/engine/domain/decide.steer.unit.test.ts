@@ -546,7 +546,7 @@ it('ED-LATE-PICKUP: A message steered in as the turn ended by itself, on a drive
   expect(play([...runningWithSteer, steer, turnEnded] as never).state.items[into]).toBeUndefined();
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts |     command.board === true →     command.board !== true
+// witness: apps/server/src/engine/domain/decide.steer.ts |     command.board === true || command.call === true →     command.board !== true && command.call === true
 it("ED-STEER-BOARD: A message sent to be put on the Board and steered into the running turn keeps its Board mark on its item, as a send's does, with the Draft it is about; one typed keeps none; breaks: a Board message steered in loses what it was for, and its words go back without `/board`", () => {
   const steer = { _tag: "Steer", runId: r(1), text: "a login page" } as const;
   const into = `${r(1)}/i/2`;
@@ -555,6 +555,8 @@ it("ED-STEER-BOARD: A message sent to be put on the Board and steered into the r
     text: "a login page",
     from: { kind: "aimed", board: true },
   });
+  const called = play([...runningWithSteer, { ...steer, call: true }] as never).state;
+  expect(called.items[into]?.body).toMatchObject({ from: { kind: "aimed", call: true } });
   const typed = play([...runningWithSteer, steer] as never).state;
   expect(typed.items[into]?.body).toMatchObject({ from: { kind: "person" } });
 });

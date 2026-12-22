@@ -95,6 +95,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly about?: MessageAbout | undefined;
   /** Sent to be put on the Board (Put on board, `/board`): its bubble says so. */
   readonly forBoard?: true | undefined;
+  /** Written and sent for the person on a voice call with the Mate: its bubble says so. */
+  readonly fromCall?: true | undefined;
   /** On an engine conversation, the message waits in the engine's queue: no run took it yet. */
   readonly queued?: true | undefined;
   /** On an engine conversation, the agent moved it behind the turn it was sent into. */

@@ -67,6 +67,8 @@ export interface QueuedComposerMessage {
    * with — a person's Retry included.
    */
   about?: MessageAbout;
+  /** The call wrote and sent it (`ComposerSendIds.fromCall`): so it stays, whatever ids it goes with. */
+  fromCall?: true;
   /**
    * The run that broke off which a press sent it to go on with (`ComposerSendIds.continues`):
    * whatever ids it goes with.
@@ -268,13 +270,17 @@ export function queuedSendAttemptIds(input: {
    * The queued message: the ids its interrupted attempt went with, and a page's ask and what it
    * was written about, which its ids carry whichever they are.
    */
-  readonly message: Pick<QueuedComposerMessage, "sendIds" | "fromPanel" | "about" | "continues">;
+  readonly message: Pick<
+    QueuedComposerMessage,
+    "sendIds" | "fromPanel" | "fromCall" | "about" | "continues"
+  >;
   readonly mint: () => ComposerSendIds;
 }): NonNullable<QueuedComposerMessage["sendIds"]> {
-  const { sendIds, fromPanel, about, continues } = input.message;
+  const { sendIds, fromPanel, fromCall, about, continues } = input.message;
   const ids = input.given ?? sendIds ?? input.mint();
   const asked = fromPanel === true ? { ...ids, fromPanel: true as const } : ids;
-  const aimed = about === undefined ? asked : { ...asked, about };
+  const called = fromCall === true ? { ...asked, fromCall: true as const } : asked;
+  const aimed = about === undefined ? called : { ...called, about };
   return continues === undefined ? aimed : { ...aimed, continues };
 }
 

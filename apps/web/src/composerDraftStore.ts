@@ -440,6 +440,8 @@ export interface ComposerSendIds {
    * the conversation — neither its title nor its subject.
    */
   readonly fromPanel?: true;
+  /** The Mate sent it for the person on a voice call: its bubble says so. */
+  readonly fromCall?: true;
   /**
    * What a page wrote it about (a review's fix: the change, `MessageAbout`): its Mate's row says
    * it works on it while its run is on.

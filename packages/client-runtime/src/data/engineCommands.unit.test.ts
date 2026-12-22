@@ -340,6 +340,28 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/operations/executors/mateEngine.ts |           ...(target.fromCall === undefined ? {} : { fromCall: target.fromCall }), →           ...{},
+it.effect(
+  "ST-CALL: A message sent from a voice call says so, whether it steers the run or starts one; breaks: its bubble reads as typed by the person",
+  () =>
+    Effect.gen(function* () {
+      for (const [running, kind] of [
+        [true, "steer"],
+        [false, "send"],
+      ] as const) {
+        const r = rig(1);
+        r.runs(
+          [engineRun("thread-ada", 1), ...(running ? [working("running")] : [])],
+          SESSION(running),
+        );
+        yield* r.run(
+          viaEngine(r.registry, ENV, engineStartTurn(ENV, { ...turn(), fromCall: true })),
+        );
+        expect(r.calls).toMatchObject([{ kind, fromCall: true }]);
+      }
+    }),
+);
+
 // witness: packages/client-runtime/src/data/engineCommands.ts | engineSteerTarget(readsOfState(host.store.state()), target, attachments.length > 0) → ((row) => row.kind === "known" ? row.value.header.activeRunId : null)(readsOfState(host.store.state()).fact("mateEngineConversation", engineConversationId(target)))
 it.effect(
   "ST62: A message sent when no run works, or the run has not started yet, goes as the conversation's next run",

@@ -51,12 +51,14 @@ export const steer = (b: StepBuilder, command: Extract<Command, { _tag: "Steer" 
       item,
       ...(mate === undefined ? {} : { mate }),
     });
-  // A Board send keeps its mark, as a send's item does: its words go back with `/board`.
+  // A Board send keeps its mark, as a send's item does: its words go back with `/board`. So does
+  // one sent on a call.
   const from: ItemFrom =
-    command.board === true
+    command.board === true || command.call === true
       ? {
           kind: "aimed",
-          board: true,
+          ...(command.board === true ? { board: true as const } : {}),
+          ...(command.call === true ? { call: true as const } : {}),
           ...(command.about === undefined ? {} : { about: command.about }),
         }
       : typedAbout(command.about);

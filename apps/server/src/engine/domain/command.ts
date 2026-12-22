@@ -383,6 +383,8 @@ export type Command =
       readonly about?: MessageAbout;
       /** Sent to be put on the Board (`/board`): its item keeps it, as a send's does. */
       readonly board?: true;
+      /** Sent for the person on a voice call: its item keeps it, as a send's does. */
+      readonly call?: true;
       /** As `Send`'s: the person's agent, model and mode for the next run, set in this step. */
       readonly settings?: TurnSettings;
     }

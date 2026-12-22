@@ -124,7 +124,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/engine/wire/EngineWire.ts | if (input.fromPanel !== true && input.forBoard !== true && input.about === undefined) → if (input.fromPanel !== true && input.about === undefined)
+// witness: apps/server/src/engine/wire/EngineWire.ts |     input.forBoard !== true && →     true &&
 it("ES-FROM-SEND: A send from the web says its source in the keys it has always sent, and the edge maps them to one tagged from: none to typed, a page, a board press or a change to aimed, a taken task to its brief with the words as the ask; breaks: a press on the Board reads as typed and wakes a sleeping turn", () => {
   const text = "Cache the menu.";
   const taken = { taskId: "t1", source };
@@ -137,6 +137,10 @@ it("ES-FROM-SEND: A send from the web says its source in the keys it has always 
     [
       { text, forBoard: true },
       { kind: "aimed", board: true },
+    ],
+    [
+      { text, fromCall: true },
+      { kind: "aimed", call: true },
     ],
     [
       { text, about },
@@ -166,6 +170,10 @@ it("ES-FROM-STEER: A message steered into a sleeping turn keeps of its source wh
     [
       { kind: "aimed", board: true },
       { kind: "aimed", board: true },
+    ],
+    [
+      { kind: "aimed", call: true },
+      { kind: "aimed", call: true },
     ],
     [
       { kind: "aimed", about },

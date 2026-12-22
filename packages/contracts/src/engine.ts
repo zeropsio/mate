@@ -720,6 +720,8 @@ export const ItemFrom = forwardCompatibleUnion({
        * does not start it. Its bubble says so.
        */
       board: Schema.optionalKey(Schema.Literal(true)),
+      /** Written and sent by the Mate for the person on a voice call: its bubble says so. */
+      call: Schema.optionalKey(Schema.Literal(true)),
       /**
        * The Draft the person aimed it at from its card, or a fix asked of it: the turn it starts
        * names that Draft from its first second.

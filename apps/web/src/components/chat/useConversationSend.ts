@@ -886,6 +886,7 @@ export function useConversationSend(input: ConversationSendInput) {
           text: outgoingMessageText,
           ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
+          ...(attemptIds?.fromCall === true ? { fromCall: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
           // Waiting behind the run at work, it says so from its first frame: its run is next.
           ...((
@@ -998,6 +999,7 @@ export function useConversationSend(input: ConversationSendInput) {
             reviewComments: composerReviewCommentsSnapshot,
             agentNotes: notes,
             vaultChanges,
+            ...(attemptIds?.fromCall === true ? { fromCall: true as const } : {}),
             submissionIntent: resolvedSubmissionIntent,
             createdAt: messageCreatedAt,
           });
@@ -1140,6 +1142,7 @@ export function useConversationSend(input: ConversationSendInput) {
           // A page's ask never names the conversation (`ComposerSendIds.fromPanel`).
           ...(attemptIds?.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(forBoard ? { forBoard: true as const } : {}),
+          ...(attemptIds?.fromCall === true ? { fromCall: true as const } : {}),
           ...(attemptIds?.about === undefined ? {} : { about: attemptIds.about }),
           ...(attemptIds?.continues === undefined ? {} : { continues: attemptIds.continues }),
           ...(route.kind === "queue" ? { queued: true as const } : {}),

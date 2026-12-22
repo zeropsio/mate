@@ -229,6 +229,7 @@ export const engineStartTurn =
           ...(input.interactionMode === "plan" ? { interactionMode: "plan" as const } : {}),
           ...(input.fromPanel === true ? { fromPanel: true as const } : {}),
           ...(input.forBoard === true ? { forBoard: true as const } : {}),
+          ...(input.fromCall === true ? { fromCall: true as const } : {}),
           ...(input.about === undefined ? {} : { about: input.about }),
           ...(input.continues === undefined ? {} : { continues: RunId.make(input.continues) }),
           ...(input.taken === undefined ? {} : { taken: input.taken }),
@@ -256,6 +257,7 @@ export const engineStartTurn =
           ...(attachments.length === 0 ? {} : { attachments }),
           ...(input.about === undefined ? {} : { about: input.about }),
           ...(input.forBoard === true ? { forBoard: true as const } : {}),
+          ...(input.fromCall === true ? { fromCall: true as const } : {}),
           ...(settings === undefined ? {} : { settings }),
           commandId: input.message.messageId,
         })

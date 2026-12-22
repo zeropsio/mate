@@ -12,7 +12,14 @@ import {
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
-import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
+import {
+  ArrowUpIcon,
+  ClockIcon,
+  PhoneIcon,
+  RotateCcwIcon,
+  XIcon,
+  SquareKanbanIcon,
+} from "lucide-react";
 import { Button } from "../ui/button";
 import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { MessagePictureBody, useMessagePictureDimensions } from "./MessagePictures";
@@ -298,6 +305,19 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
         >
           <SquareKanbanIcon aria-hidden="true" className="size-3.5" />
           For the Board
+        </Text>
+      ) : null}
+      {/* The Mate wrote it for the person on a call and sent it: said the same way, so the
+          conversation reads true to someone who was not on the call. */}
+      {row.message.fromCall === true ? (
+        <Text
+          className="flex items-center justify-end gap-1.5 pb-1.5"
+          data-message-from-call=""
+          render={<p />}
+          variant="voice"
+        >
+          <PhoneIcon aria-hidden="true" className="size-3.5" />
+          From your call
         </Text>
       ) : null}
       {/* The time and actions sit beside the bubble's foot rather than under it:
