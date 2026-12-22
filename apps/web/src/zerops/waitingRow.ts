@@ -1,0 +1,261 @@
+/** Needs you's items (`needsOfViewer`) as the web's rows: who asks, in which project, and what the press opens. */
+import {
+  workReference,
+  type NeedsYouItem,
+  type ZeropsAgentActivity,
+} from "@t3tools/client-runtime/data";
+import { mateStoppedNamed } from "@t3tools/client-runtime/data/mateStatus";
+import { recordedMateFace } from "@t3tools/client-runtime/zerops";
+import {
+  crewDigestSeat,
+  type crewRunStanding,
+} from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
+import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
+import { workTitleOf } from "@t3tools/client-runtime/zerops/work/workTitle";
+import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
+import {
+  crewWaitingNeed,
+  waitingKindOf,
+  type BoardWait,
+  type WaitingItem,
+  type WaitingMate,
+} from "~/zerops/waiting.logic";
+
+/** What the rows name that Needs you's items hold by id only. */
+export interface WaitingRowFacts {
+  /** The menu's Mates, by project. */
+  readonly mates: ReadonlyMap<
+    string,
+    {
+      readonly place: Pick<WaitingMate, "projectId" | "name" | "tint" | "shape" | "environmentId">;
+      readonly activity?: ZeropsAgentActivity | undefined;
+      readonly task?: WaitingMateTask | null | undefined;
+      readonly appName?: string | undefined;
+    }
+  >;
+  /** A Mate's name and face as its menu row holds them, also where `mates` has no row of it. */
+  readonly faceOf: (projectId: string) => Pick<WaitingMate, "name" | "tint" | "shape">;
+  /** The Mates' crews, by project. */
+  readonly crews: ReadonlyMap<
+    string,
+    {
+      readonly environmentId?: string | undefined;
+      readonly standing: ReturnType<typeof crewRunStanding> | undefined;
+    }
+  >;
+  readonly appNames: ReadonlyMap<string, string>;
+}
+
+/** The task a Mate is on, as navigation names it. */
+interface WaitingMateTask {
+  readonly id: string;
+  readonly title: string;
+  readonly url: string | null;
+  readonly putBy?: unknown;
+}
+
+/** One item's row, named by the project its ask is of, wherever its Mate stands now. */
+export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): WaitingItem {
+  const row = rowOf(item, facts);
+  const since =
+    item.kind === "work"
+      ? item.ask.since
+      : item.kind === "release-asked"
+        ? item.since
+        : item.kind === "mate"
+          ? facts.mates.get(item.projectId)?.activity?.at
+          : undefined;
+  return {
+    ...row,
+    ...("stand" in item && item.stand !== undefined ? { stand: item.stand } : {}),
+    ...(since === undefined ? {} : { since }),
+  };
+}
+
+function rowOf(
+  item: NeedsYouItem,
+  { mates, faceOf, crews, appNames }: WaitingRowFacts,
+): WaitingItem {
+  const projectId = "projectId" in item ? item.projectId : null;
+  const view = projectId === null ? undefined : mates.get(projectId);
+  const appName = ("appId" in item ? appNames.get(item.appId) : undefined) ?? "Project";
+  const key =
+    "appId" in item
+      ? JSON.stringify(["app", item.appId, item.sourceKey])
+      : JSON.stringify([
+          item.kind,
+          projectId,
+          item.kind === "crew" ? item.need : null,
+          item.sourceKey,
+        ]);
+  const mate = (kind: WaitingMate["kind"]): WaitingMate => ({
+    ...(view?.place ?? {
+      projectId: projectId ?? "",
+      // Named as its menu row names it, never "Mate", where this list holds no row of it.
+      ...(projectId === null
+        ? { name: "Mate", ...recordedMateFace(undefined) }
+        : faceOf(projectId)),
+    }),
+    kind,
+    face: "needs",
+    ...(view?.appName === undefined ? {} : { appName: view.appName }),
+  });
+  if (item.kind === "mate") {
+    const kind = waitingKindOf(item.question);
+    const activity = view?.activity?.threadId === item.sourceKey ? view.activity : undefined;
+    const asking = mate(kind);
+    return {
+      key,
+      kind,
+      mate: {
+        ...asking,
+        threadId: item.sourceKey,
+        ...(kind === "failed"
+          ? {
+              text: activity === undefined ? undefined : mateStoppedNamed(activity, asking.name),
+              error: activity?.errorLine,
+            }
+          : {
+              text: activity?.question ?? activity?.snippet,
+              ...(activity?.subject === undefined ? {} : { subject: activity.subject }),
+            }),
+        ...(activity?.asksFor === "start" ? { startQuestion: true as const } : {}),
+      },
+    };
+  }
+  if (item.kind === "sign-in") {
+    const signIn = mate("sign-in");
+    const name = signIn.name;
+    const text = needsSignIn(name);
+    return {
+      key,
+      kind: "sign-in",
+      mate: { ...signIn, text, signInNeed: item.need, appName: view?.appName },
+    };
+  }
+  if (item.kind === "crew") {
+    const crew = crews.get(item.projectId);
+    // In the row's own crew: handles repeat across a Mate's crews.
+    const seat =
+      crew?.standing == null
+        ? undefined
+        : crewDigestSeat(crew.standing, item.handle, item.sourceKey);
+    const need = crewWaitingNeed(item);
+    return {
+      key,
+      kind: "crew",
+      crew: {
+        projectId: item.projectId,
+        mateName: view?.place.name ?? "Mate",
+        environmentId: view?.place.environmentId ?? crew?.environmentId,
+        crewmate: {
+          handle: item.handle,
+          name: seat?.name ?? item.handle,
+          tint: seat?.tint ?? "slate",
+          shape: seat?.shape ?? MATE_SHAPE_OF_TINT.slate,
+          threadId: seat?.threadId ?? null,
+        },
+        need,
+        ...(item.title === undefined ? {} : { title: item.title }),
+      },
+    };
+  }
+  if (item.kind === "release-failed")
+    return {
+      key,
+      kind: "release",
+      release: { groupId: item.appId, name: appName, tag: item.tag },
+    };
+  if (item.kind === "release-asked")
+    return {
+      key,
+      kind: "release-asked",
+      asked: { groupId: item.appId, name: appName, by: item.by, titles: item.titles },
+    };
+  const ref = workReference(item.sourceKey);
+  // A task's own ask stands under its change's key once it has one: its press opens the task.
+  if (item.task === undefined && ref.change !== null) {
+    const number = ref.change;
+    const title = item.title ?? workTitleOf(number);
+    const change = {
+      groupId: item.appId,
+      appName,
+      repository: item.repo,
+      number,
+      title,
+      need: item.ask.kind,
+      ...(item.by === undefined ? {} : { askedBy: item.by }),
+      ...(item.signIn === true ? { signIn: true as const } : {}),
+    };
+    if (item.projectId === null) return { key, kind: "work", change };
+    return {
+      key,
+      kind: "change",
+      mate: {
+        ...mate("change"),
+        appName,
+        change,
+        text: title,
+        threadId: view?.activity?.threadId,
+        ...(item.draft === true ? { reviewCounts: { drafts: 1, changes: 0 } } : {}),
+      },
+    };
+  }
+  const taskId = item.task ?? ref.task ?? item.sourceKey;
+  const need = item.ask.kind;
+  const task = view?.task?.id === taskId ? view?.task : undefined;
+  const title = task?.title ?? item.title ?? "Task";
+  const at = item.ask.since;
+  // A task somebody put for the viewer's Mate, still on the Board: who gave it, and Take.
+  if (need === "take" && projectId !== null) {
+    const { by } = item;
+    return {
+      key,
+      kind: "given",
+      mate: {
+        ...mate("given"),
+        text: item.title ?? title,
+        appName,
+        given: {
+          appId: item.appId,
+          taskId,
+          title: item.title ?? title,
+          ...(by === undefined ? {} : { by }),
+          ...(item.stopped === true ? { stopped: true as const } : {}),
+          ...(item.signIn === true ? { signIn: true as const } : {}),
+        },
+      },
+    };
+  }
+  // Its Mate replied to a task the viewer took: its conversation, where the reply stands.
+  if (need === "mark-done" && projectId !== null)
+    return {
+      key,
+      kind: "replied",
+      mate: {
+        ...mate("replied"),
+        text: item.title ?? title,
+        at,
+        appName,
+        reply: view?.activity?.snippet,
+        threadId: view?.activity?.threadId,
+        boardTask: { appId: item.appId, taskId },
+      },
+    };
+  if (need === "answer" && task != null && view !== undefined) {
+    return {
+      key,
+      kind: "task",
+      task: {
+        ...view.place,
+        taskId,
+        title,
+        url: task.url,
+        askedAt: at,
+        ...(task.putBy === undefined ? {} : { put: true as const }),
+      },
+    };
+  }
+  const board: BoardWait = { appId: item.appId, appName, taskId, title, at };
+  return need === "answer" ? { key, kind: "asked", board } : { key, kind: "held", board, need };
+}

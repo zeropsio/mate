@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { ThreadId } from "@t3tools/contracts";
+import { changeWorkKey, taskWorkKey } from "@t3tools/shared/hqWork";
 
 import {
   MATE_BAR_WORDS,
@@ -71,10 +72,18 @@ const crewOf = (
   seats: ReadonlyArray<MateBarSeat>,
 ): MateBarCrewInput => ({ id, name: id, doing, seats });
 
+/** The bar's input, where Needs you lists each open Work HQ asks the reader about (`asks`). */
 const input = (extra: Partial<MateBarInput>): MateBarInput => ({
   mateProjectId: LARK,
   tasks: [],
   openWork: [],
+  asks: new Map(
+    extra.openWork?.flatMap(({ ask, change, task }) =>
+      ask == null
+        ? []
+        : [[change === null ? taskWorkKey(task ?? "") : changeWorkKey(change), ask] as const],
+    ),
+  ),
   builderWork: [],
   crews: [],
   live: "v0.4.1",
@@ -148,7 +157,7 @@ describe("mateBar", () => {
     expect(bar.inReview?.map(({ title, waits }) => [title, waits])).toEqual([["tips", true]]);
   });
 
-  // witness: packages/client-runtime/src/zerops/mateBar.ts | work.ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied → work.ask !== undefined ? WORK_CARD_WORDS.replied
+  // witness: packages/client-runtime/src/zerops/mateBar.ts | ask?.kind === "mark-done" ? WORK_CARD_WORDS.replied → ask !== undefined ? WORK_CARD_WORDS.replied
   it("ZV-REPLIEDASK: A task its Mate replied to says Replied on the Mate's app bar and waits on the reader exactly where HQ asks them to mark it done, the one answer its menu row, Needs you and the Board read; breaks: the pill says Replied while nothing asks the reader, or wears the waits-on-you mark while the menu row and Needs you hold nothing", () => {
     const row = (ask: MateBarHqWork["ask"]) =>
       mateBar(
@@ -158,6 +167,7 @@ describe("mateBar", () => {
         }),
       ).inProgress?.map(({ word, waits }) => [word === WORK_CARD_WORDS.replied, waits]);
     expect(row({ kind: "mark-done", since: "t2" })).toEqual([[true, true]]);
+    expect(row({ kind: "answer", since: "t2" })).toEqual([[false, true]]);
     expect(row(null)).toEqual([[false, false]]);
   });
 

@@ -61,6 +61,9 @@ export const registerProviderRpc = ({
             (cause) =>
               new ProviderUploadFeedbackError({
                 threadId: input.threadId,
+                ...(cause._tag === "ProviderAdapterSessionNotFoundError"
+                  ? { sessionGone: true }
+                  : {}),
                 cause,
               }),
           ),

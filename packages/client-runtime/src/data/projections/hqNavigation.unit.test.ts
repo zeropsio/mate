@@ -25,7 +25,7 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { liveProjects, pastGrace } from "../__fixtures__/account.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
-import { boardWaits } from "./boardWaits.ts";
+import { needsYou } from "./viewer/index.ts";
 import { projectRelease, releaseWaits } from "./project/index.ts";
 import { sameValue } from "./equal.ts";
 import { hqAppChanges, hqAppMateWork, hqNavigation, hqNavigationAnswered } from "./hqNavigation.ts";
@@ -223,7 +223,7 @@ const read = readOf(rows);
 
 const navigation = (state: AccountState) => hqNavigation.derive(readsOfState(state), ORG);
 
-// witness: packages/client-runtime/src/data/projections/boardWaits.ts | if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) → if (release !== undefined && release.requestedBy === viewer)
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | if (release !== undefined && rolloutFailed(release) && release.requestedBy === viewer) → if (release !== undefined && release.requestedBy === viewer)
 it("PJ198: A production release HQ says failed or refused asks the requester even when it created no delivery jobs, a failed deploy followed by a refused attempt too; breaks: the Board asks about a release still on its way or live", () => {
   const withoutRequester = {
     id: "rollout",
@@ -288,9 +288,11 @@ it("PJ198: A production release HQ says failed or refused asks the requester eve
       },
     ]);
     expect(
-      boardWaits
+      needsYou
         .derive(readsOfState(state), ORG)
-        .items.map(({ kind, appId, key }) => [kind, appId, key]),
+        .items.flatMap((item) =>
+          item.kind === "release-failed" ? [[item.kind, item.appId, item.sourceKey]] : [],
+        ),
     ).toEqual(asksReader ? [["release-failed", "shop", "release:v1.0.0"]] : []);
   }
 });

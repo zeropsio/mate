@@ -140,9 +140,19 @@ function text(value: unknown, longest: number): string | undefined {
   return trimmed.length === 0 ? undefined : trimmed.slice(0, longest);
 }
 
+/**
+ * A crew's goal, whole: it becomes the crew's brief as the card holds it, and one too long for a
+ * brief is refused by the crew's home in words (`CREW_BRIEF_MAX_CHARS`), never cut here.
+ */
+export const goalText = (value: unknown): string | undefined => text(value, Infinity);
+
 /** One line of words, as a row says it: its breaks folded into spaces. */
 const line = (value: unknown, longest: number): string | undefined =>
   text(typeof value === "string" ? value.replace(/\s+/gu, " ") : value, longest);
+
+/** A card's title in plain words: a Mate that copies a brief's heading copies its `#` too. */
+export const askTitle = (value: unknown, longest: number): string | undefined =>
+  line(typeof value === "string" ? value.replace(/^\s*#{1,6}\s+/u, "") : value, longest);
 
 function crewmateOf(value: unknown): CrewAskCrewmate | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -174,8 +184,8 @@ export function parseCrewAsk(source: string): CrewAsk | null {
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const fields = raw as Record<string, unknown>;
-  const title = line(fields.title, LONGEST_PART);
-  const goal = text(fields.goal, LONGEST_TEXT);
+  const title = askTitle(fields.title, LONGEST_PART);
+  const goal = goalText(fields.goal);
   const draft = crewFenceBaseOf(fields.draft);
   if (title === undefined || goal === undefined || !Array.isArray(fields.crew)) return null;
   if (draft === null) return null;

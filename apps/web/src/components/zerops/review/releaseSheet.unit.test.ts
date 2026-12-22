@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import {
   canonicalEnvironmentRowInputsOf,
-  releaseFailure,
   releaseOutcomeOf,
   type FlowReleaseRow,
 } from "@t3tools/client-runtime/zerops";
@@ -14,7 +13,6 @@ import type { HqJob } from "@t3tools/client-runtime/zerops/hq";
 import { processSteps } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { rolloutStepsOf } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { rollbackCommitFacts } from "../../../design/rollback.fixtures";
-import { historyReleases } from "../projects/projectHistory.logic.ts";
 import {
   pressedEffects,
   releaseEffectsSaid,
@@ -67,7 +65,7 @@ it("RV23: A rollback sheet puts the target commits under Where so its head and s
 });
 
 // witness: packages/client-runtime/src/zerops/releaseFacts.ts | const { services } = failure; → const services = tagged.entries.map((entry) => entry.service);
-it("RV45: One release stopped at a service's deploy names that service and HQ's words for it alike in its review, on the step its sheet stands failed at, and in History; breaks: the review blames every service the release deploys while its steps and History name the one that failed", () => {
+it("RV45: One release stopped at a service's deploy names that service and HQ's words for it alike in its review and on the step its sheet stands failed at; breaks: the review blames every service the release deploys while its steps name the one that failed", () => {
   const tag = "v0.4.2";
   const sha = "3f9c1b2a".repeat(5);
   const words = "Health check: no answer after 60 s";
@@ -158,12 +156,6 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
     }),
     { person: dana, now: 0, clock: () => "" },
   );
-  const [history] = historyReleases({
-    releases: [release],
-    merged: [],
-    failureOf: (row) => releaseFailure(row, reads),
-  });
-
   expect(outcome).toMatchObject({ kind: "failed", services: ["api"], error: words });
   expect(
     sheet.steps.flatMap((step) =>
@@ -174,7 +166,6 @@ it("RV45: One release stopped at a service's deploy names that service and HQ's 
           : [],
     ),
   ).toEqual([["deploy", words]]);
-  expect(history).toMatchObject({ state: "deploy-failed", failure: words });
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | ...(job.deployKey === undefined ? {} : { deployKey: job.deployKey }), → ...{},

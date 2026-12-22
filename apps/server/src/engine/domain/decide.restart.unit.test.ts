@@ -237,12 +237,19 @@ it("ED50: A person's message never reads queued once its run has ended: a failed
   const endings = [
     settled(r(1), "provider.send", { kind: "failed", reason: "socket closed" }),
     recovered([effectId(r(1), "provider.send", 1)]),
-    signal({ kind: "session-exited", reason: "exit 137" }),
+    [
+      signal({ kind: "session-exited", reason: "exit 137" }),
+      settled(r(1), "provider.send", {
+        kind: "failed",
+        reason: "exit 137",
+        undelivered: "unknown",
+      }),
+    ],
     signal({ kind: "usage-limit", turn: T(1), resetsAt: T0 + 60_000 }),
     turnEnded,
   ];
   for (const last of endings) {
-    const scene = play([send("go"), prepared(1), opened(1), last]);
+    const scene = play([send("go"), prepared(1), opened(1), ...[last].flat()]);
     expect(scene.state.runs[r(1)]?.state).toBe("ended");
     expect(delivery(scene.log)).not.toBe("queued");
   }
@@ -250,11 +257,12 @@ it("ED50: A person's message never reads queued once its run has ended: a failed
 
 // witness: apps/server/src/engine/domain/decide.effects.ts | (outcome.undelivered === undefined || outcome.undelivered === true) && → (outcome.undelivered === undefined && outcome.undelivered === true) &&
 it("ED114: A person's message whose run ended while it was being sent reads refused once its send reports it never reached the agent, and stays unknown when the send may have", () => {
-  const exitedThenSettled = (undelivered: true | "unknown") =>
+  const stoppedThenSettled = (undelivered: true | "unknown") =>
     play([
       send("go"),
       prepared(1),
       opened(1),
+      stop(),
       signal({ kind: "session-exited", reason: "No conversation found" }),
       settled(r(1), "provider.send", {
         kind: "failed",
@@ -262,12 +270,40 @@ it("ED114: A person's message whose run ended while it was being sent reads refu
         undelivered,
       }),
     ]);
-  const refused = exitedThenSettled(true);
+  const refused = stoppedThenSettled(true);
   expect(delivery(refused.log)).toBe("refused");
   expect(
     refused.effects.filter((e) => e.kind === "session.open" || e.kind === "provider.send"),
   ).toEqual([]);
-  expect(delivery(exitedThenSettled("unknown").log)).toBe("unknown");
+  expect(delivery(stoppedThenSettled("unknown").log)).toBe("unknown");
+});
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | if (run.state === "sending" && run.stopAsked === null) { → if (run.state === "queued" && run.stopAsked === null) {
+it("ED-EXITSENDING: A session that exits while a message is on its way leaves the message to its send: never delivered, it goes once more on a new session; perhaps or surely delivered, its run ends crashed and never sends it again; breaks: an agent killed as a message leaves fails that message, or answers it twice", () => {
+  const exited = signal({ kind: "session-exited", reason: "exit 137" });
+  const sending = [send("go"), prepared(1), opened(1), exited];
+  const failed = (undelivered: true | "unknown", n = 1) =>
+    settled(r(1), "provider.send", { kind: "failed", reason: "exit 137", undelivered }, n);
+  const sends = (scene: ReturnType<typeof play>) =>
+    scene.effects.filter((e) => e.kind === "session.open" || e.kind === "provider.send");
+
+  expect(sends(play([...sending, failed(true)]))).toMatchObject([{ kind: "session.open" }]);
+  const again = [...sending, failed(true), opened(1, { session: "s2", n: 2 })];
+  expect(sends(play(again))).toMatchObject([{ kind: "provider.send", payload: { text: "go" } }]);
+
+  const twice = play([...again, failed(true, 2)]);
+  expect(twice.state.runs[r(1)]?.end).toMatchObject({ kind: "failed" });
+  expect(delivery(twice.log)).toBe("refused");
+
+  const maybe = play([...sending, failed("unknown")]);
+  expect(maybe.state.runs[r(1)]?.end).toMatchObject({ kind: "crashed" });
+  expect(delivery(maybe.log)).toBe("unknown");
+  expect(sends(maybe)).toEqual([]);
+
+  const reached = play([...sending, settled(r(1), "provider.send", { kind: "ok" })]);
+  expect(reached.state.runs[r(1)]?.end).toMatchObject({ kind: "crashed" });
+  expect(delivery(reached.log)).toBe("delivered");
+  expect(sends(reached)).toEqual([]);
 });
 
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (b.state.askedKeys[signal.key] !== undefined) return; → if (b.state.askedKeys[signal.key] !== undefined && Object.values(b.state.requests).some((request) => request.key === signal.key)) return;

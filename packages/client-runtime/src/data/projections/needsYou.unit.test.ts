@@ -14,10 +14,13 @@ import { expect, it, onTestFinished } from "vite-plus/test";
 import {
   changeDetailLiteral,
   cutoverPreviewBuild,
+  failedDraftTold,
   navigationStandingLiteral,
   standingLiterals,
 } from "../../zerops/standingLiterals.ts";
+import { mateBar } from "../../zerops/mateBar.ts";
 import { currentWorkLine } from "../../zerops/mateLine.ts";
+import { changeWorkStep } from "../../zerops/work/workStep.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { seedMembers } from "../__fixtures__/hqProjectPeople.ts";
@@ -364,7 +367,7 @@ it("PJ-SIGNINDOWN: Needs you lists a sign-in needed again only while its Mate's 
   expect(listed("STOPPED")).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | sourceKey: failed.key, tag: failed.tag }); → sourceKey: failed.key, tag: failed.key });
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |           tag: release.tag, →           tag: `release:${release.tag}`,
 it("PJ209: Needs you never lists a ready release, and lists a failed release for the person who pressed Release", () => {
   const { store, read } = account();
   const work = {
@@ -480,6 +483,7 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
     projectId,
     sourceKey: current.key,
     ask,
+    title: current.title,
     stand: { state: "checked", number: 3 },
   };
   expect(read().items).toEqual([fromNavigation]);
@@ -515,7 +519,6 @@ it("PJ231: Needs you takes a waiting Work's phase from its Mate's current Work i
     {
       ...fromNavigation,
       stand: { state: "merged", number: 3 },
-      title: current.title,
     },
   ]);
 
@@ -579,6 +582,7 @@ it("PJ233: Needs you lists a waiting change that is not its Mate's current Work 
     projectId,
     sourceKey: "c:1",
     ask,
+    title: "Faster checkout",
     repo: "api",
     draft: true,
   };
@@ -739,7 +743,7 @@ it("PJ307: Needs you leaves out a Draft while its Mate's turn is at work on it a
   expect(waiting()).toEqual(["c:3", "c:4"]);
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |       .derived(needsOfViewer, orgId) →       .derived(needsOfViewer, "")
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.appId === appId && item.sourceKey === sourceKey, → item.appId === appId && item.sourceKey !== sourceKey,
 it("PJ-CARDMARK: A Draft's card wears the reader's mark exactly while Needs you lists it: not while its Mate is at work on it, again once the turn stops; breaks: the card says the Draft waits on the reader while the menu counts nothing for them", () => {
   const { turn, waiting, cardWaits } = wrenAsks();
   expect(cardWaits()).toEqual([3, 4]);
@@ -1058,6 +1062,83 @@ it("PJ-CREWDIGEST: For a Mate whose crew feed no surface holds, HQ's crew digest
   expect(marked().atWork).toBeUndefined();
 });
 
+// witness: packages/client-runtime/src/zerops/mateBar.ts |     const waits = ask !== undefined; →     const waits = ask !== undefined || mark?.tone === "failed";
+it("PJ-ONEASK: A Draft whose check failed waits on the reader on every screen exactly where HQ asks them to have it fixed, whatever HQ says of its Mate's notice: Needs you, its Mate's count, the card's mark, the app bar and its step; breaks: one screen marks a change while its Mate repairs it, or stays silent once the repair ended without success", () => {
+  const ask = { kind: "fix", since: at } as const;
+  const screens = (asked: boolean) => {
+    const { store, read } = account();
+    const change = {
+      ...navigationStandingLiteral(7, "Sold out label", {
+        ...failedDraftTold,
+        asks: asked,
+        next: asked ? { who: [viewer], move: "review" } : { who: "mate", move: "describe" },
+      }),
+      repos: [{ repo: "shop", hasHead: true }],
+      mateProjectId: projectId,
+      work: {
+        key: "c:7",
+        title: "Sold out label",
+        state: "making",
+        stands: null,
+        ask: asked ? ask : null,
+        failed: ["preview"],
+      },
+    } as const;
+    const { work: _work, ...listed } = change;
+    app(store, { asks: asked ? { "c:7": ask } : {}, changes: [listed] });
+    baseline(store, hqAppDetailScope(orgId, appId), [
+      {
+        family: "hqAppDetail",
+        id: `${appId}/changes`,
+        revision,
+        value: { kind: "changes", value: [changeDetailLiteral(change, appId)], unread: 0 },
+      },
+    ]);
+    const reads = readsOfState(store.state());
+    const pill = mateBar({
+      mateProjectId: projectId,
+      tasks: [],
+      openWork: [
+        {
+          task: null,
+          change: 7,
+          title: change.title,
+          state: "making",
+          mate: projectId,
+          failed: ["preview"],
+        },
+      ],
+      asks: new Map(
+        read().items.flatMap((item) => (item.kind === "work" ? [[item.sourceKey, item.ask]] : [])),
+      ),
+      marks: reads.derived(draftMarks, { orgId, appId }),
+      builderWork: [],
+      crews: [],
+      live: null,
+      release: { look: "rest", said: "", opens: { kind: "card" }, waits: null },
+    });
+    return {
+      needsYou: read().items.length > 0,
+      mate: (read().byMate[projectId]?.changes ?? []).includes(7),
+      card: reads.derived(changeWaitsOnYou, { orgId, appId, number: 7 }),
+      bar: pill.inProgress?.map(({ waits }) => waits),
+      step: changeWorkStep(change, {
+        mateName: "Wren",
+        userId: viewer,
+        person: () => "Dana",
+      }).waits,
+    };
+  };
+  const all = (waits: boolean) => ({
+    needsYou: waits,
+    mate: waits,
+    card: waits,
+    bar: [waits],
+    step: waits,
+  });
+  expect([screens(false), screens(true)]).toEqual([all(false), all(true)]);
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         : mark.tone === "failed"; →         : work != null && workStep(work, STEP_READER).tone === "failed";
 it("PJ308: A change brought over before the Preview existed, which HQ's Work lists as failed on the Preview, is failed on no surface: Needs you, the menu's mark of its Mate, the pill's and the Board's marks and its card's mark all stand it as its card does; breaks: Needs you or the pill count it failed while its card, its sheet and its token stand it In review", () => {
   const { store, read, registry } = account();
@@ -1150,7 +1231,7 @@ it("PJ308: A change brought over before the Preview existed, which HQ's Work lis
   });
 });
 
-// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | changes: waits.flatMap((item) => { → changes: waits.slice(0, 1).flatMap((item) => {
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | changes: waits.flatMap((item) → changes: waits.slice(0, 1).flatMap((item)
 it("PJ376: A Mate's changes that wait on the reader's review are read from its Needs you even when a question of its asks first; breaks: a Mate with a question first and a change in review shows no review wait on its rail tile", () => {
   const { store, read } = account();
   seedHqNavigation(store, orgId, {

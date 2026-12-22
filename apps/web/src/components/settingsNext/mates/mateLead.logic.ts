@@ -15,21 +15,18 @@ import { mateUpdateRunning } from "~/zerops/mateMoments.logic";
 type UpdateWord = ExecutionEnvironmentUpdate | null | undefined;
 
 export type MateLeadLink = "ready" | "waiting" | "stopped" | "away";
-/** `update-anyway`: an Update past the organisation's hold. `stop-held`: stops the run the Mate's update waits on (`updateHeld`). */
-type UpdatePress =
-  | "check"
-  | "update"
-  | "update-anyway"
-  | "retry-check"
-  | "retry-update"
-  | "stop-held";
+/** `update-anyway`: an Update past the organisation's hold. */
+type UpdatePress = "check" | "update" | "update-anyway" | "retry-check" | "retry-update";
 
 export interface MateVersionStanding {
   readonly line?: string | undefined;
   readonly tone?: "update" | "failed" | "muted";
   readonly dot?: boolean;
   readonly press?: UpdatePress | undefined;
-  /** With `stop-held`: the conversation whose run the update waits on. */
+  /**
+   * The conversation whose run the update waits on (`updateHeld`): its line carries Stop it, while
+   * Update keeps the row's press, so an update can be ordered for the moment the work ends.
+   */
   readonly stops?: string | undefined;
   readonly busy?: boolean;
 }
@@ -191,12 +188,15 @@ export function mateVersionStanding({
     reportedOffer.mate === state.to &&
     reportedOffer.targets?.zcp === state.zcp;
   const offer = tookReportedOffer ? null : reportedOffer;
-  // The loader waits on the Mate's work: the work it waits on, and the press that ends it.
+  // Under a hold a person's Update installs anyway: the press says it overrides.
+  const press = answer?.loader?.policy === "hold" ? "update-anyway" : "update";
+  // The loader waits on the Mate's work: the work it waits on, with Stop it in its line; Update
+  // stays the press, so the update can be ordered for the moment the work ends.
   const busy = offer === null || state.phase === "checking" ? undefined : updateHeld(answer);
   const heldStanding: MateVersionStanding | undefined = busy && {
     line: `Not updated: ${busy.words}`,
     tone: "update",
-    press: "stop-held",
+    press,
     stops: busy.conversationId,
   };
   if (state.phase === "failed") {
@@ -216,8 +216,17 @@ export function mateVersionStanding({
       press: "retry-update",
     };
   }
+  // An Update the loader holds back for the Mate's work: what it waits on, and Stop it.
   if (state.phase === "updating")
-    return { line: `Updating to ${state.to}…`, press: "update", busy: true };
+    return busy === undefined
+      ? { line: `Updating to ${state.to}…`, press: "update", busy: true }
+      : {
+          line: `Update to ${state.to} waits: ${busy.words}`,
+          tone: "update",
+          press: "update",
+          busy: true,
+          stops: busy.conversationId,
+        };
   // The loader took a new version by itself: no press of the reader's started it, so none
   // stands busy beside it.
   if (running) return { line: "Updating itself…", tone: "update", busy: true };
@@ -242,9 +251,7 @@ export function mateVersionStanding({
           dot: true,
           press: "retry-update",
         };
-      // Under a hold a person's Update installs anyway: the press says it overrides.
-      const press = held ? "update-anyway" : "update";
-      // Waiting on the Mate's own run or question: its words, and the press that stops that run.
+      // Waiting on the Mate's own run or question: its words, with Stop it beside Update.
       if (heldStanding !== undefined)
         return { ...heldStanding, line: heldStanding.line + holdWords };
       const waits = loader.waiting.mate ?? loader.waiting.zcp;
@@ -308,7 +315,7 @@ export function mateVersionRow({
   return {
     ...visible,
     title,
-    ...(mayUpdate ? {} : { press: undefined }),
+    ...(mayUpdate ? {} : { press: undefined, stops: undefined }),
     ...(disabled && { disabled, tone: "muted" }),
     // The dot stands where the head's word carries none: "● Restart failed" has it, while a
     // failed start leaves the head at "○ Stopped".

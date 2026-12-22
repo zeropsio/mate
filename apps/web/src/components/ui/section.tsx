@@ -182,6 +182,9 @@ function SectionHeader({
           className={cn(
             "flex shrink-0 items-center",
             !group && "ms-auto",
+            // Where a group's row wraps on a phone, each part of its action wraps on its own: a
+            // short press stays beside the heading, long words take the next line.
+            group && !lined && !actionWraps && "max-sm:contents",
             panel ? "text-body" : "gap-1",
             actionWraps &&
               "max-sm:min-w-0 max-sm:shrink max-sm:flex-wrap max-sm:justify-end max-sm:gap-2",

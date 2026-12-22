@@ -191,7 +191,7 @@ interface RequestState {
 interface SessionState {
   readonly key: SessionId;
   phase: "opening" | "open" | "closed";
-  readonly from: "fresh" | "resume" | "seeded" | "implicit";
+  readonly from: "fresh" | "resume" | "seeded";
   closeAsked?: SessionCloseAsk;
   sawProcessExit: boolean;
   lastResume?: string;
@@ -219,7 +219,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
   const requestsByKey = new Map<RequestKey, RequestState>();
   const dropped: Array<DroppedInput> = [];
   let session: SessionState | undefined;
-  let implicitCount = 0;
   let seq = 0;
   let out: Array<DriverSignal> = [];
 
@@ -232,13 +231,9 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     if (dropped.length > KEPT_DROPPED) dropped.shift();
   };
 
-  const newSession = (
-    key: SessionId,
-    from: SessionState["from"],
-    phase: SessionState["phase"],
-  ): SessionState => ({
+  const newSession = (key: SessionId, from: SessionState["from"]): SessionState => ({
     key,
-    phase,
+    phase: "opening",
     from,
     sawProcessExit: false,
     nativeTurns: new Map(),
@@ -695,17 +690,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       drop("other-thread", event.type);
       return;
     }
-    if (event.type === "session.started" && (session === undefined || session.phase === "closed")) {
-      // Nothing asked for it: the legacy host recovered a session on its own.
-      implicitCount += 1;
-      session = newSession(
-        `${options.threadId}.implicit${implicitCount}` as SessionId,
-        "implicit",
-        "open",
-      );
-      emit(session, { type: "session.opened", resumed: "unknown", implicit: true });
-      return;
-    }
     const owner = session;
     if (owner === undefined || owner.phase === "closed") {
       drop("no-session", event.type);
@@ -1107,7 +1091,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
   const onCommand = (command: EngineCommand) => {
     if (command.kind === "start") {
       if (session !== undefined && session.phase !== "closed") closeSession(session, "unknown");
-      session = newSession(command.session, command.from, "opening");
+      session = newSession(command.session, command.from);
       return;
     }
     const owner = session;
@@ -1125,7 +1109,6 @@ export function makeTranslator(options: TranslatorOptions): Translator {
           ...(command.resume === undefined
             ? {}
             : { resume: { driver: options.driver, data: command.resume } }),
-          implicit: false,
         });
         return;
       }

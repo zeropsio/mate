@@ -2089,14 +2089,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "waiting for you",
-    owner: [`${WEB}/zerops/waiting.logic.ts`, `${WEB}/zerops/waitingOpens.ts`],
+    owner: [
+      `${WEB}/zerops/useNeedsYou.ts`,
+      `${WEB}/zerops/waiting.logic.ts`,
+      `${WEB}/zerops/waitingRow.ts`,
+      `${WEB}/zerops/waitingOpens.ts`,
+    ],
     answer: [
+      // What waits on the viewer in one application, as its Board, pages and app bars mark it.
+      "useAppNeedsYou",
+      "AppNeedsYou",
       "needsYouList",
       "waitingCountWords",
       "projectWaitLabel",
       "fixRequest",
       "waitAskers",
       "openCrewWait",
+      "waitingRowOf",
+      "WaitingRowFacts",
       // Needs you's rows as its card draws and presses them: each row's press and what it opens to.
       "needsYouAct",
       "NeedsYouAct",

@@ -18,6 +18,7 @@ import {
   boardOf,
   type BoardContext,
   LANES,
+  mainHistoryLinks,
   rowLead,
   rowLook,
   taskConversationRoute,
@@ -1049,7 +1050,7 @@ it("MN569: A Board row has a phase mark and says a failure in red with its reaso
       task({ id: "w", state: "working", mate: sol, spentUsd: null }),
     ],
     undefined,
-    [{ appId: "shop", appName: "Shop", taskId: "a", title: "Payment", at: NOW_ISO }],
+    new Map([["a", { appId: "shop", taskId: "a", at: NOW_ISO }]]),
   );
   // Under way with no Draft yet, each says so, as the pill's list does.
   const NO_DRAFT_YET = { text: MATE_BAR_WORDS.noDraft, tone: "quiet" };
@@ -1120,7 +1121,7 @@ it("MN365: A task waits on the reader, in its words while its line keeps its pha
       }),
     ],
     undefined,
-    [{ appId: "shop", appName: "Shop", taskId: "a", title: "Payment", at: NOW_ISO }],
+    new Map([["a", { appId: "shop", taskId: "a", at: NOW_ISO }]]),
   );
   const said = (id: string) => {
     const row = rows.find((each) => each.id === id);
@@ -1490,4 +1491,14 @@ it("MN-FOR-COLLEAGUE: A task proposed for another Mate waits on Put on board whi
   expect(
     taskLife({ proposal: null, forMate: "Wren", row: landed, holder: null, mood: null }).words,
   ).toBe("Next in line for Wren");
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | repo: name, view: "commits" → repo: name
+it("MN-MAINHISTORY: The main lane's History opens main's commits in Git, one way per repository of the project, and stands nowhere while they are unread or none; breaks: History lands on a repository's front page or on a list of repositories, where its commits were asked for", () => {
+  expect(mainHistoryLinks("shop", undefined)).toEqual([]);
+  expect(mainHistoryLinks("shop", [])).toEqual([]);
+  expect(mainHistoryLinks("shop", [{ name: "app" }, { name: "docs" }])).toEqual([
+    { appId: "shop", repo: "app", view: "commits" },
+    { appId: "shop", repo: "docs", view: "commits" },
+  ]);
 });

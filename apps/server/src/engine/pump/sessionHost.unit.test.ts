@@ -100,50 +100,35 @@ const turnWith = (item: Record<string, unknown>) =>
 
 // witness: apps/server/src/engine/pump/SessionHost.ts | if (sessionCalls > 0) blockers.push("live provider call"); → if (sessionCalls > 1) blockers.push("live provider call");
 it.effect(
-  "PU1: A provider call the host is making (a deferred interrupt, a session close nobody asked for) holds a Mate update back until the call settles, then lets it go; breaks: an update kills the server in the middle of a provider call",
+  "PU1: A provider call the host is making (a deferred interrupt) holds a Mate update back until the call settles, then lets it go; breaks: an update kills the server in the middle of a provider call",
   () =>
-    Effect.gen(function* () {
-      for (const call of ["deferred interrupt", "unasked session close"] as const) {
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const started = yield* Deferred.make<void>();
-            const finish = yield* Deferred.make<void>();
-            const changes = yield* PubSub.unbounded<void>();
-            const providerCall = Deferred.succeed(started, void 0).pipe(
-              Effect.andThen(Deferred.await(finish)),
-            );
-            const options = {
-              interruptTurn: providerCall,
-              stopSession: providerCall,
-              changed: Effect.asVoid(PubSub.publish(changes, void 0)),
-            };
-            const { host } =
-              call === "deferred interrupt"
-                ? yield* sending(options)
-                : yield* makeHostHarness(options);
-            if (call === "deferred interrupt") {
-              // A Stop before the driver named the turn: sent the moment the send's answer names it.
-              yield* host.interruptOrDefer(H1);
-              yield* host.record({ kind: "sent", turn: H1, nativeTurn: "T1" });
-            } else {
-              yield* host.offer(hostEvent("session.started"));
-            }
-            yield* host.settled;
-            yield* Deferred.await(started);
-            const blockers = host.updateBlockers;
-            assert.ok(blockers, call);
-            const held = (yield* blockers).length;
-            assert.isFalse(yield* host.idle, call);
-            // Nothing else changes while the call is held: the next change is the call settling.
-            const subscription = yield* PubSub.subscribe(changes);
-            yield* Deferred.succeed(finish, void 0);
-            yield* Stream.fromSubscription(subscription).pipe(Stream.take(1), Stream.runDrain);
-            assert.strictEqual((yield* blockers).length, held - 1, call);
-            if (call === "unasked session close") assert.isTrue(yield* host.idle, call);
-          }),
-        );
-      }
-    }),
+    Effect.scoped(
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const finish = yield* Deferred.make<void>();
+        const changes = yield* PubSub.unbounded<void>();
+        const { host } = yield* sending({
+          interruptTurn: Deferred.succeed(started, void 0).pipe(
+            Effect.andThen(Deferred.await(finish)),
+          ),
+          changed: Effect.asVoid(PubSub.publish(changes, void 0)),
+        });
+        // A Stop before the driver named the turn: sent the moment the send's answer names it.
+        yield* host.interruptOrDefer(H1);
+        yield* host.record({ kind: "sent", turn: H1, nativeTurn: "T1" });
+        yield* host.settled;
+        yield* Deferred.await(started);
+        const blockers = host.updateBlockers;
+        assert.ok(blockers);
+        const held = (yield* blockers).length;
+        assert.isFalse(yield* host.idle);
+        // Nothing else changes while the call is held: the next change is the call settling.
+        const subscription = yield* PubSub.subscribe(changes);
+        yield* Deferred.succeed(finish, void 0);
+        yield* Stream.fromSubscription(subscription).pipe(Stream.take(1), Stream.runDrain);
+        assert.strictEqual((yield* blockers).length, held - 1);
+      }),
+    ),
 );
 
 // witness: apps/server/src/engine/pump/SessionHost.ts | return Effect.interruptible(Deferred.await(done)); → return Effect.interruptible(Effect.suspend(() => (waiting.has(turn) ? Deferred.await(done) : Effect.never)));

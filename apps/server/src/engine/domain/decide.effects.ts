@@ -172,16 +172,21 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
       openSession(b, outcome.kind === "ok" ? outcome.value : undefined);
       if (run.state === "admitted") dispatch(b, b.run(run.id), true);
       return;
-    case "provider.send":
+    case "provider.send": {
+      // Its session exited while the message was on its way (`session-exited` left the run to this).
+      const died = run.state === "sending" && b.state.session?.id !== run.sessionId;
       if (failure !== null) {
         const undelivered = outcome.kind === "failed" ? outcome.undelivered : undefined;
         if (undelivered === true && sendsAgain(b, run, failure)) return;
+        const refused = undelivered === undefined || undelivered === true;
         endRun(
           b,
           run,
-          { kind: "failed", reason: failure, next: null },
-          "inferred-from-effect",
-          undelivered === undefined || undelivered === true ? "refused" : "unknown",
+          died && !refused
+            ? { kind: "crashed", reason: failure }
+            : { kind: "failed", reason: failure, next: null },
+          died && !refused ? "inferred-from-crash" : "inferred-from-effect",
+          refused ? "refused" : "unknown",
         );
         admitNext(b);
         return;
@@ -190,7 +195,13 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
         const accepted = sendAccepted(outcome.kind === "ok" ? outcome.value : undefined);
         markStarted(b, run, accepted.providerTurnId, accepted.turn ?? run.turn);
       }
+      if (died) {
+        const end = { kind: "crashed", reason: "The agent's process exited." } as const;
+        endRun(b, b.run(run.id), end, "inferred-from-crash");
+        admitNext(b);
+      }
       return;
+    }
     case "provider.steer": {
       // A steer that never reached the agent (refused, or no live session) reads so.
       if (failure === null) return;

@@ -603,6 +603,11 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
     case "session-exited": {
       const run = activeRun(b.state);
       if (run !== undefined && isLive(run) && run.sessionId === sessionId) {
+        // A message still on its way: its send says whether it reached the agent, and the run goes
+        // on from that word: once more on a new session, or ended.
+        if (run.state === "sending" && run.stopAsked === null) {
+          return sessionClosed(b, sessionId, "exited");
+        }
         if (run.stopAsked !== null) {
           endRun(b, run, { kind: "stopped", by: run.stopAsked.by }, "inferred-from-crash");
         } else {

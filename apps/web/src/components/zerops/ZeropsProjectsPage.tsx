@@ -1388,10 +1388,6 @@ export function ZeropsProjectsContent({
   const overview = useOverviewSlots<ZeropsCandidatePresentation>({
     flows: groupDeploys,
     placeLines,
-    mateFace: (candidate) => {
-      const { tint, shape } = rowFace(mateFacts, candidate.project.id);
-      return <MateFace shape={shape} size={20} state={mateFace(candidate)} tint={tint} />;
-    },
   });
   // The person's Chief is the organization's, not a project: no card of its own.
   const projectGroups = useMemo(
@@ -2014,7 +2010,6 @@ export function ZeropsProjectsContent({
           return <MateFace shape={shape} size={size} state={mateFace(candidate)} tint={tint} />;
         }}
         cardPlaces={overview.cardPlaces}
-        renderHistory={overview.renderHistory}
         productionOffer={({ group }) => environmentsOf(group)?.production ?? NO_PRODUCTION_OFFER}
         stageDevstage={(entry) => environmentsOf(entry.group)?.devstages[0]?.line}
         // A stage being added says how far it has got on its card's Stage line, where it stands.

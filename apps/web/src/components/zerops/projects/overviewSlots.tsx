@@ -2,17 +2,13 @@ import { stageCoversRelease } from "@t3tools/client-runtime/data";
 /**
  * What the overview's cards are handed from the page's reads: each project's places' lines
  * (`placeLine`, the answer the menu's chips draw too), production's rarer verbs for the card's ···,
- * and a project's changes and history.
+ * and a project's changes.
  */
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
-import {
-  formatRunClock,
-  rollBackTarget,
-  type FlowPullRequest,
-} from "@t3tools/client-runtime/zerops";
+import { formatRunClock, rollBackTarget } from "@t3tools/client-runtime/zerops";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { EnvironmentId, ThreadId, type ProviderApprovalDecision } from "@t3tools/contracts";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
@@ -20,7 +16,6 @@ import { buildPlanImplementationPrompt } from "~/proposedPlan";
 import { findLatestProposedPlan } from "~/session-logic";
 import { useMateWrite } from "~/zerops/useMateWrite";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
-import { useOpenReview } from "~/zerops/review";
 import { mateDecision } from "~/zerops/mateDecision.logic";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
@@ -30,7 +25,6 @@ import type { PlaceItem } from "~/components/zerops/system/placeItem";
 import type { CardProductionVerbs } from "./CardGroupMenu";
 import { ApprovalDetail } from "../../chat/ApprovalDetail";
 import { CardMateLiftActions } from "./ProjectCards";
-import { ProjectHistory } from "./ProjectHistory";
 import {
   historyOffered,
   placeLines,
@@ -43,11 +37,8 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
   readonly flows: ReadonlyMap<string, ZeropsProjectFlow>;
   /** Each application's places' lines, by application id (`placeLine`). */
   readonly placeLines: ReadonlyMap<string, PlaceLineRead>;
-  /** A Mate's face, small: whose a change is, beside it. */
-  readonly mateFace: (item: T) => ReactNode;
 }) {
   const { flows, placeLines: lines } = input;
-  const openReview = useOpenReview();
 
   /** Whether the main-following Stage runs every change a release would carry, or `undefined` if unknown. */
   const stageOf = (entry: ProjectsFlowGroup<T>) =>
@@ -109,36 +100,11 @@ export function useOverviewSlots<T extends PlaceItem>(input: {
     };
   };
 
-  const openChange = (
-    groupId: string,
-    change: Pick<FlowPullRequest, "number">,
-    from: HTMLElement,
-  ) => {
-    openReview({ kind: "change", groupId, number: change.number }, { from });
-  };
-
-  /** A project page's History: its releases, each opening to the changes it put live. */
-  const renderHistory = (entry: ProjectsFlowGroup<T>): ReactNode => (
-    <ProjectHistory
-      face={(projectId) => {
-        const item = entry.mates.get(projectId);
-        return item === undefined ? undefined : input.mateFace(item);
-      }}
-      flow={flows.get(entry.group.groupId)}
-      groupId={entry.group.groupId}
-      mateName={(projectId) => entry.flow.mates.find((mate) => mate.projectId === projectId)?.name}
-      onOpen={(change, from) => {
-        openChange(entry.group.groupId, change, from);
-      }}
-    />
-  );
-
   return {
     cardPlaces,
     productionBroken,
     productionVerbs,
     productionFix,
-    renderHistory,
   };
 }
 

@@ -14,7 +14,7 @@ import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { askKeyOf } from "./ask.logic";
-import { crewAskGoalLead, parseCrewAsk } from "./crewAsk.logic";
+import { askTitle, crewAskGoalLead, goalText, parseCrewAsk } from "./crewAsk.logic";
 
 const LONGEST_TITLE = 240;
 const LONGEST_TEXT = 4000;
@@ -51,11 +51,8 @@ export function parseCrewRunAsk(source: string): CrewRunAsk | null {
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const fields = raw as Record<string, unknown>;
-  const title = text(
-    typeof fields.title === "string" ? fields.title.replace(/\s+/gu, " ") : fields.title,
-    LONGEST_TITLE,
-  );
-  const goal = text(fields.goal, LONGEST_TEXT);
+  const title = askTitle(fields.title, LONGEST_TITLE);
+  const goal = goalText(fields.goal);
   const draft = crewFenceBaseOf(fields.draft);
   if (title === undefined || goal === undefined || draft === null) return null;
   return {

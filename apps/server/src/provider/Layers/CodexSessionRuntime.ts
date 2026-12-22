@@ -1363,6 +1363,32 @@ const readCodexThread = Effect.fn("readCodexThread")(function* (
   return { threadId, turns };
 });
 
+const KILLED_BY_SIGNAL = /receipt of signal: '([^']+)'/;
+
+/**
+ * How a session ends with its App Server's process. A process a signal killed (out of memory, a
+ * kill) gives no exit code: reading one fails, and the session ends all the same.
+ */
+export const codexProcessEnd = <E extends { readonly message: string }>(
+  exitCode: Effect.Effect<number, E>,
+): Effect.Effect<{ readonly status: "closed" | "error"; readonly message: string }> =>
+  Effect.match(exitCode, {
+    onSuccess: (code) =>
+      code === 0
+        ? { status: "closed", message: "Codex App Server exited." }
+        : { status: "error", message: `Codex App Server exited with code ${code}.` },
+    onFailure: (error) => {
+      const signal = KILLED_BY_SIGNAL.exec(error.message)?.[1];
+      return {
+        status: "error",
+        message:
+          signal === undefined
+            ? "Codex App Server stopped."
+            : `Codex App Server was killed by ${signal}.`,
+      };
+    },
+  });
+
 export const makeCodexSessionRuntime = (
   options: CodexSessionRuntimeOptions,
 ): Effect.Effect<
@@ -2684,27 +2710,17 @@ export const makeCodexSessionRuntime = (
       Effect.forkIn(runtimeScope),
     );
 
-    yield* child.exitCode.pipe(
-      Effect.flatMap((exitCode) =>
+    yield* codexProcessEnd(child.exitCode).pipe(
+      Effect.flatMap((end) =>
         Ref.get(closedRef).pipe(
           Effect.flatMap((closed) => {
             if (closed) {
               return Effect.void;
             }
-            const nextStatus = exitCode === 0 ? "closed" : "error";
             return updateSession(sessionRef, {
-              status: nextStatus,
+              status: end.status,
               activeTurnId: undefined,
-            }).pipe(
-              Effect.andThen(
-                emitSessionEvent(
-                  "session/exited",
-                  exitCode === 0
-                    ? "Codex App Server exited."
-                    : `Codex App Server exited with code ${exitCode}.`,
-                ),
-              ),
-            );
+            }).pipe(Effect.andThen(emitSessionEvent("session/exited", end.message)));
           }),
         ),
       ),

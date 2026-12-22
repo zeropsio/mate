@@ -18,6 +18,7 @@ import * as Exit from "effect/Exit";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
@@ -43,7 +44,7 @@ import { openCodeExecutionFailure, openCodeSummariseFailure } from "../Layers/Op
 import { antigravityTurnPrompt } from "../acp/AntigravityAcpSupport.ts";
 import { makeCodexCompactedSize, makeCodexCompaction } from "../Layers/codexCompaction.ts";
 import { makeCodexMcpLogins, type CodexMcpLoginStart } from "../Layers/codexMcpLogins.ts";
-import { routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
+import { codexProcessEnd, routeCodexChildNotification } from "../Layers/CodexSessionRuntime.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import {
   buildOpenCodePermissionRules,
@@ -1114,3 +1115,32 @@ it("PA-AGYSUMMARISE: Summarise reaches agy as its command alone, while any other
     { type: "text", text: "You run in Mate." },
   ]);
 });
+
+// witness: apps/server/src/provider/Layers/CodexSessionRuntime.ts | Effect.match(exitCode, { → Effect.match(Effect.orDie(exitCode) as typeof exitCode, {
+it.effect(
+  "PA-CODEXKILLED: A Codex whose process a signal killed ends its session as one that crashed does, naming the signal, and only a clean exit ends it closed; breaks: a Codex killed for memory stays as a live session, and every later message to it fails",
+  () =>
+    Effect.gen(function* () {
+      const killed = PlatformError.systemError({
+        _tag: "Unknown",
+        module: "ChildProcess",
+        method: "exitCode",
+        description: "Process interrupted due to receipt of signal: 'SIGKILL'",
+      });
+      const ends = yield* Effect.exit(
+        Effect.all([
+          codexProcessEnd(Effect.fail(killed)),
+          codexProcessEnd(Effect.succeed(1)),
+          codexProcessEnd(Effect.succeed(0)),
+        ]),
+      );
+      assert.deepStrictEqual(
+        ends,
+        Exit.succeed([
+          { status: "error", message: "Codex App Server was killed by SIGKILL." },
+          { status: "error", message: "Codex App Server exited with code 1." },
+          { status: "closed", message: "Codex App Server exited." },
+        ]),
+      );
+    }),
+);

@@ -53,7 +53,7 @@ import { sourcesToggle, type SourcesAt } from "./boardSearch";
 import { useWorkSheetWide, WorkSheetCard, type ReviewWide } from "../review/WorkSheet";
 import { ZeropsChangeReview } from "../review/ZeropsChangeReview";
 import { boardRows, TaskWorkSheet, type BoardChangeRef, type ChangeSheet } from "./TaskSheet";
-import { taskSheetChange } from "./taskBoard.logic";
+import { mainHistoryLinks, taskSheetChange } from "./taskBoard.logic";
 import { useAppChanges } from "./useAppChanges";
 import { useProjectName } from "~/zerops/projectDoor";
 import { placePageLocation } from "../../settingsNext/settingsNext.logic";
@@ -102,7 +102,7 @@ export function BoardPage({
   const { flows, groupsRead } = useProjectFlows(appIds);
   const flow = flows.get(groupId);
   const orgId = useAccountOrgId();
-  const { onGithub } = useProjection(
+  const { onGithub, shown: repositories } = useProjection(
     projectRepositories,
     orgId === null ? null : { orgId, appId: groupId },
     UNREAD_REPOSITORIES,
@@ -198,6 +198,7 @@ export function BoardPage({
       else pickChange(made.number);
     },
     ...(release.offered || release.releasing || release.reason !== undefined ? { release } : {}),
+    mainHistory: mainHistoryLinks(groupId, repositories),
     ...(!navigationRead || versions === undefined || versions.length === 0 ? {} : { versions }),
     history: {
       picked: pickedVersion,

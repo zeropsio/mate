@@ -46,13 +46,6 @@ export {
 export { HQ_AWAY_BUDGET_MS, hqAwaySaidAt } from "./projections/hqLink.ts";
 export { hqMateOverview, hqIndexWord, type HqIndexWord } from "./projections/hqMates.ts";
 export {
-  boardWaits,
-  NO_BOARD_WAITS,
-  type BoardAsk,
-  type BoardWait,
-  type BoardWaitsRead,
-} from "./projections/boardWaits.ts";
-export {
   projectList,
   projectOffers,
   projectRelease,
@@ -67,7 +60,9 @@ export {
 } from "./projections/project/index.ts";
 export {
   changeWaitsOnYou,
+  appNeedsYou,
   needsYou,
+  type NeedsYouApp,
   type NeedsYouItem,
   type NeedsYouRead,
   type NeedsYouPerson,

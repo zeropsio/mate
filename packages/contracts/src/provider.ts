@@ -134,10 +134,15 @@ export class ProviderUploadFeedbackError extends Schema.TaggedError<ProviderUplo
   "ProviderUploadFeedbackError",
   {
     threadId: ThreadId,
+    /** No agent process holds the conversation, so there was nothing to ask. */
+    sessionGone: Schema.optional(Schema.Boolean),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {
+    if (this.sessionGone === true) {
+      return "Codex isn't running in this conversation right now. Send it a message, then /feedback again.";
+    }
     return `Failed to upload feedback for thread ${this.threadId}.`;
   }
 }

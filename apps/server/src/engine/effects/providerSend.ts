@@ -1,8 +1,9 @@
 /**
  * `provider.send` (process-bound, lane `turn`): a message into the session.
  *
- * Nothing is sent without a live session: the send is refused as undelivered, in the words the
- * session ended in when it ended by itself, and the engine opens a session and sends once more.
+ * Nothing is sent without a live session, whether it was gone before the call or the call found none
+ * (`foundNoSession`): the send is refused as undelivered, in the words the session ended in when it
+ * ended by itself, and the engine opens a session and sends once more.
  * The send is recorded before the driver is called, the call runs in the session's scope (Cursor,
  * Grok and Antigravity return only when the turn ends), and the effect settles on the bridge's
  * evidence: the driver took the message (into a new turn, or steered into the running one),
@@ -12,6 +13,9 @@
  * @module engine/effects/providerSend
  */
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import type {
   ChatAttachment,
   ModelSelection,
@@ -25,10 +29,20 @@ import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import type { EffectRow } from "../outbox/EffectOutbox.ts";
 import { MateServing } from "../ports.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
-import { failed, isSessionGone, liveHost, ok, recovering, wordsOf } from "./shared.ts";
+import {
+  failed,
+  liveHost,
+  metAbsentSession,
+  metGoneSession,
+  ok,
+  recovering,
+  wordsOf,
+} from "./shared.ts";
 
 /** What a send that found no live session reads when no words of its end are known. */
 const NO_LIVE_SESSION = "The session was not live; nothing was sent.";
+/** How long a send whose session closed waits for its call to say it found no session. */
+const CALL_ANSWER_BOUND = "5 seconds";
 const SERVING_UNWRITTEN = "The message the turn serves could not be told to zcp; nothing was sent.";
 
 interface SendPayload {
@@ -46,6 +60,16 @@ interface SendPayload {
   /** The message served is another Mate's ask the turn answers; absent: not one. */
   readonly servingAsk?: true;
 }
+
+/**
+ * Whether a send's call found no session on the thread: it died between the check and the call, so
+ * the message reached no agent. Its exit may be told before the call answers.
+ */
+const foundNoSession = (call: Fiber.Fiber<boolean>) =>
+  Effect.map(
+    Effect.interruptible(Effect.timeoutOption(Fiber.await(call), CALL_ANSWER_BOUND)),
+    (answer) => Option.isSome(answer) && Exit.isSuccess(answer.value) && answer.value.value,
+  );
 
 /** Records a send, makes the call in the session's scope, and waits on the bridge's evidence. */
 export const makeDeliver = Effect.gen(function* () {
@@ -70,13 +94,15 @@ export const makeDeliver = Effect.gen(function* () {
     },
   ) {
     const existing = yield* pump.existing(row.conversationId);
+    // Gone before the send: in the words it ended in when it ended by itself.
+    const gone = Effect.map(
+      existing === undefined
+        ? Effect.succeed(undefined)
+        : existing.exitWords(input.session as SessionId),
+      (words) => ({ live: false as const, words: words ?? NO_LIVE_SESSION }),
+    );
     const host = yield* liveHost(provider, existing, input.session);
-    if (host === undefined) {
-      // Gone before the send: in the words it ended in when it ended by itself.
-      const words =
-        existing === undefined ? undefined : yield* existing.exitWords(input.session as SessionId);
-      return { live: false as const, words: words ?? NO_LIVE_SESSION };
-    }
+    if (host === undefined) return yield* gone;
     // Told before the words go: the turn they start or steer asks other Mates on their behalf.
     // Unwritten, zcp would read an earlier turn's message: the words do not go, and may again.
     if (serving._tag === "Some" && input.serving !== undefined) {
@@ -85,7 +111,7 @@ export const makeDeliver = Effect.gen(function* () {
     }
     const evidence = yield* host.beginSend(input.turn, input.mode);
     const trimmed = input.text.trim();
-    yield* host.forkInSession(
+    const call = yield* host.forkInSession(
       provider
         .sendTurn({
           threadId: host.thread,
@@ -100,25 +126,31 @@ export const makeDeliver = Effect.gen(function* () {
         .pipe(
           Effect.matchCauseEffect({
             onSuccess: (result) =>
-              host.record({
-                kind: "sent",
-                turn: input.turn,
-                nativeTurn: String(result.turnId),
-                ...(result.resumeCursor === undefined ? {} : { resume: result.resumeCursor }),
-              }),
+              Effect.as(
+                host.record({
+                  kind: "sent",
+                  turn: input.turn,
+                  nativeTurn: String(result.turnId),
+                  ...(result.resumeCursor === undefined ? {} : { resume: result.resumeCursor }),
+                }),
+                false,
+              ),
             onFailure: (cause) =>
-              host.record({
-                kind: "send-failed",
-                turn: input.turn,
-                words: wordsOf(cause),
-                sessionGone: cause.reasons.some(
-                  (reason) => reason._tag === "Fail" && isSessionGone(reason.error),
-                ),
-              }),
+              Effect.as(
+                host.record({
+                  kind: "send-failed",
+                  turn: input.turn,
+                  words: wordsOf(cause),
+                  sessionGone: metGoneSession(cause),
+                }),
+                metAbsentSession(cause),
+              ),
           }),
         ),
     );
-    return { live: true as const, host, evidence: yield* evidence };
+    const told = yield* evidence;
+    if (told._tag !== "Accepted" && (yield* foundNoSession(call))) return yield* gone;
+    return { live: true as const, host, evidence: told };
   });
 });
 

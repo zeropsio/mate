@@ -96,16 +96,17 @@ type LiveOp =
   /** The item closed: its text is in the record now. */
   | { readonly _tag: "Settle"; readonly key: string };
 
-/** The session's own life, for the host. */
-type SessionChange =
-  | { readonly _tag: "Opened"; readonly implicit: boolean }
-  | { readonly _tag: "Closed"; readonly asked: boolean; readonly words: string };
+/** The session's end, for the host. */
+interface SessionEnd {
+  readonly asked: boolean;
+  readonly words: string;
+}
 
 interface CoreStep {
   readonly signals: ReadonlyArray<ProviderSignal>;
   readonly evidence: ReadonlyArray<{ readonly turn: TurnHandle; readonly evidence: SendEvidence }>;
   readonly live: ReadonlyArray<LiveOp>;
-  readonly session: SessionChange | null;
+  readonly closed: SessionEnd | null;
   /** The pictures a closing call's result carried, by item: the host stores them first. */
   readonly pictures: ReadonlyArray<{
     readonly key: string;
@@ -231,7 +232,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
     const evidence: Array<{ readonly turn: TurnHandle; readonly evidence: SendEvidence }> = [];
     const live: Array<LiveOp> = [];
     const pictures: Array<CoreStep["pictures"][number]> = [];
-    let session: SessionChange | null = null;
+    let closed: SessionEnd | null = null;
 
     const marker = (turn: TurnHandle | undefined, kind: string, reason?: string) => {
       if (turn === undefined) return;
@@ -251,7 +252,6 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
 
     switch (signal.type) {
       case "session.opened":
-        session = { _tag: "Opened", implicit: signal.implicit };
         lastContext = undefined;
         break;
       case "session.cursor":
@@ -265,7 +265,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
       case "session.closed": {
         const asked = ASKED_CLOSES.has(signal.cause);
         const words = signal.words ?? CLOSE_WORDS[signal.cause] ?? CLOSE_WORDS.unknown!;
-        session = { _tag: "Closed", asked, words };
+        closed = { asked, words };
         liveWork.clear();
         openTurns.clear();
         // Nothing of a closed session's work woke a later turn.
@@ -513,7 +513,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         if (signal.level === "error") marker(signal.turn, "error", signal.words);
         break;
     }
-    return { signals, evidence, live, session, pictures };
+    return { signals, evidence, live, closed, pictures };
   };
 
   const cutText = (now: number): ReadonlyArray<ProviderSignal> => {

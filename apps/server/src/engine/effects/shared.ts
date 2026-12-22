@@ -1,9 +1,10 @@
 /**
  * What every provider handler shares: the live check, the error words, the outcomes.
  *
- * The live check is the rule that keeps ProviderService from acting on its own: it re-creates a
- * dead session silently on a send, a Stop or an answer, so the engine calls it only when
- * `listSessions()` shows the conversation's thread live under the session the engine opened.
+ * The live check keeps a call off any session but the one its effect was asked for: ProviderService
+ * routes by thread, so the engine calls it only when `listSessions()` shows the conversation's
+ * thread live under the session the engine opened. A session that dies after the check fails the
+ * call as gone (`metGoneSession`); nothing but the engine opens another.
  *
  * @module engine/effects/shared
  */
@@ -42,13 +43,22 @@ export const timedOut: HandlerResult = done({ kind: "timed-out", after: PROVIDER
 export const knownDriver = (driver: string | null): driver is BridgeDriver =>
   driver !== null && isBridgeDriver(driver);
 
-/** ProviderService says the session is gone (the tags V1 reads; its error module is not ours). */
-export const isSessionGone = (error: unknown): boolean => {
-  const tag = (error as { readonly _tag?: unknown } | null)?._tag;
-  return (
-    tag === "ProviderAdapterSessionClosedError" || tag === "ProviderAdapterSessionNotFoundError"
-  );
-};
+const tagOf = (error: unknown): unknown => (error as { readonly _tag?: unknown } | null)?._tag;
+
+/** The call found no session on the thread: it reached no agent. */
+const isSessionAbsent = (error: unknown): boolean =>
+  tagOf(error) === "ProviderAdapterSessionNotFoundError";
+
+/** The call's session is gone: absent when it was made, or closed under it. */
+const isSessionGone = (error: unknown): boolean =>
+  isSessionAbsent(error) || tagOf(error) === "ProviderAdapterSessionClosedError";
+
+/** Whether a call failed on an error `is` holds of. */
+const failedOn = (is: (error: unknown) => boolean) => (cause: Cause.Cause<unknown>) =>
+  cause.reasons.some((reason) => reason._tag === "Fail" && is(reason.error));
+
+export const metAbsentSession = failedOn(isSessionAbsent);
+export const metGoneSession = failedOn(isSessionGone);
 
 /**
  * A handler's own failure is its outcome: past the call it is never tried again. An interruption

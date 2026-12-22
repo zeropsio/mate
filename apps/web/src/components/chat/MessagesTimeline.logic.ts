@@ -1434,7 +1434,7 @@ export function isCrewRule(row: MessagesTimelineRow): boolean {
 }
 
 function turnAfter(previous: MessagesTimelineRow): RowGap {
-  return isMateProse(previous) ? "turn-after-words" : "turn";
+  return endsInCopyLine(previous) ? "turn-after-words" : "turn";
 }
 
 /** A message this conversation sent another Mate that no answer met yet (`awaitedMateAnswers`). */
@@ -1552,7 +1552,7 @@ export function rowGap(
     // A task's heading hugs the work under it: the card starts close under the heading's line.
     if (previous.kind === "task-ask" || previous.kind === "crew-card") return "chapter-run";
     if (isPersonRow(previous) || opensRun(previous)) return "speaker";
-    return isMateProse(previous) ? "run-after-words" : "run";
+    return endsInCopyLine(previous) ? "run-after-words" : "run";
   }
   // Another Mate's answer to this Mate's message folds into the turn that asked it.
   if (
@@ -1561,11 +1561,11 @@ export function rowGap(
     row.item.inReplyTo !== undefined &&
     isMateProse(previous)
   )
-    return "turn-after-words-folded";
+    return endsInCopyLine(previous) ? "turn-after-words-folded" : "part";
   // A task's chapter opens with the same air over its heading whatever ends the chapter before:
-  // under words, their copy line is part of it.
+  // under words, their copy line is part of it; under a change's card no line stands.
   if (row.kind === "task-ask" || row.kind === "crew-card")
-    return isMateProse(previous) ? "chapter-words" : "chapter";
+    return endsInCopyLine(previous) ? "chapter-words" : "chapter";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
   // The work a turn began stands under it, as a change's card stands under its answer.
   if (row.kind === "draftless-work" || row.kind === "builder-piece") return "part";

@@ -201,14 +201,8 @@ export type SignalBody =
   // session lifecycle
   | {
       readonly type: "session.opened";
-      /** `"unknown"` for a session the engine never asked for. */
-      readonly resumed: boolean | Unknown;
+      readonly resumed: boolean;
       readonly resume?: ResumeToken;
-      /**
-       * The legacy host re-created the session on its own (ProviderService's
-       * recovery on send, Stop or answer). The engine never asked for it.
-       */
-      readonly implicit: boolean;
     }
   | { readonly type: "session.cursor"; readonly resume: ResumeToken }
   | { readonly type: "session.closed"; readonly cause: SessionCloseCause; readonly words?: string }

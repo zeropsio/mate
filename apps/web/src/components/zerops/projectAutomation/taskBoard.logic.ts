@@ -34,12 +34,12 @@ import { nextOnItsMate, type HqAppTask, type HqTaskProgress } from "@t3tools/sha
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
+import type { TaskAnswer } from "~/zerops/waiting.logic";
 import type { HqNavigationMateTask } from "@t3tools/shared/hqStream";
 import { changeWorkKey } from "@t3tools/shared/hqWork";
 import type { WORK_ASK_PRESSES } from "@t3tools/client-runtime/zerops/work/workStep";
 import type {
   BoardTaskOffer,
-  BoardWait,
   ReleaseStanding,
   TaskSourceWrite,
   TaskWriteAction,
@@ -69,6 +69,7 @@ import { lineChangeKey } from "../system/projectLine.logic";
 import { withWorkBuilds } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { BoardChangeOverview, BoardChangeRow, WorkRows } from "./boardChanges.logic";
 import type { BoardView } from "./boardView";
+import type { GitLink } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import type { RowPress } from "./projectAutomation.logic";
 import {
   pullRequestLink,
@@ -327,7 +328,7 @@ export interface BoardRow {
    * Its putter answers it here, in its row: a task put on the Board itself, which has no chat. A
    * task put from a conversation is answered on its card in that chat, never here.
    */
-  readonly answer?: BoardWait | undefined;
+  readonly answer?: TaskAnswer | undefined;
   /** The tasks it needs, each with where that need stands; none for most. */
   readonly needs: ReadonlyArray<BoardNeed>;
   /** Its needs that broke: what Drop the need offers to drop. */
@@ -469,9 +470,9 @@ export interface BoardContext {
    */
   readonly inLine?: boolean;
   readonly viewerId?: string | undefined;
-  readonly answers?: ReadonlyArray<BoardWait> | undefined;
+  readonly answers?: ReadonlyMap<string, TaskAnswer> | undefined;
   readonly waitingTasks?: ReadonlySet<string> | undefined;
-  /** HQ's Work asks of the reader, by Work key (`workAsksOf`): a task's is its own Work's key's. */
+  /** HQ's Work asks of the reader, by Work key: a task's is its own Work's key's. */
   readonly asks?: ReadonlyMap<string, { readonly kind: WorkAskKind }> | undefined;
   /** What every surface calls a person, by their Zerops user id. */
   readonly personName?: (userId: string) => string | undefined;
@@ -666,7 +667,6 @@ export function boardOf(
   const live = context.live ?? new Map<string, HqNavigationMateTask>();
   const byId = new Map(tasks.map((task) => [task.id, task] as const));
   const waiters = waitersOf(tasks, byId);
-  const answers = new Map(context.answers?.map((wait) => [wait.taskId, wait]));
   const inHand = new Map<string, string | null>();
   const inHandOf = (projectId: string) => {
     if (!inHand.has(projectId)) inHand.set(projectId, taskInHand(tasks, projectId));
@@ -789,7 +789,7 @@ export function boardOf(
           : null,
       // A task whose need broke asks nothing: it waits on its putter to drop the need or stop it.
       question: status === "waiting" ? task.detail : null,
-      answer: answers.get(task.id),
+      answer: context.answers?.get(task.id),
       ...(need === undefined ? {} : { need }),
       needs,
       broken,
@@ -1891,4 +1891,15 @@ export function taskWordsPress(input: {
     saving: edit?.kind === "working" && edit.verb === "task-edit",
     refused: edit?.kind === "failed" || edit?.kind === "unresolved" ? edit.words : null,
   };
+}
+
+/**
+ * Where the main lane's History leads: main's commits in the Git browser, one link per repository
+ * of the project. Empty while HQ has not said them, or the project has none.
+ */
+export function mainHistoryLinks(
+  appId: string,
+  repos: ReadonlyArray<{ readonly name: string }> | undefined,
+): ReadonlyArray<GitLink> {
+  return (repos ?? []).map(({ name }) => ({ appId, repo: name, view: "commits" }));
 }

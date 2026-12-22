@@ -19,7 +19,7 @@ import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import type { RequestKey } from "../bridge/spi3.ts";
 import type { EffectHandler } from "../outbox/EffectWorker.ts";
 import { TurnPump } from "../pump/TurnPump.ts";
-import { bounded, failed, liveHost, ok, recovering, timedOut } from "./shared.ts";
+import { bounded, failed, liveHost, metGoneSession, ok, recovering, timedOut } from "./shared.ts";
 
 /** An answer the agent can no longer take. */
 const NOT_WAITING = "The agent no longer waits on this answer.";
@@ -78,6 +78,12 @@ export const makeProviderRespond = Effect.gen(function* () {
           if (Option.isNone(answered)) return timedOut;
         }
         return ok();
-      }).pipe(Effect.catchCause(recovering)),
+      }).pipe(
+        Effect.catchCause((cause) =>
+          metGoneSession(cause)
+            ? Effect.succeed(failed(NOT_WAITING, { refused: true }))
+            : recovering(cause),
+        ),
+      ),
   } satisfies EffectHandler;
 });

@@ -310,7 +310,6 @@ const UPDATE_LABELS = {
   "update-anyway": "Update anyway…",
   "retry-check": "Try again",
   "retry-update": "Try again",
-  "stop-held": "Stop it",
 } as const;
 
 const LINE_INK = {
@@ -330,13 +329,7 @@ function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateCo
             className="w-36"
             data-mate-update-press=""
             disabled={version.disabled || version.busy}
-            onClick={
-              press === "check" || press === "retry-check"
-                ? onCheck
-                : press === "stop-held"
-                  ? onStopHeld
-                  : onUpdate
-            }
+            onClick={press === "check" || press === "retry-check" ? onCheck : onUpdate}
             size="sm"
             variant={
               // Checking is no step: a quiet press in the text's own ink.
@@ -362,6 +355,19 @@ function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateCo
           >
             {version.dot ? <Dot className="me-1.5 align-middle" size="sm" tone="danger" /> : null}
             {version.line}
+            {/* What holds the update is stopped from its own line; Update keeps the row's press. */}
+            {version.stops === undefined || onStopHeld === undefined ? null : (
+              <Button
+                className="ms-1"
+                data-mate-update-stop=""
+                disabled={version.disabled}
+                onClick={onStopHeld}
+                size="2xs"
+                variant="link"
+              >
+                Stop it
+              </Button>
+            )}
           </span>
         )
       }

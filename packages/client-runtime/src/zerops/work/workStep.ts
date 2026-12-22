@@ -418,7 +418,6 @@ export interface WorkStepPress<Action extends WorkStepAction = WorkStepAction> {
 interface WorkStepDecision extends ReturnType<typeof workCellText> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
-  readonly mateRepairs?: true;
   readonly composer?: WorkStep["composer"];
   readonly primary?: WorkStepPress | undefined;
   readonly secondary?: WorkStepPress;
@@ -429,12 +428,6 @@ interface WorkStepDecision extends ReturnType<typeof workCellText> {
 export interface WorkStep extends Omit<ReturnType<typeof workCellText>, "tone"> {
   readonly cell: WorkCellId;
   readonly readyDraft?: true;
-  /**
-   * The repair of its failed check is its Mate's: HQ gives it the next move, or its Mate took HQ's
-   * notice of the failure. The Mate was told and is on it, so the step waits on nobody else and
-   * offers no press that would ask it again.
-   */
-  readonly mateRepairs?: true;
   readonly state: WorkStepRow["state"];
   readonly tone: NonNullable<WorkStepDecision["tone"]> | "quiet";
   readonly primary?: WorkStepPress | undefined;
@@ -725,9 +718,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     ask !== undefined &&
     decision.cell !== "unknown" &&
     decision.tone !== "busy" &&
-    decision.cell !== "C12" &&
-    decision.cell !== "D12" &&
-    decision.mateRepairs !== true;
+    decision.cell !== "C12";
   return {
     ...decision,
     state,
@@ -893,14 +884,9 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     }
     // A Draft's standing owns whether it failed: HQ's list of failed builds keeps the Preview's
     // failure after a fixed version stands ready. The list speaks only where no Draft stands.
-    if (draft?.kind === "failed" || (draft == null && failed.includes("preview"))) {
-      // The repair is its Mate's where HQ gives it the next move (under the kept Accept, its notice
-      // waiting or taken) or its Mate took HQ's notice of the failure, which starts its turn on
-      // it while HQ may still name the owner: asking it to fix it would ask it a second time.
-      if (evidence?.next?.who === "mate" || draft?.notice === "taken")
-        return cell("D6", { reason }, { ...writesWith(), mateRepairs: true });
+    // While its Mate still has the repair HQ asks nobody to fix it, so no press asks the Mate again.
+    if (draft?.kind === "failed" || (draft == null && failed.includes("preview")))
       return cell("D6", { reason }, writesWith(recovery("preview")));
-    }
     const outside = revising ? outsideDraft(detail, reader) : undefined;
     if (outside !== undefined) return cell("D11", outside, writesWith());
     if (change?.kind === "newer-work" && revising) return cell("D10", {}, writesWith());
