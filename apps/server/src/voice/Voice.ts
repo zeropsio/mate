@@ -15,6 +15,8 @@ import {
   type VoiceCallEvent,
   type VoiceCallInput,
   VoiceError,
+  type VoiceLanguage,
+  type VoiceSetKeyInput,
   type VoiceState,
   type VoiceTranscribeInput,
   type VoiceTranscript,
@@ -37,7 +39,11 @@ export class Voice extends Context.Service<
   Voice,
   {
     readonly state: (subject: string) => Stream.Stream<VoiceState>;
-    readonly setKey: (subject: string, key: string) => Effect.Effect<void, VoiceError>;
+    readonly setKey: (subject: string, input: VoiceSetKeyInput) => Effect.Effect<void, VoiceError>;
+    readonly setLanguage: (
+      subject: string,
+      language: VoiceLanguage | null,
+    ) => Effect.Effect<void, VoiceError>;
     readonly removeKey: Effect.Effect<void, VoiceError>;
     readonly transcribe: (
       subject: string,
@@ -65,6 +71,7 @@ export const voiceStateOf = (
             mine: stored.addedBy === subject,
             hint: stored.key.slice(-4),
             addedAt: stored.addedAt,
+            ...(stored.language === undefined ? {} : { language: stored.language }),
             ...(keyState.refused === undefined ? {} : { refused: keyState.refused }),
           },
     calling,
@@ -93,7 +100,7 @@ export const make = Effect.gen(function* () {
     undefined,
   );
 
-  /** The key `subject` may use, or why not. */
+  /** The key `subject` may use, with what they speak, or why not. */
   const usableKey = (subject: string) =>
     Effect.flatMap(keys.current, (now) => {
       const stored = Option.getOrUndefined(now.stored);
@@ -101,7 +108,7 @@ export const make = Effect.gen(function* () {
         ? Effect.fail(noKey())
         : stored.addedBy !== subject
           ? Effect.fail(notYours())
-          : Effect.succeed(stored.key);
+          : Effect.succeed(stored);
     });
 
   /** Marks the key by OpenAI's answer on one use of it. */
@@ -123,24 +130,25 @@ export const make = Effect.gen(function* () {
         Stream.zipLatest(SubscriptionRef.changes(open)),
         Stream.map(([keyState, call]) => voiceStateOf(subject, keyState, call !== undefined)),
       ),
-    setKey: (subject, key) =>
+    setKey: (subject, input) =>
       Effect.gen(function* () {
-        const trimmed = key.trim();
+        const trimmed = input.key.trim();
         yield* openai.check(trimmed);
-        yield* keys.set(subject, trimmed);
+        yield* keys.set(subject, trimmed, input.language);
       }),
+    setLanguage: (subject, language) => Effect.andThen(usableKey(subject), keys.speaks(language)),
     removeKey: keys.remove,
     transcribe: (subject, input) =>
       Effect.gen(function* () {
-        const key = yield* usableKey(subject);
+        const { key, language } = yield* usableKey(subject);
         const audio = Buffer.from(input.audio, "base64");
-        const text = yield* heard(key)(openai.transcribe(key, audio, input.type));
+        const text = yield* heard(key)(openai.transcribe(key, audio, input.type, language));
         return { text };
       }),
     call: (subject, input) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          const key = yield* usableKey(subject);
+          const { key, language } = yield* usableKey(subject);
           const actingNow = yield* mateActingOf(subject);
           const actingMoved = yield* mateActingChanges;
           const end = yield* Deferred.make<VoiceCallEndReason>();
@@ -150,7 +158,7 @@ export const make = Effect.gen(function* () {
             SubscriptionRef.update(open, (current) => (current === end ? undefined : current)),
           );
           const call = yield* Effect.acquireRelease(
-            heard(key)(openai.openCall(key, input.sdp)),
+            heard(key)(openai.openCall(key, input.sdp, language)),
             (opened) => openai.hangUp(key, opened.callId),
           );
           const endsAt = DateTime.formatIso(DateTime.addDuration(yield* DateTime.now, CALL_LIMIT));

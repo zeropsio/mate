@@ -20,7 +20,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
-import { VoiceError, type VoiceRefusal } from "@t3tools/contracts";
+import { VoiceError, VoiceLanguage, type VoiceRefusal } from "@t3tools/contracts";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -32,6 +32,8 @@ export const StoredVoiceKey = Schema.Struct({
   /** The session subject of the person who added it: the only one who uses it. */
   addedBy: Schema.String,
   addedAt: Schema.String,
+  /** What its person speaks; absent leaves it to OpenAI. */
+  language: Schema.optionalKey(VoiceLanguage),
 });
 export type StoredVoiceKey = typeof StoredVoiceKey.Type;
 
@@ -119,7 +121,13 @@ export class VoiceKeys extends Context.Service<
     readonly current: Effect.Effect<VoiceKeyState>;
     readonly changes: Stream.Stream<VoiceKeyState>;
     /** Keeps `key` as `subject`'s, replacing any other. */
-    readonly set: (subject: string, key: string) => Effect.Effect<void, VoiceError>;
+    readonly set: (
+      subject: string,
+      key: string,
+      language: VoiceLanguage | null,
+    ) => Effect.Effect<void, VoiceError>;
+    /** Keeps what the key's person speaks; nothing while no key is kept. */
+    readonly speaks: (language: VoiceLanguage | null) => Effect.Effect<void, VoiceError>;
     readonly remove: Effect.Effect<void, VoiceError>;
     /** OpenAI's answer on a use of the key: a refusal marks it, a success clears the mark. */
     readonly heard: (key: string, refused: VoiceRefusal | undefined) => Effect.Effect<void>;
@@ -143,12 +151,26 @@ export const make = (store: VoiceKeyStore) =>
     return VoiceKeys.of({
       current: SubscriptionRef.get(state),
       changes: SubscriptionRef.changes(state),
-      set: (subject, key) =>
+      set: (subject, key, language) =>
         Effect.gen(function* () {
           const addedAt = DateTime.formatIso(yield* DateTime.now);
-          const stored = { key, addedBy: subject, addedAt };
+          const stored: StoredVoiceKey = {
+            key,
+            addedBy: subject,
+            addedAt,
+            ...(language === null ? {} : { language }),
+          };
           yield* store.write(stored);
           yield* SubscriptionRef.set(state, { stored: Option.some(stored), refused: undefined });
+        }),
+      speaks: (language) =>
+        Effect.gen(function* () {
+          const now = yield* SubscriptionRef.get(state);
+          if (Option.isNone(now.stored)) return;
+          const { language: _before, ...key } = now.stored.value;
+          const stored: StoredVoiceKey = { ...key, ...(language === null ? {} : { language }) };
+          yield* store.write(stored);
+          yield* SubscriptionRef.set(state, { ...now, stored: Option.some(stored) });
         }),
       remove: Effect.andThen(
         store.remove,

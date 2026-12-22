@@ -20,7 +20,13 @@ function MateSettingsVoice(props: MateVoicePageViewProps) {
 }
 
 const answer = async () => null;
-const base = { mateName: "Nova", writable: true, onSave: answer, onRemove: answer } as const;
+const base = {
+  mateName: "Nova",
+  writable: true,
+  onSave: answer,
+  onRemove: answer,
+  onLanguage: answer,
+} as const;
 const key = (mine: boolean, extra: object = {}) => ({
   key: { mine, hint: "x7Qa", addedAt: "2026-12-21T19:00:00.000Z", ...extra },
   calling: false,
@@ -32,7 +38,7 @@ export default defineFlow<(typeof states.states)[number], MateVoicePageViewProps
   states: {
     "no-key": { ...base, state: { key: null, calling: false } },
     adding: { ...base, state: { key: null, calling: false }, initialEditing: true },
-    mine: { ...base, state: key(true) },
+    mine: { ...base, state: key(true, { language: "cs" }) },
     other: { ...base, state: key(false) },
     refused: { ...base, state: key(true, { refused: "key-refused" }) },
     reader: { ...base, writable: false, state: key(false) },

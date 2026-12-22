@@ -5,22 +5,19 @@
  * its face large enough to see it listen, think and speak, with what it heard and what it says. Both run on the OpenAI key the person added in the Mate's settings
  * › Voice: without one they open that page; with another person's key they say whose it is.
  */
-import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
-import type { EnvironmentId, VoiceState } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { MicIcon, SquareIcon } from "lucide-react";
-import * as Option from "effect/Option";
-import { AsyncResult } from "effect/reactivity";
 import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { mateSettingsLocation } from "~/components/settingsNext/mates/mates.logic";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { voiceEnvironment } from "~/state/voice";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { type DictationPhase, useDictation } from "~/zerops/voice/useDictation";
+import { useVoiceState } from "~/zerops/voice/useMateVoice";
 import { useVoiceCall, type VoiceCallPhase } from "~/zerops/voice/useVoiceCall";
 import type { SpokenMessage } from "~/zerops/voice/voiceAnswer.logic";
 import { voiceRefusalWords } from "~/zerops/voice/voice.logic";
@@ -30,12 +27,6 @@ import { Popover, PopoverPopup } from "../ui/popover";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-
-/** Whether a key is added on this Mate and whose; `null` while it is not known. */
-export function useVoiceState(environmentId: EnvironmentId): VoiceState | null {
-  const result = useAtomValue(voiceEnvironment.state({ environmentId, input: {} }));
-  return Option.getOrNull(AsyncResult.value(result));
-}
 
 function clock(ms: number) {
   const seconds = Math.max(0, Math.round(ms / 1000));

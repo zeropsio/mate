@@ -59,8 +59,9 @@ import {
   MatePageUnavailable,
   MatePageView,
 } from "./MatePageView";
-import { MateVoicePage, voiceRowLine } from "./MateVoicePage";
-import { useVoiceState } from "~/components/chat/ComposerVoice";
+import { MateVoicePage } from "./MateVoicePage";
+import { useVoiceState } from "~/zerops/voice/useMateVoice";
+import { voiceRowLine } from "~/zerops/voice/voice.logic";
 import {
   enabledMateToolNames,
   mateSettingsLocation,

@@ -80,6 +80,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeVoice]: "voice",
   [WS_METHODS.voiceSetKey]: "voice",
   [WS_METHODS.voiceRemoveKey]: "voice",
+  [WS_METHODS.voiceSetLanguage]: "voice",
   [WS_METHODS.voiceTranscribe]: "voice",
   [WS_METHODS.subscribeVoiceCall]: "voice",
   [WS_METHODS.zeropsMateUpdate]: "zerops",

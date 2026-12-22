@@ -40,6 +40,7 @@ import {
   VoiceCallInput,
   VoiceError,
   VoiceSetKeyInput,
+  VoiceSetLanguageInput,
   VoiceState,
   VoiceTranscribeInput,
   VoiceTranscript,
@@ -300,6 +301,7 @@ export const WS_METHODS = {
   zeropsMacForget: "zerops.mac.forget",
   voiceSetKey: "voice.key.set",
   voiceRemoveKey: "voice.key.remove",
+  voiceSetLanguage: "voice.language.set",
   voiceTranscribe: "voice.transcribe",
   zeropsMateUpdate: "zerops.mate.update",
   zeropsMateCheckUpdate: "zerops.mate.checkUpdate",
@@ -925,6 +927,12 @@ const WsVoiceRemoveKeyRpc = Rpc.make(WS_METHODS.voiceRemoveKey, {
   error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
 });
 
+/** Says which language the caller speaks on their key; the next call and dictation use it. */
+const WsVoiceSetLanguageRpc = Rpc.make(WS_METHODS.voiceSetLanguage, {
+  payload: VoiceSetLanguageInput,
+  error: Schema.Union([VoiceError, EnvironmentAuthorizationError]),
+});
+
 /** One recording for dictation, as text: nothing is kept. */
 const WsVoiceTranscribeRpc = Rpc.make(WS_METHODS.voiceTranscribe, {
   payload: VoiceTranscribeInput,
@@ -1311,6 +1319,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeVoiceRpc,
   WsVoiceSetKeyRpc,
   WsVoiceRemoveKeyRpc,
+  WsVoiceSetLanguageRpc,
   WsVoiceTranscribeRpc,
   WsSubscribeVoiceCallRpc,
   WsZeropsMateUpdateRpc,

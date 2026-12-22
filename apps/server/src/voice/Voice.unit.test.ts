@@ -7,7 +7,13 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
-import { OPENAI_URL, OpenAiVoice, openAiUrlFor, refusalOf } from "./OpenAiVoice.ts";
+import {
+  OPENAI_URL,
+  OpenAiVoice,
+  openAiUrlFor,
+  refusalOf,
+  voiceCallSession,
+} from "./OpenAiVoice.ts";
 import { make as makeVoice, Voice } from "./Voice.ts";
 import {
   make as makeKeys,
@@ -42,10 +48,11 @@ const scriptedOpenAi = Effect.gen(function* () {
   );
   const openai = OpenAiVoice.of({
     check: (key) => Effect.andThen(act(`check ${key}`), answer),
-    transcribe: (key) => Effect.andThen(act(`transcribe ${key}`), Effect.as(answer, "dobrý den")),
-    openCall: (key) =>
+    transcribe: (key, _audio, _type, language) =>
+      Effect.andThen(act(`transcribe ${key} ${language}`), Effect.as(answer, "dobrý den")),
+    openCall: (key, _offer, language) =>
       Effect.andThen(
-        act(`open ${key}`),
+        act(`open ${key} ${language}`),
         Effect.andThen(
           answer,
           Effect.sync(() => ({ sdp: "v=0 answer", callId: `call-${++calls}` })),
@@ -178,9 +185,29 @@ it.effect(
         Option.getOrThrow(yield* voice.state(KAREL).pipe(Stream.runHead)).key?.refused,
       ).toBeUndefined();
       yield* Ref.set(refusing, new VoiceError({ refusal: "key-refused", detail: "refused" }));
-      const refused = yield* Effect.flip(voice.setKey(EVA, " sk-other "));
+      const refused = yield* Effect.flip(voice.setKey(EVA, { key: " sk-other ", language: null }));
       expect(refused.refusal).toBe("key-refused");
       expect(Option.getOrThrow(yield* Ref.get(kept)).addedBy).toBe(KAREL);
+    }),
+);
+
+// witness: apps/server/src/voice/Voice.ts | openai.openCall(key, input.sdp, language) → openai.openCall(key, input.sdp, undefined)
+it.effect(
+  "VC-LANGUAGE: What the key's person says they speak goes to OpenAI with their next call and dictation, and only they set it",
+  () =>
+    Effect.gen(function* () {
+      const { voice, acts, kept } = yield* setUp(karelsKey);
+      expect((yield* Effect.flip(voice.setLanguage(EVA, "de"))).refusal).toBe("not-yours");
+      yield* voice.setLanguage(KAREL, "cs");
+      expect(Option.getOrThrow(yield* Ref.get(kept))).toEqual({ ...karelsKey, language: "cs" });
+      const call = yield* openCall(voice, KAREL);
+      yield* Queue.take(call.events);
+      yield* voice.transcribe(KAREL, { audio: "AAAA", type: "audio/webm" });
+      expect(yield* Ref.get(acts)).toEqual([`open ${KEY} cs`, `transcribe ${KEY} cs`]);
+      expect(voiceCallSession("cs").audio.input.transcription).toMatchObject({ languages: ["cs"] });
+      yield* voice.setLanguage(KAREL, null);
+      expect(Option.getOrThrow(yield* Ref.get(kept))).toEqual(karelsKey);
+      yield* Fiber.interrupt(call.fiber);
     }),
 );
 

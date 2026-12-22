@@ -3,7 +3,7 @@
  * and removing it, a dictation's transcript, and a live call. The key itself never reaches a client:
  * the server answers its last four characters and whether it is the caller's.
  *
- * - `setKey` / `removeKey` / `transcribe` — server scope `AuthOrchestrationOperateScope`.
+ * - `setKey` / `removeKey` / `setLanguage` / `transcribe` — server scope `AuthOrchestrationOperateScope`.
  * - `call` — the call is the life of one `subscribeVoiceCall` stream: it answers the page's SDP
  *   offer, then says why it ended; the server hangs up when the stream ends, so leaving the page,
  *   pressing the face again or losing the connection all end the call at OpenAI too.
@@ -44,6 +44,10 @@ export function createVoiceEnvironmentAtoms<R, E>(
     removeKey: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:voice:removeKey",
       tag: WS_METHODS.voiceRemoveKey,
+    }),
+    setLanguage: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:voice:setLanguage",
+      tag: WS_METHODS.voiceSetLanguage,
     }),
     transcribe: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:voice:transcribe",

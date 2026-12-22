@@ -4,47 +4,45 @@
  * reads it; the page learns only whose it is and its last four characters. Who can reach the key
  * and its spend limit are said on the page, never only in a hover.
  */
-import type { EnvironmentId, VoiceState } from "@t3tools/contracts";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { failureWords } from "@t3tools/shared/failureWords";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useId, useState } from "react";
 
-import { useVoiceState } from "~/components/chat/ComposerVoice";
 import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Loading } from "~/components/ui/loading";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
 import { Text } from "~/components/ui/text";
 import { askConfirm } from "~/confirmDialog";
-import { useAtomCommand } from "~/state/use-atom-command";
-import { voiceEnvironment } from "~/state/voice";
-import { voiceRefusalWords } from "~/zerops/voice/voice.logic";
+import { type MateVoice, useVoiceKey } from "~/zerops/voice/useMateVoice";
+import {
+  SPOKEN_LANGUAGES,
+  spokenLanguageChoice,
+  voiceRefusalWords,
+} from "~/zerops/voice/voice.logic";
 
 /** Where an OpenAI organization sets its monthly budget. */
 export const OPENAI_LIMITS_URL = "https://platform.openai.com/settings/organization/limits";
 
-/** The Voice row's line on the Mate's page. */
-export function voiceRowLine(state: VoiceState | null): string | undefined {
-  if (state === null) return undefined;
-  if (state.key === null) return "Off";
-  if (state.key.refused !== undefined) return "Key refused";
-  return state.key.mine ? "On · your key" : "On · another person's key";
-}
-
 export interface MateVoicePageViewProps {
   readonly mateName: string;
   /** `null` while the Mate's server has not answered. */
-  readonly state: VoiceState | null;
+  readonly state: MateVoice;
   /** The person runs the Mate: they may add, replace or remove the key. */
   readonly writable: boolean;
   /** Resolves with the failure's words, or null once the key was taken. */
   readonly onSave: (key: string) => Promise<string | null>;
   readonly onRemove: () => Promise<string | null>;
+  /** Keeps what the person speaks, one of `SPOKEN_LANGUAGES`. */
+  readonly onLanguage: (language: string) => Promise<string | null>;
   /** Opens the form at once (the design flow's state). */
   readonly initialEditing?: boolean;
 }
@@ -55,6 +53,7 @@ export function MateVoicePageView({
   writable,
   onSave,
   onRemove,
+  onLanguage,
   initialEditing = false,
 }: MateVoicePageViewProps) {
   const [editing, setEditing] = useState(initialEditing);
@@ -62,6 +61,7 @@ export function MateVoicePageView({
   const [working, setWorking] = useState<"saving" | "removing" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const keyId = useId();
+  const languageId = useId();
   const key = state?.key ?? null;
   const run = (kind: "saving" | "removing", request: () => Promise<string | null>) => {
     setError(null);
@@ -189,6 +189,30 @@ export function MateVoicePageView({
             )}
           </div>
         )}
+        {key?.mine && writable && !editing ? (
+          <div className="flex min-w-0 items-center justify-between gap-3">
+            <Label htmlFor={languageId}>You speak</Label>
+            <Select
+              onValueChange={(value) => {
+                setError(null);
+                if (value !== null) void onLanguage(value).then(setError);
+              }}
+              items={SPOKEN_LANGUAGES}
+              value={spokenLanguageChoice(key.language)}
+            >
+              <SelectTrigger className="w-auto" id={languageId} size="sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {SPOKEN_LANGUAGES.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          </div>
+        ) : null}
         {key?.refused === undefined ? null : (
           <Failure cause={voiceRefusalWords(key.refused, mateName)} role="alert" size="line" />
         )}
@@ -229,38 +253,14 @@ export function MateVoicePage({
   readonly mateName: string;
   readonly writable: boolean;
 }) {
-  const state = useVoiceState(environmentId);
-  const setKey = useAtomCommand(voiceEnvironment.setKey, {
-    reportFailure: false,
-    reportDefect: false,
-  });
-  const removeKey = useAtomCommand(voiceEnvironment.removeKey, {
-    reportFailure: false,
-    reportDefect: false,
-  });
-  const failure = (result: Awaited<ReturnType<typeof setKey>>, fallback: string) => {
-    if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return null;
-    const cause = squashAtomCommandFailure(result);
-    const refusal =
-      typeof cause === "object" && cause !== null && "refusal" in cause
-        ? (cause as { readonly refusal: Parameters<typeof voiceRefusalWords>[0] }).refusal
-        : undefined;
-    if (refusal === undefined) return failureWords(cause, fallback);
-    // Said while adding it: the key was never in use here, so "no longer" would be untrue.
-    if (refusal === "key-refused")
-      return "OpenAI did not accept this key. Check it was copied whole.";
-    return voiceRefusalWords(refusal, mateName);
-  };
+  const voice = useVoiceKey(environmentId, mateName);
   return (
     <MateVoicePageView
       mateName={mateName}
-      onRemove={async () =>
-        failure(await removeKey({ environmentId, input: {} }), "The key could not be removed.")
-      }
-      onSave={async (key) =>
-        failure(await setKey({ environmentId, input: { key } }), "The key could not be saved.")
-      }
-      state={state}
+      onLanguage={voice.speak}
+      onRemove={voice.remove}
+      onSave={voice.save}
+      state={voice.state}
       writable={writable}
     />
   );

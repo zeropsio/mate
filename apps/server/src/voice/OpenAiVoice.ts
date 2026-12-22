@@ -20,7 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
-import { VoiceError, type VoiceAudioType } from "@t3tools/contracts";
+import { VoiceError, type VoiceAudioType, type VoiceLanguage } from "@t3tools/contracts";
 
 import { ServerConfig } from "../config.ts";
 import { readServerVersion } from "../environment/serverVersion.ts";
@@ -36,16 +36,23 @@ const VOICE_INSTRUCTIONS = [
   "When asked to say a text, say exactly that text, in its own language, naturally and briskly.",
 ].join(" ");
 
-/** The live call's session: server-side turn detection with no reply of its own. */
-export const voiceCallSession = {
+/**
+ * The live call's session: server-side turn detection with no reply of its own, a laptop's or a
+ * phone's microphone at arm's length, and what the person speaks. Without `language` a short or
+ * noisy sentence is heard as any language.
+ */
+export const voiceCallSession = (language: VoiceLanguage | undefined) => ({
   type: "realtime",
   model: VOICE_LIVE_MODEL,
   instructions: VOICE_INSTRUCTIONS,
   output_modalities: ["audio"],
   audio: {
     input: {
-      noise_reduction: { type: "near_field" },
-      transcription: { model: VOICE_TRANSCRIBE_MODEL },
+      noise_reduction: { type: "far_field" },
+      transcription: {
+        model: VOICE_TRANSCRIBE_MODEL,
+        ...(language === undefined ? {} : { languages: [language] }),
+      },
       turn_detection: {
         type: "server_vad",
         silence_duration_ms: 700,
@@ -55,7 +62,7 @@ export const voiceCallSession = {
     },
     output: { voice: VOICE_VOICE },
   },
-} as const;
+});
 
 export class OpenAiVoice extends Context.Service<
   OpenAiVoice,
@@ -66,11 +73,13 @@ export class OpenAiVoice extends Context.Service<
       key: string,
       audio: Uint8Array,
       type: VoiceAudioType,
+      language: VoiceLanguage | undefined,
     ) => Effect.Effect<string, VoiceError>;
     /** Opens a live call on the page's offer: OpenAI's answer and the call's id. */
     readonly openCall: (
       key: string,
       offer: string,
+      language: VoiceLanguage | undefined,
     ) => Effect.Effect<{ readonly sdp: string; readonly callId: string }, VoiceError>;
     readonly hangUp: (key: string, callId: string) => Effect.Effect<void>;
   }
@@ -136,9 +145,10 @@ export const make = (baseUrl: string) =>
           HttpClientRequest.get(url("/v1/models")).pipe(HttpClientRequest.bearerToken(key)),
           Duration.seconds(15),
         ).pipe(Effect.asVoid),
-      transcribe: (key, audio, type) => {
+      transcribe: (key, audio, type, language) => {
         const form = new FormData();
         form.append("model", VOICE_TRANSCRIBE_MODEL);
+        if (language !== undefined) form.append("languages[]", language);
         form.append("file", new Blob([audio], { type }), `speech.${type.slice("audio/".length)}`);
         return send(
           HttpClientRequest.post(url("/v1/audio/transcriptions")).pipe(
@@ -152,10 +162,10 @@ export const make = (baseUrl: string) =>
           Effect.mapError((error) => (isVoiceError(error) ? error : unreachable())),
         );
       },
-      openCall: (key, offer) => {
+      openCall: (key, offer, language) => {
         const form = new FormData();
         form.append("sdp", offer);
-        form.append("session", JSON.stringify(voiceCallSession));
+        form.append("session", JSON.stringify(voiceCallSession(language)));
         return send(
           HttpClientRequest.post(url("/v1/realtime/calls")).pipe(
             HttpClientRequest.bearerToken(key),

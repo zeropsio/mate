@@ -115,6 +115,31 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // A Mate's voice (Karel 12-21): its key, its language, dictation and a call. The composer and
+    // the Voice page render these answers and never read the Mate's voice stream on their own.
+    concept: "a Mate's voice",
+    owner: [
+      `${WEB}/zerops/voice/useMateVoice.ts`,
+      `${WEB}/zerops/voice/useDictation.ts`,
+      `${WEB}/zerops/voice/useVoiceCall.ts`,
+      `${WEB}/zerops/voice/voice.logic.ts`,
+    ],
+    answer: [
+      "MateVoice",
+      "useVoiceState",
+      "useVoiceKey",
+      "useDictation",
+      "DictationPhase",
+      "useVoiceCall",
+      "VoiceCallPhase",
+      "SPOKEN_LANGUAGES",
+      "spokenLanguageChoice",
+      "voiceRowLine",
+      "voiceRefusalWords",
+    ],
+    derive: [],
+  },
+  {
     // Set up Mate on a Mate with no computer (Karel 12-21): its page's fix and its conversation
     // press this one, the projects screen's own Create confirmed in its card's words.
     concept: "setting up a Mate with no computer",

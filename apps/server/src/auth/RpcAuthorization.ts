@@ -145,6 +145,7 @@ const RPC_ACCESS = {
   [WS_METHODS.subscribeVoice]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.voiceSetKey]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.voiceRemoveKey]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.voiceSetLanguage]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.voiceTranscribe]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.subscribeVoiceCall]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   // Updating the Mate operates its container.

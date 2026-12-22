@@ -14,6 +14,25 @@ export const VOICE_TRANSCRIBE_MAX_BASE64 = 8_000_000;
 /** How long one live call may last before the Mate hangs it up. */
 export const VOICE_CALL_MAX_MINUTES = 30;
 
+/** The languages a person may say they speak, as ISO 639-1 codes OpenAI takes as a hint. */
+export const VoiceLanguage = Schema.Literals([
+  "cs",
+  "sk",
+  "en",
+  "de",
+  "pl",
+  "uk",
+  "hu",
+  "fr",
+  "es",
+  "it",
+  "pt",
+  "nl",
+  "sv",
+  "ro",
+]);
+export type VoiceLanguage = typeof VoiceLanguage.Type;
+
 /** What a recording for dictation may be. */
 export const VoiceAudioType = Schema.Literals([
   "audio/webm",
@@ -56,6 +75,8 @@ export const VoiceKeyView = Schema.Struct({
   /** The key's last four characters, to tell it from another. */
   hint: Schema.String,
   addedAt: Schema.String,
+  /** What its person said they speak; absent while OpenAI works it out from the sound. */
+  language: Schema.optionalKey(VoiceLanguage),
   /** OpenAI turned it down after it was added: set again or replaced. */
   refused: Schema.optionalKey(VoiceRefusal),
 });
@@ -71,8 +92,13 @@ export type VoiceState = typeof VoiceState.Type;
 
 export const VoiceSetKeyInput = Schema.Struct({
   key: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+  /** What the person speaks; `null` leaves it to OpenAI. */
+  language: Schema.NullOr(VoiceLanguage),
 });
 export type VoiceSetKeyInput = typeof VoiceSetKeyInput.Type;
+
+export const VoiceSetLanguageInput = Schema.Struct({ language: Schema.NullOr(VoiceLanguage) });
+export type VoiceSetLanguageInput = typeof VoiceSetLanguageInput.Type;
 
 export const VoiceTranscribeInput = Schema.Struct({
   audio: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(VOICE_TRANSCRIBE_MAX_BASE64)),
