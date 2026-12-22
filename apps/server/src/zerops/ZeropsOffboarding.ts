@@ -119,7 +119,7 @@ export const make = (options: {
   readonly takeHeard?: Effect.Effect<SignerStandings>;
   /** Voice's key: the session subject of who added it, and its removal. */
   readonly voiceKey?: {
-    readonly holder: Effect.Effect<string | undefined>;
+    readonly holder: Effect.Effect<string | undefined, VoiceError>;
     readonly remove: Effect.Effect<void, VoiceError>;
   };
 }) =>
@@ -146,7 +146,19 @@ export const make = (options: {
           targets.set(targetKey(target), target);
         }
         const voiceHolder =
-          options.voiceKey === undefined ? undefined : yield* options.voiceKey.holder;
+          options.voiceKey === undefined
+            ? undefined
+            : yield* options.voiceKey.holder.pipe(
+                Effect.catch((error) =>
+                  Effect.as(
+                    Effect.logWarning(
+                      "zerops offboarding: whose the voice key is could not be read, so it may still be kept",
+                      { error },
+                    ),
+                    undefined,
+                  ),
+                ),
+              );
         const voicePerson =
           voiceHolder === undefined ? undefined : zeropsUserIdOf(SessionSubject.make(voiceHolder));
         const voiceStanding = voicePerson === undefined ? undefined : heard[voicePerson];

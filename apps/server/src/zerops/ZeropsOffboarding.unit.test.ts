@@ -1,11 +1,13 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import type { ZeropsLogin } from "@t3tools/contracts";
-import { ZeropsUserId } from "@t3tools/contracts";
+import { VoiceError, ZeropsUserId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 
+import { make as makeVoiceKeys, type StoredVoiceKey } from "../voice/VoiceKeys.ts";
 import { make } from "./ZeropsOffboarding.ts";
 import { make as makeProjectSigners } from "./ZeropsProjectSigners.ts";
 import type { SignOutTarget } from "./ZeropsSignOut.ts";
@@ -153,5 +155,51 @@ it.effect(
       yield* Ref.set(heard, left);
       yield* service.checkNow;
       expect(yield* Ref.get(removed)).toBe(4);
+    }),
+);
+
+// witness: apps/server/src/voice/VoiceKeys.ts | keptFor: Effect.map(store.read, → keptFor: Effect.map(Effect.map(SubscriptionRef.get(state), (now) => now.stored),
+it.effect(
+  "RH-VOICE-UNREAD: A key the start could not read is still removed when the Mate is handed over; while it cannot be read then either, it stays kept, the logins are signed out all the same, and the next pass removes it",
+  () =>
+    Effect.gen(function* () {
+      const kept = yield* Ref.make(
+        Option.some<StoredVoiceKey>({
+          key: "sk-test-key",
+          addedBy: `zerops-user:${EVA}`,
+          addedAt: "2026-12-21T20:00:00.000Z",
+          language: "cs",
+        }),
+      );
+      const unread = yield* Ref.make(true);
+      const keys = yield* makeVoiceKeys({
+        read: Effect.flatMap(Ref.get(unread), (fails) =>
+          fails
+            ? Effect.fail(new VoiceError({ refusal: "storage-failed", detail: "sudo timed out" }))
+            : Ref.get(kept),
+        ),
+        write: (stored) => Ref.set(kept, Option.some(stored)),
+        remove: Ref.set(kept, Option.none()),
+      });
+      const signedOut = yield* Ref.make(0);
+      const service = yield* make({
+        signers: Effect.succeed({ "claude-code": EVA }),
+        owner: Effect.succeed(JAN),
+        signIns: yield* memorySignInStore(),
+        logins: Effect.succeed([]),
+        signOut: () =>
+          Effect.as(
+            Ref.update(signedOut, (n) => n + 1),
+            true,
+          ),
+        takeHeard: Effect.succeed({ [EVA]: "left" as const }),
+        voiceKey: { holder: keys.keptFor, remove: keys.remove },
+      });
+      yield* service.checkNow;
+      expect(Option.isSome(yield* Ref.get(kept))).toBe(true);
+      expect(yield* Ref.get(signedOut)).toBe(1);
+      yield* Ref.set(unread, false);
+      yield* service.checkNow;
+      expect(Option.isNone(yield* Ref.get(kept))).toBe(true);
     }),
 );

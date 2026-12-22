@@ -20,12 +20,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import {
-  composerTargetKey,
-  type ComposerThreadTarget,
-  readComposerDraftWords,
-  useComposerDraftStore,
-} from "~/composerDraftStore";
+import { composerTargetKey, type ComposerThreadTarget } from "~/composerDraftStore";
 import { mateTintStyle } from "~/components/zerops/mateTint";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { isElectron } from "~/env";
@@ -40,6 +35,7 @@ import {
   type VoiceRecording,
 } from "~/zerops/voice/browserRecorder";
 import { dictationNames } from "~/zerops/voice/dictationNames";
+import { draftBehind } from "~/zerops/voice/draftBehind";
 import { useVoiceState, voiceRefusalOf } from "~/zerops/voice/useMateVoice";
 import { voiceFailureLine } from "~/zerops/voice/voice.logic";
 
@@ -89,7 +85,6 @@ interface DictationStart {
   readonly environmentId: EnvironmentId;
   readonly names: () => ReadonlyArray<string>;
   readonly target: ComposerThreadTarget;
-  readonly question: string | null;
 }
 
 export function useComposerDictation(box: DictationBox): ComposerDictation {
@@ -120,30 +115,15 @@ export function useComposerDictation(box: DictationBox): ComposerDictation {
 
   const [{ controller, recorder }] = useState(() => {
     const microphone: BrowserRecorder = createBrowserRecorder(() => edgeRef.current?.wake());
-    /** The draft the words belong to while the field holds something else, or nothing. */
-    const behind = (): DictationStart | null => {
+    const behind = () => {
       const { box: at, owner: atOwner, started: start } = nowRef.current;
-      return start !== null && (!drawnRef.current || start.owner !== atOwner || !at.open)
-        ? start
-        : null;
+      return draftBehind(start, { owner: atOwner, open: at.open, drawn: drawnRef.current });
     };
-    const readDraft = (): VoiceDraft | null => {
-      const start = behind();
-      if (start === null) return { owner: nowRef.current.owner, ...nowRef.current.box.read() };
-      // An answer to a question that has gone is nobody's.
-      if (start.question !== null) return null;
-      const text = readComposerDraftWords(start.target);
-      return { owner: start.owner, text, cursor: text.length };
-    };
+    const readDraft = (): VoiceDraft =>
+      behind()?.read() ?? { owner: nowRef.current.owner, ...nowRef.current.box.read() };
     const insert = (at: number, spoken: SpokenInsertion) => {
-      const start = behind();
-      if (start !== null) {
-        const text = readComposerDraftWords(start.target);
-        useComposerDraftStore
-          .getState()
-          .setPrompt(start.target, text.slice(0, at) + spoken.insertion + text.slice(at));
-        return;
-      }
+      const draft = behind();
+      if (draft !== null) return draft.insert(at, spoken);
       const { put, onLanded } = nowRef.current.box;
       put(at, spoken.insertion);
       onLanded();
@@ -208,12 +188,11 @@ export function useComposerDictation(box: DictationBox): ComposerDictation {
   }, [controller, left]);
 
   const start = () => {
-    const { environmentId, target, question, names } = box;
+    const { environmentId, target, names } = box;
     const mine: DictationStart = {
       owner,
       environmentId,
       target,
-      question,
       names: () => {
         const { known, messages } = names();
         return dictationNames({
