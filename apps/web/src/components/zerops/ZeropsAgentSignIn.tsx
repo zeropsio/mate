@@ -32,7 +32,6 @@ import type {
 } from "@t3tools/contracts";
 import { ArrowRightIcon, ArrowUpRightIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import {
-  Fragment,
   lazy,
   Suspense,
   useCallback,
@@ -240,9 +239,9 @@ export function AgentSignInView(props: AgentSignInViewProps) {
   function renderOpen(option: ZeropsAgentId | typeof OPENCODE) {
     if (option === OPENCODE)
       return (
-        <div className={OPEN_CLASS} data-agent-id={OPENCODE}>
+        <div>
           <div className={OPEN_HEAD_CLASS}>
-            <OpenCodeLogoTile />
+            <LogoRoom />
             <span className={OPEN_TITLE_CLASS}>{OPENCODE_CONNECT}</span>
             <CloseCard onClose={onClose} />
           </div>
@@ -257,6 +256,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       <OpenCard
         {...props}
         agent={openAgent}
+        inList={!fixed}
         onClose={onClose}
         opening={opening}
         replace={
@@ -290,29 +290,26 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         <AgentCard
           agentId={option}
           disabled={props.available === false}
-          key={option}
           onChoose={() => choose(option)}
           replaces={agent !== undefined && !startsAtOnce(agent)}
         />
       );
     }
     return (
-      <div className={CARD_CLASS} data-agent-id={OPENCODE} key={OPENCODE}>
-        <Row
-          aria-disabled={props.available === false || undefined}
-          className={CARD_ROW_CLASS}
-          lead={<OpenCodeLogoTile />}
-          meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
-          onClick={() => {
-            fold();
-            setKeysOpen(true);
-          }}
-          pressable
-          render={<button disabled={props.available === false} type="button" />}
-          size="lg-line"
-          title="OpenCode"
-        />
-      </div>
+      <Row
+        aria-disabled={props.available === false || undefined}
+        className={CARD_ROW_CLASS}
+        lead={<LogoRoom />}
+        meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
+        onClick={() => {
+          fold();
+          setKeysOpen(true);
+        }}
+        pressable
+        render={<button disabled={props.available === false} type="button" />}
+        size="lg-line"
+        title="OpenCode"
+      />
     );
   }
 
@@ -331,19 +328,16 @@ export function AgentSignInView(props: AgentSignInViewProps) {
         <div className="flex w-full flex-col">{opened === null ? null : renderOpen(opened)}</div>
       ) : (
         <div className="flex w-full max-w-96 flex-col gap-2">
-          {options.map((option) =>
-            option === opened ? (
-              <Fragment key={option}>{renderOpen(option)}</Fragment>
-            ) : (
-              <div
-                className="transition-opacity duration-150 ease-out-strong data-back:opacity-50 hover:opacity-100 focus-within:opacity-100"
-                data-back={opened === null ? undefined : ""}
-                key={option}
-              >
-                {renderCard(option)}
-              </div>
-            ),
-          )}
+          {options.map((option) => (
+            <ListCard
+              back={opened !== null && option !== opened}
+              key={option}
+              logo={option === OPENCODE ? <OpenCodeLogoTile /> : <AgentLogoTile agentId={option} />}
+              open={option === opened ? renderOpen(option) : null}
+              option={option}
+              row={renderCard(option)}
+            />
+          ))}
         </div>
       )}
     </div>
@@ -356,6 +350,92 @@ export function AgentSignInView(props: AgentSignInViewProps) {
  */
 const CARD_GROUND_CLASS = "rounded-card bg-surface-raised ring-1 ring-border";
 const CARD_CLASS = `${CARD_GROUND_CLASS} transition-[box-shadow,scale] duration-150 ease-out-strong hover:shadow-(--zerops-shadow-card) hover:ring-foreground/16 active:scale-[0.985] motion-reduce:transition-none`;
+
+/**
+ * How a card of the list opens and folds: on the curve and in the time a run's room opens in
+ * (`--animate-room-in`), gentler at the start than the strong ease-out, so the cards under it and
+ * the stage over it, which is centred, set off together and never leap.
+ */
+const LIST_CARD_GLIDE = { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" } as const;
+
+/**
+ * A card of the list, one ground whether folded or open: it grows into its steps and back where it
+ * stands, its logo staying put while the row and the steps fade over each other. What folds is
+ * the card as it was last drawn, out of reach, until it is gone. Reduced motion keeps the fades.
+ */
+function ListCard({
+  option,
+  logo,
+  row,
+  open,
+  back,
+}: {
+  readonly option: string;
+  readonly logo: ReactNode;
+  readonly row: ReactNode;
+  /** Its steps while it is the open one; null folded. */
+  readonly open: ReactNode;
+  /** Another card is open: this one sits back. */
+  readonly back: boolean;
+}) {
+  const isOpen = open !== null;
+  const box = useRef<HTMLDivElement>(null);
+  const drawn = useRef<ReactNode>(open);
+  const [shown, setShown] = useState<{
+    readonly open: boolean;
+    readonly moving: boolean;
+    readonly folding: ReactNode;
+  }>({ open: isOpen, moving: false, folding: null });
+  if (shown.open !== isOpen)
+    setShown({ open: isOpen, moving: true, folding: isOpen ? null : drawn.current });
+  useLayoutEffect(() => {
+    if (open !== null) drawn.current = open;
+  });
+  useStepGlide(box, isOpen ? "open" : "folded", LIST_CARD_GLIDE);
+  useEffect(() => {
+    if (!shown.moving) return;
+    const timer = window.setTimeout(
+      () => setShown((current) => ({ ...current, moving: false, folding: null })),
+      LIST_CARD_GLIDE.duration,
+    );
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+
+  const layer = (holds: boolean) =>
+    cn(
+      holds ? null : "pointer-events-none absolute inset-x-0 top-0 animate-arrival-fade-out",
+      holds && shown.moving && "animate-arrival-slot-in",
+    );
+  const steps = open ?? shown.folding;
+  return (
+    <div
+      className="transition-opacity duration-(--duration-slow) ease-out-strong data-back:opacity-50 hover:opacity-100 focus-within:opacity-100"
+      data-agent-id={option}
+      data-back={back ? "" : undefined}
+    >
+      <div className={isOpen ? CARD_GROUND_CLASS : CARD_CLASS}>
+        <div className={cn("relative rounded-card", isOpen && "overflow-clip")} ref={box}>
+          {isOpen && !shown.moving ? null : (
+            <div aria-hidden={isOpen || undefined} className={layer(!isOpen)} inert={isOpen}>
+              {row}
+            </div>
+          )}
+          {steps === null ? null : (
+            <div aria-hidden={!isOpen || undefined} className={layer(isOpen)} inert={!isOpen}>
+              {steps}
+            </div>
+          )}
+          <span className="pointer-events-none absolute start-2.5 top-2.5">{logo}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Where a list card's logo stands: the card holds the logo itself, through opening and folding. */
+function LogoRoom() {
+  return <span aria-hidden="true" className="block size-9 shrink-0" />;
+}
 
 /** A card's row keeps the same room around its logo above, below and beside it. */
 const CARD_ROW_CLASS = "py-2.5";
@@ -420,25 +500,24 @@ function AgentCard({
 }) {
   const card = AGENT_SIGN_IN_CARDS[agentId];
   return (
-    <div className={CARD_CLASS} data-agent-id={agentId}>
-      <Row
-        aria-disabled={disabled || undefined}
-        className={CARD_ROW_CLASS}
-        lead={<AgentLogoTile agentId={agentId} />}
-        line={replaces ? "Replaces current sign-in" : undefined}
-        meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
-        onClick={onChoose}
-        pressable
-        render={<button disabled={disabled} type="button" />}
-        size={replaces ? "lg" : "lg-line"}
-        title={card.name}
-      />
-    </div>
+    <Row
+      aria-disabled={disabled || undefined}
+      className={CARD_ROW_CLASS}
+      lead={<LogoRoom />}
+      line={replaces ? "Replaces current sign-in" : undefined}
+      meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
+      onClick={onChoose}
+      pressable
+      render={<button disabled={disabled} type="button" />}
+      size={replaces ? "lg" : "lg-line"}
+      title={card.name}
+    />
   );
 }
 
 function OpenCard({
   agent,
+  inList,
   mateName,
   title,
   codeField,
@@ -457,6 +536,8 @@ function OpenCard({
   watching: watchingFirst = false,
 }: AgentSignInViewProps & {
   readonly agent: SignInAgent;
+  /** One of the list: its card (`ListCard`) is its ground and holds its logo. */
+  readonly inList: boolean;
   /** Folds the card back among the others; absent where it is the only one. */
   readonly onClose: (() => void) | undefined;
   readonly opening: SignInOpening | null;
@@ -554,8 +635,8 @@ function OpenCard({
     (watching || (steps.kind === "steps" && steps.second.kind === "terminal"));
   return (
     <div
-      className={OPEN_CLASS}
-      data-agent-id={agentId}
+      className={inList ? undefined : OPEN_CLASS}
+      data-agent-id={inList ? undefined : agentId}
       data-sign-in={
         steps.kind === "steps"
           ? steps.second.kind === "checking"
@@ -565,7 +646,7 @@ function OpenCard({
       }
     >
       <div className={OPEN_HEAD_CLASS}>
-        <AgentLogoTile agentId={agentId} />
+        {inList ? <LogoRoom /> : <AgentLogoTile agentId={agentId} />}
         <span className={OPEN_TITLE_CLASS}>{title ?? words.connect}</span>
         <CloseCard onClose={onClose} />
       </div>
@@ -660,8 +741,8 @@ function OpenCard({
   );
 }
 
-/** How long the open card's body takes to reach a step's height: as the cards' swap and the fold. */
-const STEP_GLIDE_MS = 240;
+/** How the open card's body reaches a step's height. */
+const STEP_GLIDE = { duration: 240, easing: EASE_OUT_STRONG } as const;
 
 /**
  * The open card's body glides to each step's height instead of jumping, so a dialog, centred,
@@ -673,7 +754,7 @@ const STEP_GLIDE_MS = 240;
 function useStepGlide(
   body: RefObject<HTMLDivElement | null>,
   step: string,
-  duration: number = STEP_GLIDE_MS,
+  { duration, easing }: { readonly duration: number; readonly easing: string } = STEP_GLIDE,
 ) {
   const settled = useRef<number | null>(null);
   const shown = useRef(step);
@@ -702,9 +783,9 @@ function useStepGlide(
         { height: `${from}px`, overflow: "clip" },
         { height: `${to}px`, overflow: "clip" },
       ],
-      { duration, easing: EASE_OUT_STRONG },
+      { duration, easing },
     );
-  }, [body, duration, step]);
+  }, [body, duration, easing, step]);
 }
 
 function OpenCardSteps({
