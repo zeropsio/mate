@@ -34,6 +34,7 @@ import {
   type ServerProvider,
   type StandUpVerdict,
   type StandUpVerdictReading,
+  standUpVerdictWakeKey,
   standUpVerdictHandsOver,
   wakeId as standUpWakeIdOf,
   type ZeropsAgentAuthSnapshot,
@@ -91,7 +92,6 @@ import {
   standUpCommandIds,
   standUpDecision,
   verdictAsk,
-  verdictWakeKey,
   standUpAgents,
   standUpWaitOf,
   type GitAccess,
@@ -701,7 +701,8 @@ const makeZeropsSetup = Effect.gen(function* () {
   /**
    * zcp's failed verdict handed to an agent: one turn in the Mate's conversation, for `userId`,
    * carrying every row as zcp wrote it, admitted like any run (D6). Once per verdict: its wake key
-   * is the verdict's (`verdictWakeKey`), and a run it started already answers as gone. The
+   * is the verdict's (`standUpVerdictWakeKey`), and a run it started already answers as gone; one
+   * that ended before it reached the agent handed nothing over, and a press starts the next. The
    * conversation keeps its own agent; one with none is given the caller's, as the stand-up gives
    * one (`mainConversationAgent`). Refused (false) before anything
    * is armed where no agent may run it for the caller; once armed, answered by the run: it reached
@@ -712,9 +713,17 @@ const makeZeropsSetup = Effect.gen(function* () {
       const main = yield* engineConversation();
       if (main === "unknown") return false;
       const conversationId = main?.conversationId ?? ConversationId.make(yield* crypto.uuidV4());
-      const key = verdictWakeKey(startedAt, verdict);
-      const wakeId = standUpWakeIdOf(conversationId, "standup", key);
-      if ((yield* engine.runOf({ wakeId })) !== undefined) return true;
+      let attempt = 1;
+      let key = standUpVerdictWakeKey(startedAt, verdict, attempt);
+      let wakeId = standUpWakeIdOf(conversationId, "standup", key);
+      for (;;) {
+        const run = yield* engine.runOf({ wakeId });
+        if (run === undefined) break;
+        if (run.end === null || run.reachedAgent !== false) return true;
+        attempt += 1;
+        key = standUpVerdictWakeKey(startedAt, verdict, attempt);
+        wakeId = standUpWakeIdOf(conversationId, "standup", key);
+      }
       // Whether the Mate is automated is HQ's: silent, nobody's agent is chosen for it.
       const mate = yield* reads.mate;
       if (mate === null) return false;

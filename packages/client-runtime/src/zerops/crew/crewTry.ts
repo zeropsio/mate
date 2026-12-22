@@ -13,9 +13,9 @@
  *
  * Pure: no clock, no I/O.
  */
-import type { CrewHost, Crewmate } from "@t3tools/contracts";
+import type { CrewAttention, CrewHost, Crewmate } from "@t3tools/contracts";
 import type { AppAddress } from "../placeAddresses.ts";
-import { crewAppFailedWords, crewShowFailedWords } from "./phrases.ts";
+import { crewAppFailedWords, crewShowFailedWords, crewTryEndedWords } from "./phrases.ts";
 
 /** Where a crewmate's work stands for trying. */
 export type CrewTryState =
@@ -112,7 +112,7 @@ export function crewTryStops(tries: CrewTry): boolean {
 /**
  * Why its last start did not serve its work, in the person's words: its own app's start that
  * failed, or its copy that dev did not serve at its last Show on dev; `null` where neither stands.
- * A press waiting on the work settles with it, rather than waiting out the engine's wait.
+ * A press waiting on the work settles with it.
  */
 export function crewTryFailedWords(
   tries: CrewTry,
@@ -123,4 +123,47 @@ export function crewTryFailedWords(
   return app?.state === "stopped" && app.failure !== undefined
     ? crewAppFailedWords(crewmate.displayName, app.failure)
     : null;
+}
+
+/** What a press waits on, as the crew's feed reads it now. */
+export interface CrewTryWait {
+  /** Its start is on its way, or its work runs and its address does not answer yet. */
+  readonly underWay: boolean;
+  /** Why it will not open, in the person's words; `null` where nothing says so. */
+  readonly failure: string | null;
+}
+
+/**
+ * A press's wait, by its owner's own record and never a clock: the Show-on-dev request the Mate
+ * holds for the crewmate, or its own app's start. `underWay` once and then not, with no failure and
+ * nothing to open, is a start that ended (`crewTryEndedWords`).
+ */
+export function crewTryWait(
+  tries: CrewTry,
+  crewmate: Pick<Crewmate, "handle" | "displayName" | "app" | "showFailure">,
+  host: Pick<CrewHost, "host" | "claim"> | undefined,
+  attention: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "taskId" | "text">>,
+): CrewTryWait {
+  const claim = tries.where === "dev" ? host?.claim : undefined;
+  const asked = claim?.handle === crewmate.handle ? claim : undefined;
+  const runs = tries.state.kind === "running" || tries.state.kind === "shown";
+  // An app's start the Mate gave up on says so as a row of its own, not as the app's failure.
+  const gaveUp =
+    tries.where === "own" && !runs
+      ? attention.find(
+          (row) =>
+            row.kind === "interrupted" && row.handle === crewmate.handle && row.taskId === null,
+        )
+      : undefined;
+  return {
+    underWay:
+      runs ||
+      tries.state.kind === "showing" ||
+      (asked?.state === "requested" && asked.refusal === undefined),
+    failure:
+      crewTryFailedWords(tries, crewmate) ??
+      (asked?.refusal === undefined
+        ? (gaveUp?.text ?? null)
+        : crewTryEndedWords(asked.refusal, crewmate.displayName, host?.host)),
+  };
 }

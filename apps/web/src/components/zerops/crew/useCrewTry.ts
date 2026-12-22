@@ -3,9 +3,9 @@
  * does): *Try it* on a finished task's result row presses it, and the crews'
  * popover in its conversation offers *Open its site* while it opens one. An address it can open now opens
  * at once; a stopped app is run, and a copy not on dev is shown there, and the
- * address opens once the crew's feed says it can — for as long as the engine
- * waits on a Show-on-dev request, then the wait is dropped; a start that did
- * not serve it settles the press at once with why (`crewTryFailedWords`).
+ * address opens once the crew's feed says it can. The feed ends the wait too,
+ * never a clock: a start that did not serve it, or ended on its way, settles
+ * the press with why (`CrewTryWait`).
  *
  * The application address rule supplies the copy and the press opens it in
  * the conversation or the Versions window. A refused command says so in a
@@ -21,7 +21,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { crewCopyAddress } from "@t3tools/client-runtime/zerops";
-import { crewMenuFailureWord, crewTryOffWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import {
+  crewMenuFailureWord,
+  crewTryEndedWords,
+  crewTryOffWords,
+} from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewCommand, EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useParams } from "@tanstack/react-router";
@@ -34,7 +38,6 @@ import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import { crewCommands } from "~/zerops/crew/crewCommands";
 import {
-  crewTryFailedWords,
   crewTryPress,
   crewTryStops,
   type CrewTry,
@@ -45,8 +48,21 @@ import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
 import { useOpenCopyAddress } from "../useOpenCopyAddress";
 import { noticeDoor } from "~/lib/notices";
 
-/** How long a press waits for the work to open: the engine's own wait on a Show-on-dev request. */
-const CREW_TRY_WAIT_MS = 10 * 60_000;
+/** A press waiting on the work. */
+interface CrewTryWaiting {
+  readonly handle: string;
+}
+
+/**
+ * What came of the waiting press since: the Mate took it (`sent`), the feed showed no failure of
+ * an earlier start (`cleared`), and its own start on its way (`begun`).
+ */
+interface CrewTrySeen {
+  readonly sent: boolean;
+  readonly cleared: boolean;
+  readonly begun: boolean;
+}
+const NOTHING_SEEN: CrewTrySeen = { sent: false, cleared: false, begun: false };
 
 interface CrewTryControl {
   readonly tries: CrewTry;
@@ -86,10 +102,7 @@ export function useCrewTry(
   const thread = useParams({ strict: false, select: resolveThreadRouteRef });
   const open = useOpenCopyAddress(thread?.environmentId === environmentId ? thread : null);
   const [pending, setPending] = useState(false);
-  const [waiting, setWaiting] = useState<{
-    readonly handle: string;
-    readonly until: number;
-  } | null>(null);
+  const [waiting, setWaiting] = useState<CrewTryWaiting | null>(null);
   const row =
     handle === null ? undefined : view?.crewmates.find((each) => each.crewmate.handle === handle);
   const crewmate = row?.crewmate;
@@ -112,8 +125,7 @@ export function useCrewTry(
     copy === null || row === undefined ? null : crewTryPress(copy.tries, row.working, copy.address);
   const action = pressed?.kind === "off" ? null : pressed;
 
-  // A press waiting on the work opens it once the feed says it can — once:
-  // the wait it answered is marked answered, and lapses with its time.
+  // A press waiting on the work opens it once the feed says it can — once.
   const opens = current && action?.kind === "open" ? action.address : undefined;
   const waitingHere = waiting !== null && waiting.handle === handle && opens === undefined;
   const answered = useRef<object | null>(null);
@@ -121,13 +133,9 @@ export function useCrewTry(
     if (waiting === null || waiting.handle !== handle || opens === undefined) return;
     if (answered.current === waiting) return;
     answered.current = waiting;
+    setWaiting(null);
     open(opens);
   }, [handle, open, opens, waiting]);
-  useEffect(() => {
-    if (waiting === null) return;
-    const timer = setTimeout(() => setWaiting(null), Math.max(0, waiting.until - Date.now()));
-    return () => clearTimeout(timer);
-  }, [waiting]);
 
   const name = row?.crewmate.displayName ?? handle ?? "";
   /** What went wrong with a press, said once in a toast. */
@@ -139,22 +147,34 @@ export function useCrewTry(
         ...(description === undefined ? {} : { description }),
       }),
     );
-  // A start that failed, its own app's or its copy's on dev, answers the wait in its own words. The
-  // press clears the last start's reason, so only a reason that came after the press clearing it is
-  // this press's answer.
-  const failure =
-    copy === null || crewmate === undefined ? null : crewTryFailedWords(copy.tries, crewmate);
-  const cleared = useRef<object | null>(null);
+  // The feed ends a wait it does not open. The press clears the last start's reason, so only a
+  // reason that came after that is this press's answer; a feed that was away may have missed the
+  // clearing, and its whole wait on dev with it.
+  const seen = useRef(NOTHING_SEEN);
+  const underWay = copy?.wait.underWay ?? false;
+  const failure = copy?.wait.failure ?? null;
+  const onDev = copy?.tries.where === "dev";
   useEffect(() => {
     if (!waitingHere || waiting === null) return;
-    if (failure === null) {
-      cleared.current = waiting;
+    if (!current) {
+      const { sent, begun } = seen.current;
+      if (sent) seen.current = { sent, cleared: true, begun: begun || onDev };
       return;
     }
-    if (cleared.current !== waiting) return;
+    const { sent, cleared, begun } = seen.current;
+    seen.current = { sent, cleared: cleared || failure === null, begun: begun || underWay };
+    const why =
+      failure !== null
+        ? seen.current.cleared
+          ? failure
+          : null
+        : seen.current.begun && !underWay
+          ? crewTryEndedWords("ended", name)
+          : null;
+    if (why === null) return;
     setWaiting(null);
-    say(failure);
-  }, [failure, say, waiting, waitingHere]);
+    say(crewMenuFailureWord("try", name), why);
+  }, [current, failure, name, onDev, say, underWay, waiting, waitingHere]);
   const send = useCallback(
     async (command: CrewCommand, press: "try" | "stop"): Promise<boolean> => {
       if (environmentId === null) return false;
@@ -178,7 +198,10 @@ export function useCrewTry(
 
   if (copy === null || handle === null) return null;
   const { address, tries } = copy;
-  const waitFor = () => setWaiting({ handle, until: Date.now() + CREW_TRY_WAIT_MS });
+  const waitFor = (sent: boolean) => {
+    seen.current = { ...NOTHING_SEEN, sent };
+    setWaiting({ handle });
+  };
   const runs = access.crewmate(handle) === null;
   const onlyOpens = action?.kind === "open" || action?.kind === "wait";
   return {
@@ -198,18 +221,20 @@ export function useCrewTry(
           open(action.address);
           return;
         case "wait":
-          waitFor();
+          waitFor(true);
           return;
         case "run":
-        case "show":
-          waitFor();
+        case "show": {
+          waitFor(false);
           void send(
             action.kind === "run" ? { _tag: "appRun", handle } : { _tag: "showOnDev", handle },
             "try",
           ).then((sent) => {
-            if (!sent) setWaiting(null);
+            if (sent) seen.current = { ...seen.current, sent };
+            else setWaiting(null);
           });
           return;
+        }
       }
     },
     stop: runs && crewTryStops(tries) ? () => void send({ _tag: "appStop", handle }, "stop") : null,

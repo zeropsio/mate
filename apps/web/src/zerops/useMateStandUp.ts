@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   mateActionsForEnvironmentAtom,
+  standUpVerdictHandOver,
   standUpVerdictOf,
+  type StandUpHandedOver,
   type MateFeedReading,
 } from "@t3tools/client-runtime/data";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
@@ -25,6 +27,7 @@ import { Atom, AsyncResult } from "effect/reactivity";
 import { useCallback, useMemo, useState } from "react";
 import { useAtomCommand } from "../state/use-atom-command";
 import { zeropsCommands } from "../state/zeropsCommands";
+import { useProjection } from "./accountData";
 import { useMateOfEnvironment } from "./accountEnvironments";
 import { useMateSetup, refreshMateSetup } from "./useMateSetup";
 import { zeropsFeeds } from "./feeds";
@@ -38,6 +41,7 @@ import {
   mateStandUpHandOver,
   mateStandUpHoldsComposer,
   mateSetupFailure,
+  mateSetupHandOver,
   type MateSetupFailure,
   type MateSetupHandOver,
   type MateStandUpConversation,
@@ -71,6 +75,8 @@ const NO_VERDICT = Atom.make<MateFeedReading<StandUpVerdictReading>>({
   waitingFor: null,
 });
 
+const NO_HAND_OVER = Atom.make<StandUpHandedOver | null>(null);
+
 const isDispatchError = Schema.is(OrchestrationDispatchCommandError);
 
 function handOverAnswer(
@@ -99,6 +105,8 @@ export function useMateStandUp(input: {
   readonly holdsComposer: boolean;
   readonly sendFailed: boolean;
   readonly failed: boolean;
+  /** Since when it runs, wall ms, as its Mate says; undefined where it does not. */
+  readonly since: number | undefined;
   /** A Try again is in flight, or its attempt not settled yet. */
   readonly retrying: boolean;
   /**
@@ -110,7 +118,7 @@ export function useMateStandUp(input: {
   /**
    * zcp's failed stand-up, in the Mate's main conversation only — the one its hand-over wakes —
    * and its one way on: handed to an agent turn there. Null elsewhere, while it builds, once it
-   * stood, and once handed over from here.
+   * stood, and once handed over, by anybody and in any tab.
    */
   readonly setupFailure: {
     /** The verdict it says: an answer holds for it, and a new verdict starts with none. */
@@ -167,31 +175,34 @@ export function useMateStandUp(input: {
   const { setup } = useMateSetup(own && awaitedHere && messageCount === 0 ? located : undefined);
   const failed = own && awaitedHere && setup?.standup === "failed" && conversation !== "started";
   const sendFailed = failed && setup?.standupFailure === "send_failed";
-  const [submitting, setRetrying] = useState(false);
   const actions = useAtomValue(mateActionsForEnvironmentAtom(environmentId ?? ""));
-  const retrying =
-    submitting || actions.some((action) => action.action === "standUpRetry" && action.pending);
+  const retrying = actions.some((action) => action.action === "standUpRetry" && action.pending);
   const sendAgain = useAtomCommand(zeropsCommands.standUpRetry, "stand-up retry");
   const retry = useCallback(async () => {
     if (retrying) return null;
     if (environmentId === null || origin === undefined || orgId === undefined) return "unreachable";
-    setRetrying(true);
-    try {
-      const answer = await sendAgain({ environmentId, input: { orgId, origin } });
-      refreshMateSetup(origin);
-      if (!AsyncResult.isSuccess(answer)) return "unreachable";
-      return answer.value ? "went" : "refused";
-    } finally {
-      setRetrying(false);
-    }
-  }, [environmentId, orgId, origin, retrying]);
+    const answer = await sendAgain({ environmentId, input: { orgId, origin } });
+    refreshMateSetup(origin);
+    if (!AsyncResult.isSuccess(answer)) return "unreachable";
+    return answer.value ? "went" : "refused";
+  }, [environmentId, orgId, origin, retrying, sendAgain]);
   const failure = main && !draft ? mateSetupFailure(verdict) : null;
   const failureKey = failure === null ? "" : JSON.stringify(verdict);
   const [handedOver, setHandedOver] = useState<{
     readonly for: string;
     readonly is: MateSetupHandOver | { readonly kind: "went" };
   }>();
-  const handOverAnswerNow = handedOver?.for === failureKey ? handedOver.is : undefined;
+  const handOverRecord = useProjection(
+    standUpVerdictHandOver,
+    failure === null || verdict === null || environmentId === null || threadRef === null
+      ? null
+      : { environmentId, conversationId: threadRef.threadId, verdict },
+    NO_HAND_OVER,
+  );
+  const handOverAnswerNow = mateSetupHandOver(
+    handOverRecord,
+    handedOver?.for === failureKey ? handedOver.is : undefined,
+  );
   const sendVerdict = useAtomCommand(zeropsCommands.standUpHandOver, "stand-up verdict to agent");
   const handOver = useCallback(() => {
     if (environmentId === null || handOverAnswerNow?.kind === "sending") return;
@@ -210,6 +221,7 @@ export function useMateStandUp(input: {
     }),
     failed,
     sendFailed,
+    since: setup?.standupSince,
     retrying,
     retry,
     setupFailure:

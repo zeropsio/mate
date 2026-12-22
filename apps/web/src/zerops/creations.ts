@@ -20,6 +20,7 @@ import { randomUUID } from "~/lib/utils";
 import { onAccountLifetimeClose } from "./accountLifetime";
 import { useAccountOperationsOptional } from "./accountOperations";
 import { useNewMateDialog } from "./newMate";
+import { letGoOfCreation } from "./letGoOfCreation";
 import { menuCreations } from "./menuCreations";
 import {
   creationEnds,
@@ -33,7 +34,6 @@ import {
 } from "./newProjectBirth";
 import { useSharedBirthState } from "./sharedBirths";
 import { useProjection } from "./ZeropsAccountData";
-import { writeTrouble } from "./zeropsWrite";
 
 interface CreationAsksState {
   readonly asks: Readonly<Record<string, CreationAsk>>;
@@ -143,8 +143,7 @@ function startAddOver(creation: NewProjectBirth): void {
 /**
  * *Dismiss* and *Start over* as a stopped creation's surfaces offer them: each lets go of the HQ
  * birth an Add refused for certain recorded (`refusedAddBirth`), so Add pressed again leaves no
- * second row. A delete HQ refuses leaves the row in the menu with its own Delete, and its words are
- * said in a notice.
+ * second row (`letGoOfCreation`). What HQ did not do is said in a notice.
  */
 export function useCreationEnds(): {
   readonly dismiss: (creation: NewProjectBirth) => void;
@@ -152,27 +151,23 @@ export function useCreationEnds(): {
 } {
   const operations = useAccountOperationsOptional();
   return useMemo(() => {
-    const release = (creation: NewProjectBirth) => {
+    const asked = new Set<string>();
+    const release = (creation: NewProjectBirth, go: () => void) => {
       const birth = refusedAddBirth(creation);
-      if (birth === null || operations === null) return;
-      const orgId = creation.organizationId;
-      void operations
-        .submit({ kind: "delete-birth", orgId, ...birth, id: randomUUID() })
-        .then(({ progress, evidence }) => {
-          const trouble = writeTrouble(progress, evidence);
-          if (trouble !== null)
-            noticeDoor.add({ type: "error", title: "The setup stays in HQ", description: trouble });
-        });
+      if (birth === null || operations === null) return go();
+      const { birthId, organizationId: orgId } = creation;
+      if (asked.has(birthId)) return;
+      asked.add(birthId);
+      void letGoOfCreation({
+        send: () => operations.submit({ kind: "delete-birth", orgId, ...birth, id: randomUUID() }),
+        say: (description) =>
+          noticeDoor.add({ type: "error", title: "The setup stays in HQ", description }),
+        go,
+      }).then(() => asked.delete(birthId));
     };
     return {
-      dismiss: (creation) => {
-        release(creation);
-        dismissCreation(creation.birthId);
-      },
-      startOver: (creation) => {
-        release(creation);
-        startAddOver(creation);
-      },
+      dismiss: (creation) => release(creation, () => dismissCreation(creation.birthId)),
+      startOver: (creation) => release(creation, () => startAddOver(creation)),
     };
   }, [operations]);
 }

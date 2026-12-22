@@ -22,6 +22,7 @@
  * produces: they stay strings (`IsoDateTime`), while timestamps this server
  * mints are `Schema.DateTimeUtc`.
  */
+import * as Hash from "effect/Hash";
 import * as Schema from "effect/Schema";
 
 import {
@@ -564,6 +565,30 @@ export type StandUpVerdict = typeof StandUpVerdict.Type;
  */
 export const standUpVerdictHandsOver = (verdict: StandUpVerdict): boolean =>
   verdict.headline === "failed" && !verdict.rows.some((row) => row.state === "building");
+
+/** Starts the wake key of a verdict handed to an agent, before its run's start and its id. */
+const STAND_UP_VERDICT_WAKE = "mate-standup-verdict-";
+
+/** A verdict by its content: the same rows, the same id, on the Mate and in every tab. */
+const standUpVerdictId = (verdict: StandUpVerdict): string =>
+  (Hash.string(JSON.stringify(verdict)) >>> 0).toString(16);
+
+/**
+ * The wake key of a verdict's hand-over: the same for the same verdict of the same stand-up (its
+ * section's start and its rows), so pressing again arms no second turn; a new stand-up's or a
+ * changed verdict's is new, and so is each `attempt` after one that never reached the agent.
+ */
+export const standUpVerdictWakeKey = (
+  startedAt: string,
+  verdict: StandUpVerdict,
+  attempt: number,
+): string =>
+  `${STAND_UP_VERDICT_WAKE}${startedAt}-${standUpVerdictId(verdict)}${attempt === 1 ? "" : `~${attempt}`}`;
+
+/** Whether a run's wake handed this verdict to an agent, whoever pressed and in which tab. */
+export const wakeHandsOverVerdict = (wakeId: string, verdict: StandUpVerdict): boolean =>
+  wakeId.includes(`/${STAND_UP_VERDICT_WAKE}`) &&
+  wakeId.replace(/~\d+$/u, "").endsWith(`-${standUpVerdictId(verdict)}`);
 
 /**
  * The verdict as the Mate's server reads it now (`subscribeZeropsStandUpVerdict`): `null` where

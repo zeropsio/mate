@@ -20,7 +20,6 @@ import type {
   ZeropsAgentId,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import * as Hash from "effect/Hash";
 
 import type { HqRun } from "@t3tools/shared/hqChanges";
 import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
@@ -110,14 +109,6 @@ export const heldRuns = (
   held: ReadonlyArray<HqRun> | undefined,
   status: ZcpStatus | null,
 ): ReadonlyArray<HqRun> | undefined => status?.runs ?? held;
-
-/**
- * The wake key of a verdict's hand-over: the same for the same verdict of the same run (its
- * section's start and its rows), so pressing again arms no second turn; a new run's or a changed
- * verdict's is new.
- */
-export const verdictWakeKey = (startedAt: string, verdict: StandUpVerdict): string =>
-  `mate-standup-verdict-${startedAt}-${(Hash.string(JSON.stringify(verdict)) >>> 0).toString(16)}`;
 
 /**
  * zcp's failed verdict as the ask an agent turn carries: every row as zcp wrote it — a failed

@@ -1,8 +1,8 @@
-import type { CrewHost, Crewmate } from "@t3tools/contracts";
+import type { CrewAttention, CrewHost, Crewmate } from "@t3tools/contracts";
 import type { HqMateWork } from "@t3tools/shared/hqStream";
 
 import type { Answers, AppAddress } from "./placeAddresses.ts";
-import { crewTryOf } from "./crew/crewTry.ts";
+import { crewTryOf, crewTryWait } from "./crew/crewTry.ts";
 import { isBrowsableUrl } from "./mateParts.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
 import type { ZeropsPublicRoute } from "./publicRoutes.ts";
@@ -11,6 +11,7 @@ type Mate = NonNullable<AppAddress["mate"]>;
 
 export interface AddressCrew {
   readonly snapshot: {
+    readonly attention: ReadonlyArray<CrewAttention>;
     readonly hosts: ReadonlyArray<CrewHost>;
     readonly crewmates: ReadonlyArray<Crewmate>;
   } | null;
@@ -80,7 +81,11 @@ export function crewCopyAddress(
     ],
     versionKey: crewmate.lane?.branch,
   });
-  return { tries, address };
+  return {
+    tries,
+    address,
+    wait: crewTryWait(tries, crewmate, host, crew.snapshot?.attention ?? []),
+  };
 }
 
 /** The crew action can open a serving copy before there is an HQ Draft for it. */
