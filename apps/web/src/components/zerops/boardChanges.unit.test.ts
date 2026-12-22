@@ -1183,7 +1183,7 @@ function atWorkDrafts() {
   };
 }
 
-// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | mark?.atWork === true && mark.stop === 1 ? mark : undefined; → step.state === "making" && mark?.atWork === true ? mark : undefined;
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | mark?.atWork === true && (mark.stop === 1 || mark.rung === "busy") ? mark : undefined; → step.state === "making" && mark?.atWork === true ? mark : undefined;
 it("MN554: A change its Mate or a crew's run is at work on, where its card stands it a Draft (a crew's run in an accepted change too), asks nobody: its Board row stands in progress saying who is changing it, with no press, and its pill row carries no ask mark, while the Draft beside it still asks; breaks: the Board and the pill ask the reader to accept or merge a change still being changed", () => {
   const { board, inReview, pill } = atWorkDrafts();
   expect(board[0]).toEqual({ word: "Wren is changing it", asks: false, tone: "busy" });
@@ -1193,6 +1193,33 @@ it("MN554: A change its Mate or a crew's run is at work on, where its card stand
     0,
   ]);
   expect(pill).toEqual([false, true]);
+});
+
+// witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts | (mark.stop === 1 || mark.rung === "busy") → mark.stop === 1
+it("MN-REPAIRS: An accepted change its Mate repairs stands on the Board in review, where its card stands it, saying who is fixing it, with no press; breaks: the Board asks for a merge, or lists the change among the Drafts, while its card says its Mate is fixing it", () => {
+  const change = { ...literals.colleague[1]!, mateProjectId: "wren" };
+  const key = changeWorkKey(change.number);
+  const { inProgress, inReview } = overviewSections({
+    changes: [flowChange(withWork(change), "https://hq.example")],
+    workAsks: new Map([[key, { kind: "merge", since: "2026-01-15T08:15:00.000Z" }]]),
+    marks: {
+      [key]: {
+        title: change.title,
+        stop: 2,
+        word: "Wren is fixing it",
+        tone: "busy",
+        rung: "busy",
+        waits: false,
+        atWork: true,
+      },
+    },
+    mateOf: () => ({ name: "Wren", mine: true }),
+    reader: { userId: "dana", person: () => undefined, clock: (at) => at },
+  });
+  expect(inProgress).toEqual([]);
+  expect(inReview.map(({ status, button }) => [status.word, button])).toEqual([
+    ["Wren is fixing it", undefined],
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/boardChanges.logic.ts |         tone: mark?.rung ?? "unknown", →         tone: step.cell === "C8" ? "failed" : (mark?.rung ?? "unknown"),
