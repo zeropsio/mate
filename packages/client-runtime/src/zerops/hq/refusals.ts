@@ -294,7 +294,15 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // access, and the way on.
   project_not_reached:
     "Someone who can use the asking Mate can't open the asked Mate's project in Zerops, so nothing was sent. Give them Basic user or above there, or ask from a Mate only people with access use.",
-  not_same_owner: "That Mate belongs to another person, so this ask can't be sent to it.",
+  owner_only:
+    "That Mate's owner lets only their own Mates ask it, so nothing was sent. Its owner can change that in the Mate's settings.",
+  not_owner: "Only this Mate's owner can set who may ask it.",
+  // A task put as the answer to a Mate's question (`POST /api/apps/:id/tasks`, `answers`).
+  answers:
+    "HQ has no such question of a Mate, so the task was not added. Reload the page and try again.",
+  // Whether a Mate's questions ring one's devices (`PUT /api/me/bell/mates/:projectId`).
+  rings:
+    "HQ could not read whether this Mate may ring you, so nothing changed. Reload the page and try again.",
   // Claiming a Mate (`POST /api/mates/:projectId/owner`) another person owns already.
   mate_owned: "Another person owns this Mate now.",
   // Put it live before the project's setup is merged (`mate-hq spec/structure.md` S13d).
