@@ -55,7 +55,7 @@ import { OriginAskCard } from "~/components/zerops/origin/OriginAskCard";
 import { OriginGithubSheet } from "~/components/zerops/origin/OriginGithubSheet";
 import { Dialog, DialogPopup } from "~/components/ui/dialog";
 import {
-  FOLLOW_NOT_CONFIRMED,
+  originNotBrought,
   originAskGroup,
   originAskState,
   originAsksFromKey,
@@ -847,7 +847,7 @@ const CHOOSE_STATES = [
   ["connected", "Kept on GitHub"],
   ["not-connected", "Picked GitHub, not connected now"],
   ["untold", "Kept on GitHub, the Mate didn't hear it"],
-  ["follow-unconfirmed", "Keep in Mate: HQ never confirmed the follow"],
+  ["follow-failed", "Keep in Mate: HQ couldn't bring the code in"],
   ["member", "Needs an Owner or Admin"],
   ["declined", "Kept in Mate"],
   ["closed", "Replaced"],
@@ -917,9 +917,12 @@ function Choose() {
         untold={
           state === "untold"
             ? { words: "Juno didn't hear that its code is kept on GitHub.", onAgain: NOTHING }
-            : state === "follow-unconfirmed"
-              ? { words: FOLLOW_NOT_CONFIRMED }
-              : undefined
+            : undefined
+        }
+        notBrought={
+          state === "follow-failed"
+            ? originNotBrought([{ repo: "shop", code: "github_unavailable" }], 1)
+            : undefined
         }
         protection={
           state === "connected" || state === "untold"
@@ -946,14 +949,14 @@ function Choose() {
             state === "private-unreached" ||
             state === "private-unknown" ||
             state === "untold" ||
-            state === "follow-unconfirmed" ||
+            state === "follow-failed" ||
             state === "member"
               ? "open"
               : state === "not-connected"
                 ? "connected"
                 : state,
-          pending: state === "pending" ? "declined" : null,
-          since: state === "pending" ? PRESSED_AT : null,
+          pending: null,
+          bringing: state === "pending" ? { kind: "running", since: PRESSED_AT } : { kind: "none" },
           outcome:
             state === "copying" || state === "paused"
               ? { kind: state }

@@ -121,7 +121,7 @@ export type HqWrites = Pick<
   | "recordReveal"
   | "repoRemoteViaApp"
   | "repoRemoteCreateViaApp"
-  | "followRepoUpstream"
+  | "startFollows"
   | "unfollowRepoUpstream"
   | "checkRepoRemote"
   | "deleteRepo"
@@ -1172,16 +1172,18 @@ export function makeHqExecutor(ports: {
             });
           yield* Effect.tryPromise({
             try: () =>
-              api.followRepoUpstream(intent.appId, intent.repo, {
+              api.startFollows(intent.appId, {
+                id: intent.id,
                 url: intent.url,
+                repos: [...intent.repos],
                 ...(intent.ref === undefined ? {} : { ref: intent.ref }),
               }),
             catch: faultOf,
           });
           return {
             ...answered(requestId, intent.appId),
-            affected: [{ family: "hqAppDetail", id: `${intent.appId}/repos` }],
-            outcome: { kind: "succeeded", evidence: "HQ answered the write." },
+            affected: [{ family: "hqAppDetail", id: `${intent.appId}/follows` }],
+            outcome: { kind: "pending" },
           };
         }
         if (intent.kind === "check-github-repository") {

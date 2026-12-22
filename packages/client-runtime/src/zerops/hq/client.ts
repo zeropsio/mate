@@ -38,7 +38,7 @@ import {
   type HqRepoRemoteCreateViaAppRequest,
   type HqRepoRemoteViaAppRequest,
 } from "@t3tools/shared/hqGithub";
-import type { FollowRepoUpstreamRequest } from "@t3tools/shared/hqChanges";
+import type { StartFollowsRequest } from "@t3tools/shared/hqChanges";
 import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
 /**
  * HQ's API as the client calls it (`mate-hq spec/protocol.md`), through HQ's door.
@@ -1352,14 +1352,11 @@ export interface HqApi {
     request: HqRepoRemoteCreateViaAppRequest,
   ) => Promise<HqRepoRemoteCreateViaAppView>;
   /**
-   * A repository's code kept in HQ while it follows a GitHub repository, with no token
-   * (`PUT /api/apps/:appId/repos/:repo/upstream`).
+   * One GitHub repository's code kept in HQ in each named repository, which follows it from then
+   * on, with no token: HQ's operation, carried to its end without this tab
+   * (`POST /api/apps/:appId/follows`).
    */
-  readonly followRepoUpstream: (
-    appId: string,
-    repo: string,
-    request: FollowRepoUpstreamRequest,
-  ) => Promise<void>;
+  readonly startFollows: (appId: string, request: StartFollowsRequest) => Promise<void>;
   /** Its Mates no longer fetch the followed GitHub repository (`DELETE …/upstream`). */
   readonly unfollowRepoUpstream: (appId: string, repo: string) => Promise<void>;
   /**
@@ -3390,13 +3387,10 @@ export function makeHqApi(input: {
           true,
         ),
       ),
-    followRepoUpstream: async (appId, repo, request) => {
+    startFollows: async (appId, request) => {
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/upstream`,
-        {
-          method: "PUT",
-          body: JSON.stringify(request satisfies FollowRepoUpstreamRequest),
-        },
+        `/api/apps/${encodeURIComponent(appId)}/follows`,
+        { method: "POST", body: JSON.stringify(request satisfies StartFollowsRequest) },
         true,
       );
     },

@@ -58,13 +58,10 @@ export interface OriginAskCardProps {
   readonly onSheet?: ((open: boolean) => void) | undefined;
   /** The application whose Code settings change the answer, named under the answered line; `undefined` while HQ has not placed the Mate. */
   readonly settings?: string | undefined;
-  /**
-   * What the Mate was not told: why, and the press that tells it again; none where the card's own
-   * answers are that press.
-   */
-  readonly untold?:
-    | { readonly words: string; readonly onAgain?: (() => void) | undefined }
-    | undefined;
+  /** What the Mate was not told: why, and the press that tells it again. */
+  readonly untold?: { readonly words: string; readonly onAgain: () => void } | undefined;
+  /** Why HQ did not bring the code into Mate (`originNotBrought`): the card's answers choose again. */
+  readonly notBrought?: string | undefined;
   /** Whether GitHub lets only what Mate approved reach main (`mirrorGateLine`), under the folded line. */
   readonly protection?: string | undefined;
 }
@@ -81,6 +78,7 @@ export function OriginAskCard({
   onSheet,
   settings,
   untold,
+  notBrought,
   protection,
 }: OriginAskCardProps) {
   // Open on the way back from HQ's trip to GitHub, which left from this card's sheet, with what
@@ -133,7 +131,7 @@ export function OriginAskCard({
   };
   const pressWords =
     pressed?.kind === "refused" || pressed?.kind === "unconfirmed" ? pressed.words : null;
-  const said = refusal ?? pressWords;
+  const said = refusal ?? pressWords ?? (waiting ? (notBrought ?? null) : null);
   // A step the card says, which no trip changes.
   const stops =
     step !== null && CARD_STOPS.has(step.kind) && step.words !== null ? step.words : null;
@@ -281,11 +279,9 @@ export function OriginAskCard({
                 <CircleAlertIcon aria-hidden="true" className="mt-1 size-3.5 shrink-0" />
                 {untold.words}
               </Text>
-              {untold.onAgain === undefined ? null : (
-                <Button onClick={untold.onAgain} size="sm" variant="secondary">
-                  {`Tell ${mateName} again`}
-                </Button>
-              )}
+              <Button onClick={untold.onAgain} size="sm" variant="secondary">
+                {`Tell ${mateName} again`}
+              </Button>
             </div>
           )}
           {said === null ? null : <Refusal words={said} />}

@@ -48,6 +48,24 @@ const encodeNavigationChange = Schema.encodeSync(HqNavigationChange);
 const apply = (inputs: ReadonlyArray<AccountInput>) =>
   inputs.reduce((state, input) => reduceAccount(state, input).state, emptyAccount);
 
+// witness: packages/client-runtime/src/data/families/hqAppDetail.ts |   if (key === "follows") →   if (key === ("followed" as string))
+it("HQ-FOLLOWS: HQ's record of a started follow, as its spec/live.md names it, reads into the application's detail, a failed repository with its code; breaks: the card never shows the code coming in, in any tab", () => {
+  const each = {
+    id: "f0b1f7ae-2a5e-4a0b-9d5e-6a1f3f0f7c11",
+    repo: "web",
+    url: "https://github.com/acme/shop",
+    ref: null,
+    state: "failed",
+    code: "origin_unreadable",
+    by: "u-ada",
+    at: "2026-12-22T03:10:00Z",
+  };
+  expect(hqAppDetailFamily.hq!.decode([each], "follows")).toEqual({
+    kind: "follows",
+    value: [each],
+  });
+});
+
 // witness: packages/client-runtime/src/data/families/hqAppDetail.ts | repo.remote === undefined && prior?.remote !== undefined → repo.remote == null && prior?.remote !== undefined
 it("ST13: An app detail that omits its remote keeps its custody, while an explicit disconnection replaces it", () => {
   const readRepo = Schema.decodeUnknownSync(RepoListEntry);

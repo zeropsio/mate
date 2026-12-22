@@ -2,8 +2,9 @@
  * A repository mirrored to GitHub through one of the organization's GitHub apps, with no token:
  * HQ's answer starts it, and its repository record — the remote at that repository, reached through
  * that app — is what ends it, so the mirror dialog says *Saving…* until the record shows it. One
- * HQ creates on GitHub first ends the same way, at `account/name`. And one
- * whose code HQ keeps while it follows a GitHub repository, with no token: HQ's answer ends it.
+ * HQ creates on GitHub first ends the same way, at `account/name`. And
+ * several whose code HQ keeps while they follow one GitHub repository, with no token: HQ's own
+ * operation, which the application's detail shows standing; how each repository ends is its word.
  * Stopping that follow ends once the repository's record no longer follows one. Deleting a
  * repository ends once the application's repository list no longer names it.
  *
@@ -39,8 +40,10 @@ declare module "../model.ts" {
     readonly "follow-github-repository": {
       readonly orgId: string;
       readonly appId: string;
-      /** HQ's repository: `appdev`. */
-      readonly repo: string;
+      /** The operation's id, the press's own. */
+      readonly id: string;
+      /** HQ's repositories: `appdev`, brought in one after another. */
+      readonly repos: ReadonlyArray<string>;
       /** The GitHub repository's address its Mates fetch: `https://github.com/acme/app`. */
       readonly url: string;
       /** The branch or tag the person asked for, which HQ makes `main`; absent for the default one. */
@@ -128,7 +131,18 @@ export const createGitRemoteViaApp: OperationKind<"create-git-remote-via-app"> =
 export const followGithubRepository: OperationKind<"follow-github-repository"> = {
   kind: "follow-github-repository",
   executor: "hq",
-  reflected: () => true,
+  ...shownInFacts(
+    (intent) => intent.appId,
+    (read, intent) => {
+      const follows = read.fact("hqAppDetail", `${intent.appId}/follows`);
+      return (
+        follows.kind === "known" &&
+        follows.value.kind === "follows" &&
+        follows.value.value.some((each) => each.id === intent.id)
+      );
+    },
+  ),
+  observedIn: (intent) => ({ family: "hqAppDetail", ownerId: intent.appId }),
 };
 
 /** Its answer ends it: HQ queued the follow, whose push moves the change or the row later. */

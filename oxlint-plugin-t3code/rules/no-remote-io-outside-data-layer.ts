@@ -204,7 +204,7 @@ const HQ_CLIENT_VERBS = [
   "githubSuspendInstallation",
   "githubResumeInstallation",
   "repoRemoteViaApp",
-  "followRepoUpstream",
+  "startFollows",
   "unfollowRepoUpstream",
   "checkRepoRemote",
   "deleteRepo",

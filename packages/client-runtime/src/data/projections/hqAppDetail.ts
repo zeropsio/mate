@@ -8,7 +8,7 @@
  */
 import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { HqAppDetailFields } from "@t3tools/shared/hqStream";
-import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
+import type { HqChange, HqFollowing, RepoListEntry } from "@t3tools/shared/hqChanges";
 import type { RecipeTierResponse } from "@t3tools/shared/hqRecipe";
 import type { Release } from "@t3tools/shared/hqRelease";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
@@ -39,6 +39,8 @@ export interface HqAppDetailRead extends Omit<ScopeFreshness, "complete"> {
   readonly adoption?: Readonly<Record<string, HqGitAdoption>>;
   readonly releases: ReadonlyArray<Release> | undefined;
   readonly repos: ReadonlyArray<RepoListEntry> | undefined;
+  /** Where each repository a started follow names stands; absent for none. */
+  readonly follows?: ReadonlyArray<HqFollowing> | undefined;
   readonly changes: ReadonlyArray<HqChange> | undefined;
   /**
    * How many of the changes HQ sent this build could not read: they are missing from `changes`,
@@ -94,6 +96,8 @@ const releasesOf = (value: HqAppDetailValue | undefined): ReadonlyArray<Release>
   value?.kind === "releases" ? value.value : undefined;
 const reposOf = (value: HqAppDetailValue | undefined): ReadonlyArray<RepoListEntry> | undefined =>
   value?.kind === "repos" ? value.value : undefined;
+const followsOf = (value: HqAppDetailValue | undefined): ReadonlyArray<HqFollowing> | undefined =>
+  value?.kind === "follows" ? value.value : undefined;
 const changesOf = (value: HqAppDetailValue | undefined): ReadonlyArray<HqChange> | undefined =>
   value?.kind === "changes" ? value.value : undefined;
 
@@ -164,6 +168,7 @@ export const hqAppDetail: Projection<HqAppKey, HqAppDetailRead> = {
       adoption,
       releases: releasesOf(records.get("releases")),
       repos: reposOf(records.get("repos")),
+      follows: followsOf(records.get("follows")),
       changes,
       unreadChanges: changesRecord?.kind === "changes" ? changesRecord.unread : 0,
       openChanges: changes

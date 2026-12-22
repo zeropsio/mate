@@ -33,6 +33,7 @@ import {
   HqChangeStanding,
   HqRun,
   HqVersionSummary,
+  HqFollowing,
   RepoListEntry,
   RepoName,
   withoutUnknownStandingOffers,
@@ -1133,6 +1134,8 @@ export const HqAppDetailFields = {
   problems: Schema.Array(HqProblem),
   releases: Schema.Array(Release),
   repos: Schema.Array(RepoListEntry),
+  /** The repositories started follows name, each by its newest start; absent for none. */
+  follows: Schema.Array(HqFollowing),
   "recipe:mate": RecipeTierResponse,
   "recipe:stage": RecipeTierResponse,
   "recipe:production": RecipeTierResponse,

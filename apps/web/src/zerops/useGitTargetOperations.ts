@@ -99,19 +99,22 @@ export function useGitTargetOperations(appId: string) {
             disconnect: async (repo: string) => {
               await operations.run({ kind: "disconnect-git-remote", ...scope, repo }, options);
             },
-            // `ref`: the branch or tag the ask named, which HQ makes the repository's main.
-            follow: async (repo: string, url: string, ref?: string) => {
-              await operations.run(
-                {
+            // `ref`: the branch or tag the ask named, which HQ makes each repository's main.
+            // Resolves once HQ's record shows the start: HQ carries it on without this tab, and a
+            // press after a lost answer goes under the same id.
+            follow: async (repos: ReadonlyArray<string>, url: string, ref?: string) => {
+              const start = (id: string) =>
+                ({
                   kind: "follow-github-repository",
                   orgId: scope.orgId,
                   appId,
-                  repo,
+                  id,
+                  repos,
                   url,
                   ...(ref === undefined ? {} : { ref }),
-                },
-                options,
-              );
+                }) as const;
+              const { requestId } = operations.pressId(start);
+              await operations.run(start(requestId), { ...options, requestId });
             },
             // HQ asks GitHub again now, after the person fixed what GitHub refused there.
             check: async (repo: string) => {

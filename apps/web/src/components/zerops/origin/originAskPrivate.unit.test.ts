@@ -4,7 +4,7 @@ import { githubVisibilityOf } from "@t3tools/client-runtime/data";
 import type { HqGithubReach } from "@t3tools/shared/hqGithub";
 import type { GithubReach } from "~/zerops/useGitMirrorApps";
 
-import { originAskState } from "./originAsk.logic";
+import { originAskState, type OriginBringing } from "./originAsk.logic";
 import {
   githubVisibilityUrl,
   type OriginAppReach,
@@ -79,23 +79,27 @@ describe("origin ask, a private repository", () => {
     expect(said).toContain("If the address is wrong, tell Amos the right one.");
   });
 
-  // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts | ...(input.since == null ? {} : { since: input.since }), → ...{},
-  it("OASK-KEEPING: Keep the code in Mate pressed on a GitHub repository says at once that the code is being brought in from GitHub, counting from the press, until the engine records the pick; breaks: the pressed button looks pressed and nothing shows for the half minute HQ takes", () => {
-    expect(
+  // witness: apps/web/src/components/zerops/origin/originAsk.logic.ts |         ...(running === null ? {} : { since: running }), →         ...{},
+  it("OASK-KEEPING: Keep the code in Mate pressed on a GitHub repository says at once that the code is being brought in from GitHub, and once HQ's record shows the start it counts from it in every tab; breaks: the pressed button looks pressed and nothing shows for the half minute HQ takes", () => {
+    const at = (pending: "declined" | null, bringing: OriginBringing) =>
       originAskState({
         state: "open",
-        pending: "declined",
-        since: "2026-12-21T13:16:00Z",
+        pending,
+        bringing,
         outcome: { kind: "mounting" },
         url,
         mateName: "Amos",
         by: null,
         at: null,
-      }),
-    ).toEqual({
+      });
+    const working = {
       kind: "working",
       words: "Bringing the code of acme/shop into Mate from GitHub…",
       pressed: null,
+    };
+    expect(at("declined", { kind: "none" })).toEqual(working);
+    expect(at(null, { kind: "running", since: "2026-12-21T13:16:00Z" })).toEqual({
+      ...working,
       since: "2026-12-21T13:16:00Z",
     });
   });
