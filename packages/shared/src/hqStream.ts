@@ -9,7 +9,12 @@ import { HqDirectGitTarget, HqEnvironmentIdentity } from "./hqEnvironment.ts";
 import { HqStage } from "./hqStage.ts";
 import { AgentUsageScope, AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { usageCanonical } from "./agentUsage.ts";
-import { MatePresence, MateSummaryIdentity, NavigationConversations } from "./hqMates.ts";
+import {
+  HqMateAsks,
+  MatePresence,
+  MateSummaryIdentity,
+  NavigationConversations,
+} from "./hqMates.ts";
 import { HqMergers } from "./hqMergers.ts";
 import { HqApplicationModes } from "./hqModes.ts";
 import {
@@ -1204,6 +1209,8 @@ const HqMateSummarySections = {
   logins: Schema.NullOr(OverviewLogins),
   health: Schema.NullOr(MateHealth),
   attention: Schema.NullOr(HqAttentionValue),
+  // What waits for the reader, HQ's own: unsaid where nothing does.
+  asks: Schema.UndefinedOr(HqMateAsks),
 };
 export type HqMateSummarySection = keyof typeof HqMateSummarySections;
 type HqMateSummarySectionValues = {

@@ -12,6 +12,7 @@ import type * as Option from "effect/Option";
 import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import type { RecordText } from "./read/recordTexts.ts";
+import type { SendCards } from "./read/sendCards.ts";
 export type { RecordText } from "./read/recordTexts.ts";
 
 import type {
@@ -299,6 +300,12 @@ export interface MateEngineService {
    * message's answer goes. None when no record holds it.
    */
   readonly askedIn: (messageId: string) => Effect.Effect<ConversationId | undefined>;
+  /**
+   * The questions to other Mates the conversation put on cards for a person to send, after the
+   * place `after` of its record (0 for all), and the place read up to; that same place and none
+   * when it cannot be read, so the next read tries again.
+   */
+  readonly sendCards: (conversationId: ConversationId, after: number) => Effect.Effect<SendCards>;
   /**
    * The id the conversation draws its last person's message or note by (`drawnItemId`): the
    * item a crew run started from it stands after. None when it has neither, or it cannot be read.

@@ -112,6 +112,20 @@ export const MateAttentionQuestion = Schema.Struct({
 });
 export type MateAttentionQuestion = typeof MateAttentionQuestion.Type;
 
+/**
+ * A question to another Mate that stands on a card in a chat, for a person to send: HQ knows
+ * whether somebody decided it and who may send it, so the Mate lists the card whatever became of it.
+ */
+export const MateAttentionSend = Schema.Struct({
+  /** The card's proposal, which HQ keeps the decision under. */
+  id: TrimmedNonEmptyString,
+  threadId: ThreadId,
+  /** The asked Mate's project. */
+  to: TrimmedNonEmptyString,
+  since: IsoDateTime,
+});
+export type MateAttentionSend = typeof MateAttentionSend.Type;
+
 const atMostIds = Schema.isMaxLength(MATE_ATTENTION_IDS_MAX);
 
 export const MateAttention = Schema.Struct({
@@ -128,7 +142,9 @@ export const MateAttention = Schema.Struct({
   results: Schema.Array(MateAttentionResult).check(atMostIds),
   /** Chats waiting on their person, the most recently moved first. */
   questions: Schema.Array(MateAttentionQuestion).check(atMostIds),
-  /** Whether `results` or `questions` were cut at {@link MATE_ATTENTION_IDS_MAX}. */
+  /** Questions to other Mates on cards a person sends, the newest first; absent where none. */
+  sends: Schema.optionalKey(Schema.Array(MateAttentionSend).check(atMostIds)),
+  /** Whether `results`, `questions` or `sends` were cut at {@link MATE_ATTENTION_IDS_MAX}. */
   truncated: Schema.Boolean,
 });
 export type MateAttention = typeof MateAttention.Type;

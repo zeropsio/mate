@@ -10,6 +10,7 @@ import {
   type MateAttentionQuestion,
   type MateAttentionQuestionKind,
   type MateAttentionResult,
+  type MateAttentionSend,
   type MateAttentionSource,
   type OrchestrationThreadShell,
 } from "@t3tools/contracts";
@@ -36,7 +37,7 @@ type AttentionBody = Omit<MateAttention, "source">;
 
 /**
  * `body` within one frame of the link (`MATE_LINK_FRAME_MAX`), whatever its revision: the oldest
- * entry of the longer list goes first, and the value is marked cut. Both paths — the link and a
+ * entry of the longest list goes first, and the value is marked cut. Both paths — the link and a
  * client's stream — carry this same value.
  */
 function fitted(source: Omit<MateAttentionSource, "revision">, body: AttentionBody): AttentionBody {
@@ -48,14 +49,19 @@ function fitted(source: Omit<MateAttentionSource, "revision">, body: AttentionBo
       }),
     );
   let candidate = body;
-  while (
-    bytes(candidate) > MATE_LINK_FRAME_MAX &&
-    (candidate.results.length > 0 || candidate.questions.length > 0)
-  ) {
-    candidate =
-      candidate.results.length >= candidate.questions.length
-        ? { ...candidate, results: candidate.results.slice(0, -1), truncated: true }
-        : { ...candidate, questions: candidate.questions.slice(0, -1), truncated: true };
+  while (bytes(candidate) > MATE_LINK_FRAME_MAX) {
+    const { results, questions, sends = [] } = candidate;
+    const longest = Math.max(results.length, questions.length, sends.length);
+    if (longest === 0) break;
+    candidate = {
+      ...candidate,
+      ...(results.length === longest
+        ? { results: results.slice(0, -1) }
+        : questions.length === longest
+          ? { questions: questions.slice(0, -1) }
+          : { sends: sends.slice(0, -1) }),
+      truncated: true,
+    };
   }
   return candidate;
 }
@@ -75,7 +81,9 @@ export function mateAttentionOf(
   let working = 0;
   const questions: Array<MateAttentionQuestion & { readonly at: number }> = [];
   const results: Array<MateAttentionResult> = [];
-  for (const { shell: thread, state, ask } of chats) {
+  const sends: Array<MateAttentionSend> = [];
+  for (const { shell: thread, state, ask, sends: cards = [] } of chats) {
+    for (const card of cards) sends.push({ ...card, threadId: thread.id });
     const kind = rowKind(state);
     if (kind === "working") working += 1;
     if (isQuestionKind(kind)) {
@@ -106,7 +114,14 @@ export function mateAttentionOf(
       .toSorted((left, right) => right.at - left.at)
       .slice(0, MATE_ATTENTION_IDS_MAX)
       .map(({ at: _at, ...question }) => question),
-    truncated: results.length > MATE_ATTENTION_IDS_MAX || questions.length > MATE_ATTENTION_IDS_MAX,
+    ...(sends.length === 0
+      ? {}
+      : {
+          sends: sends
+            .toSorted((left, right) => Date.parse(right.since) - Date.parse(left.since))
+            .slice(0, MATE_ATTENTION_IDS_MAX),
+        }),
+    truncated: [results, questions, sends].some((list) => list.length > MATE_ATTENTION_IDS_MAX),
   });
   if (previous === undefined) return { source: { ...source, revision: 0 }, ...body };
   const { source: held, ...heldBody } = previous;

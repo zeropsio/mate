@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 /** The tool a Mate messages another Mate with (zcp's). */
-const MATE_MESSAGE_TOOL = "zerops_message_mate";
+export const MATE_MESSAGE_TOOL = "zerops_message_mate";
 
 /**
  * The conversation whose `zerops_message_mate` call sent the message `messageId`, or put it on a

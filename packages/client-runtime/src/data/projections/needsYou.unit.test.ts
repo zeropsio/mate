@@ -21,6 +21,7 @@ import {
 import { mateBar } from "../../zerops/mateBar.ts";
 import { currentWorkLine } from "../../zerops/mateLine.ts";
 import { changeWorkStep } from "../../zerops/work/workStep.ts";
+import { readHqMateSummary } from "@t3tools/shared/hqStream";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { membershipInputs } from "../__fixtures__/membership.ts";
 import { seedMembers } from "../__fixtures__/hqProjectPeople.ts";
@@ -1746,4 +1747,32 @@ it("PJ-CHANGESNAMED: An open change the reader can open is named by its Work tit
     ["Weather dashboard", "Add forecast widget"],
     ["Fix the footer", undefined],
   ]);
+});
+
+// witness: packages/shared/src/hqStream.ts | asks: Schema.UndefinedOr(HqMateAsks), → asks: HqMateAsks,
+it("PJ-SENDASK: Needs you lists a Mate's question that waits for a Send the reader may press, on a colleague's Mate too, by its card's proposal, and drops it once HQ says it no longer; an ask this build cannot read leaves the others; breaks: a decided question stays in Needs you, or one HQ added later takes the rest with it", () => {
+  const { store, read } = account();
+  const theirs = { ...person, mine: false, ownerUserId: colleague, waitsOnViewer: false };
+  const summary = (asks: object) => {
+    const said = readHqMateSummary({
+      presence,
+      healthState: "live",
+      attentionState: "live",
+      ...asks,
+    });
+    expect(said?.unread).not.toContain("asks");
+    return { presence, ...(said?.sections.asks === undefined ? {} : { asks: said.sections.asks }) };
+  };
+  const ask = { kind: "send", since: at, title: "Dispo", mate: "dispo", conversation: "main" };
+  seedHqNavigation(store, orgId, {
+    person: theirs,
+    mates: {
+      [projectId]: summary({ asks: { "send:p-1": ask, "later:x": { kind: "later", since: at } } }),
+    },
+  });
+  expect(read().items).toEqual([
+    { kind: "send", projectId, sourceKey: "p-1", threadId: "main", to: "Dispo", since: at },
+  ]);
+  seedHqNavigation(store, orgId, { person: theirs, mates: { [projectId]: summary({}) } });
+  expect(read().items).toEqual([]);
 });

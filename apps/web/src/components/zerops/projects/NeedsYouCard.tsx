@@ -6,6 +6,7 @@
  * press settles it there (`needsYouAct`), with the same press its chat card and its sheet make, and
  * the row leaves once its ask is answered.
  */
+import { EnvironmentId } from "@t3tools/contracts";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -37,6 +38,7 @@ import {
 import { useChangeAskPress, useChangeOpening } from "~/zerops/useChangeSheet";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
+import { useSendCard } from "~/zerops/useSendCard";
 import { useAskMateToFix } from "~/zerops/fixRequest";
 import { useMateRows } from "~/zerops/useMateRows";
 import { rowAppId } from "~/zerops/mateRowFallback";
@@ -68,6 +70,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { GitHubIcon } from "../../Icons";
 import { MateFace, PersonAvatar } from "../primitives";
 import { githubHoldLocation } from "../gitMirror.logic";
+import { ProposalCardContainer } from "../proposal/ProposalCardContainer";
 import { CardMateWrite } from "./overviewSlots";
 import { CardBody, useRowCardFill } from "./ProjectCards";
 import { NEEDS_CARD_W, ROW_CARD } from "./overviewLayout";
@@ -271,6 +274,7 @@ function useGoTo(openMate: OpenMateIn) {
       case "plan":
       case "sign-in":
       case "replied":
+      case "send":
         return openMate(item.mate.projectId);
     }
   };
@@ -703,7 +707,7 @@ function ArmedChangePress({
   );
 }
 
-/** What a row opens to: the changes a hold frees, a Mate's question, a reply, a Draft. */
+/** What a row opens to: the changes a hold frees, a Mate's question, its card, a reply, a Draft. */
 function AskBody({
   act,
   askMate,
@@ -740,6 +744,7 @@ function AskBody({
   if (act.body === "answer") return <MateAnswer askMate={askMate} item={item} />;
   if (act.body === "reply")
     return <ReplyBody askMate={askMate} item={item} onSettled={onSettled} />;
+  if (act.body === "send") return <SendBody askMate={askMate} item={item} />;
   return null;
 }
 
@@ -771,6 +776,40 @@ function MateAnswer({
         />
       </div>
     </>
+  );
+}
+
+/**
+ * A Mate's question to another Mate: the card its conversation shows, with that card's Send
+ * (`ProposalCardContainer`), or the way to its conversation where the card stands above what is read.
+ */
+function SendBody({
+  askMate,
+  item,
+}: {
+  readonly askMate: AskMateIn;
+  readonly item: WaitingMateItem;
+}) {
+  const { mate } = item;
+  const environmentId =
+    mate.environmentId === undefined ? null : EnvironmentId.make(mate.environmentId);
+  const card = useSendCard(environmentId, mate.threadId, mate.send?.proposalId);
+  if (card === undefined)
+    return (
+      <Skeleton aria-label={`Reading ${mate.name}'s question`} className="h-24" role="status" />
+    );
+  if (card !== null)
+    return <ProposalCardContainer environmentId={environmentId} operation={card} />;
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      <Button
+        onClick={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
+        size="sm"
+        variant="secondary"
+      >
+        Open its conversation
+      </Button>
+    </div>
   );
 }
 

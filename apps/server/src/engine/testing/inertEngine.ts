@@ -65,6 +65,7 @@ export const inertMateEngine: MateEngineService = {
   itemOfCall: () => Effect.succeed(undefined),
   callData: () => Effect.succeed([]),
   askedIn: () => Effect.succeed(undefined),
+  sendCards: (_conversationId, after) => Effect.succeed({ cards: [], upTo: after }),
   lastDrawn: () => Effect.succeed(undefined),
   runOf: () => Effect.succeed(undefined),
   followUpRuns: () => Effect.succeed([]),

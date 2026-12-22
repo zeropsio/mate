@@ -94,3 +94,22 @@ it("RH10: Attention counts working, questions and results from engine rows, and 
     { threadId: "idle", turnId: "t-idle", completedAt: minute(8) },
   ]);
 });
+
+// witness: apps/server/src/zerops/zeropsAttentionValue.ts | sends.push({ ...card, threadId: thread.id }) → sends.push({ ...card, threadId: chats[0]!.shell.id })
+it("RH-SENDS: Attention lists the questions to other Mates that stand on cards, each by the chat that shows it, newest first, and names none where there is none; breaks: a question waits for a person's Send and nobody who may send it is told", () => {
+  const card = (id: string, minutes: number) => ({ id, to: "dispo", since: minute(minutes) });
+  const attention = mateAttentionOf(
+    [
+      { ...chat("main", {}), sends: [card("first", 1), card("last", 5)] },
+      { ...chat("draft", {}, WORKING), sends: [card("middle", 3)] },
+    ],
+    undefined,
+    SOURCE,
+  );
+  assert.deepStrictEqual<unknown>(attention.sends, [
+    { ...card("last", 5), threadId: "main" },
+    { ...card("middle", 3), threadId: "draft" },
+    { ...card("first", 1), threadId: "main" },
+  ]);
+  assert.isFalse("sends" in mateAttentionOf([chat("main", {})], undefined, SOURCE));
+});

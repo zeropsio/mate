@@ -76,6 +76,7 @@ import { readRecordTexts, type RecordText } from "./read/recordTexts.ts";
 import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
 import { readAskedIn } from "./read/askedIn.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
+import { readSendCards } from "./read/sendCards.ts";
 
 const ENGINE = { kind: "engine" } as const;
 
@@ -508,6 +509,16 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
         Effect.orElseSucceed(() => undefined),
       );
 
+    const sendCards: MateEngineService["sendCards"] = (conversationId, after) =>
+      readSendCards(conversationId, after).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.catch((cause) =>
+          Effect.logWarning("engine: the cards to send could not be read", cause).pipe(
+            Effect.as({ cards: [], upTo: after }),
+          ),
+        ),
+      );
+
     const lastDrawn: MateEngineService["lastDrawn"] = (conversationId) =>
       readLastDrawn(conversationId).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
@@ -786,6 +797,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       itemOfCall,
       callData,
       askedIn,
+      sendCards,
       lastDrawn,
       runOf,
       followUpRuns,

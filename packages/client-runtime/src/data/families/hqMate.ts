@@ -49,6 +49,7 @@ const OVERVIEW_SECTIONS = [
   "conversations",
   "crew",
   "logins",
+  "asks",
 ] as const;
 
 const valueOf = (summary: HqMateSummary): HqMateValue => {

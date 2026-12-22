@@ -39,7 +39,8 @@ export interface BoardWait extends TaskAnswer {
 
 /**
  * What waits in a Mate's own conversation: its plan, its question, its stop, its change, its sign-in,
- * its reply to a task the viewer took, which HQ asks them to mark done (`mark-done`), or a task
+ * its reply to a task the viewer took, which HQ asks them to mark done (`mark-done`), its question to
+ * another Mate that goes once a person sends it, or a task
  * somebody put for it on the Board, which HQ asks its owner to take (`take`).
  */
 export type WaitingKind =
@@ -49,7 +50,8 @@ export type WaitingKind =
   | "change"
   | "sign-in"
   | "replied"
-  | "given";
+  | "given"
+  | "send";
 
 /**
  * A task somebody put on the Board for the viewer's own Mate: who put it, and the task the one
@@ -131,6 +133,8 @@ export interface WaitingMate {
   readonly subject?: string | undefined;
   /** Its last words (`ZeropsAgentActivity.snippet`): the reply a `replied` wait opens to. */
   readonly reply?: string | undefined;
+  /** The question to another Mate a `send` wait is about: its card's proposal, and who it asks. */
+  readonly send?: { readonly proposalId: string; readonly to: string } | undefined;
   /** The Board's task a `replied` wait is about, which its Mark done marks. */
   readonly boardTask?: { readonly appId: string; readonly taskId: string } | undefined;
 }
@@ -474,6 +478,7 @@ const SETTLED_WORDS: Readonly<Record<string, string>> = {
   [NEED_WORDS.accept]: "Accepted",
   [NEED_WORDS.merge]: "Merged",
   [NEED_WORDS.answer]: "Answered",
+  [NEED_WORDS.send]: "Sent",
   [NEED_WORDS.signIn]: "Signed in",
   [NEED_WORDS.add]: "Added",
   [workNeedWord("mark-done")]: "Done",

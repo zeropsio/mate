@@ -483,7 +483,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/engineOverview.ts | view === undefined || view.archived ? Option.none() : Option.some(engineChatOf(view)), → view === undefined ? Option.none() : Option.some(engineChatOf(view)),
+// witness: apps/server/src/zerops/engineOverview.ts |         view === undefined || view.archived →         view === undefined
 it.effect(
   "HO28: The attention reads the engine's conversations as one project's chats: a request waits, keyed by its conversation, its run and its own id; an archived conversation is none, one that cannot be read is a failed read, and a moved record is its thread's event",
   () =>
@@ -555,3 +555,30 @@ it("HO-NOTICE: A change's notice goes to the conversation the engine's shells sh
   );
   assert.isUndefined(conversationOfBranch([main, elsewhere], "mate/p/3", notice));
 });
+
+// witness: apps/server/src/zerops/engineOverview.ts | [...held.cards, ...cards] → [...cards]
+it.effect(
+  "HO-SENDS: The attention keeps a conversation's cards to send while it works on, reading only what its record gained; breaks: the next turn takes a question that still waits for a Send off Needs you",
+  () =>
+    Effect.gen(function* () {
+      const asked: Array<number> = [];
+      const reads = engineAttentionReads({
+        ...liveEngine([view()]),
+        sendCards: (_id, after) => {
+          asked.push(after);
+          return Effect.succeed({
+            cards:
+              after === 0 ? [{ id: "p-1", to: "dispo", since: "2026-10-07T10:05:00.000Z" }] : [],
+            upTo: after + 5,
+          });
+        },
+      });
+      yield* reads.threadsOf();
+      const later = yield* reads.thread(thread);
+      assert.deepStrictEqual(asked, [0, 5]);
+      assert.deepStrictEqual(
+        Option.getOrUndefined(later)?.sends?.map(({ id }) => id),
+        ["p-1"],
+      );
+    }),
+);

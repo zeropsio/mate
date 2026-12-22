@@ -8,7 +8,9 @@
  *
  * @module hqMates
  */
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { ConversationAgent, ConversationRow } from "@t3tools/contracts";
 
@@ -98,6 +100,39 @@ export const NavigationConversations = Schema.Array(NavigationConversationRow).c
   Schema.isMaxLength(MATE_OVERVIEW_CONVERSATIONS_MAX),
 );
 
+/**
+ * What a Mate asks of the reader on its own, as HQ names it for whoever may answer: a question to
+ * another Mate that waits for their Send (`send:<proposal id>`), until somebody decides it.
+ */
+export const HqMateAsk = Schema.Struct({
+  kind: Schema.Literal("send"),
+  since: Schema.String,
+  /** The asked Mate's name. */
+  title: Schema.String,
+  /** The asked Mate's project. */
+  mate: Schema.String,
+  /** The asking Mate's conversation, which shows the card. */
+  conversation: Schema.String,
+});
+export type HqMateAsk = typeof HqMateAsk.Type;
+const readMateAsk = Schema.decodeUnknownOption(HqMateAsk);
+/** A Mate's asks by key: one this build cannot read is left out, never the others with it. */
+export const HqMateAsks = Schema.Record(Schema.String, Schema.Unknown).pipe(
+  Schema.decodeTo(
+    Schema.Record(Schema.String, HqMateAsk),
+    SchemaTransformation.transform({
+      decode: (entries) =>
+        Object.fromEntries(
+          Object.entries(entries).flatMap(([key, raw]) => {
+            const ask = readMateAsk(raw);
+            return Option.isSome(ask) ? [[key, ask.value] as const] : [];
+          }),
+        ),
+      encode: (asks) => asks,
+    }),
+  ),
+);
+
 /** A Mate as a reader observes it: its presence, and the sections of its report HQ holds. */
 export const MateLiveView = Schema.Struct({
   presence: MatePresence,
@@ -107,5 +142,6 @@ export const MateLiveView = Schema.Struct({
   logins: MateOverviewSections.fields.logins,
   crew: MateOverviewSections.fields.crew,
   conversations: Schema.optionalKey(NavigationConversations),
+  asks: Schema.optionalKey(HqMateAsks),
 });
 export type MateLiveView = typeof MateLiveView.Type;

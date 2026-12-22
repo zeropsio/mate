@@ -60,7 +60,7 @@ export function waitingRowOf(item: NeedsYouItem, facts: WaitingRowFacts): Waitin
   const since =
     item.kind === "work"
       ? item.ask.since
-      : item.kind === "release-asked"
+      : item.kind === "release-asked" || item.kind === "send"
         ? item.since
         : item.kind === "mate"
           ? facts.mates.get(item.projectId)?.activity?.at
@@ -123,6 +123,16 @@ function rowOf(
       },
     };
   }
+  if (item.kind === "send")
+    return {
+      key,
+      kind: "send",
+      mate: {
+        ...mate("send"),
+        threadId: item.threadId,
+        send: { proposalId: item.sourceKey, to: item.to },
+      },
+    };
   if (item.kind === "sign-in") {
     const signIn = mate("sign-in");
     const name = signIn.name;

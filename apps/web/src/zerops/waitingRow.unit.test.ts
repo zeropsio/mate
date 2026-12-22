@@ -1,6 +1,7 @@
 import type { NeedsYouItem } from "@t3tools/client-runtime/data";
 import { expect, it } from "vite-plus/test";
 
+import { needsYouRow, waitingAct } from "~/zerops/waitingKinds";
 import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
 
 const since = "2026-01-15T08:15:00.000Z";
@@ -63,4 +64,33 @@ it("CDS-MOVEDMATE: An ask names the project it is of, though its Mate has moved 
     "Tea",
     "Coffee",
   ]);
+});
+
+// witness: apps/web/src/zerops/waitingKinds.ts | : { press: "open", body: "send" }, → : GO,
+it("CDS-SENDASK: A Mate's question that waits for a Send says who wants to ask whom, its press Send, and opens in place to the card of its conversation; where the Mate's conversation is not known, the press goes to the Mate; breaks: the row names no asked Mate, or its press leaves the overview", () => {
+  const item = {
+    kind: "send",
+    projectId: "juno",
+    sourceKey: "p-1",
+    threadId: "main",
+    to: "Dispo",
+    since,
+  } as const;
+  const place = { projectId: "juno", name: "Juno", tint: "olive", shape: "hexagon" } as const;
+  const held = waitingRowOf(item, {
+    ...facts,
+    mates: new Map([["juno", { place: { ...place, environmentId: "env" }, appName: "Coffee" }]]),
+  });
+  expect(held).toMatchObject({
+    kind: "send",
+    since,
+    mate: { threadId: "main", send: { proposalId: "p-1", to: "Dispo" } },
+  });
+  expect(needsYouRow(held)).toMatchObject({
+    title: "Juno wants to ask Dispo",
+    place: "Coffee",
+    word: "Send",
+  });
+  expect(waitingAct(held)).toEqual({ press: "open", body: "send" });
+  expect(waitingAct(waitingRowOf(item, facts))).toEqual({ press: "go", body: "none" });
 });

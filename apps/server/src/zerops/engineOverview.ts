@@ -10,6 +10,7 @@
 import {
   ConversationId,
   DEFAULT_MODEL,
+  MATE_ATTENTION_IDS_MAX,
   MATE_ENGINE_PROTOCOLS,
   MATE_TASKS_CONVERSATION_ID,
   mateTaskIdOfConversation,
@@ -46,6 +47,7 @@ import {
   type ViewRun,
   waitedOn,
 } from "../engine/MateEngine.ts";
+import type { SendCard, SendCards } from "../engine/read/sendCards.ts";
 import type {
   InventoryBinding,
   InventoryCrewCopy,
@@ -321,6 +323,8 @@ export interface EngineChat {
   readonly state: ConversationRowState;
   /** The open request a `waiting` state waits on the person for (`waitedOn`). */
   readonly ask?: string;
+  /** Its questions to other Mates on cards a person sends, where the attention read them. */
+  readonly sends?: ReadonlyArray<SendCard>;
 }
 
 const askOf = (view: ConversationView): Pick<EngineChat, "ask"> => {
@@ -420,17 +424,37 @@ export const chatsSource = (
 
 /**
  * The attention's reads over the engine: its conversations as one project's chats, each read
- * again when its record moves.
+ * again when its record moves; its cards to send from where they were last read, never whole again.
  */
-export const engineAttentionReads = (engine: MateEngineService) => ({
-  project: Effect.succeed(Option.some(ENGINE_PROJECT_ID)),
-  threadsOf: () => Effect.map(engine.conversations, (list) => list.views.map(engineChatOf)),
-  thread: (id: ThreadId) =>
-    Effect.map(engine.conversation(ConversationId.make(id)), (view) =>
-      view === undefined || view.archived ? Option.none() : Option.some(engineChatOf(view)),
-    ),
-  domainEvents: Stream.map(engine.changes, (conversation) => ({
-    aggregateKind: "thread" as const,
-    aggregateId: ThreadId.make(conversation),
-  })),
-});
+export const engineAttentionReads = (engine: MateEngineService) => {
+  const read = new Map<ConversationId, SendCards>();
+  const chatOf = (view: ConversationView): Effect.Effect<EngineChat> => {
+    const chat = engineChatOf(view);
+    // A crewmate speaks through the crew: its cards are not the person's chats'.
+    if (view.archived || view.agent?.profile.kind === "crewmate") return Effect.succeed(chat);
+    const id = view.conversationId;
+    const held = read.get(id) ?? { cards: [], upTo: 0 };
+    return Effect.map(engine.sendCards(id, held.upTo), ({ cards, upTo }) => {
+      const sends = [
+        ...new Map([...held.cards, ...cards].map((card) => [card.id, card])).values(),
+      ].slice(-MATE_ATTENTION_IDS_MAX);
+      read.set(id, { cards: sends, upTo });
+      return sends.length === 0 ? chat : { ...chat, sends };
+    });
+  };
+  return {
+    project: Effect.succeed(Option.some(ENGINE_PROJECT_ID)),
+    threadsOf: () =>
+      Effect.flatMap(engine.conversations, (list) => Effect.forEach(list.views, chatOf)),
+    thread: (id: ThreadId) =>
+      Effect.flatMap(engine.conversation(ConversationId.make(id)), (view) =>
+        view === undefined || view.archived
+          ? Effect.succeed(Option.none<EngineChat>())
+          : Effect.map(chatOf(view), Option.some),
+      ),
+    domainEvents: Stream.map(engine.changes, (conversation) => ({
+      aggregateKind: "thread" as const,
+      aggregateId: ThreadId.make(conversation),
+    })),
+  };
+};

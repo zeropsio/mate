@@ -175,7 +175,7 @@ One word for each thing:
   either: the person's request stands as their words, muted, never as a title (`draftlessName`), and its line says
   **Its Draft comes next**.
 - **Needs you** — the one name of what blocks the person: what a Mate, its crew or a colleague asks of them by
-  name (an answer, a task to take, a merge, a release), and a release they pressed that failed. The overview's
+  name (an answer, a task to take, a merge, a release, a Send of its question to another Mate), and a release they pressed that failed. The overview's
   first card holds every one, of every project (`needsYouList`): who wants what, about what, one press; a failed
   release of theirs first, then whoever cannot go on, then what people ask by name, then work to check, the newest
   first in each. An offer

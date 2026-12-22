@@ -140,6 +140,19 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly question: MateAttentionQuestion["kind"];
       readonly turnId: MateAttentionQuestion["turnId"];
     }
+  | {
+      /**
+       * A Mate's question to another Mate that waits for a Send the reader may press, whosever the
+       * Mate is (`HqMateAsk`): its key is the card's proposal.
+       */
+      readonly kind: "send";
+      /** The asking Mate, whose conversation `threadId` shows the card. */
+      readonly projectId: string;
+      readonly threadId: string;
+      /** The asked Mate's name. */
+      readonly to: string;
+      readonly since: string;
+    }
   | CrewWait
   | {
       readonly kind: "sign-in";
@@ -189,8 +202,7 @@ export interface NeedsYouRead extends NeedsYouList {
 
 /** When a wait began asking; one that asks now (a question, a crew's need, a sign-in) is newest. */
 function askedAt(item: NeedsYouItem): number {
-  const at =
-    item.kind === "work" ? item.ask.since : item.kind === "release-asked" ? item.since : undefined;
+  const at = item.kind === "work" ? item.ask.since : "since" in item ? item.since : undefined;
   const time = at === undefined ? Number.NaN : Date.parse(at);
   return Number.isNaN(time) ? Number.POSITIVE_INFINITY : time;
 }
@@ -313,6 +325,18 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
           ...crewWaits(projectId, read.derived(hqMateOverview, { orgId, projectId }), viewer),
         );
       }
+
+      // HQ names these for whoever may send them, the Mate's own person or not.
+      const { asks = {} } = read.derived(hqMateOverview, { orgId, projectId }) ?? {};
+      for (const [key, ask] of Object.entries(asks))
+        items.push({
+          kind: "send",
+          projectId,
+          sourceKey: key.slice(key.indexOf(":") + 1),
+          threadId: ask.conversation,
+          to: ask.title,
+          since: ask.since,
+        });
 
       // The one verdict its row reads (`asksViewer`): a sign-in its container cannot take now asks
       // nobody.

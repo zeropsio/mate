@@ -307,6 +307,8 @@ export const NEED_WORDS = {
   accept: "Accept",
   merge: "Merge",
   answer: "Answer",
+  /** A Mate's question to another Mate, which goes once a person sends it. */
+  send: "Send",
   /** A change to look at first: HQ offers no Accept there. */
   review: "Review",
   fix: "Fix",

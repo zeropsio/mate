@@ -232,7 +232,7 @@ export type NeedsYouAct =
       readonly act: NonNullable<ReturnType<typeof workAskPress>>["press"];
       readonly body: "change";
     }
-  | { readonly press: "open"; readonly body: "answer" | "reply" }
+  | { readonly press: "open"; readonly body: "answer" | "reply" | "send" }
   | {
       readonly press: "take";
       readonly appId: string;
@@ -485,6 +485,25 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     }),
     act: answerAct,
     label: ({ mate }, where) => `Answer ${mate.name} in ${where}`,
+  },
+  // A Mate's question to another Mate: its card, whole, with its own Send.
+  send: {
+    ...ofMate,
+    soon: () => SOON.asked,
+    phrase: ({ mate }) => `Send ${crewPossessive(mate.name)} question`,
+    row: ({ mate }, { mark }) => ({
+      title: `${mate.name} wants to ask ${mate.send?.to ?? "another Mate"}`,
+      place: mate.appName,
+      mark,
+      word: NEED_WORDS.send,
+      opens: "conversation",
+    }),
+    act: ({ mate }) =>
+      mate.environmentId === undefined || mate.threadId === undefined
+        ? GO
+        : { press: "open", body: "send" },
+    label: ({ mate }, where) =>
+      `See ${crewPossessive(mate.name)} question to ${mate.send?.to ?? "another Mate"} in ${where}`,
   },
   replied: {
     ...ofMate,
