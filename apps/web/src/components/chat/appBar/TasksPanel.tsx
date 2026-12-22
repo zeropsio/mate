@@ -588,7 +588,7 @@ export function TasksList({
         {!read ? null : active.length === 0 ? (
           <NoWork face={face(124)} mateName={mateName} titleId={titleId} working={working} />
         ) : (
-          <div className="grid min-w-0 gap-3 pt-4 pb-13.5">
+          <div className="grid min-w-0 gap-3 pt-4 pb-7.5">
             {hold === undefined ? null : (
               <p className="flex items-center justify-between gap-3 px-2">
                 <Text render={<span />} variant="remark">
