@@ -13,7 +13,8 @@
  *     this project does not have, and as a login an agent's own (it is signed
  *     out as the agent, never removed);
  *  b. cancel the login's running server-driven login session
- *     (`ZeropsAgentLogin.cancel`);
+ *     (`ZeropsAgentLogin.cancel`); offboarding leaves one started by a person it does not end
+ *     (`Offboarder`): the new owner's own sign-in runs in its scratch home, untouched by the rest;
  *  c. stop every live provider session running on it — required, not
  *     optional: measured live 2026-09-22 on project 111111, a running turn
  *     keeps working after its credential file is replaced (the provider holds
@@ -60,7 +61,13 @@ import { agentSigner, ZeropsAgentAuth } from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentFlag } from "./ZeropsAgentFlag.ts";
 import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
-import { BY_SERVER, loginActRefusal, type LoginAct, type LoginAsker } from "./loginActs.ts";
+import {
+  BY_SERVER,
+  isOffboarder,
+  loginActRefusal,
+  type LoginAct,
+  type LoginAsker,
+} from "./loginActs.ts";
 import {
   agentCredentialSegments,
   loginSigner,
@@ -209,7 +216,10 @@ export const make = (options: ZeropsSignOutOptions) => {
       }
     });
 
-  const signOutAgent = (agentId: ZeropsAgentId) =>
+  /** Who ends the running sign-in: a person's sign-out ends any, offboarding only its people's. */
+  const endsSignIn = (asker: LoginAsker) => (isOffboarder(asker) ? asker : BY_SERVER);
+
+  const signOutAgent = (agentId: ZeropsAgentId, asker: LoginAsker) =>
     Effect.gen(function* () {
       const target = { agentId };
       const snapshot = yield* zeropsAgentAuth.latest;
@@ -221,7 +231,7 @@ export const make = (options: ZeropsSignOutOptions) => {
         });
       }
       yield* zeropsAgentLogin
-        .cancel(agentId, BY_SERVER)
+        .cancel(agentId, endsSignIn(asker))
         .pipe(Effect.catch(logAndContinue("could not cancel the login session", target)));
       yield* endSessionsAndLogOut(
         target,
@@ -257,12 +267,12 @@ export const make = (options: ZeropsSignOutOptions) => {
     });
 
   /** Steps (b)–(d) for a login beyond the defaults; an API key has only sessions to stop. */
-  const endLogin = (login: MateLogin) =>
+  const endLogin = (login: MateLogin, asker: LoginAsker) =>
     Effect.gen(function* () {
       const target = { loginId: login.id };
       if (login.kind === "subscription") {
         yield* zeropsAgentLogin
-          .cancel(login.agent, BY_SERVER, login.id)
+          .cancel(login.agent, endsSignIn(asker), login.id)
           .pipe(Effect.catch(logAndContinue("could not cancel the login session", target)));
       }
       if (login.kind === "apiKey") {
@@ -294,7 +304,7 @@ export const make = (options: ZeropsSignOutOptions) => {
     refusedTo("sign-out", target, asker).pipe(
       Effect.andThen(
         "agentId" in target
-          ? signOutAgent(target.agentId)
+          ? signOutAgent(target.agentId, asker)
           : Effect.gen(function* () {
               const login = yield* known(target.loginId);
               if (login.kind === "apiKey") {
@@ -303,7 +313,7 @@ export const make = (options: ZeropsSignOutOptions) => {
                   detail: "An API key has no sign-in to end: remove the login instead.",
                 });
               }
-              yield* endLogin(login);
+              yield* endLogin(login, asker);
               yield* zeropsLogins.recheckNow(login.id);
             }),
       ),
@@ -313,7 +323,7 @@ export const make = (options: ZeropsSignOutOptions) => {
     Effect.gen(function* () {
       yield* refusedTo("remove", { loginId }, asker);
       const login = yield* known(loginId);
-      yield* endLogin(login);
+      yield* endLogin(login, asker);
       yield* zeropsLogins.forget(login.id);
     });
 

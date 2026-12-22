@@ -23,8 +23,18 @@ export type LoginAct = "check" | "sign-out" | "remove" | "cancel" | "enter-code"
 /** The server's own act on a login (offboarding, a sign-out ending its sign-in): no person asks. */
 export const BY_SERVER: unique symbol = Symbol("loginActs/server");
 
+/**
+ * The server ending what some people leave behind (offboarding). It signs their login out, but a
+ * sign-in still running on it is its starter's: only one started by a person it `ends` ends too.
+ */
+export interface Offboarder {
+  readonly ends: (person: ZeropsUserId) => boolean;
+}
+
 /** Who asks for an act: a session, by its subject, or the server itself. */
-export type LoginAsker = SessionSubject | typeof BY_SERVER;
+export type LoginAsker = SessionSubject | typeof BY_SERVER | Offboarder;
+
+export const isOffboarder = (asker: LoginAsker): asker is Offboarder => typeof asker === "object";
 
 /** The people a login names: who signed it in, and who started the sign-in still running on it. */
 export interface LoginHolders {
@@ -58,7 +68,7 @@ export const loginActRefusal = (
   holders: LoginHolders,
   asker: LoginAsker,
 ): ZeropsAgentLoginError | undefined => {
-  if (asker === BY_SERVER) return undefined;
+  if (asker === BY_SERVER || isOffboarder(asker)) return undefined;
   const rule = LOGIN_ACTS[act];
   const holder = holders[rule.holder];
   return holder === undefined || holder === zeropsUserIdOf(asker)

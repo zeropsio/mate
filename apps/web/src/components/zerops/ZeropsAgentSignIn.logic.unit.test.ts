@@ -8,24 +8,49 @@ import {
   signInAgents,
 } from "./ZeropsAgentSignIn.logic.ts";
 
-const opened = Date.parse("2026-11-20T10:00:00Z");
-
 function login(phase: ZeropsAgentLoginState["phase"], startedAt: string): ZeropsAgentLoginState {
   return { phase, startedAt: DateTime.makeUnsafe(startedAt) };
 }
 
-// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | return DateTime.toEpochMillis(login.startedAt) >= since ? login : undefined; → return login;
-it("MN6: A sign-in dialog shows only its own attempt's outcome, never an earlier attempt's; a login still running is running however old, and a cancelled one shows none", () => {
-  expect(currentAttempt(login("failed", "2026-11-20T09:59:00Z"), opened)).toBeUndefined();
-  expect(currentAttempt(login("succeeded", "2026-11-20T09:30:00Z"), opened)).toBeUndefined();
-  const ownFailure = login("failed", "2026-11-20T10:00:05Z");
-  expect(currentAttempt(ownFailure, opened)).toBe(ownFailure);
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | return DateTime.Equivalence(before.startedAt, login.startedAt) ? undefined : login; → return login;
+it("MN6: A sign-in card shows only its own attempt's outcome, never one that stood finished as it opened; a login still running is running however old", () => {
+  const leftFailed = login("failed", "2026-11-20T09:59:00Z");
+  expect(currentAttempt(leftFailed, { before: leftFailed })).toBeUndefined();
+  const leftSignedIn = login("succeeded", "2026-11-20T09:30:00Z");
+  expect(currentAttempt(leftSignedIn, { before: leftSignedIn })).toBeUndefined();
+  expect(currentAttempt(leftFailed, null)).toBeUndefined();
 
   const runningSinceYesterday = login("awaiting-code", "2026-11-19T10:00:00Z");
-  expect(currentAttempt(runningSinceYesterday, opened)).toBe(runningSinceYesterday);
   expect(currentAttempt(runningSinceYesterday, null)).toBe(runningSinceYesterday);
+  const opening = { before: runningSinceYesterday };
+  expect(currentAttempt(runningSinceYesterday, opening)).toBe(runningSinceYesterday);
+});
 
-  expect(currentAttempt(login("cancelled", "2026-11-20T10:00:05Z"), opened)).toBeUndefined();
+// witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | if (login?.phase === "cancelled") return { kind: "failed", why: SIGN_IN_STOPPED_LINE }; → if (login?.phase === "cancelled") return { kind: "signed-in" };
+it("MN-START-ENDS: A sign-in a card started ends in words and a way to try again when the Mate stopped it, when it failed before its page by a Mate's clock behind the browser's, when the Mate refused the start and when the Mate holds it no longer; breaks: the card says it is starting for ever", () => {
+  const card = { agentId: "claude-code", opened: false, codeField: true, sent: undefined } as const;
+  const opening = { before: login("failed", "2026-11-20T09:00:00Z") };
+  const stopped = login("cancelled", "2026-11-20T10:00:05Z");
+  expect(agentSignInSteps({ ...card, login: currentAttempt(stopped, opening) })).toEqual({
+    kind: "failed",
+    why: "This sign-in was stopped.",
+  });
+  const byASlowClock = {
+    ...login("failed", "2026-11-20T09:59:58Z"),
+    message: "The sign-in brought no page within a minute. Start it again.",
+  };
+  expect(agentSignInSteps({ ...card, login: currentAttempt(byASlowClock, opening) })).toEqual({
+    kind: "failed",
+    why: "The sign-in brought no page within a minute. Start it again.",
+  });
+  expect(
+    agentSignInSteps({ ...card, login: undefined, over: { why: "this sign-in is starting" } }),
+  ).toEqual({ kind: "failed", why: "This sign-in is starting." });
+  expect(agentSignInSteps({ ...card, login: undefined, over: { why: undefined } })).toEqual({
+    kind: "failed",
+    why: "The sign-in didn't finish.",
+  });
+  expect(agentSignInSteps({ ...card, login: undefined }).kind).toBe("steps");
 });
 
 // witness: apps/web/src/components/zerops/ZeropsAgentSignIn.logic.ts | opensByItself: flow !== "type" → opensByItself: flow !== "confirm"
