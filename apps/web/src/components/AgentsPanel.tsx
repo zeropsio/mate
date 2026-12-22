@@ -1,4 +1,7 @@
-/** The conversation's helper calls, and the card of the helper the person opened. */
+/**
+ * The Subagents page: the conversation's calls that started subagents, each a group of rows (a
+ * workflow's folds into its phases), and the card of the subagent the person opened.
+ */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -19,7 +22,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { elapsedWords } from "@t3tools/shared/timeWords";
-import { Bot, Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Bot, ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   createContext,
   use,
@@ -32,8 +35,7 @@ import {
 } from "react";
 
 import { cn } from "~/lib/utils";
-import { MateMark } from "~/components/MateMark";
-import { MateFace, StepGlyph, type StepGlyphState } from "~/components/zerops/primitives";
+import { StepGlyph, type StepGlyphState } from "~/components/zerops/primitives";
 import { HelperCard, HelperClock } from "~/components/chat/HelperCard";
 import { answeredHelperAsk, answerHelperAsk, useHelperFocus } from "~/components/chat/helperFocus";
 import {
@@ -45,16 +47,22 @@ import {
 } from "~/components/chat/helperGroups.logic";
 import { beyondTitle, helperRowLine } from "~/components/chat/helpers.logic";
 import { useKnownMate } from "~/zerops/useZeropsMates";
+import { useHourClock } from "~/hooks/useHourClock";
 import { orchestrationEnvironment } from "~/state/orchestration";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
-import { ScrollArea } from "~/components/ui/scroll-area";
 import { Button } from "~/components/ui/button";
-import { Collapsible, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Row } from "~/components/ui/row";
 import { CodeBlock } from "~/components/ui/code-block";
-import { EmptyState } from "~/components/ui/empty";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
+import {
+  PanelEmpty,
+  PanelGroup,
+  PanelPageBody,
+  PanelRowEnd,
+  PanelRows,
+} from "~/components/sidePanel/PanelPageParts";
 
 const STATUS_VISUALS: Record<RuntimeSubagent["status"], { tone: BadgeTone; label: string }> = {
   pending: { tone: "info", label: "Working" },
@@ -120,7 +128,10 @@ const STATE_GLYPHS: Record<keyof typeof STATE_WORDS, StepGlyphState> = {
   interrupted: "failed",
 };
 
-/** A helper's row; a helper another helper started stands one step in under it. */
+/**
+ * A subagent's row: its state as its mark, its name, what it does now, its time at the end, and
+ * the mark of the card it opens; one another subagent started stands one step in under it.
+ */
 function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: number }) {
   const { onOpen, waitingOn } = use(MapCtx);
   const waitsOnOther = agent.status === "waiting" && waitingOn !== null;
@@ -129,13 +140,13 @@ function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: numbe
   const glyph = waitsOnOther ? "waiting" : STATE_GLYPHS[agent.status];
   const line = helperLine(agent);
   return (
-    <li
+    <div
       className="min-w-0"
       data-helper-row={agent.id}
       style={depth > 0 ? { paddingInlineStart: depth * 20 } : undefined}
     >
       <Row
-        size="sm"
+        size="md"
         pressable={onOpen !== null}
         render={
           onOpen === null ? undefined : <Button onClick={() => onOpen(agent.id)} variant="bare" />
@@ -149,15 +160,11 @@ function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: numbe
             </Text>
           )
         }
-        meta={
-          <span className="flex items-center gap-2">
-            <HelperClock helper={agent} />
-            {onOpen === null ? null : <ChevronRight aria-hidden className="size-4" />}
-          </span>
-        }
+        meta={<HelperClock helper={agent} />}
+        control={<PanelRowEnd does={onOpen === null ? "none" : "opens"} />}
         line={line}
       />
-    </li>
+    </div>
   );
 }
 
@@ -182,7 +189,7 @@ function PhaseRail({ group }: { group: AgentPanelWorkflowGroup }) {
     return null;
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-1.5 pb-1 pt-1.5">
+    <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2.5 py-1.5">
       {group.phases.map((phase, index) => (
         <div key={phase.index} className="flex items-center gap-1">
           {index > 0 ? (
@@ -250,7 +257,7 @@ function WorkflowScriptView({
           <X aria-hidden />
         </Button>
       }
-      className="mx-1.5 mb-1"
+      className="mx-2.5 my-1"
       height="md"
       title={scriptPath.split("/").at(-1)}
       tone={result._tag === "Failure" ? "error" : "default"}
@@ -264,10 +271,16 @@ function WorkflowScriptView({
   );
 }
 
+const PHASE_GLYPHS: Record<AgentPanelWorkflowGroup["phases"][number]["state"], StepGlyphState> = {
+  pending: "waiting",
+  running: "running",
+  done: "done",
+};
+
 /**
- * Collapsible phase section. A phase opens when it becomes active, then keeps
- * that shape as it settles so completion never yanks rows out from under the
- * user. Manual toggles stick until a later activation begins.
+ * A workflow's phase: a row that unfolds its subagents under it, one step in. A phase opens when
+ * it becomes active, then keeps that shape as it settles so completion never yanks rows out from
+ * under the user. Manual toggles stick until a later activation begins.
  */
 function PhaseSection({
   phase,
@@ -287,175 +300,47 @@ function PhaseSection({
   }, [phase.state]);
 
   return (
-    <Collapsible open={chosen} onOpenChange={setOpen}>
-      <CollapsibleTrigger
-        className={cn(
-          "mt-2 flex w-full items-center gap-1.5 rounded-control px-1.5 text-left text-3xs font-medium uppercase tracking-wider hover:bg-item-hover",
-          phase.state === "done"
-            ? "text-success-foreground"
-            : phase.state === "running"
-              ? "text-info-foreground"
-              : "text-muted-foreground/70",
-        )}
-      >
-        {chosen ? (
-          <ChevronDown aria-hidden className="size-3 shrink-0" />
-        ) : (
-          <ChevronRight aria-hidden className="size-3 shrink-0" />
-        )}
-        {phase.state === "done" ? <Check aria-hidden className="size-3" /> : null}
-        <span>{phase.title}</span>
-        <span className="font-normal normal-case text-muted-foreground/70">
-          {phase.state === "pending" && phase.members.length === 0
-            ? "pending"
+    <div className="min-w-0" data-helper-phase={phase.index}>
+      <Row
+        size="md"
+        pressable
+        render={<button aria-expanded={chosen} onClick={() => setOpen(!chosen)} type="button" />}
+        lead={<StepGlyph state={PHASE_GLYPHS[phase.state]} />}
+        title={phase.title}
+        line={
+          phase.state === "pending" && phase.members.length === 0
+            ? "Not started"
             : phase.state === "done"
               ? outcomeCounts(phase).join(" · ")
-              : [`${phase.activeCount} active`, ...outcomeCounts(phase)].join(" · ")}
-        </span>
-        {!chosen && phase.members.length > 0 ? (
-          <span className="ml-auto flex items-center gap-0.5">
-            {phase.members.map((member) => (
-              <StatusDot key={member.id} status={member.status} />
-            ))}
-          </span>
-        ) : null}
-      </CollapsibleTrigger>
-      {chosen ? (
-        <ul className="grid gap-0.5">
-          {orderHelperRows(phase.members).map((member) => (
-            <HelperRow key={member.id} agent={member} />
-          ))}
-        </ul>
-      ) : null}
-    </Collapsible>
-  );
-}
-
-/** Expanded workflow: phase rail + full phase tree. */
-function ExpandedWorkflowSection({
-  group,
-  environmentId,
-  threadId,
-  showsScript,
-  onCollapse,
-}: {
-  group: AgentPanelWorkflowGroup;
-  environmentId: EnvironmentId | null;
-  threadId: ThreadId | null;
-  showsScript: boolean;
-  onCollapse: () => void;
-}) {
-  const [scriptOpen, setScriptOpen] = useState(false);
-  const members = workflowMembers(group);
-  const settled = members.filter(
-    (member) =>
-      member.status === "completed" ||
-      member.status === "failed" ||
-      member.status === "cancelled" ||
-      member.status === "interrupted",
-  ).length;
-  const scriptPath = group.workflow.runHandles?.scriptPath;
-  const canShowScript =
-    showsScript && scriptPath !== undefined && environmentId !== null && threadId !== null;
-  return (
-    <Card render={<section />} size="rows">
-      <div className="flex items-center gap-2 px-1.5 pt-0.5 text-3xs font-medium uppercase tracking-wider text-muted-foreground">
-        <StatusDot status={group.workflow.status} />
-        <span className="min-w-0 truncate">
-          {group.workflow.workflowName ?? group.workflow.title}
-        </span>
-        {canShowScript ? (
-          <Button
-            variant="secondary"
-            size="xs"
-            onClick={() => setScriptOpen((value) => !value)}
-            aria-expanded={scriptOpen}
-            data-pressed={scriptOpen || undefined}
-          >
-            <span className="font-mono normal-case">{"{}"} script</span>
-          </Button>
-        ) : null}
-        <span className="ml-auto font-mono normal-case text-muted-foreground/80">
-          {settled}/{members.length} settled
-        </span>
-        <Button size="icon-sm" variant="ghost" onClick={onCollapse} aria-label="Collapse workflow">
-          <ChevronDown aria-hidden />
-        </Button>
-      </div>
-      <PhaseRail group={group} />
-      {scriptOpen && canShowScript ? (
-        <WorkflowScriptView
-          environmentId={environmentId}
-          threadId={threadId}
-          scriptPath={scriptPath}
-          onClose={() => setScriptOpen(false)}
-        />
-      ) : null}
-      {group.phases.map((phase) => (
-        <PhaseSection key={phase.index} phase={phase} defaultOpen={!workflowIsLive(group)} />
-      ))}
-      {group.unphasedMembers.length > 0 ||
-      (group.phases.length === 0 && group.unphasedMembers.length === 0) ? (
-        <ul className="grid gap-0.5">
-          {orderHelperRows(group.unphasedMembers).map((member) => (
-            <HelperRow key={member.id} agent={member} />
-          ))}
-          {group.phases.length === 0 && group.unphasedMembers.length === 0 ? (
-            <HelperRow agent={group.workflow} />
-          ) : null}
-        </ul>
-      ) : null}
-    </Card>
+              : [`${phase.activeCount} active`, ...outcomeCounts(phase)].join(" · ")
+        }
+        meta={
+          !chosen && phase.members.length > 0 ? (
+            <span className="flex items-center gap-0.5">
+              {phase.members.map((member) => (
+                <StatusDot key={member.id} status={member.status} />
+              ))}
+            </span>
+          ) : undefined
+        }
+        control={<PanelRowEnd does="unfolds" open={chosen} />}
+      />
+      {chosen
+        ? orderHelperRows(phase.members).map((member) => (
+            <HelperRow key={member.id} agent={member} depth={1} />
+          ))
+        : null}
+    </div>
   );
 }
 
 /**
- * Collapsed workflow: one summary line. The parent owns expansion so a live
- * workflow keeps its shape when it settles.
+ * A workflow's group: its name and count over its card, its script at the heading's end where the
+ * viewer may open the file. The card's first row says how far it is and folds its phases away;
+ * the group keeps its fold when the workflow settles, and opens again when the transcript points
+ * at it.
  */
-function CollapsedWorkflowSection({
-  group,
-  onExpand,
-}: {
-  group: AgentPanelWorkflowGroup;
-  onExpand: () => void;
-}) {
-  const members = workflowMembers(group);
-  const failed = members.filter((member) => member.status === "failed").length;
-  // Coordinator usage may already aggregate members (panel-footer rule):
-  // count it only when there are no member rows to sum.
-  const totalTokens = members.reduce(
-    (sum, member) => sum + (member.usage?.totalTokens ?? 0),
-    members.length === 0 ? (group.workflow.usage?.totalTokens ?? 0) : 0,
-  );
-  const elapsed =
-    group.workflow.startedAt && group.workflow.completedAt
-      ? elapsedBetween(group.workflow.startedAt, group.workflow.completedAt)
-      : null;
-  return (
-    <section>
-      <Row
-        size="xs"
-        pressable
-        render={<button type="button" onClick={onExpand} aria-expanded={false} />}
-        lead={<StatusDot status={failed > 0 ? "failed" : group.workflow.status} />}
-        title={group.workflow.workflowName ?? group.workflow.title}
-        meta={
-          <span className="flex items-center gap-1.5 font-mono text-2xs text-muted-foreground/80">
-            {failed > 0 ? <span className="text-status-failed-text">{failed} failed</span> : null}
-            <span>{members.length} agents</span>
-            <span className="tabular-nums">· {formatSubagentTokenCount(totalTokens)} tok</span>
-            {elapsed ? <span className="tabular-nums">· {elapsed}</span> : null}
-            <ChevronRight aria-hidden className="size-3" />
-          </span>
-        }
-      />
-    </section>
-  );
-}
-
-/** A workflow keeps its phases and script inside its call's group. */
-function WorkflowSection({
+function WorkflowGroup({
   group,
   environmentId,
   threadId,
@@ -474,26 +359,96 @@ function WorkflowSection({
   });
   if (focusAt !== null && chosen.at !== focusAt) setChosen({ at: focusAt, open: true });
   const open = chosen.open || (focusAt !== null && chosen.at !== focusAt);
-  return open ? (
-    <ExpandedWorkflowSection
-      group={group}
-      environmentId={environmentId}
-      threadId={threadId}
-      showsScript={showsScript}
-      onCollapse={() => setChosen({ at: focusAt, open: false })}
-    />
-  ) : (
-    <CollapsedWorkflowSection
-      group={group}
-      onExpand={() => setChosen({ at: focusAt, open: true })}
-    />
+  const [scriptOpen, setScriptOpen] = useState(false);
+  const members = workflowMembers(group);
+  const settled = members.filter(
+    (member) =>
+      member.status === "completed" ||
+      member.status === "failed" ||
+      member.status === "cancelled" ||
+      member.status === "interrupted",
+  ).length;
+  const failed = members.filter((member) => member.status === "failed").length;
+  // Coordinator usage may already aggregate members (panel-footer rule):
+  // count it only when there are no member rows to sum.
+  const totalTokens = members.reduce(
+    (sum, member) => sum + (member.usage?.totalTokens ?? 0),
+    members.length === 0 ? (group.workflow.usage?.totalTokens ?? 0) : 0,
+  );
+  const elapsed =
+    group.workflow.startedAt && group.workflow.completedAt
+      ? elapsedBetween(group.workflow.startedAt, group.workflow.completedAt)
+      : null;
+  const scriptPath = group.workflow.runHandles?.scriptPath;
+  const canShowScript =
+    showsScript && scriptPath !== undefined && environmentId !== null && threadId !== null;
+  return (
+    <PanelGroup
+      action={
+        canShowScript ? (
+          <Button
+            aria-expanded={scriptOpen}
+            data-pressed={scriptOpen || undefined}
+            onClick={() => setScriptOpen((value) => !value)}
+            size="xs"
+            variant="ghost"
+          >
+            Script
+          </Button>
+        ) : undefined
+      }
+      count={members.length}
+      title={group.workflow.workflowName ?? group.workflow.title}
+    >
+      <Card size="rows" variant="flat">
+        <Row
+          size="md"
+          pressable
+          render={
+            <button
+              aria-expanded={open}
+              onClick={() => setChosen({ at: focusAt, open: !open })}
+              type="button"
+            />
+          }
+          lead={<StepGlyph state={failed > 0 ? "failed" : STATE_GLYPHS[group.workflow.status]} />}
+          title={`${settled} of ${members.length} ended`}
+          line={[
+            failed > 0 ? `${failed} failed` : null,
+            `${formatSubagentTokenCount(totalTokens)} tokens`,
+            elapsed,
+          ]
+            .filter((part) => part !== null && part !== "")
+            .join(" · ")}
+          control={<PanelRowEnd does="unfolds" open={open} />}
+        />
+        {scriptOpen && canShowScript ? (
+          <WorkflowScriptView
+            environmentId={environmentId}
+            threadId={threadId}
+            scriptPath={scriptPath}
+            onClose={() => setScriptOpen(false)}
+          />
+        ) : null}
+        {open ? (
+          <>
+            <PhaseRail group={group} />
+            {group.phases.map((phase) => (
+              <PhaseSection key={phase.index} phase={phase} defaultOpen={!workflowIsLive(group)} />
+            ))}
+            {orderHelperRows(group.unphasedMembers).map((member) => (
+              <HelperRow key={member.id} agent={member} />
+            ))}
+            {group.phases.length === 0 && group.unphasedMembers.length === 0 ? (
+              <HelperRow agent={group.workflow} />
+            ) : null}
+          </>
+        ) : null}
+      </Card>
+    </PanelGroup>
   );
 }
 
-/**
- * The Mate at the top of its map: its face and name, and how many of its
- * helpers work now and how many are done.
- */
 /** What came of the ones that ended: one that failed or was stopped is never "done". */
 function outcomeCounts({ settledCount, stoppedCount, failedCount }: EndedAgents): string[] {
   const done = settledCount - stoppedCount - failedCount;
@@ -502,32 +457,6 @@ function outcomeCounts({ settledCount, stoppedCount, failedCount }: EndedAgents)
     failedCount > 0 ? `${failedCount} failed` : null,
     stoppedCount > 0 ? `${stoppedCount} stopped` : null,
   ].filter((part) => part !== null);
-}
-
-function MateRoot({
-  environmentId,
-  model,
-}: {
-  environmentId: EnvironmentId | null;
-  model: AgentPanelModel;
-}) {
-  const mate = useKnownMate(environmentId ?? ("" as EnvironmentId));
-  const counts = [
-    model.liveCount > 0 ? `${model.liveCount} working` : null,
-    model.idleCount > 0 ? `${model.idleCount} idle` : null,
-    ...outcomeCounts(model),
-  ].filter((part): part is string => part !== null);
-  return (
-    <div className="flex items-center gap-2 px-2 text-line">
-      {mate === undefined ? (
-        <MateMark className="size-4 shrink-0" />
-      ) : (
-        <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint} />
-      )}
-      <span className="font-medium text-foreground">{mate?.name ?? "The Mate"}</span>
-      <span className="text-muted-foreground tabular-nums">{counts.join(" · ")}</span>
-    </div>
-  );
 }
 
 const NO_ACTIVITIES: ReadonlyArray<OrchestrationThreadActivity> = [];
@@ -572,6 +501,7 @@ export function AgentsPanel({
     }),
     [select, threadRef, waitingOn],
   );
+  const clock = useHourClock();
 
   const groupOfCard =
     target.kind === "helper"
@@ -599,102 +529,104 @@ export function AgentsPanel({
             groupHelpers(group).some(({ id }) => id === target.rowId),
           )?.id ?? null)
         : null;
-  const bodyRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const mate = useKnownMate(environmentId ?? ("" as EnvironmentId));
 
   useLayoutEffect(() => {
-    const body = bodyRef.current;
-    if (body === null) return;
+    const page = pageRef.current;
+    if (page === null) return;
     if (target.kind === "helper" && helperId === undefined) return;
     if (target.kind === "group" && groupId === null) return;
     if (asked !== null) answerHelperAsk(asked.at);
+    // The page's own scroll: an opened card or an ask starts at its top.
+    const top = () => page.querySelector("[data-panel-page-body]")?.scrollTo({ top: 0 });
     if (groupId !== null) {
-      const group = body.querySelector<HTMLElement>(`[data-helper-group="${CSS.escape(groupId)}"]`);
+      const group = page.querySelector<HTMLElement>(`[data-helper-group="${CSS.escape(groupId)}"]`);
       group?.focus({ preventScroll: true });
       group?.scrollIntoView({ block: "start" });
     } else if (target.kind === "helper") {
-      const title = body.querySelector<HTMLElement>("[data-helper-title]");
+      const title = page.querySelector<HTMLElement>("[data-helper-title]");
       title?.focus({ preventScroll: true });
-      body.scrollIntoView({ block: "start" });
+      top();
     } else if (asked !== null) {
-      body.scrollIntoView({ block: "start" });
+      top();
     }
   }, [asked, groupId, helperId, target.kind]);
 
   if (!model.hasAgents) {
     return (
-      <div className="flex h-full flex-col">
-        <EmptyState mark={<Bot aria-hidden className="size-6 text-muted-foreground" />}>
-          No subagents yet. When {mate?.name ?? "this Mate"} starts subagents, each shows here with
-          what it does now.
-        </EmptyState>
-      </div>
+      <PanelEmpty mark={<Bot />} title="No subagents yet">
+        When {mate?.name ?? "this Mate"} starts subagents, each shows here with what it does now.
+      </PanelEmpty>
     );
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <ScrollArea className="min-h-0 flex-1">
-        <div ref={bodyRef} className="grid gap-3 px-4 pt-3.5 pb-6">
-          {helper !== undefined && groupOfCard !== undefined && threadRef !== null ? (
-            <>
-              <Button
-                className="justify-self-start"
-                size="xs"
-                variant="ghost-muted"
-                onClick={() => select({ kind: "group", id: groupOfCard.id })}
-              >
-                <ChevronLeft aria-hidden />
-                Subagents
-              </Button>
-              <HelperCard
-                key={helper.id}
-                activities={activities}
-                helper={helper}
-                startedBy={
-                  helper.spawnedBy === null
-                    ? (mate?.name ?? "the Mate")
-                    : (parent?.title ?? "another subagent")
-                }
-                threadRef={threadRef}
-                waitingOn={waitingOn}
-                onAnswer={onAnswer}
-              />
-            </>
-          ) : (
-            <MapCtx value={map}>
-              <MateRoot environmentId={environmentId} model={model} />
-              {[...groups.values()].map((group) =>
-                group.helpers.length === 0 ? null : (
-                  <section
-                    key={group.id}
-                    tabIndex={-1}
-                    aria-label={oneOrMany(group.count, "1 subagent", `${group.count} subagents`)}
-                    className="min-w-0 rounded-card focus-visible:outline-ring"
-                    data-helper-group={group.id}
-                  >
-                    {group.workflow === undefined ? (
-                      <Card size="rows" render={<ul />}>
+    <div className="flex min-h-0 flex-1 flex-col" ref={pageRef}>
+      <PanelPageBody>
+        {helper !== undefined && groupOfCard !== undefined && threadRef !== null ? (
+          <div className="flex min-w-0 flex-col gap-2">
+            {/* The way back stands first, where the page's words start. */}
+            <Button
+              className="-ms-2.5 self-start"
+              onClick={() => select({ kind: "group", id: groupOfCard.id })}
+              size="sm"
+              variant="ghost-muted"
+            >
+              <ChevronLeft aria-hidden />
+              Subagents
+            </Button>
+            <HelperCard
+              key={helper.id}
+              activities={activities}
+              helper={helper}
+              startedBy={
+                helper.spawnedBy === null
+                  ? (mate?.name ?? "the Mate")
+                  : (parent?.title ?? "another subagent")
+              }
+              threadRef={threadRef}
+              waitingOn={waitingOn}
+              onAnswer={onAnswer}
+            />
+          </div>
+        ) : (
+          <MapCtx value={map}>
+            {[...groups.values()].map((group) =>
+              group.helpers.length === 0 ? null : (
+                <section
+                  key={group.id}
+                  tabIndex={-1}
+                  aria-label={oneOrMany(group.count, "1 subagent", `${group.count} subagents`)}
+                  className="min-w-0 rounded-card focus-visible:outline-ring"
+                  data-helper-group={group.id}
+                >
+                  {group.workflow === undefined ? (
+                    <PanelGroup
+                      count={group.count}
+                      title={`Started ${formatDayAwareTimestamp(group.at, clock, undefined, "within")}`}
+                    >
+                      <PanelRows>
                         {group.rows.map((row) => (
                           <HelperRow key={row.helper.id} agent={row.helper} depth={row.depth} />
                         ))}
-                      </Card>
-                    ) : (
-                      <WorkflowSection
-                        group={group.workflow}
-                        environmentId={environmentId}
-                        threadId={threadId}
-                        showsScript={showsScript}
-                        focusAt={groupId === group.id ? at : null}
-                      />
-                    )}
-                  </section>
-                ),
-              )}
-            </MapCtx>
-          )}
-        </div>
-      </ScrollArea>
+                      </PanelRows>
+                    </PanelGroup>
+                  ) : (
+                    <WorkflowGroup
+                      group={group.workflow}
+                      environmentId={environmentId}
+                      threadId={threadId}
+                      showsScript={showsScript}
+                      focusAt={groupId === group.id ? at : null}
+                    />
+                  )}
+                </section>
+              ),
+            )}
+          </MapCtx>
+        )}
+      </PanelPageBody>
     </div>
   );
 }
