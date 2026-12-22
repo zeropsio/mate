@@ -196,6 +196,8 @@ export interface ResultRow {
    * report draws it as a part tile, unless a change's card in the conversation draws it.
    */
   readonly service?: string;
+  /** That service runs main since the run's setup stood it up (`OutcomeService.main`). */
+  readonly main?: true;
   /** Its state now, quieter: "Dev server running", "Build failing". */
   readonly words: string | null;
   /** The line under it: why it is broken, since when, what changed. */
@@ -400,12 +402,14 @@ function serviceRow(
 ): ResultRow | null {
   const status = now === undefined ? null : now.status;
   if (status !== null && serviceStatusIn(status, GONE_STATUSES)) return null;
-  // Deployed past since, by someone else — fixed, or running because of them.
-  if (now !== undefined && after(now.versionAt, service.at)) return null;
+  // Deployed past since, by someone else — fixed, or running because of them. One that runs main
+  // stays the run's: a later merge builds it on.
+  if (service.main !== true && now !== undefined && after(now.versionAt, service.at)) return null;
   const base = {
     key: `service:${service.hostname}`,
     title: service.hostname,
     service: service.hostname,
+    ...(service.main === true ? { main: true as const } : {}),
     url: service.url ?? pages[0]?.url ?? null,
   };
   // A dev pool asleep was put to sleep, unused for an hour: asleep, with nothing to fix or open.

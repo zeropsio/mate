@@ -408,7 +408,8 @@ function MoreTiles({
  * width or in a pop), then `+N` for every other part (`foldTiles`, `MoreTiles`). Beside a Draft the
  * Mate's main stands after the change's own tiles under its word, **Main**: one part as its tile,
  * several behind one door of that word. A part's other addresses are behind its own caret, which
- * carries no count. The surface names the place where it does not say it (`lead`). The long generated
+ * carries no count. Main's tiles stand under its word alone too, under the answer of a turn that brought
+ * code in. The surface names the place where it does not say it (`lead`). The long generated
  * hosts are never drawn.
  */
 export function ChangeSiteTiles({
@@ -460,7 +461,13 @@ export function ChangeSiteTiles({
       <span className="flex min-w-0 flex-wrap items-center gap-2">
         {own.map(tile)}
         {main.length === 0 ? null : (
-          <span className="ms-1.5 flex min-w-0 items-center gap-2">
+          // Set apart from what stands before it; alone, it keeps the words' edge.
+          <span
+            className={cn(
+              "flex min-w-0 items-center gap-2",
+              own.length > 0 || lead !== undefined ? "ms-1.5" : null,
+            )}
+          >
             <Text render={<span />} variant="meta">
               {CHANGE_CARD_WORDS.onMain}
             </Text>

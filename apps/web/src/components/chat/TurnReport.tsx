@@ -617,6 +617,7 @@ function Report({
                     words: rowSaid(row),
                     busy: row.tone === "busy",
                     asleep: row.mark === "asleep",
+                    ...(row.main === true ? { main: true as const } : {}),
                   },
                 ],
           ),
@@ -625,16 +626,15 @@ function Report({
   // A part a change's card in the conversation draws is that card's alone: its own, and those of
   // the changes the conversation's other turns left.
   const left = use(TimelineChangesLeftCtx);
-  const cardsDrawn = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...left,
-          ...rows.flatMap((row) => (row.change === undefined ? [] : [row.change.link.number])),
-        ]),
-      ].toSorted((a, b) => a - b),
-    [left, rows],
-  );
+  const { cardsDrawn, own } = useMemo(() => {
+    const ownChanges = rows.flatMap((row) =>
+      row.change === undefined ? [] : [row.change.link.number],
+    );
+    return {
+      cardsDrawn: [...new Set([...left, ...ownChanges])].toSorted((a, b) => a - b),
+      own: ownChanges,
+    };
+  }, [left, rows]);
   const orgId = useAccountOrgId() ?? undefined;
   const { parts, read: partsRead } = useProjection(
     turnPartsOf,
@@ -646,6 +646,7 @@ function Report({
           groupId: now.mate?.groupId,
           services,
           changes: cardsDrawn,
+          own,
         },
     NO_PARTS,
   );

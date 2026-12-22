@@ -12,6 +12,7 @@ import {
   type ChangePart,
   type ChangeSites,
   type PartBuild,
+  type TurnPart,
 } from "../../../zerops/changeSites.ts";
 import { previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import type { DetailDemand } from "../../demand.ts";
@@ -68,9 +69,9 @@ export function sitesWithBuilds(
 /** A turn's parts (`turnParts`), each that builds carrying its build as a change's part does. */
 export function turnPartsWithBuilds(
   read: ProjectionReads,
-  parts: ReadonlyArray<ChangePart>,
+  parts: ReadonlyArray<TurnPart>,
   of: PartsOf,
-): ReadonlyArray<ChangePart> {
+): ReadonlyArray<TurnPart> {
   return builds(parts) ? partsWithBuilds(parts, buildsNow(read, of)) : parts;
 }
 

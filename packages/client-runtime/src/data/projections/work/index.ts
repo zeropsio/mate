@@ -23,6 +23,7 @@ import {
   stageBehindRepos,
   stoppedMateParts,
   turnParts,
+  type TurnPart,
   type ChangeCardLinks,
   type MergedCardMain,
   type ChangePart,
@@ -520,8 +521,8 @@ export const copyFollowOf: Projection<CopyFollowKey, CopyFollow | undefined> = {
 };
 
 /**
- * The services a turn left running, whose run it was (its Mate and application, where known), and
- * the changes whose cards its conversation draws, by number.
+ * The services a turn left running, whose run it was (its Mate and application, where known), the
+ * changes whose cards its conversation draws, by number, and those of them the turn itself left.
  */
 export interface TurnPartsKey {
   readonly orgId: string | undefined;
@@ -529,30 +530,55 @@ export interface TurnPartsKey {
   readonly groupId: string | undefined;
   readonly services: ReadonlyArray<TurnService>;
   readonly changes: ReadonlyArray<number>;
+  readonly own: ReadonlyArray<number>;
 }
 
 /** A turn's part tiles, and whether everything they are drawn from is read. */
 export interface TurnPartsRead {
-  readonly parts: ReadonlyArray<ChangePart>;
+  readonly parts: ReadonlyArray<TurnPart>;
   /** The Mate's runs report has come, and the application's detail its cards' parts are read from. */
   readonly read: boolean;
 }
 
 const NOTHING_DRAWN: ReadonlySet<string> = new Set();
 
+/** The runs report of the Mate a turn's parts are read from; none while it is unread. */
+const turnRuns = (read: ProjectionReads, { orgId, projectId, groupId }: TurnPartsKey) => {
+  if (projectId === undefined) return undefined;
+  const report = mateRunsRead(
+    read,
+    projectId,
+    orgId === undefined ? undefined : { orgId, appId: groupId },
+  );
+  return report.known ? report.runs?.runs : undefined;
+};
+
+/** Whether one of a turn's services runs main: its setup stood it up so, or the runs report says it. */
+const turnRunsMain = (
+  services: ReadonlyArray<TurnService>,
+  runs: ReadonlyArray<HqRun> | undefined,
+): boolean =>
+  services.some(
+    ({ main, hostname }) =>
+      main === true ||
+      runs?.some(({ slot, host }) => slot === "main" && host === hostname) === true,
+  );
+
 /**
  * `mate.parts` · the Mate's runs report, the application's detail and its project's builds · the
  * part tiles a turn's report draws (`turnParts`): the services it left running, without those a
  * change's card in the conversation draws (`changeCardLinksOf`), each in its run's state and, while it
- * builds, with its build, as those cards draw theirs. While the runs report is unread, every
- * service stands as the turn saw it. Holds the application's detail while a card stands, and the
- * Mate's project's services while a part builds.
+ * builds, with its build, as those cards draw theirs. One that runs main is **Open app**'s own tile
+ * (`mateMainRead`), and the one the turn's setup stood up on main stays under its answer whatever a
+ * later change's card draws beside its Draft. While the runs report is unread, every service stands
+ * as the turn saw it. Holds the application's detail while a card stands or a part runs main, and
+ * the Mate's project's services while a part builds.
  */
 export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
   name: "turnPartsOf",
-  keyOf: ({ orgId, projectId, groupId, services, changes }) =>
-    JSON.stringify([orgId ?? null, projectId ?? null, groupId ?? null, services, changes]),
-  derive: (read, { orgId, projectId, groupId, services, changes }) => {
+  keyOf: ({ orgId, projectId, groupId, services, changes, own }) =>
+    JSON.stringify([orgId ?? null, projectId ?? null, groupId ?? null, services, changes, own]),
+  derive: (read, { orgId, projectId, groupId, services, changes, own }) => {
     // Whose run it is unknown, each service stands as the turn saw it, with nothing to open.
     if (projectId === undefined)
       return { parts: turnParts(services, undefined, undefined, NOTHING_DRAWN), read: true };
@@ -575,6 +601,7 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
     if (orgId === undefined || groupId === undefined)
       return { parts: turnParts(services, runs, place, NOTHING_DRAWN), read: true };
     const detail = read.derived(hqAppDetail, { orgId, appId: groupId });
+    const stood = new Set(services.flatMap(({ main, hostname }) => (main ? [hostname] : [])));
     const drawn = new Set(
       changes.flatMap((number) => {
         const links = read.derived(changeCardLinksOf, {
@@ -585,17 +612,23 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
         });
         return links === undefined || links.kind === "none"
           ? []
-          : links.parts.map(({ key }) => key);
+          : links.parts.flatMap(({ key }) =>
+              stood.has(key) && !own.includes(number) ? [] : [key],
+            );
       }),
     );
-    const parts = turnPartsWithBuilds(read, turnParts(services, runs, place, drawn), {
+    const onMain = turnRunsMain(services, runs);
+    const main = onMain ? mateMainRead(read, orgId, groupId, projectId) : undefined;
+    const mains = main?.kind === "read" ? (main.part.sites?.changed ?? []) : undefined;
+    const parts = turnPartsWithBuilds(read, turnParts(services, runs, place, drawn, mains), {
       orgId,
       mateProjectId: projectId,
       runs,
       changes: detail.changes,
     });
-    // A card's parts come with the detail: a tile it takes would leave under the reader.
-    const cardsRead = changes.length === 0 || detail.read === "read" || detail.failure !== null;
+    // A card's parts and main's come with the detail: a tile a card takes would leave under the reader.
+    const cardsRead =
+      (changes.length === 0 && !onMain) || detail.read === "read" || detail.failure !== null;
     return {
       parts: mateStopped(read, orgId, projectId) ? stoppedMateParts(parts) : parts,
       read: cardsRead,
@@ -606,7 +639,9 @@ export const turnPartsOf: Projection<TurnPartsKey, TurnPartsRead> = {
     const { orgId, projectId, groupId } = key;
     if (orgId === undefined || projectId === undefined || groupId === undefined) return [];
     return [
-      ...(key.changes.length === 0 ? [] : [{ family: "hqAppDetail" as const, ownerId: groupId }]),
+      ...(key.changes.length === 0 && !turnRunsMain(key.services, turnRuns(read, key))
+        ? []
+        : [{ family: "hqAppDetail" as const, ownerId: groupId }]),
       mateDetailDemand(mateDetailOwner(projectId, groupId)),
       ...siteBuildsDemand(read, read.derived(turnPartsOf, key).parts, {
         orgId,

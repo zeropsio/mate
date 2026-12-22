@@ -50,6 +50,7 @@ import {
   checksPublishedPage,
   publishedPageFile,
 } from "@t3tools/client-runtime/zerops/publishedPage";
+import { splitBootstrapStood, stagesServing } from "@t3tools/client-runtime/zerops/bootstrapStood";
 import { placeWork } from "@t3tools/client-runtime/zerops/work/workPlacement";
 import { turnSubject, type TurnDraft } from "@t3tools/client-runtime/zerops/work/turnSubject";
 import {
@@ -1945,6 +1946,8 @@ export interface OutcomeService {
   readonly at: string;
   /** Still broken as the run left it: why, when, and what its log said last. */
   readonly failure: OutcomeFailure | null;
+  /** The run's setup stood it up running main (`splitBootstrapStood`): it follows main from then on. */
+  readonly main?: true;
 }
 
 /** Why something is still broken: what its row says and a fix request carries (S6). */
@@ -2593,8 +2596,14 @@ export function deriveOutcome(input: {
   const operations = turn.stretches
     .flatMap(stretchOperations)
     .flatMap(splitBatchDeploy)
-    .flatMap(splitStandup);
+    .flatMap(splitStandup)
+    .flatMap(splitBootstrapStood);
   const settled = operations.filter((operation) => operation.phase !== "running");
+  // A stage that shows zcp's own "not built yet" page runs nothing of the person's: a check that
+  // the page answers makes it no result.
+  const placeholders = new Set(
+    settled.flatMap((operation) => stagesServing(operation, "placeholder")),
+  );
 
   const services = new Map<string, OutcomeService>();
   // Services whose latest dev-server call found the dev server running: a
@@ -2616,6 +2625,8 @@ export function deriveOutcome(input: {
     // A git push says nothing of the service: the build after it, if any, does.
     if (isGitPushOnly(operation)) continue;
     const host = operationTargetKey(operation);
+    if (operation.kind === "deploy") placeholders.delete(host);
+    if (placeholders.has(host)) continue;
     const known = services.get(host);
     if (operation.kind === "process") {
       if (known?.word !== DEPLOY_UNCONFIRMED || !waitedOn(operation)) continue;
@@ -2709,6 +2720,11 @@ export function deriveOutcome(input: {
       at: operation.settledAt ?? operation.anchorAt,
       failure: null,
     });
+  }
+
+  for (const host of settled.flatMap((operation) => stagesServing(operation, "main"))) {
+    const service = services.get(host);
+    if (service !== undefined) services.set(host, { ...service, main: true });
   }
 
   const checks = settled.filter((operation) => operation.kind === "browser");

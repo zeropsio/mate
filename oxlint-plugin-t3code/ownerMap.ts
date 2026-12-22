@@ -111,6 +111,15 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // What a setup stood up from main (Karel 2026-12-21): a repository brought in whose code runs as
+    // it is is built inside zcp's setup call, which says what each stage shows; a turn's result reads
+    // it from this one answer.
+    concept: "what a setup stood up",
+    owner: [`${RUNTIME}/bootstrapStood.ts`],
+    answer: ["splitBootstrapStood", "stagesServing"],
+    derive: [],
+  },
+  {
     // HQ rings a person's devices (Karel 12-21): whether this one rings, which Mates do and what
     // the settings page presses are told here, so no surface asks HQ or the browser again.
     concept: "whether a Mate rings the person, and where",

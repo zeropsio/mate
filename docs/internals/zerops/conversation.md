@@ -19,6 +19,13 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- Finished work says that it is done and where it is: on main at its address, or in a Draft by its
+  card. A turn whose setup stood a repository's main up as it is has no Draft, so its answer says it
+  in words and stands on main's tile under the word **Main**, the one **Open app** draws. The tile
+  stays under that answer when a later Draft's card draws main beside its copy; a stage that still
+  shows zcp's own "not built yet" page is no result and has none. No card says it a second time.
+  _Why:_ Karel 12-22: after a repository was brought in from GitHub nothing said where the code is,
+  on main or in a Draft. _Held by:_ ZV-STOOD, ZV-TURNMAIN, PJ-TURNMAIN, MN-ONMAIN
 - On returning after more than 70 minutes to a Claude conversation at three quarters of its
   compaction point or more, the Context pie carries a dot until you open it. Opening clears the
   pie's dot for that conversation and context snapshot in this session. Context still opens with the

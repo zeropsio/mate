@@ -533,3 +533,45 @@ it("MN-ANSWERED4XX: A health check whose addresses the running server answered w
     refused: ["Not healthy"],
   });
 });
+
+// witness: apps/web/src/components/chat/conversation.logic.ts |     if (placeholders.has(host)) continue; →     if (placeholders.size < 0) continue;
+it("MN-ONMAIN: A setup that stood a repository's main up leaves the turn's result one part of main, a check of it after included; a stage that shows zcp's own placeholder leaves none, though a check finds its page answering; breaks: code brought in and running has no tile under its answer or two, or the not built yet page stands there as the person's app", () => {
+  const at = "2026-12-21T13:16:00Z";
+  const operation = (kind: string, patch: object) =>
+    ({
+      kind: "operation",
+      operation: {
+        key: `${kind}:1`,
+        kind,
+        phase: "done",
+        anchorAt: at,
+        settledAt: at,
+        subject: "appstage",
+        statusWord: "Done",
+        steps: [],
+        links: [],
+        ...patch,
+      },
+    }) as const;
+  const left = (serves: "main" | "placeholder") => {
+    const turn = {
+      key: "t1",
+      live: false,
+      limitOnly: false,
+      span: { opener: null },
+      stretches: [
+        {
+          entries: [
+            operation("bootstrap", { stood: [{ hostname: "appstage", serves }] }),
+            operation("verify", { target: { hostname: "appstage" } }),
+          ],
+        },
+      ],
+    } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+    return (deriveOutcome({ turn, landed: [] })?.live ?? []).map((service) => [
+      service.hostname,
+      service.main,
+    ]);
+  };
+  expect([left("main"), left("placeholder")]).toEqual([[["appstage", true]], []]);
+});

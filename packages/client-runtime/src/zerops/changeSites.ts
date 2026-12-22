@@ -1008,10 +1008,10 @@ export function partBuilds(
 }
 
 /** The parts with each that builds what it has yet to serve carrying its own build. */
-export function partsWithBuilds(
-  parts: ReadonlyArray<ChangePart>,
+export function partsWithBuilds<Part extends ChangePart>(
+  parts: ReadonlyArray<Part>,
   builds: ReadonlyMap<string, PartBuild>,
-): ReadonlyArray<ChangePart> {
+): ReadonlyArray<Part> {
   if (builds.size === 0) return parts;
   return parts.map((part) => {
     const build = part.mark === "busy" && part.address === undefined && builds.get(part.key);
@@ -1183,6 +1183,13 @@ export interface TurnService {
   readonly busy: boolean;
   /** A dev pool asleep now: it wakes on use. */
   readonly asleep: boolean;
+  /** The turn's setup stood it up running main. */
+  readonly main?: true;
+}
+
+/** A part a turn's report draws: main's own (`mateMainSites`), under the word **Main**, or the turn's. */
+export interface TurnPart extends ChangePart {
+  readonly main?: true;
 }
 
 /**
@@ -1192,7 +1199,8 @@ export interface TurnService {
  * state where the report names one (a dev server since asleep says so), opening only while that
  * run serves, as a change's part does (`runStanding`), else with what the turn saw, whose words a
  * running part keeps; one whose run zcp cannot tell of (`unknown`) says nothing, as a change's
- * part does.
+ * part does. A service that runs main is main's part, as **Open app** draws it (`mains`), and the one
+ * the turn's setup stood up on main stands nowhere once main's preview no longer draws it.
  */
 export function turnParts(
   services: ReadonlyArray<TurnService>,
@@ -1201,9 +1209,14 @@ export function turnParts(
   place: PartPlace | undefined,
   /** The services the conversation's change cards draw as their parts (`changeCardLinks`). */
   drawn: ReadonlySet<string>,
-): ReadonlyArray<ChangePart> {
-  return services.flatMap((service): ReadonlyArray<ChangePart> => {
+  /** The Mate's main preview's tiles (`mateMainSites`); none while they are unread. */
+  mains?: ReadonlyArray<ChangePart> | undefined,
+): ReadonlyArray<TurnPart> {
+  return services.flatMap((service): ReadonlyArray<TurnPart> => {
     if (drawn.has(service.hostname)) return [];
+    const onMain = mains?.find(({ key }) => key === service.hostname);
+    if (onMain !== undefined) return [{ ...onMain, main: true }];
+    if (service.main === true && mains !== undefined) return [];
     const run = runs?.find((candidate) => candidate.host === service.hostname);
     if (run?.change !== undefined) return [];
     const now =
@@ -1223,6 +1236,7 @@ export function turnParts(
         ...(now.mark === "unknown"
           ? {}
           : { words: now.mark === "running" ? service.words : (now.words ?? service.words) }),
+        ...(service.main === true ? { main: true as const } : {}),
         ...(url === undefined || host === undefined || place === undefined || !now.serves
           ? {}
           : { address: { url, host, ...place } }),

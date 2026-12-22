@@ -39,6 +39,7 @@ import {
   bootstrapLatestPlanCard,
   bootstrapPlanIsTerminal,
   bootstrapPlanTargetsDocument,
+  bootstrapStoodStages,
   buildBootstrapFields,
 } from "./builders/bootstrap.ts";
 import { buildBrowserFields } from "./builders/browser.ts";
@@ -488,6 +489,7 @@ function buildBootstrapOperation(group: BootstrapGroup): ZeropsOperation {
   const phase = bootstrapGroupPhase(group);
   const fields = buildBootstrapFields(group.members, phase, group.joinedImports, group.intent);
   const plan = bootstrapLatestPlanCard(group.members);
+  const stood = bootstrapStoodStages(group.members);
   const latest = group.members[group.members.length - 1]!;
   const firstReturn = group.members.find((member) => member.call.settledAt !== undefined)?.call
     .settledAt;
@@ -514,6 +516,7 @@ function buildBootstrapOperation(group: BootstrapGroup): ZeropsOperation {
     callIds: [...group.members.map((m) => m.call.id), ...group.joinedImports.map((m) => m.call.id)],
     ...(fields.target !== undefined ? { target: fields.target } : {}),
     hasResult: fields.hasResult,
+    ...(stood === undefined ? {} : { stood }),
     session: {
       sessionIds: [...group.sessionIds],
       ...(group.intent !== undefined ? { intent: group.intent } : {}),

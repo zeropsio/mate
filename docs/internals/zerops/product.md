@@ -85,7 +85,7 @@ this page adds only what a design needs on top. User-facing words are the
   the previews are each Mate's own, the Stage is the project's, and it stays made until removed.
 - **Production** (V: **Production**): Isolated from the agent. A release puts work there.
 - **Address** (V: **Place**): Overview tells all of them by phase; each work's own card gives its
-  own.
+  own, and code brought in that runs as it is has main's under the answer that says so.
 
 ## 4. How work moves
 

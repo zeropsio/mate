@@ -341,6 +341,15 @@ export type ZeropsReadResult =
       readonly rows: ReadonlyArray<ZeropsDiscoverRow>;
     };
 
+/**
+ * A stage a bootstrap stood up and what it shows (zcp's `parts` in its discover answer, `serves`):
+ * the code its repository's `main` holds, or zcp's own page saying the part is not built yet.
+ */
+export interface ZeropsStoodStage {
+  readonly hostname: string;
+  readonly serves: "main" | "placeholder";
+}
+
 /** A stand-up zcp stopped before it touched anything: its error answer's code. */
 export interface ZeropsStandupStop {
   readonly code: string;
@@ -411,6 +420,11 @@ export interface ZeropsOperation {
    * yet. Nothing ran, so nothing broke for its Mate to fix.
    */
   readonly standupStop?: ZeropsStandupStop;
+  /**
+   * `bootstrap` only: the stages its plan stood up that zcp says what they show
+   * (`ZeropsStoodStage`); absent where it says it of none (its parts ride on a Draft, an older zcp).
+   */
+  readonly stood?: ReadonlyArray<ZeropsStoodStage>;
   readonly target?: { readonly hostname: string };
   /** `deploy` only: a `zerops_deploy_batch` — one step per target, no single service to observe or name. */
   readonly batch?: true;

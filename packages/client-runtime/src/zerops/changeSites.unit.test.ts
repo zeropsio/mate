@@ -732,6 +732,36 @@ it("ZV-MERGEDCOPY: A merged change's own copy is the run that names it, else a d
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/changeSites.ts |     if (service.main === true && mains !== undefined) return []; →     if (service.main === true && mains === undefined) return [];
+it("ZV-TURNMAIN: A turn's part that runs main is main's own tile as Open app draws it, under main's word, whether the turn's setup stood it up or a check found it; a stood one main's preview draws nowhere has no tile, and while main is unread it stands as the turn saw it; breaks: a repository just brought in shows a bare tile that does not say it is main, or a deleted app keeps its tile", () => {
+  const service = (main?: true) => ({
+    hostname: "appstage",
+    url: null,
+    words: "Deployed",
+    busy: false,
+    asleep: false,
+    ...(main === undefined ? {} : { main }),
+  });
+  const run = mainRun(landing, "running");
+  const place = { groupId: "shop", mateProjectId: "mate" };
+  const mains = mateMainSites([run], new Map(), place, new Set())?.changed;
+  const drawn = (main: true | undefined, tiles: typeof mains) =>
+    turnParts([service(main)], tiles?.length === 0 ? [] : [run], place, new Set(), tiles).map(
+      (part) => [part.name, part.main, part.words, part.address?.host],
+    );
+  expect([
+    drawn(true, mains),
+    drawn(undefined, mains),
+    drawn(true, []),
+    drawn(true, undefined),
+  ]).toEqual([
+    [["app", true, "Running", "appstage-a001-3000.prg1.zerops.app"]],
+    [["app", true, "Running", "appstage-a001-3000.prg1.zerops.app"]],
+    [],
+    [["app", true, "Deployed", "appstage-a001-3000.prg1.zerops.app"]],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/changeSites.ts |         ...(now.mark === "unknown" → ...(now.mark === "failed"
 it("ZV-TURNQUIET: A turn's part whose run zcp cannot tell of stands quiet, with no words, as a change's part does; breaks: after zcp loses its read a dev server's tile still says it runs beside a mark that says nothing is known", () => {
   const parts = turnParts(

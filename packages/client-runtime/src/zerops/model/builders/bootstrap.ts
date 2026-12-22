@@ -8,7 +8,12 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { readRecord, readRecordArray, readString } from "../../cards/decode.ts";
 import type { ZeropsCardPayload } from "../../cards/payloads.ts";
 import { operationClosing, operationVoice, sentenceCase } from "../../operations/phrases.ts";
-import type { ZeropsCall, ZeropsOperationPhase, ZeropsOperationStep } from "../types.ts";
+import type {
+  ZeropsCall,
+  ZeropsOperationPhase,
+  ZeropsOperationStep,
+  ZeropsStoodStage,
+} from "../types.ts";
 import {
   type BuiltCardFields,
   type DecodedEntry,
@@ -47,6 +52,27 @@ export function bootstrapLatestPlanCard(
   members: ReadonlyArray<BootstrapMember>,
 ): Extract<ZeropsCardPayload, { kind: "plan" }> | undefined {
   return latestPlan(members)?.card;
+}
+
+/**
+ * The stages the session stood up and what each shows, from its latest answer that reports its
+ * plan's parts; none where zcp says it of no part.
+ */
+export function bootstrapStoodStages(
+  members: ReadonlyArray<BootstrapMember>,
+): ReadonlyArray<ZeropsStoodStage> | undefined {
+  const parts = members
+    .map(({ decoded }) => decoded.document?.parts)
+    .findLast((answer): answer is ReadonlyArray<unknown> => Array.isArray(answer));
+  const stages = (parts ?? []).flatMap((part): ReadonlyArray<ZeropsStoodStage> => {
+    const record = readRecord(part);
+    const hostname = readString(record?.hostname);
+    const serves = readString(record?.serves);
+    return hostname === undefined || (serves !== "main" && serves !== "placeholder")
+      ? []
+      : [{ hostname, serves }];
+  });
+  return stages.length === 0 ? undefined : stages;
 }
 
 /** R7: the plan's own terminal step — `completed === total` and no `current` left to act on. */
