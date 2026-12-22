@@ -4,7 +4,6 @@
  * opening a folder. A file it deleted is listed and opens nothing.
  */
 import type { GitStatusEntry } from "@pierre/trees";
-import type { RecordedChangeFile } from "@t3tools/shared/hqChanges";
 import { FileIcon, FileMinusIcon, FilePlusIcon } from "lucide-react";
 
 import { Card } from "~/components/ui/card";
@@ -16,9 +15,17 @@ import { SectionHeader } from "~/components/ui/section";
 
 const TREE_STATUS = { A: "added", M: "modified", D: "deleted", T: "modified" } as const;
 
+/** One file of the change as HQ recorded it: its path, its lines added and deleted, its status. */
+export interface ChangedFile {
+  readonly path: string;
+  readonly added: number | null;
+  readonly deleted: number | null;
+  readonly status?: keyof typeof TREE_STATUS;
+}
+
 /** The tree's marks for a change's files; a file HQ names no status of reads as modified. */
 export const changedFileMarks = (
-  files: ReadonlyArray<RecordedChangeFile>,
+  files: ReadonlyArray<ChangedFile>,
 ): ReadonlyArray<GitStatusEntry> =>
   files.map((file) => ({ path: file.path, status: TREE_STATUS[file.status ?? "M"] }));
 
@@ -27,7 +34,7 @@ export function ChangedFiles({
   number,
   onOpenFile,
 }: {
-  readonly files: ReadonlyArray<RecordedChangeFile>;
+  readonly files: ReadonlyArray<ChangedFile>;
   /** The Draft's number, which the list's heading names. */
   readonly number: number;
   readonly onOpenFile: (relativePath: string) => void;

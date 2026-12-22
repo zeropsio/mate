@@ -133,11 +133,36 @@ export function CrewPanel({
   const signIn = useMateSignIn(
     whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined,
   );
-  const now = useCrewNow(
+  // What each crew with a pulse does now: its line as HQ's word of the Mate says it, the
+  // overview's (`mateCrewLines`, a wait on a colleague's Mate naming its person), and its pieces
+  // under way as the crews card lists them (`useCrewCardRuns`).
+  const runs = useCrewCardRuns(
     environmentId,
-    crews,
-    whoLivesHere.kind === "mate" ? whoLivesHere.mate : null,
+    whoLivesHere.kind === "mate" ? whoLivesHere.mate.name : MATE_WORD,
   );
+  const orgId = useAccountOrgId();
+  const lineProject = whoLivesHere.kind === "mate" ? whoLivesHere.mate.projectId : undefined;
+  const lines = useProjection(
+    mateCrewLines,
+    orgId === null || lineProject === undefined ? null : { orgId, projectId: lineProject },
+    NO_CREW_LINES,
+  );
+  const now: ReadonlyArray<CrewNowCrew> = lines.map((line) => ({
+    crewId: line.crewId,
+    line,
+    run: runs[line.crewId],
+    seats: (crews.find((row) => row.crewId === line.crewId)?.crew.snapshot?.crewmates ?? []).map(
+      (crewmate) => {
+        const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
+        return {
+          handle: crewmate.handle,
+          name: crewmate.displayName,
+          tint,
+          shape: MATE_SHAPE_OF_TINT[tint],
+        };
+      },
+    ),
+  }));
   if (whoLivesHere.kind === "mate" && mateSignInNeeded(signIn)) {
     return (
       <div className="h-full" data-crew-panel="no-agent">
@@ -199,45 +224,6 @@ export function CrewPanel({
       reader={reader}
     />
   );
-}
-
-/**
- * What each crew with a pulse does now: its line as HQ's word of the Mate says it, the overview's
- * (`mateCrewLines`, a wait on a colleague's Mate naming its person), and its pieces under way as
- * the crews card lists them (`useCrewCardRuns`).
- */
-function useCrewNow(
-  environmentId: EnvironmentId,
-  crews: ReadonlyArray<CrewOfMate>,
-  mate: { readonly name: string; readonly projectId?: string | undefined } | null,
-): ReadonlyArray<CrewNowCrew> {
-  const runs = useCrewCardRuns(environmentId, mate?.name ?? MATE_WORD);
-  const orgId = useAccountOrgId();
-  const projectId = mate?.projectId;
-  const lines = useProjection(
-    mateCrewLines,
-    orgId === null || projectId === undefined ? null : { orgId, projectId },
-    NO_CREW_LINES,
-  );
-  return lines.flatMap((line) => {
-    const snapshot = crews.find((row) => row.crewId === line.crewId)?.crew.snapshot ?? null;
-    return [
-      {
-        crewId: line.crewId,
-        line,
-        run: runs[line.crewId],
-        seats: (snapshot?.crewmates ?? []).map((crewmate) => {
-          const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
-          return {
-            handle: crewmate.handle,
-            name: crewmate.displayName,
-            tint,
-            shape: MATE_SHAPE_OF_TINT[tint],
-          };
-        }),
-      },
-    ];
-  });
 }
 
 const NO_CREW_LINES = Atom.make<ReadonlyArray<CrewPulseLine>>([]);

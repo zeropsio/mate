@@ -1,4 +1,3 @@
-import type { RecordedChangeFile } from "@t3tools/shared/hqChanges";
 import { Alert } from "~/components/ui/alert";
 import { PanelPageBar } from "~/components/sidePanel/PanelPageParts";
 import { resolveDiffThemeName } from "~/lib/diffPresentation";
@@ -48,7 +47,7 @@ import type { DraftId } from "~/composerDraftId";
 import { buildFileReviewComment, type ReviewCommentContext } from "~/reviewCommentContext";
 import { usePrimaryEnvironmentId } from "~/state/environments";
 
-import { ChangedFiles, changedFileMarks } from "./ChangedFiles";
+import { ChangedFiles, changedFileMarks, type ChangedFile } from "./ChangedFiles";
 import FileBrowserPanel from "./FileBrowserPanel";
 import WrittenFilePanel from "./WrittenFilePanel";
 import {
@@ -95,7 +94,7 @@ interface FilePreviewPanelProps {
   /** Drops the open tab's line reveal while it is still `revealRequestId`. */
   onSettleReveal: (revealRequestId: number) => void;
   /** What the Draft heading the panel changed, as its change lists them; none for another version. */
-  changes?: { readonly number: number; readonly files: ReadonlyArray<RecordedChangeFile> } | null;
+  changes?: { readonly number: number; readonly files: ReadonlyArray<ChangedFile> } | null;
   /** What the folder says while it holds nothing. */
   empty?: ReactNode;
 }
