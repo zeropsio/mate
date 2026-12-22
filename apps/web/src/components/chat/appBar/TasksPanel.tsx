@@ -3,8 +3,8 @@
  * (`WorkWay`), with how many stand at each step, where main stands and the places it builds; then
  * its own work under way, its Drafts and its Pull requests, each lane only where it holds work, or
  * with none that the Mate is free and how it gets some; then the project's Backlog, folded to its
- * count until opened, with the way to the whole Board; and at its foot, always in sight, how the
- * project's release stands (`ReleaseTray`). What landed and what other Mates do is the Board's to
+ * count until opened, with the way to the whole Board; and at its foot, always in sight, the
+ * project's release (`ReleaseTray`), folded to how it stands, opening whole over the list. What landed and what other Mates do is the Board's to
  * list. A row of the Mate's own that waits on a press the reader makes carries it (Accept, Merge); a
  * row itself opens its change's review in the same panel, with the way back (`useReleaseSteps`), or
  * its task. It floats over the page's right edge as the review's dialog does, and moves nothing
@@ -16,8 +16,9 @@ import {
   type MateBarRelease,
   type MateBarRow,
   type MateTaskGroup,
+  type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, RocketIcon, XIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -40,11 +41,14 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { BacklogEmpty } from "~/components/zerops/projectAutomation/BoardList";
 import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
+import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
+import { ReleaseTrayContext } from "~/components/zerops/review/ReleaseCard";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
 import { useWorkWay, type WorkWayFollow } from "~/components/zerops/workWay/useWorkWay";
 import { WorkWay } from "~/components/zerops/workWay/WorkWay";
 import type { WayPlace, WayStep } from "~/components/zerops/workWay/workWay.logic";
+import { RELEASE_MARK } from "./releaseMark";
 import type { TasksPanelView } from "./tasksPanel.logic";
 import { WorkLead, WorkRowEnd, type MatePopoverRow } from "./AppBarPopovers";
 
@@ -80,6 +84,18 @@ export interface TasksPanelContent {
    * The Board's New task where it stands (`NewBoardTask`): the empty Backlog's one press.
    */
   readonly newTask: (at: NewTaskAt) => ReactNode;
+}
+
+/** What the release's card is handed where it stands. */
+export interface ReleaseCardShown {
+  /** The release it shows, for one HQ made; none: the next. */
+  readonly tag: string | undefined;
+  /** Shuts what it stands in, as a press leads elsewhere. */
+  readonly close: () => void;
+  /** Reads a change it lists in place; none: the change's own review, the card going first. */
+  readonly onChange?:
+    | ((change: { readonly key: string; readonly number: number }) => void)
+    | undefined;
 }
 
 /** A row's press as it stands: what it does, whether it is on its way, what HQ said of it. */
@@ -305,7 +321,7 @@ function NoWork({
   return (
     <section
       aria-labelledby={titleId}
-      className="relative mx-2 grid min-h-38 content-start gap-2 pt-5"
+      className="relative mx-2 grid min-h-37.5 content-start gap-1.5 pt-5"
       data-work-free=""
     >
       <Text className="font-medium" id={titleId} render={<h2 />} variant="lead">
@@ -326,22 +342,108 @@ function NoWork({
   );
 }
 
+/** The project's release as the panel shows it: how it stands, and what it opens. */
+export interface PanelRelease {
+  readonly release: MateBarRelease;
+  readonly card: (shown: ReleaseCardShown) => ReactNode;
+  /** Opens what has a sheet of its own: a roll back on its way, a first Put it live. */
+  readonly onSheet: (opens: Exclude<ReleaseOpens, { readonly kind: "card" }>) => void;
+}
+
 /**
- * How the project's release stands, in the Merged gate's own words, always in sight under the list.
- * It says and offers nothing to press: the release is made from the bar's Release.
+ * The project's release at the panel's foot, always in sight: folded, how it stands in the Merged
+ * gate's words and, where the reader can make one, the press to review it; open, the release's card
+ * whole under the same head, over as much of the list as it needs.
  */
-function ReleaseTray({ release }: { readonly release: MateBarRelease }) {
+function ReleaseTray({
+  release: { release, card, onSheet },
+  opens: opensAtOnce,
+  onChange,
+  onClose,
+}: {
+  readonly release: PanelRelease;
+  readonly opens: boolean;
+  readonly onChange: ReleaseCardShown["onChange"];
+  readonly onClose: () => void;
+}) {
+  const titleId = useId();
+  const [asked, setAsked] = useState(opensAtOnce);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const tray = useMemo(() => ({ actions }), [actions]);
+  const { opens, look, waits, said, detail } = release;
+  // Nothing merged yet, or Production not the reader's to see: its words are all there is.
+  const holds = waits !== null || look !== "rest";
+  const open = asked && holds && opens.kind === "card";
   return (
-    <div className="grid shrink-0 gap-0.5 border-t border-border px-5 py-5" data-release-tray="">
-      <Text className="font-medium" render={<p />} variant="heading">
-        {release.said}
-      </Text>
-      {release.detail === undefined ? null : (
-        <Text render={<p />} variant="description">
-          {release.detail}
-        </Text>
-      )}
-    </div>
+    <Collapsible
+      className="flex min-h-0 flex-[0_1_auto] flex-col border-t border-border"
+      data-release-tray=""
+      onOpenChange={setAsked}
+      open={open}
+      render={<section aria-labelledby={titleId} />}
+    >
+      <div
+        className={cn(
+          "flex shrink-0 items-center gap-3 px-5 pt-5 transition-[padding] duration-200 ease-out-strong motion-reduce:transition-none",
+          open ? "pb-0" : "pb-5",
+        )}
+      >
+        <span aria-hidden="true" className="flex h-5.5 shrink-0 items-center self-start">
+          {RELEASE_MARK[look] ?? <RocketIcon className="size-4" />}
+        </span>
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <Text className="font-medium" id={titleId} render={<h2 />} variant="heading">
+            {said}
+          </Text>
+          {detail === undefined ? null : (
+            <Text render={<p />} variant="description">
+              {detail}
+            </Text>
+          )}
+        </div>
+        {/* The open card's settings press stands here (`ReleaseTrayContext`). */}
+        <span className="flex shrink-0 empty:hidden" ref={setActions} />
+        {!holds ? null : opens.kind !== "card" ? (
+          <Button
+            aria-label={MATE_BAR_WORDS.releaseShow}
+            className="-me-1.5"
+            onClick={() => {
+              onClose();
+              onSheet(opens);
+            }}
+            size="icon-sm"
+            variant="ghost-muted"
+          >
+            <ChevronRightIcon aria-hidden="true" />
+          </Button>
+        ) : !open && waits?.can === true ? (
+          <CollapsibleTrigger render={<Button />}>
+            {MATE_BAR_WORDS.releaseReview}
+          </CollapsibleTrigger>
+        ) : (
+          <CollapsibleTrigger
+            aria-label={open ? MATE_BAR_WORDS.releaseFold : MATE_BAR_WORDS.releaseShow}
+            render={<Button className="-me-1.5" size="icon-sm" variant="ghost-muted" />}
+          >
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={cn(
+                "transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
+                !open && "rotate-180",
+              )}
+            />
+          </CollapsibleTrigger>
+        )}
+      </div>
+      <CollapsiblePanel className="flex min-h-0 flex-col">
+        <ReleaseTrayContext value={tray}>
+          {/* A site opened beside the chat from its tiles closes the panel, so it shows. */}
+          <LeaveDialogContext value={onClose}>
+            {card({ tag: opens.kind === "card" ? opens.tag : undefined, close: onClose, onChange })}
+          </LeaveDialogContext>
+        </ReleaseTrayContext>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 
@@ -353,6 +455,7 @@ export function TasksList({
   face,
   content,
   release,
+  opensRelease = false,
   titleId,
   onOpenDraft,
   onClose,
@@ -365,7 +468,9 @@ export function TasksList({
   readonly face: (size: 20 | 86) => ReactNode;
   readonly content: TasksPanelContent;
   /** The project's release; `null` with no application, or until its Merged gate is read. */
-  readonly release: MateBarRelease | null;
+  readonly release: PanelRelease | null;
+  /** The release stands open at once, in the design harness. */
+  readonly opensRelease?: boolean | undefined;
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
   readonly onClose: () => void;
@@ -423,7 +528,7 @@ export function TasksList({
         <XIcon aria-hidden="true" />
       </Button>
       <div
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
+        className="flex min-h-40 flex-1 flex-col overflow-y-auto px-3 pt-3 pb-4 *:shrink-0"
         data-review-body=""
       >
         {content.places((places) => (
@@ -515,7 +620,8 @@ export function TasksList({
             </h2>
             <CollapsiblePanel>
               {backlog.rows.length === 0 ? (
-                <div className="pt-4">
+                // It grows from its centre as the fold opens, and goes back into it as it shuts.
+                <div className="origin-center pt-4 transition-[scale,opacity] duration-250 ease-out-strong motion-reduce:transition-none starting:scale-30 starting:opacity-0 in-data-ending-style:scale-30 in-data-ending-style:opacity-0">
                   <BacklogEmpty mateName={mateName} newTask={content.newTask("backlog")} />
                 </div>
               ) : (
@@ -536,7 +642,14 @@ export function TasksList({
           </Text>
         )}
       </div>
-      {release === null ? null : <ReleaseTray release={release} />}
+      {release === null ? null : (
+        <ReleaseTray
+          onChange={onOpenDraft}
+          onClose={onClose}
+          opens={opensRelease}
+          release={release}
+        />
+      )}
     </div>
   );
 }

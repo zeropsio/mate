@@ -932,6 +932,10 @@ export const MATE_BAR_WORDS = {
   work: (mateName: string) => `${mateName}'s work`,
   workSaid: (mateName: string, count: number, waits: boolean) =>
     `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
+  /** The release tray in the work panel: opens what the next release takes, or how one goes. */
+  releaseReview: "Review release",
+  releaseShow: "Show the release",
+  releaseFold: "Fold the release",
   /** A lane of the Mate's own in its work panel: whose Drafts, whose Pull requests. */
   lane: (mateName: string, lane: string) => `${mateName}\u2019s ${lane}`,
   /** A Backlog task's quick press in the work panel: the Mate takes it, as the Board's Take does. */
@@ -947,7 +951,7 @@ export const MATE_BAR_WORDS = {
   /** The Mate's own part with no work under way: free, or at work on what has no Draft yet. */
   noWork: (mateName: string) => ({
     free: {
-      title: `${mateName} has nothing to do`,
+      title: `${mateName} is ready for a task`,
       line: `Tell ${mateName} what to do in the chat, or assign a task from the backlog.`,
     },
     working: {

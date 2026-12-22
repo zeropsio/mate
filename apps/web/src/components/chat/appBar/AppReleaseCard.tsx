@@ -239,9 +239,13 @@ export function ReleaseCardFor({
 
 /**
  * Where the card leads, in every opening: its foot to Production's page with every release it had,
- * and a change it lists to that change's review, the card going first.
+ * and a change it lists to that change's review: in place (`onChange`), else the card going first.
  */
-function useReleaseCardWays(groupId: string, onClose: () => void) {
+function useReleaseCardWays(
+  groupId: string,
+  onClose: () => void,
+  onChange?: ((change: { readonly key: string; readonly number: number }) => void) | undefined,
+) {
   const navigate = useNavigate();
   const openReview = useOpenReview();
   const production = useAtomValue(placeRowsAtom(groupId, NO_ASKER)).rows.find(
@@ -261,10 +265,11 @@ function useReleaseCardWays(groupId: string, onClose: () => void) {
   const onOpenChange = useCallback(
     (row: ReviewReleaseRow) => {
       if (row.change === undefined) return;
+      if (onChange !== undefined) return onChange({ key: row.key, number: row.change.number });
       onClose();
       openReview({ kind: "change", groupId, number: row.change.number });
     },
-    [groupId, onClose, openReview],
+    [groupId, onChange, onClose, openReview],
   );
   return { onAll, onOpenChange };
 }
@@ -333,6 +338,7 @@ export function AppReleaseCard({
   tag,
   titleId,
   onClose,
+  onChange,
 }: {
   readonly groupId: string;
   /** A release HQ made, shown instead of the next one. */
@@ -340,6 +346,10 @@ export function AppReleaseCard({
   /** Its title's id, where a dialog is labelled by it. */
   readonly titleId?: string | undefined;
   readonly onClose: () => void;
+  /** Reads a change it lists in place, where the card stands in a panel that can. */
+  readonly onChange?:
+    | ((change: { readonly key: string; readonly number: number }) => void)
+    | undefined;
 }) {
   const openPutLive = useOpenPutLive();
   const gate = useMergedGate(groupId);
@@ -348,7 +358,7 @@ export function AppReleaseCard({
   const { detail, flow } = useReleaseSheetRead(groupId);
   const project = useReleaseSheetProject(groupId, onClose);
   const offerRows = useOfferReviewRows(groupId);
-  const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose);
+  const { onAll, onOpenChange } = useReleaseCardWays(groupId, onClose, onChange);
   return (
     <ReleaseCardFor
       clock={clock}

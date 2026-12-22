@@ -199,7 +199,7 @@ One word for each thing:
 - **Side panel** — the app bar's last press opens pages for a conversation's work. The Mate's
   settings page owns its version, computer, agents and workspace.
 - **pill** — the app bar's navigation. The pill reads Mate · Board · Project with its version from every entry,
-  then Release, the project's release in the same word on every bar, a Mate's conversation's included: with
+  then, off a Mate's conversation, Release; in one the release stands in the panel of the Mate's work. With
   nothing merged that Production lacks it says **Released** and its card what Production runs, never a slide
   with nothing to release.
 - **PR #n** — only for the GitHub pull request a change is mirrored to, linked to it ("PR #2 on GitHub"); Mate's

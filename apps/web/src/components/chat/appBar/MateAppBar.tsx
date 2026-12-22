@@ -90,7 +90,7 @@ import { ConversationOpeningAvatar } from "../ConversationOpeningStage";
 import { AppBarView, type BarFace } from "./AppBar";
 import { AppReleaseCard } from "./AppReleaseCard";
 import { panelPageStates } from "./PanelPageStates";
-import { TaskPress, type TasksPanelContent } from "./TasksPanel";
+import { TaskPress, type ReleaseCardShown, type TasksPanelContent } from "./TasksPanel";
 import { NewBoardTask } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useTaskTake } from "~/components/zerops/projectAutomation/useTaskTake";
 import { NOTHING_TO_RELEASE, useProjectTaskReads } from "./projectTaskReads";
@@ -337,7 +337,7 @@ function useProjectParts(groupId: string | null) {
     },
     onReleaseSheet: (
       opens: Exclude<ReleaseOpens, { readonly kind: "card" }>,
-      from: HTMLElement,
+      from: HTMLElement | null,
     ) => {
       if (groupId === null) return;
       if (opens.kind === "put-live") return openPutLive(groupId);
@@ -347,8 +347,8 @@ function useProjectParts(groupId: string | null) {
     releaseCard:
       groupId === null
         ? null
-        : ({ tag, close }: { readonly tag: string | undefined; readonly close: () => void }) => (
-            <AppReleaseCard groupId={groupId} onClose={close} tag={tag} />
+        : ({ tag, close, onChange }: ReleaseCardShown) => (
+            <AppReleaseCard groupId={groupId} onChange={onChange} onClose={close} tag={tag} />
           ),
   };
 }
