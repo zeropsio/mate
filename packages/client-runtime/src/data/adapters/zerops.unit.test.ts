@@ -1089,6 +1089,44 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | baselineWithinMs: Number.POSITIVE_INFINITY → baselineWithinMs: 20_000
+it.effect(
+  "AD-SLOW-LISTS: Listings that take longer than twenty seconds on an open receiver are waited for, each asked once and none cut; breaks: a slow Zerops is asked for every listing again and again, and the menu never stands",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      let cut = 0;
+      const listed = platform((path) => ({
+        items:
+          path === PROJECT_SEARCH
+            ? [{ id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 }]
+            : [],
+      }));
+      const fixture = fixtureWire((request) =>
+        request.path.endsWith("/search")
+          ? Effect.sleep(15_000).pipe(
+              Effect.andThen(listed(request)),
+              Effect.onInterrupt(() => Effect.sync(() => void (cut += 1))),
+            )
+          : listed(request),
+      );
+      const { fiber } = yield* running(store, fixture);
+      yield* settle;
+      for (let passed = 0; passed < 45; passed += 1) {
+        yield* TestClock.adjust(1_000);
+        yield* settle;
+      }
+      expect(cut).toBe(0);
+      expect(
+        fixture.requests
+          .filter(({ path }) => path === PROJECT_SEARCH)
+          .map(({ body }) => body?.wsOutputType),
+      ).toEqual(["updateStream", "listStream"]);
+      expect(streamOf(store.state(), projectsScope(ORG)).phase).toBe("live");
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | loggedIn ? Effect.sleep(SLOW_RECEIVER_MS) : Effect.void → loggedIn ? Effect.void : Effect.void
 it.effect(
   "AD-LOGGED-IN: A receiver whose login answered is waited for one step more before its listings are read over REST beside it; breaks: a tab busy for a second at its open asks for every listing twice",

@@ -122,6 +122,17 @@ export interface ZeropsWire {
 const SLOW_RECEIVER_MS = 1_000;
 
 /**
+ * The handshake of the link and of every scope on its receiver: none has a deadline of its own.
+ * While the receiver answers its heartbeat, a listing not answered yet is slow, not gone: given up,
+ * it would end the attempt and every listing would be asked for again, of a platform already slow.
+ * The receiver's end, or the request's own failure, ends the wait.
+ */
+const ON_OPEN_RECEIVER: StreamEvent = {
+  kind: "handshake",
+  baselineWithinMs: Number.POSITIVE_INFINITY,
+};
+
+/**
  * How an HTTP answer classifies, by its status alone; the wire applies it to every failed request.
  * The message is what the person reads: the platform's own words where it gave any, else the
  * API client's words for the status.
@@ -1136,7 +1147,7 @@ export function zeropsNavigationLink(options: {
           );
         });
 
-      yield* signal(key, { kind: "handshake" });
+      yield* signal(key, ON_OPEN_RECEIVER);
       const frames = yield* Effect.forkIn(Stream.runForEach(link.frames, onFrame), attemptScope);
 
       /**
@@ -1157,7 +1168,7 @@ export function zeropsNavigationLink(options: {
           yield* signal(scope, { kind: "attempt" });
           const generation = streamOf(store.state(), scope).generation;
           generations.set(scope, generation);
-          yield* signal(scope, { kind: "handshake" });
+          yield* signal(scope, ON_OPEN_RECEIVER);
           yield* forgetQueries(scope);
           const subscriptionName = options.makeId();
           const query: QuerySubscription = { scope, generation, held: [] };
@@ -1228,7 +1239,7 @@ export function zeropsNavigationLink(options: {
           yield* signal(scope, { kind: "attempt" });
           const generation = streamOf(store.state(), scope).generation;
           generations.set(scope, generation);
-          yield* signal(scope, { kind: "handshake" });
+          yield* signal(scope, ON_OPEN_RECEIVER);
           const ownerId = scope.split(":").slice(3).join(":");
           const readAt = sampledAt.get(scope);
           const now = yield* Clock.currentTimeMillis;
@@ -1569,7 +1580,7 @@ export function zeropsNavigationLink(options: {
               return;
             }
             generations.set(scope, streamOf(store.state(), scope).generation);
-            yield* signal(scope, { kind: "handshake" });
+            yield* signal(scope, ON_OPEN_RECEIVER);
             store.dispatch({ kind: "baseline-begin", scope, generation: generationOf(scope) });
             const alone = scopeSpec(scope).zerops?.refusedAlone;
             const refusedAlone = alone === true || alone === "any-refusal";
