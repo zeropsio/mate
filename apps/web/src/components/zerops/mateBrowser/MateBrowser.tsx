@@ -57,6 +57,7 @@ import {
   browserBuilding,
   browserVersions,
   browserView,
+  closedAddressRan,
   DEVICE_WIDTHS,
   DRAFT_AWAY_WORDS,
   deviceWidthsFor,
@@ -604,11 +605,12 @@ function AppClosed({
   readonly groupId: string | undefined;
   readonly message: string;
 }) {
+  const ran = closedAddressRan(address);
   return groupId === undefined || address.change === undefined ? (
-    <AppClosedView message={message} picture={undefined} />
+    <AppClosedView message={message} picture={undefined} ran={ran} />
   ) : (
     <WithChangePicture change={{ appId: groupId, number: address.change.number }}>
-      {(picture) => <AppClosedView message={message} picture={picture} />}
+      {(picture) => <AppClosedView message={message} picture={picture} ran={ran} />}
     </WithChangePicture>
   );
 }

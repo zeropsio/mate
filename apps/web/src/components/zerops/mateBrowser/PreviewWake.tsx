@@ -193,6 +193,7 @@ export function AppStill({
 const CLOSED_WORDS = {
   picture: "This is the last picture of it.",
   again: "Its app opens here once it runs again.",
+  first: "Its app opens here once it runs.",
 } as const;
 
 /**
@@ -202,10 +203,13 @@ const CLOSED_WORDS = {
  */
 export function AppClosedView({
   message,
+  ran,
   picture,
 }: {
   /** Why, as the browser says it (`browserView`'s `closed-address`). */
   readonly message: string;
+  /** Something ran there before (`closedAddressRan`): it opens once it runs again. */
+  readonly ran: boolean;
   readonly picture: ChangePictureState | undefined;
 }) {
   return (
@@ -215,7 +219,7 @@ export function AppClosedView({
       state="closed-address"
       title={message.replace(/\.$/u, "")}
     >
-      {picture === undefined ? CLOSED_WORDS.again : CLOSED_WORDS.picture}
+      {picture !== undefined ? CLOSED_WORDS.picture : ran ? CLOSED_WORDS.again : CLOSED_WORDS.first}
     </AppStill>
   );
 }

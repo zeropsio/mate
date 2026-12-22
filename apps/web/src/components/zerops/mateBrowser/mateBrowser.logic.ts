@@ -143,6 +143,13 @@ export const DRAFT_AWAY_WORDS = {
   gone: "isn’t running anywhere to show right now.",
 } as const satisfies Record<Exclude<CopyFollow["kind"], "runs">, string>;
 
+/**
+ * Whether an address that serves nothing now ran before: its Mate or its part stopped. Every other
+ * one is said with "yet" (`closedAddressMessage`), nothing of it having run there.
+ */
+export const closedAddressRan = (address: AppAddress): boolean =>
+  address.mate?.stopped === true || address.answers === "stopped";
+
 function closedAddressMessage(address: AppAddress): string {
   // Its Mate stopped, nothing of it serves or wakes until the Mate starts: said of the Mate.
   if (address.mate?.stopped === true) return `${mateStoppedWords(address.mate.name)}.`;
