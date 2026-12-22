@@ -99,7 +99,11 @@ export function McpProposalCard(props: McpProposalCardProps) {
       : (face.note ?? undefined);
 
   const action =
-    face.action === "signInAgain" ? (
+    face.action === "addAgain" ? (
+      <Button onClick={press} disabled={disabled} size="md" variant="secondary">
+        Add again
+      </Button>
+    ) : face.action === "signInAgain" ? (
       <Button
         onClick={() => props.onSignIn?.(null)}
         disabled={props.disabled}

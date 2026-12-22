@@ -9,8 +9,9 @@
  * can't be changed safely is left alone and named; the others are written. A
  * running session hears of a change where its agent can (`spi/mcpLive.ts`);
  * otherwise the next conversation reads the new config. A server added from
- * a Mate's proposal card tells the conversation that proposed it once its
- * agent can use it (`mcpReady.ts`).
+ * a Mate's proposal card is carried to its end here and keeps how it ended
+ * (`mcpAdds.ts`), and tells the conversation that proposed it once its agent
+ * can use it (`mcpReady.ts`).
  *
  * @module McpServers
  */
@@ -62,6 +63,7 @@ import {
   type McpLiveServer,
   type McpSignInStart,
 } from "../../spi/mcpLive.ts";
+import { makeMcpAdds, memoryAddsFile, nodeAddsFile, type McpAddsFile } from "./mcpAdds.ts";
 import { makeMcpReady } from "./mcpReady.ts";
 import { mcpLoginSignIn, mcpServerSignsIn } from "./mcpSignIn.ts";
 import { resolveMcpAgentPaths } from "./mcpAgentPaths.ts";
@@ -120,6 +122,8 @@ export interface McpServersOptions {
   readonly signInPage?: string | undefined;
   /** Carries a landing to an agent's listener inside the container (`McpSignInStart.listener`). */
   readonly relay?: (target: URL) => Effect.Effect<void, string>;
+  /** Where the proposal cards' adds are kept; absent, this run alone knows them. */
+  readonly adds?: McpAddsFile;
   /** A fresh, unguessable name for a started sign-in. */
   readonly newId?: Effect.Effect<string>;
 }
@@ -446,6 +450,7 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
   const { files, live } = options;
   const sessionThread = yield* currentProviderThread;
   const writes = yield* Semaphore.make(1);
+  const adds = yield* makeMcpAdds(options.adds ?? memoryAddsFile);
 
   const fail = (operation: string, detail: string, cause?: unknown) =>
     new McpServersError({ operation, detail, ...(cause !== undefined ? { cause } : {}) });
@@ -506,10 +511,12 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
         { concurrency: 2 },
       );
       const plugins = liveState === undefined ? [] : mcpPluginServers(liveState.servers);
+      const servers = mergeMcpServers(agents, liveState, running);
       return {
-        servers: mergeMcpServers(agents, liveState, running),
+        servers,
         agents: loaded.installed,
         ...(plugins.length > 0 ? { plugins } : {}),
+        adds: adds.shown(servers),
       } satisfies McpServersList;
     }).pipe(Effect.withSpan(`McpServers.${operation}`));
 
@@ -695,9 +702,17 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
       nudge: (store) => ({ kind: "added", name: server.name, entry: store.entry(server) }),
     });
     const proposal = input.proposal;
-    return proposal === undefined
-      ? added
-      : added.pipe(Effect.tap(() => ready.added(proposal, input.name)));
+    if (proposal === undefined) return added;
+    // The list it answers with is read once the add has ended, so it says so.
+    const listed = list(operation, input.threadId);
+    return adds
+      .run(
+        proposal,
+        input.name,
+        added.pipe(Effect.tap(() => ready.added(proposal, input.name))),
+        listed,
+      )
+      .pipe(Effect.andThen(listed));
   };
 
   const remove: McpServers["Service"]["remove"] = (input) =>
@@ -1083,7 +1098,8 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     });
 
   return {
-    list: (input) => list("mcp.servers.list", input.threadId),
+    // An add a card asked for ends before the list says how it stands.
+    list: (input) => Effect.andThen(adds.settled, list("mcp.servers.list", input.threadId)),
     signOut,
     update,
     add,
@@ -1111,6 +1127,7 @@ export const layer = Layer.effect(
     return yield* make({
       files,
       live,
+      adds: yield* nodeAddsFile(config.stateDir),
       signInPage: mcpSignInPage(config.zerops?.publicOrigin, config.basePath),
       newId: crypto.uuidV4().pipe(Effect.orDie),
       relay: relayToListener(http),
