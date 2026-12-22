@@ -508,7 +508,9 @@ function Proposal({
       }
       case "mate.message":
         return {
-          id: randomUUID(),
+          // The message HQ sends takes this id, and the Mate finds the conversation that asked by the
+          // proposal its call made (`engine/read/askedIn.ts`): the answer comes back there.
+          id: proposal.id,
           effect: {
             kind: "mate.message",
             toProjectId: proposal.params.to.projectId,

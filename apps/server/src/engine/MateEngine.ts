@@ -294,9 +294,9 @@ export interface MateEngineService {
     find: { readonly itemIds: ReadonlyArray<string> } | { readonly naming: string },
   ) => Effect.Effect<ReadonlyArray<CallData>>;
   /**
-   * The conversation whose `zerops_message_mate` call sent the message HQ names `messageId` (its
-   * result carries the id), crewmates' included: where that message's answer goes. None when no
-   * record holds it.
+   * The conversation whose `zerops_message_mate` call sent the message HQ names `messageId`, or put
+   * it on the card a person sent (its result carries the id), crewmates' included: where that
+   * message's answer goes. None when no record holds it.
    */
   readonly askedIn: (messageId: string) => Effect.Effect<ConversationId | undefined>;
   /**

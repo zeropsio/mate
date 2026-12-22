@@ -74,6 +74,7 @@ import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
 import { makeHeldConversations } from "./read/heldConversations.ts";
 import { readRecordTexts, type RecordText } from "./read/recordTexts.ts";
 import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
+import { readAskedIn } from "./read/askedIn.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
 
 const ENGINE = { kind: "engine" } as const;
@@ -99,8 +100,6 @@ const decodeFinishedCall = Schema.decodeUnknownEffect(
     }),
   ),
 );
-/** The tool a Mate messages another of its person's Mates with (zcp's `zerops_message_mate`). */
-const MATE_MESSAGE_TOOL = "zerops_message_mate";
 
 interface CallDataRow {
   readonly item_id: string;
@@ -504,27 +503,10 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       carriers: ReadonlyArray<string>,
     ) => Effect.provideService(messageLastWords(find, carriers), SqlClient.SqlClient, sql);
 
-    // Conversation by conversation, each on its calls' index: the message's id exactly, as its
-    // result's JSON names it (a refusal's plain words are no JSON and match nothing).
     const askedIn: MateEngineService["askedIn"] = (messageId) =>
-      Effect.gen(function* () {
-        const conversations = yield* sql<{ readonly conversation_id: string }>`
-          SELECT conversation_id FROM engine_conversation
-        `;
-        for (const { conversation_id } of conversations) {
-          const [hit] = yield* sql<{ readonly found: number }>`
-            SELECT 1 AS found FROM engine_item
-            WHERE conversation_id = ${conversation_id} AND kind = 'call'
-              AND json_extract(body_json, '$.result.toolName') = ${MATE_MESSAGE_TOOL}
-              AND CASE WHEN json_valid(json_extract(body_json, '$.result.resultText'))
-                THEN json_extract(json_extract(body_json, '$.result.resultText'), '$.message.id')
-                END = ${messageId}
-            LIMIT 1
-          `;
-          if (hit !== undefined) return ConversationId.make(conversation_id);
-        }
-        return undefined;
-      }).pipe(Effect.orElseSucceed(() => undefined));
+      Effect.provideService(readAskedIn(messageId), SqlClient.SqlClient, sql).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
 
     const lastDrawn: MateEngineService["lastDrawn"] = (conversationId) =>
       readLastDrawn(conversationId).pipe(
