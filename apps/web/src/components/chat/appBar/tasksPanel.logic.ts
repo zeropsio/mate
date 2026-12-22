@@ -3,7 +3,6 @@ import {
   isUnderWayGroup,
   mateTaskGroups,
   type MateBar,
-  type MateBarRelease,
   type MateTaskGroup,
 } from "@t3tools/client-runtime/zerops/mateBar";
 
@@ -56,17 +55,3 @@ export function tasksPanelView(
     unread: bar.unread,
   };
 }
-
-/**
- * Whether the release has a section in the panel: something waits for one, or one runs, stopped or
- * just landed. With nothing new it has none; main in the drawing still opens what Production runs.
- */
-export const releaseShown = ({ look, waits }: Pick<MateBarRelease, "look" | "waits">): boolean =>
-  waits !== null || (look !== "rest" && look !== "current");
-
-/**
- * Whether the work button wears the release's mark: one the reader can make, on its way or failed.
- * One that waits for someone else asks nothing of the reader, and one that landed is no more to do.
- */
-export const releaseMarked = ({ look, waits }: Pick<MateBarRelease, "look" | "waits">): boolean =>
-  waits?.can === true || look === "releasing" || look === "rollingBack" || look === "failed";

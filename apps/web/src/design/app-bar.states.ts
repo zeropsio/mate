@@ -121,10 +121,6 @@ export default {
       label:
         "The tasks panel with nothing of the Mate's, an empty Backlog and another Mate's Draft, which the Board lists",
     },
-    { id: "p150-release-runs", label: "The tasks panel while a release runs" },
-    { id: "p151-release-failed", label: "The tasks panel after a release failed" },
-    { id: "p152-free-release", label: "The tasks panel of a free Mate, a release ready" },
-    { id: "p153-bar-failed", label: "The work button after a release failed" },
     {
       id: "p145-free-backlog",
       label: "The tasks panel with nothing of the Mate's and three tasks in the Backlog",

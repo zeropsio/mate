@@ -927,14 +927,6 @@ export const MATE_BAR_WORDS = {
   work: (mateName: string) => `${mateName}'s work`,
   workSaid: (mateName: string, count: number, waits: boolean) =>
     `${mateName}'s work, ${countWords(count, "open", "open")}${waits ? ", waiting for you" : ""}`,
-  /** What the work button's release mark adds to its label: a release ready to make, or how one goes. */
-  workRelease: ({ look, waits }: Pick<MateBarRelease, "look" | "waits">) =>
-    look === "offered" && waits !== null
-      ? MATE_BAR_WORDS.releaseWaits(waits)
-      : MATE_BAR_WORDS.release[look],
-  /** The project's release in the work panel: its section, and the press that opens it whole. */
-  releaseLane: "Release",
-  releaseOpen: "Release",
   /** A lane of the Mate's own in its work panel: whose Drafts, whose Pull requests. */
   lane: (mateName: string, lane: string) => `${mateName}\u2019s ${lane}`,
   /** A Backlog task's quick press in the work panel: the Mate takes it, as the Board's Take does. */
@@ -986,6 +978,8 @@ export const MATE_BAR_WORDS = {
     current: "Release",
     failed: "Release failed",
   },
+  /** The failed word where a phone's bar has no room for the whole; its card and name say it all. */
+  releaseFailedShort: "Failed",
   /** What the Release button's mark says to a screen reader, after the button's word. */
   releaseWaits: ({ can, count }: ReleaseWaitMark) => {
     const what = count === null ? "Merged changes" : countWords(count, "change");

@@ -1150,12 +1150,12 @@ const WIDE_FIXTURES = {
     })),
   }),
   "p123-no-release": opalStage({ ...OPAL_BAR, release: currentRelease("v0.1.12") }),
-  // On the project's page with no current Mate: Board and the project in their places.
+  // On the project's page with no current Mate: Board, the project and Release in their places.
   "p124-no-mate": stage(WIDE, BAR, { mate: null, here: "project", panelMenu: null }),
   "p80-parts": stage(WIDE, BAR),
   "p72-mate": stage(WIDE, CALM_BAR, { open: "tasks" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
-  "p78-mate": signedIn(stage(WIDE, BAR, { open: "tasks", releaseCard: card("offered") })),
+  "p78-mate": stage(WIDE, BAR, { open: "tasks" }),
   "p143-crew-draft": stage(WIDE, CREW_DRAFT_BAR, { open: "tasks" }),
   "p81-panel-menu": stage(WIDE, BAR, { open: "mate" }),
   "p83-panel-open": stage(812, AT_REST_BAR, {
@@ -1183,16 +1183,6 @@ const WIDE_FIXTURES = {
     open: "tasks",
     tasks: { ...tasksOf(), places: (draw) => draw(WAY_OUTSIDE) },
   }),
-  "p150-release-runs": stage(WIDE, RELEASING_BAR, { open: "tasks" }),
-  "p151-release-failed": stage(WIDE, FAILED_BAR, { open: "tasks" }),
-  "p152-free-release": signedIn(
-    stage(
-      WIDE,
-      { ...QUIET_BAR, release: readyRelease(3, "v0.4.2") },
-      { open: "tasks", releaseCard: card("offered") },
-    ),
-  ),
-  "p153-bar-failed": stage(WIDE, FAILED_BAR),
   "p145-free-backlog": stage(WIDE, FREE_BACKLOG_BAR, { open: "tasks" }),
   "p3-crews-free": stage(WIDE, CREWS_FREE_BAR),
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),

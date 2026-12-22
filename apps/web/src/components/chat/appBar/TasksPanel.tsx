@@ -3,9 +3,8 @@
  * (`WorkWay`), with how many stand at each step, where main stands and the places it builds; then
  * its own work under way, its Drafts and its Pull requests, each lane only where it holds work, or
  * with none that the Mate is free and how it gets some; then the project's Backlog, folded to its
- * count until opened, with the way to the whole Board. Between them the project's release, while one
- * waits, runs or just landed: its row opens the whole release in the panel, as main in the drawing
- * does at any time. What landed and what other Mates do is the Board's to list. A row of the Mate's own that waits on a press the reader makes carries it
+ * count until opened, with the way to the whole Board. What landed and what other Mates do is the
+ * Board's to list. A row of the Mate's own that waits on a press the reader makes carries it
  * (Accept, Merge); a row itself opens its change's review in the same panel, with the way back
  * (`useReleaseSteps`), or its task. It floats over the page's right edge as the review's dialog
  * does, and moves nothing behind it.
@@ -13,12 +12,10 @@
 import {
   MATE_BAR_WORDS,
   mateTaskGroupName,
-  type MateBarRelease,
   type MateBarRow,
   type MateTaskGroup,
-  type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import {
   createContext,
   use,
@@ -43,12 +40,10 @@ import { BacklogEmpty } from "~/components/zerops/projectAutomation/BoardList";
 import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
-import type { ReleaseDialogChange } from "~/components/zerops/review/ZeropsReleaseSteps.logic";
 import { useWorkWay, type WorkWayFollow } from "~/components/zerops/workWay/useWorkWay";
 import { WorkWay } from "~/components/zerops/workWay/WorkWay";
 import type { WayPlace, WayStep } from "~/components/zerops/workWay/workWay.logic";
-import { RELEASE_MARK } from "./releaseMark";
-import { releaseShown, type TasksPanelView } from "./tasksPanel.logic";
+import type { TasksPanelView } from "./tasksPanel.logic";
 import { WorkLead, WorkRowEnd, type MatePopoverRow } from "./AppBarPopovers";
 
 /** What the panel lists and where its presses go; the bar it stands in gives the counts. */
@@ -83,19 +78,6 @@ export interface TasksPanelContent {
    * The Board's New task where it stands (`NewBoardTask`): the empty Backlog's one press.
    */
   readonly newTask: (at: NewTaskAt) => ReactNode;
-}
-
-/** The project's release as the panel shows it: how it stands, and what it opens. */
-export interface PanelRelease {
-  readonly release: MateBarRelease;
-  /** The release's card, whole; `close` shuts the panel as a press leads elsewhere. */
-  readonly card: (shown: {
-    readonly tag: string | undefined;
-    readonly titleId: string | undefined;
-    readonly close: () => void;
-  }) => ReactNode;
-  /** Opens what has a sheet of its own: a roll back, a first Put it live. */
-  readonly onSheet: (opens: Exclude<ReleaseOpens, { readonly kind: "card" }>) => void;
 }
 
 /** A row's press as it stands: what it does, whether it is on its way, what HQ said of it. */
@@ -261,61 +243,6 @@ function PartRule() {
   return <Separator className="mx-2 data-[orientation=horizontal]:w-auto" />;
 }
 
-/**
- * The project's release as one row: how it stands in the Merged gate's own sentence, and where the
- * reader can make it, the press that opens it. Nothing goes live from the row: the release opens
- * whole, with what it carries.
- */
-function ReleaseLane({
-  release,
-  titleId,
-  onOpen,
-}: {
-  readonly release: MateBarRelease;
-  readonly titleId: string;
-  readonly onOpen: () => void;
-}) {
-  const offers = release.waits?.can === true;
-  return (
-    <section
-      aria-labelledby={titleId}
-      className="grid min-w-0 gap-1.5 pt-4 pb-3.5"
-      data-work-lane="release"
-    >
-      <Text className={SECTION_TITLE} id={titleId} render={<h2 />} variant="headline">
-        {MATE_BAR_WORDS.releaseLane}
-      </Text>
-      <div className="group/row relative flex min-h-10 min-w-0 items-center gap-2 rounded-control pe-2 pointer-fine:hover:bg-item-hover">
-        <Button
-          className="flex min-w-0 flex-1 text-start"
-          data-release-row="release"
-          onClick={onOpen}
-          variant="bare"
-        >
-          <span className="flex min-h-10 min-w-0 flex-1 items-center gap-2 py-2 ps-2">
-            <Chip aria-hidden="true" className="min-w-8" form="mark" muted>
-              {RELEASE_MARK[release.look]}
-            </Chip>
-            <Text className="min-w-0 flex-1 font-normal" render={<span />} variant="heading">
-              {release.said}
-            </Text>
-          </span>
-        </Button>
-        {offers ? (
-          <Button onClick={onOpen} size="xs" variant="affirming">
-            {MATE_BAR_WORDS.releaseOpen}
-          </Button>
-        ) : (
-          <ChevronRightIcon
-            aria-hidden="true"
-            className="pointer-events-none size-4 shrink-0 text-muted-foreground"
-          />
-        )}
-      </div>
-    </section>
-  );
-}
-
 /** One lane's rows, each with its press and where it opens. */
 function LaneRows({
   group,
@@ -403,10 +330,8 @@ export function TasksList({
   working,
   face,
   content,
-  release = null,
   titleId,
   onOpenDraft,
-  onOpenRelease,
   onClose,
 }: {
   readonly view: TasksPanelView;
@@ -416,11 +341,8 @@ export function TasksList({
   /** The Mate's face: 20 px in the drawing, 72 px where it holds no work. */
   readonly face: (size: 20 | 72) => ReactNode;
   readonly content: TasksPanelContent;
-  /** The project's release; `null` until HQ has said how it stands, or with no project. */
-  readonly release?: PanelRelease | null | undefined;
   readonly titleId: string | undefined;
   readonly onOpenDraft: (row: { readonly key: string; readonly number: number }) => void;
-  readonly onOpenRelease: () => void;
   readonly onClose: () => void;
 }) {
   const { active, rest, backlog: backlogCount, drafts, review, merged, read, unread } = view;
@@ -438,9 +360,9 @@ export function TasksList({
     onClose();
     content.onBoard();
   };
-  // A step opens its lane in the list, the Backlog unfolded; main opens what goes live from it.
+  // A step opens its lane in the list, the Backlog unfolded; what merged is the Board's to list.
   const onStep = (step: WayStep) => {
-    if (step === "merged") return release === null ? toBoard() : onOpenRelease();
+    if (step === "merged") return toBoard();
     if (step === "queued") setBacklogOpen(true);
     const lane = document.getElementById(laneId(step))?.closest("section");
     lane?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -537,16 +459,6 @@ export function TasksList({
           </div>
         )}
         {read ? <PartRule /> : null}
-        {release === null || !releaseShown(release.release) ? null : (
-          <>
-            <ReleaseLane
-              onOpen={onOpenRelease}
-              release={release.release}
-              titleId={laneId("release")}
-            />
-            <PartRule />
-          </>
-        )}
         <Collapsible onOpenChange={setBacklogOpen} open={backlogOpen}>
           <section
             aria-labelledby={laneId("queued")}
@@ -603,22 +515,19 @@ export function TasksList({
   );
 }
 
-/** The panel: the list, and a Draft of it or the project's release read in place. */
+/** The panel: the list, and a Draft of it read in place. */
 export function TasksPanel({
   open,
   from,
   onOpenChange,
   opensOn,
   ...list
-}: Omit<
-  Parameters<typeof TasksList>[0],
-  "titleId" | "onOpenDraft" | "onOpenRelease" | "onClose"
-> & {
+}: Omit<Parameters<typeof TasksList>[0], "titleId" | "onOpenDraft" | "onClose"> & {
   readonly open: boolean;
   readonly from: HTMLElement | null;
   readonly onOpenChange: (open: boolean) => void;
-  /** The Draft or the release it opens on at once, in the design harness. */
-  readonly opensOn?: ReleaseDialogChange | undefined;
+  /** The Draft it opens on at once, in the design harness. */
+  readonly opensOn?: number | undefined;
 }) {
   const sheet = useReviewSheet(open);
   const titleId = useId();
@@ -650,90 +559,37 @@ export function TasksPanel({
   );
 }
 
-/** The release whole in the panel: the way back to the list and the close over its card. */
-function ReleasePane({
-  children,
-  onBack,
-  onClose,
-}: {
-  readonly children: ReactNode;
-  readonly onBack: () => void;
-  readonly onClose: () => void;
-}) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col" data-work-release="">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3">
-        <Button data-review-back="" onClick={onBack} size="sm" variant="ghost-muted">
-          <ArrowLeftIcon aria-hidden="true" />
-          {MATE_BAR_WORDS.workBack}
-        </Button>
-        <Button aria-label="Close" onClick={onClose} size="icon-md" variant="ghost-muted">
-          <XIcon aria-hidden="true" />
-        </Button>
-      </div>
-      <div className="min-h-0 flex-1 [--available-height:100%]">{children}</div>
-    </div>
-  );
-}
-
 function PanelSteps({
   opensOn,
   onDetail,
   titleId,
   ...list
-}: Omit<Parameters<typeof TasksList>[0], "titleId" | "onOpenDraft" | "onOpenRelease"> & {
-  readonly opensOn: ReleaseDialogChange | undefined;
+}: Omit<Parameters<typeof TasksList>[0], "titleId" | "onOpenDraft"> & {
+  readonly opensOn: number | undefined;
   readonly onDetail: (detail: boolean) => void;
   readonly titleId: string;
 }) {
   const steps = useReleaseSteps(opensOn);
-  const aside = steps.step.view === "change";
-  const onChange = steps.step.view === "change" && steps.step.change.kind === "change";
-  // The panel widens for a task's review and narrows back, in the frame the step itself moves; the
-  // release stands at the list's own width.
+  const onChange = steps.step.view === "change";
+  // The panel widens for a task's review and narrows back, in the frame the step itself moves.
   useLayoutEffect(() => onDetail(onChange), [onChange, onDetail]);
-  const release = list.release ?? null;
-  const detailTitleId = aside ? titleId : undefined;
-  const openRelease = () => {
-    if (release === null) return;
-    const { opens } = release.release;
-    if (opens.kind === "card") return steps.open({ key: "release", change: { kind: "release" } });
-    list.onClose();
-    release.onSheet(opens);
-  };
-  const detail = () => {
-    const { shown } = steps;
-    if (shown === undefined) return null;
-    if (shown.kind === "change")
-      return list.content.detail({
-        number: shown.number,
-        titleId: detailTitleId,
-        onBack: steps.back,
-        onClose: list.onClose,
-      });
-    if (release === null) return null;
-    const { opens } = release.release;
-    return (
-      <ReleasePane onBack={steps.back} onClose={list.onClose}>
-        {release.card({
-          tag: opens.kind === "card" ? opens.tag : undefined,
-          titleId: detailTitleId,
-          close: list.onClose,
-        })}
-      </ReleasePane>
-    );
-  };
   return (
     <ZeropsReleaseSteps
-      change={detail()}
+      change={
+        steps.shown === undefined
+          ? null
+          : list.content.detail({
+              number: steps.shown.number,
+              titleId: onChange ? titleId : undefined,
+              onBack: steps.back,
+              onClose: list.onClose,
+            })
+      }
       release={
         <TasksList
           {...list}
-          onOpenDraft={(row) =>
-            steps.open({ key: row.key, change: { kind: "change", number: row.number } })
-          }
-          onOpenRelease={openRelease}
-          titleId={aside ? undefined : titleId}
+          onOpenDraft={(row) => steps.open({ key: row.key, change: { number: row.number } })}
+          titleId={onChange ? undefined : titleId}
         />
       }
       steps={steps}
