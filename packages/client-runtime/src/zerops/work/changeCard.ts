@@ -61,6 +61,9 @@ export const CHANGE_CARD_WORDS = {
   leaveRuns: "It goes on if you leave.",
   /** The ▾ beside a split press, and the head of its list: Accept options, Check again options. */
   howFar: (lead: string) => `${lead} options`,
+  /** The ask to change it at Pull request: it also takes the change's Accept back. */
+  tipAskBack: (number: number) =>
+    `Takes back its Accept and aims your next message at #${String(number)}`,
   /** Live, before the version that brought it there; again, once a roll back took it out. */
   live: { line: "Live in", again: "Live again in", untagged: "Live" },
 } as const;

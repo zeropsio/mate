@@ -206,16 +206,24 @@ function drawnPresses(model: ChangeCardModel): ReadonlyArray<DrawnPress> {
 
 const NO_PRESSES: ReadonlyArray<DrawnPress> = [];
 
-/** The one way back: it asks its Mate, or a piece's builder, by name to change it. */
-const askPress = (mate: string): DrawnPress => ({
+/**
+ * The one way back: it asks its Mate, or a piece's builder, by name to change it. At Pull request
+ * it also takes the Accept back, and its tooltip says so.
+ */
+const askPress = (mate: string, stop: PathStop, number: number | undefined): DrawnPress => ({
   act: "ask-to-change",
   label: PROCESS_PRESS_WORDS.askToChangeDraft(mate).label,
   look: "quiet",
+  ...(stop === 1 && number !== undefined ? { does: CHANGE_CARD_WORDS.tipAskBack(number) } : {}),
 });
 
 /** Its presses as the card and its sheet draw them: the stop's, then the quiet way back beside them. */
-const seatPresses = (model: ChangeCardModel, mate: string): ReadonlyArray<DrawnPress> =>
-  model.reply ? [...drawnPresses(model), askPress(mate)] : drawnPresses(model);
+const seatPresses = (
+  model: ChangeCardModel,
+  mate: string,
+  number: number | undefined,
+): ReadonlyArray<DrawnPress> =>
+  model.reply ? [...drawnPresses(model), askPress(mate, model.stop, number)] : drawnPresses(model);
 
 /** The word of the press that runs in its seat (Accepting…, Merging…). */
 const runningOf = ({ press }: ChangeCardModel): string | undefined =>
@@ -987,7 +995,7 @@ function OpenCard({
   // While its crew leads, the crew's words, progress and presses stand where the change's would.
   const leads = crew?.leads === true;
   const running = runningOf(model);
-  const presses = seatPresses(model, builder ?? mate);
+  const presses = seatPresses(model, builder ?? mate, number);
   const piecesShown = crew !== undefined && (pieces ?? crew.unfolds);
   // What waits on the reader stands as their own part under the crew's line, before its pieces:
   // their move, their answer and its presses, and what their last press said.
@@ -1740,7 +1748,7 @@ export function ChangeCardExpanded({
   const links = drawnLinks(model);
   // The press hovered or focused: the arrow and the band say where it takes the card.
   const [hovered, setHovered] = useState<CardPress | undefined>(undefined);
-  const offered = seatPresses(model, (process.part?.builder ?? process.mate).name);
+  const offered = seatPresses(model, (process.part?.builder ?? process.mate).name, number);
   const presses =
     offered.length === 0 ? null : (
       <CardPresses
