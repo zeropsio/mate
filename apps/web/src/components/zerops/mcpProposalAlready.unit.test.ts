@@ -1,7 +1,9 @@
 import { type McpServersList, ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { mcpProposalStands } from "../mcp/McpServers.logic";
 import {
+  mcpAddedInPart,
   mcpAskFace,
   mcpProgress,
   mcpProposalStatus,
@@ -289,4 +291,32 @@ it("MN-MCPADDEND: An approved MCP card on a Mate that keeps its adds is Adding u
   });
   expect(state).toEqual({ kind: "failed", words: expect.stringContaining("Config is broken.") });
   expect(main).toBe("Add Linear");
+});
+
+// witness: apps/web/src/components/zerops/proposal/mcpProposal.logic.ts | return list.agents.every((driver) => has.has(driver)) ? undefined : add.message; → return undefined;
+it("MN-MCPADDPART: An Add that took for some of the Mate's agents and not for others keeps the Mate's words on the card, and says nothing once every agent has the server; breaks: the card reads added while Codex never got the tool, and nobody hears why", () => {
+  const message = "linear was added for Claude, not for the rest. Codex's config is broken.";
+  const adds = [{ proposal: LINEAR.id, state: "failed" as const, message }];
+  const CODEX = ProviderDriverKind.make("codex");
+  expect([
+    mcpAddedInPart(LINEAR, { ...LIST, agents: [CLAUDE, CODEX], adds }),
+    mcpAddedInPart(LINEAR, { ...LIST, adds }),
+    mcpAddedInPart(LINEAR, { ...LIST, agents: [CLAUDE, CODEX], servers: [], adds }),
+  ]).toEqual([message, undefined, undefined]);
+});
+
+// witness: apps/web/src/components/mcp/McpServers.logic.ts | if (add?.state === "added" || → if (
+it("MN-MCPADDTOOLS: The Tools view shows a proposal as the Mate's own record of its Add says, over a decision HQ still holds as running, and as HQ's decision says on a Mate that keeps none; breaks: a tool added with the tab closed stays at Adding in Tools, or a failed one never says so", () => {
+  const list = (state: "added" | "failed") => ({
+    ...LIST,
+    adds: [{ proposal: LINEAR.id, state }],
+  });
+  expect([
+    mcpProposalStands(LINEAR.id, "running", list("added")),
+    mcpProposalStands(LINEAR.id, "running", list("failed")),
+    mcpProposalStands(LINEAR.id, "running", { ...LIST, adds: [] }),
+    mcpProposalStands(LINEAR.id, undefined, null),
+    mcpProposalStands(LINEAR.id, "failed", LIST),
+    mcpProposalStands(LINEAR.id, "declined", list("failed")),
+  ]).toEqual(["ended", "failed", "adding", "proposed", "failed", "ended"]);
 });

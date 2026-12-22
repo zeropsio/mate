@@ -549,6 +549,8 @@ export type HqProposalEffect =
       readonly projectId: string;
       readonly serviceIds: ReadonlyArray<string>;
       readonly writes: HqVaultRestartsStart["writes"];
+      /** The variable's name, so HQ knows this write in the project's history. */
+      readonly keys: ReadonlyArray<string>;
     }
   | {
       readonly kind: "mate.message" | "chief.message";

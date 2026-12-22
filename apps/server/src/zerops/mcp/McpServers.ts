@@ -536,6 +536,25 @@ export const make = Effect.fn("McpServers.make")(function* (options: McpServersO
     removed: cards.removed,
   };
 
+  // An add the restart cut ends here once, and the conversation that proposed it still hears.
+  if (adds.cut()) {
+    yield* Effect.forkDetach(
+      list("mcp.servers.cut", undefined).pipe(
+        Effect.flatMap(({ servers }) => adds.settleCut(servers)),
+        Effect.flatMap((added) =>
+          Effect.forEach(added, ({ proposal, name }) => ready.added(proposal, name), {
+            discard: true,
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.logWarning("zerops mcp: how an add the restart cut ended could not be read", {
+            detail: error.detail,
+          }),
+        ),
+      ),
+    );
+  }
+
   /** Each agent's edits, or the sentence that says why its config was left alone. */
   const plan = (
     stores: ReadonlyArray<McpAgentStore>,

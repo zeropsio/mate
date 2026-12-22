@@ -564,6 +564,7 @@ function Proposal({
         projectId: proposal.projectId,
         serviceIds: plan.restart.map((service) => service.serviceId),
         writes: writesOf(envWrite.scope),
+        keys: [envWrite.write.key],
       });
       if (refused !== null) {
         setRefusal(refused.words);

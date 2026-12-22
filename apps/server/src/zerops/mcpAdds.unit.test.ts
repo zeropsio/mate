@@ -1,12 +1,18 @@
 import { expect, it } from "@effect/vitest";
-import { McpServersError, type McpServersList } from "@t3tools/contracts";
+import { McpServersError, ProviderDriverKind, type McpServersList } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 
+import { MateEngine } from "../engine/MateEngine.ts";
+import { inertMateEngine } from "../engine/testing/inertEngine.ts";
+import { McpLive } from "../spi/mcpLive.ts";
+import * as McpServers from "./mcp/McpServers.ts";
 import { makeMcpAdds, type McpAddsFile } from "./mcp/mcpAdds.ts";
 
 const CARD = "3f2b1c9e-8a4d-4e6f-9b1a-2c3d4e5f6a7b";
+const OTHER_CARD = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f";
 const LIST: McpServersList = { servers: [], agents: [] };
 const LINEAR = [{ name: "linear" }];
 const listed = Effect.succeed(LIST);
@@ -78,5 +84,70 @@ it.effect(
         { proposal: CARD, state: "failed", message: "The Mate restarted before it was added." },
       ]);
       expect(after.shown(LINEAR)).toEqual([{ proposal: CARD, state: "added" }]);
+    }),
+);
+
+// witness: apps/server/src/zerops/mcp/McpServers.ts | ready.added(proposal, name), { → Effect.void, {
+it.effect(
+  "RH-MCPADDRESUME: A Mate that starts with a card's add the restart cut keeps how it ended and, where the server was written, reads the proposal's conversation so its agent hears, all once; breaks: the tool stands, the card says added and the agent that asked for it is never told",
+  () =>
+    Effect.gen(function* () {
+      const file = fileOf();
+      yield* file.write({
+        [CARD]: { name: "linear", state: "adding" },
+        [OTHER_CARD]: { name: "github", state: "adding" },
+      });
+      const heard = yield* Deferred.make<string>();
+      const live = yield* McpLive.pipe(
+        Effect.provide(
+          Layer.mock(McpLive)({
+            installedDrivers: Effect.succeed([ProviderDriverKind.make("codex")]),
+            status: () => Effect.succeed(undefined),
+            statusAll: Effect.succeed([]),
+          }),
+        ),
+      );
+      yield* McpServers.make({
+        files: {
+          read: (path) =>
+            Effect.succeed(
+              path === "/home/.codex/config.toml"
+                ? '[mcp_servers.linear]\nurl = "https://mcp.linear.app/mcp"\n'
+                : undefined,
+            ),
+          write: () => Effect.die("nothing is written here"),
+          locked: (_paths, effect) => effect,
+        },
+        live,
+        adds: file,
+        signInPage: "https://mate.example/mcp/oauth/callback",
+        relay: () => Effect.void,
+        newId: Effect.succeed("flow-1"),
+        paths: Effect.succeed({
+          cwd: "/work",
+          claudeConfigs: ["/home/.claude.json"],
+          codexConfigs: ["/home/.codex/config.toml"],
+          grokConfig: "/home/.grok/config.toml",
+          antigravityConfig: "/home/.gemini/config/mcp_config.json",
+          openCodeConfig: "/home/.config/opencode/opencode.json",
+        }),
+      }).pipe(
+        Effect.provide(
+          Layer.succeed(MateEngine, {
+            ...inertMateEngine,
+            wakeHeld: () => Effect.succeed(false),
+            finishedCalls: (naming) => Effect.as(Deferred.succeed(heard, naming), []),
+          }),
+        ),
+      );
+      expect(yield* Deferred.await(heard)).toBe(CARD);
+      expect(yield* file.read).toEqual({
+        [CARD]: { name: "linear", state: "added" },
+        [OTHER_CARD]: {
+          name: "github",
+          state: "failed",
+          message: "The Mate restarted before it was added.",
+        },
+      });
     }),
 );

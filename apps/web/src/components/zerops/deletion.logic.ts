@@ -612,6 +612,23 @@ export function deletionReview(input: {
   const { project, mate, holdings, choice } = input;
   const rows: DeletionRow[] = [];
   const mates = matesInProject(project, mate, input.mateNames ?? {});
+  /**
+   * An adoption's Zerops project beside its Mate: `stays` in the application once HQ placed it as a
+   * Mate; until then it is what its plain row says (`goes` when chosen), or in no application yet.
+   */
+  const joinedOf = (each: DeletionMate): "stays" | "goes" | "outside" => {
+    const kinds = project.placements.filter((placement) => placement.projectId === each.id);
+    if (kinds.some((placement) => MATE_KINDS.has(placement.kind))) return "stays";
+    return kinds.some(
+      (placement) =>
+        placement.kind === "plain" &&
+        placement.deletable &&
+        placement.name?.trim() &&
+        choice.fates[placement.projectId] === "goes",
+    )
+      ? "goes"
+      : "outside";
+  };
   for (const each of mates)
     rows.push({
       kind: "mate",
@@ -622,11 +639,13 @@ export function deletionReview(input: {
       switchable: false,
       line:
         each.adoption !== undefined
-          ? "Goes first, with what its setup made. The Zerops project it joined stays."
+          ? `Goes first, with what its setup made.${joinedOf(each) === "goes" ? "" : " The Zerops project it joined stays."}`
           : `Goes first, with its conversations and its workspace in Platform${each.services === undefined || each.services === 0 ? "" : oneOrMany(each.services, " and its 1 service", ` and its ${String(each.services)} services`)}`,
       summary:
         each.adoption !== undefined
-          ? `${each.name}, but not the Zerops project it joined`
+          ? joinedOf(each) === "goes"
+            ? `${each.name}, with what its setup made`
+            : `${each.name}, but not the Zerops project it joined`
           : lastMateGoes(each.name, each.services),
     });
   // HQ's one deletion of the project deletes every live Mate it names first, in its own job, and
@@ -742,7 +761,7 @@ export function deletionReview(input: {
   const parts = rows.filter(
     (row) => row.kind === "plain" || row.kind === "stage" || row.kind === "production",
   );
-  const joined = mates.some((each) => each.adoption !== undefined);
+  const joined = mates.some((each) => each.adoption !== undefined && joinedOf(each) === "stays");
   const partStays = joined || parts.some((row) => row.fate === "stays");
   const repos = holdings?.repos.filter((repo) => repo.role !== "setup") ?? [];
   for (const repo of repos) {
@@ -951,7 +970,6 @@ export function deletionReview(input: {
     stays,
     missing,
     ready: missing === null && deleteMateConfirmed(choice.projectName, project.name),
-    /** The Mates HQ deletes already, each by its own deletion; `start` waits until none stands. */
     start,
     submit: `Delete ${project.name}`,
   };
