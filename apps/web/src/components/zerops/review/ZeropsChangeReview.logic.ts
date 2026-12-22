@@ -18,14 +18,23 @@ const FILES_OPEN_MOST = 20;
 
 /**
  * Which of a change sheet's folds start open: the Description beside the conversation (never wide),
- * and its Files while they are few; while the sheet walks several changes both start closed, so
- * each reads by its Now first.
+ * and a Draft's Files, which its reader tries before Accept, while they are known and few (`files`:
+ * none where HQ recorded none); while the sheet walks several changes both start closed, so each
+ * reads by its Now first.
  */
-export function sheetFoldsOpen(facts: { readonly files: number; readonly walking: boolean }): {
+export function sheetFoldsOpen(facts: {
+  readonly draft: boolean;
+  readonly files: number | undefined;
+  readonly walking: boolean;
+}): {
   readonly whatChanged: boolean;
   readonly files: boolean;
 } {
-  return { whatChanged: !facts.walking, files: !facts.walking && facts.files <= FILES_OPEN_MOST };
+  return {
+    whatChanged: !facts.walking,
+    files:
+      facts.draft && !facts.walking && facts.files !== undefined && facts.files <= FILES_OPEN_MOST,
+  };
 }
 
 /** How many files a wide sheet opens on their diff at most: Now beside them stays the point. */

@@ -345,6 +345,13 @@ export function changeHoldRepo(change: {
     ?.repo;
 }
 
+/** Whether HQ stands a change at its Draft, which its reader tries before Accept. */
+export function standsAtDraft(change: {
+  readonly standing?: { readonly draft?: unknown } | null | undefined;
+}): boolean {
+  return change.standing?.draft != null;
+}
+
 /**
  * The first repository whose accepted head GitHub does not hold, by HQ's merge route: GitHub
  * refused its push (`github_refused`, with GitHub's words), else it shares no history with the

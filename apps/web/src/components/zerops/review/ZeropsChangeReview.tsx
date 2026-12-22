@@ -86,7 +86,7 @@ import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gi
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { changeHoldRepo } from "@t3tools/client-runtime/zerops/work/workStep";
+import { changeHoldRepo, standsAtDraft } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { ReviewFrame } from "./ZeropsReview.logic";
 import { useReviewWide, WorkSheetChecksPassed } from "./WorkSheet";
 import { useReviewHold } from "./ZeropsReviewDialog";
@@ -590,7 +590,8 @@ export function ChangeReviewView({
   // The Description stands open beside the conversation, where the Draft is tried; wide, the files
   // beside it say it, and it folds away.
   const foldsOpen = sheetFoldsOpen({
-    files: detail?.review.files?.length ?? 0,
+    draft: detail !== undefined && standsAtDraft(detail.change),
+    files: detail?.review.files?.length,
     walking: props.queue?.onPrevious !== undefined || props.queue?.onNext !== undefined,
   });
   const descriptionBeside = useReviewFold(foldsOpen.whatChanged);
