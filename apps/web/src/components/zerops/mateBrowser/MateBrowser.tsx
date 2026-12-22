@@ -21,6 +21,7 @@ import type { CopyFollow } from "@t3tools/client-runtime/zerops/changeSites";
 import { framedPlace } from "@t3tools/client-runtime/zerops/addressFirst";
 import { PLACE_STOP } from "@t3tools/client-runtime/zerops/phaseWords";
 import { isBrowsableUrl } from "@t3tools/client-runtime/zerops/mateParts";
+import { partName } from "@t3tools/client-runtime/zerops";
 import {
   ArrowUpRightIcon,
   CheckIcon,
@@ -673,9 +674,15 @@ function useKeptFrames(current: KeptFrame | undefined): ReadonlyArray<KeptFrame>
   );
 }
 
-/** A part's name, as its tiles say it: never its host, which copy and the tooltip carry. */
-const partName = (address: AppAddress): string =>
-  address.part ?? address.change?.part ?? address.host;
+/**
+ * A part's name as its tiles and the chat's card say it (`partName` of the part a Draft's copy
+ * serves, else of the address's own part): never a pool copy's machine name, nor its host, which
+ * copy and the tooltip carry.
+ */
+const partWord = (address: AppAddress): string => {
+  const part = address.change?.part ?? address.part;
+  return part === undefined ? address.host : partName(part);
+};
 
 /**
  * The App's bar beside a conversation: the part shown by its name (its host in the tooltip, or
@@ -704,7 +711,7 @@ export function PanelAppBar({
   const several = choices.length > 1;
   const name =
     address === undefined ? null : (
-      <span className="truncate font-medium text-foreground">{partName(address)}</span>
+      <span className="truncate font-medium text-foreground">{partWord(address)}</span>
     );
   return (
     <PanelPageBar
@@ -760,7 +767,9 @@ export function PanelAppBar({
             }
           >
             {name}
-            <span className="truncate text-muted-foreground">{address.host}</span>
+            {partWord(address) === address.host ? null : (
+              <span className="truncate text-muted-foreground">{address.host}</span>
+            )}
             <ChevronDownIcon className="text-muted-foreground" />
           </MenuTrigger>
           <MenuPopup align="start" width="fit">
@@ -771,13 +780,20 @@ export function PanelAppBar({
                   if (each.host !== address.host) onShow(each.url);
                 }}
               >
-                <span className="truncate">{partName(each)}</span>
-                <span className="truncate text-muted-foreground">{each.host}</span>
+                <span className="truncate">{partWord(each)}</span>
+                {partWord(each) === each.host ? null : (
+                  <span className="truncate text-muted-foreground">{each.host}</span>
+                )}
                 {each.host === address.host ? <CheckIcon className="ms-auto" /> : null}
               </MenuItem>
             ))}
           </MenuPopup>
         </Menu>
+      ) : partWord(address) === address.host ? (
+        // Its name is its host: said once.
+        <span className="flex min-w-0 items-center text-body" data-mate-bar-address={address.host}>
+          {name}
+        </span>
       ) : (
         <Tooltip>
           <TooltipTrigger
