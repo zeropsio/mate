@@ -348,12 +348,12 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
   "release-asked": {
     place: ({ asked }) => asked.name,
     soon: () => SOON.asked,
-    phrase: ({ asked }) => workNeedPhrase("release", asked.name),
+    phrase: ({ asked }) => `Review ${asked.name}'s release`,
     row: ({ asked }) => ({
       title: releaseAskWords(asked),
       place: asked.name,
       mark: null,
-      word: workNeedWord("release"),
+      word: NEED_WORDS.review,
       opens: "release",
     }),
   },

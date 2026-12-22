@@ -187,6 +187,12 @@ export function useFlowVerbs(): FlowVerbs {
       else void operations.untilEnd(requestId, orgId).then(done);
       if (reason !== null) {
         if (says) publish(board, { trouble: reason });
+        // Its answer was lost, so it is said as unconfirmed only until HQ's records show it taken.
+        if (progress.stage === "uncertain")
+          void operations.untilApplied(requestId).then((applied) => {
+            if (applied === "applied" && board.trouble === HQ_WRITE_UNCERTAIN)
+              publish(board, { trouble: null });
+          });
         return {
           ok: false,
           reason,
