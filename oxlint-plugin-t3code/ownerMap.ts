@@ -551,6 +551,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`devWork` from the work door, joined with the application's addresses through `devWorkOf`",
   },
   {
+    // What a Mate's copy holds that HQ does not yet (its commits since the change's head, its edits
+    // not committed), read once from the Mate's computer, and a note on a diff's lines to the
+    // conversation's composer: the side panel's Changes.
+    concept: "a copy's work beyond its change",
+    owner: [`${WEB}/zerops/useCopyWork.ts`, `${WEB}/zerops/useChangeCopyAhead.ts`],
+    answer: [
+      "useCopyWork",
+      "CopyWork",
+      "useChangeCopyAhead",
+      "useCopyAheadOfDrafts",
+      "useLineNote",
+      "ChangeConversation",
+      "AHEAD_TITLES",
+    ],
+    derive: [],
+    read: "`useChangeCopyAhead` (a Draft's copy against its head HQ holds) and `useCopyAheadOfDrafts` (the merged app's) over `useCopyWork`'s `reviewPreview`; a line's note through `useLineNote`",
+  },
+  {
     // What a Mate's merged app holds beyond Production, as the side panel's Changes lists it.
     concept: "merged app changes",
     owner: [`${PROJECTIONS}/work/mergedApp.ts`, `${PROJECTIONS}/work/index.ts`],

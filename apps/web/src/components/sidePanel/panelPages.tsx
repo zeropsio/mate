@@ -5,7 +5,10 @@
  * its subagents) a page reads from `usePanelConversation`. No page reads which page is open or
  * draws a head: the frame names it, and its insides are built from `PanelPageParts`.
  */
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { CheckoutLease } from "@t3tools/client-runtime/zerops";
+import type { ComposerThreadTarget } from "~/composerDraftStore";
+import { AHEAD_TITLES, useLineNote } from "~/zerops/useChangeCopyAhead";
 import type { HqChangeRepo } from "@t3tools/shared/hqChanges";
 import type { MateReach } from "@t3tools/shared/mateReach";
 import { useNavigate } from "@tanstack/react-router";
@@ -32,7 +35,7 @@ import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { MateFaceAsMark } from "~/components/zerops/primitives";
 import { PanelBrowser } from "~/components/zerops/mateBrowser/PanelBrowser";
-import type { PanelTerminals } from "~/rightPanelStore";
+import { useRightPanelStore, type PanelTerminals } from "~/rightPanelStore";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 
@@ -59,6 +62,7 @@ import {
   type PanelPlace,
   type PanelSubject,
   type PanelVisit,
+  type PanelVersions,
 } from "./sidePanel.logic";
 
 /** The Mate whose panel it is. */
@@ -77,6 +81,8 @@ export interface PanelPageInput {
   readonly mate: PanelMate;
   /** The version heading the panel; `null` while it is read, or for a panel with no app. */
   readonly subject: PanelSubject | null;
+  /** Every version the panel can be about (`panelVersions`): the Mate's open Drafts first. */
+  readonly versions: PanelVersions;
   /** What the person may do here: the Mate's doors for them, and whether they write in its chat. */
   readonly may: MateReach & { readonly write: boolean };
 }
@@ -97,6 +103,19 @@ export interface PanelConversation {
       | { readonly url: string; readonly copy?: { readonly number: number } }
       | undefined;
     readonly chosenSite: boolean;
+  };
+  /**
+   * What Changes reads of the conversation: its composer, where a note on a line goes, and its code
+   * folder and leases on the Mate's computer, whose work HQ does not hold yet; none for a
+   * conversation that cannot write, or holds no code.
+   */
+  readonly changes: {
+    readonly composerDraftTarget: ComposerThreadTarget | null;
+    readonly copy: {
+      readonly environmentId: EnvironmentId;
+      readonly cwd: string;
+      readonly leases: ReadonlyArray<CheckoutLease>;
+    } | null;
   };
   readonly files:
     | (Omit<Props<typeof FilePreviewPanel>, "relativePath" | "revealLine" | "revealRequestId"> & {
@@ -240,12 +259,18 @@ function AppPlace({ threadRef, mate, subject }: PanelPageInput) {
  * change, as its sheet shows it; for the merged app (and Stage), what it holds beyond Production.
  * Work the Mate has not pushed is not in it.
  */
-function ChangesPlace({ mate, subject }: PanelPageInput) {
+/** Where a note on lines no Draft holds yet goes in the message. */
+const COPY_NOTES = { id: "copy", title: AHEAD_TITLES.none } as const;
+
+function ChangesPlace({ threadRef, mate, subject, versions }: PanelPageInput) {
+  const changes = usePanelConversation()?.changes;
+  const onLineNote = useLineNote(changes?.composerDraftTarget ?? null, COPY_NOTES);
   if (subject?.kind === "draft" && mate.groupId !== undefined)
     return (
       <PageLoading>
         {/* The Draft's sheet as the panel's page: the panel's head names it. */}
         <LazyChangeReview
+          conversation={changes}
           frame="panel"
           key={subject.number}
           target={{ kind: "change", groupId: mate.groupId, number: subject.number }}
@@ -254,8 +279,20 @@ function ChangesPlace({ mate, subject }: PanelPageInput) {
       </PageLoading>
     );
   // The merged app, and Stage, which runs what is merged: what is merged and not out yet, then
-  // what Production's release brought.
-  if (mate.groupId !== undefined) return <MergedChanges groupId={mate.groupId} />;
+  // what Production's release brought; first what the Mate's copy holds that no Draft does.
+  const newest = versions.subjects.find((each) => each.kind === "draft");
+  if (mate.groupId !== undefined)
+    return (
+      <MergedChanges
+        copy={changes?.copy ?? null}
+        groupId={mate.groupId}
+        newestDraft={newest?.kind === "draft" ? newest.number : undefined}
+        onLineNote={onLineNote}
+        onOpenDraft={(number) =>
+          useRightPanelStore.getState().choose(threadRef, { kind: "draft", number })
+        }
+      />
+    );
   return (
     <PanelEmpty mark={<FileDiffIcon />} title={MERGED_CHANGES_WORDS.nothing}>
       {MERGED_CHANGES_WORDS.nothingLine}

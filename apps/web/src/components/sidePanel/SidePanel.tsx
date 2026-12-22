@@ -38,10 +38,10 @@ import {
   panelVisits,
   PANEL_PLACE_WORDS,
   placeOfLetter,
-  VISIT_WORDS,
   type PanelSubject,
   type PanelVersions,
 } from "./sidePanel.logic";
+import { MergedChangesCount } from "./MergedChanges";
 import { SubjectMenu } from "./SubjectMenu";
 
 /** What a visit's way back says: where it goes. */
@@ -206,7 +206,7 @@ export function SidePanel({
     lastKey.current = pageKey;
   }, [pageKey]);
 
-  const input: PanelPageInput = { threadRef, mate, subject, may };
+  const input: PanelPageInput = { threadRef, mate, subject, versions, may };
   const head: FrameHead =
     visit === undefined
       ? {
@@ -220,19 +220,24 @@ export function SidePanel({
             />
           ),
           place,
-          ...(subject?.kind === "draft" && mate.groupId !== undefined
-            ? {
-                counts: {
-                  changes: (
-                    <DraftFilesCount
-                      appId={mate.groupId}
-                      key={subject.number}
-                      number={subject.number}
-                    />
-                  ),
-                },
-              }
-            : {}),
+          ...(mate.groupId === undefined
+            ? {}
+            : subject?.kind === "draft"
+              ? {
+                  counts: {
+                    changes: (
+                      <DraftFilesCount
+                        appId={mate.groupId}
+                        key={subject.number}
+                        number={subject.number}
+                      />
+                    ),
+                  },
+                }
+              : subject?.kind === "main" || subject?.kind === "stage"
+                ? // The merged app's Changes counts the changes that wait for a release.
+                  { counts: { changes: <MergedChangesCount groupId={mate.groupId} /> } }
+                : {}),
           onPlace: (next) => panel.openPlace(threadRef, next),
         }
       : {

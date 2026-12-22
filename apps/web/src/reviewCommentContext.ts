@@ -258,6 +258,42 @@ export function buildFileReviewComment(input: {
   };
 }
 
+/**
+ * A note on lines of a change's diff as its page draws it (`ReviewDiff`): the lines picked, each
+ * with its sign, numbered by the side it stands on, in its change's section or its copy's.
+ */
+export function buildChangeLinesComment(input: {
+  id: string;
+  /** What the lines belong to: a change (`change:<n>`, "#N title"), or a copy's own work. */
+  section: { readonly id: string; readonly title: string };
+  filePath: string;
+  /** The picked lines, top to bottom: their sign and number, and their text. */
+  lines: ReadonlyArray<{
+    readonly sign: "+" | "-" | " ";
+    readonly number: number;
+    readonly text: string;
+  }>;
+  /** Where the first and last picked line stand among the diff's rows. */
+  startIndex: number;
+  endIndex: number;
+  text: string;
+}): ReviewCommentContext {
+  const first = input.lines[0]?.number ?? 0;
+  const last = input.lines.at(-1)?.number ?? first;
+  return {
+    id: input.id,
+    sectionId: input.section.id,
+    sectionTitle: input.section.title,
+    filePath: input.filePath,
+    startIndex: input.startIndex,
+    endIndex: input.endIndex,
+    rangeLabel: first === last ? `L${String(first)}` : `L${String(first)} to L${String(last)}`,
+    text: input.text.trim(),
+    diff: input.lines.map((line) => `${line.sign}${line.text}`).join("\n"),
+    fenceLanguage: "diff",
+  };
+}
+
 function inferReviewCommentFenceLanguage(filePath: string): string {
   const normalizedPath = filePath.replaceAll("\\", "/");
   const fileName = normalizedPath.slice(normalizedPath.lastIndexOf("/") + 1).toLowerCase();

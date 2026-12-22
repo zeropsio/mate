@@ -39,7 +39,12 @@ import type { AppAddress } from "@t3tools/client-runtime/data/projections/place"
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 
 import { MergedChangesView } from "~/components/sidePanel/MergedChanges";
-import type { KitReviewFiles } from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
+import {
+  reviewFiles,
+  type KitReviewFiles,
+} from "@t3tools/client-runtime/zerops/__fixtures__/changeReview";
+import { ChangeReviewView } from "~/components/zerops/review/ZeropsChangeReview";
+import type { AheadFiles } from "~/components/zerops/review/ZeropsReviewSurface";
 
 import {
   FOOTER_WORK,
@@ -389,6 +394,7 @@ const input = (
   threadRef: THREAD,
   mate,
   subject,
+  versions: VERSIONS,
   may,
 });
 
@@ -503,7 +509,13 @@ const changesOf = (
     title = FOOTER_WORK.title,
     crew = false,
     phone = false,
+    number = FOOTER_WORK.number,
+    ahead,
   }: {
+    /** Each Draft its own number: one Draft carries one count on Changes in every state. */
+    readonly number?: number;
+    /** What its Mate's copy holds that it does not yet. */
+    readonly ahead?: KitReviewFiles;
     readonly described?: boolean;
     readonly title?: string;
     readonly crew?: boolean;
@@ -512,7 +524,7 @@ const changesOf = (
 ) =>
   scene({
     phone,
-    head: places({ ...DRAFT, number: FOOTER_WORK.number, title }, "changes", {
+    head: places({ ...DRAFT, number, title }, "changes", {
       changes: <TabCount>{files.files.length}</TabCount>,
     }),
     page: "changes",
@@ -520,8 +532,10 @@ const changesOf = (
       builtMs: SHEET_BUILT_MS,
       face: SHEET_LARK,
       frame: "panel",
+      onLineNote: ignore,
       ...(crew ? { crew: SHEET_CREW } : {}),
-      work: { ...FOOTER_WORK, title, body: described ? FOOTER_WORK.body : "", files },
+      ...(ahead === undefined ? {} : { ahead: aheadOf(`Not in #${String(number)} yet`, ahead) }),
+      work: { ...FOOTER_WORK, number, title, body: described ? FOOTER_WORK.body : "", files },
     }),
   });
 
@@ -539,18 +553,63 @@ const MERGED_READ = {
 } as const;
 
 /** The merged app's Changes, as HQ's Work says them, at a still clock. */
-const mergedOf = (changes: Parameters<typeof MergedChangesView>[0]["changes"]) =>
+const mergedOf = (
+  changes: Parameters<typeof MergedChangesView>[0]["changes"],
+  ahead?: KitReviewFiles,
+  newestDraft?: number,
+) =>
   scene({
-    head: places({ kind: "main" }, "changes"),
+    head: places(
+      { kind: "main" },
+      "changes",
+      changes.kind === "read" && changes.merged.length > 0
+        ? { changes: <TabCount>{changes.merged.length}</TabCount> }
+        : undefined,
+    ),
     page: "changes",
     children: (
       <MergedChangesView
+        ahead={ahead === undefined ? undefined : aheadOf("Not in a Draft yet", ahead)}
         changes={changes}
+        newestDraft={newestDraft}
         now={Date.parse("2026-12-22T09:00:00Z")}
+        onLineNote={ahead === undefined ? undefined : ignore}
         onOpen={ignore}
+        onOpenDraft={ignore}
       />
     ),
   });
+
+/** A copy's work as its group draws it, from fixture files and their diffs. */
+function aheadOf(title: string, files: KitReviewFiles): AheadFiles {
+  return {
+    title,
+    files: files.files.map((file) => ({
+      path: file.path,
+      status: "unknown",
+      additions: file.added ?? 0,
+      deletions: file.deleted ?? 0,
+    })),
+    diffOf: (path) => files.diffs.get(path) ?? { kind: "read", file: undefined, cut: false },
+    onReadAgain: ignore,
+  };
+}
+
+/** What a Mate's copy holds beyond its Draft: a commit not pushed yet and an edit not committed. */
+const AHEAD_FILES = reviewFiles(
+  [
+    "diff --git a/web/src/delivery/estimate.ts b/web/src/delivery/estimate.ts",
+    "--- a/web/src/delivery/estimate.ts",
+    "+++ b/web/src/delivery/estimate.ts",
+    "@@ -12,4 +12,5 @@ export function estimate(order: Order) {",
+    "   const days = carrierDays(order.address);",
+    "-  return days;",
+    "+  // Weekends add a day where the carrier rests.",
+    "+  return days + weekendDays(order.placedAt, days);",
+    " }",
+  ].join("\n"),
+  [["web/src/delivery/estimate.ts", 2, 1]],
+);
 
 /** Each state of the flow, as the frame draws it. */
 export const sidePanelFixtures = {
@@ -575,7 +634,7 @@ export const sidePanelFixtures = {
     children: <AppNothingRuns mate={WREN} subject={{ kind: "main" }} />,
   }),
   stopped: scene({
-    head: places(DRAFT, "app"),
+    head: places(DRAFT, "app", { changes: <TabCount>{4}</TabCount> }),
     page: "app",
     children: <App addresses={[stoppedDraft]} url={stoppedDraft.url} />,
   }),
@@ -596,7 +655,7 @@ export const sidePanelFixtures = {
   "data-reader": dataScene({ kind: "none" }, { reader: true }),
   "data-phone": dataScene({ kind: "none" }, { phone: true }),
   "app-asleep": scene({
-    head: places(DRAFT, "app"),
+    head: places(DRAFT, "app", { changes: <TabCount>{4}</TabCount> }),
     page: "app",
     children: (
       <AppAt address={asleepDraft}>
@@ -611,7 +670,7 @@ export const sidePanelFixtures = {
     ),
   }),
   "app-asleep-plain": scene({
-    head: places(DRAFT, "app"),
+    head: places(DRAFT, "app", { changes: <TabCount>{4}</TabCount> }),
     page: "app",
     children: (
       <AppAt address={asleepDraft}>
@@ -626,7 +685,7 @@ export const sidePanelFixtures = {
     ),
   }),
   "app-waking": scene({
-    head: places(DRAFT, "app"),
+    head: places(DRAFT, "app", { changes: <TabCount>{4}</TabCount> }),
     page: "app",
     children: (
       <AppAt address={asleepDraft}>
@@ -641,7 +700,7 @@ export const sidePanelFixtures = {
     ),
   }),
   "app-stopped-picture": scene({
-    head: places(DRAFT, "app"),
+    head: places(DRAFT, "app", { changes: <TabCount>{4}</TabCount> }),
     page: "app",
     children: (
       <AppAt address={stoppedDraft}>
@@ -650,15 +709,45 @@ export const sidePanelFixtures = {
     ),
   }),
   "changes-draft": changesOf({ ...FOOTER_WORK.files, files: FOOTER_WORK.files.files.slice(0, 1) }),
-  "changes-three": changesOf(THREE_FILES),
-  "changes-forty": changesOf(FORTY_FILES),
+  "changes-three": changesOf(THREE_FILES, { number: 12 }),
+  "changes-forty": changesOf(FORTY_FILES, { number: 13 }),
   "changes-crew-230": changesOf(GAME_FILES, {
+    number: 14,
     crew: true,
     title:
       "Checkout rebuilt: saved addresses, delivery estimates, and a receipt anyone can forward",
   }),
-  "changes-long-path": changesOf(LONG_PATH, { described: false }),
+  "changes-long-path": changesOf(LONG_PATH, { described: false, number: 15 }),
+  "changes-ahead": changesOf(THREE_FILES, { number: 12, ahead: AHEAD_FILES }),
+  "changes-stopped": changesOf(THREE_FILES, { number: 12 }),
+  "changes-failed": scene({
+    head: places(
+      { ...DRAFT, number: 16, title: "Show the stock left beside each size" },
+      "changes",
+    ),
+    page: "changes",
+    children: <ChangeReviewView frame="panel" onReadAgain={ignore} />,
+  }),
+  "changes-reading": scene({
+    head: places({ ...DRAFT, number: 12, title: FOOTER_WORK.title }, "changes", {
+      changes: <TabCount>{3}</TabCount>,
+    }),
+    page: "changes",
+    children: (
+      <ChangeReviewView
+        frame="panel"
+        known={{
+          appId: "nextstore",
+          face: { state: "phase", stop: 1, number: 12, title: FOOTER_WORK.title, said: "Draft" },
+        }}
+        reading
+      />
+    ),
+  }),
+  "merged-ahead": mergedOf(MERGED_READ, AHEAD_FILES),
+  "merged-nothing-draft": mergedOf({ kind: "read", merged: [], live: undefined }, undefined, 2),
   "changes-phone": changesOf(GAME_FILES, {
+    number: 14,
     crew: true,
     phone: true,
     title:

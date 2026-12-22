@@ -49,11 +49,33 @@ export default {
       group: "Changes",
     },
     {
+      id: "changes-ahead",
+      label: "Its Mate's copy holds more: Not in #12 yet first",
+      group: "Changes",
+    },
+    {
+      id: "changes-stopped",
+      label: "Its Mate stopped: Changes reads HQ, nothing of the copy",
+      group: "Changes",
+    },
+    { id: "changes-failed", label: "HQ didn't answer for the change", group: "Changes" },
+    { id: "changes-reading", label: "The change still read from HQ", group: "Changes" },
+    {
       id: "merged-changes",
       label: "The merged app: merged, then what the live release brought",
       group: "Changes",
     },
     { id: "merged-nothing", label: "The merged app with nothing merged yet", group: "Changes" },
+    {
+      id: "merged-nothing-draft",
+      label: "Nothing merged yet, a Draft open: Open #2",
+      group: "Changes",
+    },
+    {
+      id: "merged-ahead",
+      label: "The merged app, the copy's work in no Draft yet first",
+      group: "Changes",
+    },
     { id: "merged-reading", label: "The merged app's changes still read", group: "Changes" },
     { id: "merged-failed", label: "The merged app's changes HQ didn't answer", group: "Changes" },
     { id: "several-addresses", label: "A version that answers at two addresses", group: "Places" },

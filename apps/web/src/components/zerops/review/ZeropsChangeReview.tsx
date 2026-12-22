@@ -79,7 +79,13 @@ import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { DescriptionLead } from "./ReviewDescription";
+import { PanelFailure } from "~/components/sidePanel/PanelPageParts";
 import { ChangeFilePicture } from "./ChangeFilePicture";
+import {
+  useChangeCopyAhead,
+  useLineNote,
+  type ChangeConversation,
+} from "~/zerops/useChangeCopyAhead";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, versionTime } from "./ZeropsChangeReview.logic";
@@ -95,6 +101,8 @@ import { useReviewHold } from "./ZeropsReviewDialog";
 import {
   ReviewFailed,
   ReviewFiles,
+  type AheadFiles,
+  type LineNote,
   ReviewSection,
   useReviewFold,
   type ReviewButton,
@@ -104,6 +112,12 @@ import {
 } from "./ZeropsReviewSurface";
 
 type WriteAction = ChangeSheetWrite;
+
+/** What the side panel's Changes says where HQ did not answer for the change. */
+const CHANGE_PAGE_WORDS = {
+  failed: "The change didn't load.",
+  failedWhy: "HQ isn't answering.",
+} as const;
 
 /** The History fold: its versions, each accepted when, the one on the Preview marked. */
 const HISTORY_WORDS = {
@@ -116,6 +130,12 @@ const NOTHING_TO_CLOSE = () => {};
 
 interface ChangeReviewProps {
   readonly target: ChangeSheetTarget;
+  /**
+   * The conversation that shows it (the side panel's Changes): its composer, where a note on a
+   * line goes, and its copy on the Mate's computer, whose work the change does not hold yet. None
+   * where no conversation holds it (its floating sheet opened elsewhere).
+   */
+  readonly conversation?: ChangeConversation | undefined;
   readonly frame?: ReviewFrame;
   readonly trail?: ReactNode;
   readonly titleId: string | undefined;
@@ -229,9 +249,16 @@ function AdmittedChangeReview({
     onCursor,
   });
   const { change } = side;
+  const ahead = useChangeCopyAhead(detail, props.conversation);
+  const onLineNote = useLineNote(props.conversation?.composerDraftTarget ?? null, {
+    id: `change:${String(change.number)}`,
+    title: `#${String(change.number)} ${change.title}`,
+  });
   return (
     <ChangeReviewView
       {...props}
+      ahead={ahead}
+      onLineNote={onLineNote}
       builtMs={target.builtMs}
       comments={side.comments}
       commits={side.commits}
@@ -396,6 +423,10 @@ function ReviewVersionPages({
 type Commits = Parameters<typeof ReviewCommits>[0]["commits"];
 export interface ChangeReviewViewProps {
   readonly detail?: ChangeSheetDetail | undefined;
+  /** What its Mate's copy holds that it does not yet (`useChangeCopyAhead`): a group of its own. */
+  readonly ahead?: AheadFiles | undefined;
+  /** A note on a diff's lines, to the conversation's composer; none where nobody may write one. */
+  readonly onLineNote?: ((note: LineNote) => void) | undefined;
   /** What the sheet reads beside its change (`changeSheet`): its Mate, its people, its delivery. */
   readonly sources?: ChangeSheetSources | undefined;
   readonly watching?: boolean;
@@ -655,6 +686,15 @@ export function ChangeReviewView({
       </WorkCardSheet>
     );
   }
+  // As the side panel's page, a change HQ did not answer for says so as every page does.
+  if (detail === undefined && frame === "panel" && props.reading !== true)
+    return (
+      <PanelFailure
+        cause={CHANGE_PAGE_WORDS.failed}
+        onRetry={props.onReadAgain}
+        why={CHANGE_PAGE_WORDS.failedWhy}
+      />
+    );
   if (detail === undefined) {
     const title = props.reading === true ? "Reading change…" : "Change unavailable";
     return (
@@ -1104,6 +1144,8 @@ export function ChangeReviewView({
             ? undefined
             : { onShow: props.files?.show }
         }
+        ahead={props.ahead}
+        comment={props.onLineNote}
         onOpen={props.diffs?.ask}
         onRetry={props.files?.retry}
         pictureOf={

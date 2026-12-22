@@ -5202,6 +5202,13 @@ function ConversationView(props: ChatViewProps) {
         site: storedRightPanel.site,
         chosenSite: storedRightPanel.subject?.kind === "site",
       },
+      changes: {
+        composerDraftTarget: conversationOffers.write ? composerDraftTarget : null,
+        copy:
+          activeProject && gitCwd
+            ? { environmentId: activeProject.environmentId, cwd: gitCwd, leases: mateLeases }
+            : null,
+      },
       files:
         !activeProject || !gitCwd
           ? null

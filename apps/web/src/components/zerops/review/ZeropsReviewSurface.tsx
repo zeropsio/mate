@@ -14,13 +14,18 @@ import {
   FileImageIcon,
   FolderIcon,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { RefreshCwIcon } from "lucide-react";
+import { Textarea } from "~/components/ui/textarea";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Failure } from "~/components/ui/failure";
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
 import { GitBrowserLink, type GitLink } from "../gitBrowser/GitBrowserLink";
 import { ZeropsDeployAnswer, type DeployWhereRow } from "../ZeropsDeployAnswer";
+import type { AheadFiles, LineNote } from "~/zerops/useChangeCopyAhead";
+
+export type { AheadFiles, LineNote } from "~/zerops/useChangeCopyAhead";
 import { changeFileLetter, diffFold, type ReleaseChangeRow } from "./ZeropsReview.logic";
 import {
   changeFileGroups,
@@ -227,6 +232,8 @@ export function ReviewFiles({
   diffOf,
   fileAt,
   pictureOf,
+  ahead,
+  comment,
   notRecorded,
   onOpen,
   onRetry,
@@ -237,6 +244,13 @@ export function ReviewFiles({
   readonly fileAt?: ((path: string) => GitLink) | undefined;
   /** A picture the change holds, drawn from its bytes; absent, a picture shows as its diff does. */
   readonly pictureOf?: ((path: string) => ReactNode) | undefined;
+  /**
+   * What its Mate's copy holds that it does not yet, read from the Mate's computer: its own group
+   * first, the same rows; none where the copy holds nothing more or the Mate does not answer.
+   */
+  readonly ahead?: AheadFiles | undefined;
+  /** A note on a diff's lines, to the conversation's composer; none where nobody may write one. */
+  readonly comment?: ((note: LineNote) => void) | undefined;
   /** Why the files could not be read, where they could not. */
   readonly failed?: string | undefined;
   readonly diffOf: (path: string) => ReviewDiffState;
@@ -306,7 +320,7 @@ export function ReviewFiles({
   }
   const toggle = (path: string) => {
     setTouched(true);
-    if (!open.has(path)) onOpen?.(path);
+    if (!open.has(path) && !path.startsWith(AHEAD)) onOpen?.(path);
     setOpen((current) => {
       const next = new Set(current);
       if (next.has(path)) next.delete(path);
@@ -314,35 +328,70 @@ export function ReviewFiles({
       return next;
     });
   };
-  const entry = (each: FileEntry<ReviewFileRow>): ReactNode =>
-    each.kind === "folder" ? (
-      <FolderRow
-        expanded={open.has(each.path)}
-        folder={each}
-        key={each.path}
-        onToggle={() => toggle(each.path)}
-      >
-        {fileEntries(each.files, each.path).map(entry)}
-      </FolderRow>
-    ) : (
-      <FileRow
-        diff={open.has(each.file.path) ? diffOf(each.file.path) : undefined}
-        expanded={open.has(each.file.path)}
-        file={each.file}
-        key={each.file.path}
-        onRetry={onRetry}
-        // A file the change deletes is in none of its commits any more.
-        open={changeFileLetter(each.file.status) === "D" ? undefined : fileAt?.(each.file.path)}
-        onToggle={() => toggle(each.file.path)}
-        picture={
-          pictureOf === undefined || changeFileKind(each.file.path) !== "pictures"
-            ? undefined
-            : pictureOf
-        }
-      />
-    );
+  const entryOf =
+    (from: (path: string) => ReviewDiffState, prefix: string) =>
+    (each: FileEntry<ReviewFileRow>): ReactNode =>
+      each.kind === "folder" ? (
+        <FolderRow
+          expanded={open.has(prefix + each.path)}
+          folder={each}
+          key={each.path}
+          onToggle={() => toggle(prefix + each.path)}
+        >
+          {fileEntries(each.files, each.path).map(entryOf(from, prefix))}
+        </FolderRow>
+      ) : (
+        <FileRow
+          comment={comment}
+          diff={open.has(prefix + each.file.path) ? from(each.file.path) : undefined}
+          expanded={open.has(prefix + each.file.path)}
+          file={each.file}
+          key={each.file.path}
+          onRetry={onRetry}
+          // A file the change deletes is in none of its commits any more.
+          open={
+            prefix !== "" || changeFileLetter(each.file.status) === "D"
+              ? undefined
+              : fileAt?.(each.file.path)
+          }
+          onToggle={() => toggle(prefix + each.file.path)}
+          picture={
+            prefix !== "" ||
+            pictureOf === undefined ||
+            changeFileKind(each.file.path) !== "pictures"
+              ? undefined
+              : pictureOf
+          }
+        />
+      );
+  const entry = entryOf(diffOf, "");
   return (
     <div className="grid min-w-0 gap-7" data-review-files="">
+      {ahead === undefined || ahead.files.length === 0 ? null : (
+        <section className="grid min-w-0 gap-2" data-review-file-group="ahead">
+          <div className="flex min-w-0 items-center gap-2">
+            <Text render={<h3 />} variant="label">
+              {ahead.title}
+            </Text>
+            <span className="ms-auto flex shrink-0 items-center gap-2.5">
+              {ahead.files.length < 2 ? null : (
+                <Text variant="meta">{`${String(ahead.files.length)} files`}</Text>
+              )}
+              <Button
+                aria-label={AHEAD_WORDS.again}
+                onClick={ahead.onReadAgain}
+                size="icon-xs"
+                variant="ghost"
+              >
+                <RefreshCwIcon />
+              </Button>
+            </span>
+          </div>
+          <Card size="rows" variant="flat">
+            {fileEntries(ahead.files).map(entryOf(ahead.diffOf, AHEAD))}
+          </Card>
+        </section>
+      )}
       {changeFileGroups(files).map((group) => (
         <section
           className="grid min-w-0 gap-2"
@@ -413,9 +462,11 @@ function FileRow({
   diff,
   open,
   picture,
+  comment,
   onToggle,
   onRetry,
 }: {
+  readonly comment: ((note: LineNote) => void) | undefined;
   readonly file: ReviewFileRow;
   readonly open: GitLink | undefined;
   readonly expanded: boolean;
@@ -451,6 +502,11 @@ function FileRow({
             <div className="grid justify-items-start gap-1 bg-code p-3">{picture(file.path)}</div>
           ) : diff === undefined ? null : (
             <ReviewDiff
+              comment={
+                comment === undefined
+                  ? undefined
+                  : (note) => comment({ ...note, filePath: file.path })
+              }
               diff={diff}
               onRetry={onRetry}
               open={open}
@@ -473,13 +529,18 @@ function ReviewDiff({
   previousPath,
   open,
   onRetry,
+  comment,
 }: {
   readonly diff: ReviewDiffState;
   readonly previousPath?: string | undefined;
   readonly open?: GitLink | undefined;
   readonly onRetry?: (() => void) | undefined;
+  /** A note on its lines goes to the conversation's composer; none where nobody may write one. */
+  readonly comment?: ((note: Omit<LineNote, "filePath">) => void) | undefined;
 }) {
   const [all, setAll] = useState(false);
+  // The lines a note is being written on, by their rows; a second pick with Shift extends them.
+  const [picked, setPicked] = useState<{ readonly from: number; readonly to: number } | null>(null);
   const opener =
     open === undefined ? null : (
       <p className={DIFF_NOTE}>
@@ -550,17 +611,70 @@ function ReviewDiff({
   return (
     <div className={DIFF}>
       <div className="grid grid-cols-1">
-        {rows.slice(0, shown).map((row) => (
-          <div className={DIFF_LINE[row.kind]} key={row.key}>
-            <span className="pe-2 text-right text-muted-foreground tabular-nums opacity-70">
-              {row.n ?? ""}
-            </span>
-            <span className={DIFF_SIGN[row.kind]}>
-              {row.kind === "add" ? "+" : row.kind === "del" ? "−" : " "}
-            </span>
-            <span>{row.text}</span>
-          </div>
-        ))}
+        {rows.slice(0, shown).map((row, index) => {
+          const inPick = picked !== null && index >= picked.from && index <= picked.to;
+          const number =
+            comment === undefined || row.kind === "hunk" || row.n === null ? (
+              <span className="pe-2 text-right text-muted-foreground tabular-nums opacity-70">
+                {row.n ?? ""}
+              </span>
+            ) : (
+              // The line's number is the press that notes it: Shift extends the lines picked.
+              <span className="pe-2 text-right tabular-nums">
+                <InlineButton
+                  aria-label={LINE_NOTE_WORDS.press(row.n)}
+                  aria-pressed={inPick}
+                  data-review-line-note=""
+                  onClick={(event) =>
+                    setPicked((current) =>
+                      event.shiftKey && current !== null
+                        ? { from: Math.min(current.from, index), to: Math.max(current.to, index) }
+                        : { from: index, to: index },
+                    )
+                  }
+                  tone="muted"
+                >
+                  {row.n}
+                </InlineButton>
+              </span>
+            );
+          return (
+            <Fragment key={row.key}>
+              <div className={DIFF_LINE[row.kind]} data-picked={inPick ? "" : undefined}>
+                {number}
+                <span className={DIFF_SIGN[row.kind]}>
+                  {row.kind === "add" ? "+" : row.kind === "del" ? "−" : " "}
+                </span>
+                <span>{row.text}</span>
+              </div>
+              {comment === undefined || picked === null || picked.to !== index ? null : (
+                <LineNoteField
+                  lines={rows.slice(picked.from, picked.to + 1).flatMap((each) =>
+                    each.kind === "hunk" || each.n === null
+                      ? []
+                      : [
+                          {
+                            sign:
+                              each.kind === "add"
+                                ? ("+" as const)
+                                : each.kind === "del"
+                                  ? ("-" as const)
+                                  : (" " as const),
+                            number: each.n,
+                            text: each.text,
+                          },
+                        ],
+                  )}
+                  onCancel={() => setPicked(null)}
+                  onSend={(note) => {
+                    comment({ ...note, startIndex: picked.from, endIndex: picked.to });
+                    setPicked(null);
+                  }}
+                />
+              )}
+            </Fragment>
+          );
+        })}
       </div>
       {rest?.kind === "show" ? (
         <Button
@@ -588,10 +702,11 @@ const DIFF =
  * theirs, so the gutter stays one straight edge.
  */
 const DIFF_LINE: Record<"hunk" | "context" | "add" | "del", string> = {
-  hunk: "grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere text-muted-foreground",
-  context: "grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere",
-  add: "grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere bg-diff-addition/12",
-  del: "grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere bg-diff-deletion/11",
+  hunk: "data-picked:bg-item-picked grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere text-muted-foreground",
+  context:
+    "data-picked:bg-item-picked grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere",
+  add: "data-picked:bg-item-picked grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere bg-diff-addition/12",
+  del: "data-picked:bg-item-picked grid grid-cols-[44px_16px_minmax(0,1fr)] pe-3 whitespace-pre-wrap wrap-anywhere bg-diff-deletion/11",
 };
 const DIFF_SIGN: Record<"hunk" | "context" | "add" | "del", string | undefined> = {
   hunk: undefined,
@@ -665,5 +780,69 @@ export function ReviewQueueSteps({ queue }: { readonly queue: ReviewQueueLine })
         <ChevronRightIcon aria-hidden="true" />
       </Button>
     </>
+  );
+}
+
+/** The key prefix of the copy's own rows, which read no diff from HQ. */
+const AHEAD = "ahead:";
+
+const AHEAD_WORDS = { again: "Read again" } as const;
+
+const LINE_NOTE_WORDS = {
+  press: (line: number) => `Note on line ${String(line)}`,
+  field: "What should change here?",
+  send: "Add to message",
+  cancel: "Cancel",
+} as const;
+
+/**
+ * The note on the lines picked, under the last of them: its words go to the conversation's
+ * composer with the lines (`addReviewComment`), where the message carries them. Esc cancels.
+ */
+function LineNoteField({
+  lines,
+  onSend,
+  onCancel,
+}: {
+  readonly lines: LineNote["lines"];
+  readonly onSend: (note: Pick<LineNote, "lines" | "text">) => void;
+  readonly onCancel: () => void;
+}) {
+  const [text, setText] = useState("");
+  const ready = text.trim() !== "";
+  return (
+    <div className="grid gap-2 bg-background px-3 py-2 font-sans" data-review-line-note-field="">
+      <Textarea
+        aria-label={LINE_NOTE_WORDS.field}
+        autoFocus
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          }
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && ready) {
+            event.preventDefault();
+            onSend({ lines, text });
+          }
+        }}
+        placeholder={LINE_NOTE_WORDS.field}
+        value={text}
+      />
+      <div className="flex items-center justify-end gap-2">
+        <Button onClick={onCancel} size="sm" variant="ghost">
+          {LINE_NOTE_WORDS.cancel}
+        </Button>
+        <Button
+          disabled={!ready}
+          onClick={() => onSend({ lines, text })}
+          size="sm"
+          variant="primary"
+        >
+          {LINE_NOTE_WORDS.send}
+        </Button>
+      </div>
+    </div>
   );
 }
