@@ -1,8 +1,9 @@
 /**
- * The Persona page: how a Mate works and talks in every chat. Its persona, where it came from and
- * its text, then the templates to start from, from Zerops and from the organization. Every
- * persona passes through the editor before the Mate takes it: a template opens there on its text,
- * so it can be changed first, and writing one's own opens it empty.
+ * The Persona page: how a Mate works and talks in every chat. In use, its persona's row with where
+ * it came from and its text under it; then the templates to start from, from Zerops and from the
+ * organization, each the side panel's row (`PanelRows`). Every persona passes through the editor
+ * before the Mate takes it: a template opens there on its text, so it can be changed first, and
+ * Write your own, the page's one press at its head's edge, opens it empty.
  *
  * `PersonaPanelBody` draws the page's model (`PersonaPanel.logic.ts`) and reports what the person
  * does; `PersonaPanel` feeds it from the Mate's settings and HQ and writes through the Mate's one
@@ -24,7 +25,15 @@ import {
 } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { RightPanelPageEdge } from "~/components/RightPanelPage";
+import { RightPanelPage, RightPanelPageEdge } from "~/components/RightPanelPage";
+import {
+  PanelFailure,
+  PanelGroup,
+  PanelPageBody,
+  PanelReading,
+  PanelRowEnd,
+  PanelRows,
+} from "~/components/sidePanel/PanelPageParts";
 import { useEnvironment } from "~/state/environments";
 import { Failure } from "~/components/ui/failure";
 import { Text } from "~/components/ui/text";
@@ -33,15 +42,13 @@ import { cn } from "~/lib/utils";
 import { serverEnvironment } from "~/state/server";
 import { useOrgPersonaTemplates } from "~/zerops/usePersonaTemplates";
 
-import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Input } from "../ui/input";
+import { Loading } from "../ui/loading";
+import { LogoTile } from "../ui/logo-tile";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Row } from "../ui/row";
-import { ScrollArea } from "../ui/scroll-area";
-import { SectionHeader } from "../ui/section";
-import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 import {
@@ -75,6 +82,7 @@ import {
 } from "./useWriteMatePersona";
 
 const PERSONA_PAGE_WORDS = {
+  reading: "The persona",
   none: "No persona",
   noneLine: (mate: MateName) => `${mateLeads(mate)} works its own way.`,
   edit: "Edit",
@@ -90,7 +98,7 @@ const PERSONA_PAGE_WORDS = {
   newer: (name: string) => `${name} has a newer version.`,
   seeNewer: "See it",
   newerLine: "The template's newer version. Change it if you like before you use it.",
-  inUseMark: "In use",
+  inUse: "In use",
   writeOwn: "Write your own",
   back: "Back",
   manage: "Manage templates",
@@ -122,7 +130,6 @@ const PERSONA_PAGE_WORDS = {
   savedAsOrg: (org: string | null) =>
     org === null ? "Saved to your organization's templates." : `Saved to ${org}'s templates.`,
   tryAgain: "Try again",
-  readAgain: "Try again",
   writeFailed: "Couldn't save the persona:",
   deleteFailed: "Couldn't delete the persona:",
   unanswered: (mate: MateName) => `${mateLeads(mate)} is not answering.`,
@@ -204,7 +211,7 @@ type PersonaView =
       readonly opening: PersonaEditorOpening;
       /** Each opening drafts afresh. */
       readonly session: number;
-      /** The template tile it opened from, which takes focus back when it closes. */
+      /** The press it opened from, which takes focus back when it closes. */
       readonly from: string | null;
     };
 
@@ -239,11 +246,19 @@ export function PersonaPanelBody(
   // Only a switch the person made moves: the page's first paint stands still.
   const [moved, setMoved] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  // The tile to focus once the list is back, so the person lands where they left.
+  const writeOwnRef = useRef<HTMLButtonElement>(null);
+  // The press to focus once the list is back, so the person lands where they left.
   const returnTo = useRef<string | null>(null);
 
+  // The panel's body scrolls the page; in Settings, the page's column does.
   const toTop = () =>
-    rootRef.current?.closest('[data-slot="scroll-area-viewport"]')?.scrollTo({ top: 0 });
+    rootRef.current
+      ?.closest(
+        props.presentation === "panel"
+          ? "[data-panel-page-body]"
+          : '[data-slot="scroll-area-viewport"]',
+      )
+      ?.scrollTo({ top: 0 });
   const show = (next: PersonaView) => {
     setFailure(null);
     setMoved(true);
@@ -264,9 +279,11 @@ export function PersonaPanelBody(
   };
   useLayoutEffect(() => {
     if (view.kind !== "list" || returnTo.current === null) return;
-    rootRef.current
-      ?.querySelector<HTMLElement>(`[data-persona-template="${CSS.escape(returnTo.current)}"]`)
-      ?.focus();
+    if (returnTo.current === WRITE_OWN_KEY) writeOwnRef.current?.focus();
+    else
+      rootRef.current
+        ?.querySelector<HTMLElement>(`[data-persona-template="${CSS.escape(returnTo.current)}"]`)
+        ?.focus();
     returnTo.current = null;
   }, [view]);
 
@@ -303,165 +320,183 @@ export function PersonaPanelBody(
     ) : null;
 
   /**
-   * The page's frame: the panel scrolls it under the panel's head; in Settings the sub-page's
-   * trail heads it (`MateSettingsPage`).
+   * The page's frame: its body, and its one press at the head's edge. In Settings, under the
+   * sub-page's trail (`MateSettingsPage`), it stands in the side panel's own frame.
    */
-  const frame = (content: ReactNode, mark = "", edge: ReactNode = null) =>
-    props.presentation === "page" ? (
-      <div className="flex min-w-0 flex-col" data-persona-panel={mark} ref={rootRef}>
-        {edge}
-        {content}
+  const frame = (body: ReactNode, mark: string, edge: ReactNode = null) => {
+    const page = (
+      <div className="contents" data-persona-panel={mark}>
+        {edge === null ? null : <RightPanelPageEdge>{edge}</RightPanelPageEdge>}
+        {body}
       </div>
-    ) : (
-      <ScrollArea className="h-full">
-        {/* Starts where the page's head does, however wide the panel is. */}
-        <div
-          className="flex w-full max-w-3xl flex-col px-4 pt-3 pb-8"
-          data-persona-panel={mark}
-          ref={rootRef}
-        >
-          {edge === null ? null : <RightPanelPageEdge>{edge}</RightPanelPageEdge>}
-          {content}
-        </div>
-      </ScrollArea>
     );
+    return props.presentation === "panel" ? (
+      page
+    ) : (
+      <RightPanelPage kind="persona" mate={mate ?? undefined}>
+        {page}
+      </RightPanelPage>
+    );
+  };
 
   if (model.kind === "loading") {
     return props.unanswered
       ? frame(
-          <Failure
-            action={
-              <InlineButton onClick={props.onReadMateAgain}>
-                {PERSONA_PAGE_WORDS.tryAgain}
-              </InlineButton>
-            }
+          <PanelFailure
             cause={PERSONA_PAGE_WORDS.unanswered(mate)}
-            size="line"
+            onRetry={props.onReadMateAgain}
           />,
           "unanswered",
         )
-      : frame(
-          null,
-          "loading",
-          <span className="flex size-4 items-center justify-center">
-            <Spinner size="sm" tone="muted" />
-          </span>,
-        );
+      : frame(<PanelReading label={PERSONA_PAGE_WORDS.reading} />, "loading");
   }
 
   if (!props.writable) {
-    return frame(<ReadPersona mate={mate} persona={persona} summary={model.persona} />, "read");
+    return frame(
+      <PanelPageBody>
+        <ReadPersona mate={mate} persona={persona} summary={model.persona} />
+      </PanelPageBody>,
+      "read",
+    );
   }
 
   const motion = moved ? "animate-rise-in motion-reduce:animate-run-fade" : undefined;
-  return frame(
-    <>
-      {view.kind === "editor" ? (
-        <div className={cn("flex flex-col gap-4", motion)} key={`editor:${String(view.session)}`}>
+  if (view.kind === "editor") {
+    return frame(
+      <PanelPageBody>
+        <div
+          className={cn("flex flex-col gap-3", motion)}
+          key={`editor:${String(view.session)}`}
+          ref={rootRef}
+        >
           <div className="-ms-2">
             <Button onClick={() => close(true)} size="sm" variant="ghost">
               <ArrowLeftIcon aria-hidden="true" />
               {PERSONA_PAGE_WORDS.back}
             </Button>
           </div>
-          <EditorHead mate={mate} model={model} start={view.start} />
-          <PersonaEditor
-            base={view.opening.base}
-            failure={failureAt("save") ?? failureAt("delete")}
-            initial={view.opening.draft}
-            mate={mate}
-            onCancel={() => close(true)}
-            onDelete={
-              view.start.kind === "kept" && model.kept !== null
-                ? () => {
-                    if (model.kept !== null) void deleteKept(model.kept);
-                  }
-                : undefined
-            }
-            onSave={(draft) => {
-              const read = personaFromOpening(view.opening.base, draft);
-              if (read.ok) void writing("save", read.persona);
-              return read.ok ? {} : read.errors;
-            }}
-            pending={pending === "save" || pending === "delete"}
-            replaces={(draft) =>
-              model.kept !== null &&
-              savingReplacesKept(view.start, view.opening.base, draft, model.kept)
-                ? PERSONA_PAGE_WORDS.replacesKept(model.kept.name, mate)
-                : null
-            }
-            saveLabel={view.opening.save}
-          />
-        </div>
-      ) : (
-        <div className={cn("flex flex-col gap-8", motion)} key="list">
-          <CurrentPersona
-            mate={mate}
-            model={model}
-            onEdit={() => open({ kind: "edit" })}
-            onNewer={() => open({ kind: "newer" })}
-            onRemove={() => void writing("remove", null)}
-            onSaveAsOrg={props.onSaveAsOrg}
-            onWriteOwn={() => open({ kind: "blank" }, WRITE_OWN_KEY)}
-            orgName={org.orgName}
-            orgSave={props.orgSave}
-            pending={pending}
-            persona={persona}
-            removeFailure={failureAt("remove")}
-          />
-          {model.kept === null ? null : (
-            <section className="flex flex-col gap-2" data-persona-group="written">
-              <SectionHeader level={3} title={PERSONA_WORDS.writtenFor(mate)} />
-              <Card variant="flat">
-                <Row
-                  aria-disabled={pending !== null || undefined}
-                  data-persona-template={KEPT_KEY}
-                  lead={<PersonaMark icon={PenLineIcon} />}
-                  line={model.kept.instructions}
-                  onClick={() => open({ kind: "kept" }, KEPT_KEY)}
-                  pressable
-                  render={<button disabled={pending !== null} type="button" />}
-                  size="sm"
-                  title={model.kept.name}
-                />
-              </Card>
-            </section>
-          )}
-          {model.groups.map((group) => (
-            <section className="flex flex-col gap-2" data-persona-group={group.key} key={group.key}>
-              <SectionHeader
-                action={
-                  group.source === "org" && org.mayWrite ? (
-                    <Button onClick={props.onManageTemplates} size="sm" variant="ghost">
-                      {PERSONA_PAGE_WORDS.manage}
-                    </Button>
-                  ) : null
+          <PanelRows>
+            <EditorHead mate={mate} model={model} start={view.start} />
+            {/* On the row's mark edge, the card's whole width: fields and presses on one inset. */}
+            <div className="px-2.5 pt-3 pb-2.5">
+              <PersonaEditor
+                base={view.opening.base}
+                failure={failureAt("save") ?? failureAt("delete")}
+                initial={view.opening.draft}
+                mate={mate}
+                onCancel={() => close(true)}
+                onDelete={
+                  view.start.kind === "kept" && model.kept !== null
+                    ? () => {
+                        if (model.kept !== null) void deleteKept(model.kept);
+                      }
+                    : undefined
                 }
-                level={3}
-                title={group.title}
+                onSave={(draft) => {
+                  const read = personaFromOpening(view.opening.base, draft);
+                  if (read.ok) void writing("save", read.persona);
+                  return read.ok ? {} : read.errors;
+                }}
+                pending={pending === "save" || pending === "delete"}
+                replaces={(draft) =>
+                  model.kept !== null &&
+                  savingReplacesKept(view.start, view.opening.base, draft, model.kept)
+                    ? PERSONA_PAGE_WORDS.replacesKept(model.kept.name, mate)
+                    : null
+                }
+                saveLabel={view.opening.save}
               />
-              <TemplateList
-                disabled={pending !== null}
-                mayWrite={org.mayWrite}
-                note={group.note}
-                onOpen={(row) => open({ kind: "template", row }, row.key)}
-                onReadAgain={props.onReadOrgAgain}
-                orgName={org.orgName}
-                rows={group.rows}
-              />
-              {group.note?.kind === "stale" ? (
-                <p
-                  className="text-caption leading-4.5 text-muted-foreground"
-                  data-persona-group-note="stale"
-                >
-                  {group.note.text}
-                </p>
-              ) : null}
-            </section>
-          ))}
+            </div>
+          </PanelRows>
         </div>
-      )}
-    </>,
+      </PanelPageBody>,
+      "",
+    );
+  }
+
+  // Writing one's own is the page's one press, except over the Mate's own text, which Edit opens.
+  const writeOwn =
+    persona === null || persona.template !== undefined ? (
+      <Button
+        disabled={pending !== null}
+        onClick={() => open({ kind: "blank" }, WRITE_OWN_KEY)}
+        ref={writeOwnRef}
+        size="sm"
+        variant="secondary"
+      >
+        <PenLineIcon aria-hidden="true" />
+        {PERSONA_PAGE_WORDS.writeOwn}
+      </Button>
+    ) : null;
+  return frame(
+    <PanelPageBody>
+      <div className={cn("flex flex-col gap-7", motion)} key="list" ref={rootRef}>
+        <PanelGroup data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
+          {model.persona === null || persona === null ? (
+            <NoPersona mate={mate} />
+          ) : (
+            <PersonaCard
+              mate={mate}
+              onEdit={() => open({ kind: "edit" })}
+              onNewer={() => open({ kind: "newer" })}
+              onRemove={() => void writing("remove", null)}
+              onSaveAsOrg={props.onSaveAsOrg}
+              orgName={org.orgName}
+              orgSave={props.orgSave}
+              pending={pending}
+              persona={persona}
+              removeFailure={failureAt("remove")}
+              summary={model.persona}
+            />
+          )}
+        </PanelGroup>
+        {model.kept === null ? null : (
+          <PanelGroup data-persona-group="written" title={PERSONA_WORDS.writtenFor(mate)}>
+            <PanelRows>
+              <Row
+                aria-disabled={pending !== null || undefined}
+                control={<PanelRowEnd does="opens" />}
+                data-persona-template={KEPT_KEY}
+                lead={<PersonaTile icon={PenLineIcon} />}
+                line={model.kept.instructions}
+                onClick={() => open({ kind: "kept" }, KEPT_KEY)}
+                pressable
+                render={<button disabled={pending !== null} type="button" />}
+                size="md"
+                title={model.kept.name}
+              />
+            </PanelRows>
+          </PanelGroup>
+        )}
+        {model.groups.map((group) => (
+          <PanelGroup
+            action={
+              group.source === "org" && org.mayWrite ? (
+                <Button onClick={props.onManageTemplates} size="sm" variant="ghost">
+                  {PERSONA_PAGE_WORDS.manage}
+                </Button>
+              ) : null
+            }
+            data-persona-group={group.key}
+            key={group.key}
+            title={group.title}
+          >
+            <TemplateList
+              disabled={pending !== null}
+              label={group.title}
+              mayWrite={org.mayWrite}
+              note={group.note}
+              onOpen={(row) => open({ kind: "template", row }, row.key)}
+              onReadAgain={props.onReadOrgAgain}
+              orgName={org.orgName}
+              rows={group.rows}
+            />
+          </PanelGroup>
+        ))}
+      </div>
+    </PanelPageBody>,
+    "",
+    writeOwn,
   );
 }
 
@@ -476,61 +511,57 @@ function FailureLine(props: { readonly message: string; readonly onRetry: () => 
   );
 }
 
-/** A persona's or a template's mark: the lead of its row, quiet where nothing is chosen. */
-function PersonaMark(props: { readonly icon: LucideIcon; readonly quiet?: boolean | undefined }) {
+/** A persona's or a template's mark, on the tile every side-panel row leads with. */
+function PersonaTile(props: { readonly icon: LucideIcon }) {
   const Icon = props.icon;
   return (
-    <Icon
-      aria-hidden="true"
-      className={cn("size-4.5", props.quiet ? "text-muted-foreground" : "text-foreground")}
-    />
+    <LogoTile>
+      <Icon aria-hidden="true" />
+    </LogoTile>
   );
 }
 
-/** A line under the persona's text, past a hairline, where the words start. */
+/** A line under the persona's text, where its name starts; the card's rules part them. */
 const STRIP_CLASS =
-  "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule py-2 ps-11 pe-3 text-caption leading-4.5";
+  "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2 ps-13.5 pe-2.5 text-caption leading-4.5";
 
-function CurrentPersona(props: {
-  readonly mate: MateName;
-  readonly model: Extract<PersonaPageModel, { kind: "ready" }>;
-  readonly persona: MatePersona | null;
-  readonly pending: PersonaAction | null;
-  readonly orgName: string | null;
-  readonly orgSave: TemplateSaveNotice | null;
-  readonly removeFailure: ReactNode;
-  readonly onEdit: () => void;
-  readonly onNewer: () => void;
-  readonly onRemove: () => void;
-  readonly onSaveAsOrg: (persona: PersonaDraft) => void;
-  readonly onWriteOwn: () => void;
+/** None in use: the Mate works its own way. */
+function NoPersona(props: { readonly mate: MateName }) {
+  return (
+    <PanelRows>
+      <Row
+        data-persona-none
+        lead={<PersonaTile icon={DramaIcon} />}
+        line={PERSONA_PAGE_WORDS.noneLine(props.mate)}
+        size="md"
+        title={PERSONA_PAGE_WORDS.none}
+      />
+    </PanelRows>
+  );
+}
+
+/** The persona's row and its text under it, on its name's edge. */
+function PersonaHead(props: {
+  readonly persona: MatePersona;
+  /** Where it came from: "From Zerops", "Written for Nova". */
+  readonly origin: string;
+  readonly control?: ReactNode;
 }) {
-  const { mate, persona, pending } = props;
-  const summary = props.model.persona;
-  if (summary === null || persona === null)
-    return (
-      <Card data-persona-none variant="flat">
-        <Row
-          control={
-            <Button
-              data-persona-template={WRITE_OWN_KEY}
-              disabled={pending !== null}
-              onClick={props.onWriteOwn}
-              size="sm"
-              variant="secondary"
-            >
-              <PenLineIcon aria-hidden="true" />
-              {PERSONA_PAGE_WORDS.writeOwn}
-            </Button>
-          }
-          lead={<PersonaMark icon={DramaIcon} quiet />}
-          line={PERSONA_PAGE_WORDS.noneLine(mate)}
-          size="sm"
-          title={PERSONA_PAGE_WORDS.none}
-        />
-      </Card>
-    );
-  return <PersonaCard {...props} persona={persona} summary={summary} />;
+  const { persona } = props;
+  return (
+    <div data-persona-current>
+      <Row
+        control={props.control}
+        lead={<PersonaTile icon={personaIcon(persona.template)} />}
+        line={<span data-persona-origin>{props.origin}</span>}
+        size="md"
+        title={persona.name}
+      />
+      <div className="ps-13.5 pe-2.5 pb-2.5">
+        <FoldedText key={persona.instructions} text={persona.instructions} />
+      </div>
+    </div>
+  );
 }
 
 /** The persona the Mate follows, for a person who reads it: its name, source and text, no verb. */
@@ -541,28 +572,15 @@ function ReadPersona(props: {
 }) {
   const { mate, persona, summary } = props;
   return (
-    <Card data-persona-current variant="flat">
+    <PanelGroup data-persona-group="current" title={PERSONA_PAGE_WORDS.inUse}>
       {summary === null || persona === null ? (
-        <Row
-          lead={<PersonaMark icon={DramaIcon} quiet />}
-          line={PERSONA_PAGE_WORDS.noneLine(mate)}
-          size="sm"
-          title={PERSONA_PAGE_WORDS.none}
-        />
+        <NoPersona mate={mate} />
       ) : (
-        <>
-          <Row
-            lead={<PersonaMark icon={personaIcon(persona.template)} />}
-            line={<span data-persona-origin>{summary.origin}</span>}
-            size="sm"
-            title={summary.name}
-          />
-          <div className="ps-11 pe-3 pb-3">
-            <FoldedText key={summary.instructions} text={summary.instructions} />
-          </div>
-        </>
+        <PanelRows>
+          <PersonaHead origin={summary.origin} persona={persona} />
+        </PanelRows>
       )}
-    </Card>
+    </PanelGroup>
   );
 }
 
@@ -585,9 +603,9 @@ function PersonaCard(props: {
   const [armed, setArmed] = useState(false);
   const busy = pending !== null;
   return (
-    <div className="flex flex-col gap-2">
-      <Card data-persona-current variant="flat">
-        <Row
+    <>
+      <PanelRows>
+        <PersonaHead
           control={
             <span className="flex items-center gap-1" data-persona-actions>
               <Button disabled={busy} onClick={props.onEdit} size="sm" variant="secondary">
@@ -622,14 +640,9 @@ function PersonaCard(props: {
               </Menu>
             </span>
           }
-          lead={<PersonaMark icon={personaIcon(persona.template)} />}
-          line={<span data-persona-origin>{summary.origin}</span>}
-          size="sm"
-          title={summary.name}
+          origin={summary.origin}
+          persona={persona}
         />
-        <div className="ps-11 pe-3 pb-3">
-          <FoldedText key={summary.instructions} text={summary.instructions} />
-        </div>
         {summary.newer === null ? null : (
           <div className={STRIP_CLASS} data-persona-newer>
             <span className="min-w-0 flex-1">
@@ -691,11 +704,11 @@ function PersonaCard(props: {
             )}
           </div>
         )}
-      </Card>
-      <p className="text-caption leading-4.5 text-muted-foreground">
+      </PanelRows>
+      <Text render={<p />} variant="note">
         {PERSONA_PAGE_WORDS.appliesNext(mate)}
-      </p>
-    </div>
+      </Text>
+    </>
   );
 }
 
@@ -741,12 +754,14 @@ const WRITE_OWN_KEY = "write-own";
 const KEPT_KEY = "kept";
 
 /**
- * A group's templates as rows in one card, or what stands in their place: a placeholder row while
+ * A group's templates as rows in one card, or what stands in their place: their rows' shape while
  * they load, a row saying there are none, or why they couldn't be read.
  */
 function TemplateList(props: {
   readonly rows: readonly PersonaTemplateRow[];
   readonly note: PersonaGroupNote | null;
+  /** The group's title, naming what loads for assistive technology. */
+  readonly label: string;
   readonly orgName: string | null;
   /** Owners and Admins add the organization's templates; members are told who does. */
   readonly mayWrite: boolean;
@@ -755,60 +770,60 @@ function TemplateList(props: {
   readonly onReadAgain: () => void;
 }) {
   const { note } = props;
-  return (
-    <Card variant="flat">
-      {note?.kind === "loading" ? (
-        <div
-          aria-busy="true"
-          className="flex min-h-14 gap-3 px-3 py-2.5"
-          data-persona-group-note="loading"
-        >
-          <Skeleton className="size-5" />
-          <span className="flex flex-1 flex-col gap-1.5 py-0.5">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-3 w-56 max-w-full" />
-          </span>
-        </div>
-      ) : note?.kind === "empty" ? (
+  if (note?.kind === "loading")
+    return (
+      <Card size="rows" variant="flat">
+        <Loading count={2} data-persona-group-note="loading" label={props.label} shape="rows" />
+      </Card>
+    );
+  if (note?.kind === "failed")
+    return (
+      <Failure
+        action={
+          <Button onClick={props.onReadAgain} size="sm" variant="secondary">
+            {PERSONA_PAGE_WORDS.tryAgain}
+          </Button>
+        }
+        cause={note.text}
+        data-persona-group-note="failed"
+        role="alert"
+      />
+    );
+  if (note?.kind === "empty")
+    return (
+      <PanelRows>
         <Row
           data-persona-group-note="empty"
-          lead={<PersonaMark icon={Building2Icon} quiet />}
+          lead={<PersonaTile icon={Building2Icon} />}
           line={PERSONA_PAGE_WORDS.noOrgTemplatesLine(props.orgName, props.mayWrite)}
           lineWraps
-          size="sm"
+          size="md"
           title={note.text}
         />
-      ) : note?.kind === "failed" ? (
-        <div className="flex gap-3 px-3 py-3" data-persona-group-note={note.kind}>
-          <span className="flex size-5 shrink-0 items-center justify-center">
-            <PersonaMark icon={Building2Icon} quiet />
-          </span>
-          <Failure
-            action={
-              <InlineButton onClick={props.onReadAgain}>
-                {PERSONA_PAGE_WORDS.readAgain}
-              </InlineButton>
-            }
-            cause={note.text}
-            className="min-w-0"
-            role="alert"
-            size="line"
+      </PanelRows>
+    );
+  return (
+    <>
+      <PanelRows>
+        {props.rows.map((row) => (
+          <TemplateRow
+            disabled={props.disabled}
+            key={row.key}
+            onOpen={() => props.onOpen(row)}
+            row={row}
           />
-        </div>
-      ) : (
-        <ul className="flex flex-col">
-          {props.rows.map((row) => (
-            <li key={row.key}>
-              <TemplateRow disabled={props.disabled} onOpen={() => props.onOpen(row)} row={row} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+        ))}
+      </PanelRows>
+      {note?.kind === "stale" ? (
+        <Text data-persona-group-note="stale" render={<p />} variant="note">
+          {note.text}
+        </Text>
+      ) : null}
+    </>
   );
 }
 
-/** A template to start from: pressing it opens the editor on its text. */
+/** A template to start from: pressing it opens the editor on its text; the one in use is checked. */
 function TemplateRow(props: {
   readonly row: PersonaTemplateRow;
   readonly disabled: boolean;
@@ -820,26 +835,25 @@ function TemplateRow(props: {
     <Row
       aria-current={inUse ? "true" : undefined}
       aria-disabled={props.disabled || undefined}
-      badges={inUse ? <Badge>{PERSONA_PAGE_WORDS.inUseMark}</Badge> : null}
+      control={<PanelRowEnd does={inUse ? "chosen" : "opens"} />}
       data-persona-current={row.current ?? undefined}
       data-persona-template={row.key}
       lead={
-        <PersonaMark icon={personaIcon({ source: row.source, id: row.template.id, revision: 0 })} />
+        <PersonaTile icon={personaIcon({ source: row.source, id: row.template.id, revision: 0 })} />
       }
       line={row.template.description === "" ? null : row.template.description}
-      lineWraps
       onClick={props.onOpen}
       pressable
       render={<button disabled={props.disabled} type="button" />}
-      size="sm"
+      size="md"
       title={row.template.name}
     />
   );
 }
 
 /**
- * What the editor opened on: the template, the newer version, the persona, the Mate's kept text or
- * nothing.
+ * What the editor opened on, as its row: the template, the newer version, the persona, the Mate's
+ * kept text or nothing.
  */
 function EditorHead(props: {
   readonly mate: MateName;
@@ -878,15 +892,14 @@ function EditorHead(props: {
                 line: PERSONA_WORDS.writtenFor(mate),
               };
   return (
-    <div className="flex min-w-0 items-start gap-3" data-persona-editor-head>
-      <span className="flex size-5 shrink-0 items-center justify-center">
-        <PersonaMark icon={head.icon} />
-      </span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate font-medium text-body leading-5">{head.title}</span>
-        <span className="text-caption leading-4.5 text-muted-foreground">{head.line}</span>
-      </span>
-    </div>
+    <Row
+      data-persona-editor-head
+      lead={<PersonaTile icon={head.icon} />}
+      line={head.line}
+      lineWraps
+      size="md"
+      title={head.title}
+    />
   );
 }
 
@@ -973,16 +986,16 @@ export function PersonaEditor(props: {
         )}
       </label>
       {personaLeavesTemplate(props.base, draft) ? (
-        <p className="text-caption leading-4.5 text-muted-foreground" data-persona-leaves>
+        <Text data-persona-leaves render={<p />} variant="note">
           {PERSONA_PAGE_WORDS.leaves(props.mate)}
-        </p>
+        </Text>
       ) : null}
       {replaces === null ? null : (
-        <p className="text-caption leading-4.5 text-muted-foreground" data-persona-replaces>
+        <Text data-persona-replaces render={<p />} variant="note">
           {replaces}
-        </p>
+        </Text>
       )}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <Button disabled={props.pending} size="sm" type="submit">
           {props.pending ? <Spinner size="xs" /> : null}
           {props.saveLabel}
