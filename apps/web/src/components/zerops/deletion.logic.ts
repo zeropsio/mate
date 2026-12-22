@@ -302,6 +302,8 @@ export function deletionPageMate(input: {
  */
 export function deletionPageState(input: {
   readonly structureRead: boolean;
+  /** Zerops' list of the person's projects is still being read: a name it lacks says nothing yet. */
+  readonly rosterReading?: boolean;
   readonly project: DeletionProject | undefined;
   /** The Mate in the address, absent for a project's own Delete. */
   readonly mate: { readonly projectId: string; readonly name: string } | undefined;
@@ -357,6 +359,12 @@ export function deletionPageState(input: {
   if (project.deleteApp === "unknown") return { kind: "reading" };
   if (offer.kind !== "project" || project.deleteApp === "refused")
     return { kind: "refused", project, line: DELETE_PROJECT_WHO };
+  // Only a finished read makes a nameless Stage one the person has no access to.
+  if (
+    input.rosterReading === true &&
+    project.environments.some(({ kind, name }) => kind === "zerops" && name === undefined)
+  )
+    return { kind: "reading" };
   return { kind: "form", project, offer: formOffer(offer) };
 }
 

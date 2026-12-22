@@ -1086,6 +1086,32 @@ it("MN-UNDECIDED: A project's deletion page waits while who may delete it is not
   expect(deletionStandingWords(bakery({ deleteApp: "unknown" }), failed).who).toBeNull();
 });
 
+// witness: apps/web/src/components/zerops/deletion.logic.ts | input.rosterReading === true && → false &&
+it("MN-STAGE-UNREAD: A project's deletion page waits while Zerops' list of the person's projects is still being read and a Stage has no name yet, and calls that Stage one they have no access to only once the list is read; breaks: an Owner who opens the page by its address reads that they have no access to their own Stage and that it stays.", () => {
+  const structure = (name: string | undefined) =>
+    ({
+      can: { delete_app: { allow: true } },
+      apps: [
+        {
+          id: "app",
+          name: "t1",
+          projects: [{ projectId: "stage", kind: "stage", name, can: {} }],
+          environments: [{ tier: "stage", target: { kind: "zerops", projectId: "stage" } }],
+        },
+      ],
+    }) as unknown as Pick<HqStructure, "can" | "apps">;
+  const page = (name: string | undefined, rosterReading: boolean) =>
+    deletionPageState({
+      structureRead: true,
+      rosterReading,
+      project: deletionProjectOf(structure(name), "app", { kind: "none" }, NO_ENVIRONMENTS, []),
+      mate: undefined,
+    }).kind;
+  expect(page(undefined, true)).toBe("reading");
+  expect(page("t1 - stage", true)).toBe("form");
+  expect(page(undefined, false)).toBe("form");
+});
+
 // witness: apps/web/src/components/zerops/deletion.logic.ts | return mate?.projectId ?? address; → return address;
 it("MN98: Delete again over a project's deletion that ended failed makes its form with the Mate that deletion's start named, whatever the page's address names, and every other page takes its Mate from the address alone; breaks: an Owner finishing a deletion Zerops refused an Admin reads that a Mate still works on the project and cannot delete it, or a project's own Delete takes a Mate nobody chose.", () => {
   const tokenRefused = { step: "token", code: "token_delete_refused", at: AT, origin: "hq" };
