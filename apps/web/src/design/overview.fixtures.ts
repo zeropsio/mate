@@ -30,6 +30,8 @@ import {
 } from "./project-home.fixtures";
 import { minutesAgo } from "./time.fixtures";
 import {
+  answeredLater,
+  BUSY_MERGED,
   boardTasks,
   crewDigest,
   crewmate,
@@ -698,6 +700,7 @@ export const overviewFixtures = {
   "day-colleagues": overviewDay(COLLEAGUES_ONLY),
   "day-github": overviewDay(GITHUB_OFF),
   "day-hq-silent": hqSilent(overviewDay(BUSY_DAY)),
+  "day-answered": answeredLater(BUSY_DAY, BUSY_MERGED, 4_000),
   "asks-3": overviewDay(asksDay(3)),
   "asks-15": overviewDay(asksDay(15)),
   "asks-30": overviewDay(asksDay(30)),

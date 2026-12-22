@@ -121,7 +121,9 @@ interface DayMate {
   /** A colleague's Mate: the viewer sees it, and it asks them nothing. */
   readonly colleague?: true;
   /** It asks its person something in its conversation. */
-  readonly asks?: "input" | "planReady";
+  readonly asks?: "input" | "planReady" | "failed";
+  /** Its coding agent waits for its person's sign-in. */
+  readonly signIn?: true;
   /** What its person last asked it: the task its question or plan is about. */
   readonly asked?: string;
 }
@@ -212,7 +214,13 @@ function matesRow(mates: ReadonlyArray<DayMate>): ReadonlyArray<Commit> {
         value: {
           presence: { online: true, since: at, overview: "live" as const },
           overview: {
-            identity: { environmentId: attention.source.environmentId, serverVersion: "0.16.400" },
+            identity: {
+              environmentId: attention.source.environmentId,
+              serverVersion: "0.16.400",
+              ...(mate.signIn === true
+                ? { signIn: "needed" as const, runsWithoutSignIn: false }
+                : {}),
+            },
             threads: { list: [], omitted: 0 },
             crew:
               mate.crew === undefined
@@ -282,7 +290,11 @@ export function overviewDay(
       : [
           {
             ...projectFixtureWeb(`${project.id}-production`),
-            activeAppVersion: { id: "b".repeat(40), name: project.live, source: "GIT" as const },
+            activeAppVersion: {
+              id: `${project.id}-version`,
+              name: project.live,
+              source: "GIT" as const,
+            },
           },
         ],
   );
@@ -632,7 +644,7 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
     id: "recipes",
     name: "Recipe Box",
     live: "v0.1.2",
-    mates: [{ id: "rowan", name: "Rowan", face: "coral:pentagon" }],
+    mates: [{ id: "rowan", name: "Rowan", face: "coral:pentagon", signIn: true }],
   },
   {
     id: "club",
@@ -640,7 +652,19 @@ export const BUSY_DAY: ReadonlyArray<DayProject> = [
     live: "v0.1.5",
     mates: [{ id: "sage", name: "Sage", face: "olive:clover" }],
   },
-  { id: "notes", name: "Field Notes", mates: [{ id: "ivy", name: "Ivy", face: "sky:pick" }] },
+  {
+    id: "notes",
+    name: "Field Notes",
+    mates: [
+      {
+        id: "ivy",
+        name: "Ivy",
+        face: "sky:pick",
+        asks: "failed",
+        asked: "Index the field notes by place",
+      },
+    ],
+  },
   {
     id: "timetable",
     name: "Timetable",
@@ -676,7 +700,7 @@ export const CALM_DAY: ReadonlyArray<DayProject> = BUSY_DAY.map((project) => {
   const { replied: _replied, ...calm } = project;
   return {
     ...calm,
-    mates: project.mates.map(({ asks: _asks, ...mate }) => mate),
+    mates: project.mates.map(({ asks: _asks, signIn: _signIn, ...mate }) => mate),
     changes: (project.changes ?? []).map(({ ask: _ask, ...entry }) => entry),
   };
 });
@@ -751,3 +775,50 @@ const TITLES = [
   "Group plants by the room they suit",
   "Send a monthly newsletter",
 ];
+
+/**
+ * A day on which one ask is answered `atMs` after the page opens, as HQ's next answer of the
+ * applications' changes says it: its row leaves, the count falls and the focus on it moves on.
+ */
+export function answeredLater(
+  before: ReadonlyArray<DayProject>,
+  after: ReadonlyArray<DayProject>,
+  atMs: number,
+): EvidenceFixture<OverviewProps> {
+  const first = overviewDay(before);
+  const next = overviewDay(after).evidence.account?.commits ?? [];
+  const scope = `hq:${projectFixtureOrg}:hq-app-changes` as const;
+  const changes = next.flatMap((commit) =>
+    commit.kind === "baseline-commit" && commit.scope === scope
+      ? [
+          {
+            kind: "rows" as const,
+            scope,
+            generation: 0,
+            via: "hq-stream" as const,
+            method: "read" as const,
+            rows: commit.rows.map((row) => ({
+              ...row,
+              revision: { kind: "hq" as const, incarnation: "fixture", revision: 2 },
+            })),
+          },
+        ]
+      : [],
+  );
+  return {
+    ...first,
+    evidence: { ...first.evidence, arrivals: [{ atMs, commits: changes }] },
+  };
+}
+
+/** The busy day with Juno's change to merge answered: merged by someone, HQ asks no more. */
+export const BUSY_MERGED: ReadonlyArray<DayProject> = BUSY_DAY.map((project) =>
+  project.id === "plants"
+    ? {
+        ...project,
+        changes: (project.changes ?? []).map(({ ask, ...entry }) =>
+          entry.number === 31 ? entry : { ...entry, ...(ask === undefined ? {} : { ask }) },
+        ),
+      }
+    : project,
+);

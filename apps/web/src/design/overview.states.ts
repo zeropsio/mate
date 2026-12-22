@@ -17,6 +17,11 @@ export default {
       shows: "known",
     },
     { id: "day-hq-silent", label: "A busy day while HQ isn't answering", shows: "known" },
+    {
+      id: "day-answered",
+      label: "A busy day where Juno's merge is answered 4 s in: its row leaves",
+      shows: "known",
+    },
     { id: "asks-3", label: "Three asks", shows: "known" },
     { id: "asks-15", label: "Fifteen asks", shows: "known" },
     { id: "asks-30", label: "Thirty asks", shows: "known" },
