@@ -21,6 +21,7 @@ import {
   type CapsulePerson,
   CapsulePersonFace,
   SidebarCapsule,
+  useCapsuleLit,
 } from "./SidebarCapsule";
 import { organizationSwitchLanding } from "./SidebarZeropsAccount.logic";
 
@@ -59,6 +60,7 @@ export function AccountCapsule({
   const { open, setOpen } = shared ?? { open: own, setOpen: setOwn };
   const control = upright ? "rail" : "menu";
   const capsule = useRef<HTMLSpanElement>(null);
+  const lit = useCapsuleLit();
   const close = () => setOpen(null);
   const label =
     person.organization === null
@@ -71,6 +73,7 @@ export function AccountCapsule({
     <Popover onOpenChange={(next) => setOpen(next ? control : null)} open={open === control}>
       <SidebarCapsule
         chief={chief}
+        lit={lit}
         press={
           <PopoverTrigger
             render={
@@ -80,6 +83,7 @@ export function AccountCapsule({
                 data-zerops-surface="sidebar-account"
                 shape="round"
                 variant="bare"
+                {...lit.of("person")}
               />
             }
           >
@@ -105,6 +109,7 @@ export function AccountCapsule({
                       },
                     }
               }
+              lit={lit}
               press={
                 <PopoverClose
                   render={
@@ -113,6 +118,7 @@ export function AccountCapsule({
                       className="group/half"
                       shape="round"
                       variant="bare"
+                      {...lit.of("person")}
                     />
                   }
                 >

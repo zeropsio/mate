@@ -6,7 +6,7 @@
  */
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { ChevronDownIcon } from "lucide-react";
-import type { ReactNode, Ref } from "react";
+import { useEffect, useState, type PointerEvent, type ReactNode, type Ref } from "react";
 
 import { afterPaint } from "~/lib/afterPaint";
 import { cn } from "~/lib/utils";
@@ -55,7 +55,39 @@ const GROUND = "bg-capsule ring-1 ring-capsule-edge";
 /** One of its presses: lit under the pointer, on the capsule's own curve. */
 const HALF =
   "flex h-8 items-center rounded-full transition-colors duration-150 ease-out-strong motion-reduce:transition-none";
-const HALF_HOVER = "group-hover/half:bg-capsule-hover group-data-popup-open/half:bg-capsule-hover";
+const HALF_LIT = "group-data-lit/half:bg-capsule-hover";
+
+type CapsuleHalf = "chief" | "person";
+
+/**
+ * The half under the pointer, one answer for the capsule in the menu and the one its panel draws
+ * over it: as the panel opens or goes, the half that takes the other's place is lit as that was.
+ * Each half's press takes `of(half)`.
+ */
+export function useCapsuleLit() {
+  const [lit, setLit] = useState<CapsuleHalf | null>(null);
+  // A panel that goes from under the pointer tells nobody the pointer left it.
+  useEffect(() => {
+    if (lit === null) return;
+    const over = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("[data-capsule-half]") === null)
+        setLit(null);
+    };
+    document.addEventListener("pointerover", over);
+    return () => document.removeEventListener("pointerover", over);
+  }, [lit]);
+  const of = (half: CapsuleHalf) => ({
+    "data-capsule-half": half,
+    "data-lit": lit === half ? "" : undefined,
+    onPointerEnter: (event: PointerEvent) => {
+      if (event.pointerType !== "touch") setLit(half);
+    },
+    onPointerLeave: () => setLit((was) => (was === half ? null : was)),
+  });
+  return { of };
+}
+
+export type CapsuleLit = ReturnType<typeof useCapsuleLit>;
 
 /** The Chief's mark, in the ring of its work, with its one dot. */
 function ChiefFace({ chief }: { readonly chief: CapsuleChief }) {
@@ -96,7 +128,7 @@ function PersonFace({
             "absolute grid rounded-full ring-2 ring-capsule transition-shadow duration-150 ease-out-strong",
             upright
               ? "-end-0.75 -bottom-0.75"
-              : "-end-1.5 bottom-0 group-hover/half:ring-capsule-hover group-data-popup-open/half:ring-capsule-hover",
+              : "-end-1.5 bottom-0 group-data-lit/half:ring-capsule-hover",
           )}
         >
           <OrganizationMark name={person.organization} size="badge" />
@@ -108,9 +140,11 @@ function PersonFace({
 
 function ChiefHalf({
   chief,
+  lit,
   upright = false,
 }: {
   readonly chief: CapsuleChief;
+  readonly lit: CapsuleLit;
   readonly upright?: boolean;
 }) {
   const said = chief.setup === null ? undefined : SETUP_WORDS[chief.setup];
@@ -134,6 +168,7 @@ function ChiefHalf({
             }}
             shape="round"
             variant="bare"
+            {...lit.of("chief")}
           />
         }
       >
@@ -144,7 +179,7 @@ function ChiefHalf({
             chief.current
               ? PLACE_RAISED
               : cn(
-                  HALF_HOVER,
+                  HALF_LIT,
                   "group-data-pressed/half:bg-popover group-data-pressed/half:shadow-sm",
                 ),
           )}
@@ -173,6 +208,7 @@ export function CapsulePersonFace({
   /** No Chief beside it: Mate's own mark leads it. */
   readonly alone: boolean;
   readonly upright?: boolean;
+  /** In the panel: its chevron turns as the panel opens, and back as it goes. */
   readonly open?: boolean;
 }) {
   const mark = <MateMark awake className="h-6 w-5" playful />;
@@ -184,14 +220,15 @@ export function CapsulePersonFace({
       </span>
     );
   return (
-    <span className={cn(HALF, HALF_HOVER, "gap-2.5 pe-1", alone && "gap-2 ps-1.5")}>
+    <span className={cn(HALF, HALF_LIT, "gap-2.5 pe-1", alone && "gap-2 ps-1.5")}>
       {alone ? mark : null}
       <PersonFace person={person} />
       <ChevronDownIcon
         aria-hidden="true"
         className={cn(
-          "size-4 text-sidebar-muted-foreground transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
-          open && "rotate-180",
+          "size-4 text-sidebar-muted-foreground",
+          open &&
+            "rotate-180 transition-[rotate] duration-260 ease-out-strong in-data-ending-style:rotate-0 in-data-starting-style:rotate-0 motion-reduce:transition-none",
         )}
       />
     </span>
@@ -200,12 +237,14 @@ export function CapsulePersonFace({
 
 export function SidebarCapsule({
   chief,
+  lit,
   press,
   upright = false,
   ref,
 }: {
   readonly ref?: Ref<HTMLSpanElement>;
   readonly chief: CapsuleChief | null;
+  readonly lit: CapsuleLit;
   /** The person's half: the press that opens the panel, or in the panel the one that shuts it. */
   readonly press: ReactNode;
   readonly upright?: boolean;
@@ -222,14 +261,14 @@ export function SidebarCapsule({
     >
       {chief === null ? null : (
         <>
-          <ChiefHalf chief={chief} upright={upright} />
+          <ChiefHalf chief={chief} lit={lit} upright={upright} />
           {upright ? null : (
             // As far from the word as from the photo, over the end of the Chief's half: gone while a
             // half wears its ground.
             <span
               aria-hidden="true"
               className={cn(
-                "pointer-events-none -ms-1 me-2.5 h-4 w-px flex-none bg-sidebar-foreground/14 transition-opacity duration-150 ease-out-strong group-has-[:is(button:hover,[data-pressed],[data-popup-open])]/capsule:opacity-0",
+                "pointer-events-none -ms-1 me-2.5 h-4 w-px flex-none bg-sidebar-foreground/14 transition-opacity duration-150 ease-out-strong group-has-[:is([data-lit],[data-pressed])]/capsule:opacity-0",
                 chief.current && "opacity-0",
               )}
             />
