@@ -4,7 +4,7 @@ import { EnvironmentId, ThreadId, TurnId, type MateAttention } from "@t3tools/co
 import type { HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqStage } from "@t3tools/shared/hqStage";
-import type { HqNavigationChange } from "@t3tools/shared/hqStream";
+import type { HqNavigationChange, HqNavigationJob } from "@t3tools/shared/hqStream";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 
 import type { SettingsSearch } from "~/components/settingsNext/settingsNext.logic";
@@ -1177,6 +1177,8 @@ function fixtureStage(source: string, head: string): HqStage {
 
 function almanac(
   variant: "stage" | "stages" | "stages-creating" | "mate" | "mates" | "first" | "first-many",
+  demoJobs?: ReadonlyArray<HqNavigationJob>,
+  roleCode: "OWNER" | "READ_ONLY" = "OWNER",
 ): EvidenceFixture<HomeProps> {
   const id = "almanac";
   const name = "Almanac";
@@ -1283,7 +1285,7 @@ function almanac(
     {
       viewerId: "ada",
       membershipId: "studio-membership",
-      roleCode: "OWNER",
+      roleCode,
       apps: [
         projectApp(id, name, {
           // People open the app part: Production's own domain stands on it.
@@ -1300,7 +1302,13 @@ function almanac(
               : []),
             ...(withStage ? [projectFixtureEnvironment(stage, "stage", "Stage")] : []),
             ...stages.map(([projectId, stageName, source], at) => ({
-              ...projectFixtureEnvironment(projectId, "stage", stageName, at + 1),
+              ...projectFixtureEnvironment(
+                projectId,
+                "stage",
+                stageName,
+                at + 1,
+                projectId === "almanac-demo" ? demoJobs : undefined,
+              ),
               sources: [source],
               stage: fixtureStage(source, head),
               environmentId: `env-${projectId}`,
@@ -1350,6 +1358,20 @@ function almanac(
               },
             ],
           },
+          ...(demoJobs === undefined
+            ? []
+            : [
+                {
+                  kind: "recipe" as const,
+                  tier: "stage" as const,
+                  value: { state: "present" as const, mainHead: head, importYaml: MAILER_RECIPE },
+                },
+                {
+                  kind: "recipe" as const,
+                  tier: "production" as const,
+                  value: { state: "absent" as const },
+                },
+              ]),
           {
             kind: "releases",
             value: withProduction
@@ -1484,6 +1506,88 @@ function almanac(
     })),
   );
 }
+
+/** Almanac's Stage recipe with `mailer`, which HQ cannot build: its code is in no repository of the project. */
+const MAILER_RECIPE = `services:
+${["app", "api"]
+  .map(
+    (service) => `  - hostname: ${service}
+    type: nodejs@22
+    buildFromGit: https://hq.example.test/git/${projectFixtureOrg}/almanac/almanac.git
+    zeropsSetup: ${service}
+`,
+  )
+  .join("")}  - hostname: mailer
+    type: nodejs@22
+    buildFromGit: https://git.example.test/studio/mailer
+`;
+const MAILER_REASON =
+  "HQ cannot build mailer (https://git.example.test/studio/mailer); a runtime HQ deploys needs this application's repository and a setup";
+
+/** Demo's newest creation as HQ carries it: refused whole, or made without `mailer`. */
+const creation = (state: "refused" | "live", service: string): HqNavigationJob => ({
+  id: "1023",
+  kind: "delta",
+  service: null,
+  sha: null,
+  state,
+  cause: "merge",
+  ref: null,
+  reason: MAILER_REASON,
+  appVersionId: null,
+  processId: null,
+  requestedBy: null,
+  at: minutesAgo(12),
+  endedAt: minutesAgo(11),
+  supersededBy: null,
+  services: [service],
+});
+
+const DEMO_RUNS = ["app", "api"].map((hostname) => ({
+  serviceId: `almanac-demo-${hostname}`,
+  hostname,
+  deployment: knownProjectFixture({
+    kind: "running" as const,
+    activatedAt: liveAt,
+    version: { ...version, name: "v0.1.4", label: "v0.1.4" },
+  }),
+}));
+
+const mailerRefused = (
+  jobs: ReadonlyArray<HqNavigationJob>,
+  roleCode?: "OWNER" | "READ_ONLY",
+): EvidenceFixture<HomeProps> => {
+  const fixture = almanac("stages", jobs, roleCode);
+  return {
+    ...fixture,
+    evidence: {
+      ...fixture.evidence,
+      atomSeeds: {
+        ...fixture.evidence.atomSeeds,
+        stopServices: { "almanac-demo": { ...live, services: DEMO_RUNS } },
+      },
+      refusals: {
+        "add-service": { code: "conflict", reason: "service_not_buildable" },
+        "update-stage": {
+          code: "conflict",
+          reason: "change_half_merged",
+          change: 41,
+          needs: ["MAIL_FROM"],
+        },
+      },
+    },
+  };
+};
+
+/**
+ * The two Stages while Demo cannot take something: `mailer` refused whole, made without it, or as a
+ * reader sees it. Demo's Update waits on change #41, and Add mailer is refused.
+ */
+export const projectHomeStageRefused = {
+  whole: mailerRefused([creation("refused", "mailer")]),
+  part: mailerRefused([creation("live", "api")]),
+  reader: mailerRefused([creation("refused", "mailer")], "READ_ONLY"),
+};
 
 /** The project page with two Stages, qa and demo (the `stages` proposal). */
 export const projectHomeStages = almanac("stages");

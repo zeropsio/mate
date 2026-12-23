@@ -37,6 +37,15 @@ interface ServiceWork {
   readonly control: ReactNode;
   /** Its newest deploy, which did not make it run: *View deploy* opens its log under the row. */
   readonly log?: DeployLogTarget | undefined;
+  /** Its presses go under its words where the row is narrow. */
+  readonly controlUnder?: boolean;
+}
+
+/** What the last press or creation left on a service's row, in place of what its state said. */
+export interface PlaceServiceSaid {
+  readonly line: string;
+  /** Its presses; none given, the row keeps its own. */
+  readonly control?: ReactNode;
 }
 
 function serviceWork(
@@ -47,7 +56,9 @@ function serviceWork(
     deployAgain,
     absentVerb,
     byRelease,
+    told,
   }: {
+    readonly told: PlaceServiceSaid | undefined;
     readonly answer: DeployAnswerJob | undefined;
     readonly said: string | undefined;
     readonly deployAgain: StopDeployAgain | undefined;
@@ -57,6 +68,8 @@ function serviceWork(
 ): ServiceWork | undefined {
   // HQ's answer to the last verb stands in place of what its state said.
   if (answer !== undefined) return { line: answer.line, control: null };
+  if (row.absent !== undefined && told !== undefined)
+    return { line: told.line, control: told.control, controlUnder: true };
   if (row.absent !== undefined)
     return {
       line: absentWords(byRelease),
@@ -67,7 +80,7 @@ function serviceWork(
   if (drift !== undefined) {
     const again = drift.redeploy;
     return {
-      line: drift.line,
+      line: told?.line ?? drift.line,
       control:
         deployAgain === undefined || again === undefined ? null : (
           <Button
@@ -89,7 +102,8 @@ function serviceWork(
   return {
     log: code?.deployLog,
     line:
-      job.reason === undefined || job.reason === said ? job.line : `${job.line} · ${job.reason}`,
+      told?.line ??
+      (job.reason === undefined || job.reason === said ? job.line : `${job.line} · ${job.reason}`),
     control:
       redeploy === undefined || deployAgain === undefined ? null : (
         <Button
@@ -114,8 +128,11 @@ export function PlaceServiceWork({
   deployAgain,
   absentVerb,
   byRelease,
+  toldOf,
   children,
 }: {
+  /** What a refused press or creation says on a service's row, by hostname. */
+  readonly toldOf?: ((hostname: string) => PlaceServiceSaid | undefined) | undefined;
   /** The place's project, whose deploys' logs open under their rows. */
   readonly projectId: string;
   readonly rows: ReadonlyArray<PlaceServiceRow>;
@@ -141,11 +158,15 @@ export function PlaceServiceWork({
         deployAgain,
         absentVerb,
         byRelease,
+        told: toldOf?.(row.hostname),
       });
       return work === undefined ? [] : [{ hostname: row.hostname, ...work }];
     }),
     ...slots.map((hostname) => {
       const answer = answered.get(hostname);
+      const told = answer === undefined ? toldOf?.(hostname) : undefined;
+      if (told !== undefined)
+        return { hostname, line: told.line, control: told.control, controlUnder: true };
       return {
         hostname,
         line: answer?.line ?? absentWords(byRelease),
@@ -159,11 +180,11 @@ export function PlaceServiceWork({
       {lines.length === 0 ? null : (
         <Card size="rows">
           <List>
-            {lines.map(({ hostname, line, control, log }) => (
+            {lines.map(({ hostname, line, control, log, controlUnder }) => (
               <div className="grid min-w-0" key={hostname}>
                 <Row
                   control={control ?? undefined}
-                  controlStays
+                  controlStays={controlUnder !== true}
                   data-place-service-work-row={hostname}
                   line={line}
                   lineWraps

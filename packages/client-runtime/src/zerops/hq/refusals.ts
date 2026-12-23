@@ -440,7 +440,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   recipe_declares_zcp:
     "The recipe declares a zcp service. Remove it from the recipe before adding a Mate. HQ adds the Mate's own zcp service.",
   service_not_buildable:
-    "The recipe declares a service that HQ cannot build from this repository. Check the tier's service setups and builds.",
+    "The setup files declare a service Mate can't build. It needs one of this project's repositories and a build setup.",
   repo_unavailable: REPO_UNREAD,
   mate_service_unknown: "HQ could not identify the Mate's service in this project.",
   // A scope HQ no longer shows the reader: they lost access to it, or it is gone.
@@ -750,12 +750,24 @@ type Said = {
   /** The release and the services HQ names beside `release_creation_unresolved`. */
   readonly tag?: string | undefined;
   readonly services?: ReadonlyArray<string> | undefined;
+  /** The change HQ names beside `change_half_merged`, and what its open part adds. */
+  readonly change?: number | undefined;
+  readonly needs?: ReadonlyArray<string> | undefined;
   /** What to say where this build has no words for it; the composer's own sentence otherwise. */
   readonly unworded?: string;
 };
 
+/** Which change holds a Stage's Update, what it still adds, and the step that lets the Update go. */
+function halfMergedWords(change: number, needs: ReadonlyArray<string> = []): string {
+  return needs.length === 0
+    ? `Change #${String(change)} is merged in only some of its repositories. Merge the rest, then update.`
+    : `Change #${String(change)} is merged in its code, its setup part isn't: it adds ${listWords(needs)}. Merge it, then update.`;
+}
+
 function refusalWords(refusal: Said): string | undefined {
   const { reason } = refusal;
+  if (reason === "change_half_merged" && refusal.change !== undefined)
+    return halfMergedWords(refusal.change, refusal.needs);
   if (refusal.code === CREATION_UNRESOLVED)
     return creationUnresolvedWords(refusal.tag, refusal.services);
   if (refusal.code === "release_tag_not_found")

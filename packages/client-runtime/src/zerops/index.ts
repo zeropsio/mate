@@ -274,6 +274,7 @@ export {
   type ReleaseCreation,
   type ReleaseCreationFailure,
   type ReleaseDeployFailure,
+  type StageNotCreated,
 } from "./groupDeploys.ts";
 export {
   groupHistory,

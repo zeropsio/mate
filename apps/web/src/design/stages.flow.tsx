@@ -29,6 +29,7 @@ import { defineFlow, type EvidenceFixture } from "./mount";
 import type { ProjectHomeProps } from "./project-home.flow";
 import {
   projectHomeFixtures,
+  projectHomeStageRefused,
   projectHomeStages,
   projectHomeStagesCreating,
 } from "./project-home.fixtures";
@@ -210,7 +211,11 @@ type View =
   | "places"
   | "creating"
   | "creating-places"
-  | "creating-page";
+  | "creating-page"
+  | "update-held"
+  | "not-added"
+  | "not-added-part"
+  | "not-added-reader";
 
 type StagesProps = ProjectHomeProps & { readonly view: View };
 
@@ -243,6 +248,9 @@ const at = (
   props: { ...fixture.props, search, view },
 });
 
+/** Demo's own place page. */
+const DEMO = { tab: "places", place: "almanac-demo" } as const;
+
 export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
   view: StagesInApp,
   frame: "page",
@@ -260,8 +268,12 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     "add-access": at("add-access", projectHomeStages),
     "add-git": at("add-git", projectHomeStages),
     "add-limit": at("add-limit", projectHomeFixtures["names-mate"]),
-    settings: at("settings", projectHomeStages, { tab: "places", place: "almanac-demo" }),
+    settings: at("settings", projectHomeStages, DEMO),
     places: at("places", projectHomeStages, { tab: "places" }),
+    "update-held": at("update-held", projectHomeStageRefused.whole),
+    "not-added": at("not-added", projectHomeStageRefused.whole, DEMO),
+    "not-added-part": at("not-added-part", projectHomeStageRefused.part, DEMO),
+    "not-added-reader": at("not-added-reader", projectHomeStageRefused.reader, DEMO),
     remove: at("remove", projectHomeStages),
     "remove-open": at("remove-open", projectHomeStages),
     "remove-keeps": at("remove-keeps", projectHomeStages),

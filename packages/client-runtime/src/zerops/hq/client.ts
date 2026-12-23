@@ -815,6 +815,8 @@ export class HqError extends Error {
   readonly box: string | undefined;
   readonly status: number | undefined;
   readonly problems: ReadonlyArray<HqProblem> | undefined;
+  /** The change the refusal waits on (`change_half_merged`). */
+  readonly change: number | undefined;
   constructor(input: {
     readonly kind: HqError["kind"];
     readonly code: string;
@@ -823,6 +825,7 @@ export class HqError extends Error {
     readonly status?: number | undefined;
     readonly message: string;
     readonly problems?: ReadonlyArray<HqProblem> | undefined;
+    readonly change?: number | undefined;
   }) {
     super(input.message);
     this.name = "HqError";
@@ -832,6 +835,7 @@ export class HqError extends Error {
     this.box = input.box;
     this.status = input.status;
     this.problems = input.problems;
+    this.change = input.change;
   }
 }
 
@@ -1823,6 +1827,7 @@ async function errorOf(
     code,
     reason,
     problems,
+    change: refusal?.change,
     status: response.status,
     message:
       probeMessage ??
@@ -1836,6 +1841,8 @@ async function errorOf(
         gitSetup,
         tag: refusal?.tag,
         services: refusal?.services,
+        change: refusal?.change,
+        needs: refusal?.needs,
         ...Option.match(decodeRemoteRefusal(body), {
           onNone: () => ({}),
           onSome: (remote) => ({ remote }),

@@ -31,6 +31,8 @@ export type Phase =
 
 export interface StreamFault {
   readonly problems?: ReadonlyArray<HqProblem>;
+  /** The change the refusal waits on, by its number, where the owner named one. */
+  readonly change?: number;
   readonly outcome: StreamOutcome;
   readonly message: string;
   /** The source's own code for it (HQ's `scope-error` code), where it named one. */

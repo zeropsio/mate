@@ -19,7 +19,12 @@ import { useAccountData } from "./ZeropsAccountData";
 /** One Stage's Update: on its way, or why its last one did not land. */
 export type StageUpdateState =
   | { readonly kind: "updating" }
-  | { readonly kind: "failed"; readonly words: string };
+  | {
+      readonly kind: "failed";
+      readonly words: string;
+      /** The change that holds it, to open its review from here. */
+      readonly change?: number;
+    };
 
 export interface StageUpdates {
   readonly update: (environment: string) => void;
@@ -40,7 +45,10 @@ export function stageUpdateOf(state: ActState | null): StageUpdateState | undefi
   const view = actView(WORDS, state, 0);
   if (view.busy) return { kind: "updating" };
   const words = view.failure ?? view.line;
-  return words === null ? undefined : { kind: "failed", words };
+  if (words === null) return undefined;
+  return state?.stage === "failed" && state.change !== undefined
+    ? { kind: "failed", words, change: state.change }
+    : { kind: "failed", words };
 }
 
 const NONE = Atom.make<Readonly<Record<string, ActState | null>>>({});

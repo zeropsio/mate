@@ -54,7 +54,7 @@ import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerop
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
-import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -85,7 +85,7 @@ import { makersOf } from "~/components/zerops/place/releaseSummary.logic";
 import { useReleaseMoment } from "~/hooks/useHourClock";
 import { StageSeat } from "~/components/zerops/place/StageSeat";
 import { useNextReleaseSummary } from "~/components/zerops/place/useNextReleaseSummary";
-import { placeServiceTable } from "~/components/zerops/place/place.logic";
+import { placeServiceTable, serviceNotAdded } from "~/components/zerops/place/place.logic";
 import {
   changesOfRelease,
   changesWaitingForRelease,
@@ -379,12 +379,24 @@ function usePlaceWork({
   );
   // What HQ answered the last verb pressed here: why it refused, or the deploys it asked for, said
   // until the next.
-  const [outcome, setOutcome] = useState<Awaited<ReturnType<typeof verbs.redeploy>>>();
-  const runAgainRefused = outcome === undefined || outcome.ok ? null : outcome.reason;
+  const notCreatedOf = (service: string) =>
+    declared?.stageNotCreated?.find((entry) => entry.service === service);
+  const [pressed, setPressed] = useState<{
+    readonly service: string;
+    /** The creation that had failed before the press: a newer one speaks instead of its answer. */
+    readonly after: string | undefined;
+    readonly outcome: Awaited<ReturnType<typeof verbs.redeploy>>;
+  }>();
+  const outcome = pressed?.outcome;
+  const superseded =
+    pressed !== undefined && notCreatedOf(pressed.service)?.jobId !== pressed.after;
+  const refusedOf = (service: string) =>
+    pressed?.service !== service || pressed.outcome.ok || superseded ? undefined : pressed.outcome;
   const deployAnswer = outcome?.ok === true ? outcome.deploys : undefined;
-  const said = (asked: ReturnType<typeof verbs.redeploy>) => {
-    setOutcome(undefined);
-    void asked.then(setOutcome);
+  const said = (service: string, asked: ReturnType<typeof verbs.redeploy>) => {
+    const after = notCreatedOf(service)?.jobId;
+    setPressed(undefined);
+    void asked.then((answer) => setPressed({ service, after, outcome: answer }));
   };
 
   const { changes: asked } = useAppNeedsYou(groupId);
@@ -476,7 +488,7 @@ function usePlaceWork({
         running: (service: string) =>
           pending.has(flowVerbKey({ kind: "redeploy", groupId, projectId, service })),
         onDeployAgain: (again: Parameters<typeof verbs.redeploy>[2]) =>
-          said(verbs.redeploy(flow, projectId, again)),
+          said(again.service, verbs.redeploy(flow, projectId, again)),
       }
     : undefined;
   const runAgain =
@@ -486,9 +498,9 @@ function usePlaceWork({
           running: pending.has(
             flowVerbKey({ kind: "redeploy", groupId, projectId, service: redeploy.service }),
           ),
-          refused: runAgainRefused,
+          refused: refusedOf(redeploy.service)?.reason ?? null,
           held: runAgainHeld,
-          onRunAgain: () => said(verbs.redeploy(flow, projectId, redeploy)),
+          onRunAgain: () => said(redeploy.service, verbs.redeploy(flow, projectId, redeploy)),
         };
   // The failure's presses, as a release's failed step offers them, from the same facts
   // (`wayOutInputOf`, `failedDeployWayOut`).
@@ -577,6 +589,20 @@ function usePlaceWork({
       verb?.kind !== "release" &&
       !(production && releasing !== undefined));
 
+  const askToFix = (text: string, detail: string | undefined, isDown = false) => {
+    if (fixer === undefined) return;
+    askMateToFix(
+      fixer.mateProjectId,
+      placeFixProblem({
+        tier: stop.tier,
+        title: placeName,
+        text,
+        detail,
+        down: isDown,
+        serving: production ? live?.tag : undefined,
+      }),
+    );
+  };
   const actions = (
     <>
       {fixer === undefined ||
@@ -585,17 +611,7 @@ function usePlaceWork({
       !(down || wayOutPress("ask-to-fix") !== undefined) ? null : (
         <Button
           onClick={() => {
-            askMateToFix(
-              fixer.mateProjectId,
-              placeFixProblem({
-                tier: stop.tier,
-                title: placeName,
-                text: panel.text,
-                detail: panel.detail,
-                down,
-                serving: production ? live?.tag : undefined,
-              }),
-            );
+            askToFix(panel.text, panel.detail, down);
           }}
           size="sm"
           variant={pressVariant(down ? undefined : wayOutPress("ask-to-fix"))}
@@ -857,7 +873,13 @@ function usePlaceWork({
   const answered = new Map(
     answer?.environments
       .find(({ environment }) => environment === stop.name)
-      ?.jobs.map((job) => [job.service, job] as const),
+      ?.jobs.filter(
+        ({ service }) =>
+          service === null ||
+          notCreatedOf(service) === undefined ||
+          !(superseded && service === pressed?.service),
+      )
+      .map((job) => [job.service, job] as const),
   );
   const listed = codeServices ?? NO_SERVICE_ROWS;
   // Jobs of services not listed yet (a recipe import among them), and HQ's note, stay here.
@@ -886,7 +908,7 @@ function usePlaceWork({
     return (
       <Button
         disabled={adding}
-        onClick={() => said(verbs.addService(flow, projectId, hostname))}
+        onClick={() => said(hostname, verbs.addService(flow, projectId, hostname))}
         size="sm"
         variant="secondary"
       >
@@ -896,9 +918,60 @@ function usePlaceWork({
       </Button>
     );
   };
+  const toldOf = (hostname: string) => {
+    const refused = refusedOf(hostname);
+    if (production || !missing.includes(hostname))
+      // The failure above says its own part's refusal.
+      return refused === undefined || (runAgain !== undefined && redeploy?.service === hostname)
+        ? undefined
+        : { line: refused.reason };
+    const notAdded = serviceNotAdded({
+      notCreated: notCreatedOf(hostname),
+      refused,
+      mayAdd: mayRunAgain,
+      fixer: fixer !== undefined,
+    });
+    if (notAdded === undefined) return undefined;
+    const { line, presses } = notAdded;
+    return {
+      line,
+      control:
+        presses.length === 0 ? null : (
+          <span className="flex flex-wrap justify-end gap-2">
+            {presses.map((press) =>
+              press === "add" ? (
+                <Fragment key={press}>{addVerb(hostname)}</Fragment>
+              ) : fixer === undefined ? null : (
+                <Button
+                  key={press}
+                  onClick={() => {
+                    askToFix(`${hostname} is in the setup files, not in Zerops`, line);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {`Ask ${fixer.name} to fix it`}
+                </Button>
+              ),
+            )}
+          </span>
+        ),
+    };
+  };
+  // HQ's words that name no service in their fields stand under the rows, tied to none of them.
+  const creationNote = missing.some((hostname) => toldOf(hostname) === undefined)
+    ? declared?.stageCreationNote
+    : undefined;
   const serviceExtras =
-    stopsUnverified.length === 0 && otherDeploys === undefined ? undefined : (
+    stopsUnverified.length === 0 &&
+    otherDeploys === undefined &&
+    creationNote === undefined ? undefined : (
       <>
+        {creationNote === undefined ? null : (
+          <Text render={<p />} variant="description">
+            {creationNote}
+          </Text>
+        )}
         {stopsUnverified.length === 0 ? null : (
           // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
           <div className="grid gap-2" data-place-stop-unverified="">
@@ -965,6 +1038,7 @@ function usePlaceWork({
         rows={table}
         said={verdict.detail}
         slots={slots}
+        toldOf={toldOf}
       >
         {serviceExtras}
       </PlaceServiceWork>

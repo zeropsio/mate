@@ -26,6 +26,7 @@ import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { productionRowsOf } from "~/zerops/putLive.logic";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
 import { Skeleton } from "../../ui/skeleton";
+import { cn } from "~/lib/utils";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 import { PRODUCTION_OUTSIDE_MATE, type ProductionOffer } from "@t3tools/client-runtime/zerops";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
@@ -55,6 +56,7 @@ import { SetupCard } from "./SetupCard";
 import { StageFollowSays, StageUpdate } from "./StageFollow";
 import { stageRowOf } from "~/zerops/stage.logic";
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
+import { useOpenReview } from "~/zerops/review";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useProductionSlot } from "~/zerops/putLive";
@@ -309,6 +311,7 @@ function ProjectPlaces<T>({
       : environments.find(
           (row) => row.target.kind === "zerops" && row.target.projectId === projectId,
         )?.stage;
+  const openReview = useOpenReview();
   const stageUpdates = useStageUpdate(
     groupId,
     environments.flatMap((row) => (row.stage === undefined ? [] : [row.stage.environment])),
@@ -384,10 +387,28 @@ function ProjectPlaces<T>({
   /** Why a Stage's own last Update failed, under its row. */
   const stageTrouble = (environment: string | undefined) => {
     const stage = environment === undefined ? undefined : stageUpdates.stages[environment];
-    return stage?.kind !== "failed" ? null : (
-      <p className={PAGE_WORDS} role="status">
-        {stage.words}
-      </p>
+    if (stage?.kind !== "failed") return null;
+    const { change, words } = stage;
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className={cn(PAGE_WORDS, "min-w-0 flex-1 basis-64")} role="status">
+          {words}
+        </p>
+        {change === undefined ? null : (
+          <Button
+            onClick={(event) => {
+              openReview(
+                { kind: "change", groupId, number: change },
+                { from: event.currentTarget },
+              );
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            Review change #{change}
+          </Button>
+        )}
+      </div>
     );
   };
   /** *Update <name>* on a Stage whose source moved past what it runs. */

@@ -431,6 +431,7 @@ function faultOf(cause: unknown, keepCode = false): StreamFault | UncertainAccep
       outcome: "definitive-refusal",
       message,
       ...(cause.problems === undefined ? {} : { problems: cause.problems }),
+      ...(cause.change === undefined ? {} : { change: cause.change }),
       ...(keepCode ? { code: cause.reason ?? cause.code } : {}),
     };
   return { outcome: "transient", message };

@@ -72,6 +72,18 @@ it("ZV-STAGEREFUSALS: A Stage's Update, source or rule HQ refuses is said in wor
   );
 });
 
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts |   if (reason === "change_half_merged" && refusal.change !== undefined) →   if (reason === "change_half_merged_unsaid" && refusal.change !== undefined)
+it("ZV-HALFMERGEDNAMED: An Update a half merged change holds names the change, what its open part adds and the step that lets it go; breaks: the person reads that some change waits and has to look for it", () => {
+  const held = { code: "conflict", reason: "change_half_merged", change: 41 };
+  expect(hqRefusalWords({ ...held, needs: ["MAIL_FROM", "MAIL_KEY"] })).toBe(
+    "Change #41 is merged in its code, its setup part isn't: it adds MAIL_FROM and MAIL_KEY. Merge it, then update.",
+  );
+  for (const needs of [undefined, []])
+    expect(hqRefusalWords({ ...held, needs })).toBe(
+      "Change #41 is merged in only some of its repositories. Merge the rest, then update.",
+    );
+});
+
 // witness: packages/shared/src/hqGitTargets.ts |   ref_missing: → ref_missing_unsaid:
 it("ZV-FOLLOWREFUSALS: A follow HQ refuses because the repository in Mate holds unrelated code, the asked branch is missing or the address cannot be read is said in words naming what to do next; breaks: Keep the code in Mate answers a bare reason or the general refusal and the person cannot tell the Mate to ask again", () => {
   expect(

@@ -77,6 +77,9 @@ export const HqRefusal = Schema.Struct({
   /** A deploy's release and the services it could not create (`release_creation_unresolved`). */
   tag: added(Schema.String),
   services: added(Schema.Array(Schema.String)),
+  /** The change that holds a Stage's Update, and the services and variables its open part adds (`change_half_merged`). */
+  change: added(Schema.Number),
+  needs: added(Schema.Array(Schema.String)),
   /** Zerops' answer to the call it refused (`zerops_refused`; spec "Refusals and retries", Zerops' answer). */
   zerops: added(HqZeropsAnswer),
 });

@@ -603,3 +603,23 @@ it.effect(
       expect(garbled).toEqual(carried);
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts |         needs: refusal?.needs, →         needs: undefined,
+it.effect(
+  "AD-HALFMERGED: An Update HQ holds for a half merged change reaches the account with the change's number and HQ's names of what it adds; breaks: the Stage says a change waits and offers no way to it",
+  () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.promise(() =>
+        hqAnswering(409, {
+          code: "conflict",
+          reason: "change_half_merged",
+          change: 41,
+          needs: ["MAIL_FROM"],
+        })
+          .updateStage("app", "demo")
+          .catch((cause: unknown) => cause),
+      );
+      expect(error).toMatchObject({ kind: "refused", reason: "change_half_merged", change: 41 });
+      expect((error as HqError).message).toContain("it adds MAIL_FROM");
+    }),
+);

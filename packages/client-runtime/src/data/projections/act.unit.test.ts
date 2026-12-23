@@ -68,6 +68,19 @@ it("PJ-ACTREFUSED: A refused act carries its owner's code and words for its act 
   });
 });
 
+// witness: packages/client-runtime/src/data/projections/act.ts | progress.stage === "refused" && progress.change !== undefined → progress.stage === "refused" && progress.change === undefined
+it("PJ-ACTREFUSEDCHANGE: A refused act carries the change its owner says it waits on; breaks: a held Update names a change and offers no way to it", () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  store.dispatch({ kind: "operation-recorded", requestId: "r1", intent: STOP });
+  store.dispatch(
+    receipt(
+      { kind: "refused", reason: "Change #41 waits.", code: "change_half_merged", change: 41 },
+      { kind: "pending" },
+    ),
+  );
+  expect(act(store)).toMatchObject({ stage: "failed", code: "change_half_merged", change: 41 });
+});
+
 const SEND = {
   kind: "mate-engine-send",
   environmentId: "env-1",

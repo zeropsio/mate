@@ -57,6 +57,7 @@ import { TEXT_EDGE } from "~/components/chat/runTray";
 import { Sidebar, SidebarProvider } from "~/components/ui/sidebar";
 import { StatusPage } from "~/components/ui/status-page";
 import { ToastProvider } from "~/components/ui/toast";
+import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import { useUpdateClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "~/session-logic";
@@ -175,6 +176,8 @@ export interface FlowEvidence {
    * (a picture ask's) or a sent picture's attachment id, the SVG each is drawn from.
    */
   readonly pictures?: Readonly<Record<string, string>>;
+  /** What HQ answers a write pressed here, by the write's kind; any other is not sent. */
+  readonly refusals?: Readonly<Record<string, HqWriteRefusal>>;
   /** The person's settings on this device, as Settings holds them (its Labs switches). */
   readonly clientSettings?: ClientSettingsPatch;
   /** The picture ask's step open in Adobe Express, its card saying so (`useExpressOpen`). */
@@ -368,6 +371,28 @@ const noAccountOperation = async () => {
   throw new Error("The design mount has no account connection.");
 };
 
+type HqWriteRefusal = Parameters<typeof hqRefusalWords>[0];
+
+/** The kit's executors, HQ's refusing each write of `refusals` as its client reads the answer. */
+const refusingExecutors = (
+  refusals: Readonly<Record<string, HqWriteRefusal>>,
+): AccountOperationExecutors => ({
+  ...kitExecutors,
+  hq: {
+    ...kitExecutors.hq,
+    submit: (requestId, intent) => {
+      const refusal = refusals[intent.kind];
+      if (refusal === undefined) return refuseKitWrite(requestId, intent);
+      return Effect.fail({
+        outcome: "definitive-refusal",
+        message: hqRefusalWords(refusal),
+        code: refusal.reason ?? refusal.code,
+        ...(refusal.change === undefined ? {} : { change: refusal.change }),
+      });
+    },
+  },
+});
+
 const KIT_WRITE_REFUSAL = "The design kit sends nothing.";
 const refuseKitWrite: OperationExecutor["submit"] = () =>
   Effect.fail({
@@ -425,7 +450,11 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   ];
   const registry = AtomRegistry.make({ initialValues: seeds });
   const store = makeAccountStore(registry);
-  const operations = accountOperations(store, registry, kitExecutors);
+  const operations = accountOperations(
+    store,
+    registry,
+    evidence.refusals === undefined ? kitExecutors : refusingExecutors(evidence.refusals),
+  );
   const pictures =
     evidence.pictures === undefined ? null : drawnMateImages(store, evidence.pictures);
   let account: AccountData | null = null;

@@ -3,6 +3,7 @@
  * under it, the address it stands for, its services as one table (the code services HQ deploys
  * joined with everything else the platform runs there), and who reaches it folded to faces.
  */
+import type { StageNotCreated } from "@t3tools/client-runtime/zerops";
 import type { StopServiceRow } from "@t3tools/client-runtime/zerops/flow";
 import { jobInFlight } from "@t3tools/client-runtime/zerops/hq";
 import type { ZeropsServiceRow } from "@t3tools/client-runtime/zerops/serviceMap";
@@ -86,4 +87,35 @@ export function placeServiceTable(input: {
   });
   const drawn = new Set(rows.map((row) => row.hostname));
   return { rows, slots: [...lacking].filter((hostname) => !drawn.has(hostname)) };
+}
+
+/** What a service the setup files declare, and Zerops did not get, says and offers on its row. */
+export interface ServiceNotAdded {
+  readonly line: string;
+  readonly presses: ReadonlyArray<"ask" | "add">;
+}
+
+/**
+ * Why a Stage's service was not added, and the step: HQ's answer to the last press on it, else how
+ * its newest creation ended. None where neither says anything.
+ */
+export function serviceNotAdded(input: {
+  readonly notCreated: Pick<StageNotCreated, "refused" | "reason"> | undefined;
+  readonly refused: { readonly reason: string; readonly code?: string | undefined } | undefined;
+  /** Whether the person may add a service here: without it the row says why and offers nothing. */
+  readonly mayAdd: boolean;
+  /** Whether the person has a Mate of their own to ask here. */
+  readonly fixer: boolean;
+}): ServiceNotAdded | undefined {
+  const { notCreated, refused, fixer } = input;
+  if (notCreated === undefined && refused === undefined) return undefined;
+  const why = refused?.reason ?? notCreated?.reason ?? "HQ gave no reason.";
+  const presses = (): ServiceNotAdded["presses"] => {
+    if (!input.mayAdd) return [];
+    // The same press would be refused again until the setup files change.
+    if (fixer && refused?.code === "service_not_buildable") return ["ask"];
+    if (!fixer || notCreated === undefined) return ["add"];
+    return notCreated.refused ? ["ask", "add"] : ["add", "ask"];
+  };
+  return { line: `Not added. ${why}`, presses: presses() };
 }

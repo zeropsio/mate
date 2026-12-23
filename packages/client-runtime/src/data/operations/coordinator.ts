@@ -166,6 +166,7 @@ export function makeOperations(options: {
                   reason: fault.message,
                   ...(fault.problems === undefined ? {} : { problems: fault.problems }),
                   ...(fault.code === undefined ? {} : { code: fault.code }),
+                  ...(fault.change === undefined ? {} : { change: fault.change }),
                   ...(fault.synchronousRefusal === true
                     ? { synchronousRefusal: true as const }
                     : {}),

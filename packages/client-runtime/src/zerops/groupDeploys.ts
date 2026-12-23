@@ -63,7 +63,52 @@ export interface GroupEnvironmentService {
 function creationReason(reason: string | null | undefined): string | undefined {
   const said = reason?.trim();
   if (said === undefined || said.length === 0) return undefined;
-  return /see metadata\.?$/iu.test(said) ? undefined : said;
+  if (/see metadata\.?$/iu.test(said)) return undefined;
+  // A build address in it may carry a sign-in, which is never shown.
+  return said.replace(/\/\/[^/@\s]+@/gu, "//");
+}
+
+/** A service a Stage's setup files declare whose newest creation there did not go through. */
+export interface StageNotCreated {
+  readonly service: string;
+  readonly jobId: string;
+  /** HQ refused it: Zerops was never asked. */
+  readonly refused: boolean;
+  /** HQ's words for it, where they say something (`creationReason`). */
+  readonly reason: string | undefined;
+}
+
+/**
+ * What a Stage's creations left out: each service by the newest one that names it, and HQ's words
+ * for the newest creation where they are tied to no service.
+ */
+function stageCreationsOf(jobs: ReadonlyArray<HqJob>): {
+  readonly notCreated: ReadonlyArray<StageNotCreated>;
+  readonly note: string | undefined;
+} {
+  const deltas = jobs
+    .filter((job) => job.kind === "delta" && job.state !== "skipped" && job.state !== "superseded")
+    .toSorted((left, right) => Date.parse(right.at) - Date.parse(left.at));
+  const seen = new Set<string>();
+  const notCreated: Array<StageNotCreated> = [];
+  for (const job of deltas)
+    for (const service of job.services ?? []) {
+      if (seen.has(service)) continue;
+      seen.add(service);
+      if (jobFailed(job) || job.state === "unresolved")
+        notCreated.push({
+          service,
+          jobId: job.id,
+          refused: job.state === "refused",
+          reason: creationReason(job.reason),
+        });
+    }
+  const [newest] = deltas;
+  const untied =
+    newest !== undefined &&
+    !jobInFlight(newest) &&
+    (newest.state === "live" || (newest.services ?? []).length === 0);
+  return { notCreated, note: untied ? creationReason(newest.reason) : undefined };
 }
 
 /**
@@ -131,6 +176,10 @@ export interface GroupEnvironmentRowInput {
   readonly creationFailures?: ReadonlyArray<ReleaseCreationFailure>;
   /** Each release's creation of services here, newest first, in whatever state HQ lists it. */
   readonly releaseCreations?: ReadonlyArray<ReleaseCreation>;
+  /** A Stage's services whose newest creation did not go through. */
+  readonly stageNotCreated?: ReadonlyArray<StageNotCreated>;
+  /** HQ's words for what a Stage's newest creation left out, where it ties them to no service. */
+  readonly stageCreationNote?: string;
   /** HQ bringing it up (`HqEnvironment.birth`). */
   readonly birth?: EnvironmentBirth | null | undefined;
   /** The services HQ stopped because its tier no longer declares them (`HqEnvironment.tierStops`). */
@@ -351,6 +400,8 @@ export function canonicalEnvironmentRowInputsOf(input: {
                     },
                   ];
             });
+      const creations =
+        environment.tier === "stage" ? stageCreationsOf(environment.jobs) : undefined;
       const missing = environment.stage?.missing;
       const lacks =
         missing === undefined || environment.target.kind !== "zerops"
@@ -378,6 +429,10 @@ export function canonicalEnvironmentRowInputsOf(input: {
         ...(releaseFailures.length === 0 ? {} : { releaseFailures }),
         ...(creationFailures.length === 0 ? {} : { creationFailures }),
         ...(releaseCreations.length === 0 ? {} : { releaseCreations }),
+        ...(creations === undefined || creations.notCreated.length === 0
+          ? {}
+          : { stageNotCreated: creations.notCreated }),
+        ...(creations?.note === undefined ? {} : { stageCreationNote: creations.note }),
         ...(environment.tierStops === undefined ? {} : { tierStops: environment.tierStops }),
         ...(environment.stage === undefined ? {} : { stage: environment.stage }),
         ...(lacks === undefined ? {} : { lacks }),

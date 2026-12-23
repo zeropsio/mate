@@ -35,6 +35,8 @@ export type ActState =
       readonly stage: "failed";
       readonly code: string | null;
       readonly reason: string | null;
+      /** The change the refusal waits on, by its number, where the owner named one. */
+      readonly change?: number;
       readonly taken: boolean;
       readonly unsent?: true;
     }
@@ -64,6 +66,9 @@ export const actState: Projection<
           stage: "failed",
           code: progress.stage === "refused" ? (progress.code ?? null) : null,
           reason: press.reason,
+          ...(progress.stage === "refused" && progress.change !== undefined
+            ? { change: progress.change }
+            : {}),
           taken: press.taken,
         };
       case "unconfirmed":

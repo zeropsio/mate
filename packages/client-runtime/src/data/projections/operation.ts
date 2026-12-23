@@ -55,12 +55,13 @@ export const operationProgressOf = (
           return { stage: "submitting" };
       }
     if (receipt.acceptance.kind === "refused") {
-      const { reason, code, problems, writeNotSent } = receipt.acceptance;
+      const { reason, code, change, problems, writeNotSent } = receipt.acceptance;
       return {
         stage: "refused",
         reason,
         ...(problems === undefined ? {} : { problems }),
         ...(code === undefined ? {} : { code }),
+        ...(change === undefined ? {} : { change }),
         ...(writeNotSent === true ? { notSent: true as const } : {}),
       };
     }

@@ -38,6 +38,10 @@ export default {
     },
     { id: "places", label: "Settings, Places: each Stage and Add a Stage" },
     { id: "settings", label: "One Stage's place page: Demo, How it builds, Remove" },
+    { id: "update-held", label: "Demo's Update: press it, change #41 holds it" },
+    { id: "not-added", label: "Demo's page: HQ refused to add mailer; press Add mailer" },
+    { id: "not-added-part", label: "Demo's page: the rest was added, mailer left out" },
+    { id: "not-added-reader", label: "Demo's page for a person who may not add a service" },
     { id: "remove", label: "The Remove row: what goes with Demo, Remove Demo…" },
     {
       id: "remove-open",
