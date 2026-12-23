@@ -5587,6 +5587,11 @@ function ConversationView(props: ChatViewProps) {
                     path={"path" in activeRightPanelSurface ? activeRightPanelSurface.path : null}
                     threadRef={threadRef}
                     workingFolder={gitCwd ?? null}
+                    app={{
+                      addresses: browserAddresses,
+                      from: appAddressesFrom,
+                      groupId: viewGroupId,
+                    }}
                   />
                 ) : null;
               case "overview":

@@ -1,0 +1,172 @@
+/**
+ * Puts a page of the running app on the canvas: one of the services this conversation shows, a
+ * path, and the width it is tried at. The canvas keeps its service and path, never its address.
+ */
+import { GlobeIcon, MonitorIcon, SmartphoneIcon, TabletIcon } from "lucide-react";
+import { useId, useState } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Row } from "~/components/ui/row";
+import { Text } from "~/components/ui/text";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+
+import { Tip } from "../canvas/CanvasToolbar";
+import { useDesignApp } from "./DesignApp";
+import type { DesignSessionStore } from "../designSession";
+import { liveId } from "./appAsks";
+import {
+  appServices,
+  LIVE_SIZES,
+  newLivePlace,
+  type AppService,
+  type LiveSize,
+} from "./livePage.logic";
+
+const SIZE_ICONS = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
+const SIZE_WORDS = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;
+
+/** What a service's row says of where it stands, where it does not simply serve. */
+const standing = (service: AppService): string | undefined =>
+  service.at.kind === "asleep"
+    ? "Asleep: it wakes when shown"
+    : service.at.kind === "stopped"
+      ? "Stopped"
+      : service.at.kind === "none"
+        ? "Not running"
+        : undefined;
+
+/** Puts the page under everything on the canvas and shows it there. */
+function addLivePage(
+  state: ReturnType<DesignSessionStore["getState"]>,
+  page: { readonly service: string; readonly path: string; readonly size: LiveSize },
+) {
+  const box = { ...newLivePlace(state.manifest, state.places), ...LIVE_SIZES[page.size] };
+  state.changeManifest((manifest) => ({
+    ...manifest,
+    live: [
+      ...manifest.live,
+      {
+        id: liveId(manifest.live.map((each) => each.id)),
+        service: page.service,
+        path: page.path,
+        title: null,
+        screen: null,
+        ...box,
+      },
+    ],
+  }));
+  state.fit([box], { upTo: 1 });
+}
+
+export function AddLivePage(props: {
+  /** The open design's canvas, once it stands. */
+  readonly session: () => DesignSessionStore | null;
+}) {
+  const app = useDesignApp();
+  const [open, setOpen] = useState(false);
+  const [service, setService] = useState<string | null>(null);
+  const [path, setPath] = useState("/");
+  const [size, setSize] = useState<LiveSize>("desktop");
+  const pathId = useId();
+  if (app === null) return null;
+  const services = appServices(app.addresses, app.from);
+  const chosen = service ?? services[0]?.service ?? null;
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <Tip label="App page">
+        <PopoverTrigger render={<Button aria-label="App page" size="icon-sm" variant="ghost" />}>
+          <GlobeIcon aria-hidden="true" />
+        </PopoverTrigger>
+      </Tip>
+      <PopoverPopup align="center" side="top" width="lg">
+        <div className="flex flex-col gap-3">
+          <Text render={<h3 />} variant="heading">
+            Put a page of the app beside the screens
+          </Text>
+          {services.length === 0 ? (
+            <Text render={<p />} variant="description">
+              Nothing of the app runs for this conversation yet.
+            </Text>
+          ) : (
+            <>
+              <div className="-mx-1 flex flex-col" role="radiogroup" aria-label="Service">
+                {services.map((each) => (
+                  <Row
+                    aria-checked={each.service === chosen}
+                    key={each.service}
+                    line={standing(each) ?? each.tab}
+                    onClick={() => setService(each.service)}
+                    picked={each.service === chosen}
+                    pressable
+                    render={<button type="button" role="radio" />}
+                    size="sm"
+                    title={each.service}
+                  />
+                ))}
+              </div>
+              <div className="flex items-end gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <Text render={<label htmlFor={pathId} />} variant="label">
+                    Page
+                  </Text>
+                  <Input
+                    id={pathId}
+                    onChange={(event) => setPath(event.target.value)}
+                    placeholder="/"
+                    value={path}
+                  />
+                </div>
+                <ToggleGroup
+                  aria-label="Width"
+                  onValueChange={([value]) => {
+                    const picked = (Object.keys(LIVE_SIZES) as LiveSize[]).find(
+                      (each) => each === value,
+                    );
+                    if (picked !== undefined) setSize(picked);
+                  }}
+                  value={[size]}
+                >
+                  {(Object.keys(LIVE_SIZES) as LiveSize[]).map((each) => {
+                    const Icon = SIZE_ICONS[each];
+                    return (
+                      <Toggle
+                        aria-label={SIZE_WORDS[each]}
+                        key={each}
+                        title={SIZE_WORDS[each]}
+                        value={each}
+                      >
+                        <Icon className="size-3.5" />
+                      </Toggle>
+                    );
+                  })}
+                </ToggleGroup>
+              </div>
+              <Button
+                disabled={chosen === null}
+                onClick={() => {
+                  if (chosen === null) return;
+                  const trimmed = path.trim();
+                  const state = props.session()?.getState();
+                  if (state !== undefined) {
+                    addLivePage(state, {
+                      service: chosen,
+                      path:
+                        trimmed === "" ? "/" : trimmed.startsWith("/") ? trimmed : `/${trimmed}`,
+                      size,
+                    });
+                  }
+                  setOpen(false);
+                }}
+                size="sm"
+              >
+                Put it on the canvas
+              </Button>
+            </>
+          )}
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}

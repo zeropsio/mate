@@ -20,6 +20,24 @@ import type {
 
 export const DESIGN_PATH = "app/design/checkout";
 
+/** The shop's own code beside the design: its stylesheet's theme, a shade apart from the design's. */
+const APP_FILES: Readonly<Record<string, string>> = {
+  "app/src/app.css": `@import "tailwindcss";
+
+@theme {
+  --color-brand: #24573e;
+  --color-ground: #faf8f3;
+  --color-ink: #1d2420;
+  --radius-card: 16px;
+}
+
+.dark {
+  --color-ground: #111513;
+}
+`,
+  "app/src/reset.css": "*, ::before, ::after { box-sizing: border-box; }\n",
+};
+
 const THEME = `@theme {
   --color-brand: #2f6f4f;
   --color-brand-ink: #ffffff;
@@ -353,6 +371,9 @@ export const AGENT: DesignHand = {
   name: "Juno",
   face: "sky",
   screen: "account.html",
+  by: "mate",
+  of: null,
+  copy: false,
 };
 
 // ── An in-memory design, guarded as the Mate guards its files ────────────────────────────────
@@ -411,6 +432,10 @@ export const noAssets: DesignSource["assets"] = new Map();
 
 // ── The scenes ───────────────────────────────────────────────────────────────────────────────
 
+/** How late a slow Mate's frames answer, and how often its agent writes meanwhile. */
+const SLOW_MS = 600;
+const AGENT_WRITES_MS = 1500;
+
 /** How long the agent takes between two steps of its screen. */
 const STEP_MS = 650;
 
@@ -422,7 +447,8 @@ export type CanvasSceneKind =
   | "empty"
   | "away"
   | "gone"
-  | "look-only";
+  | "look-only"
+  | "slow";
 
 /** Sixty screens: the six, ten times over, in rows. */
 function manyFiles(): Record<string, string> {
@@ -478,6 +504,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     mayEdit: kind !== "look-only",
     write,
     putAsset: async (file) => `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`,
+    appFiles: async (query) => Object.keys(APP_FILES).filter((file) => file.includes(query)),
+    appFile: async (file) => APP_FILES[file] ?? null,
     hands,
   });
   const write = memoryWrite(
@@ -522,6 +550,51 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       }, 300);
     });
   };
+  /**
+   * A Mate busy drawing: every frame answers its questions late, and Juno writes a line at the
+   * top of Home again and again, so the elements a hand holds change their names meanwhile.
+   */
+  const slow = (store: DesignSessionStore) => {
+    const frame = store.getState().frame;
+    // As a frame busy drawing: its answer comes late. The agent holds its writes while one is
+    // on its way, so the answer still names today's page; it writes between them, during drags.
+    let asking = 0;
+    const late = <T,>(answer: Promise<T>) => {
+      asking += 1;
+      return answer
+        .then((value) => new Promise<T>((resolve) => setTimeout(() => resolve(value), SLOW_MS)))
+        .finally(() => {
+          asking -= 1;
+        });
+    };
+    store.setState({
+      frame: (screen) => {
+        const port = frame(screen);
+        return port
+          ? {
+              ...port,
+              hit: (point) => late(port.hit(point)),
+              looks: (nodes) => late(port.looks(nodes)),
+            }
+          : null;
+      },
+    });
+    hands = [{ ...AGENT, screen: "home.html" }];
+    let count = 0;
+    setInterval(() => {
+      if (asking > 0) return;
+      count += 1;
+      const home = files.get("home.html")!.text;
+      const line = `    <p class="text-sm text-muted" data-name="Juno's note">Juno's note ${count}</p>\n`;
+      const without = home.replace(
+        / {4}<p class="text-sm text-muted" data-name="Juno's note">[^<]*<\/p>\n/u,
+        "",
+      );
+      const next = without.replace(/(<main[^>]*>\n)/u, `$1${count % 2 === 0 ? "" : line}`);
+      files = new Map(files).set("home.html", textOf("home.html", next));
+      session?.getState().sync(sourceNow());
+    }, AGENT_WRITES_MS);
+  };
   return {
     source: sourceNow(),
     inspector: <SessionInspector />,
@@ -531,6 +604,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       session = store;
       if (kind === "drawing" || kind === "many") draw();
       if (kind === "selected" || kind === "several") select(store);
+      if (kind === "slow") slow(store);
     },
   };
 }

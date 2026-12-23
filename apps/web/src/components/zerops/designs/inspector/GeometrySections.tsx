@@ -220,40 +220,9 @@ export function LayoutSection({ hands }: { readonly hands: InspectorHands }) {
         <>
           <InspectorRow label="Align">
             <AlignmentPad hands={hands} mode={mode} />
-            <span className="flex min-w-0 flex-1 flex-col items-end gap-1.5 self-stretch justify-between">
-              <NumberProp
-                hands={hands}
-                label={<MoveHorizontalIcon />}
-                min={0}
-                name="Gap"
-                property="column-gap"
-                read={(element) => {
-                  const gap = element.computed["column-gap"] ?? "0px";
-                  return gap === "normal" ? "0px" : gap;
-                }}
-                variables="length"
-                write={(value) =>
-                  styleEdit(elements, { gap: value, "row-gap": null, "column-gap": null })
-                }
-              />
-              {mode === "grid" ? (
-                <NumberProp
-                  hands={hands}
-                  label={<Columns3Icon />}
-                  min={1}
-                  name="Columns"
-                  property="grid-template-columns"
-                  read={(element) =>
-                    String(readColumns(element.computed["grid-template-columns"] ?? ""))
-                  }
-                  unit=""
-                  write={(value) =>
-                    styleEdit(elements, {
-                      "grid-template-columns": writeColumns(Number.parseFloat(value)),
-                    })
-                  }
-                />
-              ) : (
+            <span className="min-w-0 flex-1" />
+            {mode === "grid" ? null : (
+              <span className="self-end">
                 <TogglePress
                   disabled={!mayEdit}
                   icon={<StretchHorizontalIcon />}
@@ -265,8 +234,43 @@ export function LayoutSection({ hands }: { readonly hands: InspectorHands }) {
                   }}
                   pressed={elements.every(spacesBetween)}
                 />
-              )}
-            </span>
+              </span>
+            )}
+          </InspectorRow>
+          <InspectorRow label="Gap">
+            <NumberProp
+              hands={hands}
+              label={<MoveHorizontalIcon />}
+              min={0}
+              name="Gap"
+              property="column-gap"
+              read={(element) => {
+                const gap = element.computed["column-gap"] ?? "0px";
+                return gap === "normal" ? "0px" : gap;
+              }}
+              variables="length"
+              write={(value) =>
+                styleEdit(elements, { gap: value, "row-gap": null, "column-gap": null })
+              }
+            />
+            {mode === "grid" ? (
+              <NumberProp
+                hands={hands}
+                label={<Columns3Icon />}
+                min={1}
+                name="Columns"
+                property="grid-template-columns"
+                read={(element) =>
+                  String(readColumns(element.computed["grid-template-columns"] ?? ""))
+                }
+                unit=""
+                write={(value) =>
+                  styleEdit(elements, {
+                    "grid-template-columns": writeColumns(Number.parseFloat(value)),
+                  })
+                }
+              />
+            ) : null}
           </InspectorRow>
         </>
       ) : null}

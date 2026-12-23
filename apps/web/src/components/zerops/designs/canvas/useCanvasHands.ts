@@ -6,7 +6,8 @@
 import { useEffect } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
-import { nodeSource } from "@t3tools/shared/design/tree";
+import { applyEdit } from "@t3tools/shared/design/edit";
+import { followNodes, nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 import {
@@ -17,15 +18,20 @@ import {
   type DesignSessionStore,
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
+import { actById, actForKey, goIn, goOut, nudge } from "./canvasActs";
 import {
   boxBetween,
   contains,
   dropAmong,
   intersects,
+  isLocked,
+  isWithin,
   pickNode,
   pressable,
+  roomOffsets,
   resizeBox,
   snapBox,
+  snapResize,
   toWorld,
   type ResizeHandle,
 } from "./geometry";
@@ -36,18 +42,6 @@ const DRAG_START = 3;
 const DOUBLE_PRESS_MS = 400;
 /** How close an edge snaps, in the stage's pixels. */
 const SNAP = 5;
-
-const TOOL_KEYS: Readonly<Record<string, CanvasTool>> = {
-  KeyV: "move",
-  KeyK: "scale",
-  KeyH: "hand",
-  KeyR: "rectangle",
-  KeyO: "ellipse",
-  KeyF: "frame",
-  KeyA: "frame",
-  KeyT: "text",
-  KeyN: "note",
-};
 
 /** Elements that hold others, where a drawn shape goes in. */
 const CONTAINERS = new Set([
@@ -64,14 +58,63 @@ const CONTAINERS = new Set([
   "li",
 ]);
 
+/** A parent a dragged element may land in, as its frame measured it. */
+interface DropTarget {
+  readonly screen: string;
+  readonly parent: NodeId;
+  readonly box: Box;
+  readonly axis: "row" | "column";
+  /** Its children that stay, with their index among all of them. */
+  readonly children: ReadonlyArray<{ readonly index: number; readonly box: Box }>;
+  /** False where the engine refuses it (HTML would undo it): no drop there. */
+  readonly fits: boolean;
+  /** Its screen's tree as measured: the drop's node ids name this text. */
+  readonly tree: ScreenTree;
+}
+
+const axisOf = (layout: NodeLook["parentLayout"]): "row" | "column" =>
+  layout === "column" || layout === "flow" ? "column" : "row";
+
+/** The keys held with a pointer, as a drag reads them. */
+interface Keys {
+  readonly metaKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+}
+
+const keysOf = (event: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): Keys => ({
+  metaKey: event.metaKey || event.ctrlKey,
+  altKey: event.altKey,
+  shiftKey: event.shiftKey,
+});
+
 type Gesture =
   | { kind: "pan"; from: Point; view: { x: number; y: number } }
   | {
       kind: "press";
       from: Point;
       world: Point;
-      then: "move" | "marquee" | "screens" | "none";
+      /** What a drag from here does; `unknown` until the frame says what lies under the press. */
+      then: "move" | "marquee" | "screens" | "none" | "unknown";
       screen: string | null;
+      duplicate: boolean;
+    }
+  /**
+   * A drag that has begun while what it needs is still asked of a frame (a frame busy drawing an
+   * agent's write answers late). It keeps the newest pointer and the release, so the drag always
+   * ends as the gesture it became.
+   */
+  | {
+      kind: "waiting";
+      from: Point;
+      press: Extract<Gesture, { kind: "press" }> | null;
+      last: { local: Point; keys: Keys } | null;
+      released: { local: Point; keys: Keys } | null;
     }
   | {
       kind: "move";
@@ -81,10 +124,13 @@ type Gesture =
       looks: ReadonlyArray<NodeLook>;
       free: boolean;
       duplicate: boolean;
-      parent: NodeId | null;
-      parentBox: Box | null;
-      axis: "row" | "column";
-      siblings: ReadonlyArray<{ index: number; box: Box }>;
+      /** The screen's tree the drag began on: an agent may write meanwhile. */
+      tree: ScreenTree;
+      /** Its own parent: every child with its box, the dragged ones too, as they stand. */
+      origin: DropTarget | null;
+      slots: ReadonlyArray<{ node: NodeId; box: Box }>;
+      /** Where it would land now; the origin until the pointer finds another parent. */
+      target: DropTarget | null;
       others: ReadonlyArray<Box>;
     }
   | {
@@ -96,6 +142,8 @@ type Gesture =
       start: Box;
       looks: ReadonlyArray<NodeLook>;
       scale: boolean;
+      /** What its edges snap to: its siblings and its parent. */
+      others: ReadonlyArray<Box>;
     }
   | { kind: "screens"; from: Point; screens: ReadonlyArray<string> }
   | {
@@ -158,6 +206,8 @@ export function useCanvasHands(
     };
 
     let gesture: Gesture | null = null;
+    /** The room last asked of the dragged element's frame, so a still pointer asks nothing. */
+    let arrangedKey = "";
     let pressToken = 0;
     let lastPress: { at: number; x: number; y: number } | null = null;
 
@@ -213,26 +263,41 @@ export function useCanvasHands(
       screen: string,
       nodes: ReadonlyArray<NodeId>,
       duplicate: boolean,
-    ) => {
+    ): Promise<Gesture | null> => {
       const port = s().frame(screen);
       const tree = treeOf(screen);
-      if (!port || !tree || nodes.length === 0) return;
+      if (!port || !tree || nodes.length === 0) return null;
       const parent = tree.nodes.get(nodes[0]!)?.parent ?? null;
-      const siblingIds = parent ? (tree.nodes.get(parent)?.children ?? []) : [];
-      const asked = await port.looks([...new Set([...nodes, ...siblingIds])]);
+      const childIds = parent ? (tree.nodes.get(parent)?.children ?? []) : [];
+      const asked = await port.looks([
+        ...new Set([...nodes, ...childIds, ...(parent ? [parent] : [])]),
+      ]);
       const byNode = new Map(asked.map((look) => [look.node, look]));
       const looks = nodes.flatMap((node) => byNode.get(node) ?? []);
       const first = looks[0];
-      if (!first) return;
+      if (!first) return null;
       const free = first.position === "absolute" || first.position === "fixed";
-      const axis =
-        first.parentLayout === "column" || first.parentLayout === "flow" ? "column" : "row";
-      const siblings = siblingIds.flatMap((id, index) => {
-        if (nodes.includes(id)) return [];
-        const look = byNode.get(id);
-        return look ? [{ index, box: look.box }] : [];
+      const slots = childIds.flatMap((node) => {
+        const look = byNode.get(node);
+        return look ? [{ node, box: look.box }] : [];
       });
-      gesture = {
+      const parentLook = parent ? byNode.get(parent) : undefined;
+      const origin: DropTarget | null =
+        parent && parentLook
+          ? {
+              screen,
+              parent,
+              box: parentLook.box,
+              axis: axisOf(first.parentLayout),
+              children: childIds.flatMap((node, index) => {
+                const look = byNode.get(node);
+                return look && !nodes.includes(node) ? [{ index, box: look.box }] : [];
+              }),
+              fits: true,
+              tree,
+            }
+          : null;
+      return {
         kind: "move",
         from,
         screen,
@@ -240,18 +305,142 @@ export function useCanvasHands(
         looks,
         free,
         duplicate,
-        parent,
-        parentBox: first.parent?.box ?? null,
-        axis,
-        siblings,
-        others: [...siblings.map((sib) => sib.box), ...(first.parent ? [first.parent.box] : [])],
+        tree,
+        origin,
+        slots,
+        target: origin,
+        others: [
+          ...(origin?.children.map((child) => child.box) ?? []),
+          ...(first.parent ? [first.parent.box] : []),
+        ],
       };
     };
 
-    const startMarquee = async (from: Point, screen: string | null) => {
+    /**
+     * The parent under the pointer a dragged element may go into, asked of the frame there; one
+     * question at a time, the newest pointer winning. Its children's boxes come with it, once.
+     */
+    const targets = new Map<string, Promise<DropTarget | null>>();
+    let seeking = false;
+    let soughtAt: { screen: string; point: Point } | null = null;
+    const seekTarget = async (move: Extract<Gesture, { kind: "move" }>) => {
+      if (seeking || !soughtAt) return;
+      seeking = true;
+      const { screen, point } = soughtAt;
+      soughtAt = null;
+      try {
+        const port = s().frame(screen);
+        const tree = treeOf(screen);
+        if (!port || !tree) return;
+        const chain = (await port.hit(point)).map((entry) => entry);
+        const parent = dropParent(chain, tree, screen, move, point);
+        const key = `${screen}\u0000${parent}`;
+        let found = targets.get(key);
+        if (!found) {
+          found = describeTarget(screen, parent, move);
+          targets.set(key, found);
+        }
+        const target = await found;
+        if (gesture === move) move.target = target ?? move.origin;
+      } finally {
+        seeking = false;
+        if (soughtAt && gesture === move) void seekTarget(move);
+      }
+    };
+
+    /**
+     * Which element under the pointer takes the drop: the innermost that can hold others and is
+     * not the dragged one or inside it, nor a component's drawing. Over a sibling's edge the
+     * element stays among its siblings; only well inside one does it go in.
+     */
+    const dropParent = (
+      chain: ReadonlyArray<{ node: NodeId; box: Box }>,
+      tree: ScreenTree,
+      screen: string,
+      move: Extract<Gesture, { kind: "move" }>,
+      point: Point,
+    ): NodeId => {
+      const own = screen === move.screen;
+      for (const entry of chain.toReversed()) {
+        const node = tree.nodes.get(entry.node);
+        if (!node || !CONTAINERS.has(node.tag) || node.typable) continue;
+        if (own && move.nodes.some((dragged) => isWithin(tree, entry.node, dragged))) continue;
+        if (isLocked(tree, entry.node)) continue;
+        if (own && move.origin && node.parent === move.origin.parent) {
+          const inset = { x: entry.box.width * 0.25, y: entry.box.height * 0.25 };
+          const deep =
+            point.x > entry.box.x + inset.x &&
+            point.x < entry.box.x + entry.box.width - inset.x &&
+            point.y > entry.box.y + inset.y &&
+            point.y < entry.box.y + entry.box.height - inset.y;
+          if (!deep) return move.origin.parent;
+        }
+        return entry.node;
+      }
+      return tree.body;
+    };
+
+    /** A parent's box, layout and children, and whether the engine lets the dragged go in. */
+    const describeTarget = async (
+      screen: string,
+      parent: NodeId,
+      move: Extract<Gesture, { kind: "move" }>,
+    ): Promise<DropTarget | null> => {
+      if (move.origin && screen === move.origin.screen && parent === move.origin.parent) {
+        return move.origin;
+      }
+      const port = s().frame(screen);
+      const tree = treeOf(screen);
+      const text = s().files.get(screen)?.text;
+      const theme = s().files.get("theme.css")?.text ?? null;
+      if (!port || !tree || text === undefined) return null;
+      const childIds = tree.nodes.get(parent)?.children ?? [];
+      const looks = await port.looks([parent, ...childIds]);
+      const byNode = new Map(looks.map((look) => [look.node, look]));
+      const own = byNode.get(parent);
+      if (!own) return null;
+      // The engine answers null for what HTML itself would undo there (a list into a paragraph).
+      const fits =
+        screen === move.screen
+          ? applyEdit(text, { kind: "move", nodes: move.nodes, parent, index: 0 }, theme) !== null
+          : applyEdit(
+              text,
+              { kind: "insert", parent, index: 0, html: sourceOf(move.screen, move.nodes) },
+              theme,
+            ) !== null;
+      const display = own.style.display ?? "";
+      const direction = own.style["flex-direction"] ?? "";
+      return {
+        screen,
+        parent,
+        box: own.box,
+        axis:
+          display.includes("flex") && !direction.startsWith("column")
+            ? "row"
+            : display.includes("grid")
+              ? "row"
+              : "column",
+        children: childIds.flatMap((node, index) => {
+          const look = byNode.get(node);
+          return look && !(screen === move.screen && move.nodes.includes(node))
+            ? [{ index, box: look.box }]
+            : [];
+        }),
+        fits,
+        tree,
+      };
+    };
+
+    const sourceOf = (screen: string, nodes: ReadonlyArray<NodeId>) => {
+      const text = s().files.get(screen)?.text ?? "";
+      const tree = treeOf(screen);
+      return tree ? nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n") : "";
+    };
+
+    const startMarquee = async (from: Point, screen: string | null): Promise<Gesture | null> => {
       if (!screen) {
         const state = s();
-        gesture = {
+        return {
           kind: "marquee",
           from,
           screen: null,
@@ -260,15 +449,14 @@ export function useCanvasHands(
             return box ? [{ id: file, box }] : [];
           }),
         };
-        return;
       }
       const tree = treeOf(screen);
       const port = s().frame(screen);
       const at = screenBox(s(), screen);
-      if (!tree || !port || !at) return;
+      if (!tree || !port || !at) return null;
       const top = tree.nodes.get(tree.body)?.children ?? [];
       const looks = await port.looks(top);
-      gesture = {
+      return {
         kind: "marquee",
         from,
         screen,
@@ -277,6 +465,66 @@ export function useCanvasHands(
           box: { ...look.box, x: look.box.x + at.x, y: look.box.y + at.y },
         })),
       };
+    };
+
+    /**
+     * A waiting drag takes up the gesture it became: the newest pointer is applied, and a release
+     * that came meanwhile ends it there. Another press since has the hand: nothing happens.
+     */
+    const resume = (waiting: Extract<Gesture, { kind: "waiting" }>, built: Gesture | null) => {
+      if (gesture !== waiting) return;
+      gesture = built;
+      if (!built) return;
+      if (waiting.last) moveTo(waiting.last.local, waiting.last.keys);
+      if (waiting.released) release(waiting.released.local, waiting.released.keys);
+    };
+
+    /** What a drag from a press becomes, once it is known. */
+    const startFor = async (
+      press: Extract<Gesture, { kind: "press" }>,
+      waiting: Extract<Gesture, { kind: "waiting" }>,
+    ) => {
+      let built: Gesture | null = null;
+      if (press.then === "move") {
+        const picked = selectedNodes();
+        if (picked)
+          built = await startMove(press.from, picked.screen, picked.nodes, press.duplicate);
+      } else if (press.then === "marquee") {
+        built = await startMarquee(press.from, press.screen);
+      } else if (press.then === "screens") {
+        const selection = s().selection;
+        if (selection.kind === "screens") {
+          built = { kind: "screens", from: press.from, screens: selection.screens };
+        }
+      }
+      resume(waiting, built);
+    };
+
+    /** The frame said what lies under a press: a drag already waiting on it starts now. */
+    const settlePress = (
+      press: Extract<Gesture, { kind: "press" }>,
+      then: Extract<Gesture, { kind: "press" }>["then"],
+      duplicate: boolean,
+    ) => {
+      const settled = { ...press, then, duplicate };
+      if (gesture === press) gesture = settled;
+      else if (gesture?.kind === "waiting" && gesture.press === press) {
+        void startFor(settled, gesture);
+      }
+    };
+
+    /**
+     * A press on the canvas, its ground or its furniture (a screen's name, a hand's mark), takes
+     * the keys: whatever around it hands them back elsewhere on a press of no control of its own
+     * (the composer does), the canvas takes them again once the press has ended; a field of the
+     * canvas that took them keeps them.
+     */
+    const keepKeys = () => {
+      requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (active && stage.contains(active)) return;
+        stage.focus({ preventScroll: true });
+      });
     };
 
     // ── Pointer ──────────────────────────────────────────────────────────────────────────────
@@ -307,11 +555,29 @@ export function useCanvasHands(
       if (handle && picked && state.mayEdit) {
         const port = s().frame(picked.screen);
         if (!port) return;
-        void port.looks(picked.nodes).then((looks) => {
-          if (token !== pressToken) return;
+        const tree = treeOf(picked.screen);
+        const parent = tree?.nodes.get(picked.nodes[0]!)?.parent ?? null;
+        const siblings = (parent ? (tree?.nodes.get(parent)?.children ?? []) : []).filter(
+          (node) => !picked.nodes.includes(node),
+        );
+        // The handle is held from the press on: a drag before the frame answers is kept.
+        const waiting: Extract<Gesture, { kind: "waiting" }> = {
+          kind: "waiting",
+          from: local,
+          press: null,
+          last: null,
+          released: null,
+        };
+        gesture = waiting;
+        void port.looks([...picked.nodes, ...siblings]).then((asked) => {
+          const looks = asked.filter((look) => picked.nodes.includes(look.node));
           const boxes = looks.map((l) => l.box);
+          if (boxes.length === 0) {
+            resume(waiting, null);
+            return;
+          }
           const start = boxes.length === 1 ? boxes[0]! : unionBoxes(boxes);
-          gesture = {
+          resume(waiting, {
             kind: "resize",
             from: local,
             screen: picked.screen,
@@ -320,7 +586,11 @@ export function useCanvasHands(
             start,
             looks,
             scale: tool() === "scale",
-          };
+            others: [
+              ...asked.filter((look) => !picked.nodes.includes(look.node)).map((l) => l.box),
+              ...(looks[0]?.parent ? [looks[0].parent.box] : []),
+            ],
+          });
         });
         return;
       }
@@ -343,6 +613,7 @@ export function useCanvasHands(
           world,
           then: state.mayEdit ? "screens" : "none",
           screen: title,
+          duplicate: false,
         };
         return;
       }
@@ -352,16 +623,38 @@ export function useCanvasHands(
         return;
       }
       if (drawing === "text" || drawing === "note") {
-        gesture = { kind: "press", from: local, world, then: "none", screen: null };
+        gesture = {
+          kind: "press",
+          from: local,
+          world,
+          then: "none",
+          screen: null,
+          duplicate: false,
+        };
         return;
       }
       const at = screenAt(world);
       if (!at) {
         if (!event.shiftKey) s().select(NOTHING_SELECTED);
-        gesture = { kind: "press", from: local, world, then: "marquee", screen: null };
+        gesture = {
+          kind: "press",
+          from: local,
+          world,
+          then: "marquee",
+          screen: null,
+          duplicate: false,
+        };
         return;
       }
-      gesture = { kind: "press", from: local, world, then: "none", screen: at.file };
+      const press: Extract<Gesture, { kind: "press" }> = {
+        kind: "press",
+        from: local,
+        world,
+        then: "unknown",
+        screen: at.file,
+        duplicate: false,
+      };
+      gesture = press;
       const port = s().frame(at.file);
       const tree = treeOf(at.file);
       if (!port || !tree) return;
@@ -376,7 +669,10 @@ export function useCanvasHands(
       const shift = event.shiftKey;
       const alt = event.altKey;
       void port.hit(inScreen(at.file, world)).then((chain) => {
-        if (token !== pressToken) return;
+        if (token !== pressToken) {
+          settlePress(press, "none", false);
+          return;
+        }
         const current = s().selection;
         const node = pickNode({
           chain: mode === "deepest" ? chain.map((c) => c.node) : pressable(chain, tree, at.box),
@@ -387,7 +683,7 @@ export function useCanvasHands(
         });
         if (!node) {
           if (!shift) s().select({ kind: "screens", screens: [at.file] });
-          if (gesture?.kind === "press") gesture = { ...gesture, then: "marquee" };
+          settlePress(press, "marquee", false);
           return;
         }
         const wasSelected =
@@ -400,7 +696,7 @@ export function useCanvasHands(
           s().mayEdit
         ) {
           s().setEditingText({ screen: at.file, node });
-          gesture = null;
+          if (gesture === press) gesture = null;
           return;
         }
         let nodes: ReadonlyArray<NodeId>;
@@ -410,10 +706,7 @@ export function useCanvasHands(
             : [...wasSelected, node];
         } else nodes = wasSelected.includes(node) ? wasSelected : [node];
         s().select(nodes.length > 0 ? { kind: "nodes", screen: at.file, nodes } : NOTHING_SELECTED);
-        if (gesture?.kind === "press" && nodes.includes(node) && s().mayEdit) {
-          gesture = { ...gesture, then: "move" };
-          if (alt) (gesture as { duplicate?: boolean }).duplicate = true;
-        }
+        settlePress(press, nodes.includes(node) && s().mayEdit ? "move" : "none", alt);
       });
     };
 
@@ -422,6 +715,16 @@ export function useCanvasHands(
       if (!gesture) {
         hoverPoint = { local, target: event.target, meta: event.metaKey || event.ctrlKey };
         queueHover();
+        return;
+      }
+      moveTo(local, keysOf(event));
+    };
+
+    /** The gesture under way follows the pointer; a waiting one keeps the newest place. */
+    const moveTo = (local: Point, keys: Keys) => {
+      if (!gesture) return;
+      if (gesture.kind === "waiting") {
+        gesture.last = { local, keys };
         return;
       }
       const zoom = s().view.zoom;
@@ -438,19 +741,21 @@ export function useCanvasHands(
         case "press": {
           if (Math.hypot(local.x - gesture.from.x, local.y - gesture.from.y) < DRAG_START) return;
           const press = gesture;
-          gesture = null;
           s().setHover(null);
-          if (press.then === "move") {
-            const picked = selectedNodes();
-            const duplicate = (press as { duplicate?: boolean }).duplicate === true;
-            if (picked) void startMove(press.from, picked.screen, picked.nodes, duplicate);
-          } else if (press.then === "marquee") {
-            void startMarquee(press.from, press.screen);
-          } else if (press.then === "screens") {
-            const selection = s().selection;
-            if (selection.kind === "screens")
-              gesture = { kind: "screens", from: press.from, screens: selection.screens };
+          if (press.then === "none") {
+            gesture = null;
+            return;
           }
+          // From here the press is a drag, whatever the frame still has to say.
+          const waiting: Extract<Gesture, { kind: "waiting" }> = {
+            kind: "waiting",
+            from: press.from,
+            press,
+            last: { local, keys },
+            released: null,
+          };
+          gesture = waiting;
+          if (press.then !== "unknown") void startFor(press, waiting);
           return;
         }
         case "move": {
@@ -459,7 +764,7 @@ export function useCanvasHands(
           if (gesture.free) {
             const start = unionBoxes(gesture.looks.map((l) => l.box));
             const moved = { ...start, x: start.x + dx, y: start.y + dy };
-            const snapped = event.metaKey
+            const snapped = keys.metaKey
               ? { dx: 0, dy: 0, guides: [] }
               : snapBox(moved, gesture.others, SNAP / zoom);
             const total = { x: dx + snapped.dx, y: dy + snapped.dy };
@@ -489,15 +794,49 @@ export function useCanvasHands(
               "z-index": "2147483647",
             },
           });
-          const start = gesture.looks[0]!.box;
-          const point = { x: start.x + start.width / 2 + dx, y: start.y + start.height / 2 + dy };
-          const drop =
-            gesture.parent && gesture.parentBox
-              ? {
-                  parent: gesture.parent,
-                  ...dropAmong(gesture.siblings, gesture.axis, point, gesture.parentBox),
-                }
-              : null;
+          // The parent under the pointer, in whichever screen it is over.
+          const world = worldOf(local);
+          const over = screenAt(world);
+          if (over) {
+            soughtAt = { screen: over.file, point: inScreen(over.file, world) };
+            void seekTarget(gesture);
+          }
+          const target = gesture.target;
+          const origin = gesture.origin;
+          const home = target !== null && origin !== null && target === origin;
+          let drop: Extract<NonNullable<ReturnType<typeof s>["drag"]>, { kind: "move" }>["drop"] =
+            null;
+          if (target && target.fits) {
+            const point = home
+              ? (() => {
+                  const start = gesture.looks[0]!.box;
+                  return { x: start.x + start.width / 2 + dx, y: start.y + start.height / 2 + dy };
+                })()
+              : inScreen(target.screen, world);
+            const place = dropAmong(target.children, target.axis, point, target.box);
+            drop = {
+              screen: target.screen,
+              parent: target.parent,
+              index: place.index,
+              // Among its own siblings the room they make shows where it goes.
+              line: home ? null : place.line,
+              outline: home ? null : target.box,
+            };
+          }
+          // Its siblings make room where it would drop, or close up once it leaves them.
+          if (origin) {
+            const moves = roomOffsets(
+              gesture.slots,
+              new Set(gesture.nodes),
+              home && drop ? drop.index : null,
+              origin.axis,
+            );
+            const key = JSON.stringify(moves);
+            if (key !== arrangedKey) {
+              arrangedKey = key;
+              port?.post({ kind: "arrange", moves });
+            }
+          }
           s().setDrag({
             kind: "move",
             screen: gesture.screen,
@@ -509,14 +848,27 @@ export function useCanvasHands(
           return;
         }
         case "resize": {
-          const box = resizeBox(
+          const keepRatio = keys.shiftKey || gesture.scale;
+          const sized = resizeBox(
             gesture.start,
             gesture.handle,
             { x: dx, y: dy },
-            event.shiftKey || gesture.scale,
-            event.altKey,
+            keepRatio,
+            keys.altKey,
           );
-          s().setDrag({ kind: "resize", screen: gesture.screen, nodes: gesture.nodes, box });
+          // Edges and sizes snap (⌘ holds them free); a kept ratio or a middle-out resize does not.
+          const snapped =
+            keys.metaKey || keepRatio || keys.altKey
+              ? { box: sized, guides: [] }
+              : snapResize(sized, gesture.handle, gesture.others, SNAP / zoom);
+          const box = snapped.box;
+          s().setDrag({
+            kind: "resize",
+            screen: gesture.screen,
+            nodes: gesture.nodes,
+            box,
+            guides: snapped.guides,
+          });
           s().preview(gesture.screen, {
             kind: "style",
             nodes: gesture.nodes,
@@ -539,13 +891,24 @@ export function useCanvasHands(
     };
 
     const onPointerUp = (event: PointerEvent) => {
+      if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+      keepKeys();
+      const local = localOf(event);
+      // A drag still waiting on its frame ends when that answers, where the pointer let go.
+      if (gesture?.kind === "waiting") {
+        gesture.released = { local, keys: keysOf(event) };
+        return;
+      }
+      release(local, keysOf(event));
+    };
+
+    /** The gesture under way ends where the pointer let go. */
+    const release = (local: Point, keys: Keys) => {
       const done = gesture;
       gesture = null;
-      if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
       const drag = s().drag;
       s().setDrag(null);
       if (!done) return;
-      const local = localOf(event);
       const world = worldOf(local);
       switch (done.kind) {
         case "press":
@@ -584,7 +947,7 @@ export function useCanvasHands(
           if (drag?.kind !== "marquee") return;
           const area = boxBetween(drag.from, drag.to);
           const hit = done.candidates.filter((c) => intersects(c.box, area)).map((c) => c.id);
-          const previous = event.shiftKey ? s().selection : NOTHING_SELECTED;
+          const previous = keys.shiftKey ? s().selection : NOTHING_SELECTED;
           if (done.screen) {
             const kept =
               previous.kind === "nodes" && previous.screen === done.screen ? previous.nodes : [];
@@ -605,19 +968,72 @@ export function useCanvasHands(
           if (drag?.kind === "draw") void placeShape(done.tool, drag.from, drag.to);
           return;
         case "pan":
+        case "waiting":
           return;
       }
     };
 
+    /** Elements named in a tree, named in the screen's tree today; null when one is gone. */
+    const follow = (
+      screen: string,
+      before: ScreenTree,
+      nodes: ReadonlyArray<NodeId>,
+    ): ReadonlyArray<NodeId> | null => {
+      const now = treeOf(screen);
+      if (!now) return null;
+      if (now === before) return nodes;
+      const map = followNodes(before, now, nodes);
+      const out = nodes.map((node) => map.get(node));
+      return out.every((node) => node !== undefined) ? (out as NodeId[]) : null;
+    };
+
+    /** A drop named in its target's tree, named today: its parent, and the child it goes before. */
+    const followDrop = (
+      drop: Extract<NonNullable<ReturnType<typeof s>["drag"]>, { kind: "move" }>["drop"],
+      target: DropTarget | null,
+    ) => {
+      if (!drop || !target || target.screen !== drop.screen || target.parent !== drop.parent) {
+        return drop;
+      }
+      const now = treeOf(drop.screen);
+      if (!now || now === target.tree) return drop;
+      const before = target.tree.nodes.get(drop.parent)?.children ?? [];
+      const anchor = before[drop.index];
+      const named = follow(
+        drop.screen,
+        target.tree,
+        anchor ? [drop.parent, anchor] : [drop.parent],
+      );
+      if (!named) return null;
+      const children = now.nodes.get(named[0]!)?.children ?? [];
+      return {
+        ...drop,
+        parent: named[0]!,
+        index: named[1] ? children.indexOf(named[1]) : children.length,
+      };
+    };
+
     const finishMove = (
-      done: Extract<Gesture, { kind: "move" }>,
+      given: Extract<Gesture, { kind: "move" }>,
       drag: ReturnType<typeof s>["drag"],
     ) => {
+      let done = given;
       const session = s();
       if (drag?.kind !== "move") {
         session.preview(done.screen, null);
         return;
       }
+      // An agent may have written the screen meanwhile: the dragged elements are found again in
+      // today's text, or the drag ends where it began and says why.
+      const followed = follow(done.screen, done.tree, done.nodes);
+      if (!followed) {
+        session.preview(done.screen, null);
+        arrangedKey = "";
+        session.frame(done.screen)?.post({ kind: "arrange", moves: {} });
+        session.say("What you dragged was changed meanwhile, so it stayed where it was.");
+        return;
+      }
+      done = { ...done, nodes: followed };
       if (done.free) {
         const set = (look: NodeLook): Record<string, string> => {
           const left = Number.parseFloat(look.style.left ?? "");
@@ -645,27 +1061,62 @@ export function useCanvasHands(
         return;
       }
       session.preview(done.screen, null);
-      const drop = drag.drop;
-      if (!drop) return;
+      const settleRoom = () => {
+        arrangedKey = "";
+        session.frame(done.screen)?.post({ kind: "arrange", moves: {} });
+      };
+      const drop = followDrop(drag.drop, done.target);
+      if (!drop) {
+        settleRoom();
+        return;
+      }
       const tree = treeOf(done.screen);
-      const children = tree?.nodes.get(drop.parent)?.children ?? [];
+      const originParent = done.origin
+        ? follow(done.screen, done.tree, [done.origin.parent])?.[0]
+        : undefined;
+      const children = tree?.nodes.get(originParent ?? "")?.children ?? [];
       const currentIndex = children.indexOf(done.nodes[0]!);
+      const home = drop.screen === done.screen && drop.parent === originParent;
       if (
+        home &&
         !done.duplicate &&
         (drop.index === currentIndex || drop.index === currentIndex + done.nodes.length)
-      )
+      ) {
+        settleRoom();
         return;
+      }
+      // Into another screen: its source goes in there and, unless ⌥ copied it, out of here.
+      if (drop.screen !== done.screen) {
+        const html = sourceOf(done.screen, done.nodes);
+        if (!done.duplicate) session.edit(done.screen, { kind: "remove", nodes: done.nodes });
+        else settleRoom();
+        if (
+          !session.edit(drop.screen, {
+            kind: "insert",
+            parent: drop.parent,
+            index: drop.index,
+            html,
+          })
+        ) {
+          session.say("That element cannot go there.");
+        }
+        return;
+      }
       // The copies come in after the originals, which stay; the copies move. A place after the
       // originals moves on by as many as were copied.
       const nodes = done.duplicate
         ? session.edit(done.screen, { kind: "duplicate", nodes: done.nodes })?.selection
         : done.nodes;
-      if (!nodes) return;
+      if (!nodes) {
+        settleRoom();
+        return;
+      }
       const index =
-        done.duplicate && drop.index >= currentIndex + done.nodes.length
+        home && done.duplicate && drop.index >= currentIndex + done.nodes.length
           ? drop.index + nodes.length
           : drop.index;
       if (!session.edit(done.screen, { kind: "move", nodes, parent: drop.parent, index })) {
+        settleRoom();
         session.say("That element cannot go there.");
       }
     };
@@ -758,6 +1209,8 @@ export function useCanvasHands(
 
     const placeNote = (world: Point) => {
       const id = `note-${Date.now().toString(36)}`;
+      // A note put on a screen is pinned to it: it moves with the screen, and says what it is about.
+      const on = screenAt(world);
       s().changeManifest((manifest) => ({
         ...manifest,
         notes: [
@@ -767,10 +1220,12 @@ export function useCanvasHands(
             text: "",
             by: "You",
             at: new Date().toISOString(),
-            screen: null,
-            x: Math.round(world.x),
-            y: Math.round(world.y),
+            screen: on?.file ?? null,
+            x: Math.round(world.x - (on?.box.x ?? 0)),
+            y: Math.round(world.y - (on?.box.y ?? 0)),
             done: false,
+            color: null,
+            picture: null,
             replies: [],
           },
         ],
@@ -807,366 +1262,54 @@ export function useCanvasHands(
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTyping(event.target) || event.target !== stage) return;
       const meta = event.metaKey || event.ctrlKey;
-      const state = s();
-      const picked = selectedNodes();
       const code = event.code;
-      const act = () => {
+      const stop = () => {
         event.preventDefault();
         event.stopPropagation();
       };
-      if (code === "Space" && !event.repeat) {
-        act();
-        s().holdTool("hand");
-        return;
-      }
-      if (code === "KeyZ" && !meta && !event.repeat) {
-        act();
-        s().holdTool("zoom");
-        return;
-      }
-      if (meta && code === "KeyZ") {
-        act();
-        if (event.shiftKey) s().redoChange();
-        else s().undoChange();
-        return;
-      }
-      if (meta && code === "KeyY") {
-        act();
-        s().redoChange();
-        return;
-      }
-      if (meta && code === "KeyK") {
-        act();
-        onAsk?.();
-        return;
-      }
-      if (meta && code === "KeyF") {
-        act();
-        onFind?.();
+      // Held keys lend a tool for as long as they are down.
+      if ((code === "Space" || (code === "KeyZ" && !meta)) && !event.altKey && !event.shiftKey) {
+        stop();
+        if (!event.repeat) s().holdTool(code === "Space" ? "hand" : "zoom");
         return;
       }
       if (meta && code === "KeyP") {
-        act();
+        stop();
         onCommands?.();
         return;
       }
-      if (meta && (code === "Digit0" || code === "Numpad0")) {
-        act();
-        s().zoomTo(1);
-        return;
-      }
-      if (meta && (code === "Equal" || code === "NumpadAdd")) {
-        act();
-        s().zoomTo(state.view.zoom * 2);
-        return;
-      }
-      if (meta && (code === "Minus" || code === "NumpadSubtract")) {
-        act();
-        s().zoomTo(state.view.zoom / 2);
-        return;
-      }
-      if (event.shiftKey && !meta && code === "Digit1") {
-        act();
-        s().fit();
-        return;
-      }
-      if (event.shiftKey && !meta && code === "Digit2") {
-        act();
-        s().fitSelection();
-        return;
-      }
-      if (event.shiftKey && !meta && code === "Digit0") {
-        act();
-        s().zoomTo(1);
-        return;
-      }
-      if (meta && code === "KeyA") {
-        act();
-        selectAll();
-        return;
-      }
       if (code === "Escape") {
-        act();
-        goOut();
+        stop();
+        goOut(store);
         return;
       }
       if (code === "Enter" && !meta) {
-        act();
-        goIn(event.shiftKey);
+        stop();
+        if (event.shiftKey) goOut(store);
+        else goIn(store);
         return;
       }
-      if (!state.mayEdit) return;
-      if (code === "Backspace" || code === "Delete") {
-        act();
-        if (picked) s().edit(picked.screen, { kind: "remove", nodes: picked.nodes });
-        else if (state.selection.kind === "screens") s().removeFiles(state.selection.screens);
+      if (code.startsWith("Arrow") && !meta) {
+        stop();
+        if (!s().mayEdit) return;
+        const by = event.shiftKey ? 10 : 1;
+        void nudge(
+          store,
+          code === "ArrowLeft" ? -by : code === "ArrowRight" ? by : 0,
+          code === "ArrowUp" ? -by : code === "ArrowDown" ? by : 0,
+        );
         return;
       }
-      if (meta && code === "KeyD") {
-        act();
-        if (picked) s().edit(picked.screen, { kind: "duplicate", nodes: picked.nodes });
-        return;
-      }
-      if (meta && code === "KeyG") {
-        act();
-        if (!picked) return;
-        if (event.shiftKey) {
-          for (const node of picked.nodes) s().edit(picked.screen, { kind: "unwrap", node });
-        } else {
-          s().edit(picked.screen, {
-            kind: "wrap",
-            nodes: picked.nodes,
-            style: event.altKey ? { display: "flex", "flex-direction": "column" } : {},
-          });
-        }
-        return;
-      }
-      if (event.shiftKey && !meta && code === "KeyA") {
-        act();
-        if (picked) void addFlexLayout(picked.screen, picked.nodes);
-        return;
-      }
-      if (event.shiftKey && !meta && (code === "KeyH" || code === "KeyV")) {
-        act();
-        if (picked) void flip(picked.screen, picked.nodes, code === "KeyH" ? "x" : "y");
-        return;
-      }
-      if (
-        event.altKey &&
-        !meta &&
-        ["KeyW", "KeyA", "KeyS", "KeyD", "KeyH", "KeyV"].includes(code)
-      ) {
-        act();
-        if (picked) void align(picked.screen, picked.nodes, code);
-        return;
-      }
-      if (meta && (code === "BracketLeft" || code === "BracketRight")) {
-        act();
-        if (picked)
-          order(
-            picked.screen,
-            picked.nodes,
-            code === "BracketRight" ? 1 : -1,
-            event.altKey || event.shiftKey,
-          );
-        return;
-      }
-      if (code.startsWith("Arrow")) {
-        act();
-        if (picked) void nudge(picked.screen, picked.nodes, code, event.shiftKey ? 10 : 1);
-        return;
-      }
-      if (!meta && !event.altKey && !event.shiftKey) {
-        const next = TOOL_KEYS[code];
-        if (next) {
-          act();
-          s().setTool(next);
-        }
-      }
+      const id = actForKey({ code, meta, shift: event.shiftKey, alt: event.altKey });
+      const act = id ? actById(id) : undefined;
+      if (!act) return;
+      stop();
+      if (act.can(s())) act.run(store, { ask: onAsk, find: onFind });
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code === "Space" || event.code === "KeyZ") s().holdTool(null);
     };
     const onBlur = () => s().holdTool(null);
-
-    const selectAll = () => {
-      const state = s();
-      const picked = selectedNodes();
-      if (picked) {
-        const tree = treeOf(picked.screen);
-        const parent = tree?.nodes.get(picked.nodes[0]!)?.parent;
-        const siblings = parent ? (tree?.nodes.get(parent)?.children ?? []) : [];
-        s().select({ kind: "nodes", screen: picked.screen, nodes: siblings });
-        return;
-      }
-      if (state.selection.kind === "screens" && state.selection.screens.length === 1) {
-        const screen = state.selection.screens[0]!;
-        const tree = treeOf(screen);
-        const top = tree?.nodes.get(tree.body)?.children ?? [];
-        if (top.length > 0) s().select({ kind: "nodes", screen, nodes: top });
-        return;
-      }
-      s().select({ kind: "screens", screens: state.screens });
-    };
-
-    const goOut = () => {
-      const state = s();
-      if (state.heldTool) s().holdTool(null);
-      if (state.tool !== "move") {
-        s().setTool("move");
-        return;
-      }
-      const selection: CanvasSelection = state.selection;
-      if (selection.kind === "nodes") {
-        const tree = treeOf(selection.screen);
-        const parent = tree?.nodes.get(selection.nodes[0]!)?.parent ?? null;
-        if (!tree || !parent || parent === tree.body)
-          s().select({ kind: "screens", screens: [selection.screen] });
-        else s().select({ kind: "nodes", screen: selection.screen, nodes: [parent] });
-        return;
-      }
-      s().select(NOTHING_SELECTED);
-    };
-
-    const goIn = (toParent: boolean) => {
-      const state = s();
-      const selection = state.selection;
-      if (selection.kind === "screens" && selection.screens.length === 1 && !toParent) {
-        const screen = selection.screens[0]!;
-        const tree = treeOf(screen);
-        const top = tree?.nodes.get(tree.body)?.children ?? [];
-        if (top.length > 0) s().select({ kind: "nodes", screen, nodes: top });
-        return;
-      }
-      if (selection.kind !== "nodes") return;
-      const tree = treeOf(selection.screen);
-      if (!tree) return;
-      if (toParent) {
-        goOut();
-        return;
-      }
-      const only = selection.nodes.length === 1 ? tree.nodes.get(selection.nodes[0]!) : undefined;
-      if (only?.typable && state.mayEdit) {
-        s().setEditingText({ screen: selection.screen, node: only.id });
-        return;
-      }
-      const children = selection.nodes.flatMap((node) => tree.nodes.get(node)?.children ?? []);
-      if (children.length > 0)
-        s().select({ kind: "nodes", screen: selection.screen, nodes: children });
-    };
-
-    const looksOf = async (screen: string, nodes: ReadonlyArray<NodeId>) =>
-      (await s().frame(screen)?.looks(nodes)) ?? [];
-
-    const nudge = async (
-      screen: string,
-      nodes: ReadonlyArray<NodeId>,
-      code: string,
-      by: number,
-    ) => {
-      const looks = await looksOf(screen, nodes);
-      const first = looks[0];
-      if (!first) return;
-      const dx = code === "ArrowLeft" ? -by : code === "ArrowRight" ? by : 0;
-      const dy = code === "ArrowUp" ? -by : code === "ArrowDown" ? by : 0;
-      if (first.position === "absolute" || first.position === "fixed") {
-        s().edit(
-          screen,
-          looks.map((look) => {
-            const parent = look.parent?.box ?? { x: 0, y: 0 };
-            const left = Number.parseFloat(look.style.left ?? "");
-            const top = Number.parseFloat(look.style.top ?? "");
-            return {
-              kind: "style" as const,
-              nodes: [look.node],
-              set: {
-                left: px((Number.isFinite(left) ? left : look.box.x - parent.x) + dx),
-                top: px((Number.isFinite(top) ? top : look.box.y - parent.y) + dy),
-              },
-            };
-          }),
-        );
-        return;
-      }
-      // In flow, an arrow moves it one place along its parent's axis.
-      order(screen, nodes, dx + dy > 0 ? 1 : -1, false);
-    };
-
-    const order = (screen: string, nodes: ReadonlyArray<NodeId>, step: 1 | -1, toEnd: boolean) => {
-      const tree = treeOf(screen);
-      const parent = tree?.nodes.get(nodes[0]!)?.parent;
-      if (!tree || !parent) return;
-      const children = tree.nodes.get(parent)?.children ?? [];
-      const indexes = nodes.map((n) => children.indexOf(n)).filter((i) => i >= 0);
-      if (indexes.length === 0) return;
-      const first = Math.min(...indexes);
-      const last = Math.max(...indexes);
-      // `index` names the place among the children as they stand: before `children[index]`.
-      const index = toEnd ? (step > 0 ? children.length : 0) : step > 0 ? last + 2 : first - 1;
-      if (index < 0 || index > children.length) return;
-      s().edit(screen, { kind: "move", nodes, parent, index });
-    };
-
-    const addFlexLayout = async (screen: string, nodes: ReadonlyArray<NodeId>) => {
-      const tree = treeOf(screen);
-      const only = nodes.length === 1 ? tree?.nodes.get(nodes[0]!) : undefined;
-      if (only && only.children.length > 0) {
-        const [look] = await looksOf(screen, nodes);
-        const flex = look?.style.display?.includes("flex");
-        s().edit(screen, {
-          kind: "style",
-          nodes,
-          set: flex
-            ? { display: null, "flex-direction": null, gap: null }
-            : { display: "flex", "flex-direction": "column", gap: "8px" },
-        });
-        return;
-      }
-      s().edit(screen, {
-        kind: "wrap",
-        nodes,
-        style: { display: "flex", "flex-direction": "column", gap: "8px" },
-      });
-    };
-
-    const flip = async (screen: string, nodes: ReadonlyArray<NodeId>, axis: "x" | "y") => {
-      const looks = await looksOf(screen, nodes);
-      s().edit(
-        screen,
-        looks.map((look) => {
-          const [sx = "1", sy = sx] = (
-            look.style.scale === "none" ? "1 1" : (look.style.scale ?? "1 1")
-          ).split(/\s+/u);
-          const x = axis === "x" ? -Number(sx) : Number(sx);
-          const y = axis === "y" ? -Number(sy) : Number(sy);
-          return {
-            kind: "style" as const,
-            nodes: [look.node],
-            set: { scale: x === 1 && y === 1 ? null : `${x} ${y}` },
-          };
-        }),
-      );
-    };
-
-    const align = async (screen: string, nodes: ReadonlyArray<NodeId>, code: string) => {
-      const looks = await looksOf(screen, nodes);
-      if (looks.length === 0) return;
-      const free = looks.every((l) => l.position === "absolute" || l.position === "fixed");
-      if (!free) {
-        // In flow, an element aligns itself across its parent's axis.
-        const value =
-          code === "KeyA" || code === "KeyW"
-            ? "flex-start"
-            : code === "KeyD" || code === "KeyS"
-              ? "flex-end"
-              : "center";
-        s().edit(screen, { kind: "style", nodes, set: { "align-self": value } });
-        return;
-      }
-      const area =
-        looks.length === 1
-          ? (looks[0]!.parent?.box ?? looks[0]!.box)
-          : unionBoxes(looks.map((l) => l.box));
-      s().edit(
-        screen,
-        looks.map((look) => {
-          const parent = look.parent?.box ?? { x: 0, y: 0 };
-          let x = look.box.x;
-          let y = look.box.y;
-          if (code === "KeyA") x = area.x;
-          if (code === "KeyD") x = area.x + area.width - look.box.width;
-          if (code === "KeyH") x = area.x + (area.width - look.box.width) / 2;
-          if (code === "KeyW") y = area.y;
-          if (code === "KeyS") y = area.y + area.height - look.box.height;
-          if (code === "KeyV") y = area.y + (area.height - look.box.height) / 2;
-          return {
-            kind: "style" as const,
-            nodes: [look.node],
-            set: { left: px(x - parent.x), top: px(y - parent.y) },
-          };
-        }),
-      );
-    };
 
     // ── Clipboard ────────────────────────────────────────────────────────────────────────────
     const copySelection = (event: ClipboardEvent) => {
@@ -1280,6 +1423,57 @@ export function useCanvasHands(
       return null;
     };
 
+    // A right press selects what lies under it, as a press does, and opens the menu there.
+    const onContextMenu = (event: MouseEvent) => {
+      if ((event.target as Element).closest("[data-canvas-chrome]")) return;
+      event.preventDefault();
+      const local = localOf(event);
+      const open = () => s().setMenu({ kind: "context", at: local });
+      const title = (event.target as Element)
+        .closest("[data-screen-title]")
+        ?.getAttribute("data-screen-title");
+      if (title) {
+        const selection = s().selection;
+        if (!(selection.kind === "screens" && selection.screens.includes(title))) {
+          s().select({ kind: "screens", screens: [title] });
+        }
+        open();
+        return;
+      }
+      const world = worldOf(local);
+      const at = screenAt(world);
+      const port = at ? s().frame(at.file) : null;
+      const tree = at ? treeOf(at.file) : null;
+      if (!at || !port || !tree) {
+        s().select(NOTHING_SELECTED);
+        open();
+        return;
+      }
+      void port.hit(inScreen(at.file, world)).then((chain) => {
+        const selection = s().selection;
+        const kept =
+          selection.kind === "nodes" &&
+          selection.screen === at.file &&
+          chain.some((entry) => selection.nodes.includes(entry.node));
+        if (!kept) {
+          const node = pickNode({
+            chain: pressable(chain, tree, at.box),
+            selection,
+            screen: at.file,
+            tree,
+            mode: "outer",
+          });
+          s().select(
+            node
+              ? { kind: "nodes", screen: at.file, nodes: [node] }
+              : { kind: "screens", screens: [at.file] },
+          );
+        }
+        open();
+      });
+    };
+
+    stage.addEventListener("contextmenu", onContextMenu);
     stage.addEventListener("pointerdown", onPointerDown);
     stage.addEventListener("pointermove", onPointerMove);
     stage.addEventListener("pointerup", onPointerUp);
@@ -1298,6 +1492,7 @@ export function useCanvasHands(
     };
     stage.addEventListener("pointerleave", onLeave);
     return () => {
+      stage.removeEventListener("contextmenu", onContextMenu);
       stage.removeEventListener("pointerdown", onPointerDown);
       stage.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerup", onPointerUp);
@@ -1335,17 +1530,61 @@ function resizeStyle(
   },
   box: Box,
 ): Record<string, string> {
-  if (gesture.scale) {
-    return { zoom: `${Math.round((box.width / gesture.start.width) * 1000) / 1000}` };
-  }
-  const set: Record<string, string> = { width: px(box.width), height: px(box.height) };
+  // Only the sides it changed: a side drag leaves the other length as the file had it.
+  const set: Record<string, string> = {};
+  if (Math.round(box.width) !== Math.round(gesture.start.width)) set.width = px(box.width);
+  if (Math.round(box.height) !== Math.round(gesture.start.height)) set.height = px(box.height);
   const look = gesture.looks[0];
+  // K scales what makes its look along with its size: type, padding, gap, corners and edges.
+  if (gesture.scale && look && gesture.start.width > 0) {
+    Object.assign(set, scaledLengths(look, box.width / gesture.start.width));
+  }
   if (look && (look.position === "absolute" || look.position === "fixed")) {
     const parent = look.parent?.box ?? { x: 0, y: 0 };
     if (box.x !== gesture.start.x) set.left = px(box.x - parent.x);
     if (box.y !== gesture.start.y) set.top = px(box.y - parent.y);
   }
   return set;
+}
+
+/**
+ * An element's own lengths scaled by `ratio`, written as a designer would: one value for four
+ * equal sides or corners, one gap for both; a pill's full round stays full.
+ */
+function scaledLengths(look: NodeLook, ratio: number): Record<string, string> {
+  const read = (name: string) => Number.parseFloat(look.style[name] ?? "");
+  const out: Record<string, string> = {};
+  const scaled = (value: number) =>
+    Number.isFinite(value) && value !== 0 ? px(value * ratio) : null;
+  const put = (name: string, value: number) => {
+    const written = scaled(value);
+    if (written !== null) out[name] = written;
+  };
+  for (const name of ["font-size", "line-height", "letter-spacing"]) put(name, read(name));
+  const four = (names: ReadonlyArray<string>, together: string, cap = Infinity) => {
+    const values = names.map(read);
+    if (values.some((value) => value >= cap)) return;
+    if (values.every((value) => value === values[0])) put(together, values[0]!);
+    else names.forEach((name, index) => put(name, values[index]!));
+  };
+  four(["padding-top", "padding-right", "padding-bottom", "padding-left"], "padding");
+  four(["row-gap", "column-gap"], "gap");
+  // A radius past any box's half is a pill's: it stays round at any size.
+  four(
+    [
+      "border-top-left-radius",
+      "border-top-right-radius",
+      "border-bottom-right-radius",
+      "border-bottom-left-radius",
+    ],
+    "border-radius",
+    999,
+  );
+  four(
+    ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"],
+    "border-width",
+  );
+  return out;
 }
 
 /** Pasted markup without a document's wrapping or the copying browser's own marks. */

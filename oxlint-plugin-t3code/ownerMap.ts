@@ -241,6 +241,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The conversation a run card's row of a turn's screens, and its design names, belong to.
+    concept: "the conversation a turn's designs are shown in",
+    owner: [`${WEB}/components/zerops/designs/app/turnThread.ts`],
+    answer: ["useTurnThread", "TurnThread"],
+    derive: [],
+  },
+  {
     // What a person points at on a design's canvas, as the composer's one chip and the message's
     // <design_context> block, and that block read back when its chip is pressed.
     concept: "what a design's canvas points at, as a message carries it",

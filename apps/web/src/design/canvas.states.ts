@@ -13,5 +13,6 @@ export default {
     { id: "away", group: standing, label: "The Mate is away" },
     { id: "gone", group: standing, label: "The design is gone" },
     { id: "look-only", group: standing, label: "Look only" },
+    { id: "slow", group: standing, label: "A busy Mate: late answers, writes meanwhile" },
   ],
 } as const;

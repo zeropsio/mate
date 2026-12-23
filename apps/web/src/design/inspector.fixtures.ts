@@ -27,6 +27,8 @@ const AMBER = "rgb(245, 158, 11)";
 const GLASS_LINE = "rgba(255, 255, 255, 0.2)";
 
 export const TOKENS: ReadonlyArray<DesignToken> = [
+  { name: "--tracking-display-headline-tight", kind: "length", value: "-0.02em", themes: {} },
+  { name: "--spacing-section-between-long-blocks", kind: "length", value: "64px", themes: {} },
   { name: "--color-brand", kind: "color", value: "#4f46e5", themes: { dark: "#818cf8" } },
   { name: "--color-ink", kind: "color", value: "#0f172a", themes: { dark: "#f8fafc" } },
   { name: "--color-paper", kind: "color", value: "#ffffff", themes: { dark: "#0b1020" } },
@@ -232,6 +234,32 @@ const heading = element({
   },
 });
 
+/** A headline whose every value is long: a unitless line height, variables with long names, big sizes. */
+const longHeadline = element({
+  node: node("n13", "h1", { parent: "n4", text: "Your first parcel, posted with care" }),
+  box: { x: 144, y: 184, width: 1234.56, height: 1234.56 },
+  parent: IN_COLUMN,
+  computed: {
+    "font-family": '"Instrument Serif Display Condensed", serif',
+    "font-weight": "400",
+    "font-size": "96px",
+    "line-height": "94.08px",
+    "letter-spacing": "-1.92px",
+    "column-gap": "64px",
+    "row-gap": "64px",
+    display: "flex",
+    color: INK,
+    width: "1234.56px",
+    height: "1234.56px",
+  },
+  declared: {
+    "line-height": "0.98",
+    "letter-spacing": "var(--tracking-display-headline-tight)",
+    "column-gap": "var(--spacing-section-between-long-blocks)",
+    "font-size": "6rem",
+  },
+});
+
 const picture = element({
   node: node("n8", "img", {
     parent: "n3",
@@ -386,8 +414,17 @@ export const SELECTIONS = {
   screen: { kind: "screen", head: HEAD, body },
   frame: { kind: "elements", elements: [card], nodes: NODES },
   text: { kind: "elements", elements: [heading], nodes: NODES },
+  long: { kind: "elements", elements: [longHeadline], nodes: NODES },
   image: { kind: "elements", elements: [picture], nodes: NODES },
   instance: { kind: "elements", elements: [instance], nodes: NODES },
+  definition: {
+    kind: "component",
+    part: PARTS[0]!,
+    template: node("n0", "body", {
+      children: ["n1"],
+      attributes: { variant: "solid | ghost | link", size: "md | sm", label: "Save" },
+    }),
+  },
   several: { kind: "elements", elements: [heading, price], nodes: NODES },
   free: { kind: "elements", elements: [badge], nodes: NODES },
   gradient: { kind: "elements", elements: [hero], nodes: NODES },

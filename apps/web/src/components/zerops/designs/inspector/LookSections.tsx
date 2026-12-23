@@ -1,5 +1,6 @@
 /** How the selection looks: its words, fill, stroke, effects, opacity and whether it shows. */
 import type { ScreenEdit } from "@t3tools/shared/design/model";
+import { partWords } from "@t3tools/shared/design/parts";
 import {
   AlignCenterIcon,
   AlignJustifyIcon,
@@ -457,7 +458,9 @@ function GradientProp({
     >
       <PopoverTrigger
         disabled={disabled}
-        render={<Button className="min-w-0 flex-1 justify-start" size="xs" variant="secondary" />}
+        render={
+          <Button className="min-w-0 flex-1 shrink justify-start" size="xs" variant="secondary" />
+        }
       >
         <ColorSwatch value={writeGradient(gradient)} />
         {GRADIENT_NAMES[gradient.kind]}
@@ -702,7 +705,9 @@ function ShadowProp({
     >
       <PopoverTrigger
         disabled={disabled}
-        render={<Button className="min-w-0 flex-1 justify-start" size="xs" variant="secondary" />}
+        render={
+          <Button className="min-w-0 flex-1 shrink justify-start" size="xs" variant="secondary" />
+        }
       >
         <ColorSwatch value={shadow.color} />
         <span className="truncate tabular-nums">
@@ -787,6 +792,22 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
           })}
         />
       </InspectorRow>
+      {hands.themes.length === 0 ? null : (
+        <InspectorRow label="Theme">
+          <ChoiceSelect
+            choices={[
+              { value: "", label: "As around it" },
+              ...hands.themes.map((theme) => ({ value: theme, label: partWords(theme) })),
+            ]}
+            disabled={!mayEdit}
+            name="Theme"
+            onChoose={(theme) =>
+              hands.edit(attributeEdit(elements, "data-theme", theme === "" ? null : theme))
+            }
+            value={sharedOf(elements, (element) => element.node.attributes.get("data-theme") ?? "")}
+          />
+        </InspectorRow>
+      )}
     </InspectorSection>
   );
 }

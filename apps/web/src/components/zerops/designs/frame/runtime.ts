@@ -87,7 +87,9 @@ const LOOK_PROPERTIES = [
 
 function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const own = document.currentScript;
-  const post = (message: object) => window.parent.postMessage({ protocol, message }, "*");
+  // Every message says which version of the screen's text the page was when it was sent.
+  const post = (message: object) =>
+    window.parent.postMessage({ protocol, message: { ...message, version } }, "*");
   const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
   const EASED_PROPERTIES = [
     "color",
@@ -117,6 +119,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   document.head.append(hitStyle);
 
   let asleep = false;
+  /** The version of the screen's text this page now is (0: the page it loaded). */
+  let version = 0;
   let waiting: MorphMessage | null = null;
   let watched: string[] = [];
   let lastBoxes = "";
@@ -134,6 +138,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     body: string;
     theme: string | null;
     animate: boolean;
+    version: number;
   }
 
   const elementsOf = (node: string) =>
@@ -341,7 +346,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     document.querySelector('style[type="text/tailwindcss"]') as HTMLStyleElement | null;
 
   const morph = (message: MorphMessage) => {
+    version = message.version;
     clearPreview();
+    clearArranged();
     const body = document.body;
     const animate = message.animate;
     const html = document.documentElement;
@@ -394,7 +401,17 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     requestAnimationFrame(() => {
       if (log) settle(log, before);
       followFor(animate ? 700 : 0);
+      groundPage();
     });
+    setTimeout(groundPage, 50);
+  };
+
+  // A screen stands at least its device's height: the room under a short page is the page's own
+  // ground, never the browser's white.
+  const groundPage = () => {
+    const ground = getComputedStyle(document.body).backgroundColor;
+    const clear = ground === "transparent" || ground === "rgba(0, 0, 0, 0)";
+    document.documentElement.style.backgroundColor = clear ? "" : ground;
   };
 
   const settle = (log: MorphLog, before: Map<Element, DOMRect>) => {
@@ -484,6 +501,51 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     previewed.clear();
   };
 
+  // ── Arranging siblings while a hand drags ──────────────────────────────────────────────────
+  // Elements a drag makes room among ease to their offsets; one left out eases back home. Their
+  // own style returns when the file's change arrives, or once they are home.
+  const arranged = new Map<Element, { style: string | null; timer: number | null }>();
+  const ARRANGE = "translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+  const outermostOf = (node: string) =>
+    elementsOf(node).filter(
+      (element): element is HTMLElement | SVGElement =>
+        (element instanceof HTMLElement || element instanceof SVGElement) &&
+        !element.parentElement?.closest(`[data-node="${CSS.escape(node)}"]`),
+    );
+  const restoreArranged = (element: Element) => {
+    const kept = arranged.get(element);
+    if (!kept) return;
+    if (kept.timer !== null) clearTimeout(kept.timer);
+    if (kept.style === null) element.removeAttribute("style");
+    else element.setAttribute("style", kept.style);
+    arranged.delete(element);
+  };
+  const clearArranged = () => {
+    for (const element of [...arranged.keys()]) restoreArranged(element);
+  };
+  const arrange = (moves: Record<string, readonly [number, number]>) => {
+    const moving = new Set<Element>();
+    for (const [node, [dx, dy]] of Object.entries(moves)) {
+      for (const element of outermostOf(node)) {
+        moving.add(element);
+        const kept = arranged.get(element);
+        if (kept?.timer != null) {
+          clearTimeout(kept.timer);
+          kept.timer = null;
+        }
+        if (!kept) arranged.set(element, { style: element.getAttribute("style"), timer: null });
+        element.style.setProperty("transition", ARRANGE, "important");
+        element.style.setProperty("translate", `${dx}px ${dy}px`, "important");
+      }
+    }
+    for (const [element, kept] of arranged) {
+      if (moving.has(element) || kept.timer !== null) continue;
+      (element as HTMLElement).style.setProperty("translate", "0px 0px", "important");
+      kept.timer = window.setTimeout(() => restoreArranged(element), 220);
+    }
+    followFor(260);
+  };
+
   const preview = (nodes: string[], set: Record<string, string | null>) => {
     clearPreview();
     for (const node of nodes) {
@@ -532,9 +594,15 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 
   const hit = (x: number, y: number) => {
     const chain: Array<{ node: string; box: object }> = [];
+    // What a hand drags travels under the pointer: the question is what lies beneath it.
+    const dragged = [...previewed.keys()];
     const top = document
       .elementsFromPoint(x - window.scrollX, y - window.scrollY)
-      .find((element) => element !== document.documentElement);
+      .find(
+        (element) =>
+          element !== document.documentElement &&
+          !dragged.some((carried) => carried.contains(element)),
+      );
     let current = top ? top.closest("[data-node]") : null;
     while (current && current !== document.body) {
       const node = current.getAttribute("data-node")!;
@@ -711,6 +779,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       case "preview":
         preview(message.nodes as string[], message.set as Record<string, string | null>);
         break;
+      case "arrange":
+        arrange(message.moves as Record<string, readonly [number, number]>);
+        break;
       case "text-edit":
         editText(message.node as string | null, message.text as string | undefined);
         break;
@@ -745,6 +816,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   );
 
   markMissing();
+  setTimeout(groundPage, 0);
+  window.addEventListener("load", groundPage);
   const observer = new ResizeObserver(() => queueMeasure());
   observer.observe(document.documentElement);
   if (document.body) observer.observe(document.body);

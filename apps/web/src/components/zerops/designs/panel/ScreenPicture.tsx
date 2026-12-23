@@ -13,6 +13,9 @@ import { cn } from "~/lib/utils";
 
 import { designTailwindUrl } from "./designTailwind";
 
+/** How long a loaded page is given to draw its styles before it takes the one before's place. */
+const STYLES_SETTLE_MS = 120;
+
 /** Below this width a screen is a phone's or a tablet's, and stands whole. */
 const NARROW_SCREEN = 900;
 
@@ -43,7 +46,24 @@ export function ScreenPicture(props: ScreenPictureProps) {
   // Drawn only once near the view: a list of designs or styles pays for the pictures it shows.
   const { ref: box, near } = useNearViewport<HTMLDivElement>();
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
-  const [drawn, setDrawn] = useState(false);
+  // A screen that changes (an agent writing it) loads its new page behind the one standing, which
+  // gives way only once the new one has drawn: the picture fills in, never blinks.
+  const [frames, setFrames] = useState<ReadonlyArray<{ key: number; document: string }>>([]);
+  const [drawnKey, setDrawnKey] = useState(-1);
+  const latest = frames.at(-1);
+  if (latest?.document !== page.document) {
+    setFrames([
+      ...frames.filter((frame) => frame.key <= drawnKey),
+      { key: (latest?.key ?? -1) + 1, document: page.document },
+    ]);
+  }
+  const drawn = (key: number) => {
+    // Tailwind's browser build writes the page's styles just after it loads.
+    setTimeout(() => {
+      setDrawnKey((before) => Math.max(before, key));
+      setFrames((all) => all.filter((frame) => frame.key >= key));
+    }, STYLES_SETTLE_MS);
+  };
   useLayoutEffect(() => {
     const element = box.current;
     if (element === null) return;
@@ -71,26 +91,29 @@ export function ScreenPicture(props: ScreenPictureProps) {
       ref={box}
       role="img"
     >
-      {room === null || !near ? null : (
-        <iframe
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute top-0 origin-top-left border-0 bg-transparent transition-opacity duration-200 ease-out motion-reduce:transition-none",
-            drawn ? "opacity-100" : "opacity-0",
-          )}
-          onLoad={() => setDrawn(true)}
-          sandbox="allow-scripts"
-          srcDoc={page.document}
-          style={{
-            left,
-            width: page.width,
-            height: narrow ? frameHeight : Math.ceil(room.height / scale),
-            transform: `scale(${String(scale)})`,
-          }}
-          tabIndex={-1}
-          title={props.title}
-        />
-      )}
+      {room === null || !near
+        ? null
+        : frames.map((frame) => (
+            <iframe
+              aria-hidden="true"
+              className={cn(
+                "pointer-events-none absolute top-0 origin-top-left border-0 bg-transparent transition-opacity duration-200 ease-out motion-reduce:transition-none",
+                frame.key <= drawnKey ? "opacity-100" : "opacity-0",
+              )}
+              key={frame.key}
+              onLoad={() => drawn(frame.key)}
+              sandbox="allow-scripts"
+              srcDoc={frame.document}
+              style={{
+                left,
+                width: page.width,
+                height: narrow ? frameHeight : Math.ceil(room.height / scale),
+                transform: `scale(${String(scale)})`,
+              }}
+              tabIndex={-1}
+              title={props.title}
+            />
+          ))}
     </div>
   );
 }

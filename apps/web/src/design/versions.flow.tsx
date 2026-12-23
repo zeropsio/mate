@@ -1,0 +1,17 @@
+import { DesignCanvas } from "~/components/zerops/designs/canvas/DesignCanvas";
+
+import states from "./versions.states";
+import { defineFlow } from "./mount";
+import { versionsScene } from "./versions.fixtures";
+
+export default defineFlow(states, {
+  view: DesignCanvas,
+  frame: "page",
+  states: {
+    ask: versionsScene("ask"),
+    drawing: versionsScene("drawing"),
+    drawn: versionsScene("drawn"),
+    several: versionsScene("several"),
+    notes: versionsScene("notes"),
+  },
+});

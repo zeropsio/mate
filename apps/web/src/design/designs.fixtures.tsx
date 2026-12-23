@@ -182,7 +182,7 @@ export function DesignsSceneView(scene: DesignsScene) {
                 open === null ? null : (
                   <DrawnDesign
                     asked={null}
-                    askLabel="Ask Juno"
+                    mate="Juno"
                     onAsk={ignore}
                     onBack={ignore}
                     onPoint={ignore}

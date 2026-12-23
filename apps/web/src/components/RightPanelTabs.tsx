@@ -732,8 +732,11 @@ function surfaceTitle(
     case "express":
       return "Adobe Express";
     case "design":
-      // A design's tab is named by its folder: `app/design/checkout` is "checkout".
-      return "path" in surface ? (surface.path.split("/").at(-1) ?? surface.path) : "Design";
+      // A design's tab says its design.json name; its folder's (`app/design/checkout` is
+      // "checkout") until that is read.
+      return "path" in surface
+        ? (surface.name ?? surface.path.split("/").at(-1) ?? surface.path)
+        : "Design";
     case "vault":
       return "Vault";
     case "services":

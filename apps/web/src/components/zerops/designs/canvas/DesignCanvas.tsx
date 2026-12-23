@@ -30,13 +30,19 @@ import {
 } from "../designSession";
 import { FRAME_RUNTIME } from "../frame/runtime";
 import { ScreenFrame } from "../frame/ScreenFrame";
-import { LayersPanel } from "../layers/LayersPanel";
+import { SystemColumn } from "../system/SystemColumn";
+import type { PointedDesign } from "../pointed";
 import type { DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
+import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasToolbar, Tip } from "./CanvasToolbar";
 import { TextEditor } from "./TextEditor";
 import { useCanvasHands } from "./useCanvasHands";
+import { HandMarks } from "../versions/HandMarks";
+import { NamedMark } from "../versions/NamedMark";
+import { VersionBar } from "../versions/VersionBar";
+import { VersionsAsk } from "../versions/VersionsAsk";
 
 export interface DesignCanvasProps {
   readonly source: DesignSource;
@@ -47,14 +53,24 @@ export interface DesignCanvasProps {
   readonly tailwindUrl?: string;
   /** The column at the right: the inspector, reading the same session. */
   readonly inspector?: ReactNode;
-  /** ⌘K: ask the Mate about what is selected. */
-  readonly onAsk?: () => void;
-  /** Ask's press at the end of the tools, in words: "Ask Opal"; none without it. */
-  readonly askLabel?: string;
+  /**
+   * ⌘K: ask the Mate about what is selected. With `words`, they follow the chip in the composer
+   * (an ask for versions): put there for the person to read and send, never sent. With `about`,
+   * the chip is that instead of the selection (a note and what it is pinned to).
+   */
+  readonly onAsk?: (words?: string, about?: PointedDesign) => void;
+  /** The Mate the canvas asks, by name, for its presses ("Ask Juno"). */
+  readonly mate?: string | undefined;
   /** Leaves this design for the list of them. */
   readonly onBack?: () => void;
+  /** A press among the drawing tools that puts a page of the app on the canvas. */
+  readonly pageTool?: ReactNode;
+  /** What may be done with the selection as a whole, above its properties. */
+  readonly acts?: ReactNode;
   /** Hands the host the session, for what it shows beside the canvas (the composer's chip). */
   readonly onSession?: (session: DesignSessionStore) => void;
+  /** Drawn in the canvas's world beside the screens, reading the same session: the app's pages. */
+  readonly beside?: ReactNode;
 }
 
 export function DesignCanvas({
@@ -62,9 +78,12 @@ export function DesignCanvas({
   tailwindUrl = bundledTailwind,
   inspector,
   onAsk,
-  askLabel,
   onBack,
+  pageTool,
+  acts,
   onSession,
+  beside,
+  mate,
 }: DesignCanvasProps) {
   const [store] = useState(() => createDesignSession(source));
   useEffect(() => {
@@ -78,8 +97,11 @@ export function DesignCanvas({
       <div className="flex size-full min-h-0 min-w-0 bg-background">
         <LayersColumn />
         <CanvasStage
-          askLabel={askLabel}
+          acts={acts}
+          beside={beside}
+          pageTool={pageTool}
           inspector={inspector}
+          mate={mate}
           onAsk={onAsk}
           onBack={onBack}
           source={source}
@@ -95,7 +117,7 @@ function LayersColumn() {
   if (!open) return null;
   return (
     <div className="flex w-60 shrink-0 flex-col border-e border-border">
-      <LayersPanel />
+      <SystemColumn />
     </div>
   );
 }
@@ -117,15 +139,21 @@ function CanvasStage({
   tailwindUrl,
   inspector,
   onAsk,
-  askLabel,
+  beside,
+  mate,
   onBack,
+  pageTool,
+  acts,
 }: {
   readonly source: DesignSource;
   readonly tailwindUrl: string;
   readonly inspector: ReactNode;
-  readonly onAsk: (() => void) | undefined;
-  readonly askLabel: string | undefined;
+  readonly onAsk: DesignCanvasProps["onAsk"];
+  readonly mate: string | undefined;
+  readonly beside: ReactNode;
   readonly onBack: (() => void) | undefined;
+  readonly pageTool: ReactNode;
+  readonly acts: ReactNode;
 }) {
   const store = useDesignSessionStore();
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
@@ -139,6 +167,7 @@ function CanvasStage({
   useCanvasHands(stage, store, {
     onAsk,
     onFind: () => setLayersOpen(true),
+    onCommands: () => store.getState().setMenu({ kind: "commands" }),
   });
 
   // The view moves the world and the overlay's variables directly: a pan renders nothing.
@@ -196,6 +225,7 @@ function CanvasStage({
   }, [measured, someScreens, stage, store]);
 
   useFrameWatching(store);
+  useFollowingFit(store);
   useFrameSleep(store);
   useSelectionLooks(store);
 
@@ -209,10 +239,17 @@ function CanvasStage({
     >
       <div className="absolute top-0 left-0 origin-top-left will-change-transform" ref={world}>
         <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
-        <CanvasNotes />
+        {beside}
       </div>
       <CanvasOverlay />
+      <HandMarks />
+      <NamedMark />
+      <div className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto">
+        <CanvasNotes assets={source.assets} mate={mate} onAsk={onAsk} />
+      </div>
+      <VersionBar />
       <TextEditor />
+      <CanvasMenus host={{ ask: onAsk, find: () => setLayersOpen(true) }} stage={stage} />
       {sourceState === "reading" ? (
         <div className="absolute inset-0 grid place-items-center">
           <Spinner aria-label="Reading the design" size="md" />
@@ -261,11 +298,26 @@ function CanvasStage({
         </Toolbar>
       </div>
       <StandingLine />
-      {inspector ? <FloatingInspector>{inspector}</FloatingInspector> : null}
+      {inspector ? (
+        <FloatingInspector
+          acts={
+            <>
+              {onAsk ? <VersionsAsk onAsk={onAsk} /> : null}
+              {acts}
+            </>
+          }
+        >
+          {inspector}
+        </FloatingInspector>
+      ) : null}
       <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2">
         <Notice />
         <div className="pointer-events-auto">
-          <CanvasToolbar askLabel={askLabel} onAsk={onAsk} />
+          <CanvasToolbar
+            askLabel={mate === undefined ? undefined : `Ask ${mate}`}
+            onAsk={onAsk}
+            pageTool={pageTool}
+          />
         </div>
       </div>
     </div>
@@ -278,7 +330,13 @@ function CanvasStage({
  */
 const INSPECTOR_ROOM = 272;
 
-function FloatingInspector({ children }: { readonly children: ReactNode }) {
+function FloatingInspector({
+  acts,
+  children,
+}: {
+  readonly acts: ReactNode;
+  readonly children: ReactNode;
+}) {
   const shown = useDesignSession((s) => s.selection.kind !== "none");
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
   useEffect(() => {
@@ -294,6 +352,7 @@ function FloatingInspector({ children }: { readonly children: ReactNode }) {
       style={{ gridTemplateRows: "minmax(0, 1fr)" }}
     >
       <Card>
+        <div className="flex shrink-0 gap-1 border-b border-border p-2 empty:hidden">{acts}</div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </Card>
     </div>
@@ -462,6 +521,7 @@ const CanvasScreen = memo(function CanvasScreen({
       height={height ?? place.height}
       place={at}
       screen={screen}
+      text={text}
       theme={theme}
       title={title}
     />
@@ -567,6 +627,41 @@ function useFrameSleep(store: DesignSessionStore) {
  * The selected elements' looks, for the inspector; a screen alone selected answers its body's.
  * Asked again when the selection, its screen's words or its boxes change.
  */
+/** How long the design must hold still before a following view refits it. */
+const REFIT_SETTLE_MS = 400;
+
+/**
+ * While the view follows the whole design (`fitting`), screens that come, go or grow and pages
+ * of the app placed beside them refit it, once they have held still a moment: never on every
+ * change an agent writes. A pan or zoom of the person's own stops it; Zoom to fit starts it again.
+ */
+function useFollowingFit(store: DesignSessionStore) {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (!state.fitting) return;
+      if (
+        state.screens === previous.screens &&
+        state.places === previous.places &&
+        state.heights === previous.heights &&
+        state.manifest.live === previous.manifest.live
+      ) {
+        return;
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => store.getState().refit(), REFIT_SETTLE_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [store]);
+}
+
+/** How often, and how long apart, looks that missed part of the selection are asked again. */
+const LOOKS_RETRIES = 20;
+const LOOKS_RETRY_MS = 150;
+
 function useSelectionLooks(store: DesignSessionStore) {
   useEffect(() => {
     let asked = 0;
@@ -590,10 +685,28 @@ function useSelectionLooks(store: DesignSessionStore) {
         return;
       }
       const port = state.frame(wanted.screen);
-      if (!port) return;
+      if (!port) {
+        again();
+        return;
+      }
       void port.looks(wanted.nodes).then((looks) => {
-        if (token === asked) store.getState().setLooks(looks);
+        if (token !== asked) return;
+        // Looks that miss an element of the selection are never final: the frame has not drawn
+        // today's text yet (a drop just landed). The ones shown stay; it asks again.
+        if (looks.length < wanted.nodes.length) {
+          again();
+          return;
+        }
+        retries = 0;
+        store.getState().setLooks(looks);
       });
+    };
+    let retries = 0;
+    const again = () => {
+      if (retries >= LOOKS_RETRIES) return;
+      retries += 1;
+      clearTimeout(timer);
+      timer = setTimeout(ask, LOOKS_RETRY_MS);
     };
     ask();
     return store.subscribe((state, previous) => {
@@ -603,6 +716,7 @@ function useSelectionLooks(store: DesignSessionStore) {
         (screen !== null && state.files.get(screen) !== previous.files.get(screen)) ||
         (screen !== null && state.boxes.get(screen) !== previous.boxes.get(screen));
       if (!changed) return;
+      retries = 0;
       clearTimeout(timer);
       // Boxes move each frame while something eases: the looks wait for it to settle.
       timer = setTimeout(ask, state.selection !== previous.selection ? 0 : 120);

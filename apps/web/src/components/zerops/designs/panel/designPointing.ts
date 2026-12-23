@@ -79,8 +79,13 @@ export function pointedBy(
 
 /** What the chip says: the one thing pointed at, or how many, and where. */
 function pointedLabel(pointed: PointedDesign): string {
+  if (pointed.note !== undefined) {
+    const on = pointed.at[0];
+    if (on === undefined) return "Note";
+    return `Note on ${on.kind === "screen" ? on.title : on.label}`;
+  }
   const [first, ...rest] = pointed.at;
-  if (first === undefined) return designFolderName(pointed.design);
+  if (first === undefined) return pointed.name ?? designFolderName(pointed.design);
   if (rest.length === 0) {
     return first.kind === "screen" ? first.title : `${first.label} in ${first.title}`;
   }
@@ -104,6 +109,7 @@ const linesWords = ([first, last]: readonly [number, number]): string =>
 function pointedToken(pointed: PointedDesign): string {
   const name = designFolderName(pointed.design);
   const [only, ...rest] = pointed.at;
+  if (pointed.note !== undefined) return `${name}/design.json`;
   if (only === undefined || rest.length > 0) return name;
   if (only.kind === "screen") return `${name}/${only.file}`;
   const [first, last] = only.lines;
@@ -131,6 +137,13 @@ export function pointingContext(
 ): TerminalContextSelection {
   const text = [
     `Design: ${pointed.design}`,
+    ...(pointed.note === undefined
+      ? []
+      : [
+          `Note ${pointed.note.id} in design.json, by ${pointed.note.by}:`,
+          ...pointed.note.text.split("\n").map((line) => `  ${line}`),
+          ...(pointed.at.length > 0 ? ["It is pinned to:"] : []),
+        ]),
     ...pointed.at.flatMap(pointedLines),
     ...(guide === null ? [] : [`${GUIDE_LINE_START}${guide}`]),
   ].join("\n");

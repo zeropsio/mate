@@ -1,0 +1,283 @@
+/**
+ * Versions on the design canvas, over the plant shop's checkout: three versions of Home drawn at
+ * once by three subagents, standing in a row under it, one or two of them selected. Each state
+ * hands `DesignCanvas` a source over files held here, written as the Mate writes them; what the
+ * canvas asks of the composer shows as its notice, since no composer stands beside it here.
+ */
+import type { DesignText } from "@t3tools/shared/design/model";
+
+import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
+import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
+import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
+import type { DesignHand, DesignSource } from "~/components/zerops/designs/source";
+
+import {
+  DESIGN_FILES,
+  DESIGN_PATH,
+  memoryFiles,
+  memoryWrite,
+  noAssets,
+  textOf,
+} from "./canvas.fixtures";
+
+const head = (title: string) => `<!doctype html>
+<title>${title}</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav active="shop">
+    <x-button slot="actions" size="sm">Cart (2)</x-button>
+  </x-nav>`;
+
+const SHELF = `      <div class="grid grid-cols-4 gap-6">
+        <x-product-card name="Fiddle leaf fig" price="64" tone="moss"></x-product-card>
+        <x-product-card name="Snake plant" price="32" tone="sand"></x-product-card>
+        <x-product-card name="Terracotta pot, 18 cm" price="18" tone="clay"></x-product-card>
+        <x-product-card name="Monstera" price="48" tone="moss"></x-product-card>
+      </div>`;
+
+/** Each version as the steps its subagent writes: each step is the file as it then stands. */
+const VERSION_PARTS: Readonly<Record<string, { title: string; parts: ReadonlyArray<string> }>> = {
+  "home.v2.html": {
+    title: "Home · Centred story",
+    parts: [
+      `  <main class="mx-auto flex max-w-4xl flex-col items-center gap-20 px-10 py-24 text-center">`,
+      `    <section class="flex flex-col items-center gap-6" data-name="Hero">
+      <p class="text-sm font-medium tracking-wide text-brand uppercase">Spring arrivals</p>
+      <h1 class="font-display text-7xl leading-[1.02]">Plants that settle in and stay.</h1>
+      <p class="max-w-xl text-lg leading-8 text-muted">Grown slowly in our greenhouse, potted in clay and sent with a care card written for your room.</p>
+      <x-button>Shop the season</x-button>
+    </section>`,
+      `    <div class="grid w-full grid-cols-3 gap-4" data-name="Pictures">
+      <div class="aspect-[3/4] rounded-card bg-moss"></div>
+      <div class="aspect-[3/4] translate-y-8 rounded-card bg-sand"></div>
+      <div class="aspect-[3/4] rounded-card bg-clay"></div>
+    </div>`,
+      `    <section class="flex w-full flex-col gap-8 text-start" data-name="Bestsellers">
+      <h2 class="font-display text-3xl">Bestsellers</h2>
+${SHELF}
+    </section>`,
+      `  </main>`,
+    ],
+  },
+  "home.v3.html": {
+    title: "Home · Full-bleed picture",
+    parts: [
+      `  <section class="relative flex h-[640px] items-end bg-gradient-to-br from-moss via-sand to-clay px-16 pb-16" data-name="Hero">`,
+      `    <div class="flex max-w-2xl flex-col gap-5 rounded-card bg-card/90 p-10">
+      <h1 class="font-display text-6xl leading-[1.05]">Plants that settle in and stay.</h1>
+      <p class="text-lg leading-8 text-muted">Grown slowly, potted in clay, sent with a care card for your room.</p>
+      <div class="flex gap-3"><x-button>Shop the season</x-button><x-button variant="ghost">Find your plant</x-button></div>
+    </div>`,
+      `  </section>
+  <main class="mx-auto flex max-w-6xl flex-col gap-8 px-10 py-20">
+    <h2 class="font-display text-3xl" data-name="Bestsellers">Bestsellers</h2>
+${SHELF}
+  </main>`,
+    ],
+  },
+  "home.v4.html": {
+    title: "Home · Shelf first",
+    parts: [
+      `  <main class="mx-auto flex max-w-6xl flex-col gap-10 px-10 py-12">`,
+      `    <div class="flex items-end justify-between border-b border-line pb-6" data-name="Hero">
+      <h1 class="font-display text-4xl">Spring arrivals</h1>
+      <p class="text-muted">48 plants · free delivery over €60</p>
+    </div>`,
+      `    <section class="flex flex-col gap-8" data-name="Bestsellers">
+${SHELF}
+${SHELF}
+    </section>`,
+      `    <div class="flex items-center justify-between rounded-card bg-brand p-8 text-brand-ink" data-name="Care card">
+      <p class="font-display text-2xl">Every plant comes with a care card for your room.</p>
+      <x-button variant="ghost">How it works</x-button>
+    </div>
+  </main>`,
+    ],
+  },
+};
+
+const VERSION_FILES = Object.keys(VERSION_PARTS);
+
+function versionText(file: string, steps: number): string {
+  const version = VERSION_PARTS[file]!;
+  return `${head(version.title)}
+${version.parts.slice(0, steps).join("\n")}
+</body>
+`;
+}
+
+const allDrawn = (): Record<string, string> => ({
+  ...DESIGN_FILES,
+  ...Object.fromEntries(
+    VERSION_FILES.map((file) => [file, versionText(file, VERSION_PARTS[file]!.parts.length)]),
+  ),
+});
+
+/** The subagent the Mate started for each version. */
+const SUBAGENTS: ReadonlyArray<DesignHand> = [
+  ["home.v2.html", "Centred story", "violet"],
+  ["home.v3.html", "Full-bleed picture", "amber"],
+  ["home.v4.html", "Shelf first", "olive"],
+].map(([screen, name, face]) => ({
+  id: `juno-${screen!}`,
+  name: name!,
+  face: face!,
+  screen: screen!,
+  by: "subagent",
+  of: "Juno",
+  copy: false,
+}));
+
+/** Notes on Home and beside it: one asked of Juno and answered, one done, one beside the screens. */
+const NOTES = `{
+  "name": "Checkout",
+  "places": {
+    "home.html": { "x": 0, "y": 0 },
+    "product.html": { "x": 1560, "y": 0 },
+    "cart.html": { "x": 3120, "y": 0 }
+  },
+  "notes": [
+    {
+      "id": "note-hero",
+      "text": "The hero picture feels empty. Could it show a real shelf of plants?",
+      "by": "Ada",
+      "at": "2026-12-23T09:12:00Z",
+      "screen": "home.html",
+      "x": 980,
+      "y": 140,
+      "color": "amber",
+      "replies": [
+        { "by": "Juno", "at": "2026-12-23T09:14:00Z", "text": "Drew three pots on a shelf in the picture's place; the colours stay the theme's." }
+      ]
+    },
+    {
+      "id": "note-prices",
+      "text": "Prices without cents everywhere.",
+      "by": "Ada",
+      "at": "2026-12-23T09:20:00Z",
+      "screen": "home.html",
+      "x": 120,
+      "y": 900,
+      "done": true,
+      "color": "olive"
+    },
+    {
+      "id": "note-flow",
+      "text": "After Cart, the checkout should fit on one screen.",
+      "by": "Ada",
+      "at": "2026-12-23T09:31:00Z",
+      "screen": null,
+      "x": 4600,
+      "y": 120,
+      "color": "sky"
+    }
+  ]
+}
+`;
+
+const notesFiles = (): Record<string, string> => ({
+  "design.json": NOTES,
+  "theme.css": DESIGN_FILES["theme.css"]!,
+  "parts/button.html": DESIGN_FILES["parts/button.html"]!,
+  "parts/nav.html": DESIGN_FILES["parts/nav.html"]!,
+  "parts/price.html": DESIGN_FILES["parts/price.html"]!,
+  "parts/product-card.html": DESIGN_FILES["parts/product-card.html"]!,
+  "home.html": DESIGN_FILES["home.html"]!,
+  "product.html": DESIGN_FILES["product.html"]!,
+  "cart.html": DESIGN_FILES["cart.html"]!,
+});
+
+export type VersionsSceneKind = "ask" | "drawing" | "drawn" | "several" | "notes";
+
+/** How long a subagent takes between two steps of its version; each starts a moment apart. */
+const STEP_MS = 900;
+
+export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
+  let files: ReadonlyMap<string, DesignText> = memoryFiles(
+    kind === "drawn" || kind === "several"
+      ? allDrawn()
+      : kind === "notes"
+        ? notesFiles()
+        : DESIGN_FILES,
+  );
+  let hands: ReadonlyArray<DesignHand> = [];
+  let session: DesignSessionStore | null = null;
+  const sourceNow = (): DesignSource => ({
+    path: DESIGN_PATH,
+    state: "live",
+    files,
+    assets: noAssets,
+    mayEdit: true,
+    write,
+    putAsset: async (file) => `assets/${file.name}`,
+    hands,
+  });
+  const sync = () => session?.getState().sync(sourceNow());
+  const write = memoryWrite(
+    () => files,
+    (next) => {
+      files = next;
+      sync();
+    },
+  );
+  const draw = () => {
+    hands = SUBAGENTS;
+    sync();
+    const steps = new Map(VERSION_FILES.map((file) => [file, 0]));
+    let tick = 0;
+    const timer = setInterval(() => {
+      tick += 1;
+      let left = false;
+      for (const [index, file] of VERSION_FILES.entries()) {
+        const total = VERSION_PARTS[file]!.parts.length;
+        const done = steps.get(file)!;
+        if (done >= total) continue;
+        left = true;
+        // Each subagent starts a step after the one before it, and keeps a pace of its own.
+        if (tick <= index || (tick + index) % (index + 2) === 0) continue;
+        steps.set(file, done + 1);
+        files = new Map(files).set(file, textOf(file, versionText(file, done + 1)));
+        if (done + 1 === total) hands = hands.filter((hand) => hand.screen !== file);
+      }
+      if (!left) {
+        clearInterval(timer);
+        hands = [];
+      }
+      sync();
+    }, STEP_MS);
+  };
+  const select = (store: DesignSessionStore, screens: ReadonlyArray<string>) => {
+    const unsubscribe = store.subscribe((state) => {
+      if (!state.screens.every((s) => state.heights.has(s))) return;
+      unsubscribe();
+      setTimeout(() => {
+        store.getState().select({ kind: "screens", screens });
+        store.getState().fit(
+          ["home.html", ...VERSION_FILES].flatMap((file) => {
+            const place = store.getState().places.get(file);
+            return place ? [{ ...place, height: store.getState().heights.get(file) ?? 900 }] : [];
+          }),
+        );
+      }, 300);
+    });
+  };
+  return {
+    source: sourceNow(),
+    inspector: <SessionInspector />,
+    mate: "Juno",
+    onAsk: (words, about) => {
+      if (about?.note !== undefined)
+        session?.getState().say(`In the composer, as its chip: note ${about.note.id}`);
+      else if (words !== undefined) session?.getState().say(`In the composer: ${words}`);
+    },
+    onSession: (store) => {
+      if (session === store) return;
+      session = store;
+      // The person asked a moment ago: the subagents start once the canvas stands.
+      if (kind === "drawing") setTimeout(draw, 2000);
+      if (kind === "ask") select(store, ["home.html"]);
+      if (kind === "drawn") select(store, ["home.v3.html"]);
+      if (kind === "several") select(store, ["home.v2.html", "home.v4.html"]);
+    },
+  };
+}

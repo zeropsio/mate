@@ -398,3 +398,192 @@ export const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = [
   "sw",
   "w",
 ];
+
+/**
+ * Where each child of a parent eases to while a drag makes room in it: `slots` are all its
+ * children in their order with their boxes, the dragged ones too; `at` is the place they would
+ * drop (a gap among the children as they stand), or null when they are leaving this parent.
+ *
+ * On one line (a row, a column, plain flow) the children pack along it at their own sizes with
+ * the gap they had, the dragged ones' room among them. Wrapped rows and grids take the cells as
+ * they stand: each child moves into the cell of its new place.
+ */
+export function roomOffsets(
+  slots: ReadonlyArray<{ readonly node: NodeId; readonly box: Box }>,
+  dragged: ReadonlySet<NodeId>,
+  at: number | null,
+  axis: "row" | "column",
+): Readonly<Record<NodeId, readonly [number, number]>> {
+  const staying = slots.filter((slot) => !dragged.has(slot.node));
+  const moving = slots.filter((slot) => dragged.has(slot.node));
+  const before =
+    at === null ? staying.length : slots.slice(0, at).filter((s) => !dragged.has(s.node)).length;
+  const out: Record<NodeId, readonly [number, number]> = {};
+  const start = (box: Box) => (axis === "row" ? box.x : box.y);
+  const size = (box: Box) => (axis === "row" ? box.width : box.height);
+  const oneLine = slots.every(
+    (slot, index) => index === 0 || start(slot.box) >= start(slots[index - 1]!.box) - 0.5,
+  );
+  if (oneLine && slots.length > 0) {
+    const gaps = slots
+      .slice(1)
+      .map((slot, index) => start(slot.box) - (start(slots[index]!.box) + size(slots[index]!.box)));
+    const gap = gaps.length > 0 ? Math.max(0, gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
+    const room =
+      at === null ? 0 : moving.reduce((sum, slot) => sum + size(slot.box), 0) + gap * moving.length;
+    let cursor = start(slots[0]!.box);
+    staying.forEach((slot, index) => {
+      if (index === before) cursor += room;
+      const shift = cursor - start(slot.box);
+      if (Math.abs(shift) > 0.5) out[slot.node] = axis === "row" ? [shift, 0] : [0, shift];
+      cursor += size(slot.box) + gap;
+    });
+    return out;
+  }
+  // Cells: the children's new order, the dragged ones' cells kept for them where they drop.
+  const order: Array<string | null> = staying.map((slot) => slot.node);
+  if (at !== null) order.splice(before, 0, ...moving.map(() => null));
+  order.forEach((node, index) => {
+    if (node === null) return;
+    const own = slots.find((slot) => slot.node === node)!.box;
+    const cell = slots[index]!.box;
+    const dx = cell.x - own.x;
+    const dy = cell.y - own.y;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) out[node] = [dx, dy];
+  });
+  return out;
+}
+
+/**
+ * A box being resized, its moving edges snapped to the others' edges and middles, or its size to
+ * an other's size, within `within` pixels; with the lines it met on. Only the edges the handle
+ * moves snap.
+ */
+export function snapResize(
+  box: Box,
+  handle: ResizeHandle,
+  others: ReadonlyArray<Box>,
+  within: number,
+): { readonly box: Box; readonly guides: ReadonlyArray<CanvasGuide> } {
+  let { x, y, width, height } = box;
+  const guides: CanvasGuide[] = [];
+  const nearest = (value: number, candidates: ReadonlyArray<number>) => {
+    let best: number | null = null;
+    for (const candidate of candidates) {
+      if (
+        Math.abs(candidate - value) <= within &&
+        (best === null || Math.abs(candidate - value) < Math.abs(best - value))
+      ) {
+        best = candidate;
+      }
+    }
+    return best;
+  };
+  const xs = others.flatMap((b) => [b.x, b.x + b.width / 2, b.x + b.width]);
+  const ys = others.flatMap((b) => [b.y, b.y + b.height / 2, b.y + b.height]);
+  const span = (axis: "x" | "y", at: number) => {
+    const touching = others.filter((b) =>
+      axis === "x"
+        ? [b.x, b.x + b.width / 2, b.x + b.width].some((v) => Math.abs(v - at) < 0.5)
+        : [b.y, b.y + b.height / 2, b.y + b.height].some((v) => Math.abs(v - at) < 0.5),
+    );
+    const all = [...touching, { x, y, width, height }];
+    return axis === "x"
+      ? { from: Math.min(...all.map((b) => b.y)), to: Math.max(...all.map((b) => b.y + b.height)) }
+      : { from: Math.min(...all.map((b) => b.x)), to: Math.max(...all.map((b) => b.x + b.width)) };
+  };
+  if (handle.includes("e")) {
+    const edge = nearest(x + width, xs);
+    const size =
+      edge === null
+        ? nearest(
+            width,
+            others.map((b) => b.width),
+          )
+        : null;
+    if (edge !== null) width = edge - x;
+    else if (size !== null) width = size;
+  } else if (handle.includes("w")) {
+    const edge = nearest(x, xs);
+    const size =
+      edge === null
+        ? nearest(
+            width,
+            others.map((b) => b.width),
+          )
+        : null;
+    const right = x + width;
+    if (edge !== null) x = edge;
+    else if (size !== null) x = right - size;
+    width = right - x;
+  }
+  if (handle.includes("s")) {
+    const edge = nearest(y + height, ys);
+    const size =
+      edge === null
+        ? nearest(
+            height,
+            others.map((b) => b.height),
+          )
+        : null;
+    if (edge !== null) height = edge - y;
+    else if (size !== null) height = size;
+  } else if (handle.includes("n")) {
+    const edge = nearest(y, ys);
+    const size =
+      edge === null
+        ? nearest(
+            height,
+            others.map((b) => b.height),
+          )
+        : null;
+    const bottom = y + height;
+    if (edge !== null) y = edge;
+    else if (size !== null) y = bottom - size;
+    height = bottom - y;
+  }
+  const moved = { x, y, width, height };
+  // Lines only where a moving edge met one.
+  const movingX = [
+    handle.includes("w") ? moved.x : null,
+    handle.includes("e") ? moved.x + moved.width : null,
+  ];
+  const movingY = [
+    handle.includes("n") ? moved.y : null,
+    handle.includes("s") ? moved.y + moved.height : null,
+  ];
+  for (const at of movingX) {
+    if (at !== null && xs.some((v) => Math.abs(v - at) < 0.5)) {
+      const { from, to } = span("x", at);
+      guides.push({ from: { x: at, y: from }, to: { x: at, y: to }, label: null });
+    }
+  }
+  for (const at of movingY) {
+    if (at !== null && ys.some((v) => Math.abs(v - at) < 0.5)) {
+      const { from, to } = span("y", at);
+      guides.push({ from: { x: from, y: at }, to: { x: to, y: at }, label: null });
+    }
+  }
+  // A size met: its figure under the box, as a measured distance.
+  if (
+    others.some((b) => Math.abs(b.width - width) < 0.5) &&
+    (handle.includes("e") || handle.includes("w"))
+  ) {
+    guides.push({
+      from: { x, y: y + height + 8 },
+      to: { x: x + width, y: y + height + 8 },
+      label: `${Math.round(width)}`,
+    });
+  }
+  if (
+    others.some((b) => Math.abs(b.height - height) < 0.5) &&
+    (handle.includes("n") || handle.includes("s"))
+  ) {
+    guides.push({
+      from: { x: x + width + 8, y },
+      to: { x: x + width + 8, y: y + height },
+      label: `${Math.round(height)}`,
+    });
+  }
+  return { box: moved, guides: guides.slice(0, 8) };
+}

@@ -1,0 +1,303 @@
+/**
+ * Components a person runs by hand: where a new instance goes, what making one from a selection
+ * writes, and the little page that shows a component's variants side by side.
+ */
+import type {
+  DesignPart,
+  NodeId,
+  ScreenEdit,
+  ScreenNode,
+  ScreenTree,
+} from "@t3tools/shared/design/model";
+import {
+  detachInstance,
+  INSTANCE_PREFIX,
+  makePart,
+  partFileOf,
+  partWords,
+} from "@t3tools/shared/design/parts";
+import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
+
+import type { CanvasSelection, FileChange } from "../designSession";
+
+/** Elements that hold no children of their own: an instance goes beside them, never in. */
+const HOLDS_NOTHING = new Set([
+  "img",
+  "input",
+  "br",
+  "hr",
+  "video",
+  "iframe",
+  "svg",
+  "textarea",
+  "select",
+  "canvas",
+  "p",
+  "span",
+  "a",
+  "button",
+  "label",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+]);
+
+const holdsChildren = (node: ScreenNode) =>
+  !HOLDS_NOTHING.has(node.tag) && node.text === null && !node.tag.startsWith(INSTANCE_PREFIX);
+
+/** Where a new instance goes: into the selected container, after a selected element, else at the end of the screen. */
+export function instancePlace(
+  selection: CanvasSelection,
+  screens: ReadonlyArray<string>,
+  treeOf: (screen: string) => ScreenTree | null,
+): { readonly screen: string; readonly parent: NodeId; readonly index: number } | null {
+  if (selection.kind === "nodes") {
+    const tree = treeOf(selection.screen);
+    const last = selection.nodes.at(-1);
+    const node = last === undefined ? undefined : tree?.nodes.get(last);
+    if (tree === null || node === undefined) return null;
+    if (holdsChildren(node)) {
+      return { screen: selection.screen, parent: node.id, index: node.children.length };
+    }
+    const parent = node.parent === null ? undefined : tree.nodes.get(node.parent);
+    if (parent === undefined) return null;
+    return {
+      screen: selection.screen,
+      parent: parent.id,
+      index: parent.children.indexOf(node.id) + 1,
+    };
+  }
+  const screen = selection.kind === "screens" ? selection.screens[0] : screens[0];
+  const tree = screen === undefined ? null : treeOf(screen);
+  if (screen === undefined || tree === null) return null;
+  const body = tree.nodes.get(tree.body);
+  return { screen, parent: tree.body, index: body?.children.length ?? 0 };
+}
+
+export const instanceOf = (part: DesignPart): string =>
+  `<${INSTANCE_PREFIX}${part.name}></${INSTANCE_PREFIX}${part.name}>`;
+
+const slugOf = (words: string) =>
+  words
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^-+|-+$/gu, "");
+
+/** What a new component is called before the person names it: by its kind, not its words. */
+const KIND_NAMES: Readonly<Record<string, string>> = {
+  h1: "heading",
+  h2: "heading",
+  h3: "heading",
+  h4: "heading",
+  h5: "heading",
+  h6: "heading",
+  p: "text",
+  span: "text",
+  a: "link",
+  img: "picture",
+  ul: "list",
+  ol: "list",
+  li: "item",
+  div: "block",
+  section: "section",
+  article: "card",
+  header: "header",
+  footer: "footer",
+  nav: "navigation",
+  form: "form",
+  button: "button",
+};
+
+/** A name no component has yet: `card`, then `card-2`. */
+export function freePartName(wanted: string, parts: ReadonlyArray<DesignPart>): string {
+  const base = slugOf(wanted) || "component";
+  const taken = new Set(parts.map((part) => part.name));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n += 1) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/**
+ * A component made from one selected element: the new part file and, in the element's place, an
+ * instance of it. One change: the caller writes both at once.
+ */
+export function madeComponent(input: {
+  readonly screen: string;
+  readonly text: string;
+  readonly tree: ScreenTree;
+  readonly node: NodeId;
+  readonly parts: ReadonlyArray<DesignPart>;
+}): {
+  readonly file: string;
+  readonly name: string;
+  readonly edits: ReadonlyArray<ScreenEdit>;
+  readonly files: ReadonlyArray<FileChange>;
+} | null {
+  const { tree, node: id } = input;
+  const node = tree.nodes.get(id);
+  const parent = node?.parent == null ? undefined : tree.nodes.get(node.parent);
+  if (node === undefined || parent === undefined || id === tree.body) return null;
+  const name = freePartName(
+    node.attributes.get("data-name") ?? KIND_NAMES[node.tag] ?? node.tag,
+    input.parts,
+  );
+  const made = makePart(name, nodeSource(input.text, tree, id));
+  return {
+    file: made.file,
+    name,
+    // Taken out, then its instance put where it stood: its parent precedes it, so its id holds.
+    edits: [
+      { kind: "remove", nodes: [id] },
+      {
+        kind: "insert",
+        parent: parent.id,
+        index: parent.children.indexOf(id),
+        html: made.instance,
+      },
+    ],
+    files: [
+      {
+        file: made.file,
+        apply: (text) => (text === null ? made.text : undefined),
+        refused: `A component named ${partWords(name)} was made meanwhile, so yours was not.`,
+      },
+    ],
+  };
+}
+
+/** How many variants a picture shows at most. */
+const VARIANTS_SHOWN = 6;
+
+/**
+ * Every variant of a component side by side, as a small screen of its own: one instance per
+ * choice of its first prop with choices, or the component alone.
+ */
+export function variantsScreen(part: DesignPart): string {
+  const varying = part.props.find((prop) => prop.choices !== null);
+  const tag = `${INSTANCE_PREFIX}${part.name}`;
+  const instances =
+    varying?.choices == null
+      ? [`<${tag}></${tag}>`]
+      : varying.choices
+          .slice(0, VARIANTS_SHOWN)
+          .map((choice) => `<${tag} ${varying.name}="${choice}"></${tag}>`);
+  return [
+    "<!doctype html>",
+    `<title>${part.name}</title>`,
+    // Narrow and of a set height, so the picture stands whole and the component reads at its size.
+    '<meta name="viewport" content="width=360, height=200" />',
+    '<body class="flex min-h-screen flex-wrap content-center items-center justify-center gap-3 overflow-hidden p-4">',
+    ...instances.map((instance) => `  ${instance}`),
+    "</body>",
+  ].join("\n");
+}
+
+/**
+ * A component renamed: its file under its new name, and every instance's tag in every file that
+ * uses it (`<x-card>` → `<x-plan-card>`). One change; the old file goes only as it was read.
+ */
+export function renamedComponent(input: {
+  readonly part: DesignPart;
+  readonly to: string;
+  readonly files: ReadonlyMap<string, { readonly text: string }>;
+}): {
+  readonly name: string;
+  readonly file: string;
+  readonly files: ReadonlyArray<FileChange>;
+} | null {
+  const { part } = input;
+  const name = slugOf(input.to);
+  const text = input.files.get(part.file)?.text;
+  if (name === "" || name === part.name || text === undefined) return null;
+  const file = partFileOf(name);
+  if (input.files.has(file)) return null;
+  const tag = new RegExp(`(</?)${INSTANCE_PREFIX}${part.name}(?=[\\s/>])`, "gu");
+  const retag = (words: string) => words.replace(tag, `$1${INSTANCE_PREFIX}${name}`);
+  const users = [...input.files].filter(
+    ([each, { text: words }]) => each !== part.file && retag(words) !== words,
+  );
+  return {
+    name,
+    file,
+    files: [
+      {
+        file: part.file,
+        apply: (now) => (now === text ? null : undefined),
+        refused: `${partWords(part.name)} was changed meanwhile, so it was not renamed.`,
+      },
+      {
+        file,
+        apply: (now) => (now === null ? retag(text) : undefined),
+        refused: `A component named ${partWords(name)} was made meanwhile, so ${partWords(part.name)} was not renamed.`,
+      },
+      ...users.map(([each]) => ({
+        file: each,
+        apply: (now: string | null) => (now === null ? undefined : retag(now)),
+        refused: `A screen that used ${partWords(part.name)} is gone, so it could not follow the new name.`,
+      })),
+    ],
+  };
+}
+
+/** The files whose screens put the component in, by how many times. */
+export function usesOf(
+  part: DesignPart,
+  files: ReadonlyMap<string, { readonly text: string }>,
+): ReadonlyArray<{ readonly file: string; readonly count: number }> {
+  const tag = new RegExp(`<${INSTANCE_PREFIX}${part.name}(?=[\\s/>])`, "gu");
+  return [...files].flatMap(([file, { text }]) => {
+    const count = file === part.file ? 0 : (text.match(tag)?.length ?? 0);
+    return count === 0 ? [] : [{ file, count }];
+  });
+}
+
+/**
+ * A text with every instance of a component as the plain elements it draws, its look kept: Detach,
+ * everywhere at once. An instance inside another is reached once its holder is plain.
+ */
+export function detachedEverywhere(
+  text: string,
+  part: DesignPart,
+  parts: ReadonlyMap<string, string>,
+): string {
+  let out = text;
+  // Each round writes out the first instance left; a component's own content ends it.
+  for (let round = 0; round < 500; round += 1) {
+    const tree = readScreen(out);
+    const instance = [...tree.nodes.values()].find(
+      (node) => node.tag === `${INSTANCE_PREFIX}${part.name}`,
+    );
+    if (instance === undefined) return out;
+    const plain = detachInstance(nodeSource(out, tree, instance.id), parts).trimStart();
+    out = `${out.slice(0, instance.range[0])}${plain}${out.slice(instance.range[1])}`;
+  }
+  return out;
+}
+
+/** A component deleted: its file, and every instance written out as plain elements. One change. */
+export function deletedComponent(
+  part: DesignPart,
+  files: ReadonlyMap<string, { readonly text: string }>,
+): ReadonlyArray<FileChange> {
+  const parts = new Map(
+    [...files]
+      .filter(([file]) => file.startsWith("parts/"))
+      .map(([file, { text }]) => [file, text]),
+  );
+  const text = files.get(part.file)?.text;
+  return [
+    {
+      file: part.file,
+      apply: (now) => (now === text ? null : undefined),
+      refused: `${partWords(part.name)} was changed meanwhile, so it was not deleted.`,
+    },
+    ...usesOf(part, files).map(({ file }) => ({
+      file,
+      apply: (now: string | null) =>
+        now === null ? undefined : detachedEverywhere(now, part, parts),
+      refused: `A screen that used ${partWords(part.name)} is gone, so it could not be written out.`,
+    })),
+  ];
+}

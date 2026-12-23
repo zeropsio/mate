@@ -3,10 +3,12 @@
  * what it points at, and shows on it the place a sent chip asks for.
  */
 import { nodeLines } from "@t3tools/shared/design/tree";
+import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { DesignCanvas } from "../canvas/DesignCanvas";
 import type { DesignSession, DesignSessionStore } from "../designSession";
+import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
 import type { PointedDesign } from "../pointed";
 import type { DesignSource } from "../source";
@@ -15,9 +17,13 @@ import { designTailwindUrl } from "./designTailwind";
 
 export interface DrawnDesignProps {
   readonly source: DesignSource;
-  readonly onAsk: () => void;
-  readonly askLabel: string;
+  /** ⌘K, or with `words` an ask of the canvas's own (versions) after the chip. */
+  readonly onAsk: (words?: string, about?: PointedDesign) => void;
+  /** The Mate, by name, for the canvas's presses. */
+  readonly mate?: string | undefined;
   readonly onBack: () => void;
+  readonly pageTool?: ReactNode;
+  readonly acts?: ReactNode;
   /**
    * What is selected now; null for nothing. `picked` is false when the person selected nothing
    * new: the text moved under the selection, or a chip's place was shown.
@@ -26,6 +32,8 @@ export interface DrawnDesignProps {
   /** The place a sent chip asks for, until `onShown`. */
   readonly asked: PointedPlace | null;
   readonly onShown: () => void;
+  /** Hands the panel the canvas's session, for what its head adds to the design. */
+  readonly onSession?: (session: DesignSessionStore) => void;
 }
 
 const pointedIn = (session: DesignSession): PointedDesign | null =>
@@ -40,6 +48,10 @@ export function DrawnDesign(props: DrawnDesignProps) {
   const [session, setSession] = useState<DesignSessionStore | null>(null);
   const point = useEffectEvent(props.onPoint);
   const shown = useEffectEvent(props.onShown);
+  const handOver = useEffectEvent((store: DesignSessionStore) => props.onSession?.(store));
+  useEffect(() => {
+    if (session !== null) handOver(session);
+  }, [session]);
 
   useEffect(
     () =>
@@ -67,8 +79,11 @@ export function DrawnDesign(props: DrawnDesignProps) {
 
   return (
     <DesignCanvas
+      beside={<LivePages />}
       inspector={<SessionInspector />}
-      askLabel={props.askLabel}
+      mate={props.mate}
+      acts={props.acts}
+      pageTool={props.pageTool}
       onAsk={props.onAsk}
       onBack={props.onBack}
       onSession={setSession}
@@ -88,13 +103,16 @@ function placeOnCanvas(
   const text = session.files.get(file)?.text;
   const tree = session.tree(file);
   if (text === undefined || tree === null) return null;
+  const ids = [...tree.nodes.keys()].filter((id) => id !== tree.body);
+  // Exactly its lines, as a chip names them; else the outermost element its first line starts, as
+  // a Mate names one in its answer (`home.html:14`).
   const node =
     lines === null
       ? undefined
-      : [...tree.nodes.keys()].find((id) => {
+      : (ids.find((id) => {
           const [first, last] = nodeLines(text, tree, id);
           return first === lines[0] && last === lines[1];
-        });
+        }) ?? ids.find((id) => nodeLines(text, tree, id)[0] === lines[0]));
   return node === undefined
     ? { kind: "screens", screens: [file] }
     : { kind: "nodes", screen: file, nodes: [node] };

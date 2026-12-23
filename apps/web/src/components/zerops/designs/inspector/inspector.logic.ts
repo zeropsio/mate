@@ -97,6 +97,8 @@ export type InspectorSelection =
   | { readonly kind: "none" }
   /** A screen itself: its `<title>`, viewport and theme, and its body's look. */
   | { readonly kind: "screen"; readonly head: ScreenHead; readonly body: InspectedElement }
+  /** A component's own card: its props are its template's attributes, its slots its `<slot>`s. */
+  | { readonly kind: "component"; readonly part: DesignPart; readonly template: ScreenNode }
   | {
       readonly kind: "elements";
       readonly elements: ReadonlyArray<InspectedElement>;
@@ -106,6 +108,7 @@ export type InspectorSelection =
 
 export type InspectorSectionId =
   | "screen"
+  | "definition"
   | "component"
   | "position"
   | "layout"
@@ -174,6 +177,7 @@ export function inspectorSections(
 ): ReadonlyArray<InspectorSectionId> {
   if (selection.kind === "none") return [];
   if (selection.kind === "screen") return ["screen", "layout", "fill"];
+  if (selection.kind === "component") return ["definition"];
   const { elements } = selection;
   if (elements.length === 0) return [];
   const every = (test: (element: InspectedElement) => boolean) => elements.every(test);
@@ -195,11 +199,11 @@ export function inspectorSections(
 
 /** The selected elements a section's edits go to: the body for a screen. */
 export const targetsOf = (selection: InspectorSelection): ReadonlyArray<InspectedElement> =>
-  selection.kind === "none"
-    ? []
-    : selection.kind === "screen"
-      ? [selection.body]
-      : selection.elements;
+  selection.kind === "screen"
+    ? [selection.body]
+    : selection.kind === "elements"
+      ? selection.elements
+      : [];
 
 /** The one value every element has, or null when they differ: the field says Mixed. */
 export function sharedOf<T>(
@@ -765,9 +769,15 @@ export function selectionFromCanvas(input: {
   /** null: a screen itself is selected; else its elements. */
   readonly nodes: ReadonlyArray<NodeId> | null;
   readonly looks: ReadonlyArray<MeasuredLook>;
+  /** The component whose card is selected, when it is one: its definition, not a screen's head. */
+  readonly part: DesignPart | null;
 }): InspectorSelection {
-  const { tree, nodes, looks } = input;
+  const { tree, nodes, looks, part } = input;
   if (tree === null) return { kind: "none" };
+  const template = tree.nodes.get(tree.body);
+  if (nodes === null && part !== null && template !== undefined) {
+    return { kind: "component", part, template };
+  }
   const inspected = (id: NodeId): InspectedElement | null => {
     const look = looks.find((each) => each.node === id);
     const node = tree.nodes.get(id);
@@ -814,4 +824,15 @@ export function usedInDesign(texts: ReadonlyArray<string>): {
     return [...counts].toSorted((a, b) => b[1] - a[1]).map(([value]) => value);
   };
   return { colors: count(COLOR_WORDS, 0).slice(0, 16), fonts: count(FONT_FAMILY, 1).slice(0, 8) };
+}
+
+/** A prop as its template writes it: its choices (`solid | ghost`), else its default. */
+export const propSpecOf = (prop: DesignPart["props"][number]): string =>
+  prop.choices === null ? prop.fallback : prop.choices.join(" | ");
+
+/** A name no prop of the component has yet: `prop`, then `prop-2`. */
+export function freePropName(part: DesignPart): string {
+  const taken = new Set(part.props.map((prop) => prop.name));
+  if (!taken.has("prop")) return "prop";
+  for (let n = 2; ; n += 1) if (!taken.has(`prop-${n}`)) return `prop-${n}`;
 }

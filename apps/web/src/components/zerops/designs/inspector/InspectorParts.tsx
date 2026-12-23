@@ -23,7 +23,7 @@ import {
 import { Text } from "~/components/ui/text";
 import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
 
 import {
   lengthOf,
@@ -40,6 +40,8 @@ export interface InspectorHands {
   readonly elements: ReadonlyArray<InspectedElement>;
   readonly tokens: ReadonlyArray<DesignToken>;
   readonly usedColors: ReadonlyArray<string>;
+  /** The design's themes by name (`dark`); the base one is not listed. */
+  readonly themes: ReadonlyArray<string>;
   readonly mayEdit: boolean;
   readonly edit: (edit: ScreenEdit) => void;
   readonly preview: (edit: ScreenEdit | null) => void;
@@ -312,20 +314,29 @@ function VariableValue({
   readonly onDetach: () => void;
 }) {
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-0.5">
+    <span className="flex w-full min-w-0 items-center gap-0.5">
       <VariableMenu
         onPick={onPick}
         tokens={tokens}
         trigger={
-          <MenuTrigger
-            disabled={disabled}
+          <TooltipWhole
             render={
-              <Button className="min-w-0 flex-1 justify-start" size="xs" variant="secondary" />
+              <MenuTrigger
+                disabled={disabled}
+                render={
+                  <Button
+                    className="min-w-0 flex-1 shrink justify-start"
+                    size="xs"
+                    variant="secondary"
+                  />
+                }
+              />
             }
+            whole={tokenLabel(name)}
           >
             {swatch === undefined ? <DiamondIcon /> : <ColorSwatch value={swatch} />}
             <span className="truncate">{tokenLabel(name)}</span>
-          </MenuTrigger>
+          </TooltipWhole>
         }
       />
       <IconPress
@@ -486,7 +497,7 @@ export function ColorProp({
   );
   if (variable !== null) {
     return (
-      <span className="flex min-w-0 flex-1 items-center gap-0.5">
+      <span className="flex w-full min-w-0 items-center gap-0.5">
         {picker}
         <VariableValue
           disabled={held}

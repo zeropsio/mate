@@ -84,6 +84,8 @@ const DesignSurface = Schema.Struct({
   id: Schema.TemplateLiteral(["design:", Schema.String]),
   kind: Schema.Literal("design"),
   path: Schema.NonEmptyString,
+  /** Its design.json name, as last read: the tab says it; the folder's last segment until then. */
+  name: Schema.optionalKey(Schema.String),
 }).check(Schema.makeFilter(({ id, path }) => id === `design:${path}`));
 
 const SingletonSurface = Schema.Union([
@@ -165,7 +167,9 @@ interface RightPanelStoreState {
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
   /** One tab per design; the way in (singleton `design`) hands over to the tab it opened. */
-  openDesign: (ref: ScopedThreadRef, path: string) => void;
+  openDesign: (ref: ScopedThreadRef, path: string, name?: string) => void;
+  /** A design's tab takes the name its design.json says, once read. */
+  nameDesign: (ref: ScopedThreadRef, path: string, name: string) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Drops a file tab's line reveal once the person dismisses it, only while it is still `revealRequestId`. */
   settleFileReveal: (ref: ScopedThreadRef, relativePath: string, revealRequestId: number) => void;
@@ -370,10 +374,36 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return { isOpen: true, activeSurfaceId: surface.id, surfaces };
           }),
         })),
-      openDesign: (ref, path) =>
+      nameDesign: (ref, path, name) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            current.surfaces.some(
+              (entry) =>
+                entry.kind === "design" &&
+                "path" in entry &&
+                entry.path === path &&
+                entry.name !== name,
+            )
+              ? {
+                  ...current,
+                  surfaces: current.surfaces.map((entry) =>
+                    entry.kind === "design" && "path" in entry && entry.path === path
+                      ? { ...entry, name }
+                      : entry,
+                  ),
+                }
+              : current,
+          ),
+        })),
+      openDesign: (ref, path, name) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
-            const surface: RightPanelSurface = { id: `design:${path}`, kind: "design", path };
+            const surface: RightPanelSurface = {
+              id: `design:${path}`,
+              kind: "design",
+              path,
+              ...(name === undefined ? {} : { name }),
+            };
             if (current.surfaces.some((entry) => entry.id === surface.id)) {
               return {
                 isOpen: true,

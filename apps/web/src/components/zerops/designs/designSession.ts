@@ -29,16 +29,20 @@ import type {
 import {
   THEME_FILE,
   designFileKind,
-  placeScreens,
+  deviceHeight,
   readManifest,
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import { partWords } from "@t3tools/shared/design/parts";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
+
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { revertChange } from "./canvas/textPatch";
 import type { NodeLook, ToFrame } from "./frame/protocol";
 import type { DesignEdit, DesignHand, DesignSource } from "./source";
+import { placeDesignScreens } from "./versions/versions.logic";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -61,6 +65,7 @@ export type CanvasTool =
   | "frame"
   | "text"
   | "note"
+  | "pen"
   | "zoom";
 
 export type CanvasSelection =
@@ -69,6 +74,19 @@ export type CanvasSelection =
   | { readonly kind: "nodes"; readonly screen: string; readonly nodes: ReadonlyArray<NodeId> };
 
 export const NOTHING_SELECTED: CanvasSelection = { kind: "none" };
+
+/** The pages of the column beside the canvas. */
+export const COLUMN_PAGES = ["layers", "components", "variables"] as const;
+export type ColumnPage = (typeof COLUMN_PAGES)[number];
+
+/** A file's new text made from its current one, within a change of several files. */
+export interface FileChange {
+  readonly file: string;
+  /** null deletes it; undefined: it cannot be made from what stands now, and nothing is changed. */
+  readonly apply: (text: string | null) => string | null | undefined;
+  /** What the person is told when it cannot be made, now or once somebody else wrote first. */
+  readonly refused: string;
+}
 
 export interface CanvasHover {
   readonly screen: string;
@@ -86,11 +104,17 @@ export type CanvasDrag =
       readonly screen: string;
       readonly nodes: ReadonlyArray<NodeId>;
       readonly by: Point;
-      /** Where a reorder in flow lands: the line drawn, and the edit made on release. */
+      /**
+       * Where it lands on release: a parent in a screen (another parent, another screen too) and
+       * a gap among its children. Within its own parent its siblings make room and no line is
+       * drawn; elsewhere `outline` is the parent's box and `line` the gap, in that screen's pixels.
+       */
       readonly drop: {
+        readonly screen: string;
         readonly parent: NodeId;
         readonly index: number;
-        readonly line: Box;
+        readonly line: Box | null;
+        readonly outline: Box | null;
       } | null;
       /** Snapping and distance guides, in the screen's own pixels. */
       readonly guides: ReadonlyArray<CanvasGuide>;
@@ -100,9 +124,32 @@ export type CanvasDrag =
       readonly screen: string;
       readonly nodes: ReadonlyArray<NodeId>;
       readonly box: Box;
+      /** The edges and sizes it snapped to, in the screen's own pixels. */
+      readonly guides: ReadonlyArray<CanvasGuide>;
     }
   | { readonly kind: "screens"; readonly screens: ReadonlyArray<string>; readonly by: Point }
-  | { readonly kind: "draw"; readonly tool: CanvasTool; readonly from: Point; readonly to: Point };
+  | { readonly kind: "draw"; readonly tool: CanvasTool; readonly from: Point; readonly to: Point }
+  /**
+   * A path being drawn with the pen, or one of the screen's paths whose points are being moved
+   * (`editing` its node); points in the screen's own pixels.
+   */
+  | {
+      readonly kind: "pen";
+      readonly screen: string;
+      readonly points: ReadonlyArray<PenPoint>;
+      readonly closed: boolean;
+      /** Where the next point would go, for the line to it. */
+      readonly hover: Point | null;
+      readonly editing: NodeId | null;
+    };
+
+/** A point of a pen path with its curve handles, absolute in the screen's pixels. */
+export interface PenPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly in: Point | null;
+  readonly out: Point | null;
+}
 
 export interface CanvasGuide {
   readonly from: Point;
@@ -175,10 +222,24 @@ export interface DesignSessionState {
   readonly writing: boolean;
   /** The text each screen shows after the person's own last edit: it lands without motion. */
   readonly ownTexts: ReadonlyMap<string, string>;
-  /** The layers list stands open beside the canvas. */
+  /** The column beside the canvas stands open: layers, components or variables. */
   readonly layersOpen: boolean;
+  /** Which page that column shows. */
+  readonly columnPage: ColumnPage;
+  /** Components opened on the canvas as cards beside the screens (`parts/button.html`), in order. */
+  readonly openParts: ReadonlyArray<string>;
   /** Pixels at the canvas's right edge that something floats over (the inspector): fits keep clear. */
   readonly insetRight: number;
+  /**
+   * The view follows the design as it grows: true from a fit of the whole until the person moves
+   * the view themselves (a pan, a zoom, a zoom to the selection).
+   */
+  readonly fitting: boolean;
+  /** The canvas's own menus: its command list (⌘P), or the one a right press opened at a stage point. */
+  readonly menu:
+    | { readonly kind: "commands" }
+    | { readonly kind: "context"; readonly at: Point }
+    | null;
 }
 
 export interface DesignSessionActions {
@@ -203,23 +264,54 @@ export interface DesignSessionActions {
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, Box>>) => void;
   readonly setLooks: (looks: ReadonlyArray<NodeLook>) => void;
   readonly follow: (hand: string | null) => void;
+  /**
+   * Moves the view to `to` in one short ease (at once with reduced motion), as a press that shows a
+   * place does: any move of the person's stops it where it is.
+   */
+  readonly glideView: (to: CanvasView) => void;
   readonly setScreenTheme: (theme: string | null) => void;
   readonly setLayersOpen: (open: boolean) => void;
+  /** Opens the column on one of its pages. */
+  readonly setColumnPage: (page: ColumnPage) => void;
+  /** Go to component: its file as a card on the canvas, selected and in view. */
+  readonly openPart: (file: string) => void;
+  readonly closePart: (file: string) => void;
   readonly setInsetRight: (pixels: number) => void;
+  readonly setMenu: (menu: DesignSessionState["menu"]) => void;
   /**
-   * The first view of a design: every screen when that reads (25 % or more), else the screen a hand
-   * is drawing, else the first one.
+   * The first view of a design: every screen when that reads (25 % or more), else the screens hands
+   * are drawing, together while that reads, else the first one.
    */
   readonly openView: () => void;
+  /** While `fitting`: the opening view again, glided to, after screens came, went or grew. */
+  readonly refit: () => void;
   /** Deletes screens' files, through the same queue as every write. */
   readonly removeFiles: (files: ReadonlyArray<string>) => void;
   /** Puts a picture or font into the design; answers its file name. */
   readonly putAsset: (file: File) => Promise<string>;
+  /** The app's own files beside the design whose paths match; none where the source has no app. */
+  readonly appFiles: (query: string) => Promise<ReadonlyArray<string>>;
+  /** One of the app's files, whole; null when it cannot be read. */
+  readonly appFile: (path: string) => Promise<string | null>;
   /** Applies at once, writes behind; answers the selection after it, or null when it could not. */
   readonly edit: (
     screen: string,
     edits: ScreenEdit | ReadonlyArray<ScreenEdit>,
   ) => AppliedEdit | null;
+  /**
+   * Several files changed as one: one write and one undo step (a component made from a selection,
+   * a variable renamed everywhere). A screen's edits follow its elements as `edit`'s do; the other
+   * files are made from their current text. Nothing changes when any of it cannot be made.
+   */
+  readonly changeDesign: (change: {
+    readonly screen?: { readonly file: string; readonly edits: ReadonlyArray<ScreenEdit> };
+    readonly files?: ReadonlyArray<FileChange>;
+    /**
+     * Part of the person's newest change, when it still is the newest and theirs: the name given to
+     * a component just made. One undo step takes back both.
+     */
+    readonly join?: boolean;
+  }) => AppliedEdit | null;
   /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
   /** Moves screens on the canvas: their places go into `design.json`. */
@@ -267,6 +359,10 @@ type PendingOp = {
     }
 );
 
+/** How long the view takes to glide to a place it is asked to show. */
+const GLIDE_MS = 420;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
 /** How long changes by the same hand to the same file count as one for undo. */
 const ONE_CHANGE_MS = 2500;
 const HISTORY_HELD = 200;
@@ -310,10 +406,25 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
   const ownRevisions = new Set<string>();
   const frames = new Map<string, FramePort>();
   const trees = new Map<string, ScreenTree>();
+  /** A zoom to the selection asked before its elements were measured. */
+  let fitWaiting = false;
   /** Heights a frame measured while a hand dragged, shown once it lets go. */
   const heldHeights = new Map<string, number>();
+  /** The screen the followed hand was last seen on. */
+  let followedScreen: string | null = null;
   /** Places already shown, so a new screen never moves another. */
   const held = new Map<string, Point>();
+
+  /** A component's card is titled by its name: its file names no title. */
+  const cards = new WeakMap<ScreenTree, ScreenTree>();
+  const titledCard = (file: string, tree: ScreenTree): ScreenTree => {
+    const known = cards.get(tree);
+    if (known) return known;
+    const title = partWords(file.slice(file.lastIndexOf("/") + 1).replace(/\.html?$/iu, ""));
+    const titled = { ...tree, head: { ...tree.head, title } };
+    cards.set(tree, titled);
+    return titled;
+  };
 
   const treeOf = (text: string): ScreenTree => {
     const known = trees.get(text);
@@ -328,8 +439,71 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
     return tree;
   };
 
+  /** The glide under way, stopped by any other move of the view. */
+  let gliding: number | null = null;
+  const stopGlide = () => {
+    if (gliding !== null) cancelAnimationFrame(gliding);
+    gliding = null;
+  };
+
   const store = createStore<DesignSession>()((set, get) => {
     const say = (text: string) => set({ notice: { id: ++noticeId, text } });
+
+    /** Every screen and every page of the running app placed beside them. */
+    const wholeDesign = (state: DesignSessionState): Box[] => [
+      ...state.screens.flatMap((screen) => screenBox(state, screen) ?? []),
+      ...state.manifest.live.map(({ x, y, width, height }) => ({ x, y, width, height })),
+    ];
+
+    /**
+     * The first view of a design: the whole when that reads (25 % or more), else the screens
+     * being drawn together while that reads, else the first of them.
+     */
+    const openingView = (state: DesignSessionState, refitting = false): CanvasView | null => {
+      const boxes = wholeDesign(state);
+      const all = unionBox(boxes);
+      if (!all) return null;
+      const whole = viewToFit(all, 1);
+      if (whole.zoom >= READABLE_ZOOM) return whole;
+      const drawn = state.hands.flatMap((hand) => screenBox(state, hand.screen) ?? []);
+      const together = unionBox(drawn);
+      if (together && viewToFit(together, 1).zoom >= READABLE_ZOOM) return viewToFit(together, 1);
+      // Following, the view never jumps back to the first screen: it stays on what it showed.
+      if (refitting && drawn.length === 0) return null;
+      const first = boxes.toSorted((a, b) => a.y - b.y || a.x - b.x)[0];
+      const box = drawn[0] ?? first;
+      return box ? viewToFit(box, 1) : null;
+    };
+
+    const glideView = (to: CanvasView) => {
+      stopGlide();
+      const from = get().view;
+      if (prefersReducedMotion() || typeof requestAnimationFrame === "undefined") {
+        set({ view: to });
+        return;
+      }
+      const start = performance.now();
+      const { width, height } = get().viewport;
+      // The world point at the stage's centre travels straight; zoom eases in its own scale, so a
+      // big change of zoom reads as even.
+      const centre = (view: CanvasView) => ({
+        x: (width / 2 - view.x) / view.zoom,
+        y: (height / 2 - view.y) / view.zoom,
+      });
+      const a = centre(from);
+      const b = centre(to);
+      const step = (now: number) => {
+        const t = easeOut(Math.min(1, (now - start) / GLIDE_MS));
+        const zoom = t === 1 ? to.zoom : from.zoom * (to.zoom / from.zoom) ** t;
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t;
+        set({
+          view: t === 1 ? to : { zoom, x: width / 2 - x * zoom, y: height / 2 - y * zoom },
+        });
+        gliding = t < 1 ? requestAnimationFrame(step) : null;
+      };
+      gliding = requestAnimationFrame(step);
+    };
 
     /** Lays every pending op over the confirmed files; ops that cannot stand are dropped. */
     const fold = (): { files: Map<string, DesignText>; dropped: string[] } => {
@@ -383,22 +557,36 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       return { files, dropped };
     };
 
+    /** Where the screens stand, versions in rows under their screens (`placeDesignScreens`). */
+    const placeAll = (
+      files: ReadonlyMap<string, DesignText>,
+      screens: ReadonlyArray<string>,
+      manifest: DesignManifest,
+      heights: ReadonlyMap<string, number>,
+    ) =>
+      placeDesignScreens({
+        screens: screens.map((file) => ({ file, head: treeOf(files.get(file)!.text).head })),
+        manifest,
+        held,
+        heights,
+      });
+
     /** Shows the files; screens, places and the selection follow. */
     const show = (
       files: ReadonlyMap<string, DesignText>,
       extra: Partial<DesignSessionState> = {},
     ) => {
       const before = get();
-      const screens = [...files.keys()]
-        .filter((file) => designFileKind(file) === "screen")
-        .toSorted((a, b) => a.localeCompare(b));
+      const screens = [
+        ...[...files.keys()]
+          .filter((file) => designFileKind(file) === "screen")
+          .toSorted((a, b) => a.localeCompare(b)),
+        // An open component stands beside the screens as a card: drawn, placed and edited as one.
+        ...(extra.openParts ?? before.openParts).filter((file) => files.has(file)),
+      ];
       const manifest = readManifest(files.get("design.json")?.text ?? null);
-      const places = placeScreens({
-        screens: screens.map((file) => ({ file, head: treeOf(files.get(file)!.text).head })),
-        manifest,
-        held,
-      });
-      for (const [file, box] of places) held.set(file, { x: box.x, y: box.y });
+      const { places, rows } = placeAll(files, screens, manifest, before.heights);
+      for (const [file, box] of places) if (!rows.has(file)) held.set(file, { x: box.x, y: box.y });
       let selection = extra.selection ?? before.selection;
       if (extra.selection === undefined && selection.kind === "nodes") {
         const was = before.files.get(selection.screen)?.text;
@@ -445,6 +633,29 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       const id = ++changeId;
       set({ undo: [...undo, { ...change, id, at: now }].slice(-HISTORY_HELD), redo: [] });
       return id;
+    };
+
+    /**
+     * Folds a change into the person's newest one: each file runs from its first `before` to its
+     * last `after`, and a file made and gone again within it drops out. Records it alone when the
+     * newest change is not the person's.
+     */
+    const joinNewest = (files: DesignChange["files"]): number => {
+      const { undo } = get();
+      const last = undo.at(-1);
+      if (last?.by !== "You") return record({ by: "You", files });
+      const joined = new Map(last.files.map((file) => [file.file, file]));
+      for (const file of files) {
+        const before = joined.get(file.file);
+        joined.set(file.file, before === undefined ? file : { ...before, after: file.after });
+      }
+      const merged: DesignChange = {
+        ...last,
+        at: Date.now(),
+        files: [...joined.values()].filter((file) => file.before !== file.after),
+      };
+      set({ undo: [...undo.slice(0, -1), merged], redo: [] });
+      return merged.id;
     };
 
     const queue = (ops: ReadonlyArray<PendingOp>) => {
@@ -616,7 +827,11 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       writing: false,
       ownTexts: new Map(),
       layersOpen: false,
+      columnPage: "layers",
+      openParts: [],
       insetRight: 0,
+      menu: null,
+      fitting: false,
 
       sync: (next) => {
         latest = next;
@@ -669,27 +884,38 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         if (following) {
           const hand = next.hands.find((h) => h.id === following);
           if (!hand) set({ following: null });
-          else {
+          else if (hand.screen !== followedScreen) {
+            // The view moves when the hand goes to another screen, not with each of its writes.
+            followedScreen = hand.screen;
             const box = screenBox(get(), hand.screen);
-            if (box) set({ view: viewToFit(box, 1) });
+            if (box) glideView(viewToFit(box, 1));
           }
         }
       },
 
       setViewport: (viewport) => set({ viewport }),
-      setView: (view) =>
-        set({ view: { ...view, zoom: clamp(view.zoom, MIN_ZOOM, MAX_ZOOM) }, following: null }),
+      setView: (view) => {
+        stopGlide();
+        set({
+          view: { ...view, zoom: clamp(view.zoom, MIN_ZOOM, MAX_ZOOM) },
+          following: null,
+          fitting: false,
+        });
+      },
       panBy: (dx, dy) => {
+        stopGlide();
         const { view } = get();
-        set({ view: { ...view, x: view.x + dx, y: view.y + dy }, following: null });
+        set({ view: { ...view, x: view.x + dx, y: view.y + dy }, following: null, fitting: false });
       },
       zoomAt: (at, factor) => {
+        stopGlide();
         const { view } = get();
         const zoom = clamp(view.zoom * factor, MIN_ZOOM, MAX_ZOOM);
         const k = zoom / view.zoom;
         set({
           view: { zoom, x: at.x - (at.x - view.x) * k, y: at.y - (at.y - view.y) * k },
           following: null,
+          fitting: false,
         });
       },
       zoomTo: (zoom) => {
@@ -698,18 +924,30 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       },
       fit: (boxes, options) => {
         const state = get();
-        const all =
-          boxes ??
-          state.screens.flatMap((screen) => {
-            const box = screenBox(state, screen);
-            return box ? [box] : [];
-          });
+        const all = boxes ?? wholeDesign(state);
         const union = unionBox(all);
-        if (union) set({ view: viewToFit(union, options?.upTo ?? 1), following: null });
+        stopGlide();
+        // A fit of the whole keeps following it; a fit of a part is the person's own view.
+        if (union) {
+          set({
+            view: viewToFit(union, options?.upTo ?? 1),
+            following: null,
+            fitting: boxes === undefined,
+          });
+        }
       },
       fitSelection: () => {
         const state = get();
         const { selection } = state;
+        // Elements not measured yet: the fit waits for their boxes (`setBoxes`).
+        if (selection.kind === "nodes") {
+          const boxes = state.boxes.get(selection.screen) ?? {};
+          if (!selection.nodes.every((node) => boxes[node])) {
+            fitWaiting = true;
+            return;
+          }
+        }
+        fitWaiting = false;
         if (selection.kind === "screens") {
           state.fit(
             selection.screens.flatMap((s) => screenBox(state, s) ?? []),
@@ -727,7 +965,10 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       },
       setTool: (tool) => set({ tool }),
       holdTool: (heldTool) => set({ heldTool }),
-      select: (selection) => set({ selection, editingText: null }),
+      select: (selection) => {
+        fitWaiting = false;
+        set({ selection, editingText: null });
+      },
       setHover: (hover) => {
         const was = get().hover;
         if (
@@ -754,8 +995,12 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         set({ heights });
       },
       setEditingText: (editingText) => set({ editingText }),
-      setHeight: (screen, height) => {
+      setHeight: (screen, measured) => {
         const { heights, drag } = get();
+        // A screen without a height of its own shows at least its device's.
+        const head = get().tree(screen)?.head;
+        const height =
+          head && head.height === null ? Math.max(measured, deviceHeight(head.width)) : measured;
         const now = heights.get(screen);
         // While a hand drags, a screen may grow but does not shrink: resizing its frame each step
         // makes every step wait for the frame to draw again. It settles on release.
@@ -765,35 +1010,65 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         }
         heldHeights.delete(screen);
         if (now === height) return;
-        set({ heights: new Map(heights).set(screen, height) });
+        const next = new Map(heights).set(screen, height);
+        const state = get();
+        // A row of versions stands under its screen: it follows the heights above it.
+        const { places, rows } = placeAll(state.files, state.screens, state.manifest, next);
+        set(rows.size === 0 ? { heights: next } : { heights: next, places });
       },
-      setBoxes: (screen, boxes) => set({ boxes: new Map(get().boxes).set(screen, boxes) }),
+      setBoxes: (screen, boxes) => {
+        set({ boxes: new Map(get().boxes).set(screen, boxes) });
+        if (fitWaiting) get().fitSelection();
+      },
       setLooks: (looks) => set({ looks }),
       follow: (following) => {
         set({ following });
         const hand = get().hands.find((h) => h.id === following);
         const box = hand ? screenBox(get(), hand.screen) : null;
-        if (box) set({ view: viewToFit(box, 1), following });
+        followedScreen = hand?.screen ?? null;
+        if (box) glideView(viewToFit(box, 1));
       },
+      glideView,
       setScreenTheme: (screenTheme) => set({ screenTheme }),
       setLayersOpen: (layersOpen) => set({ layersOpen }),
-      setInsetRight: (insetRight) => set({ insetRight }),
-      openView: () => {
+      setColumnPage: (columnPage) => set({ columnPage, layersOpen: true }),
+      openPart: (file) => {
         const state = get();
-        const boxes = state.screens.flatMap((screen) => screenBox(state, screen) ?? []);
-        const all = unionBox(boxes);
-        if (!all) return;
-        const whole = viewToFit(all, 1);
-        if (whole.zoom >= READABLE_ZOOM) {
-          set({ view: whole });
+        if (!state.files.has(file)) return;
+        if (!state.openParts.includes(file)) {
+          show(state.files, { openParts: [...state.openParts, file] });
+        }
+        get().select({ kind: "screens", screens: [file] });
+        get().fitSelection();
+      },
+      closePart: (file) => {
+        const state = get();
+        if (!state.openParts.includes(file)) return;
+        show(state.files, { openParts: state.openParts.filter((open) => open !== file) });
+      },
+      setInsetRight: (insetRight) => set({ insetRight }),
+      setMenu: (menu) => set({ menu }),
+      openView: () => {
+        const view = openingView(get());
+        if (view) set({ view, fitting: true });
+      },
+      refit: () => {
+        if (!get().fitting) return;
+        const view = openingView(get(), true);
+        if (!view) return;
+        const now = get().view;
+        if (
+          Math.abs(view.zoom - now.zoom) < 0.001 &&
+          Math.abs(view.x - now.x) < 1 &&
+          Math.abs(view.y - now.y) < 1
+        ) {
           return;
         }
-        const drawn = state.hands.find((hand) => state.places.has(hand.screen))?.screen;
-        const first = boxes.toSorted((a, b) => a.y - b.y || a.x - b.x)[0];
-        const box = drawn ? screenBox(state, drawn) : first;
-        if (box) set({ view: viewToFit(box, 1) });
+        glideView(view);
       },
       putAsset: (file) => latest.putAsset(file),
+      appFiles: (query) => latest.appFiles?.(query) ?? Promise.resolve([]),
+      appFile: (path) => latest.appFile?.(path) ?? Promise.resolve(null),
       removeFiles: (gone) => {
         const state = get();
         if (!state.mayEdit || gone.length === 0) return;
@@ -821,47 +1096,82 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         set({ selection: NOTHING_SELECTED });
       },
 
-      edit: (screen, given) => {
+      edit: (screen, given) =>
+        get().changeDesign({
+          screen: { file: screen, edits: Array.isArray(given) ? given : [given as ScreenEdit] },
+        }),
+      changeDesign: ({ screen, files = [], join = false }) => {
         const state = get();
         if (!state.mayEdit) return null;
-        const current = state.files.get(screen);
-        if (!current) return null;
-        const edits: ReadonlyArray<ScreenEdit> = Array.isArray(given)
-          ? given
-          : [given as ScreenEdit];
-        let text = current.text;
-        let selection: ReadonlyArray<NodeId> = [];
-        // The design's own names (`rounded-card`) read as Tailwind's.
-        const theme = state.files.get(THEME_FILE)?.text ?? null;
-        for (const edit of edits) {
-          const applied = applyEdit(text, edit, theme);
-          if (!applied) return null;
-          text = applied.text;
-          selection = applied.selection;
+        const entries: Array<DesignChange["files"][number]> = [];
+        const ops: Array<
+          | Omit<Extract<PendingOp, { kind: "edit" }>, "id">
+          | Omit<Extract<PendingOp, { kind: "transform" }>, "id">
+        > = [];
+        let applied: AppliedEdit | null = null;
+        if (screen !== undefined) {
+          const current = state.files.get(screen.file);
+          if (!current) return null;
+          let text = current.text;
+          let selection: ReadonlyArray<NodeId> = [];
+          // The design's own names (`rounded-card`) read as Tailwind's.
+          const theme = state.files.get(THEME_FILE)?.text ?? null;
+          for (const edit of screen.edits) {
+            const done = applyEdit(text, edit, theme);
+            if (!done) return null;
+            text = done.text;
+            selection = done.selection;
+          }
+          applied = { text, selection };
+          if (text !== current.text) {
+            entries.push({ file: screen.file, before: current.text, after: text });
+            ops.push({ kind: "edit", file: screen.file, edits: screen.edits, on: current.text });
+          }
         }
-        if (text === current.text) return { text, selection };
-        const change = record({
-          by: "You",
-          files: [{ file: screen, before: current.text, after: text }],
-        });
-        const next: CanvasSelection =
-          selection.length > 0 ? { kind: "nodes", screen, nodes: selection } : NOTHING_SELECTED;
-        pending = [
-          ...pending,
-          { id: ++opId, change, kind: "edit", file: screen, edits, on: current.text },
-        ];
-        const { files, dropped } = fold();
-        const shownText = files.get(screen)?.text;
-        show(files, {
-          selection: next,
-          ownTexts:
-            shownText === undefined
-              ? get().ownTexts
-              : new Map(get().ownTexts).set(screen, shownText),
+        for (const change of files) {
+          const before = state.files.get(change.file)?.text ?? null;
+          const after = change.apply(before);
+          if (after === undefined) {
+            say(change.refused);
+            return null;
+          }
+          if (after === before) continue;
+          entries.push({ file: change.file, before, after });
+          ops.push({
+            kind: "transform",
+            file: change.file,
+            apply: change.apply,
+            refused: change.refused,
+          });
+        }
+        if (entries.length === 0) return applied;
+        const id = join ? joinNewest(entries) : record({ by: "You", files: entries });
+        pending = [...pending, ...ops.map((op) => ({ ...op, id: ++opId, change: id }))];
+        const { files: shown, dropped } = fold();
+        const ownTexts = new Map(get().ownTexts);
+        for (const entry of entries) {
+          const text = shown.get(entry.file)?.text;
+          if (text !== undefined && designFileKind(entry.file) === "screen")
+            ownTexts.set(entry.file, text);
+        }
+        // A screen set as a whole (its name, size, theme) stays selected as a screen.
+        const setsScreen =
+          state.selection.kind === "screens" &&
+          (applied?.selection ?? []).every((node) => node === treeOf(applied!.text).body);
+        show(shown, {
+          ...(screen === undefined || applied === null || setsScreen
+            ? {}
+            : {
+                selection:
+                  applied.selection.length > 0
+                    ? { kind: "nodes", screen: screen.file, nodes: applied.selection }
+                    : NOTHING_SELECTED,
+              }),
+          ownTexts,
         });
         for (const words of dropped) say(words);
         void flush();
-        return { text, selection };
+        return applied;
       },
       preview: (screen, edit) => {
         const port = frames.get(screen);
@@ -916,7 +1226,9 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       dismissNotice: () => set({ notice: null }),
       tree: (screen) => {
         const file = get().files.get(screen);
-        return file ? treeOf(file.text) : null;
+        if (!file) return null;
+        const tree = treeOf(file.text);
+        return designFileKind(screen) === "part" ? titledCard(screen, tree) : tree;
       },
       registerFrame: (screen, port) => {
         if (port) frames.set(screen, port);

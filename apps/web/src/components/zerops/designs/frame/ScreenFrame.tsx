@@ -6,7 +6,8 @@
 import { memo, useEffect, useRef, useState } from "react";
 
 import type { ComposedScreen } from "@t3tools/shared/design/compose";
-import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
+import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
+import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
 import { useDesignSessionStore, type FramePort } from "../designSession";
 import {
@@ -22,6 +23,8 @@ const ANSWER_WAIT_MS = 800;
 
 export interface ScreenFrameProps {
   readonly screen: string;
+  /** The screen's text `composed` was made from: the frame's element names are this text's. */
+  readonly text: string;
   readonly title: string;
   readonly composed: ComposedScreen;
   readonly theme: string | null;
@@ -33,6 +36,7 @@ export interface ScreenFrameProps {
 
 export const ScreenFrame = memo(function ScreenFrame({
   screen,
+  text,
   title,
   composed,
   theme,
@@ -47,6 +51,12 @@ export const ScreenFrame = memo(function ScreenFrame({
   const ready = useRef(false);
   const sentBody = useRef<string | null>(null);
   const queued = useRef<ToFrame[]>([]);
+  // Which text the frame's page stands for: each change goes with a version, and the frame says
+  // the version it had when it answers. An agent's write between a question and its answer would
+  // otherwise name other elements by the same ids.
+  const [first] = useState(() => text);
+  const versions = useRef(new Map<number, string>([[0, first]]));
+  const posted = useRef(0);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -75,12 +85,89 @@ export const ScreenFrame = memo(function ScreenFrame({
         });
         post(make(id));
       });
+    const trees = new Map<string, ScreenTree>();
+    const treeOfText = (of: string): ScreenTree => {
+      const known = trees.get(of);
+      if (known) return known;
+      const tree = readScreen(of);
+      if (trees.size > 8) trees.delete(trees.keys().next().value!);
+      trees.set(of, tree);
+      return tree;
+    };
+    /** Element names of one text, named in another; a gone element has none. */
+    const rename = (
+      from: string | undefined,
+      to: string | undefined,
+      nodes: ReadonlyArray<NodeId>,
+    ) => {
+      if (from === undefined || to === undefined || from === to) {
+        return new Map(nodes.map((node) => [node, node]));
+      }
+      return followNodes(treeOfText(from), treeOfText(to), nodes);
+    };
+    const nowText = () => store.getState().files.get(screen)?.text;
+    /** Names the canvas uses today, as the frame's last page names them. */
+    const toFrame = (nodes: ReadonlyArray<NodeId>) => {
+      const map = rename(nowText(), versions.current.get(posted.current), nodes);
+      return nodes.flatMap((node) => map.get(node) ?? []);
+    };
+    /** Names in the page of `version`, as the canvas names them today. */
+    const toNow = (version: number, nodes: ReadonlyArray<NodeId>) =>
+      rename(versions.current.get(version), nowText(), nodes);
+    const translated = (message: ToFrame): ToFrame => {
+      switch (message.kind) {
+        case "watch":
+          return { ...message, nodes: toFrame(message.nodes) };
+        case "preview":
+          return { ...message, nodes: toFrame(message.nodes) };
+        case "arrange": {
+          const keys = Object.keys(message.moves);
+          const map = rename(nowText(), versions.current.get(posted.current), keys);
+          const moves: Record<NodeId, readonly [number, number]> = {};
+          for (const key of keys) {
+            const named = map.get(key);
+            if (named) moves[named] = message.moves[key]!;
+          }
+          return { ...message, moves };
+        }
+        case "text-edit":
+          return message.node === null
+            ? message
+            : { ...message, node: toFrame([message.node])[0] ?? message.node };
+        default:
+          return message;
+      }
+    };
     const port: FramePort = {
-      post,
-      hit: (point: Point) =>
-        ask<ReadonlyArray<HitNode>>((id) => ({ kind: "hit", id, x: point.x, y: point.y }), []),
-      looks: (nodes: ReadonlyArray<NodeId>) =>
-        ask<ReadonlyArray<NodeLook>>((id) => ({ kind: "styles", id, nodes }), []),
+      post: (message) => post(translated(message)),
+      hit: async (point: Point) => {
+        const answer = await ask<{ chain: ReadonlyArray<HitNode>; version: number }>(
+          (id) => ({ kind: "hit", id, x: point.x, y: point.y }),
+          { chain: [], version: posted.current },
+        );
+        const map = toNow(
+          answer.version,
+          answer.chain.map((entry) => entry.node),
+        );
+        return answer.chain.flatMap((entry) => {
+          const node = map.get(entry.node);
+          return node ? [{ ...entry, node }] : [];
+        });
+      },
+      looks: async (nodes: ReadonlyArray<NodeId>) => {
+        const answer = await ask<{ looks: ReadonlyArray<NodeLook>; version: number }>(
+          (id) => ({ kind: "styles", id, nodes: toFrame(nodes) }),
+          { looks: [], version: posted.current },
+        );
+        const map = toNow(
+          answer.version,
+          answer.looks.map((look) => look.node),
+        );
+        return answer.looks.flatMap((look) => {
+          const node = map.get(look.node);
+          return node ? [{ ...look, node }] : [];
+        });
+      },
     };
     const session = store.getState();
     session.registerFrame(screen, port);
@@ -99,15 +186,23 @@ export const ScreenFrame = memo(function ScreenFrame({
         case "height":
           store.getState().setHeight(screen, Math.max(1, message.height));
           break;
-        case "boxes":
-          store.getState().setBoxes(screen, message.boxes);
+        case "boxes": {
+          const keys = Object.keys(message.boxes);
+          const map = toNow(message.version, keys);
+          const boxes: Record<NodeId, Box> = {};
+          for (const key of keys) {
+            const named = map.get(key);
+            if (named) boxes[named] = message.boxes[key]!;
+          }
+          store.getState().setBoxes(screen, boxes);
           break;
+        }
         case "hit":
-          waiting.get(message.id)?.(message.chain);
+          waiting.get(message.id)?.({ chain: message.chain, version: message.version });
           waiting.delete(message.id);
           break;
         case "styles":
-          waiting.get(message.id)?.(message.looks);
+          waiting.get(message.id)?.({ looks: message.looks, version: message.version });
           waiting.delete(message.id);
           break;
         case "asset-error":
@@ -124,7 +219,8 @@ export const ScreenFrame = memo(function ScreenFrame({
     return () => {
       window.removeEventListener("message", onMessage);
       store.getState().registerFrame(screen, null);
-      for (const resolve of waiting.values()) resolve([]);
+      for (const resolve of waiting.values())
+        resolve({ chain: [], looks: [], version: posted.current });
     };
   }, [screen, store]);
 
@@ -140,8 +236,13 @@ export const ScreenFrame = memo(function ScreenFrame({
     }
     if (sentBody.current === key) return;
     sentBody.current = key;
-    port.post({ kind: "morph", ...composed.live, theme, animate });
-  }, [composed, theme, animate, screen, store]);
+    const version = posted.current + 1;
+    posted.current = version;
+    versions.current.set(version, text);
+    // A frame answers at most a few changes behind.
+    versions.current.delete(version - 12);
+    port.post({ kind: "morph", ...composed.live, theme, animate, version });
+  }, [composed, theme, animate, screen, store, text]);
 
   return (
     <iframe

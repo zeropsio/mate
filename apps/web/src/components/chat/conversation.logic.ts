@@ -12,6 +12,7 @@
  *
  * Pure: no React, no clock except the `nowMs` a caller passes.
  */
+import { touchesDesigns } from "../zerops/designs/app/turnDesigns.logic";
 import {
   bareStatus,
   type BareServiceWord,
@@ -2076,6 +2077,11 @@ export interface OutcomeModel {
   readonly cards?: ReadonlyArray<ZeropsOperationPullRequest>;
   /** The values it asked the person for (`zerops_env action=request`): each answer is a row. */
   readonly asks?: ReadonlyArray<VaultAsk>;
+  /**
+   * The files its calls wrote, as the calls named them, in the order first written: a design's
+   * screens among them stand under its words (`TurnDesigns`). Absent where it wrote none.
+   */
+  readonly wrote?: ReadonlyArray<string>;
 }
 
 function failureWords(operation: ZeropsOperation): string {
@@ -2818,6 +2824,7 @@ export function deriveOutcome(input: {
     later: laterClaims(input.later ?? []),
     ...(input.cards === undefined || input.cards.length === 0 ? {} : { cards: input.cards }),
     ...asksOf(settled),
+    ...wroteOf(turn),
   };
   return outcome.activity.length === 0 && !outcomeDraws(outcome) && input.unheld !== true
     ? null
@@ -2829,6 +2836,23 @@ export function deriveOutcome(input: {
  * to is said on the line itself (`runEffortWords`), so an outcome of that
  * alone draws nothing, and its card holds its line alone.
  */
+/** The files a run's calls wrote, once each, on its outcome only when it wrote any. */
+function wroteOf(turn: ConversationTurn): Pick<OutcomeModel, "wrote"> {
+  const wrote = [
+    ...new Set(
+      turn.stretches
+        .flatMap((stretch) => stretch.entries)
+        .flatMap((entry) =>
+          (entry.kind === "work" || entry.kind === "generic-call") &&
+          entry.entry.toolLifecycleStatus !== "failed"
+            ? (entry.entry.changedFiles ?? [])
+            : [],
+        ),
+    ),
+  ];
+  return wrote.length === 0 ? {} : { wrote };
+}
+
 /** The values a run asked the person for, on its outcome only when it asked for any. */
 function asksOf(operations: ReadonlyArray<ZeropsOperation>): Pick<OutcomeModel, "asks"> {
   const asks = operations.flatMap((operation) => vaultAskOf(operation) ?? []);
@@ -2847,7 +2871,9 @@ export function outcomeDraws(outcome: OutcomeModel): boolean {
     outcome.changes.length > 0 ||
     (outcome.cards?.length ?? 0) > 0 ||
     outcome.crewTask !== null ||
-    (outcome.asks?.length ?? 0) > 0
+    (outcome.asks?.length ?? 0) > 0 ||
+    // Screens of the Mate's designs it drew stand under its words (`TurnDesigns`).
+    touchesDesigns(outcome.wrote ?? [], [])
   );
 }
 

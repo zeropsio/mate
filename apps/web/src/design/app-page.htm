@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hearth &amp; Hull</title>
+    <!-- A made-up roaster's home page as its Mate built it from the design's Home screen: close,
+         with the differences a first build has (a sans headline, a squarer card, a third button). -->
+    <style>
+      body {
+        margin: 0;
+        background: oklch(0.975 0.008 80);
+        color: oklch(0.24 0.02 50);
+        font:
+          16px/1.5 ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid oklch(0.88 0.012 75);
+        padding: 20px 48px;
+      }
+      nav .brand {
+        font:
+          24px "Iowan Old Style",
+          Georgia,
+          serif;
+      }
+      nav .links {
+        display: flex;
+        gap: 32px;
+        font-size: 14px;
+        color: oklch(0.52 0.02 55);
+      }
+      .pill {
+        border-radius: 999px;
+        padding: 8px 16px;
+        font-size: 14px;
+        border: 1px solid oklch(0.88 0.012 75);
+        background: none;
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: 64px;
+        align-items: end;
+        padding: 80px 48px 64px;
+      }
+      .kicker {
+        font-size: 14px;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: oklch(0.52 0.13 45);
+        margin: 0;
+      }
+      h1 {
+        font:
+          600 68px/1.05 ui-sans-serif,
+          system-ui,
+          sans-serif;
+        margin: 20px 0 0;
+        letter-spacing: -0.02em;
+      }
+      .lead {
+        margin-top: 24px;
+        max-width: 28rem;
+        font-size: 18px;
+        color: oklch(0.52 0.02 55);
+      }
+      .actions {
+        margin-top: 36px;
+        display: flex;
+        gap: 12px;
+      }
+      .solid {
+        border: 0;
+        border-radius: 999px;
+        padding: 12px 24px;
+        font-weight: 500;
+        background: oklch(0.52 0.13 45);
+        color: oklch(0.98 0.01 80);
+      }
+      .art {
+        aspect-ratio: 4 / 5;
+        border-radius: 20px;
+        background: radial-gradient(
+          circle at 30% 25%,
+          oklch(0.78 0.09 70),
+          oklch(0.45 0.11 40) 70%
+        );
+      }
+      .season {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 24px;
+        padding: 0 48px 80px;
+      }
+      article {
+        border: 1px solid oklch(0.88 0.012 75);
+        border-radius: 16px;
+        background: oklch(0.995 0.004 80);
+        padding: 24px;
+      }
+      article .swatch {
+        height: 160px;
+        border-radius: 12px;
+      }
+      article h3 {
+        font:
+          24px "Iowan Old Style",
+          Georgia,
+          serif;
+        margin: 20px 0 0;
+      }
+      article p {
+        margin: 0;
+        font-size: 14px;
+        color: oklch(0.52 0.02 55);
+      }
+      article .price {
+        margin-top: 16px;
+        font-size: 18px;
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <span class="brand">Hearth &amp; Hull</span
+      ><span class="links"><a>Coffee</a><a>Brewing</a><a>Subscriptions</a><a>Journal</a></span
+      ><button class="pill">Bag · 2</button>
+    </nav>
+    <section class="hero">
+      <div>
+        <p class="kicker">Roasted on Tuesdays</p>
+        <h1>Small lots from farms we visit every harvest.</h1>
+        <p class="lead">
+          Three coffees a season, roasted the week they ship. Ground for your brewer if you ask.
+        </p>
+        <div class="actions">
+          <button class="solid">Shop this season</button><button class="pill">How we buy</button
+          ><button class="pill">Gift a bag</button>
+        </div>
+      </div>
+      <div class="art"></div>
+    </section>
+    <section class="season">
+      <article>
+        <div class="swatch" style="background: oklch(0.86 0.06 85)"></div>
+        <h3>Kiamabara</h3>
+        <p>Kenya · blackcurrant, raw sugar</p>
+        <p class="price">€18 · 250 g</p>
+      </article>
+      <article>
+        <div class="swatch" style="background: oklch(0.8 0.07 40)"></div>
+        <h3>La Primavera</h3>
+        <p>Guatemala · cocoa, red apple</p>
+        <p class="price">€15 · 250 g</p>
+      </article>
+      <article>
+        <div class="swatch" style="background: oklch(0.74 0.05 140)"></div>
+        <h3>Gedeb</h3>
+        <p>Ethiopia · jasmine, peach</p>
+        <p class="price">€17 · 250 g</p>
+      </article>
+    </section>
+  </body>
+</html>

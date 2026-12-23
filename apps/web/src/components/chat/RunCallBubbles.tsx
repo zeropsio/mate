@@ -1,3 +1,6 @@
+import { DesignFileLink } from "../zerops/designs/app/DesignFileLink";
+import { useTurnThread } from "../zerops/designs/app/turnThread";
+import { TurnDesigns } from "../zerops/designs/app/TurnDesigns";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   FilePenLineIcon,
@@ -10,7 +13,7 @@ import {
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
-import { use, useState, type ReactNode } from "react";
+import { use, useMemo, useState, type ReactNode } from "react";
 
 import { AssetImage } from "~/assets/AssetImage";
 import { cn } from "~/lib/utils";
@@ -59,12 +62,23 @@ import { Skeleton } from "~/components/ui/skeleton";
  * names in mono where the code knows them, a file by its name alone, never
  * in a chip.
  */
-function PhraseWords({ phrase }: { readonly phrase: StepPhrase }) {
-  const name = (target: string) => (
-    <span className={cn("min-w-0 break-words", phrase.code && "font-mono text-line")}>
-      {target}
-    </span>
-  );
+function PhraseWords({
+  phrase,
+  paths = NO_PATHS,
+}: {
+  readonly phrase: StepPhrase;
+  /** The files its calls wrote, whole: a design's file among them is said by its name. */
+  readonly paths?: ReadonlyArray<string>;
+}) {
+  const name = (target: string) => {
+    const plain = (
+      <span className={cn("min-w-0 break-words", phrase.code && "font-mono text-line")}>
+        {target}
+      </span>
+    );
+    const path = paths.find((each) => each === target || each.endsWith(`/${target}`));
+    return path === undefined ? plain : <DesignFileLink path={path}>{plain}</DesignFileLink>;
+  };
   const parts: ReactNode[] = [];
   const seen = new Map<string, number>();
   phrase.targets.forEach((target, index) => {
@@ -87,6 +101,8 @@ function PhraseWords({ phrase }: { readonly phrase: StepPhrase }) {
     </span>
   );
 }
+
+const NO_PATHS: ReadonlyArray<string> = [];
 
 /** The pictures a step looked at, as themselves: small, each one opening the picture viewer. */
 function StepPictures({ step }: { readonly step: WorkStep }) {
@@ -236,6 +252,11 @@ export function StepBubble({
   readonly undone?: boolean;
 }) {
   const inSlot = use(InSlotContext);
+  const slotThread = useTurnThread();
+  const stepPaths = useMemo(
+    () => step.entries.flatMap((entry) => entry.changedFiles ?? []),
+    [step.entries],
+  );
   const script = step.kind === "command" ? (step.script ?? step.code) : null;
   const disclosure = useDisclosure(false, "open");
   const outputs = stepOutput(step);
@@ -278,7 +299,7 @@ export function StepBubble({
         // Its input not streamed in yet: what it does, never an empty row (run 5).
         <span>{step.words ?? (running ? stepNowWords(step) : title)}</span>
       ) : step.phrase !== null ? (
-        <PhraseWords phrase={step.phrase} />
+        <PhraseWords paths={stepPaths} phrase={step.phrase} />
       ) : (
         <span>{title}</span>
       )}
@@ -316,6 +337,12 @@ export function StepBubble({
       ) : (
         <div>{headline}</div>
       )}
+      {/* Writing a screen of the Mate's design, it shows the screen as it fills in. */}
+      {inSlot && step.kind === "edit" && slotThread !== null ? (
+        <div className="pt-2">
+          <TurnDesigns looked={NO_PATHS} threadRef={slotThread} wrote={stepPaths} />
+        </div>
+      ) : null}
       {inSlot && running && waitsOnPlatform(step.entries[0]?.toolName) ? (
         <StepRunsNow since={step.startedAt} />
       ) : null}

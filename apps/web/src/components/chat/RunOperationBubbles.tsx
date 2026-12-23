@@ -1,3 +1,5 @@
+import { designLookOf, designLookWords } from "@t3tools/client-runtime/zerops/designLooks";
+import { countWords } from "@t3tools/shared/listWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
   browserCheckCaption,
@@ -427,6 +429,24 @@ function OperationLine({
   );
 }
 
+/**
+ * Checks that all looked at the Mate's own designs, said as screens: "Looking at Home", "Looked at
+ * 3 screens"; null where any looked at another page.
+ */
+function designChecksWords(
+  checks: ReadonlyArray<{ readonly subject: string }>,
+  running: boolean,
+): string | null {
+  const looks = checks.map((check) => designLookOf(check.subject));
+  if (looks.length === 0 || looks.some((look) => look === null)) return null;
+  const seen = looks.flatMap((look) => (look === null ? [] : [look]));
+  if (running) return `Looking at ${designLookWords(seen.at(-1)!)}`;
+  const screens = new Set(seen.map((look) => `${look.design}\u0000${look.screen ?? ""}`));
+  // One screen by its name, several by their count.
+  if (screens.size > 1) return `Looked at ${countWords(screens.size, "screen")}`;
+  return `Looked at ${designLookWords(seen[0]!)}`;
+}
+
 /** The host a check's address names, its port included: what tells two sites' pages apart. */
 function checkHost(subject: string): string {
   return subject.replace(/^[a-z][a-z0-9+.-]*:\/\//iu, "").split(/[/?#]/u)[0] ?? subject;
@@ -500,8 +520,11 @@ export function ChecksBubble({
   const states = strip.checks.map((check) => browserTakeState(check, strip.checks));
   const pages = [...new Set(captions)];
   const hosts = new Set(strip.checks.map((check) => checkHost(check.subject)));
-  // As the now line said it while it ran: "Checking /status in the browser".
+  // As the now line said it while it ran: "Checking /status in the browser"; a look at one of the
+  // Mate's own designs as the screen it is, "Looking at Home".
+  const designWords = designChecksWords(strip.checks, running);
   const words =
+    designWords ??
     (running ? latest.liveCallTitle : undefined) ??
     `${
       running
@@ -560,7 +583,10 @@ export function ChecksBubble({
               ) : null
             }
           >
-            <span className="text-foreground/75">{`${anyRuns ? "Checking" : "Checked"} ${what} in the browser`}</span>
+            <span className="text-foreground/75">
+              {designChecksWords(strip.checks, anyRuns) ??
+                `${anyRuns ? "Checking" : "Checked"} ${what} in the browser`}
+            </span>
           </Headline>
         </div>
         <div ref={takesRef} className="flex flex-wrap gap-x-3 gap-y-2 pt-2" data-slot-takes>

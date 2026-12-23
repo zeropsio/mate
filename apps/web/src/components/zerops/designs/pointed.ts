@@ -2,6 +2,10 @@
 export interface PointedDesign {
   /** `app/design/checkout`. */
   readonly design: string;
+  /** A note sent from the canvas: it stands first, and `at` is what it is pinned to. */
+  readonly note?: { readonly id: string; readonly by: string; readonly text: string };
+  /** Its design.json name, where the whole design is pointed at; its folder's when none. */
+  readonly name?: string;
   /** Screens or elements, in the order they were selected; none: the whole design. */
   readonly at: ReadonlyArray<
     | { readonly kind: "screen"; readonly file: string; readonly title: string }

@@ -33,6 +33,7 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   onPreview: recordPreview,
   onSelect: ignore,
   onGoToComponent: ignore,
+  onCloseCard: ignore,
   onDetach: ignore,
 });
 
@@ -44,8 +45,10 @@ export default defineFlow<(typeof states.states)[number], DesignInspectorProps>(
     none: looking(SELECTIONS.none),
     screen: looking(SELECTIONS.screen),
     text: looking(SELECTIONS.text),
+    long: looking(SELECTIONS.long),
     image: looking(SELECTIONS.image),
     instance: looking(SELECTIONS.instance),
+    definition: looking(SELECTIONS.definition),
     several: looking(SELECTIONS.several),
     free: looking(SELECTIONS.free),
     gradient: looking(SELECTIONS.gradient),

@@ -30,6 +30,8 @@ export type ToFrame =
        * False when the person made the change, or asked for less motion: it lands at once.
        */
       readonly animate: boolean;
+      /** Which text this page is: the frame says it back with every answer. */
+      readonly version: number;
     }
   /** Which elements lie under a point, for a press or the pointer passing. */
   | { readonly kind: "hit"; readonly id: number; readonly x: number; readonly y: number }
@@ -49,6 +51,14 @@ export type ToFrame =
       readonly kind: "preview";
       readonly nodes: ReadonlyArray<NodeId>;
       readonly set: Readonly<Record<string, string | null>>;
+    }
+  /**
+   * Elements a drag makes room among, by their offsets: each eases there, one left out eases
+   * home. The file's next change puts every one back as written.
+   */
+  | {
+      readonly kind: "arrange";
+      readonly moves: Readonly<Record<NodeId, readonly [x: number, y: number]>>;
     }
   /**
    * The text editor stands over this element: its own words are hidden, then follow `text`. With
@@ -96,10 +106,25 @@ export type FromFrame =
   /** The page's content height changed: a screen without a height in its viewport follows it. */
   | { readonly kind: "height"; readonly height: number }
   /** Under the point, outermost to deepest; empty over the page's own ground. */
-  | { readonly kind: "hit"; readonly id: number; readonly chain: ReadonlyArray<HitNode> }
+  | {
+      readonly kind: "hit";
+      readonly id: number;
+      /** The version of the page it answered from: its element names are that text's. */
+      readonly version: number;
+      readonly chain: ReadonlyArray<HitNode>;
+    }
   /** The watched elements' boxes, sent after every change of layout. A gone element is absent. */
-  | { readonly kind: "boxes"; readonly boxes: Readonly<Record<NodeId, Box>> }
-  | { readonly kind: "styles"; readonly id: number; readonly looks: ReadonlyArray<NodeLook> }
+  | {
+      readonly kind: "boxes";
+      readonly version: number;
+      readonly boxes: Readonly<Record<NodeId, Box>>;
+    }
+  | {
+      readonly kind: "styles";
+      readonly id: number;
+      readonly version: number;
+      readonly looks: ReadonlyArray<NodeLook>;
+    }
   /** A picture, font or stylesheet the page could not load. */
   | { readonly kind: "asset-error"; readonly url: string };
 
@@ -123,6 +148,10 @@ const isBox = (value: unknown): value is Box =>
   isNumber(value.y) &&
   isNumber(value.width) &&
   isNumber(value.height);
+
+/** The page version an answer names; a frame from before versions answers the first page's. */
+const versionOf = (message: Record<string, unknown>) =>
+  typeof message.version === "number" && Number.isInteger(message.version) ? message.version : 0;
 
 const strings = (record: Record<string, unknown>): Record<string, string> => {
   const out: Record<string, string> = {};
@@ -152,7 +181,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
         if (!isRecord(entry) || typeof entry.node !== "string" || !isBox(entry.box)) return null;
         chain.push({ node: entry.node, box: entry.box });
       }
-      return { kind: "hit", id: message.id, chain };
+      return { kind: "hit", id: message.id, version: versionOf(message), chain };
     }
     case "boxes": {
       if (!isRecord(message.boxes)) return null;
@@ -161,7 +190,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
         if (!isBox(box)) return null;
         boxes[node] = box;
       }
-      return { kind: "boxes", boxes };
+      return { kind: "boxes", version: versionOf(message), boxes };
     }
     case "styles": {
       if (!isNumber(message.id) || !Array.isArray(message.looks)) return null;
@@ -213,7 +242,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
                 },
         });
       }
-      return { kind: "styles", id: message.id, looks };
+      return { kind: "styles", id: message.id, version: versionOf(message), looks };
     }
     case "asset-error":
       return typeof message.url === "string" ? { kind: "asset-error", url: message.url } : null;

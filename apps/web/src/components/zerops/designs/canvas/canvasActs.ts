@@ -1,0 +1,755 @@
+/**
+ * Every act the canvas offers, once: its name, its key and what it does to the session. The keys,
+ * the command list (⌘P) and the menu under a right press all read this list, so an act is named
+ * and keyed the same wherever it is found.
+ */
+import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
+import { nodeSource } from "@t3tools/shared/design/tree";
+
+import {
+  NOTHING_SELECTED,
+  screenBox,
+  type CanvasTool,
+  type DesignSession,
+  type DesignSessionStore,
+} from "../designSession";
+import type { NodeLook } from "../frame/protocol";
+import { makeComponent } from "../system/ComponentsPage";
+import { openNotesAsk } from "../versions/notesAsk";
+import { screensSplitAsk, versionsOfAsk } from "../versions/versions.logic";
+import { unionOf } from "./geometry";
+
+/** What the canvas's host does for an act it cannot do itself. */
+export interface CanvasActHost {
+  /** ⌘K: ask the Mate about what is selected; with `words`, they follow the chip (never sent). */
+  readonly ask?: ((words?: string) => void) | undefined;
+  /** ⌘F: find a layer. */
+  readonly find?: (() => void) | undefined;
+}
+
+export type CanvasActGroup = "Tools" | "Edit" | "Arrange" | "Align" | "Screens" | "View";
+
+export interface CanvasAct {
+  readonly id: string;
+  readonly name: string;
+  readonly group: CanvasActGroup;
+  /** As shown beside its name: `⌘D`, `⇧A`. */
+  readonly keys: string | null;
+  /** Whether it can act on what is selected now; an act that cannot stays listed, disabled. */
+  readonly can: (session: DesignSession) => boolean;
+  readonly run: (store: DesignSessionStore, host: CanvasActHost) => void;
+}
+
+/** A key as the keys table matches it. */
+export interface CanvasKey {
+  readonly code: string;
+  readonly meta: boolean;
+  readonly shift: boolean;
+  readonly alt: boolean;
+}
+
+// ── What is selected ───────────────────────────────────────────────────────────────────────────
+
+const picked = (session: DesignSession) =>
+  session.selection.kind === "nodes" ? session.selection : null;
+const anyPicked = (session: DesignSession) => picked(session) !== null;
+const editsPicked = (session: DesignSession) => session.mayEdit && anyPicked(session);
+const always = () => true;
+const screensPicked = (session: DesignSession, least: number) =>
+  session.mayEdit &&
+  session.selection.kind === "screens" &&
+  session.selection.screens.length >= least;
+
+/** A length as written into a file: whole pixels, as a designer sets them. */
+export const px = (value: number) => `${Math.round(value)}px`;
+
+const looksOf = async (store: DesignSessionStore, screen: string, nodes: ReadonlyArray<NodeId>) =>
+  (await store.getState().frame(screen)?.looks(nodes)) ?? [];
+
+const isFree = (look: NodeLook) => look.position === "absolute" || look.position === "fixed";
+
+/** The selected elements' own source, one after another: what a copy carries. */
+export function selectedSource(session: DesignSession): string | null {
+  const nodes = picked(session);
+  if (!nodes) return null;
+  const text = session.files.get(nodes.screen)?.text;
+  const tree = session.tree(nodes.screen);
+  if (!text || !tree) return null;
+  return nodes.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
+}
+
+// ── Acts on elements ───────────────────────────────────────────────────────────────────────────
+
+export function selectAll(store: DesignSessionStore) {
+  const session = store.getState();
+  const nodes = picked(session);
+  if (nodes) {
+    const tree = session.tree(nodes.screen);
+    const parent = tree?.nodes.get(nodes.nodes[0]!)?.parent;
+    const siblings = parent ? (tree?.nodes.get(parent)?.children ?? []) : [];
+    session.select({ kind: "nodes", screen: nodes.screen, nodes: siblings });
+    return;
+  }
+  if (session.selection.kind === "screens" && session.selection.screens.length === 1) {
+    const screen = session.selection.screens[0]!;
+    const tree = session.tree(screen);
+    const top = tree?.nodes.get(tree.body)?.children ?? [];
+    if (top.length > 0) session.select({ kind: "nodes", screen, nodes: top });
+    return;
+  }
+  session.select({ kind: "screens", screens: session.screens });
+}
+
+/** Escape: out of a held tool, a drawing tool, then one level up, then nothing. */
+export function goOut(store: DesignSessionStore) {
+  const session = store.getState();
+  if (session.heldTool) session.holdTool(null);
+  if (session.tool !== "move") {
+    session.setTool("move");
+    return;
+  }
+  const selection = session.selection;
+  if (selection.kind === "nodes") {
+    const tree = session.tree(selection.screen);
+    const parent = tree?.nodes.get(selection.nodes[0]!)?.parent ?? null;
+    if (!tree || !parent || parent === tree.body) {
+      session.select({ kind: "screens", screens: [selection.screen] });
+    } else session.select({ kind: "nodes", screen: selection.screen, nodes: [parent] });
+    return;
+  }
+  session.select(NOTHING_SELECTED);
+}
+
+/** Enter: into what is selected; words start typing. */
+export function goIn(store: DesignSessionStore) {
+  const session = store.getState();
+  const selection = session.selection;
+  if (selection.kind === "screens" && selection.screens.length === 1) {
+    const screen = selection.screens[0]!;
+    const tree = session.tree(screen);
+    const top = tree?.nodes.get(tree.body)?.children ?? [];
+    if (top.length > 0) session.select({ kind: "nodes", screen, nodes: top });
+    return;
+  }
+  if (selection.kind !== "nodes") return;
+  const tree = session.tree(selection.screen);
+  if (!tree) return;
+  const only = selection.nodes.length === 1 ? tree.nodes.get(selection.nodes[0]!) : undefined;
+  if (only?.typable && session.mayEdit) {
+    session.setEditingText({ screen: selection.screen, node: only.id });
+    return;
+  }
+  const children = selection.nodes.flatMap((node) => tree.nodes.get(node)?.children ?? []);
+  if (children.length > 0)
+    session.select({ kind: "nodes", screen: selection.screen, nodes: children });
+}
+
+/** One place along the parent's order, or to its end; `index` is a gap among the children. */
+export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean) {
+  const session = store.getState();
+  const nodes = picked(session);
+  const tree = nodes ? session.tree(nodes.screen) : null;
+  const parent = nodes && tree ? tree.nodes.get(nodes.nodes[0]!)?.parent : null;
+  if (!nodes || !tree || !parent) return;
+  const children = tree.nodes.get(parent)?.children ?? [];
+  const indexes = nodes.nodes.map((n) => children.indexOf(n)).filter((i) => i >= 0);
+  if (indexes.length === 0) return;
+  const first = Math.min(...indexes);
+  const last = Math.max(...indexes);
+  const index = toEnd ? (step > 0 ? children.length : 0) : step > 0 ? last + 2 : first - 1;
+  if (index < 0 || index > children.length) return;
+  session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index });
+}
+
+export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  const first = looks[0];
+  if (!first) return;
+  if (isFree(first)) {
+    store.getState().edit(
+      nodes.screen,
+      looks.map((look) => {
+        const parent = look.parent?.box ?? { x: 0, y: 0 };
+        const left = Number.parseFloat(look.style.left ?? "");
+        const top = Number.parseFloat(look.style.top ?? "");
+        return {
+          kind: "style" as const,
+          nodes: [look.node],
+          set: {
+            left: px((Number.isFinite(left) ? left : look.box.x - parent.x) + dx),
+            top: px((Number.isFinite(top) ? top : look.box.y - parent.y) + dy),
+          },
+        };
+      }),
+    );
+    return;
+  }
+  // In flow, an arrow moves it one place along its parent's order.
+  order(store, dx + dy > 0 ? 1 : -1, false);
+}
+
+async function addFlexLayout(store: DesignSessionStore) {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  const tree = store.getState().tree(nodes.screen);
+  const only = nodes.nodes.length === 1 ? tree?.nodes.get(nodes.nodes[0]!) : undefined;
+  if (only && only.children.length > 0) {
+    const [look] = await looksOf(store, nodes.screen, nodes.nodes);
+    const flex = look?.style.display?.includes("flex");
+    store.getState().edit(nodes.screen, {
+      kind: "style",
+      nodes: nodes.nodes,
+      set: flex
+        ? { display: null, "flex-direction": null, gap: null }
+        : { display: "flex", "flex-direction": "column", gap: "8px" },
+    });
+    return;
+  }
+  store.getState().edit(nodes.screen, {
+    kind: "wrap",
+    nodes: nodes.nodes,
+    style: { display: "flex", "flex-direction": "column", gap: "8px" },
+  });
+}
+
+async function flip(store: DesignSessionStore, axis: "x" | "y") {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  store.getState().edit(
+    nodes.screen,
+    looks.map((look) => {
+      const [sx = "1", sy = sx] = (
+        look.style.scale === "none" ? "1 1" : (look.style.scale ?? "1 1")
+      ).split(/\s+/u);
+      const x = axis === "x" ? -Number(sx) : Number(sx);
+      const y = axis === "y" ? -Number(sy) : Number(sy);
+      return {
+        kind: "style" as const,
+        nodes: [look.node],
+        set: { scale: x === 1 && y === 1 ? null : `${x} ${y}` },
+      };
+    }),
+  );
+}
+
+type Side = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+async function align(store: DesignSessionStore, side: Side) {
+  const session = store.getState();
+  if (session.selection.kind === "screens") {
+    alignScreens(store, side);
+    return;
+  }
+  const nodes = picked(session);
+  if (!nodes) return;
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  if (looks.length === 0) return;
+  if (!looks.every(isFree)) {
+    // In flow, an element aligns itself across its parent's axis.
+    const value =
+      side === "left" || side === "top"
+        ? "flex-start"
+        : side === "right" || side === "bottom"
+          ? "flex-end"
+          : "center";
+    store
+      .getState()
+      .edit(nodes.screen, { kind: "style", nodes: nodes.nodes, set: { "align-self": value } });
+    return;
+  }
+  const area =
+    looks.length === 1
+      ? (looks[0]!.parent?.box ?? looks[0]!.box)
+      : (unionOf(looks.map((l) => l.box)) ?? looks[0]!.box);
+  store.getState().edit(
+    nodes.screen,
+    looks.map((look) => {
+      const parent = look.parent?.box ?? { x: 0, y: 0 };
+      const { x, y } = alignedAt(look.box, area, side);
+      return {
+        kind: "style" as const,
+        nodes: [look.node],
+        set: { left: px(x - parent.x), top: px(y - parent.y) },
+      };
+    }),
+  );
+}
+
+function alignedAt(box: Box, area: Box, side: Side): Point {
+  let { x, y } = box;
+  if (side === "left") x = area.x;
+  if (side === "right") x = area.x + area.width - box.width;
+  if (side === "center") x = area.x + (area.width - box.width) / 2;
+  if (side === "top") y = area.y;
+  if (side === "bottom") y = area.y + area.height - box.height;
+  if (side === "middle") y = area.y + (area.height - box.height) / 2;
+  return { x, y };
+}
+
+/** The browser's own picker of a colour anywhere on the screen, where it has one (Chromium). */
+interface EyeDropperLike {
+  open: () => Promise<{ sRGBHex: string }>;
+}
+declare const EyeDropper: (new () => EyeDropperLike) | undefined;
+
+/**
+ * I: a colour picked anywhere on the screen becomes the selected elements' own: their words' for
+ * an element of words, else their ground.
+ */
+async function pickColour(store: DesignSessionStore) {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  if (typeof EyeDropper === "undefined") {
+    store.getState().say("This browser cannot pick a colour from the screen.");
+    return;
+  }
+  let hex: string;
+  try {
+    hex = (await new EyeDropper().open()).sRGBHex;
+  } catch {
+    // Escape while picking: nothing changes.
+    return;
+  }
+  const session = store.getState();
+  const tree = session.tree(nodes.screen);
+  const words = nodes.nodes.every((node) => tree?.nodes.get(node)?.typable);
+  session.edit(nodes.screen, {
+    kind: "style",
+    nodes: nodes.nodes,
+    set: { [words ? "color" : "background-color"]: hex },
+  });
+}
+
+// ── Acts on screens ────────────────────────────────────────────────────────────────────────────
+
+const pickedScreens = (session: DesignSession): Array<{ file: string; box: Box }> =>
+  session.selection.kind === "screens"
+    ? session.selection.screens.flatMap((file) => {
+        const box = screenBox(session, file);
+        return box ? [{ file, box }] : [];
+      })
+    : [];
+
+function alignScreens(store: DesignSessionStore, side: Side) {
+  const session = store.getState();
+  const screens = pickedScreens(session);
+  const area = unionOf(screens.map((s) => s.box));
+  if (!area || screens.length < 2) return;
+  session.placeScreens(
+    new Map(screens.map(({ file, box }) => [file, roundPoint(alignedAt(box, area, side))])),
+  );
+}
+
+/** Equal gaps between the selected screens along one axis, the outer two kept. */
+function distributeScreens(store: DesignSessionStore, axis: "x" | "y") {
+  const session = store.getState();
+  const screens = pickedScreens(session).toSorted((a, b) => a.box[axis] - b.box[axis]);
+  if (screens.length < 3) return;
+  const size = axis === "x" ? "width" : "height";
+  const first = screens[0]!.box;
+  const last = screens.at(-1)!.box;
+  const used = screens.reduce((sum, s) => sum + s.box[size], 0);
+  const gap = (last[axis] + last[size] - first[axis] - used) / (screens.length - 1);
+  let cursor = first[axis];
+  const moves = new Map<string, Point>();
+  for (const { file, box } of screens) {
+    moves.set(file, roundPoint(axis === "x" ? { x: cursor, y: box.y } : { x: box.x, y: cursor }));
+    cursor += box[size] + gap;
+  }
+  session.placeScreens(moves);
+}
+
+/** The gap tidy screens stand apart by. */
+const TIDY_GAP = 120;
+
+/**
+ * Tidy up: the selected screens (or all) in rows by where they stand, top to bottom and left to
+ * right, a gap apart; desktop and phone screens keep their own rows as they had them.
+ */
+function tidyScreens(store: DesignSessionStore) {
+  const session = store.getState();
+  const all = session.selection.kind === "screens" && session.selection.screens.length > 1;
+  const screens = (
+    all
+      ? pickedScreens(session)
+      : session.screens.flatMap((file) => {
+          const box = screenBox(session, file);
+          return box ? [{ file, box }] : [];
+        })
+  ).toSorted((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+  if (screens.length === 0) return;
+  // A screen whose top is below the middle of the row so far starts a new row.
+  const rows: Array<Array<{ file: string; box: Box }>> = [];
+  for (const screen of screens) {
+    const row = rows.at(-1);
+    const middle = row ? row[0]!.box.y + row[0]!.box.height / 2 : -Infinity;
+    if (row && screen.box.y < middle) row.push(screen);
+    else rows.push([screen]);
+  }
+  const origin = unionOf(screens.map((s) => s.box))!;
+  const moves = new Map<string, Point>();
+  let y = origin.y;
+  for (const row of rows) {
+    let x = origin.x;
+    for (const { file, box } of row.toSorted((a, b) => a.box.x - b.box.x)) {
+      moves.set(file, roundPoint({ x, y }));
+      x += box.width + TIDY_GAP;
+    }
+    y += Math.max(...row.map((s) => s.box.height)) + TIDY_GAP;
+  }
+  session.placeScreens(moves);
+}
+
+const roundPoint = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) });
+
+// ── The list ───────────────────────────────────────────────────────────────────────────────────
+
+const tool = (id: CanvasTool, name: string, keys: string, writes: boolean): CanvasAct => ({
+  id: `tool-${id}`,
+  name,
+  group: "Tools",
+  keys,
+  can: (session) => !writes || session.mayEdit,
+  run: (store) => store.getState().setTool(id),
+});
+
+const edit = (
+  id: string,
+  name: string,
+  keys: string | null,
+  make: (nodes: ReadonlyArray<NodeId>, tree: ScreenTree) => ScreenEdit | ReadonlyArray<ScreenEdit>,
+): CanvasAct => ({
+  id,
+  name,
+  group: "Edit",
+  keys,
+  can: editsPicked,
+  run: (store) => {
+    const session = store.getState();
+    const nodes = picked(session);
+    const tree = nodes ? session.tree(nodes.screen) : null;
+    if (nodes && tree) session.edit(nodes.screen, make(nodes.nodes, tree));
+  },
+});
+
+const alignAct = (side: Side, name: string, keys: string): CanvasAct => ({
+  id: `align-${side}`,
+  name,
+  group: "Align",
+  keys,
+  can: (session) => editsPicked(session) || screensPicked(session, 2),
+  run: (store) => void align(store, side),
+});
+
+export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
+  tool("move", "Move", "V", false),
+  tool("scale", "Scale", "K", true),
+  tool("hand", "Hand", "H", false),
+  tool("frame", "Frame", "F", true),
+  tool("rectangle", "Rectangle", "R", true),
+  tool("ellipse", "Ellipse", "O", true),
+  tool("text", "Text", "T", true),
+  tool("note", "Note", "N", true),
+  {
+    id: "eyedropper",
+    name: "Pick a colour from the screen",
+    group: "Tools",
+    keys: "I",
+    can: editsPicked,
+    run: (store) => void pickColour(store),
+  },
+  {
+    id: "undo",
+    name: "Undo your last change",
+    group: "Edit",
+    keys: "⌘Z",
+    can: (session) => session.mayEdit && session.undo.some((c) => c.by === "You"),
+    run: (store) => store.getState().undoChange(),
+  },
+  {
+    id: "redo",
+    name: "Redo",
+    group: "Edit",
+    keys: "⇧⌘Z",
+    can: (session) => session.mayEdit && session.redo.length > 0,
+    run: (store) => store.getState().redoChange(),
+  },
+  edit("duplicate", "Duplicate", "⌘D", (nodes) => ({ kind: "duplicate", nodes })),
+  {
+    id: "delete",
+    name: "Delete",
+    group: "Edit",
+    keys: "⌫",
+    can: (session) => editsPicked(session) || screensPicked(session, 1),
+    run: (store) => {
+      const session = store.getState();
+      const nodes = picked(session);
+      if (nodes) session.edit(nodes.screen, { kind: "remove", nodes: nodes.nodes });
+      else if (session.selection.kind === "screens") session.removeFiles(session.selection.screens);
+    },
+  },
+  edit("group", "Group", "⌘G", (nodes) => ({ kind: "wrap", nodes, style: {} })),
+  edit("ungroup", "Ungroup", "⇧⌘G", (nodes) => nodes.map((node) => ({ kind: "unwrap", node }))),
+  edit("frame-selection", "Frame selection", "⌥⌘G", (nodes) => ({
+    kind: "wrap",
+    nodes,
+    style: { display: "flex", "flex-direction": "column" },
+  })),
+  {
+    id: "make-component",
+    name: "Make component",
+    group: "Edit",
+    keys: "⌥⌘K",
+    can: (session) =>
+      session.mayEdit && session.selection.kind === "nodes" && session.selection.nodes.length === 1,
+    run: (store) => void makeComponent(store),
+  },
+  {
+    id: "flex-layout",
+    name: "Add flex layout",
+    group: "Arrange",
+    keys: "⇧A",
+    can: editsPicked,
+    run: (store) => void addFlexLayout(store),
+  },
+  {
+    id: "flip-x",
+    name: "Flip horizontally",
+    group: "Arrange",
+    keys: "⇧H",
+    can: editsPicked,
+    run: (store) => void flip(store, "x"),
+  },
+  {
+    id: "flip-y",
+    name: "Flip vertically",
+    group: "Arrange",
+    keys: "⇧V",
+    can: editsPicked,
+    run: (store) => void flip(store, "y"),
+  },
+  {
+    id: "forward",
+    name: "Bring forward",
+    group: "Arrange",
+    keys: "⌘]",
+    can: editsPicked,
+    run: (store) => order(store, 1, false),
+  },
+  {
+    id: "backward",
+    name: "Send backward",
+    group: "Arrange",
+    keys: "⌘[",
+    can: editsPicked,
+    run: (store) => order(store, -1, false),
+  },
+  {
+    id: "front",
+    name: "Bring to front",
+    group: "Arrange",
+    keys: "⌥⌘]",
+    can: editsPicked,
+    run: (store) => order(store, 1, true),
+  },
+  {
+    id: "back",
+    name: "Send to back",
+    group: "Arrange",
+    keys: "⌥⌘[",
+    can: editsPicked,
+    run: (store) => order(store, -1, true),
+  },
+  alignAct("left", "Align left", "⌥A"),
+  alignAct("center", "Align horizontal centres", "⌥H"),
+  alignAct("right", "Align right", "⌥D"),
+  alignAct("top", "Align top", "⌥W"),
+  alignAct("middle", "Align vertical centres", "⌥V"),
+  alignAct("bottom", "Align bottom", "⌥S"),
+  {
+    id: "distribute-x",
+    name: "Distribute screens horizontally",
+    group: "Screens",
+    keys: null,
+    can: (session) => screensPicked(session, 3),
+    run: (store) => distributeScreens(store, "x"),
+  },
+  {
+    id: "distribute-y",
+    name: "Distribute screens vertically",
+    group: "Screens",
+    keys: null,
+    can: (session) => screensPicked(session, 3),
+    run: (store) => distributeScreens(store, "y"),
+  },
+  {
+    id: "tidy",
+    name: "Tidy up screens",
+    group: "Screens",
+    keys: "⌃⌥T",
+    can: (session) => session.mayEdit && session.screens.length > 1,
+    run: (store) => tidyScreens(store),
+  },
+  {
+    id: "select-all",
+    name: "Select all",
+    group: "Edit",
+    keys: "⌘A",
+    can: always,
+    run: (store) => selectAll(store),
+  },
+  {
+    id: "ask",
+    name: "Ask the Mate about this",
+    group: "Edit",
+    keys: "⌘K",
+    can: always,
+    run: (_store, host) => host.ask?.(),
+  },
+  {
+    id: "versions-next",
+    name: "Draw your next ask in versions",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    run: (_store, host) => host.ask?.(versionsOfAsk({ count: 3, kind: "layout" })),
+  },
+  {
+    id: "screens-split",
+    name: "Draw your next ask with an agent per screen",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    run: (_store, host) => host.ask?.(screensSplitAsk()),
+  },
+  {
+    id: "ask-notes",
+    name: "Ask about the open notes",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit && session.manifest.notes.some((note) => !note.done),
+    run: (store, host) => host.ask?.(openNotesAsk(store.getState().manifest.notes)),
+  },
+  {
+    id: "find",
+    name: "Find a layer",
+    group: "View",
+    keys: "⌘F",
+    can: always,
+    run: (_store, host) => host.find?.(),
+  },
+  {
+    id: "zoom-fit",
+    name: "Zoom to fit",
+    group: "View",
+    keys: "⇧1",
+    can: always,
+    run: (store) => store.getState().fit(),
+  },
+  {
+    id: "zoom-selection",
+    name: "Zoom to selection",
+    group: "View",
+    keys: "⇧2",
+    can: (session) => session.selection.kind !== "none",
+    run: (store) => store.getState().fitSelection(),
+  },
+  {
+    id: "zoom-100",
+    name: "Zoom to 100 %",
+    group: "View",
+    keys: "⌘0",
+    can: always,
+    run: (store) => store.getState().zoomTo(1),
+  },
+  {
+    id: "zoom-in",
+    name: "Zoom in",
+    group: "View",
+    keys: "⌘+",
+    can: always,
+    run: (store) => store.getState().zoomTo(store.getState().view.zoom * 2),
+  },
+  {
+    id: "zoom-out",
+    name: "Zoom out",
+    group: "View",
+    keys: "⌘−",
+    can: always,
+    run: (store) => store.getState().zoomTo(store.getState().view.zoom / 2),
+  },
+  {
+    id: "layers",
+    name: "Show layers",
+    group: "View",
+    keys: null,
+    can: always,
+    run: (store) => store.getState().setLayersOpen(!store.getState().layersOpen),
+  },
+];
+
+export const actById = (id: string): CanvasAct | undefined =>
+  CANVAS_ACTS.find((act) => act.id === id);
+
+const TOOL_CODES: Readonly<Record<string, CanvasTool>> = {
+  KeyV: "move",
+  KeyK: "scale",
+  KeyH: "hand",
+  KeyR: "rectangle",
+  KeyO: "ellipse",
+  KeyF: "frame",
+  KeyA: "frame",
+  KeyT: "text",
+  KeyN: "note",
+  // A comment is a note: pen.dev's and Figma's hands reach for C.
+  KeyC: "note",
+};
+
+const ALIGN_CODES: Readonly<Record<string, Side>> = {
+  KeyA: "left",
+  KeyH: "center",
+  KeyD: "right",
+  KeyW: "top",
+  KeyV: "middle",
+  KeyS: "bottom",
+};
+
+/**
+ * The act a key stands for, by its physical key (⌥ changes the letter a Mac types). `meta` is ⌘
+ * or ⌃: tidy up's ⌃⌥T arrives there.
+ */
+export function actForKey({ code, meta, shift, alt }: CanvasKey): string | null {
+  if (meta) {
+    if (code === "KeyZ") return shift ? "redo" : "undo";
+    if (code === "KeyY") return "redo";
+    if (code === "KeyT" && alt) return "tidy";
+    if (code === "KeyK") return alt ? "make-component" : "ask";
+    if (code === "KeyF") return "find";
+    if (code === "KeyA") return "select-all";
+    if (code === "KeyD") return "duplicate";
+    if (code === "KeyG") return alt ? "frame-selection" : shift ? "ungroup" : "group";
+    if (code === "Digit0" || code === "Numpad0") return "zoom-100";
+    if (code === "Equal" || code === "NumpadAdd") return "zoom-in";
+    if (code === "Minus" || code === "NumpadSubtract") return "zoom-out";
+    if (code === "BracketRight") return alt || shift ? "front" : "forward";
+    if (code === "BracketLeft") return alt || shift ? "back" : "backward";
+    return null;
+  }
+  if (code === "Backspace" || code === "Delete") return "delete";
+  if (alt && !shift && ALIGN_CODES[code]) return `align-${ALIGN_CODES[code]}`;
+  if (shift && !alt) {
+    if (code === "Digit1") return "zoom-fit";
+    if (code === "Digit2") return "zoom-selection";
+    if (code === "Digit0") return "zoom-100";
+    if (code === "KeyA") return "flex-layout";
+    if (code === "KeyH") return "flip-x";
+    if (code === "KeyV") return "flip-y";
+    return null;
+  }
+  if (!alt && code === "KeyI") return "eyedropper";
+  if (!alt && TOOL_CODES[code]) return `tool-${TOOL_CODES[code]}`;
+  return null;
+}

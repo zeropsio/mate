@@ -17,7 +17,7 @@ import {
   TypeIcon,
   Undo2Icon,
 } from "lucide-react";
-import type { ComponentType, ReactElement } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
 import { memo, useState } from "react";
 
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -82,9 +82,11 @@ export function Tip({
 export const CanvasToolbar = memo(function CanvasToolbar({
   onAsk,
   askLabel,
+  pageTool,
 }: {
   readonly onAsk?: (() => void) | undefined;
   readonly askLabel?: string | undefined;
+  readonly pageTool?: ReactNode;
 }) {
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const setTool = useDesignSession((s) => s.setTool);
@@ -119,6 +121,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
         <>
           <Separator className="mx-1 h-5" orientation="vertical" />
           {MAKE_TOOLS.map(toolButton)}
+          {pageTool}
           <Separator className="mx-1 h-5" orientation="vertical" />
           <Tip keys="⌘Z" label="Undo your last change">
             <Button

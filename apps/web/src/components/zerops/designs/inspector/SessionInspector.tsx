@@ -11,10 +11,10 @@ import { nodeSource } from "@t3tools/shared/design/tree";
 import { useMemo } from "react";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { DesignInspector } from "./DesignInspector";
+import { DesignInspector, type InspectorSlot } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
-export function SessionInspector() {
+export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {}) {
   const store = useDesignSessionStore();
   const selection = useDesignSession((s) => s.selection);
   const looks = useDesignSession((s) => s.looks);
@@ -50,11 +50,15 @@ export function SessionInspector() {
   }, [files]);
 
   const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
-    if (screen !== null) store.getState().edit(screen, one);
+    if (screen === null) return;
+    store.getState().edit(screen, one);
+    // A screen's or a component's own property (its name, a prop) leaves the screen selected.
+    if (selected === null) store.getState().select({ kind: "screens", screens: [screen] });
   };
 
   return (
     <DesignInspector
+      {...(slot === undefined ? {} : { slot })}
       assets={design.assets}
       mayEdit={mayEdit}
       onDetach={(nodes: ReadonlyArray<NodeId>) => {
@@ -77,7 +81,8 @@ export function SessionInspector() {
         }
       }}
       onEdit={edit}
-      onGoToComponent={null}
+      onCloseCard={(file) => store.getState().closePart(file)}
+      onGoToComponent={(file) => store.getState().openPart(file)}
       onPreview={(preview) => {
         if (screen !== null) store.getState().preview(screen, preview);
       }}
@@ -85,7 +90,12 @@ export function SessionInspector() {
         if (screen !== null) store.getState().select({ kind: "nodes", screen, nodes });
       }}
       parts={design.parts}
-      selection={selectionFromCanvas({ tree, nodes: selected, looks })}
+      selection={selectionFromCanvas({
+        tree,
+        nodes: selected,
+        looks,
+        part: screen === null ? null : (design.parts.find((part) => part.file === screen) ?? null),
+      })}
       themes={design.themes}
       tokens={design.tokens}
       usedColors={design.usedColors}

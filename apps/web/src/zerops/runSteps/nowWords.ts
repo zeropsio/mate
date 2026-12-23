@@ -3,6 +3,7 @@
  * a wait on the person. The run card's now line and a working Mate's menu and crew rows say it in
  * these one words.
  */
+import { designLookOf, designLookWords } from "@t3tools/client-runtime/zerops/designLooks";
 import {
   browserCheckCaption,
   browserPageWords,
@@ -47,9 +48,12 @@ export function stepNowWords(step: WorkStep): string {
 /** A platform operation as the now line says it: a check names its page. */
 export function operationNowWords(operation: ZeropsOperation): string {
   if (operation.liveCallTitle !== undefined) return operation.liveCallTitle;
-  return operation.kind === "browser"
+  if (operation.kind !== "browser") return operationLineWords(operation);
+  // A look at one of the Mate's own designs is said as the screen it is.
+  const look = designLookOf(operation.subject);
+  return look === null
     ? `Checking ${browserPageWords(browserCheckCaption(operation))} in the browser`
-    : operationLineWords(operation);
+    : `Looking at ${designLookWords(look)}`;
 }
 
 /** A wait on the person, in words: their answer to its question, or their approval. */

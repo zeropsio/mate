@@ -290,6 +290,8 @@ function DragMarks() {
       ? s.boxes.get(s.drag.screen)
       : undefined,
   );
+  // A drop may land in another screen: its line and outline stand in that screen's place.
+  const dropPlace = useScreenBox(drag?.kind === "move" && drag.drop ? drag.drop.screen : null);
   if (!drag) return null;
   switch (drag.kind) {
     case "move": {
@@ -307,10 +309,16 @@ function DragMarks() {
               style={worldBox(box)}
             />
           ))}
-          {drag.drop ? (
+          {drag.drop?.outline && dropPlace ? (
+            <div
+              className="absolute top-0 left-0 ring-2 ring-info"
+              style={worldBox(offset(drag.drop.outline, dropPlace))}
+            />
+          ) : null}
+          {drag.drop?.line && dropPlace ? (
             <div
               className="absolute top-0 left-0 rounded-full bg-info"
-              style={worldBox(offset(drag.drop.line, place))}
+              style={worldBox(offset(drag.drop.line, dropPlace))}
             />
           ) : null}
           <Guides
@@ -332,6 +340,13 @@ function DragMarks() {
             style={worldBox(offset(drag.box, place))}
           />
           <SizeLabel box={offset(drag.box, place)} />
+          <Guides
+            guides={drag.guides.map((g) => ({
+              ...g,
+              from: { x: g.from.x + place.x, y: g.from.y + place.y },
+              to: { x: g.to.x + place.x, y: g.to.y + place.y },
+            }))}
+          />
         </>
       );
     case "marquee":

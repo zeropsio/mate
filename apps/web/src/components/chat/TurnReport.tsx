@@ -63,6 +63,13 @@ import {
   type TimelineRowSharedState,
 } from "./timelineContext";
 import { useTimelineRowReading } from "./timelineRowReads";
+import { TurnDesigns } from "../zerops/designs/app/TurnDesigns";
+import { isDesignPage, touchesDesigns } from "../zerops/designs/app/turnDesigns.logic";
+import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
+import { useTurnThread } from "../zerops/designs/app/turnThread";
+
+/** No files written, no pages looked at. */
+const NO_PATHS: ReadonlyArray<string> = [];
 import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -658,16 +665,28 @@ function Report({
   // The pictures the run took, once: none where its words show the ones the Mate chose, and only
   // the files the Mate looked at where the run left a change, whose card draws its site (`replyPictures`).
   const hasWorkspace = files !== null;
+  // The Mate's own designs it drew or looked at stand in their own row, not as browser pictures.
+  const designOn = useDesignOn();
+  const designThread = useTurnThread();
+  const wrote = outcome.wrote ?? NO_PATHS;
+  const looked = useMemo(
+    () => outcome.checks?.takes.map((take) => take.subject) ?? NO_PATHS,
+    [outcome.checks],
+  );
+  const designs =
+    designOn && designThread !== null && part !== "work" && touchesDesigns(wrote, looked);
   const pictures = useMemo(() => {
     if (wordsShowPictures || part === "work") return [];
-    const all = resultPictures(outcome);
+    const all = resultPictures(outcome).filter(
+      (picture) => !designOn || picture.kind !== "check" || !isDesignPage(picture.page),
+    );
     return replyPictures(
       hasWorkspace ? all : all.filter((picture) => picture.kind === "check"),
       outcome,
       now,
       rows,
     );
-  }, [hasWorkspace, now, outcome, part, rows, wordsShowPictures]);
+  }, [designOn, hasWorkspace, now, outcome, part, rows, wordsShowPictures]);
   // What the result draws of them, for the work's steps to leave to it (`resultStripFiles`).
   const drawn = useMemo(() => stripShowsFiles(pictures), [pictures]);
   useEffect(() => {
@@ -690,7 +709,7 @@ function Report({
   const lines = (oneChange ? runs.filter((row) => row.url === null) : runs).filter(
     (row) => row.service === undefined,
   );
-  if (works.length === 0 && said.length === 0 && pictures.length === 0) return null;
+  if (works.length === 0 && said.length === 0 && pictures.length === 0 && !designs) return null;
   const strip = (tiles?: number) => (
     <PictureStrip
       compact
@@ -744,6 +763,11 @@ function Report({
             {lines.map((row) => (
               <RunsLine key={row.key} row={row} />
             ))}
+            {designs && designThread !== null ? (
+              <div className="pt-1">
+                <TurnDesigns looked={looked} threadRef={designThread} wrote={wrote} />
+              </div>
+            ) : null}
             {/* A picture with no box to carry it stands under the lines, on the words' edge. */}
             {pictures.length === 0 || boxes.length > 0 ? null : (
               <div className="pt-1">{strip()}</div>
@@ -754,6 +778,7 @@ function Report({
           wrong.length > 0 ||
           parts.length > 0 ||
           lines.length > 0 ||
+          designs ||
           (pictures.length > 0 && boxes.length === 0);
         // In the answer's card its lines stand on the card's inner edge, under the words.
         if (!inCard) return words;

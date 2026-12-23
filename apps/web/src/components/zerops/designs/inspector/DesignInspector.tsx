@@ -5,6 +5,8 @@
  */
 import type { DesignPart, DesignToken, NodeId, ScreenEdit } from "@t3tools/shared/design/model";
 
+import { Fragment, type ReactNode } from "react";
+
 import { EmptyState } from "~/components/ui/empty";
 import { List } from "~/components/ui/list";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -25,7 +27,16 @@ import {
   StrokeSection,
   TypeSection,
 } from "./LookSections";
-import { ComponentSection, ScreenSection } from "./ScreenSections";
+import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
+
+/**
+ * A section another part draws in the place of one of the inspector's own (paint's fills, shaders
+ * and effects), on the same hands; undefined keeps the inspector's own.
+ */
+export type InspectorSlot = (
+  section: "fill" | "effects",
+  hands: InspectorHands,
+) => ReactNode | undefined;
 
 export interface DesignInspectorProps {
   readonly selection: InspectorSelection;
@@ -47,7 +58,10 @@ export interface DesignInspectorProps {
   readonly onSelect: (nodes: ReadonlyArray<NodeId>) => void;
   /** Shows the component's file on the canvas; null where the canvas cannot show it. */
   readonly onGoToComponent: ((file: string) => void) | null;
+  /** Takes a component's card off the canvas. */
+  readonly onCloseCard: (file: string) => void;
   readonly onDetach: (nodes: ReadonlyArray<NodeId>) => void;
+  readonly slot?: InspectorSlot;
 }
 
 export function DesignInspector(props: DesignInspectorProps) {
@@ -57,6 +71,7 @@ export function DesignInspector(props: DesignInspectorProps) {
     elements: targetsOf(selection),
     tokens: props.tokens,
     usedColors: props.usedColors,
+    themes: props.themes,
     mayEdit: props.mayEdit,
     edit: props.onEdit,
     preview: props.onPreview,
@@ -65,6 +80,17 @@ export function DesignInspector(props: DesignInspectorProps) {
   const key = hands.elements.map((element) => element.node.id).join(" ");
   const section = (name: InspectorSectionId) => {
     switch (name) {
+      case "definition":
+        return selection.kind === "component" ? (
+          <DefinitionSection
+            key={name}
+            mayEdit={props.mayEdit}
+            onCloseCard={props.onCloseCard}
+            onEdit={props.onEdit}
+            part={selection.part}
+            template={selection.template}
+          />
+        ) : null;
       case "screen":
         return selection.kind === "screen" ? (
           <ScreenSection
@@ -96,14 +122,26 @@ export function DesignInspector(props: DesignInspectorProps) {
         return <LayoutSection hands={hands} key={name} />;
       case "type":
         return <TypeSection hands={hands} key={name} usedFonts={props.usedFonts} />;
-      case "fill":
-        return <FillSection assets={props.assets} hands={hands} key={name} />;
+      case "fill": {
+        const drawn = props.slot?.("fill", hands);
+        return drawn === undefined ? (
+          <FillSection assets={props.assets} hands={hands} key={name} />
+        ) : (
+          <Fragment key={name}>{drawn}</Fragment>
+        );
+      }
       case "stroke":
         return <StrokeSection hands={hands} key={name} />;
       case "corners":
         return <CornersSection hands={hands} key={name} />;
-      case "effects":
-        return <EffectsSection hands={hands} key={name} />;
+      case "effects": {
+        const drawn = props.slot?.("effects", hands);
+        return drawn === undefined ? (
+          <EffectsSection hands={hands} key={name} />
+        ) : (
+          <Fragment key={name}>{drawn}</Fragment>
+        );
+      }
       case "layer":
         return <LayerSection hands={hands} key={name} />;
     }
@@ -115,7 +153,9 @@ export function DesignInspector(props: DesignInspectorProps) {
       data-zerops-surface="design-inspector"
     >
       {sections.length === 0 ? (
-        <EmptyState size="line">Select a screen or an element to see its properties.</EmptyState>
+        <div className="p-3">
+          <EmptyState size="line">Select a screen or an element to see its properties.</EmptyState>
+        </div>
       ) : (
         <ScrollArea className="min-h-0 flex-1" key={key}>
           <List>{sections.map(section)}</List>

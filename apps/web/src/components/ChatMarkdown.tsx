@@ -84,6 +84,8 @@ import { renderSkillInlineMarkdownChildren } from "./chat/SkillInlineText";
 import { usePanelDraws } from "./chat/conversationWatch";
 import { CHAT_FILE_TAG_CHIP_CLASS_NAME, FileTagChipContent } from "./chat/FileTagChip";
 import { linkedFilesPath } from "./chat/fileWrites.logic";
+import { DesignNamed } from "./zerops/designs/versions/DesignNamed";
+import { designPlaceOfPath } from "./zerops/designs/versions/namedInReply";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import {
@@ -2500,7 +2502,7 @@ function useChatMarkdownState({
         );
       }
 
-      return (
+      const link = (
         <MarkdownFileLink
           href={fileLinkMeta.targetPath}
           targetPath={fileLinkMeta.targetPath}
@@ -2525,6 +2527,9 @@ function useChatMarkdownState({
           className={className}
         />
       );
+      // A design's screen or element a Mate names shows on its canvas.
+      const designPlace = designPlaceOfPath(filesPath, fileLinkMeta.line);
+      return designPlace === null ? link : <DesignNamed place={designPlace}>{link}</DesignNamed>;
     },
     [
       canUseShellActions,
