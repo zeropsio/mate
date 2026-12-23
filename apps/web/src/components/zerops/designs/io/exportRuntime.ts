@@ -356,6 +356,24 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     });
   };
 
+  /**
+   * The effect filters and masks an element and what it holds point at (`filter: url(#…)`, a text
+   * mask's `mask-image: url(#…)`), in one hidden `<svg>` to put beside its markup: the page keeps
+   * them at its end, a copy of one element would lose them.
+   */
+  const effectsFor = (element: Element) => {
+    const ids = new Set<string>();
+    for (const each of [element, ...element.querySelectorAll("*")]) {
+      const look = getComputedStyle(each);
+      for (const match of `${look.filter} ${look.maskImage}`.matchAll(/url\("?#([^")]+)"?\)/gu))
+        ids.add(match[1]!);
+    }
+    const filters = [...ids].map((id) => document.getElementById(id)?.outerHTML ?? "").join("");
+    return filters === ""
+      ? ""
+      : `<svg data-mate-effects="" aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden">${filters}</svg>`;
+  };
+
   const plainHtml = (target: Element) => {
     const probeFrame = document.createElement("iframe");
     probeFrame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
@@ -436,7 +454,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     }
     probeFrame.remove();
     withPaint(target, clone);
-    return clone.outerHTML;
+    return clone.outerHTML + effectsFor(target);
   };
 
   const escapeXml = (text: string) =>
@@ -842,10 +860,20 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     const style = document.createElement("style");
     style.textContent = `${css}\n${only}`;
     head.append(style);
-    const xhtml = new XMLSerializer().serializeToString(clone);
+    // An effect's filter is found from inside the picture only where the picture's own SVG holds
+    // it: the page's holder moves to the drawing's defs.
+    const serializer = new XMLSerializer();
+    const effectDefs = [
+      ...clone.querySelectorAll("[data-mate-effects] filter, [data-mate-masks] mask"),
+    ]
+      .map((filter) => serializer.serializeToString(filter))
+      .join("");
+    for (const holder of clone.querySelectorAll("[data-mate-effects], [data-mate-masks]"))
+      holder.remove();
+    const xhtml = serializer.serializeToString(clone);
     const width = Math.ceil(origin.width);
     const height = Math.ceil(origin.height);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${origin.left} ${origin.top} ${width} ${height}"><foreignObject x="0" y="0" width="${pageWidth}" height="${pageHeight}">${xhtml}</foreignObject></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${origin.left} ${origin.top} ${width} ${height}">${effectDefs === "" ? "" : `<defs>${effectDefs}</defs>`}<foreignObject x="0" y="0" width="${pageWidth}" height="${pageHeight}">${xhtml}</foreignObject></svg>`;
 
     const html = shown
       .map((each) => {
@@ -855,7 +883,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           element.removeAttribute(nodeAttribute);
         }
         for (const script of markup.querySelectorAll("script")) script.remove();
-        return markup.outerHTML;
+        return markup.outerHTML + effectsFor(each);
       })
       .join("\n");
     const area = new DOMRect(box.left, box.top, box.width, box.height);

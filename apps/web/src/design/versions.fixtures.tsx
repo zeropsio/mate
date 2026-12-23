@@ -276,6 +276,7 @@ export type VersionsSceneKind =
   | "notes"
   | "picture"
   | "picture-claude"
+  | "picture-none"
   | "library"
   | "library-gone"
   | "code";
@@ -403,8 +404,26 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
     // another of its models.
     agent: {
       pictures: new Set(
-        kind === "picture-claude" ? ["drawing"] : ["picture", "drawing", "another", "cutout"],
+        kind === "picture-claude" || kind === "picture-none"
+          ? ["drawing"]
+          : ["picture", "drawing", "another", "cutout"],
       ),
+      // On Claude, the Mate's Codex draws pictures for one ask; with none signed in, the sign-in.
+      drawers:
+        kind === "picture-claude"
+          ? [
+              {
+                instanceId: "codex",
+                name: "Codex",
+                driver: "codex",
+                model: "gpt-6",
+                switchable: true,
+              },
+            ]
+          : [],
+      drawWith: (drawer) =>
+        session?.getState().say(`The composer sends this one ask on ${drawer.name}`),
+      signIn: (agent) => session?.getState().say(`The sign-in opens for ${agent}`),
       subagentModels: [
         { id: "opus", name: "Opus" },
         { id: "sonnet", name: "Sonnet" },
@@ -434,7 +453,8 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       if (kind === "ask") select(store, ["home.html"]);
       if (kind === "drawn") select(store, ["home.v3.html"]);
       if (kind === "several") select(store, ["home.v2.html", "home.v4.html"]);
-      if (kind === "picture" || kind === "picture-claude") selectBox(store);
+      if (kind === "picture" || kind === "picture-claude" || kind === "picture-none")
+        selectBox(store);
       if (kind === "code") store.getState().setColumnPage("components");
       if (kind === "library") {
         store.getState().setColumnPage("components");

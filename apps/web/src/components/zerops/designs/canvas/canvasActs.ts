@@ -25,10 +25,13 @@ import {
   type DesignSessionStore,
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
+import type { DesignAgent } from "../agent";
 import type { PointedDesign } from "../pointed";
 import { makeComponent } from "../system/ComponentsPage";
 import {
   pictureActFits,
+  PICTURE_SIGN_INS,
+  pictureRoute,
   pictureTargetOf,
   type PictureAct,
   type PictureTarget,
@@ -38,7 +41,8 @@ import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { ALIGN_NAMES_BY_SIDE, TEXT_ALIGN_NAMES, tokenLabel } from "../inspector/inspector.logic";
 import { variableOfColour } from "../paint/eyedropper.logic";
 import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
-import { startCrop, turnIntoShapes } from "../paint/pictureActs";
+import { startCrop } from "../paint/pictureActs";
+import { openVectorise } from "../pictures/Vectorise";
 import { takeable, takeInComponent } from "../libraries/takeIn";
 import {
   openNotesAsk,
@@ -66,8 +70,8 @@ export interface CanvasActHost {
   readonly ask?: ((ask?: PreparedAsk, about?: PointedDesign) => void) | undefined;
   /** ⌘F: find a layer. */
   readonly find?: (() => void) | undefined;
-  /** What the coding agent the composer sends to can do with pictures. */
-  readonly pictures?: ReadonlySet<PictureAct> | undefined;
+  /** What the coding agent the composer sends to can do, and the Mate's others that draw. */
+  readonly agent?: DesignAgent | undefined;
   /** Opens a screen's file in the Files tab. */
   readonly openFile?: ((file: string) => void) | undefined;
   /** Copies a link that opens the conversation with this screen in view. */
@@ -192,9 +196,39 @@ const pictureAct = (act: PictureAct, name: string): CanvasAct => ({
     const target = pictureTarget(session);
     return session.mayEdit && target !== null && pictureActFits(act, target);
   },
-  offered: (host) => host.ask !== undefined && host.pictures?.has(act) === true,
-  run: (store, host) => void askPicture(store, host, act),
+  offered: (host) => host.ask !== undefined && host.agent !== undefined,
+  run: (store, host) => runPicture(store, host, act),
 });
+
+/**
+ * A picture act by its route: this conversation's agent draws it; another of the Mate's draws it
+ * for this one ask (the composer shows the switch before sending and takes the person's agent back
+ * after); one that cannot take a turn here says so; with none, the one sign-in opens.
+ */
+export function runPicture(store: DesignSessionStore, host: CanvasActHost, act: PictureAct) {
+  const agent = host.agent;
+  if (agent === undefined) return;
+  const route = pictureRoute(act, agent.pictures, agent.drawers);
+  switch (route.kind) {
+    case "here":
+      void askPicture(store, host, act);
+      return;
+    case "with":
+      agent.drawWith?.(route.drawer);
+      void askPicture(store, host, act);
+      return;
+    case "blocked":
+      store
+        .getState()
+        .say(
+          `${route.drawer.name} makes pictures, but this conversation cannot hand it one turn: ask it in a conversation on ${route.drawer.name}.`,
+        );
+      return;
+    case "sign-in":
+      agent.signIn?.(PICTURE_SIGN_INS[0]);
+      return;
+  }
+}
 
 // ── Acts on elements ───────────────────────────────────────────────────────────────────────────
 
@@ -908,7 +942,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     id: "mask-release",
     name: "Release mask",
     group: "Edit",
-    keys: null,
+    keys: "⇧⌃⌘M",
     can: (session) => maskGroupOf(session) !== null,
     run: (store) => releaseMask(store),
   },
@@ -1262,16 +1296,13 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   },
   {
     id: "picture-shapes",
-    name: "Turn into shapes",
+    name: "Turn into shapes…",
     group: "Pictures",
     keys: null,
     can: (session) => session.mayEdit && pictureElement(session) !== null,
     run: (store) => {
       const picture = pictureElement(store.getState());
-      if (!picture) return;
-      void turnIntoShapes(store, picture.screen, picture.node).then((failed) => {
-        if (failed !== null) store.getState().say(failed);
-      });
+      if (picture) openVectorise(store, picture.screen, picture.node);
     },
   },
   {
@@ -1519,7 +1550,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     if (code === "KeyV") return "distribute-y";
   }
   if (meta) {
-    if (code === "KeyM" && ctrl) return "mask-make";
+    if (code === "KeyM" && ctrl) return shift ? "mask-release" : "mask-make";
     if (alt && !shift) {
       if (code === "KeyL") return "text-left";
       if (code === "KeyT") return "text-center";

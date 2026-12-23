@@ -15,6 +15,8 @@ export default defineFlow(states, {
     picture: scene("picture"),
     photo: scene("photo"),
     chart: scene("chart"),
+    effects: scene("effects"),
+    masks: scene("masks"),
     forty: scene("forty"),
   },
 });

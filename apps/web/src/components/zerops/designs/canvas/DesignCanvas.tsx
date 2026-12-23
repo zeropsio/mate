@@ -69,6 +69,7 @@ import { useCanvasHands } from "./useCanvasHands";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { useBringIn } from "../io/bringIn";
 import { BringPage } from "../io/BringPage";
+import { Vectorise } from "../pictures/Vectorise";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
 import { HandMarks, StopDrawing } from "../versions/HandMarks";
@@ -205,6 +206,7 @@ export function DesignCanvas({
           />
           <Player />
           <BringPage />
+          <Vectorise />
         </div>
       </CanvasAskContext>
     </DesignSessionContext>
@@ -396,7 +398,7 @@ function CanvasStage({
         host={{
           ask: onAsk,
           find: () => findLayer(store),
-          pictures: agent?.pictures,
+          agent,
           ...screenFile,
         }}
         stage={stage}
@@ -475,7 +477,7 @@ function CanvasStage({
           folded={!roomForBoth && front !== "inspector" && layersOpen}
           acts={
             <>
-              {onAsk ? <MakePicture host={{ ask: onAsk, pictures: agent?.pictures }} /> : null}
+              {onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null}
               {onAsk ? <VersionsAsk models={agent?.subagentModels ?? null} onAsk={onAsk} /> : null}
               {acts}
             </>

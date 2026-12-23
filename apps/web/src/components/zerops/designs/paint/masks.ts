@@ -2,10 +2,12 @@
  * Masks, as a design writes them: the lowest of the selected elements (the first in reading order;
  * alone, it and every later sibling) gives its outline to a new group around them, and is kept in
  * it unseen. A shape gives its box and its corners (`clip-path`), a picture its own outline, its
- * transparency included (`mask-image`): CSS any browser draws, an export too. Releasing takes the
- * group away and shows the shape again.
+ * transparency included (`mask-image`): CSS any browser draws, an export too. A text or a drawing
+ * names itself the mask (`data-mask`) and the page's paint runtime draws its outline, glyph by
+ * glyph, as an SVG mask. Releasing takes the group away and shows the mask again.
  */
-import type { Box, NodeId, ScreenNode, ScreenTree } from "@t3tools/shared/design/model";
+import type { Box, NodeId, ScreenNode } from "@t3tools/shared/design/model";
+import { isMaskGroup, MASK_ATTRIBUTE } from "@t3tools/shared/design/naming";
 
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
@@ -13,12 +15,15 @@ import type { NodeLook } from "../frame/protocol";
 /** What a mask is drawn from: a picture's file, or a shape's box and corner radius. */
 export type MaskSource =
   | { readonly kind: "picture"; readonly file: string; readonly box: Box }
-  | { readonly kind: "shape"; readonly box: Box; readonly radius: number };
+  | { readonly kind: "shape"; readonly box: Box; readonly radius: number }
+  /** Words or a drawing: the runtime draws its own outline. */
+  | { readonly kind: "outline" };
 
 const px = (value: number) => `${Math.round(value * 10) / 10}px`;
 
 /** The group's own CSS for a mask of `source`, the group standing over `group` (screen pixels). */
 export function maskStyle(source: MaskSource, group: Box): Record<string, string> {
+  if (source.kind === "outline") return {};
   const x = source.box.x - group.x;
   const y = source.box.y - group.y;
   if (source.kind === "picture") {
@@ -52,10 +57,11 @@ const around = (boxes: ReadonlyArray<Box>): Box => {
   return { x: left, y: top, width: right - left, height: bottom - top };
 };
 
-/** What a selected element masks with: a picture by its file, anything else by its box. */
-function sourceOf(node: ScreenNode, look: NodeLook): MaskSource {
+/** What a selected element masks with: a picture by its file, words or a drawing by their outline, anything else by its box. */
+function sourceOf(node: ScreenNode, look: NodeLook, holdsWords: boolean): MaskSource {
   const file = node.tag === "img" ? node.attributes.get("src")?.trim() : undefined;
   if (file) return { kind: "picture", file, box: look.box };
+  if (node.tag === "svg" || holdsWords) return { kind: "outline" };
   return {
     kind: "shape",
     box: look.box,
@@ -88,19 +94,11 @@ export function maskGroupOf(session: DesignSession): { screen: string; group: Sc
   if (!tree || nodes.length !== 1) return null;
   const node = tree.nodes.get(nodes[0]!);
   if (node === undefined) return null;
-  if (isMaskGroup(node, tree)) return { screen, group: node };
+  if (isMaskGroup(node, (id) => tree.nodes.get(id))) return { screen, group: node };
   const parent = node.parent === null ? undefined : tree.nodes.get(node.parent);
-  return parent !== undefined && isMaskGroup(parent, tree) ? { screen, group: parent } : null;
-}
-
-/** A group masked by its first child, which stands unseen in it. */
-function isMaskGroup(node: ScreenNode, tree: ScreenTree): boolean {
-  const classes = node.attributes.get("class") ?? "";
-  if (!/\[(?:mask-image|clip-path):/u.test(classes)) return false;
-  const first = tree.nodes.get(node.children[0] ?? "");
-  return (
-    first !== undefined && /(?:^|\s)invisible(?:\s|$)/u.test(first.attributes.get("class") ?? "")
-  );
+  return parent !== undefined && isMaskGroup(parent, (id) => tree.nodes.get(id))
+    ? { screen, group: parent }
+    : null;
 }
 
 /** Makes the mask: the shape unseen, and a group around the masked ones that takes its outline. */
@@ -115,10 +113,16 @@ export async function makeMask(store: DesignSessionStore): Promise<void> {
   const maskLook = byNode.get(masked.nodes[0]!);
   if (!tree || !mask || !maskLook || looks.length !== masked.nodes.length) return;
   const group = around(looks.map((look) => look.box));
-  store.getState().edit(masked.screen, [
-    { kind: "style", nodes: [mask.id], set: { visibility: "hidden" } },
-    { kind: "wrap", nodes: masked.nodes, style: maskStyle(sourceOf(mask, maskLook), group) },
-  ]);
+  const source = sourceOf(mask, maskLook, mask.typable && mask.text?.trim() !== "");
+  store
+    .getState()
+    .edit(masked.screen, [
+      { kind: "style", nodes: [mask.id], set: { visibility: "hidden" } },
+      ...(source.kind === "outline"
+        ? [{ kind: "attribute" as const, nodes: [mask.id], name: MASK_ATTRIBUTE, value: "" }]
+        : []),
+      { kind: "wrap", nodes: masked.nodes, style: maskStyle(source, group) },
+    ]);
 }
 
 /** Releases the mask: its group taken away, its shape seen again. */
@@ -129,6 +133,7 @@ export function releaseMask(store: DesignSessionStore): void {
   if (!found || first === undefined) return;
   store.getState().edit(found.screen, [
     { kind: "style", nodes: [first], set: { visibility: null } },
+    { kind: "attribute", nodes: [first], name: MASK_ATTRIBUTE, value: null },
     { kind: "unwrap", node: found.group.id },
   ]);
 }

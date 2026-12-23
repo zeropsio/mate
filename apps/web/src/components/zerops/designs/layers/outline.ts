@@ -59,6 +59,7 @@ const GROUP_OF: Readonly<Record<LayerKind, KindGroup>> = {
   group: "containers",
   shape: "shapes",
   line: "shapes",
+  mask: "shapes",
 };
 
 // ── Identity ───────────────────────────────────────────────────────────────────────────────────

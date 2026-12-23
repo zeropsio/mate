@@ -14,7 +14,15 @@ import type { DesignSource } from "~/components/zerops/designs/source";
 import { memoryFiles, memoryWrite } from "./canvas.fixtures";
 import { FIXTURE_SCRIPTS, FIXTURE_SHADERS } from "./paint.code.fixtures";
 
-export type PaintSceneKind = "hero" | "layers" | "picture" | "photo" | "chart" | "forty";
+export type PaintSceneKind =
+  | "hero"
+  | "layers"
+  | "picture"
+  | "photo"
+  | "chart"
+  | "effects"
+  | "masks"
+  | "forty";
 
 const THEME = `@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap");
 @theme {
@@ -99,11 +107,64 @@ const STUDIO = `<!doctype html>
 </body>
 `;
 
+/** Each effect on what an element shows: a picture, a heading and a card, five columns. */
+const EFFECTS_SCREEN = `<!doctype html>
+<title>Effects</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-paper font-body text-ink antialiased">
+  <section data-name="Effects" class="grid grid-cols-5 gap-8 p-16">
+${[
+  ["ripple split", "Rippled photo"],
+  ["halftone", "Halftone photo"],
+  ["pixelate", "Pixel photo"],
+  ["split", "Split photo"],
+  ["glow", "Glowing photo"],
+]
+  .map(
+    ([effect, name]) => `    <div class="flex flex-col gap-6">
+      <img data-name="${name}" data-effect="${effect}" src="assets/brass.png" alt="Brass, turned" class="h-56 w-full rounded-2xl object-cover" />
+      <h2 data-effect="${effect}" class="font-display text-5xl font-semibold text-brand">Lantern</h2>
+      <article data-effect="${effect}" class="flex flex-col gap-2 rounded-2xl bg-surface p-6"><h3 class="font-display text-2xl">Open studio</h3><p class="text-sm text-muted">First Thursday, doors at seven</p><span class="w-fit rounded-full bg-brand px-3 py-1 text-sm text-brand-ink">Free</span></article>
+    </div>`,
+  )
+  .join("\n")}
+  </section>
+</body>
+`;
+
+/** Masks as Use as mask writes them: by words, by a drawing, by a rounded box, by a picture. */
+const MASKS_SCREEN = `<!doctype html>
+<title>Masks</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-paper font-body text-ink antialiased">
+  <section data-name="Masks" class="grid grid-cols-2 gap-12 p-16">
+    <div class="relative">
+      <h2 data-name="Glow" data-mask class="invisible font-display text-[180px] leading-none font-semibold tracking-tight">Glow</h2>
+      <img src="assets/brass.png" alt="Brass, turned" class="absolute inset-0 size-full object-cover" />
+    </div>
+    <div class="relative h-72">
+      <svg data-mask class="invisible absolute inset-0 size-full" viewBox="0 0 400 300"><path d="M60 150 C60 40 200 20 260 70 C330 130 380 120 360 210 C340 290 200 280 140 250 C80 220 60 200 60 150 Z" /></svg>
+      <img src="assets/brass.png" alt="Brass, turned" class="absolute inset-0 size-full object-cover" />
+    </div>
+    <div class="relative h-72 [clip-path:inset(20px_40px_20px_40px_round_48px)]">
+      <div class="invisible absolute inset-[20px_40px] rounded-[48px] bg-ink"></div>
+      <div data-shader="shaders/aurora.glsl" class="absolute inset-0"></div>
+    </div>
+    <div class="relative h-72 [mask-image:url(assets/brass.png)] [mask-size:288px_288px] [mask-repeat:no-repeat]">
+      <img src="assets/brass.png" alt="Brass mask" class="invisible size-72" />
+      <div class="absolute inset-0 bg-brand"></div>
+    </div>
+  </section>
+</body>
+`;
+
 const FILES: Readonly<Record<string, string>> = {
-  "design.json": `${JSON.stringify({ name: "Lantern Works", places: { "home.html": { x: 0, y: 0 }, "studio.html": { x: 1560, y: 0 } } }, null, 2)}\n`,
+  "design.json": `${JSON.stringify({ name: "Lantern Works", places: { "home.html": { x: 0, y: 0 }, "studio.html": { x: 1560, y: 0 }, "effects.html": { x: 3120, y: 0 }, "masks.html": { x: 4680, y: 0 } } }, null, 2)}\n`,
   "theme.css": THEME,
   "home.html": HOME,
   "studio.html": STUDIO,
+  "effects.html": EFFECTS_SCREEN,
+  "masks.html": MASKS_SCREEN,
   "shaders/glow-mesh.glsl": shader("glow-mesh"),
   "shaders/paper.glsl": shader("paper"),
   "shaders/aurora.glsl": shader("aurora"),
@@ -143,12 +204,28 @@ const ASSETS: DesignSource["assets"] = new Map([
   ["assets/brass.png", { revision: "r1", url: "/icon-512.png?sig=k_9_x" }],
 ]);
 
+/** What the Mate's tracer answers for the picture, in each look: its own document, size and all. */
+const TRACED = {
+  flat: `<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+<path d="M0,0H512V512H0Z" fill="#1F2A24"/>
+<path d="M256,96C344,96,416,168,416,256S344,416,256,416S96,344,96,256S168,96,256,96Z" fill="#C2603B"/>
+<path d="M256,176C300,176,336,212,336,256S300,336,256,336S176,300,176,256S212,176,256,176Z" fill="#F3C969"/>
+</svg>`,
+  bw: `<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+<path d="M256,96C344,96,416,168,416,256S344,416,256,416S96,344,96,256S168,96,256,96ZM256,176C212,176,176,212,176,256S212,336,256,336S336,300,336,256S300,176,256,176Z" fill="#000000"/>
+</svg>`,
+} as const;
+
 const SELECTED: Readonly<Record<PaintSceneKind, { screen: string; name: string } | null>> = {
   hero: { screen: "home.html", name: "Hero" },
   picture: { screen: "home.html", name: "Brass" },
   photo: { screen: "studio.html", name: "Kiln photo" },
   layers: { screen: "home.html", name: "Glass" },
   chart: { screen: "home.html", name: "Chart" },
+  effects: { screen: "effects.html", name: "Rippled photo" },
+  masks: { screen: "masks.html", name: "Glow" },
   forty: null,
 };
 
@@ -163,6 +240,7 @@ export function mount(kind: PaintSceneKind): DesignCanvasProps {
     mayEdit: true,
     write,
     putAsset: async (file) => `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`,
+    vectorise: async (_file, look) => TRACED[look],
     hands: [],
   });
   const write = memoryWrite(

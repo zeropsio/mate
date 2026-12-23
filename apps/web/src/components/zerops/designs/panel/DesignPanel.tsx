@@ -25,6 +25,7 @@ import { useStartsFromApp } from "../code/StartFromApp";
 import { libraryChoices } from "../libraries/library.logic";
 import { DesignLibrariesContext } from "../libraries/LibraryPress";
 import { designAgentOf } from "../agent";
+import type { PictureDrawer, PictureSignIn } from "../pictures/pictures.logic";
 import type { PointedDesign } from "../pointed";
 import {
   useBringBack,
@@ -85,6 +86,12 @@ export interface DesignPanelProps {
   readonly mate: string | undefined;
   /** The coding agent the composer sends to (`codex`): which picture asks it can answer. */
   readonly driver: string | null;
+  /** This Mate's other signed-in agents that make pictures, the person's own to use. */
+  readonly drawers: ReadonlyArray<PictureDrawer>;
+  /** The composer sends the next ask on that agent, then takes the person's own agent back. */
+  readonly onDrawWith: (drawer: PictureDrawer) => void;
+  /** Opens the one sign-in for an agent that makes pictures. */
+  readonly onSignInDrawer: (agent: PictureSignIn) => void;
   /** The models that agent lists: what a version's subagent can be started on. */
   readonly driverModels: ReadonlyArray<{
     readonly slug: string;
@@ -181,8 +188,15 @@ export function DesignPanel(props: DesignPanelProps) {
   // Ages in the list, the history, and the sign's "Drawn last by Dana, 5 minutes ago".
   const now = useNowMs();
   const agent = useMemo(
-    () => designAgentOf(props.driver, props.driverModels),
-    [props.driver, props.driverModels],
+    () =>
+      designAgentOf({
+        driver: props.driver,
+        models: props.driverModels,
+        drawers: props.drawers,
+        drawWith: props.onDrawWith,
+        signIn: props.onSignInDrawer,
+      }),
+    [props.driver, props.driverModels, props.drawers, props.onDrawWith, props.onSignInDrawer],
   );
   const libraries = useMemo(
     () => (list.state !== "known" || path === null ? [] : libraryChoices(list.designs, path)),

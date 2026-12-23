@@ -364,6 +364,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateStandUp } from "~/zerops/useMateStandUp";
 import { useZeropsAgentSignInDialog } from "~/components/zerops/useZeropsAgentSignInDialog";
+import { pictureActsOf } from "~/components/zerops/designs/pictures/pictures.logic";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
 import type { TimelinePersonInput } from "./chat/useTimelinePersonInput";
 import { ConversationTranscript } from "./chat/ConversationTranscript";
@@ -515,6 +516,11 @@ const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const NO_MATES_SIGNING_IN = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
 const NO_PROVIDER_MODELS: ReadonlyArray<never> = [];
+/** An agent that makes pictures by its driver, where its instance has no name of its own. */
+const DRAWER_NAMES: Readonly<Record<string, string>> = {
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -5205,6 +5211,60 @@ function ConversationView(props: ChatViewProps) {
     setComposerDraftModelSelection,
     setStickyComposerModelSelection,
   });
+  // The design canvas's pictures: this Mate's other signed-in agents that make them, the person's own
+  // to run. Each draws one ask: the composer shows the switch before it is sent, and takes the
+  // person's own agent back after (offered only where both changes are allowed in this conversation).
+  const pictureDrawers = useMemo(
+    () =>
+      providerStatuses.flatMap((status) => {
+        const ready =
+          status.enabled &&
+          status.installed &&
+          status.status === "ready" &&
+          status.auth.status === "authenticated";
+        if (status.instanceId === activeProviderInstanceId || !ready) return [];
+        if (!zeropsIsAgentRunnable(status.instanceId)) return [];
+        if (!pictureActsOf(status.driver).has("picture")) return [];
+        const model = (status.models.find((each) => each.isDefault === true) ?? status.models[0])
+          ?.slug;
+        if (model === undefined) return [];
+        return [
+          {
+            instanceId: status.instanceId,
+            name: status.displayName ?? DRAWER_NAMES[status.driver] ?? status.driver,
+            driver: status.driver,
+            model,
+            switchable: getModelDisabledReason(status.instanceId, model) === null,
+          },
+        ];
+      }),
+    [activeProviderInstanceId, getModelDisabledReason, providerStatuses, zeropsIsAgentRunnable],
+  );
+  // The person's own agent, kept while one ask goes to another, and taken back after its send.
+  const oneAskReturn = useRef<{
+    readonly instanceId: Parameters<typeof onProviderModelSelect>[0];
+    readonly model: string;
+  } | null>(null);
+  const drawWithForOneAsk = useCallback(
+    (drawer: { readonly instanceId: string; readonly model: string }) => {
+      const status = providerStatuses.find((each) => each.instanceId === drawer.instanceId);
+      if (status === undefined) return;
+      const own = activeThread?.modelSelection;
+      oneAskReturn.current ??=
+        own === undefined ? null : { instanceId: own.instanceId, model: own.model };
+      onProviderModelSelect(status.instanceId, drawer.model);
+    },
+    [activeThread?.modelSelection, onProviderModelSelect, providerStatuses],
+  );
+  const sendThenTakeBack: typeof onSend = async (...args) => {
+    const sent = await onSend(...args);
+    const back = oneAskReturn.current;
+    if (back !== null) {
+      oneAskReturn.current = null;
+      onProviderModelSelect(back.instanceId, back.model);
+    }
+    return sent;
+  };
   const onExpandTimelineImage = useCallback(
     (preview: ExpandedImagePreview) => {
       updateConversationOverlays((current) => ({ ...current, expandedImage: preview }));
@@ -5338,7 +5398,7 @@ function ConversationView(props: ChatViewProps) {
     startFreshConversation: () => void startFreshConversation(),
     runProjectScript,
     compactContext: onCompactContext,
-    send: onSend,
+    send: sendThenTakeBack,
     advanceActivePendingUserInput: onAdvanceActivePendingUserInput,
     dismissUserInput: onDismissUserInput,
   });
@@ -5631,6 +5691,9 @@ function ConversationView(props: ChatViewProps) {
                     composer={composerRef}
                     driver={selectedProvider}
                     driverModels={activeProviderStatus?.models ?? NO_PROVIDER_MODELS}
+                    drawers={pictureDrawers}
+                    onDrawWith={drawWithForOneAsk}
+                    onSignInDrawer={(agent) => zeropsSignInDialog.openFor(agent)}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
                     mate={pageMateName}
                     listed={"listed" in activeRightPanelSurface}

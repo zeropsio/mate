@@ -72,3 +72,42 @@ export function pictureActFits(act: PictureAct, target: PictureTarget): boolean 
   if (act === "picture" || act === "drawing") return true;
   return target.kind !== "box" && target.file !== null;
 }
+
+/** The agents that make pictures, as the one sign-in names them: where a person signs one in. */
+export const PICTURE_SIGN_INS = ["codex", "antigravity"] as const;
+export type PictureSignIn = (typeof PICTURE_SIGN_INS)[number];
+
+/** Another of this Mate's signed-in agents that makes pictures, for one ask. */
+export interface PictureDrawer {
+  readonly instanceId: string;
+  readonly name: string;
+  readonly driver: string;
+  /** The model it draws on: its default. */
+  readonly model: string;
+  /**
+   * This conversation can hand it one turn and take the next back (no driver of the two needs a
+   * new conversation for a change of agent).
+   */
+  readonly switchable: boolean;
+}
+
+/** Who makes a picture act here: this conversation's agent, another for one ask, or none yet. */
+export type PictureRoute =
+  | { readonly kind: "here" }
+  | { readonly kind: "with"; readonly drawer: PictureDrawer }
+  /** Another can, but this conversation cannot hand it a turn. */
+  | { readonly kind: "blocked"; readonly drawer: PictureDrawer }
+  | { readonly kind: "sign-in" };
+
+export function pictureRoute(
+  act: PictureAct,
+  here: ReadonlySet<PictureAct>,
+  drawers: ReadonlyArray<PictureDrawer>,
+): PictureRoute {
+  if (here.has(act)) return { kind: "here" };
+  const able = drawers.filter((drawer) => pictureActsOf(drawer.driver).has(act));
+  const switchable = able.find((drawer) => drawer.switchable);
+  if (switchable) return { kind: "with", drawer: switchable };
+  const blocked = able[0];
+  return blocked ? { kind: "blocked", drawer: blocked } : { kind: "sign-in" };
+}

@@ -108,6 +108,8 @@ export interface DesignRead {
    * Copies files of the design at `from` into this one (a library's component and its pictures);
    * answers where each landed: a name taken here gets the next free one, the copied texts follow.
    */
+  /** One of its pictures traced to SVG on the Mate (`flat` colours or `bw`); writes nothing. */
+  readonly vectorise?: (file: string, look: "flat" | "bw") => Promise<string>;
   readonly copyFrom?: (
     from: string,
     files: ReadonlyArray<string>,
@@ -301,6 +303,13 @@ export function useDesign(
           ),
     [host, key, writer],
   );
+  const vectorise = useCallback(
+    (file: string, look: "flat" | "bw") =>
+      host === null || key === null
+        ? Promise.reject(new Error("The Mate is not connected, so nothing was traced."))
+        : host.vectorise(key, file, look),
+    [host, key],
+  );
   const copyFrom = useCallback(
     (from: string, files: ReadonlyArray<string>) =>
       host === null || key === null
@@ -413,6 +422,7 @@ export function useDesign(
       write,
       putAsset,
       copyFrom,
+      vectorise,
       appFiles,
       appMatches,
       appFile,
@@ -430,6 +440,7 @@ export function useDesign(
       putAsset,
       read.files,
       read.state,
+      vectorise,
       write,
     ],
   );

@@ -7,6 +7,7 @@ import {
   AppWindowIcon,
   Columns3Icon,
   ComponentIcon,
+  ContrastIcon,
   FrameIcon,
   HeadingIcon,
   ImageIcon,
@@ -45,6 +46,7 @@ const ICONS: Readonly<Record<MarkKind, LucideIcon>> = {
   group: FrameIcon,
   shape: SquareIcon,
   line: MinusIcon,
+  mask: ContrastIcon,
 };
 
 /** A component's mark wears its own violet, as its name does: an instance is no plain frame. */

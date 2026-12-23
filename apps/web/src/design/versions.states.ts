@@ -14,7 +14,16 @@ export default {
     { id: "several", group: versions, label: "Two versions selected" },
     { id: "notes", group: talking, label: "Notes: one answered by Juno, one done" },
     { id: "picture", group: pictures, label: "An empty box selected, on Codex" },
-    { id: "picture-claude", group: pictures, label: "An empty box selected, on Claude" },
+    {
+      id: "picture-claude",
+      group: pictures,
+      label: "An empty box selected, on Claude, the Mate's Codex signed in",
+    },
+    {
+      id: "picture-none",
+      group: pictures,
+      label: "On Claude, no agent of the Mate makes pictures",
+    },
     { id: "library", group: libraries, label: "Home uses the brand library's badge" },
     { id: "library-gone", group: libraries, label: "Its library is gone" },
     { id: "code", group: code, label: "Components linked to the app's files" },

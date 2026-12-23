@@ -379,6 +379,8 @@ export interface DesignSessionActions {
   readonly removeFiles: (files: ReadonlyArray<string>) => void;
   /** Puts a picture or font into the design; answers its file name. */
   readonly putAsset: (file: File) => Promise<string>;
+  /** One of its pictures traced to SVG on the Mate; writes nothing. */
+  readonly vectorise: (file: string, look: "flat" | "bw") => Promise<string>;
   /** Files of the design at `from` copied into this one; where each landed. */
   readonly copyFrom: (
     from: string,
@@ -1418,6 +1420,9 @@ export function createDesignSession(
         glideView(view, REFIT_GLIDE_MS);
       },
       putAsset: (file) => latest.putAsset(file),
+      vectorise: (file, look) =>
+        latest.vectorise?.(file, look) ??
+        Promise.reject(new Error("Pictures cannot be traced here.")),
       copyFrom: (from, files) =>
         latest.copyFrom?.(from, files) ??
         Promise.reject(new Error("This design cannot copy from another here.")),

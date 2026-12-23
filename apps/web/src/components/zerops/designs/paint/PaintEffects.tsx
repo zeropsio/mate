@@ -1,8 +1,15 @@
 /**
  * The selection's effects: drop and inner shadows (as many as it has), a layer blur, a background
- * blur or glass, grain, a fade and a clip by shape. Each a row with its own amount and a minus.
+ * blur or glass, grain, a fade, a clip by shape, and the effects that work on what it shows (ripple,
+ * halftone…). Each a row with its own amount and a minus.
  */
-import { GRAIN_ATTRIBUTE } from "@t3tools/shared/design/shaders/code";
+import { GRAIN_ATTRIBUTE, inputAttribute } from "@t3tools/shared/design/shaders/code";
+import {
+  EFFECT_ATTRIBUTE,
+  EFFECTS,
+  effectsOf,
+  type Effect,
+} from "@t3tools/shared/design/shaders/effects";
 import { MinusIcon, PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -42,7 +49,9 @@ import {
   writeGlass,
   type FadeSide,
 } from "./effects.logic";
+import { CodeInputs } from "./CodeParts";
 import { readCrop } from "./crop.logic";
+import { usePaint } from "./paintDesign";
 
 const SHADOW = "rgb(0 0 0 / 15%)";
 
@@ -56,6 +65,7 @@ const SIDE_NAMES: Readonly<Record<FadeSide, string>> = {
 
 export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
+  const design = usePaint();
   const first = elements[0];
   const same = sharedOf(elements, (element) =>
     [
@@ -65,6 +75,7 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
       element.computed["mask-image"],
       element.computed["clip-path"],
       element.node.attributes.get(GRAIN_ATTRIBUTE) ?? "",
+      element.node.attributes.get(EFFECT_ATTRIBUTE) ?? "",
     ].join("|"),
   );
   if (first === undefined) return null;
@@ -75,6 +86,36 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
   const glass = readGlass(backdrop);
   const backdropBlur = glass === null ? readBlur(backdrop) : null;
   const grain = Number.parseFloat(first.node.attributes.get(GRAIN_ATTRIBUTE) ?? "");
+  const shown = effectsOf(first.node.attributes.get(EFFECT_ATTRIBUTE));
+  const ids = elements.map((element) => element.node.id);
+  const setEffects = (next: ReadonlyArray<Effect>) =>
+    hands.edit(
+      attributeEdit(
+        elements,
+        EFFECT_ATTRIBUTE,
+        next.length === 0 ? null : next.map((effect) => effect.id).join(" "),
+      ),
+    );
+  /** Takes an effect off, its own inputs with it. */
+  const removeEffect = (effect: Effect) =>
+    design.change([
+      ...effect.inputs.map((input) => ({
+        kind: "attribute" as const,
+        nodes: ids,
+        name: inputAttribute(input.name),
+        value: null,
+      })),
+      {
+        kind: "attribute",
+        nodes: ids,
+        name: EFFECT_ATTRIBUTE,
+        value:
+          shown
+            .filter((each) => each.id !== effect.id)
+            .map((each) => each.id)
+            .join(" ") || null,
+      },
+    ]);
   const fade = readFade(first.computed["mask-image"] ?? "none");
   // A cropped picture's inset is its crop, shown in Fill: no clip of its own.
   const cropped =
@@ -208,6 +249,15 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
               >
                 Clip to a shape
               </MenuItem>
+              {EFFECTS.map((effect) => (
+                <MenuItem
+                  disabled={shown.some((each) => each.id === effect.id)}
+                  key={effect.id}
+                  onClick={() => setEffects([...shown, effect])}
+                >
+                  {effect.name}
+                </MenuItem>
+              ))}
             </MenuPopup>
           </Menu>
         ) : undefined
@@ -284,6 +334,38 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
             () => hands.edit(attributeEdit(elements, GRAIN_ATTRIBUTE, null)),
             { max: 100, unit: "%" },
           )}
+      {same === null
+        ? null
+        : shown.map((effect) => (
+            <div className="contents" key={effect.id}>
+              <InspectorRow label={effect.name}>
+                <span className="flex-1" />
+                <IconPress
+                  disabled={!mayEdit}
+                  icon={<MinusIcon />}
+                  name={`Remove the ${effect.name.toLowerCase()}`}
+                  onPress={() => removeEffect(effect)}
+                />
+              </InspectorRow>
+              <CodeInputs
+                elements={elements}
+                inputs={effect.inputs}
+                mayEdit={mayEdit}
+                onPreview={(input, value) =>
+                  hands.preview(
+                    value === null
+                      ? null
+                      : attributeEdit(elements, inputAttribute(input.name), value),
+                  )
+                }
+                onSet={(input, value) =>
+                  hands.edit(attributeEdit(elements, inputAttribute(input.name), value))
+                }
+                tokens={hands.tokens}
+                usedColors={hands.usedColors}
+              />
+            </div>
+          ))}
       {same === null || fade === null ? null : (
         <InspectorRow label="Fade">
           <ChoiceSelect

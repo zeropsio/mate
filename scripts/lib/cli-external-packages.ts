@@ -50,6 +50,9 @@ export const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   // Tailwind's browser build: never imported, read whole from its package as the file the Mate
   // serves design pages at `/api/mate/design/tailwind.js`, so the package must be on disk.
   "@tailwindcss/browser",
+  // A design's picture traced to SVG (Vectorise): its glue reads its wasm from its own folder
+  // (`${__dirname}/vtracer_wasm_bg.wasm`), so the package must be on disk.
+  "@visioncortex/vtracer",
 ] as const;
 
 /**
