@@ -8,7 +8,7 @@ import {
   runId as deriveRunId,
   type RunId,
   type SessionId,
-  WORK_ENDED,
+  WORK_ALIVE,
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
@@ -191,7 +191,7 @@ const stopWork = (b: StepBuilder): void => {
     );
   }
   const served = Object.values(b.state.items).findLast(
-    (item) => item.body.kind === "work" && !WORK_ENDED.has(item.body.status),
+    (item) => item.body.kind === "work" && WORK_ALIVE.has(item.body.status),
   )?.runId;
   b.result = { ...b.result, ...(served == null ? {} : { runId: served }) };
   closeSession(b, "stop");

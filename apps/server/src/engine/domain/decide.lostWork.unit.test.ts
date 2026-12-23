@@ -230,3 +230,39 @@ it("ED-MCPREADYREST: A finished MCP card's note waits out a running turn and com
   expect(mcpRuns(after)).toHaveLength(1);
   expect(sendText(after)).toEqual([MCP_NOTE]);
 });
+
+// witness: apps/server/src/engine/domain/decide.sessions.ts | const status = workEndAtClose(item.body.status, reason === "stop"); → const status = reason === "stop" ? "stopped" : "lost";
+it("ED-RESTINGCLOSE: A helper resting after its turn (Codex's idle) ends completed when its session closes, by a restart or a person's Stop, and no note or wake tells the Mate it was lost; work still running beside it is lost or stopped as before; breaks: after a restart the Mate is woken to hear that helpers which had reported were stopped", () => {
+  const REVIEW = "Review the diff";
+  const resting = signal({
+    kind: "work-upserted",
+    work: "w2",
+    origin: T(1),
+    workKind: "helper",
+    status: "idle",
+    title: REVIEW,
+  });
+  const endings = (steps: Parameters<typeof play>[0]) =>
+    Object.fromEntries(
+      play(steps).log.flatMap((e) =>
+        e._tag === "ItemClosed" && e.body.kind === "work" ? [[e.body.title, e.body.status]] : [],
+      ),
+    );
+  const lostWakes = (steps: Parameters<typeof play>[0]) =>
+    play(steps).log.flatMap((e) =>
+      e._tag === "WakeArmed" && e.kind === "lost-work" ? [e.text] : [],
+    );
+
+  const alone = [...running, resting, ended(1), recovered()];
+  expect(endings(alone)).toEqual({ [REVIEW]: "completed" });
+  expect(lostWakes(alone)).toEqual([]);
+  expect(play([...alone, lostFired]).state.runs[r(2)]).toBeUndefined();
+
+  const restarted = [...running, work("w1", SLEEP), resting, ended(1), recovered()];
+  expect(endings(restarted)).toEqual({ [SLEEP]: "lost", [REVIEW]: "completed" });
+  expect(lostWakes(restarted)).toEqual([lostNote(`“${SLEEP}”`)]);
+
+  const stopped = [...running, work("w1", SLEEP), resting, ended(1), stop(), sessionClosed()];
+  expect(endings(stopped)).toEqual({ [SLEEP]: "stopped", [REVIEW]: "completed" });
+  expect(lostWakes(stopped)).toEqual([lostNote(`“${SLEEP}”`, "by the person")]);
+});

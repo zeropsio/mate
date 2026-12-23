@@ -54,7 +54,7 @@ const fastMode: Command = {
   options: [...effortHigh, { id: "fastMode", value: true }],
 };
 const approvalRequired: Command = { _tag: "SetRuntimeMode", runtimeMode: "approval-required" };
-const work = (status: "running" | "completed"): Command =>
+const work = (status: "running" | "idle" | "completed"): Command =>
   signal({
     kind: "work-upserted",
     work: "w1",
@@ -176,6 +176,17 @@ it("ED96: A message queued before background work started waits while it lives, 
     log.some((e) => e._tag === "SessionClosing" || (e._tag === "RunEnded" && e.runId === r(2))),
   ).toBe(false);
   expect(play([...held, work("completed")]).effects).toMatchObject([
+    { kind: "session.close", payload: { reason: "settings" } },
+  ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | (item) => item.body.kind === "work" && WORK_ALIVE.has(item.body.status), → (item) => item.body.kind === "work" && item.body.status !== "completed",
+it("ED-RESTINGSETTING: A helper resting after its turn (Codex's idle) refuses no setting and holds no message that needs a new session: the session closes for it and the next run goes on a new one; breaks: once a Codex turn used helpers, the person cannot change the model or how freely the agent works until the Mate restarts", () => {
+  const rested = [...firstRun(["effort"]), work("running"), work("idle"), ended(1)];
+  for (const change of [approvalRequired, fastMode]) {
+    expect(play([...rested, change]).decision._tag).toBe("Accept");
+  }
+  expect(play([...rested, approvalRequired, send("next"), prepared(2)]).effects).toMatchObject([
     { kind: "session.close", payload: { reason: "settings" } },
   ]);
 });

@@ -1,6 +1,8 @@
 /**
  * `session.close` (process-bound, lane `control`): stops the session. An idle close, or one for
- * replaced tools, keeps a session whose background work still lives.
+ * replaced tools, keeps a session whose background work still lives; an idle close also keeps one
+ * where a helper rests, since only that session can address the helper again and nothing asked
+ * for the close. Replaced tools close it: the agent needs its new tools more than a finished helper.
  *
  * @module engine/effects/sessionClose
  */
@@ -34,8 +36,10 @@ export const makeSessionClose = Effect.gen(function* () {
         const host = yield* pump.existing(row.conversationId);
         // Not the host's session any more (it closed, or a restart came between): nothing to do.
         if (host === undefined || (yield* host.current) !== payload.sessionId) return ok();
-        if ((payload.reason === "idle" || payload.reason === "tools") && (yield* host.liveWork) > 0)
-          return ok({ kept: true });
+        if (payload.reason === "idle" || payload.reason === "tools") {
+          const resting = payload.reason === "idle" ? yield* host.restingWork : 0;
+          if ((yield* host.liveWork) + resting > 0) return ok({ kept: true });
+        }
         yield* host.record({ kind: "stop", cause: askOf(payload.reason) });
         const stopped = yield* bounded(provider.stopSession({ threadId: host.thread })).pipe(
           Effect.catchCause((cause) =>

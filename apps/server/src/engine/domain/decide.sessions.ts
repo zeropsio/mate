@@ -9,6 +9,7 @@ import {
   type SessionCloseReason,
   type SessionId,
   WORK_ENDED,
+  workEndAtClose,
 } from "@t3tools/contracts";
 import { changedOptionIds } from "@t3tools/shared/modelOptions";
 
@@ -121,8 +122,8 @@ export const endStaleTools = (b: StepBuilder): void => {
 };
 
 /**
- * Whether a close would cut the agent off from work it still owes: background work alive, or
- * finished results its agent has not yet taken up in a turn of its own (`reportsDue`, which a close
+ * Whether a close would cut the agent off from work it still owes: background work alive
+ * (`workLives`; a resting helper owes nothing), or finished results its agent has not yet taken up in a turn of its own (`reportsDue`, which a close
  * clears). The update's drain holds for the same two: live work (`SessionHost.updateBlockers`)
  * and results it waits a turn for (`engineStateBlockers`).
  */
@@ -212,15 +213,20 @@ export const sessionClosed = (
   if (b.state.wakes[turnDueWakeId(b)] !== undefined) {
     b.emit({ _tag: "WakeCancelled", wakeId: turnDueWakeId(b), reason: "its session closed" });
   }
+  // Work still alive never reports and is told as lost; a resting helper reported, and ends
+  // completed.
   for (const item of Object.values(b.state.items)) {
     if (item.body.kind !== "work" || WORK_ENDED.has(item.body.status)) continue;
+    const status = workEndAtClose(item.body.status, reason === "stop");
     b.emit({
       _tag: "ItemClosed",
       runId: item.runId,
       itemId: item.id,
-      body: { ...item.body, status: reason === "stop" ? "stopped" : "lost", endedAt: b.now },
+      body: { ...item.body, status, endedAt: b.now },
     });
-    b.lost.push({ title: item.body.title, runId: item.runId, how: LOST_HOW[reason] });
+    if (status !== "completed") {
+      b.lost.push({ title: item.body.title, runId: item.runId, how: LOST_HOW[reason] });
+    }
   }
   noteLostWork(b);
 };

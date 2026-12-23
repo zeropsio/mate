@@ -4,7 +4,7 @@
  *
  * @module engine/domain/decide.lostWork
  */
-import { wakeId as deriveWakeId, type SessionCloseReason, WORK_ENDED } from "@t3tools/contracts";
+import { wakeId as deriveWakeId, type SessionCloseReason, WORK_ALIVE } from "@t3tools/contracts";
 import { listWords } from "@t3tools/shared/listWords";
 
 import {
@@ -197,8 +197,11 @@ export const releaseLostWork = (b: StepBuilder): void => {
   }
 };
 
-/** The agent's background work lives in the session: a new session would end it. */
+/**
+ * The agent's background work lives in the session (`WORK_ALIVE`): a new session would end it. A
+ * resting helper does not: it reported, and a close ends it completed (`workEndAtClose`).
+ */
 export const workLives = (state: ConversationState): boolean =>
   Object.values(state.items).some(
-    (item) => item.body.kind === "work" && !WORK_ENDED.has(item.body.status),
+    (item) => item.body.kind === "work" && WORK_ALIVE.has(item.body.status),
   );

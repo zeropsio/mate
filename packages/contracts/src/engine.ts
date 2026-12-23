@@ -669,6 +669,14 @@ export const WORK_ENDED: ReadonlySet<string> = new Set(["completed", "failed", "
 export const WORK_ALIVE: ReadonlySet<string> = new Set(["running", "waiting"]);
 
 /**
+ * How background work not yet ended ends when its session closes, by its status: work alive
+ * (`WORK_ALIVE`) never reports any more, so it ends stopped where a person's Stop closed the
+ * session and lost otherwise; a resting helper reported as it came to rest, so it ends completed.
+ */
+export const workEndAtClose = (status: string, byStop: boolean): "completed" | "stopped" | "lost" =>
+  WORK_ALIVE.has(status) ? (byStop ? "stopped" : "lost") : "completed";
+
+/**
  * What a person's message is about (`MessageAbout`) as it is read back on the person item: one a
  * later engine adds reads as `unknown`, never a refusal, so a new kind never makes a message
  * unreadable to an older client.

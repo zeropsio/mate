@@ -26,6 +26,8 @@ import {
   type SpiToolCallImage,
   type ThreadTokenUsageSnapshot,
   type TurnHandle,
+  WORK_ALIVE,
+  WORK_ENDED,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
@@ -125,8 +127,10 @@ export interface ToCore {
     now: number,
     credentialFingerprint?: string | null,
   ) => CoreStep;
-  /** Background work still alive in this session: an idle close keeps the session for it. */
+  /** Background work alive in this session (`WORK_ALIVE`): it holds an update and keeps the session. */
   readonly liveWork: () => number;
+  /** Helpers resting in this session: only it can address them again, so an idle close keeps it. */
+  readonly restingWork: () => number;
   /**
    * The server stops under the session: each open text item (a note, a thought, a plan) ends cut
    * with the words it streamed, which only this fold holds. Its closes, for the record.
@@ -189,8 +193,6 @@ const ASKED_CLOSES: ReadonlySet<SessionCloseCause> = new Set<SessionCloseAsk>([
   "shutdown",
 ]);
 
-const LIVE_WORK: ReadonlySet<WorkStatus> = new Set(["running", "waiting", "idle"]);
-
 const CLOSE_WORDS: Record<string, string> = {
   "stopped-turn": "The session closed with the stopped turn.",
   "process-exit": "The agent's process exited.",
@@ -200,7 +202,10 @@ const CLOSE_WORDS: Record<string, string> = {
 
 export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
   const items = new Map<string, ItemState>();
-  const liveWork = new Set<string>();
+  /** The session's background work not ended yet, by its last status: alive or resting. */
+  const openWork = new Map<string, WorkStatus>();
+  const countWork = (alive: boolean) =>
+    [...openWork.values()].filter((status) => WORK_ALIVE.has(status) === alive).length;
   /** Items the record holds, with the state they closed in: a repeat of that end is not told. */
   const closedKeys = new Map<string, ItemStatus>();
   /**
@@ -266,7 +271,7 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
         const asked = ASKED_CLOSES.has(signal.cause);
         const words = signal.words ?? CLOSE_WORDS[signal.cause] ?? CLOSE_WORDS.unknown!;
         closed = { asked, words };
-        liveWork.clear();
+        openWork.clear();
         openTurns.clear();
         // Nothing of a closed session's work woke a later turn.
         endedBetween.length = 0;
@@ -443,10 +448,16 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
       }
       case "work.upsert": {
         let between = false;
-        if (LIVE_WORK.has(signal.status)) liveWork.add(signal.work);
+        const before = openWork.get(signal.work);
+        if (!WORK_ENDED.has(signal.status)) openWork.set(signal.work, signal.status);
         else {
-          const ended = liveWork.delete(signal.work);
-          between = ended && signal.helper === undefined && openTurns.size === 0;
+          openWork.delete(signal.work);
+          // A resting helper's end is no news: it reported as it came to rest.
+          between =
+            before !== undefined &&
+            WORK_ALIVE.has(before) &&
+            signal.helper === undefined &&
+            openTurns.size === 0;
           if (between) endedBetween.push(signal.work);
         }
         signals.push({
@@ -559,7 +570,8 @@ export const makeToCore = (options: ToCoreOptions = {}): ToCore => {
     cutText,
     keepText,
     unkept: () => [...items.values()].some(holdsUnkept),
-    liveWork: () => liveWork.size,
+    liveWork: () => countWork(true),
+    restingWork: () => countWork(false),
     retained: () => ({
       items: items.size,
       text: [...items.values()].reduce((sum, item) => sum + item.text.size, 0),

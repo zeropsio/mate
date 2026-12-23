@@ -91,8 +91,10 @@ export interface SessionHost {
   readonly nativeRequest: (key: RequestKey) => Effect.Effect<NativeRequest | undefined>;
   /** The item key the call of this native id made in the current session; none it does not know. */
   readonly itemOfNative: (nativeId: string) => Effect.Effect<string | undefined>;
-  /** Background work alive in the current session. */
+  /** Background work alive in the current session (`WORK_ALIVE`). */
   readonly liveWork: Effect.Effect<number>;
+  /** Helpers resting in the current session: they finished their turn and wait to be addressed. */
+  readonly restingWork: Effect.Effect<number>;
   /**
    * The server is stopping under the current session: its open text items go to the record cut,
    * with the words they streamed, before the drivers go down and the restart cuts the run.
@@ -531,6 +533,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     nativeRequest: (key) => Effect.sync(() => translator.nativeRequest(key)),
     itemOfNative: (nativeId) => Effect.sync(() => translator.itemOfNative(nativeId)),
     liveWork: Effect.sync(() => toCore.liveWork()),
+    restingWork: Effect.sync(() => toCore.restingWork()),
     keepWords: lock.withPermits(1)(
       Effect.gen(function* () {
         const session = current;

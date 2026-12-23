@@ -17,7 +17,8 @@
  * - a late item never reopens a turn: it carries `afterEnd`;
  * - an open call is closed `unreturned` at its turn's end, an open request
  *   `superseded`, and at a session's close every live work is `lost` (`stopped`
- *   when a Stop closed it) and every open request `expired` — except a question
+ *   when a Stop closed it), a resting helper `completed` (`workEndAtClose`), and
+ *   every open request `expired` — except a question
  *   asked by message, which no callback waits on: a person's message answers it
  *   after its turn.
  *
@@ -31,7 +32,9 @@ import {
   type RuntimeErrorClass,
   type RuntimeTaskStatus,
   type SpiEvent,
+  WORK_ALIVE,
   WORK_ENDED,
+  workEndAtClose,
 } from "@t3tools/contracts";
 
 import { applyToolCall } from "../../spi/toolCall.ts";
@@ -305,7 +308,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     if (key === undefined) return false;
     for (const work of owner.work.values()) {
       if (work.key === key) {
-        return work.status === undefined || isLiveWork(work.status);
+        return work.status === undefined || WORK_ALIVE.has(work.status);
       }
     }
     return false;
@@ -368,8 +371,10 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       owner.nativeTurns.delete(turn.native);
     }
     for (const [id, item] of owner.items) if (item.turn === turn) owner.items.delete(id);
+    // Work not ended outlives its turn's memory, a resting helper too: the agent may address it
+    // again, and its next word must name the same work.
     for (const [id, work] of owner.work) {
-      if (work.origin === turn.handle && (work.status === undefined || !isLiveWork(work.status))) {
+      if (work.origin === turn.handle && work.status !== undefined && WORK_ENDED.has(work.status)) {
         owner.work.delete(id);
       }
     }
@@ -449,10 +454,11 @@ export function makeTranslator(options: TranslatorOptions): Translator {
       });
     }
     // A Stop that closed the session stopped what it ran: that work was stopped, not lost (Claude
-    // reports its tasks stopped only after the turn's end, from a session already closed).
+    // reports its tasks stopped only after the turn's end, from a session already closed). A
+    // resting helper had reported: it ends completed, whatever closed it.
     for (const work of owner.work.values()) {
-      if (work.status !== undefined && isLiveWork(work.status)) {
-        work.status = cause === "stopped-turn" ? "stopped" : "lost";
+      if (work.status !== undefined && !WORK_ENDED.has(work.status)) {
+        work.status = workEndAtClose(work.status, cause === "stopped-turn");
         emitWork(owner, work);
       }
     }
@@ -1286,9 +1292,6 @@ function isCaughtUp(event: SpiEvent): boolean {
 }
 
 const definedWords = (words: string | undefined) => (words === undefined ? {} : { words });
-
-const isLiveWork = (status: WorkStatus) =>
-  status === "running" || status === "waiting" || status === "idle";
 
 function completedReason(
   terminalReason: string | undefined,

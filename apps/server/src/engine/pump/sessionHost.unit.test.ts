@@ -378,3 +378,49 @@ it.effect(
       assert.strictEqual(yield* host.exitWords(S1), "Its own.");
     }),
 );
+
+// witness: apps/server/src/engine/pump/toCore.ts | liveWork: () => countWork(true), → liveWork: () => openWork.size,
+it.effect(
+  "PU-RESTING: A helper resting after its turn (Codex's idle) holds no Mate update while one still running does, and its session's close ends it completed, never lost; breaks: a Mate whose helpers all reported waits for ever on an update, and the restart tells it they were stopped",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { host, told } = yield* sending();
+        yield* host.record({ kind: "sent", turn: H1, nativeTurn: "T1" });
+        yield* host.offer(hostEvent("turn.started", { turnId: "T1" }));
+        const helper = (type: string, taskId: string, status?: string) =>
+          host.offer(
+            hostEvent(type, {
+              turnId: "T1",
+              payload: { taskId, description: taskId, ...(status === undefined ? {} : { status }) },
+            }),
+          );
+        yield* helper("task.started", "reviewer");
+        yield* helper("task.started", "tester");
+        yield* helper("task.updated", "reviewer", "idle");
+        yield* host.offer(
+          hostEvent("turn.completed", { turnId: "T1", payload: { state: "completed" } }),
+        );
+        yield* host.settled;
+        const blockers = host.updateBlockers;
+        assert.ok(blockers);
+        assert.include(yield* blockers, "live background work");
+        yield* helper("task.updated", "tester", "idle");
+        yield* host.settled;
+        assert.notInclude(yield* blockers, "live background work");
+        yield* host.offer(
+          hostEvent("session.exited", { payload: { exitKind: "error", reason: "exited" } }),
+        );
+        yield* host.settled;
+        const ended = new Map<string, string>();
+        for (const signal of told.flat()) {
+          if (signal.kind === "work-upserted" && signal.title !== undefined)
+            ended.set(signal.title, signal.status);
+        }
+        assert.deepStrictEqual(Object.fromEntries(ended), {
+          reviewer: "completed",
+          tester: "completed",
+        });
+      }),
+    ),
+);

@@ -177,7 +177,7 @@ it("ED80: The wait for the turn a helper's end wakes ends with that turn or at t
   expect(Object.keys(bounded.state.runs)).toEqual([r(1)]);
 });
 
-// witness: apps/server/src/engine/domain/decide.sessions.ts | status: reason === "stop" ? "stopped" : "lost", endedAt: b.now → status: reason === "restart" ? "stopped" : "lost", endedAt: b.now
+// witness: apps/server/src/engine/domain/decide.sessions.ts | const status = workEndAtClose(item.body.status, reason === "stop"); → const status = workEndAtClose(item.body.status, reason === "restart");
 it("ED81: Stop after the turn ended stops the helpers still running in its session; they close as stopped and wake no one", () => {
   const scene = play([...proofRunning, work("running"), turnEnded, stop()]);
   expect(scene.decision).toMatchObject({ _tag: "Accept", step: { result: { runId: r(1) } } });
