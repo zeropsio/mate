@@ -118,7 +118,12 @@ import {
   type HqNavigationIntake,
   type HqNavigationMateTask,
 } from "@t3tools/shared/hqStream";
-import { hqStructureSocketUrl } from "./structureSocket.ts";
+import {
+  NAVIGATION_SCOPE,
+  openingBySession,
+  openingByTicket,
+  type StructureSocketHandlers,
+} from "./structureSocket.ts";
 import { HqMergersAnswer, type HqMergers, type HqMergersRequest } from "@t3tools/shared/hqMergers";
 import {
   type HqDropDeletesBranch,
@@ -937,15 +942,12 @@ export interface HqApi {
     options?: { readonly extend: true },
   ) => Promise<HqMateTicket>;
   /**
-   * One segment of HQ's scope stream (`@t3tools/shared/hqStream`): a socket opened with a fresh
-   * ticket for the session, telling `on` once it is open, of every text message and of its close
-   * code. A socket HQ closed for its session (`4401`) forgets that session first, so the next
-   * segment's ticket enters the door again.
+   * One segment of HQ's scope stream (`@t3tools/shared/hqStream`): a socket opened with the
+   * session, or with a ticket if that one never opens. It tells `on` once it is open, of every
+   * message and of its close code. A socket HQ closed for its session (`4401`) forgets that session
+   * first, so the next segment enters the door again.
    */
-  readonly openScopeSocket: (
-    on: Parameters<OpenHqSocket>[1],
-    signal: AbortSignal,
-  ) => Promise<HqSocket>;
+  readonly openScopeSocket: (on: StructureSocketHandlers, signal: AbortSignal) => Promise<HqSocket>;
   /**
    * A Mate's face, as HQ records it (`PATCH /api/mates/{projectId}`).
    */
@@ -1608,15 +1610,15 @@ export interface HqSocket {
   readonly navigationAsked?: true;
 }
 
-/** Opens `url`, telling `on` once it is open, of every text message, and of the close, with its code. */
+/** Opens `url`, offering `protocols`, and tells `on` what the socket says. */
 export type OpenHqSocket = (
   url: string,
-  on: {
-    readonly open: () => void;
-    readonly message: (data: string) => void;
-    readonly close: (code: number) => void;
-  },
+  protocols: Array<string>,
+  on: StructureSocketHandlers,
 ) => HqSocket;
+
+/** The code a browser gives a connection that never opened. */
+const NEVER_OPENED_CLOSE = 1006;
 
 /** HQ closed a scope socket because its session ended (`hqStreamCloseFailure`). */
 const HQ_SESSION_ENDED_CLOSE = 4401;
@@ -2143,11 +2145,11 @@ export function makeHqApi(input: {
   readonly reloadRequired: () => void;
   /**
    * A stream the page opened for this organization's HQ before this client existed (a reload's
-   * boot entry): the first `openScopeSocket` takes it in place of a ticket and a socket, if it
-   * was opened with the session this client holds.
+   * boot entry): the first `openScopeSocket` takes it in place of its own, if it was opened with
+   * the session this client holds.
    */
   readonly openedAhead?: {
-    readonly take: (session: string, on: Parameters<OpenHqSocket>[1]) => Promise<HqSocket | null>;
+    readonly take: (session: string, on: StructureSocketHandlers) => HqSocket | null;
     /** Closes it untaken; nothing once it was asked for. */
     readonly release: () => void;
   };
@@ -2521,43 +2523,86 @@ export function makeHqApi(input: {
           })),
       ),
     openScopeSocket: async (on, signal) => {
-      /** A socket's events, for the session its ticket was minted for. */
-      const heard = (held: Promise<string> | null, token: string | null) => ({
-        open: on.open,
-        message: on.message,
-        close: (code: number) => {
-          if (code === HQ_SESSION_ENDED_CLOSE && held !== null && token !== null) drop(held, token);
+      const closed = new AbortController();
+      let socket: HqSocket | null = null;
+      let opened = false;
+      /** What a socket says, for the session it was opened with; `never` hears one that never opened. */
+      const heard = (
+        held: Promise<string>,
+        token: string,
+        never: () => void,
+      ): StructureSocketHandlers => ({
+        open: () => {
+          opened = true;
+          on.open();
+        },
+        message: (data) => {
+          unproven.delete(held);
+          on.message(data);
+        },
+        close: (code) => {
+          if (!opened) return never();
+          if (code === HQ_SESSION_ENDED_CLOSE) drop(held, token);
           if (code === HQ_STREAM_RELOAD_CLOSE.code) input.reloadRequired();
           on.close(code);
         },
       });
+      /** The way left when an opening by session never opened: a network may refuse the protocol list. */
+      const byTicket = async (scopes: ReadonlyArray<string>) => {
+        const { ticket } = await json<{ readonly ticket: string }>(
+          await authorized("/api/stream-ticket", { method: "POST", signal: closed.signal }),
+        );
+        /** The session the ticket was minted for. */
+        const held = session ?? enter();
+        const token = await held;
+        closed.signal.throwIfAborted();
+        const { url, protocols } = openingByTicket(origin, ticket, scopes);
+        socket = input.openSocket(
+          url,
+          protocols,
+          heard(held, token, () => on.close(NEVER_OPENED_CLOSE)),
+        );
+      };
+      const insteadByTicket = (scopes: ReadonlyArray<string>) => () => {
+        if (closed.signal.aborted) return;
+        byTicket(scopes).catch(() => {
+          if (!closed.signal.aborted) on.close(NEVER_OPENED_CLOSE);
+        });
+      };
       const ahead = openedAhead;
       openedAhead = undefined;
       if (ahead !== undefined) {
-        let taken: HqSocket | null = null;
         try {
           const kept = session ?? restore();
           const token = kept === null ? null : await kept;
-          // Opened with this very session before the client existed: its ticket is spent and its
-          // socket open or opening. Another session, or one that came to nothing, and this open asks.
-          if (kept !== null && token !== null) taken = await ahead.take(token, heard(kept, token));
+          // Another session's, or one that lost its connection, is not taken, and this open makes its own.
+          if (kept !== null && token !== null && !signal.aborted)
+            socket = ahead.take(token, heard(kept, token, insteadByTicket([NAVIGATION_SCOPE])));
         } finally {
           // Nobody else asks for it: with no session kept, the account changed or the door
           // failing, it is closed now, not left signed in and unowned until it gives up.
-          if (taken === null) ahead.release();
+          if (socket === null) ahead.release();
         }
-        if (taken !== null && signal.aborted) taken.close();
         signal.throwIfAborted();
-        if (taken !== null) return taken;
       }
-      const { ticket } = await json<{ readonly ticket: string }>(
-        await authorized("/api/stream-ticket", { method: "POST", signal }),
-      );
-      /** The session the ticket was minted for. */
-      const held = session;
-      const token = held === null ? null : await held;
-      signal.throwIfAborted();
-      return input.openSocket(hqStructureSocketUrl(origin, ticket), heard(held, token));
+      const navigationAsked = socket !== null;
+      if (socket === null) {
+        const held = session ?? restore() ?? enter();
+        const token = await held;
+        signal.throwIfAborted();
+        if (!unproven.has(held)) await renewIfDue(token);
+        signal.throwIfAborted();
+        const { url, protocols } = openingBySession(origin, token);
+        socket = input.openSocket(url, protocols, heard(held, token, insteadByTicket([])));
+      }
+      return {
+        send: (data) => socket?.send(data),
+        close: () => {
+          closed.abort();
+          socket?.close();
+        },
+        ...(navigationAsked ? { navigationAsked: true as const } : {}),
+      };
     },
     createBirth: async (birth) =>
       readCreatedBirth(

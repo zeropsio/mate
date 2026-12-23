@@ -1,40 +1,39 @@
 // @effect-diagnostics globalFetch:off globalDate:off globalTimers:off -- The page's boot entry runs before Effect is loaded: the browser's own fetch, clock and timer.
 /**
- * HQ's stream, opened while the app's code still loads: the first steps of the HQ adapter's own
- * opening (a ticket, the socket, the navigation's subscription), begun early. A signed-in reload
- * knows, from what its browser keeps of the sign-in, which organization it shows and the session
- * that organization's HQ issued: the web page's boot entry (`apps/web/src/boot.ts`) asks HQ for a
- * stream ticket with it, opens the socket some 150 ms before the app could, and as it opens asks
- * HQ for that organization's navigation, as a fresh account's first subscription asks it (no
- * position, no keys retained): HQ's first answer, its slowest, no longer waits for the app's
- * session check and its organization (82 ms at the median, 1.2 s at worst, 27 reloads). What HQ
- * answers waits on the socket, unread, for the client. HQ's client takes it in place of its own
- * ticket and socket (`HqApi.openScopeSocket`, `openedAhead`), told that navigation is asked
- * (`HqSocket.navigationAsked`), and from then on it is the data layer's socket like any other: the
- * adapter reads what HQ sent, subscribes the rest and retries.
+ * HQ's stream, opened while the app's code still loads. A signed-in reload knows, from what its
+ * browser keeps of the sign-in, which organization it shows and the session that organization's HQ
+ * issued. The web page's boot entry (`apps/web/src/boot.ts`) opens HQ's socket with that session at
+ * once, and the socket's address asks for the organization's navigation, as a fresh account's first
+ * subscription does (no position, no keys retained). HQ's answer waits here, unread, until HQ's
+ * client takes the socket in place of its own (`HqApi.openScopeSocket`, `openedAhead`), told that
+ * navigation is asked (`HqSocket.navigationAsked`). From then on it is the data layer's socket like
+ * any other: the adapter reads what HQ sent, subscribes the rest and retries.
  *
  * It is taken only by the session it was opened with, so an account, organization or HQ other than
- * the one the boot guessed opens its own as before. Whatever goes wrong here — nothing kept, HQ
- * refusing or not answering, the socket closing, nobody taking it — ends in the client opening its
- * own stream, when it would have without this, and saying what went wrong there.
+ * the one the boot guessed opens its own. If nothing is kept, the connection fails or nobody takes
+ * it, the client opens its own stream and says what went wrong there.
  *
  * The same opening asks the ticket of the Mate a reload of a conversation opens, with the same
  * kept session, and opens that Mate's socket at the address the app's attempt will dial
  * (`mateTicketAhead.ts`).
  *
  * Imports only `mateTicketAhead.ts`, the Mate's socket address (`mateSocketAddress.ts`) and HQ's
- * (`zerops/hq/structureSocket.ts`), which load nothing: the boot entry is these few lines, run ahead of the app's bundle. The keys and
- * shapes it reads are their owners' (`zerops/session.ts`, `zerops/account/session.ts`,
- * `zerops/keptSessions.ts`, and the web's `accountLifetime.ts` and `accountHq.ts`); the web's test
- * writes through those owners and reads through this.
+ * (`zerops/hq/structureSocket.ts`), which load nothing: the boot entry is these few lines, run ahead
+ * of the app's bundle. The keys and shapes it reads are their owners' (`zerops/session.ts`,
+ * `zerops/account/session.ts`, `zerops/keptSessions.ts`, and the web's `accountLifetime.ts` and
+ * `accountHq.ts`); the web's test writes through those owners and reads through this.
  *
  * @module data/adapters/hqStreamAhead
  */
 
-import type { HqStreamRequest } from "@t3tools/shared/hqStream";
 import { clientPresentationMetadata } from "../../connection/clientPresentation.ts";
 import { zeropsMateSocketAddress } from "../../connection/mateSocketAddress.ts";
-import { hqStructureSocketUrl } from "../../zerops/hq/structureSocket.ts";
+import {
+  hearStructureSocket,
+  NAVIGATION_SCOPE,
+  openingBySession,
+  type StructureSocketHandlers,
+} from "../../zerops/hq/structureSocket.ts";
 import { openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.ts";
 
 /** A socket as HQ's client holds one. */
@@ -44,31 +43,13 @@ interface StreamSocket {
   readonly navigationAsked: true;
 }
 
-/**
- * The organization's navigation from no position, with no keys retained: the subscription a fresh
- * account's HQ reader makes first (`subscription` in `adapters/hq.ts`; `"0"` is
- * `HQ_SCOPE_POSITION_NONE`), written out here because the boot entry loads no schema.
- */
-const NAVIGATION_ASKED = JSON.stringify({
-  type: "subscribe",
-  scopes: [{ scope: { kind: "navigation" }, position: "0", knownKeys: [] }],
-} satisfies HqStreamRequest);
-
-/** What HQ's client hears of a socket. */
-interface StreamHandlers {
-  readonly open: () => void;
-  readonly message: (data: string) => void;
-  readonly close: (code: number) => void;
-}
-
 /** The stream opened ahead for one organization's HQ. */
 export interface HqStreamAhead {
   /**
    * Hands the socket over, once, to the client holding `session`: `null` when it was opened with
-   * another session, was taken already, never came to be, or HQ has not answered its ticket in
-   * time ({@link TICKET_WAIT_MS}) — the client then opens its own.
+   * another session, was taken already or lost its connection. The client then opens its own.
    */
-  readonly take: (session: string, on: StreamHandlers) => Promise<StreamSocket | null>;
+  readonly take: (session: string, on: StructureSocketHandlers) => StreamSocket | null;
   /**
    * Closes it untaken, at once: its client will not take it (it keeps no session, its account
    * changed, its door failed), and a signed-in socket nobody owns is not left open. Does nothing
@@ -81,16 +62,6 @@ export interface HqStreamAhead {
 const SESSION_LEAD_MS = 15 * 60_000;
 /** How long a stream nobody took stays open: an app that shows no organization never takes it. */
 const UNTAKEN_MS = 15_000;
-/**
- * How long HQ has to mint the ticket, from when it was asked for, before a client that asks stops
- * waiting and opens its own stream; the request is then given up. The client must never start
- * later than it would have without a stream ahead, whatever HQ does: its own ticket takes 33 ms
- * at the median and 139 ms at the ninetieth percentile (133 loads, 2026-11-12), and it asks some
- * 300 ms after the page began, so it finds an answered ticket, or does not wait at all. Only an
- * app that starts within this time waits, for what is left of it.
- */
-const TICKET_WAIT_MS = 250;
-
 const OWNER_KEY = "zerops-mate.zerops-session-owner.v1";
 const SELECTION_KEY = "zerops-mate.zerops-selection.v1";
 const HQ_SESSIONS_KEY = "hq-sessions.v1";
@@ -135,8 +106,7 @@ export function keptHqStream(
 /** What the page offers a stream opened ahead; the browser's own outside tests. */
 export interface StreamAheadHost {
   readonly storage: Pick<Storage, "getItem">;
-  readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
-  readonly openSocket: (url: string) => WebSocket;
+  readonly openSocket: (url: string, protocols: Array<string>) => WebSocket;
   readonly nowEpochMs: () => number;
   readonly setTimeout: (run: () => void, ms: number) => unknown;
 }
@@ -158,63 +128,29 @@ export function makeHqStreamAhead(hqOrigin: string, host: StreamAheadHost): Open
   const kept = keptHqStream(host.storage, address, host.nowEpochMs());
   if (kept === null) return null;
   /** What the socket did before anyone listened, in order. */
-  const before: Array<(on: StreamHandlers) => void> = [];
-  let listener: StreamHandlers | null = null;
-  const tell = (event: (on: StreamHandlers) => void) => {
+  const before: Array<(on: StructureSocketHandlers) => void> = [];
+  let listener: StructureSocketHandlers | null = null;
+  const tell = (event: (on: StructureSocketHandlers) => void) => {
     if (listener === null) before.push(event);
     else event(listener);
   };
-  let closed = false;
+  let lost = false;
   let taken = false;
-  /** Gives the ticket's request up: nobody waits for its answer any more. */
-  const asking = new AbortController();
-  /**
-   * The socket, once HQ minted its ticket. Without a ticket there is none to take: the client
-   * asks for its own, and what HQ answers that one is what is said.
-   */
-  const ticketed = async (): Promise<WebSocket | "no-ticket"> => {
-    let ticket: unknown;
-    try {
-      const response = await host.fetch(`${address}/api/stream-ticket`, {
-        method: "POST",
-        headers: { Accept: "application/json", Authorization: `Bearer ${kept.session}` },
-        signal: asking.signal,
-      });
-      if (!response.ok) return "no-ticket";
-      ({ ticket } = (await response.json()) as { readonly ticket?: unknown });
-    } catch {
-      return "no-ticket";
-    }
-    // An answer nobody waits for opens nothing.
-    if (asking.signal.aborted) return "no-ticket";
-    if (typeof ticket !== "string" || ticket === "") return "no-ticket";
-    const made = host.openSocket(hqStructureSocketUrl(address, ticket));
-    made.addEventListener("open", () => {
-      made.send(NAVIGATION_ASKED);
-      tell((on) => on.open());
-    });
-    made.addEventListener("message", (event: MessageEvent) => {
-      const { data } = event;
-      if (typeof data === "string") tell((on) => on.message(data));
-    });
-    made.addEventListener("close", (event: CloseEvent) => {
-      closed = true;
-      const { code } = event;
+  const { url, protocols } = openingBySession(address, kept.session, [NAVIGATION_SCOPE]);
+  const socket = host.openSocket(url, protocols);
+  hearStructureSocket(socket, {
+    open: () => tell((on) => on.open()),
+    message: (data) => tell((on) => on.message(data)),
+    close: (code) => {
+      // HQ's own codes start at 4000 and are an answer the client reads, a refused session among them.
+      lost = code < 4000;
       tell((on) => on.close(code));
-    });
-    return made;
-  };
-  const socket = ticketed();
-  /** Settles when HQ has had its time to mint the ticket. */
-  const overdue = new Promise<"overdue">((resolve) => {
-    host.setTimeout(() => resolve("overdue"), TICKET_WAIT_MS);
+    },
   });
-  /** Given up: the ticket's request ends unanswered, and a socket already made is closed. */
   const drop = () => {
     // What HQ sent and nobody will read is let go with the socket.
     before.length = 0;
-    asking.abort();
-    void socket.then((made) => (made === "no-ticket" ? undefined : made.close()));
+    socket.close();
   };
   const release = () => {
     if (taken) return;
@@ -228,30 +164,20 @@ export function makeHqStreamAhead(hqOrigin: string, host: StreamAheadHost): Open
     orgId: kept.orgId,
     stream: {
       release,
-      take: async (session, on) => {
+      take: (session, on) => {
         if (taken) return null;
         taken = true;
-        // An answered ticket is taken however late the client asks; one HQ has not answered in
-        // its time is not waited for, and the client asks for its own as it would have.
-        const made = await Promise.race([socket, overdue]);
-        if (made === "overdue") {
+        if (session !== kept.session || lost) {
           drop();
-          return null;
-        }
-        if (made === "no-ticket") return null;
-        // Another session's, or one that already ended: closed here, and the client opens its own.
-        if (session !== kept.session || closed) {
-          before.length = 0;
-          made.close();
           return null;
         }
         listener = on;
         for (const event of before.splice(0)) event(on);
         return {
           send: (data) => {
-            if (made.readyState === 1) made.send(data);
+            if (socket.readyState === 1) socket.send(data);
           },
-          close: () => made.close(),
+          close: () => socket.close(),
           navigationAsked: true,
         };
       },
@@ -301,16 +227,15 @@ export function openHqStreamAhead(
     );
   page.__mateHqStreamAhead ??= makeHqStreamAhead(hqOrigin, {
     storage,
-    fetch: (url, init) => fetch(url, init),
-    openSocket: (url) => new WebSocket(url),
+    openSocket: (url, protocols) => new WebSocket(url, protocols),
     nowEpochMs: () => Date.now(),
     setTimeout: (run, ms) => setTimeout(run, ms),
   });
 }
 
 /**
- * Closes the stream the boot entry opened, and gives up the Mate's ticket it asked, untaken: the login whose kept session opened it is not
- * the one the platform names now.
+ * Closes the stream the boot entry opened, and gives up the Mate's ticket it asked, untaken: the
+ * login whose kept session opened them is not the one the platform names now.
  */
 export function releaseHqStreamAhead(): void {
   page.__mateHqStreamAhead?.stream.release();

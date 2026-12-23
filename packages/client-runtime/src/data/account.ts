@@ -145,7 +145,7 @@ export type CompareAsk = { readonly appId: string; readonly repo: string } & Com
 /**
  * The organization's HQ navigation over its wire: one socket, its scopes resumed from their
  * cursors across segments and attempts. A session HQ ended (`4401`) is forgotten by the wire, so
- * the next attempt's ticket enters HQ's door. Only an actual refusal stops recovery.
+ * the next attempt enters HQ's door. Only an actual refusal stops recovery.
  */
 function startHqNavigation(options: {
   readonly orgId: string;

@@ -3,8 +3,7 @@
  * that bundle still downloads and compiles. It watches the files of the build the page names, so
  * a page whose bundle a deploy left missing recovers though no line of the app runs
  * (`lib/staleChunk.ts`). A signed-in reload has the data layer's HQ adapter begin its opening from
- * here — a ticket and the socket (`data/adapters/hqStreamAhead.ts`), with the sign-in this browser
- * keeps; the app's HQ client takes the socket over when it starts. A reload of a conversation or a
+ * here: the socket, with the session this browser keeps (`data/adapters/hqStreamAhead.ts`); the app's HQ client takes the socket over when it starts. A reload of a conversation or a
  * Mate's page asks that Mate's ticket the same way (`data/adapters/mateTicketAhead.ts`), and the
  * app's first ticket request takes HQ's answer; the socket at the Mate's address HQ names opens on
  * the answer, named as the app names itself (`connection/clientPresentation.ts`), and the app's first

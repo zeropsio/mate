@@ -102,11 +102,12 @@ if (window === window.top) {
     CONNECTING = 0; OPEN = 1; CLOSING = 2; CLOSED = 3;
     readyState = 0; bufferedAmount = 0; extensions = ""; protocol = ""; binaryType = "blob";
     onopen = null; onmessage = null; onclose = null; onerror = null;
-    constructor(url) {
+    constructor(url, protocols = []) {
       super();
       this.url = String(url);
+      this.protocol = [protocols].flat()[0] ?? "";
       this.index = sockets.push(this) - 1;
-      say(JSON.stringify([this.index, "open", this.url]));
+      say(JSON.stringify([this.index, "open", this.url, [protocols].flat()[1]]));
     }
     send(data) {
       say(JSON.stringify([this.index, "send", typeof data === "string" ? data : new TextDecoder().decode(data)]));
@@ -208,13 +209,34 @@ async function open(
     send("Runtime.evaluate", {
       expression: `openingHeard(${index}, ${JSON.stringify(event)}, ${JSON.stringify(data === undefined ? "" : JSON.stringify(data))})`,
     });
-  const socketSaid = async ([index, event, data]: readonly [number, string, string]) => {
+  const answerScopes = async (index: number, scopes: readonly { readonly kind: string }[]) => {
+    for (const scope of scopes) {
+      ask("hq", `scope ${scope.kind}`);
+      const frames = stand.scope(scope, organisation);
+      if (frames === null) problems.add(`HQ's scope ${JSON.stringify(scope)} was never recorded`);
+      for (const one of frames ?? []) await hear(index, "message", one);
+    }
+  };
+  const socketSaid = async ([index, event, data, session]: readonly [
+    number,
+    string,
+    string,
+    string?,
+  ]) => {
     if (event === "open") {
-      const to = parties(new URL(data).host);
-      if (to === null) return void problems.add(`a socket to ${new URL(data).host}`);
+      const { host, searchParams } = new URL(data);
+      const to = parties(host);
+      if (to === null) return void problems.add(`a socket to ${host}`);
       sockets.set(index, { to, url: data });
       await hear(index, "open");
       if (to === "zerops") await hear(index, "message", { type: "SocketSuccess" });
+      if (to === "hq") {
+        organisation = organisationOf(session);
+        await answerScopes(
+          index,
+          searchParams.getAll("scope").map((scope) => parsed(scope)),
+        );
+      }
       return;
     }
     const frame = parsed(data);
@@ -222,12 +244,10 @@ async function open(
     if (to === "zerops" && frame?.type === "ping") return hear(index, "message", { type: "pong" });
     if (to === "hq" && frame?.type === "opened") told.push(frame);
     if (to === "hq" && (frame?.type === "subscribe" || frame?.type === "retry")) {
-      for (const scope of frame.scopes ?? []) {
-        ask("hq", `scope ${scope.scope.kind}`);
-        const frames = stand.scope(scope.scope, organisation);
-        if (frames === null) problems.add(`HQ's scope ${JSON.stringify(scope)} was never recorded`);
-        for (const one of frames ?? []) await hear(index, "message", one);
-      }
+      await answerScopes(
+        index,
+        (frame.scopes ?? []).map(({ scope }: { readonly scope: unknown }) => scope),
+      );
     }
     if (to === "mate" && frame?._tag === "Ping") return hear(index, "message", { _tag: "Pong" });
     if (to === "mate" && frame?._tag === "Request") {

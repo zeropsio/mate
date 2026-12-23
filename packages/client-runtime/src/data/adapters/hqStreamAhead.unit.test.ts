@@ -39,26 +39,26 @@ function browserSocket() {
   return socket;
 }
 
-/** A stream opened ahead, and its socket once HQ's ticket made it. */
+/** A stream opened ahead, its socket and what that socket was opened with. */
 function openedAhead() {
-  let made: (socket: ReturnType<typeof browserSocket>) => void = () => {};
-  const socket = new Promise<ReturnType<typeof browserSocket>>((resolve) => {
-    made = resolve;
-  });
+  const socket = browserSocket();
+  let asked = { url: "", protocols: [] as ReadonlyArray<string> };
   const host: StreamAheadHost = {
     storage: signedIn,
-    fetch: async () => Response.json({ ticket: "v6", expiresIn: 60 }),
-    openSocket: () => {
-      const opened = browserSocket();
-      made(opened);
-      return opened as unknown as WebSocket;
+    openSocket: (url, protocols) => {
+      asked = { url, protocols };
+      return socket as unknown as WebSocket;
     },
     nowEpochMs: () => NOW,
     setTimeout: () => undefined,
   };
   const { stream } = makeHqStreamAhead(ADDRESS, host)!;
-  return { stream, socket };
+  return { stream, socket, asked: () => asked };
 }
+
+/** `text` as HQ packs a large message. */
+const packed = (text: string) =>
+  new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
 
 /** What a client hears of the socket it took, in order. */
 function client() {
@@ -73,38 +73,55 @@ function client() {
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (session !== kept.session || closed) { → if (closed) {
-it("AD72: HQ's stream opened while the app loads is handed only to the client holding the session it was opened with, with everything received meanwhile in order; another session gets nothing and the socket closes", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (session !== kept.session || lost) { → if (lost) {
+it("AD72: HQ's stream opened while the app loads is handed only to the client holding the session it was opened with, with everything received meanwhile in order; another session gets nothing and the socket closes", () => {
   const held = openedAhead();
-  const heldSocket = await held.socket;
-  heldSocket.emit("open");
-  heldSocket.emit("message", { data: "v8" });
-  heldSocket.emit("message", { data: "v9" });
+  held.socket.emit("open");
+  held.socket.emit("message", { data: "v8" });
+  held.socket.emit("message", { data: "v9" });
   const holder = client();
-  expect(await held.stream.take(SESSION, holder.on)).not.toBeNull();
-  heldSocket.emit("message", { data: "v10" });
+  expect(held.stream.take(SESSION, holder.on)).not.toBeNull();
+  held.socket.emit("message", { data: "v10" });
   expect(holder.heard).toEqual(["open", "message v8", "message v9", "message v10"]);
 
   const other = openedAhead();
-  const otherSocket = await other.socket;
-  otherSocket.emit("open");
+  other.socket.emit("open");
   const stranger = client();
-  expect(await other.stream.take("v11", stranger.on)).toBeNull();
-  expect(otherSocket.closed).toBe(true);
+  expect(other.stream.take("v11", stranger.on)).toBeNull();
+  expect(other.socket.closed).toBe(true);
   expect(stranger.heard).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | made.send(NAVIGATION_ASKED); → void NAVIGATION_ASKED;
-it("AD-NAV-AHEAD: HQ's stream opened while the app loads asks for its organization's navigation from no position as it opens, and says so to the client that takes it; breaks: HQ's first answer, its slowest, waits for the app's session check and organization before it is even asked", async () => {
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | openingBySession(address, kept.session, [NAVIGATION_SCOPE]) → openingBySession(address, kept.session)
+it("AD-NAV-AHEAD: HQ's stream opened while the app loads asks for its organization's navigation in its address, and says so to the client that takes it; breaks: HQ's first answer, its slowest, waits for the app's code before it is even asked", () => {
   const held = openedAhead();
-  const heldSocket = await held.socket;
-  heldSocket.emit("open");
-  expect(heldSocket.sent.map((data) => JSON.parse(data))).toEqual([
-    {
-      type: "subscribe",
-      scopes: [{ scope: { kind: "navigation" }, position: "0", knownKeys: [] }],
-    },
-  ]);
-  const taken = await held.stream.take(SESSION, client().on);
-  expect(taken?.navigationAsked).toBe(true);
+  expect(new URL(held.asked().url).searchParams.getAll("scope")).toEqual(['{"kind":"navigation"}']);
+  expect(held.stream.take(SESSION, client().on)?.navigationAsked).toBe(true);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/structureSocket.ts | protocols: ["mate-hq", session], → protocols: ["mate-hq"],
+it("AD-SESSION-APART: HQ's socket is opened with the session beside its address, never in it; breaks: a proxy's log of addresses holds a session anyone reading it can use", () => {
+  const { url, protocols } = openedAhead().asked();
+  expect(protocols).toEqual(["mate-hq", SESSION]);
+  expect(url).not.toContain(SESSION);
+});
+
+// witness: packages/client-runtime/src/zerops/hq/structureSocket.ts | else queue(last.then(tell)); → else tell();
+it("AD-PACKED: What HQ sends after a packed message, its close included, is heard after that message; breaks: a small change lands before the whole it changes, and the page keeps the old value", async () => {
+  const held = openedAhead();
+  const { heard, on } = client();
+  const large = await packed("v8");
+  await new Promise<void>((resolve) => {
+    held.stream.take(SESSION, {
+      ...on,
+      close: (code) => {
+        on.close(code);
+        resolve();
+      },
+    });
+    held.socket.emit("message", { data: large });
+    held.socket.emit("message", { data: "v9" });
+    held.socket.emit("close", { code: 4410 });
+  });
+  expect(heard).toEqual(["message v8", "message v9", "close 4410"]);
 });

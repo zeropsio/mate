@@ -134,7 +134,7 @@ export type StreamEvent =
   | { readonly kind: "handshake"; readonly baselineWithinMs?: number }
   /**
    * The root's socket exists and its upgrade is under way, queued or slow. The upgrade is waited
-   * for until the ticket it carries would have expired, not for the attempt's fixed window.
+   * for {@link STREAM_POLICY.socketHandshakeTimeoutMs}, not for the attempt's fixed window.
    */
   | { readonly kind: "socket-created" }
   /**
@@ -189,12 +189,11 @@ interface StreamTransition {
 }
 
 export const STREAM_POLICY = {
-  /** The attempt's window to get a ticket and create the socket. */
+  /** The attempt's window to sign in and create the socket. */
   handshakeTimeoutMs: 10_000,
   /**
-   * A created socket's window to open: the life of the one-use ticket it carries (HQ's 60 s). A
-   * browser queues handshakes per address, so a slow upgrade is in progress, not dead; past the
-   * ticket's life it cannot succeed and the attempt starts over from a new one.
+   * A created socket's window to open. A browser queues handshakes per address, so a slow upgrade
+   * is in progress, not dead. A ticket HQ minted for one lives as long (60 s).
    */
   socketHandshakeTimeoutMs: 60_000,
   baselineTimeoutMs: 20_000,

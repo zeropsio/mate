@@ -1,8 +1,8 @@
 /**
- * The HQ wire over today's HQ client: each segment a socket opened with a fresh ticket for the
- * session (`HqApi.openScopeSocket`), begun once the socket is open. HQ's planned segment end
- * (`4410`) ends the segment's messages; any other ending, and a ticket HQ would not mint, fails
- * them with its class.
+ * The HQ wire over today's HQ client: each segment a socket opened with the session
+ * (`HqApi.openScopeSocket`), begun once the socket is open. HQ's planned segment end (`4410`)
+ * ends the segment's messages; any other ending, and a sign-in HQ refuses, fails them with its
+ * class.
  *
  * @module data/adapters/hqWire
  */

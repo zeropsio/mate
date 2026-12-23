@@ -9,8 +9,8 @@
  * A scope with positions (navigation, an application's detail and Work) is subscribed naming the
  * position of the last complete delivery applied, `0` before the first: HQ answers from the keys
  * that moved after it, read from its durable change index. HQ ends each socket as planned after its
- * segment (`4410`), and so does an HQ stopping or restarting: the next segment opens with a fresh
- * ticket (a next that does not open is HQ restarting) and resumes each scope with positions from
+ * segment (`4410`), and so does an HQ stopping or restarting: the next segment opens a socket
+ * of its own (a next that does not open is HQ restarting) and resumes each scope with positions from
  * its position, naming the keys this renderer holds, so an unchanged one sends nothing but its
  * `scope-ready`. HQ pushes what moves after it, unasked, from the position of the last delivery
  * (wire generation 2). A delivery that covers no position (a partial answer) ends following it: the
@@ -19,7 +19,7 @@
  * deliveries in the order this link applies them.
  *
  * The adapter only translates and classifies: a scope HQ refuses is that scope's definitive
- * refusal; a socket the session no longer holds (`4401`) retries with a fresh session; HQ
+ * refusal; a socket the session no longer holds (`4401`) opens again at once with a fresh session; HQ
  * refusing the source outright (`4403`) is the link's refusal; any other ending is transient.
  * Retrying belongs to the supervisor and the stream machine.
  *
@@ -131,7 +131,7 @@ interface HqSegment {
   readonly navigationAsked?: true;
 }
 
-/** Today's HQ transport behind the adapter — a ticket, then the socket — or a fixture. */
+/** HQ's transport behind the adapter, or a fixture. */
 export interface HqWire {
   /** Opens a segment; `socketCreated` runs once its socket exists, before the upgrade finishes. */
   readonly open: (
@@ -170,9 +170,8 @@ export function classifyHqClose(code: number): StreamFault {
         message: "A new version is out. Reload to use it.",
       };
     case "session-ended":
-      // The API already forgets this session. The next ticket enters its door; a close code
-      // proves only that this session ended, never that a newly authenticated read is denied.
-      return { outcome: "transient", message };
+      // The API has forgotten this session, so the next opening enters HQ's door, at once.
+      return { outcome: "recoverable-session", message };
     case "transient":
       return { outcome: "transient", message };
   }
@@ -1432,7 +1431,8 @@ export function hqNavigationLink(options: {
         Effect.tapError((fault) =>
           Effect.sync(() => {
             if (accessEnded(fault) !== null) deny([...scopes, ...demands.scopes().flatMap(fedBy)]);
-            else if (fault.outcome !== "transient") forgetKept();
+            else if (fault.outcome !== "transient" && fault.outcome !== "recoverable-session")
+              forgetKept();
           }),
         ),
       );

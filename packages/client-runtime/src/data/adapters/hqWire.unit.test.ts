@@ -253,7 +253,7 @@ it("AD91: The web failure request sends its kind, any project and client build, 
 
 // witness: packages/client-runtime/src/data/adapters/hqWire.ts | cause.kind !== "refused" → cause.kind === "refused"
 it.effect(
-  "AD12: HQ's 401 to a stream ticket asked with an ended session, as HQ sends it, when the session the account keeps is refused again, fails the socket's opening as HQ's refusal of the session, never as an outage",
+  "AD12: HQ's 401 to a read, as HQ sends it, when the session the account keeps is refused again, fails the read as HQ's refusal of the session, never as an outage",
   () =>
     Effect.gen(function* () {
       const refusal = recorded(
@@ -261,7 +261,7 @@ it.effect(
         "mate-hq/stream-ticket.session-required",
       );
       const failure = yield* Effect.flip(
-        Effect.scoped(makeHqWire(hqAnswering(401, refusal)).open(Effect.void)),
+        Effect.asVoid(makeHqWire(hqAnswering(401, refusal)).liveWorkPage!("x")),
       );
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "session_required" });
     }),
@@ -342,9 +342,9 @@ it.effect(
         },
         address: "https://hq.invalid",
         orgId: "org",
-        fetch: () => Promise.resolve(Response.json({ ticket: "t 1", expiresIn: 60 })),
+        fetch: () => Promise.reject(new Error("no request")),
         accessToken: () => Promise.resolve({ token: "person", expiresAt: "2099-01-01T00:00:00Z" }),
-        openSocket: (url, on) => {
+        openSocket: (url, _protocols, on) => {
           urls.push(url);
           queueMicrotask(() => {
             on.open();
@@ -367,9 +367,55 @@ it.effect(
           }),
         ),
       );
-      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?ticket=t%201&wire=14"]);
+      expect(urls).toEqual(["wss://hq.invalid/api/structure/ws?wire=14&pack=gzip"]);
       expect(reloads).toBe(1);
       expect(failure).toMatchObject({ outcome: "definitive-refusal", code: "reload_required" });
+    }),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | if (!opened) return never(); → if (!opened) return on.close(code);
+it.effect(
+  "AD-TICKET-BACK: Where a connection with the session never opens, the same opening goes by a ticket and tells HQ so; breaks: a person whose network refuses the connection's protocol list signs in to a page that never fills",
+  () =>
+    Effect.gen(function* () {
+      const urls: Array<string> = [];
+      const api = makeHqApi({
+        reloadRequired: () => {},
+        address: "https://hq.invalid",
+        orgId: "org",
+        fetch: () => Promise.resolve(Response.json({ ticket: "t 1", expiresIn: 60 })),
+        accessToken: () => Promise.reject(new Error("no door")),
+        openSocket: (url, protocols, on) => {
+          urls.push(url);
+          queueMicrotask(() => {
+            if (protocols.length > 0) return on.close(1006);
+            on.open();
+            on.message("v1");
+            on.close(4410);
+          });
+          return { send: () => {}, close: () => {} };
+        },
+        now: () => 0,
+        kept: {
+          read: () => ({ token: "session", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+          keep: () => {},
+          forget: () => {},
+        },
+      });
+      const heard: Array<string> = [];
+      yield* Effect.exit(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { messages } = yield* makeHqWire(api).open(Effect.void);
+            yield* Stream.runForEach(messages, (text) => Effect.sync(() => heard.push(text)));
+          }),
+        ),
+      );
+      expect(heard).toEqual(["v1"]);
+      expect(urls).toEqual([
+        "wss://hq.invalid/api/structure/ws?wire=14&pack=gzip",
+        "wss://hq.invalid/api/structure/ws?ticket=t+1&after=session&wire=14&pack=gzip",
+      ]);
     }),
 );
 
