@@ -36,6 +36,13 @@ export const ROW_BOX =
   "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.5rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)] pointer-coarse:has-data-[zerops-surface=sidebar-project-release-press]:[--menu-release-room:2.75rem] pointer-coarse:[&_[data-slot=row-line]]:pe-(--menu-release-room,0px) pointer-coarse:@max-[15rem]/menu:[--menu-verbs-room:0px] pointer-coarse:@max-[15rem]/menu:[&_[data-slot=row-line]]:pe-[calc(var(--menu-release-room,0px)+var(--menu-verbs-n,0)*2.25rem)]";
 
 /**
+ * Where a press at the second line's end stands. On touch it clears the release mark's press with its
+ * hit area, and in a narrow menu the controls too.
+ */
+export const ROW_LINE_END =
+  "end-[calc(0.5rem+var(--menu-release-room,0px)*1.3)] pointer-coarse:@max-[15rem]/menu:end-[calc(0.5rem+var(--menu-release-room,0px)*1.3+var(--menu-verbs-n,0)*2.25rem)]";
+
+/**
  * What a row's meta keeps for its places' tag: the meta's width before the time and the controls'
  * room (`--menu-end-w`), where the tag stands. Drawn nothing; `useTagsRoom` folds the tag to its dot
  * where this is narrower than the whole tag.

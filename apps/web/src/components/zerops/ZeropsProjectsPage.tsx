@@ -1741,8 +1741,12 @@ export function ZeropsProjectsContent({
       ) : undefined;
     const name = rowName(mateFacts, candidate.project.id);
     const { tint, shape } = rowFace(mateFacts, candidate.project.id);
-    // On a project's card and page its line's verb stands on a line of its own (`renderLineVerb`).
-    const verbApart = (layout === "row" || layout === "page-card") && mateLineHoldsVerb(action);
+    // On a project's card and page its line's verb stands on a line of its own (`renderLineVerb`),
+    // unless the line is the wait's own, which holds its press.
+    const verbApart =
+      (layout === "row" || layout === "page-card") &&
+      mateLineHoldsVerb(action) &&
+      renderWaitLine(candidate) === undefined;
     const line = renderMateLine(candidate, presentation, action, live, busy, !verbApart);
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.

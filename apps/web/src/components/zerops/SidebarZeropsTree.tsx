@@ -213,6 +213,7 @@ import {
   MateSettingsMark,
   ProjectPageMark,
   ROW_BOX,
+  ROW_LINE_END,
   ROW_TAGS,
   TITLE_END,
   TagsRoom,
@@ -2911,7 +2912,10 @@ function MateRowView<T extends RosterCandidate>({
       {!mayOpen || noAccess || actions === undefined || actions.operation.length === 0 ? null : (
         // Its stopped operation's End and Continue as HQ offers them, at its stopped line's end.
         <span
-          className="absolute end-2 bottom-2 flex gap-1 bg-sidebar ps-1"
+          className={cn(
+            "absolute bottom-2 z-3 flex gap-1 bg-(--menu-ground,var(--color-sidebar)) ps-1",
+            ROW_LINE_END,
+          )}
           data-row-control=""
           data-zerops-surface="sidebar-mate-operation"
         >
@@ -2929,7 +2933,7 @@ function MateRowView<T extends RosterCandidate>({
         </span>
       )}
       {outsideHq || retainedReply === undefined ? null : (
-        <span className="absolute end-2 bottom-2.5 text-caption">
+        <span className={cn("absolute bottom-2.5 text-caption", ROW_LINE_END)}>
           <InlineDoor
             to="away"
             render={

@@ -55,7 +55,8 @@ export function MateLinkMarker({
           <span className="truncate @max-sm/header-actions:hidden">Reconnecting…</span>
         </PopoverTrigger>
         <PopoverPopup className="max-w-80" initialFocus={false} variant="tooltip">
-          {cause ?? words}
+          {words}
+          {cause === undefined ? null : <span className="block">{cause}</span>}
         </PopoverPopup>
       </Popover>
     </Text>

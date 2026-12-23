@@ -1272,9 +1272,17 @@ const DEMO_TASKS: TasksPanelContent = {
   ),
 };
 
+const HELD_BAR: MateBar = {
+  ...DEMO_BAR,
+  backlog: [backlogRow("task-frost", "Warn before the first frost", false)],
+};
 const HELD_TASKS: TasksPanelContent = {
   ...DEMO_TASKS,
   press: (row) => (row.act === undefined ? null : <HeldTaskPress label={row.act.word} />),
+  assign: (row) =>
+    row.open.kind !== "task" || row.word !== undefined ? null : (
+      <HeldTaskPress label="Assign to Lark" />
+    ),
 };
 
 const WIDE_FIXTURES = {
@@ -1284,7 +1292,7 @@ const WIDE_FIXTURES = {
   "p130-drafts-later-list": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, true),
   "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
   "p133-github-hold-list": draftsStage(GITHUB_HOLD_BAR, DRAFTS_WORDS, true),
-  "p148-held-list": stage(WIDE, DEMO_BAR, { tasks: HELD_TASKS, open: "tasks" }),
+  "p148-held-list": stage(WIDE, HELD_BAR, { tasks: HELD_TASKS, open: "tasks" }),
   "p134-conflict-list": draftsStage(CONFLICT_BAR, CONFLICT_WORDS, true),
   "p132-unread-changes-list": draftsStage(
     {
@@ -1436,7 +1444,7 @@ const WIDE_FIXTURES = {
   "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "tasks" }),
   "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "tasks" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "tasks" }),
-  "p149-390-held": stage(onPhone(390), DEMO_BAR, { tasks: HELD_TASKS, open: "tasks" }),
+  "p149-390-held": stage(onPhone(390), HELD_BAR, { tasks: HELD_TASKS, open: "tasks" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "tasks" }),
   "p107-320-mate": stage(onPhone(320), BAR, { open: "tasks" }),
   "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),

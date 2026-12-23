@@ -1188,6 +1188,14 @@ function releaseFirstSet() {
   };
 }
 
+/** `?state=release-mark-stopped`: the same mark on a row whose stopped operation offers both presses. */
+const STOPPED_PRESSES = (["End", "Continue"] as const).map((word) => ({
+  id: word,
+  word,
+  label: `${word} Wren's setup`,
+  onSelect: () => {},
+}));
+
 /** `?state=release-mark`: six merged changes wait for production, the project row's one mark. */
 function releaseMarkSet() {
   const groupId = "harbor";
@@ -1775,7 +1783,7 @@ const FIXTURES: {
           ? crewWaitsSet()
           : MENU_STATE === "crew-glance" || MENU_STATE === "crew-glance-colleague"
             ? crewGlanceSet(MENU_STATE === "crew-glance-colleague")
-            : MENU_STATE === "release-mark"
+            : MENU_STATE === "release-mark" || MENU_STATE === "release-mark-stopped"
               ? releaseMarkSet()
               : MENU_STATE === "release-first"
                 ? releaseFirstSet()
@@ -2200,7 +2208,7 @@ function SidebarFrame({
               getOwner={(item) => FIXTURES.owners.get(item.project.id)}
               getMateActions={(item, live) => ({
                 muted: item.project.id === "notes-iris",
-                operation: [],
+                operation: MENU_STATE === "release-mark-stopped" ? STOPPED_PRESSES : [],
                 toggleUnread: () => {},
                 ...(live?.face === "working" ? { stop: () => {} } : {}),
               })}

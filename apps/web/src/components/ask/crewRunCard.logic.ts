@@ -854,7 +854,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
       return [
         [
           piece.task.id,
-          { ...fix, piece: piece.task.id, about: stop === undefined ? undefined : `${stop}.` },
+          { ...fix, piece: piece.task.id, about: stop === undefined ? undefined : sentence(stop) },
         ] as const,
       ];
     });

@@ -34,7 +34,7 @@ export interface CallSaid {
 export interface Call {
   readonly link: "connecting" | "live" | "dropped" | "ended";
   readonly ending: CallEnding | null;
-  /** It connects longer than a moment, or nobody has spoken since it began. */
+  /** It connects longer than a moment. */
   readonly slow: boolean;
   readonly greeted: boolean;
   readonly muted: boolean;

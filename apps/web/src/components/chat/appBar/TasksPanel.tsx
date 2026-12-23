@@ -155,14 +155,16 @@ export function TaskPress({
   );
   return (
     <>
-      {held === undefined ? (
-        button
-      ) : (
-        <Tooltip>
-          <TooltipTrigger render={button} />
-          <TooltipPopup>{held}</TooltipPopup>
-        </Tooltip>
-      )}
+      <span className={cn("flex shrink-0", way?.underPointer === true && UNDER_POINTER)}>
+        {held === undefined ? (
+          button
+        ) : (
+          <Tooltip>
+            <TooltipTrigger render={button} />
+            <TooltipPopup>{held}</TooltipPopup>
+          </Tooltip>
+        )}
+      </span>
       {said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} />}
     </>
   );
@@ -173,8 +175,14 @@ const SECTION_TITLE = "min-w-0 px-2 font-medium";
 /** What came of a row's press, on a line of its own under the row, at its title's edge. */
 const PRESS_SAID = "order-last w-full ps-12 pb-2.5";
 
+/** A press drawn while its row is pointed at or holds the focus, and always on touch. */
+const UNDER_POINTER =
+  "opacity-0 transition-opacity duration-200 ease-out-strong group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 pointer-fine:group-hover/row:opacity-100";
+
 /** What a row's press tells the drawing over the list: pointed at, and on its way. */
 interface RowWay {
+  /** The press alone waits for the pointer: its answer and its spinner always show. */
+  readonly underPointer: boolean;
   readonly onPressPoint: (on: boolean) => void;
   readonly onPending: (pending: boolean) => void;
 }
@@ -206,10 +214,11 @@ function TaskRow({
   const { key } = row;
   const way = useMemo<RowWay>(
     () => ({
+      underPointer: waiting,
       onPressPoint: (on) => onPressPoint(key, on),
       onPending: (pending) => onPending(key, pending),
     }),
-    [key, onPending, onPressPoint],
+    [key, onPending, onPressPoint, waiting],
   );
   return (
     <li
@@ -246,16 +255,8 @@ function TaskRow({
         </span>
       </Button>
       {press === null ? null : (
-        <span
-          className={cn(
-            // Its press keeps the row's own line, what came of it takes the next one.
-            waiting ? "flex shrink-0" : "contents",
-            waiting &&
-              "opacity-0 transition-opacity duration-200 ease-out-strong group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 pointer-fine:group-hover/row:opacity-100",
-          )}
-        >
-          <RowWayContext value={way}>{press}</RowWayContext>
-        </span>
+        // Its press keeps the row's own line, what came of it takes the next one.
+        <RowWayContext value={way}>{press}</RowWayContext>
       )}
       <OpensSign />
     </li>

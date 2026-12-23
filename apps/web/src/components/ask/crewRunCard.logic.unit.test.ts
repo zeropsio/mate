@@ -992,6 +992,21 @@ it("AK-TWORETRIES: Two stopped pieces of one builder each say why beside their o
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | about: stop === undefined ? undefined : sentence(stop) → about: stop === undefined ? undefined : `${stop}.`
+it("AK-ONESTOP: A stopped piece's reason that already ends its sentence keeps its one full stop beside the piece's press", () => {
+  const stopped = taskOf("task-17");
+  const parked = FIXTURE.attention.find((need) => need.id === "parked:task-17")!;
+  const card = crewRunCard(
+    input(
+      crewOn({
+        attention: [{ ...parked, text: "Codex stopped unexpectedly." }],
+        board: { tasks: [stopped, { ...stopped, id: "task-18", number: stopped.number + 1 }] },
+      }),
+    ),
+  );
+  expect(card?.press?.about?.endsWith(": codex stopped unexpectedly.")).toBe(true);
+});
+
 // witness: apps/web/src/components/ask/crewRunCard.logic.ts | const open = pieces.filter((piece) => !piece.done && !piece.dropped); → const open = pieces;
 it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke and what is being built first, then what is planned in the plan's order, then what is finished or dropped, each once; breaks: a plan's finished pieces push the ones under way out of sight", () => {
   const piece = (id: string, fields: Partial<CrewRunPiece> = {}): CrewRunPiece => ({
