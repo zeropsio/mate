@@ -30,7 +30,7 @@ import {
   UNARCHIVE_ON_GITHUB,
 } from "../standingTable.ts";
 import { mergedInWords } from "../mergeRefusal.ts";
-import { isRecipeChange } from "../projectFlow.ts";
+import { isDesignChange, isRecipeChange } from "../projectFlow.ts";
 import { requestedChangesOf, requiredChecksOf } from "../githubWait.ts";
 import { changeReviewWriteOffers, workRevisionInProgress } from "./changeReviewOffers.ts";
 import { gitStageForMerge, stageLine, type StageStanding } from "./stageLine.ts";
@@ -463,6 +463,7 @@ type TaskStanding = {
 };
 
 export type WorkChangeEvidence = {
+  readonly title?: string | undefined;
   readonly asked?: HqChange["asked"] | undefined;
   readonly authorUserId?: HqChange["authorUserId"] | undefined;
 } & {
@@ -653,7 +654,11 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const standing = row.standing ?? undefined;
   const draft = standing?.draft;
   const change = standing?.change;
-  const { state, stands } = row;
+  const { stands } = row;
+  const repos = evidence?.repos ?? [];
+  const design = isDesignChange({ repos, title: evidence?.title });
+  // A release tags the repository a design is in, and nothing runs it: it stays merged.
+  const state = design && row.state === "live" ? "merged" : row.state;
   const dropped = change?.kind === "dropped" || (state === "ended" && row.change != null);
   const aftermath =
     detail !== undefined
@@ -695,7 +700,6 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
   const build = evidence?.previewBuild;
   const reason = row.reason ?? previewFailureReason(build);
   const merge = evidence?.merge;
-  const repos = evidence?.repos ?? [];
   // Each repository's landing: the detail's own, else the merged attempt's.
   const landings = repos.flatMap(({ repo, mergedSha }) => {
     const sha =
@@ -1202,7 +1206,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     }
     if (change?.kind === "conflict" || next?.move === "merge-main") return clash();
     if (mateRepairs) return cell("S2", {}, writesWith());
-    if (next?.move === "wait-core") return cell("S1", {}, writesWith());
+    if (next?.move === "wait-core") return cell("S1", { design }, writesWith());
     if (change?.kind === "merge-waits" && change.reason === "setup") {
       // HQ's own merge waits for the setup; a reader HQ lets merge may merge it before.
       const setupWith = change.with ?? undefined;
@@ -1230,7 +1234,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       const drop = write("drop");
       return cell("S8", { canDrop: drop !== undefined }, writesWith(drop));
     }
-    return cell("S0", {}, writesWith());
+    return cell("S0", { design }, writesWith());
   }
 
   function merged(): WorkStepDecision {
@@ -1269,7 +1273,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
       );
     }
     // A setup change's merge says in its own words where it goes.
-    if (setup) return cell("S5", {}, { ...opts, composer: "receipt" });
+    if (setup) return cell("S5", { design }, { ...opts, composer: "receipt" });
     if (why === "history-unknown") return cell("M16", {}, { ...opts, composer: "receipt" });
     if (why === "outside-candidate" || why === "not-production")
       return cell("M7", {}, { ...opts, composer: "receipt" });

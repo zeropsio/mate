@@ -899,6 +899,8 @@ interface CellEvidence {
   readonly clashWith?: number | undefined;
   /** The open change whose merge brings the setup a change waits for (C6d: HQ's `with`). */
   readonly setupWith?: number | undefined;
+  /** A design's own change (`isDesignChange`): it has no setup files (S0, S1, S5). */
+  readonly design?: boolean | undefined;
   readonly watcher?: boolean | undefined;
   readonly canMerge?: boolean | undefined;
   /** HQ offers the reader Drop on it (S6). */
@@ -1205,11 +1207,17 @@ export const WORK_CELLS = {
    * with Drop where HQ offers it. Merged. Where it goes once merged depends on the application's
    * Production (`setupMergedWhere`), which only its card and its project's rows read.
    */
-  S0: () => quiet("not merged yet", "Its setup files aren’t merged yet."),
-  S1: () =>
+  S0: ({ design }) =>
+    quiet(
+      "not merged yet",
+      design === true ? "The design isn’t merged yet." : "Its setup files aren’t merged yet.",
+    ),
+  S1: ({ design }) =>
     running(
       "HQ is merging it",
-      "HQ checks its setup files and merges them by itself, or says why it can’t.",
+      design === true
+        ? "HQ merges the design by itself, or says why it can’t."
+        : "HQ checks its setup files and merges them by itself, or says why it can’t.",
     ),
   S2: ({ mate }) =>
     running(`${mate} is fixing it`, `HQ can’t merge it as it is. ${mate} is fixing it.`),
@@ -1223,7 +1231,13 @@ export const WORK_CELLS = {
       actor === undefined ? "waits for a merger" : `waits for ${actor}`,
       "HQ doesn’t merge this one by itself: someone who may merge it does.",
     ),
-  S5: () => quiet("merged", "Merged. Its setup files are in the merged code."),
+  S5: ({ design }) =>
+    quiet(
+      "merged",
+      design === true
+        ? "Merged. The design is in the merged code."
+        : "Merged. Its setup files are in the merged code.",
+    ),
   /** HQ can't land it and asks the reader to review it: their Merge and Drop as HQ offers them. */
   S6: ({ canMerge, canDrop }) =>
     quiet(

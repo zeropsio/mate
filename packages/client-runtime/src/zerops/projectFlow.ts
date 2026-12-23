@@ -34,7 +34,7 @@ import {
 } from "@t3tools/shared/hqChanges";
 import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
-import { RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
+import { DESIGN_CHANGE_TITLE, RECIPE_PROPOSAL_TITLE } from "@t3tools/shared/hqRecipe";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
@@ -242,6 +242,23 @@ export function flowChange(change: HqChange, hqAddress: string): FlowPullRequest
 export const isRecipeChange = (change: {
   readonly repos: ReadonlyArray<{ readonly repo: string }>;
 }): boolean => change.repos.length > 0 && change.repos.every((entry) => entry.repo === RECIPE_REPO);
+
+/**
+ * A repository of a change as a person reads it, where the change touches several: by its name, and
+ * the project's own by what it holds. It carries new parts' setup or a design, and HQ's rows do
+ * not say which.
+ */
+export const changeRepoWords = (repo: string): string =>
+  repo === RECIPE_REPO ? "project files" : repo;
+
+/**
+ * A recipe change that merges one design alone (`DESIGN_CHANGE_TITLE`): it touches no setup file
+ * and nothing that runs, so no surface speaks of setup or of Production for it.
+ */
+export const isDesignChange = (change: {
+  readonly repos: ReadonlyArray<{ readonly repo: string }>;
+  readonly title?: string | undefined;
+}): boolean => isRecipeChange(change) && change.title?.startsWith(DESIGN_CHANGE_TITLE) === true;
 
 /**
  * Keep HQ's standing with the record that said it. Navigation and detail both say it; neither

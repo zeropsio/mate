@@ -21,7 +21,7 @@ import { appProductionOf } from "../project/projectProduction.ts";
 import { previewBuildParts, previewCheckUsualMs } from "../../../zerops/partLook.ts";
 import { mirrorDivergedSince } from "../../../zerops/repoState.ts";
 import { changeByline } from "../../../zerops/work/changeByline.ts";
-import { changeWorkProcess } from "../../../zerops/work/changeWork.ts";
+import { changeReach, changeWorkProcess } from "../../../zerops/work/changeWork.ts";
 import {
   changeSheetVerdict,
   reviewGithubCheck,
@@ -243,7 +243,7 @@ export function changeSheetOf(
   const stopAt =
     step.state === undefined || step.state === "unknown"
       ? { stops: [], at: -1 }
-      : workLine(step.state, change.work?.reach);
+      : workLine(step.state, changeReach(change));
   const steps = process === undefined ? [] : processSteps(process, reader).steps;
   // Its stop is the one HQ's Work state lights, as the work's card stands it: one moment, one line.
   const tone: "danger" | "neutral" =

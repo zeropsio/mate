@@ -1,4 +1,6 @@
 import { CLASHES_WITH_MAIN, type HqChangeNext } from "@t3tools/shared/hqChanges";
+import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -32,7 +34,7 @@ import {
   type WorkChangeRecord,
   previewCheck,
 } from "./workCard.ts";
-import { changeCard, cardRun, sheetSendsBack, type CardFacts } from "./changeCard.ts";
+import { changeCard, cardRun, phaseTips, sheetSendsBack, type CardFacts } from "./changeCard.ts";
 import { pressRoute, sheetFootPresses } from "./actPresses.ts";
 import { draftlessName } from "./workTitle.ts";
 import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
@@ -3479,4 +3481,69 @@ it("WSA-RULESTOP: A Draft its rule stopped trying keeps the reader's Accept with
     ["accept-draft", "try-again"],
     ["waits-for", [9], []],
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/projectFlow.ts | isRecipeChange(change) && change.title?.startsWith(DESIGN_CHANGE_TITLE) === true → isRecipeChange(change) && change.title === DESIGN_CHANGE_TITLE
+it("WSA-DESIGNCHANGE: A change that merges a design alone speaks of the design at every stop, never of setup files or of Production, ends its way at main also once a release took it along, and its Merge promises Production nothing; breaks: a person who pressed Merge on a drawing reads that HQ checks setup files and that Production starts with it", () => {
+  const told = (
+    production: "none" | "stands",
+    moment: "judged" | "merge" | "merged" | "released",
+    title = `${DESIGN_CHANGE_TITLE}Checkout`,
+  ) => {
+    const over = moment === "merged" || moment === "released";
+    const change = {
+      ...navigationStandingLiteral(
+        31,
+        title,
+        over ? standingLiterals.mergedByRule : standingLiterals.mergeWaitsSetup,
+      ),
+      repos: [{ repo: RECIPE_REPO, hasHead: true }],
+      ...(over
+        ? {}
+        : {
+            standing: { draft: null, change: { kind: "mergeable" as const } },
+            next:
+              moment === "judged"
+                ? ({ who: null, move: "wait-core" } as const)
+                : ({ who: ["dana"], move: "merge" } as const),
+            may: moment === "merge" ? (["merge"] as const) : [],
+          }),
+      work: {
+        key: "c:31",
+        title,
+        stands: null,
+        state:
+          moment === "released"
+            ? ("live" as const)
+            : moment === "merged"
+              ? ("merged" as const)
+              : ("checked" as const),
+        reach: { production: true },
+      },
+    };
+    const who = { mateName: "Opal", userId: "dana", person: () => "Dana" };
+    const step = changeWorkStep(change, who);
+    const people = changeWorkPeople(
+      change,
+      { accept: false, merge: moment === "merge", waits: step.waits },
+      who,
+    );
+    const { process } = changeWorkProcess(
+      change,
+      { step, people, presses: moment === "merge" ? ["merge"] : [] },
+      { ...who, mate: lark },
+    );
+    if (process === null) throw new Error("no moment");
+    const facts = { number: 31, app: "Shop", appProduction: production };
+    const { stop, last } = changeCard(process, reader(people.reader), facts);
+    const { says, wrong, presses } = cardSeen(process, reader(people.reader), facts);
+    const tips = phaseTips(process, 1, facts, presses);
+    const words = JSON.stringify([step.word, step.explain, says, wrong, presses, tips]);
+    return [stop <= last, last, /setup|Production/iu.test(words)];
+  };
+  const moments = (["judged", "merge", "merged", "released"] as const).flatMap((moment) =>
+    (["none", "stands"] as const).map((production) => told(production, moment)),
+  );
+  expect(moments).toEqual(moments.map(() => [true, 2, false]));
+  expect(told("none", "judged", "Add a cache")).toEqual([true, 3, true]);
 });

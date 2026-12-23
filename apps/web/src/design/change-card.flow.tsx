@@ -1048,6 +1048,24 @@ export default defineFlow(states, {
       process: { ...mergedWith, setup: true },
       facts: facts({ appProduction: "stands", releaseGate: undefined }),
     },
+    "design-merging": {
+      title: "Design: Checkout",
+      process: {
+        ...work,
+        step: hqStep("checked", "HQ is merging it", { tone: "busy", cell: "S1" }),
+        at: "setup",
+        by: "hq",
+        merger: { kind: "mate" },
+        setup: true,
+        design: true,
+      },
+      facts: facts({ appProduction: "stands" }),
+    },
+    "design-merged": {
+      title: "Design: Checkout",
+      process: { ...mergedWith, setup: true, design: true, way: {} },
+      facts: facts({ appProduction: "stands", releaseGate: undefined }),
+    },
     "stage-failed": {
       process: { ...mergedWith, stage: "failed", release: { tag: "v0.2.1", state: "ready" } },
     },

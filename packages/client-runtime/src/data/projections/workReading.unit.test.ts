@@ -8,6 +8,7 @@ import {
 } from "../../zerops/standingLiterals.ts";
 import { handedReading } from "./work/__fixtures__/handedWork.ts";
 import { setupChangeOf, workUnreadOf } from "./work/workReading.ts";
+import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 // witness: packages/client-runtime/src/data/projections/work/workReading.ts |     return change === undefined ? [] : [fold === undefined ? change : { ...change, fold }]; →     return change === undefined ? [] : [change];
@@ -100,14 +101,18 @@ it("PJ-CLOSEDTASK: A task's change HQ closed stays in its Mate's reading, droppe
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts | rows.filter(isRecipeChange) → rows.filter((change) => change.repos.some(({ repo }) => repo === "group"))
-it("PJ-SETUPCHANGE: The application's setup change is its open recipe change, never a code Draft that adds a part beside its code; breaks: a code Draft that adds a part is named the application's setup change", () => {
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | .filter((change) => isRecipeChange(change) && !isDesignChange(change)) → .filter((change) => isRecipeChange(change))
+it("PJ-SETUPCHANGE: The application's setup change is its open recipe change, never a code Draft that adds a part beside its code, nor a design's own; breaks: a new Mate waits for a design to merge as if it were the setup it starts from", () => {
   const code = navigationStandingLiteral(8, "Filter", standingLiterals.ready);
   const adding = { ...code, repos: [...code.repos, { repo: RECIPE_REPO, hasHead: true }] };
   const recipe = {
     ...navigationStandingLiteral(9, "Cache", standingLiterals.ready),
     repos: [{ repo: RECIPE_REPO, hasHead: true }],
   };
-  expect(setupChangeOf([adding, recipe])?.number).toBe(9);
-  expect(setupChangeOf([adding])).toBeUndefined();
+  const design = {
+    ...navigationStandingLiteral(7, `${DESIGN_CHANGE_TITLE}Checkout`, standingLiterals.ready),
+    repos: recipe.repos,
+  };
+  expect(setupChangeOf([design, adding, recipe])?.number).toBe(9);
+  expect(setupChangeOf([design, adding])).toBeUndefined();
 });

@@ -10,7 +10,7 @@ import type { HqPullRequest } from "@t3tools/shared/hqGithub";
 
 import { changeUsesGithub, type PressContext } from "../applicationLadder.ts";
 import { baseNote } from "../baseNote.ts";
-import { isRecipeChange } from "../projectFlow.ts";
+import { changeRepoWords, isDesignChange, isRecipeChange } from "../projectFlow.ts";
 import type { StandingReader } from "../standingReader.ts";
 import { mergedByOf } from "./changeByline.ts";
 import { standingFacts } from "../standingTable.ts";
@@ -49,6 +49,7 @@ import {
 /** HQ's record of a change, as far as its moment reads it: its navigation row or its detail. */
 export interface ChangeWorkRecord extends WorkChangeRecord {
   readonly number: number;
+  readonly title?: string | undefined;
   /** HQ's Work verdict: its detail record's, which navigation never carries. */
   readonly work?: HqChange["work"] | undefined;
   /** Each repository it touches, in its merge order, with its route and pull request there. */
@@ -186,6 +187,17 @@ function mergedWhoOf(
 }
 
 /**
+ * How far a change can go: HQ's reach of it, and none for a design's own change, which nothing
+ * runs though a release tags the repository it is in.
+ */
+export const changeReach = (
+  change: Pick<ChangeWorkRecord, "work" | "repos" | "title">,
+): NonNullable<ChangeWorkRecord["work"]>["reach"] =>
+  isDesignChange({ repos: change.repos ?? [], title: change.title })
+    ? undefined
+    : change.work?.reach;
+
+/**
  * The one moment a change stands at, for its Mate and the reader: its Accepts as HQ offers them in
  * HQ's order, its pull request, its Preview check, its hold, its merge, Stage and release.
  */
@@ -249,7 +261,9 @@ export function changeWorkProcess(
   const pullRequest = openedPullRequest(
     change.repos?.find((entry) => entry.pullRequest !== undefined)?.pullRequest,
   );
-  const reach = change.work?.reach;
+  const repos = change.repos ?? [];
+  const design = isDesignChange({ repos, title: change.title });
+  const reach = changeReach(change);
   const setupVerdict = change.work?.setup;
   const facts: WorkChangeFacts = {
     number: change.number,
@@ -269,8 +283,11 @@ export function changeWorkProcess(
       ? {
           repoMerges: change.repos.map(({ repo, mergedSha, landedOutside }) =>
             mergedSha == null
-              ? { repo }
-              : { repo, merged: landedOutside === true ? "on GitHub" : "in Mate" },
+              ? { repo: changeRepoWords(repo) }
+              : {
+                  repo: changeRepoWords(repo),
+                  merged: landedOutside === true ? "on GitHub" : "in Mate",
+                },
           ),
         }
       : {}),
@@ -299,7 +316,8 @@ export function changeWorkProcess(
     mateWait,
     ...(includes === undefined ? {} : { includes: includes.numbers.map(named) }),
     ...(waitsOn === undefined ? {} : { waitsOn: named(waitsOn) }),
-    setup: isRecipeChange({ repos: change.repos ?? [] }),
+    setup: isRecipeChange({ repos }),
+    ...(design ? { design } : {}),
     ...(setupWaits?.kind === "merge-waits" &&
     setupWaits.reason === "setup" &&
     setupWaits.with != null

@@ -122,6 +122,8 @@ export interface CardStatus {
 export interface ChangeCardModel {
   readonly now: ChangeNow;
   readonly stop: PathStop;
+  /** Where its way ends: Production, and main for a design, which nothing runs. */
+  readonly last: PathStop;
   /** The stop a move under way goes to. */
   readonly toward?: PathStop | undefined;
   /** Something moves here now: its stop breathes. */
@@ -318,7 +320,12 @@ const ROWS: {
   "stage-failed": (_, at) => ({ status: { wrong: "Stage didn’t build" }, ...releasePress(at) }),
   "merged-setup": (_, at) =>
     mainSays(at) ?? {
-      status: { says: setupMergedWhere(at.facts.appProduction, at.work.setupVerdict) ?? "Merged" },
+      status: {
+        says:
+          at.work.design === true
+            ? "Merged"
+            : (setupMergedWhere(at.facts.appProduction, at.work.setupVerdict) ?? "Merged"),
+      },
     },
   "goes-live": ({ tag, others }, at) => {
     const goes = LINK_WORDS.inRelease(tag, others);
@@ -368,6 +375,7 @@ export function changeCard(
   return {
     now,
     stop,
+    last: work.design === true ? 2 : 3,
     moves: row.moves === true,
     ...(row.toward === undefined ? {} : { toward: row.toward }),
     ...(row.status === undefined || Object.values(row.status).every((part) => part === undefined)
@@ -496,7 +504,7 @@ export interface PhaseTip {
  * the work there, named against where it stands. Where the work stands the path itself says.
  */
 export function phaseTips(
-  process: Pick<WorkProcess, "mate" | "setup" | "setupVerdict">,
+  process: Pick<WorkProcess, "mate" | "setup" | "design" | "setupVerdict">,
   at: PathStop | -1,
   facts: { readonly number: number | undefined; readonly app: string } & Pick<
     CardFacts,
@@ -564,6 +572,32 @@ export function phaseTips(
         : "Putting a version live takes it here.",
     );
   };
+  if (process.design === true)
+    // A design's own change is drawn before it is one, and nothing runs it: HQ merges it by itself.
+    return [
+      tip(
+        0,
+        { passed: "It was drawn.", here: "It is drawn.", ahead: "It is drawn." },
+        "A design saves by itself as it is drawn. It is on its way once somebody presses Merge on its canvas.",
+        undefined,
+      ),
+      tip(
+        1,
+        {
+          passed: "It was ready to merge.",
+          here: "It is ready to merge.",
+          ahead: "Ready to merge once HQ can merge it.",
+        },
+        "HQ merges a design by itself: it changes nothing that runs.",
+        undefined,
+      ),
+      tip(
+        2,
+        { passed: "It was merged.", here: "It is merged.", ahead: "Not merged yet." },
+        "The merged code holds the design, for every Mate of the project.",
+        undefined,
+      ),
+    ];
   if (process.setup === true)
     // A setup change passes no Draft and no Preview: its Mate changes the setup files on its
     // branch; HQ merges it by itself unless it changes how Stage or Production is built, which a
@@ -813,7 +847,7 @@ function mergeAdds(work: WorkProcess, { appProduction }: CardFacts): string {
   const adds = "Adds it to the merged code";
   const reach = work.setupVerdict?.reach;
   const where =
-    work.at === "setup"
+    work.at === "setup" && work.design !== true
       ? setupMergedWhere(appProduction, reach === undefined ? undefined : { reach })
       : undefined;
   return where === undefined ? adds : `${adds}: ${where}`;

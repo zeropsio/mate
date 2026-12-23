@@ -653,6 +653,8 @@ export interface WorkChangeFacts {
   readonly waitsOn?: ProcessNamedDraft | undefined;
   /** A change of the application's setup files (`isRecipeChange`): never a Draft. */
   readonly setup?: boolean | undefined;
+  /** That change is a design's own (`isDesignChange`). */
+  readonly design?: boolean | undefined;
   /** The open change whose merge brings the setup it waits for, where HQ names one. */
   readonly setupWith?: number | undefined;
 }
@@ -732,6 +734,7 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
       : {}),
     ...(change.clashes === undefined ? {} : { clashes: change.clashes }),
     ...(change.setup === true ? { setup: true as const } : {}),
+    ...(change.design === true ? { design: true as const } : {}),
     ...(change.setup === true
       ? { setupVerdict: { setup: change.setupVerdict, reach: change.reach } }
       : {}),

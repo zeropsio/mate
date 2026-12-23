@@ -401,7 +401,7 @@ it('MN292: A dev server that only runs, with no address to open, is not told as 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/work/workReading.ts | rows.filter(isRecipeChange) → rows.filter(() => false)
+// witness: packages/client-runtime/src/data/projections/work/workReading.ts | .filter((change) => isRecipeChange(change) && !isDesignChange(change)) → .filter(() => false)
 it("MN295: A stand-up stopped because something it needs is missing offers Review of the project's open setup change where the result reads one, and no press where it reads none; breaks: the person is not led to the change the setup waits on", () => {
   const waits = standupWaitsOnSetupReport.props;
   expect(resultRows(waits.outcome, waits.facts).map((row) => row.action)).toMatchObject([

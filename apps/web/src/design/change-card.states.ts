@@ -223,6 +223,8 @@ export default {
     { id: "github-checks", label: "Checked, GitHub's own checks still run: HQ's words, no Merge" },
     { id: "setup-merge", label: "A setup change: Merge alone, at In review" },
     { id: "setup-merged", label: "A setup change merged: where Production takes it" },
+    { id: "design-merging", label: "A design's own change: HQ merges it by itself, no Live stop" },
+    { id: "design-merged", label: "A design merged: no word of setup or Production" },
     { id: "stage-failed", label: "Merged, Stage didn't build it" },
     { id: "release-failed", label: "Merged, its release didn't go live: Review release…" },
     { id: "minimised", label: "Minimised to one row: merged, its short words" },

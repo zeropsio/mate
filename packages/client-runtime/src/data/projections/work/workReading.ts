@@ -10,7 +10,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import { changeReleaseHistory, type LandedRelease } from "../../../zerops/changeHistory.ts";
-import { isRecipeChange } from "../../../zerops/projectFlow.ts";
+import { isDesignChange, isRecipeChange } from "../../../zerops/projectFlow.ts";
 import { type ChangeFold, changeFolds } from "../../../zerops/work/changeFold.ts";
 import type { WorkNextRelease } from "../../../zerops/work/workCard.ts";
 import { navigationRowDrawn } from "./changeRecordDrawn.ts";
@@ -143,10 +143,12 @@ export function workUnreadOf(
 /**
  * The open change that holds the application's setup, among the open changes navigation lists: a
  * recipe change (`isRecipeChange`), the first where there are several; a code change that adds a
- * part touches the setup repository too and is no setup change.
+ * part touches the setup repository too and is no setup change, nor is a design's own.
  */
 export function setupChangeOf(
   rows: ReadonlyArray<HqNavigationChange>,
 ): HqNavigationChange | undefined {
-  return rows.filter(isRecipeChange).sort((left, right) => left.number - right.number)[0];
+  return rows
+    .filter((change) => isRecipeChange(change) && !isDesignChange(change))
+    .sort((left, right) => left.number - right.number)[0];
 }

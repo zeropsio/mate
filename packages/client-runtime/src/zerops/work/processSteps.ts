@@ -435,6 +435,8 @@ export type WorkProcess = {
    * where HQ says a release carries it to Production (`reach`).
    */
   readonly setup?: true | undefined;
+  /** That change is a design's own (`isDesignChange`): it holds no setup file, and nothing runs it. */
+  readonly design?: true | undefined;
   /** What HQ's Work says of a merged setup change: its verdict on the merge and its reach. */
   readonly setupVerdict?: SetupMerged | undefined;
   /**

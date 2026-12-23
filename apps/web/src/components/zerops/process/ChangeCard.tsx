@@ -1155,6 +1155,7 @@ function OpenCard({
           </div>
           <Path
             at={pathAt}
+            last={model.last}
             tips={tips}
             failed={crew?.failed === true}
             pulse={(leads ? crew.pulse : model.moves) || pressing}
@@ -1786,6 +1787,7 @@ type PathSize = "card" | "sheet";
  */
 function Path({
   at: stands,
+  last = 3,
   tips,
   failed,
   pulse,
@@ -1795,6 +1797,8 @@ function Path({
 }: {
   /** Where the work stands; `null` before anyone has it: no stop is lit. */
   readonly at: PathStop | null;
+  /** The stop its way ends at. */
+  readonly last?: PathStop | undefined;
   /** What each stop says, hovered or tapped; none, they say nothing. */
   readonly tips: ReadonlyArray<PhaseTip> | undefined;
   /** The stop it stands at wears the failed ink. */
@@ -1829,7 +1833,7 @@ function Path({
       )}
       data-slot="path"
     >
-      {STOPS.map((stop) => (
+      {STOPS.slice(0, last + 1).map((stop) => (
         <Fragment key={stop}>
           {stop === 0 ? null : (
             <Connector
@@ -1936,6 +1940,7 @@ export function ChangeCardExpanded({
     <>
       <Path
         at={model.stop}
+        last={model.last}
         tips={tips}
         failed={false}
         pulse={model.moves || pressing}

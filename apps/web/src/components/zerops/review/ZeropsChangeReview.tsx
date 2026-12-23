@@ -29,6 +29,7 @@ import {
   type BaseNote,
   type ConversationReader,
 } from "@t3tools/client-runtime/zerops";
+import { changeRepoWords } from "@t3tools/client-runtime/zerops/projectFlow";
 import type {
   ProcessAct,
   ProcessCheckPart,
@@ -1502,7 +1503,7 @@ function RepoChoice({
     >
       {repos.map((repo) => (
         <Toggle key={repo} value={repo}>
-          {repo}
+          {changeRepoWords(repo)}
         </Toggle>
       ))}
     </ToggleGroup>
