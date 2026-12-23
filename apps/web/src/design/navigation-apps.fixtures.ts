@@ -74,6 +74,7 @@ const boardRecordFields: Record<keyof BoardRecord, true> = {
   id: true,
   boardRevision: true,
   intake: true,
+  card: true,
 };
 const boardFields: ReadonlySet<string> = new Set(Object.keys(boardRecordFields));
 

@@ -32,16 +32,20 @@ export function CardBoard({
   groupId,
   project,
   tasks,
+  counts,
 }: {
   readonly groupId: string;
   /** The project's name, for what "+ N more" says to a screen reader. */
   readonly project: string;
   /** HQ's tasks of the project as the card read them. */
   readonly tasks: BoardTasks;
+  /** How many tasks each lane has where `tasks` holds only its first; `null`: `tasks` holds all. */
+  readonly counts: { readonly progress: number; readonly queued: number } | null;
 }) {
   const glance = useBoardGlance(groupId, tasks);
   return CARD_LANES.map((lane) => (
     <CardLane
+      count={counts?.[lane.id] ?? glance[lane.id].length}
       faceOf={glance.faceOf}
       groupId={groupId}
       key={lane.id}
@@ -58,6 +62,7 @@ function CardLane({
   project,
   name,
   rows,
+  count,
   shown,
   faceOf,
 }: {
@@ -65,13 +70,14 @@ function CardLane({
   readonly project: string;
   readonly name: string;
   readonly rows: ReadonlyArray<BoardRow>;
+  readonly count: number;
   readonly shown: number;
   readonly faceOf: (projectId: string) => BoardFace | undefined;
 }) {
   // A lane its card painted without grows in when its first task comes, top first.
   const [paintedWith] = useState(rows.length > 0);
   if (rows.length === 0) return null;
-  const more = rows.length - shown;
+  const more = count - shown;
   return (
     <section
       aria-label={`${name} in ${project}`}
@@ -85,7 +91,7 @@ function CardLane({
           !paintedWith && "min-h-0 overflow-clip [overflow-clip-margin:4px]",
         )}
       >
-        <SectionHeader count={rows.length} level={3} size="panel" title={name} />
+        <SectionHeader count={count} level={3} size="panel" title={name} />
         {/* A row's own room is 4 px wider than a Mate's: drawn back, its mark, words and time stand
             on theirs. */}
         <div className="-mx-1 grid gap-0.5">

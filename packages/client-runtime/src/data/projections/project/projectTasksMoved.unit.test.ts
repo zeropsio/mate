@@ -4,7 +4,7 @@ import { accountOf } from "../../__fixtures__/operations.ts";
 import { hqAppBoardScope, type HqAppBoardValue } from "../../families/hqNavigation.ts";
 import type { AccountInput } from "../../reducer.ts";
 import { readsOfState } from "../../store.ts";
-import { projectTasksMoved } from "./index.ts";
+import { projectBoardCard, projectTasksMoved } from "./index.ts";
 
 const key = { orgId: "org", appId: "app" };
 
@@ -44,6 +44,22 @@ it("PD-MOVED-UNSAID: A project whole navigation holds no Board revision row for 
   const store = accountOf([navigation([]), { kind: "hq-ready", scopes }]);
   try {
     expect(projectTasksMoved.derive(readsOfState(store.state()), key)).toBe(true);
+  } finally {
+    store.close();
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/project/index.ts | knownAppBoard(read, appId)?.card ?? null → null
+it("PD-CARD: A project's card shows the tasks and the counts navigation carries of its Board, and says none from an HQ that sends no card; breaks: every opening asks each card's Board of HQ", () => {
+  const store = accountOf([]);
+  const card = () => projectBoardCard.derive(readsOfState(store.state()), key);
+  const board = { making: 4, notStarted: 7, tasks: [] };
+  try {
+    expect(card()).toBeNull();
+    store.dispatch(navigation([{ id: key.appId, boardRevision: 17 }]));
+    expect(card()).toBeNull();
+    store.dispatch(navigation([{ id: key.appId, boardRevision: 18, card: board }], 2));
+    expect(card()).toEqual(board);
   } finally {
     store.close();
   }

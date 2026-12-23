@@ -33,7 +33,11 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { hqMatesAnswered } from "@t3tools/client-runtime/data/projections/mate";
-import { projectTasksMoved } from "@t3tools/client-runtime/data/projections/project";
+import {
+  projectBoardCard,
+  projectTasksMoved,
+  type ProjectBoardCard,
+} from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
 import { usePlaceLines } from "../system/usePlaceLines";
@@ -337,14 +341,16 @@ function PlaceDot({ dot }: { readonly dot: PlaceLineData["dot"] }) {
 
 const MATES_UNANSWERED = Atom.make(false);
 const MOVED_UNSAID = Atom.make<boolean | null>(null);
+const NO_CARD = Atom.make<ProjectBoardCard | null>(null);
 
 /** How long a card waits for its Board before it paints what it has: HQ may not answer. */
 const BOARD_PATIENCE_MS = 3_000;
 
 /**
- * Reads the project's Board while its card is on screen or one card's width from it: its tasks are
- * read for the cards a person can see, never for the whole organization at once, and only where
- * navigation says one of them ever moved (`projectTasksMoved`). The card holds no application's detail:
+ * Shows the project's Board once its card is on screen or one card's width from it: what navigation
+ * carries of it (`projectBoardCard`), asked of nobody. Where HQ sends no card its tasks are read, for
+ * the cards a person can see and only where one of them ever moved (`projectTasksMoved`). The card
+ * holds no application's detail:
  * what it draws is navigation's, read for every project.
  *
  * `answered` once HQ said the Board's tasks, that it has none, or why not, and its Mates'
@@ -373,11 +379,19 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
     held && orgId !== null ? { orgId, appId: groupId } : null,
     MOVED_UNSAID,
   );
-  const board = useAppTaskSource("hqAppTasks", moved === true ? groupId : null).read.setting;
+  const card = useProjection(
+    projectBoardCard,
+    held && orgId !== null ? { orgId, appId: groupId } : null,
+    NO_CARD,
+  );
+  // An HQ that sends no card has its Board asked for one.
+  const board = useAppTaskSource("hqAppTasks", moved === true && card === null ? groupId : null)
+    .read.setting;
   // Out of sight nobody waits for it: a card holds its place there, unread and not busy, until
   // seen, then stands in until it paints with its Board.
   const boardSaid =
     moved === false ||
+    card !== null ||
     board.state === "known" ||
     board.state === "failed" ||
     board.state === "withheld";
@@ -451,7 +465,8 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
     ref,
     answered: shown,
     unread: !held,
-    tasks: board.state === "known" ? board.held : null,
+    tasks: card !== null ? card.tasks : board.state === "known" ? board.held : null,
+    counts: card === null ? null : { progress: card.making, queued: card.notStarted },
   };
 }
 
@@ -838,7 +853,7 @@ function ProjectCard<T>({
   readonly ahead: boolean;
 }) {
   const { group, flow } = entry;
-  const { tasks: boardTasks, ...board } = useBoardWhileSeen(group.groupId, ahead);
+  const { tasks: boardTasks, counts, ...board } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
@@ -1024,7 +1039,12 @@ function ProjectCard<T>({
               />
             ) : null}
             {boardTasks === null ? null : (
-              <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
+              <CardBoard
+                counts={counts}
+                groupId={group.groupId}
+                project={group.name}
+                tasks={boardTasks}
+              />
             )}
             <CardMates
               addWhy={addMate?.why ?? null}

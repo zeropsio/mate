@@ -8,6 +8,7 @@
 import type { RepoListEntry, RepoRole } from "@t3tools/shared/hqChanges";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import type { HqSourceHealth } from "@t3tools/shared/hqIntake";
+import type { HqBoardCard } from "@t3tools/shared/hqStream";
 
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import type { HqAppDetailValue } from "../../families/hqAppDetail.ts";
@@ -350,6 +351,23 @@ export const projectTasksMoved: Projection<
     return read.coverage(scope) === "complete" || read.phase(scope) === "refused" ? true : null;
   },
   equals: Object.is,
+};
+
+/** What a project's card shows of its Board. */
+export type ProjectBoardCard = HqBoardCard;
+
+/**
+ * Facts: the project's Board card. Question: what does its card show of its Board? `null`:
+ * navigation says none (not said yet, or an HQ that sends no card). Demand: navigation.
+ */
+export const projectBoardCard: Projection<
+  { readonly orgId: string; readonly appId: string },
+  ProjectBoardCard | null
+> = {
+  name: "projectBoardCard",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { appId }) => knownAppBoard(read, appId)?.card ?? null,
+  equals: sameValue,
 };
 
 export interface BoardHistoryKey {

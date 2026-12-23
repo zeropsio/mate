@@ -26,7 +26,7 @@ import {
 } from "./mateLink.ts";
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision } from "./hqOffers.ts";
-import { HqSourceHealth } from "./hqIntake.ts";
+import { HqAppTask, HqSourceHealth } from "./hqIntake.ts";
 import { HqConnecting, HqPullRequest } from "./hqGithub.ts";
 import {
   CompareQuery,
@@ -1139,6 +1139,17 @@ export const HqNavigationAppDeploys = Schema.Struct({
 });
 export type HqNavigationAppDeploys = typeof HqNavigationAppDeploys.Type;
 /**
+ * An application's Board as its card shows it (mate-hq `spec/live.md`, `card`): how many of its
+ * tasks stand in each of the card's two lanes, and the first of each in the Board's order, without
+ * their brief, result, link and cost.
+ */
+export const HqBoardCard = Schema.Struct({
+  making: Schema.Int,
+  notStarted: Schema.Int,
+  tasks: Schema.Array(HqAppTask),
+});
+export type HqBoardCard = typeof HqBoardCard.Type;
+/**
  * An application's Board revision and task intake, as navigation's `tasks:<appId>` carries them
  * (spec/live.md), apart from its `app:<appId>`: served with it and withdrawn `no-access` with it.
  */
@@ -1155,6 +1166,8 @@ export const HqNavigationAppTasks = Schema.Struct({
    * task rows read again when it moves, never on a timer. Absent before the first task move.
    */
   boardRevision: Schema.optionalKey(Schema.Int),
+  /** Its Board's card; absent from an HQ that sends none, where the card reads the Board itself. */
+  card: Schema.optionalKey(HqBoardCard),
 });
 export type HqNavigationAppTasks = typeof HqNavigationAppTasks.Type;
 /**
