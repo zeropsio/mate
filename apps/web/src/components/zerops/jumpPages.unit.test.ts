@@ -15,7 +15,7 @@ it("MN-JUMPWORDS: The box finds a setting by the words people use for it, and of
   expect(firstFor("dark mode")).toEqual(appearance);
   expect(firstFor("theme")).toEqual(appearance);
   expect(firstFor("sound")).toEqual([
-    "When another chat needs you or finishes",
+    "While Mate is open",
     "/settings/notifications",
     "Settings · Notifications",
   ]);

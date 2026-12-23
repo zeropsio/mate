@@ -132,21 +132,25 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "notify-me-here",
-    title: "Notify me when I'm needed",
+    title: "Tell me when a Mate needs me",
     to: "/settings/notifications",
-    searchTerms: ["notification alert push phone iphone browser desktop question approval release"],
+    searchTerms: [
+      "notify me when I'm needed notification alert push phone iphone browser desktop question approval release",
+    ],
   },
   {
     id: "mates-that-notify",
-    title: "Mates that notify you",
+    title: "Mates you hear from",
     to: "/settings/notifications",
-    searchTerms: ["notification mute silence"],
+    searchTerms: ["mates that notify you notification mute silence quiet bell"],
   },
   {
     id: "other-chats",
-    title: "When another chat needs you or finishes",
+    title: "While Mate is open",
     to: "/settings/notifications",
-    searchTerms: ["notification sound toast popup in-app completion"],
+    searchTerms: [
+      "when another chat needs you or finishes notification sound note toast popup in-app completion",
+    ],
   },
   {
     id: "send-shortcut",

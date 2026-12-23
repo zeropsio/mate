@@ -140,22 +140,25 @@ export function useBellDevices() {
   };
 }
 
-/** Every organization of the person that has something to say, read through its own HQ session. */
 /**
- * A Mate as its menu row names it, its application then itself: "Tea · Mira", and the person's own
- * Chief alone. HQ's list spells a Mate's project out ("Tea - Mira"), the name of one in an
- * organization that is not open.
+ * A Mate as its menu row names it, its application then itself ("Tea", "Mira"), and the person's
+ * own Chief, which is every project's. HQ's list spells a Mate of an organization that is not open
+ * as its project, then itself ("Tea - Mira").
  */
 export function ringingMateName(
   row: Pick<MateRowFacts, "name" | "application"> | undefined,
   chief: boolean,
   listed: string,
-): string {
-  if (chief) return CHIEF_NAME;
-  if (row?.application !== undefined) return `${row.application.name} · ${row.name}`;
-  return listed === "" ? "Unnamed Mate" : listed;
+): { readonly project: string; readonly mate: string | undefined } {
+  if (chief) return { project: CHIEF_NAME, mate: "Every project" };
+  if (row?.application?.name !== undefined)
+    return { project: row.application.name, mate: row.name };
+  const cut = listed.lastIndexOf(" - ");
+  if (cut > 0) return { project: listed.slice(0, cut), mate: listed.slice(cut + 3) };
+  return { project: listed === "" ? "Unnamed Mate" : listed, mate: undefined };
 }
 
+/** Every organization of the person that has something to say, read through its own HQ session. */
 export function useRingingMates() {
   const { client, organizations } = useZeropsSession();
   const hq = configuredHq();
@@ -185,7 +188,7 @@ export function useRingingMates() {
         readAgain: () => void readBellMates(orgId, api),
         mates: (known?.mates ?? []).map(({ projectId, name: mateName, face, rings }) => ({
           projectId,
-          name: ringingMateName(rows[projectId], projectId === chief, mateName),
+          ...ringingMateName(rows[projectId], projectId === chief, mateName),
           chief: projectId === chief,
           face,
           rings,
