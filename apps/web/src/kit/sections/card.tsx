@@ -16,6 +16,7 @@ import {
   CardHeader,
   CardPanel,
   CardTitle,
+  CARD_PAINTS,
 } from "~/components/ui/card";
 
 import { defineKitSection } from "../kitSection";
@@ -136,6 +137,23 @@ function CardSpecimens() {
                 <Card size="sm" tone={tone} variant="wash">
                   <span className="font-medium text-body">Release 14 is ready</span>
                   <span className="text-caption text-muted-foreground">3 changes since Monday</span>
+                </Card>
+              </div>
+            </Specimen>
+          ))}
+        </SpecimenGrid>
+      </SpecimenBlock>
+      <SpecimenBlock
+        note="A note on a design's canvas, in the paint its writer picked: a colour that sorts notes, never a state."
+        title="Sticky"
+      >
+        <SpecimenGrid size="md">
+          {CARD_PAINTS.map((paint) => (
+            <Specimen key={paint} label={`variant="sticky" paint="${paint}" size="sm"`}>
+              <div className="w-full max-w-60">
+                <Card paint={paint} size="sm" variant="sticky">
+                  <span className="font-medium text-body">Make the hero calmer</span>
+                  <span className="text-caption text-muted-foreground">Ada · on Home</span>
                 </Card>
               </div>
             </Specimen>

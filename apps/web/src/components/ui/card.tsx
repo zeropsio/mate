@@ -30,6 +30,8 @@ import { cn } from "~/lib/utils";
  * corner marks are cut out of too: the one a side panel shows or a message is aimed at. `tone` is the state of what it holds, worn by its
  * hairline: `ok` running or done, `busy` under way, `attention` waiting on the person, `failed`
  * a thing that broke (a tool call that failed); a `wash` card wears it as its ground too.
+ * `sticky` is a note on a design's canvas, in the `paint` its writer picked: a colour that sorts
+ * notes, never a state.
  */
 const cardVariants = cva("", {
   defaultVariants: {
@@ -38,6 +40,7 @@ const cardVariants = cva("", {
     pressable: false,
     picked: false,
     tone: "default",
+    paint: "amber",
   },
   variants: {
     variant: {
@@ -58,6 +61,17 @@ const cardVariants = cva("", {
         "relative flex flex-col rounded-sheet border bg-card [--mark-ground:var(--color-card)] bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-sheet)-1px)] before:shadow-edge",
       slot: "relative flex flex-col rounded-card border border-dashed border-border",
       wash: "relative flex flex-col rounded-card border text-card-foreground",
+      /** A note someone left on a canvas: a wash of the paint its writer picked, never a state. */
+      sticky:
+        "relative flex flex-col rounded-card border border-[color-mix(in_oklab,var(--sticky-paint)_40%,transparent)] bg-[color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] [--mark-ground:color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] text-card-foreground shadow-xs/5",
+    },
+    paint: {
+      amber: "[--sticky-paint:var(--zerops-mate-tint-amber)]",
+      olive: "[--sticky-paint:var(--zerops-mate-tint-olive)]",
+      sky: "[--sticky-paint:var(--zerops-mate-tint-sky)]",
+      rose: "[--sticky-paint:var(--zerops-mate-tint-rose)]",
+      violet: "[--sticky-paint:var(--zerops-mate-tint-violet)]",
+      slate: "[--sticky-paint:var(--zerops-mate-tint-slate)]",
     },
     size: {
       none: "",
@@ -111,7 +125,13 @@ interface CardProps extends useRender.ComponentProps<"div"> {
   pressable?: boolean;
   picked?: boolean;
   tone?: VariantProps<typeof cardVariants>["tone"];
+  /** A `sticky` card's colour, the one its writer picked. */
+  paint?: CardPaint;
 }
+
+/** The colours a `sticky` card comes in. */
+export const CARD_PAINTS = ["amber", "olive", "sky", "rose", "violet", "slate"] as const;
+export type CardPaint = (typeof CARD_PAINTS)[number];
 
 function Card({
   className,
@@ -121,10 +141,11 @@ function Card({
   pressable = false,
   picked = false,
   tone,
+  paint,
   ...props
 }: CardProps) {
   const defaultProps = {
-    className: cn(cardVariants({ className, variant, size, pressable, picked, tone })),
+    className: cn(cardVariants({ className, variant, size, pressable, picked, tone, paint })),
     "data-slot": "card",
     ...(pressable && render === undefined ? { type: "button" as const } : {}),
   };

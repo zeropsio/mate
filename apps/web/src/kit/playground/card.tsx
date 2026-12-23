@@ -10,8 +10,24 @@ export default definePlayground({
   controls: {
     variant: {
       kind: "enum",
-      options: ["default", "flat", "flush", "inset", "well", "bed", "sheet", "slot", "wash"],
-      note: "flat is the app's; flush reaches both edges in a narrow container; inset a small well, well the one a working area stands in, bed the one a picture stands in on a wash card; sheet a card standing alone among its kind; slot a place not filled yet; wash a card that stands out in its tone",
+      options: [
+        "default",
+        "flat",
+        "flush",
+        "inset",
+        "well",
+        "bed",
+        "sheet",
+        "slot",
+        "wash",
+        "sticky",
+      ],
+      note: "flat is the app's; flush reaches both edges in a narrow container; inset a small well, well the one a working area stands in, bed the one a picture stands in on a wash card; sheet a card standing alone among its kind; slot a place not filled yet; wash a card that stands out in its tone; sticky a note on a canvas in its paint",
+    },
+    paint: {
+      kind: "enum",
+      options: ["amber", "olive", "sky", "rose", "violet", "slate"],
+      note: "a sticky card's colour, picked by its writer",
     },
     size: {
       kind: "enum",
@@ -25,10 +41,10 @@ export default definePlayground({
     },
     action: { kind: "boolean", note: "a press at its end" },
   },
-  initial: { variant: "flat", size: "md", tone: "default", action: true },
-  render: ({ variant, size, tone, action }) => (
+  initial: { variant: "flat", size: "md", tone: "default", paint: "amber", action: true },
+  render: ({ variant, size, tone, paint, action }) => (
     <div className="w-80 @container">
-      <Card size={size} tone={tone} variant={variant}>
+      <Card paint={paint} size={size} tone={tone} variant={variant}>
         <span className="font-semibold text-emphasis">Production</span>
         <span className="text-body text-muted-foreground">3 services, all running.</span>
         {action ? (
@@ -41,10 +57,10 @@ export default definePlayground({
       </Card>
     </div>
   ),
-  jsx: ({ variant, size, tone, action }) =>
+  jsx: ({ variant, size, tone, paint, action }) =>
     jsxElement(
       "Card",
-      { variant, size, tone },
+      { variant, size, tone, ...(variant === "sticky" ? { paint } : {}) },
       [
         "<span>Production</span>",
         "<span>3 services, all running.</span>",
