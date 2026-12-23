@@ -12,6 +12,7 @@ import type { DesignSession, DesignSessionStore } from "../designSession";
 import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
 import type { DesignAgent } from "../agent";
+import type { PreparedAsk } from "../asks";
 import type { PointedDesign } from "../pointed";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 
@@ -22,7 +23,7 @@ import { designTailwindUrl } from "./designTailwind";
 export interface DrawnDesignProps {
   readonly source: DesignSource;
   /** ⌘K, or with `words` an ask of the canvas's own (versions) after the chip. */
-  readonly onAsk: (words?: string, about?: PointedDesign) => void;
+  readonly onAsk?: ((ask?: PreparedAsk, about?: PointedDesign) => void) | undefined;
   /** The Mate, by name, for the canvas's presses. */
   readonly mate?: string | undefined;
   /** What the coding agent behind the composer can do. */
@@ -53,7 +54,9 @@ export interface DrawnDesignProps {
   /** A screen's file, as the canvas's menu offers it (`DesignCanvasProps.screenFile`). */
   readonly screenFile?: DesignCanvasProps["screenFile"];
   /** Hands the panel the canvas's session, for what its head adds to the design. */
-  readonly onSession?: (session: DesignSessionStore) => void;
+  readonly onSession?: ((session: DesignSessionStore) => void) | undefined;
+  /** A session this design's canvas had before (`DesignCanvasProps.session`). */
+  readonly session?: DesignSessionStore | undefined;
 }
 
 const pointedIn = (session: DesignSession): PointedDesign | null =>
@@ -124,9 +127,10 @@ export function DrawnDesign(props: DrawnDesignProps) {
       pageTool={props.pageTool}
       sign={props.sign}
       past={props.past}
-      onAsk={props.onAsk}
+      {...(props.onAsk === undefined ? {} : { onAsk: props.onAsk })}
       onBack={props.onBack}
       onSession={setSession}
+      session={props.session}
       screenFile={props.screenFile}
       source={source}
       tailwindUrl={designTailwindUrl()}

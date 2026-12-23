@@ -179,12 +179,16 @@ export function screenDropAt(
   at: number,
   down: number,
   moved: string,
+  /** A screen that stands with another wherever that goes: a phone's after its desktop's. */
+  follows: (screen: string) => boolean,
 ): ScreenDrop | null {
   const own = rows.findLastIndex((row, index) => index <= at && row.node === null);
   if (own < 0) return null;
-  // A version stands under its screen wherever that goes: the gaps are between screens of their own.
-  const next = rows.findIndex((row, index) => index > own && row.node === null && !row.version);
-  const above = at === own && down < 0.5 && !rows[own]!.version;
+  // A version stands under its screen and a phone's screen after its desktop's wherever those go:
+  // the gaps are between screens of their own, so what is shown is where the drop lands.
+  const free = (row: LayerRow) => row.node === null && !row.version && !follows(row.screen);
+  const next = rows.findIndex((row, index) => index > own && free(row));
+  const above = at === own && down < 0.5 && free(rows[own]!);
   const target = above ? rows[own]! : next < 0 ? null : rows[next]!;
   const last = rows.at(-1)!;
   if (target?.screen === moved || (!above && rows[own]!.screen === moved)) return null;

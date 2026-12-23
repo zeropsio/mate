@@ -6,15 +6,15 @@
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 
+import { buildAsk, moreVersionsAsk, phoneTooAsk, type PreparedAsk } from "../asks";
 import type { PointedDesign } from "../pointed";
-import { versionsOfAsk } from "../versions/versions.logic";
-import { buildAsk, phoneTooAsk } from "./appAsks";
 import { screenTitleOf, type TurnDesign } from "./turnDesigns.logic";
 
 export interface FollowUp {
   readonly label: string;
+  /** The chip of the screens it is about. */
   readonly pointed: PointedDesign;
-  readonly words: string;
+  readonly ask: PreparedAsk;
 }
 
 /** Below this width a screen is a phone's. */
@@ -23,7 +23,8 @@ const PHONE_WIDTH = 900;
 export function followUpsOf(input: {
   readonly design: TurnDesign;
   readonly files: ReadonlyMap<string, DesignText>;
-  readonly guide: string | null;
+  /** The app's part a built page goes in, where the conversation shows one. */
+  readonly service: string | null;
 }): ReadonlyArray<FollowUp> {
   const { design, files } = input;
   const drawn = design.screens.flatMap((file) => {
@@ -43,16 +44,21 @@ export function followUpsOf(input: {
     {
       label: "Three more versions",
       pointed,
-      words: versionsOfAsk({ count: 4, kind: "layout" }),
+      ask: moreVersionsAsk({ count: 3 }),
     },
-    ...(phones ? [] : [{ label: "On a phone too", pointed, words: phoneTooAsk(input) }]),
+    ...(phones ? [] : [{ label: "On a phone too", pointed, ask: phoneTooAsk() }]),
     ...(only === undefined
       ? []
       : [
           {
             label: "Build this",
             pointed,
-            words: buildAsk({ design: design.path, screen: only, part: false, guide: input.guide }),
+            ask: buildAsk({
+              design: design.path,
+              screen: only,
+              part: false,
+              service: input.service,
+            }),
           },
         ]),
   ];

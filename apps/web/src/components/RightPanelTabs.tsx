@@ -91,6 +91,8 @@ interface RightPanelTabsProps {
   defaultWidth?: number;
   /** Forwarded to PreviewPanelShell: a panel standing in, seen but never reached. */
   inert?: boolean;
+  /** Forwarded to PreviewPanelShell: stepped aside for the conversation, kept but not drawn. */
+  aside?: boolean;
   layoutControls?: ReactNode;
   /** Closes the panel, from the tab strip's end: where an app bar heads the conversation. */
   onClosePanel?: (() => void) | undefined;
@@ -987,6 +989,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       {...(props.widthStorageKey !== undefined ? { widthStorageKey: props.widthStorageKey } : {})}
       {...(props.defaultWidth !== undefined ? { defaultWidth: props.defaultWidth } : {})}
       {...(props.inert === true ? { inert: true } : {})}
+      {...(props.aside === true ? { aside: true } : {})}
     >
       <div
         className={cn(

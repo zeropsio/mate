@@ -39,14 +39,14 @@ import {
 import { anchoredNode, noteAnchorAt } from "./noteAnchor";
 import { pointedBy } from "../panel/designPointing";
 import type { PointedDesign } from "../pointed";
-import { noteOnCopyAsk } from "../versions/notesAsk";
+import { noteOnCopyAsk, type PreparedAsk } from "../asks";
 import { nextVersionFiles } from "../versions/versions.logic";
 
 export interface CanvasNotesProps {
   /** The Mate the canvas asks, by name; absent where no Mate stands beside the canvas. */
   readonly mate?: string | undefined;
   /** Puts a note and what it is pinned to in the composer as its chip. */
-  readonly onAsk?: ((words?: string, about?: PointedDesign) => void) | undefined;
+  readonly onAsk?: ((ask?: PreparedAsk, about?: PointedDesign) => void) | undefined;
   /** The design's pictures as the canvas loads them, for a note's picture. */
   readonly assets?: ReadonlyMap<string, { readonly url: string }> | undefined;
 }
@@ -281,13 +281,21 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     if (screen === null || designFileKind(screen) !== "screen") return null;
     const base = versionOfFile(screen)?.base ?? screen;
     const [file] = nextVersionFiles(base, s.screens, 1);
+    // As one string, so the note redraws only when its copy's ask changes.
     return file === undefined
       ? null
-      : noteOnCopyAsk({ screen: base, title: s.tree(base)?.head.title ?? base, copy: file });
+      : JSON.stringify(
+          noteOnCopyAsk({
+            note: note.id,
+            screen: base,
+            title: s.tree(base)?.head.title ?? base,
+            copy: file,
+          }),
+        );
   });
 
   /** The note, and the element under it on its screen (else the screen), as the composer's chip. */
-  const ask = async (words?: string, then?: string) => {
+  const ask = async (words?: string, prepared?: PreparedAsk) => {
     if (!onAsk) return;
     const state = store.getState();
     const screen = note.screen;
@@ -312,7 +320,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           read,
         )?.at ?? [];
     }
-    onAsk(then, {
+    onAsk(prepared, {
       design: state.path,
       note: { id: note.id, by: note.by || "Someone", text: words ?? (text || note.text) },
       at,
@@ -372,9 +380,9 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
               onDelete={() => change(() => null)}
               onPicture={addPicture}
               onDone={() => change((n) => ({ ...n, done: true }))}
-              onTryOnCopy={
+              onAskOnCopy={
                 onAsk && mate && note.text && copy !== null
-                  ? () => void ask(undefined, copy)
+                  ? () => void ask(undefined, JSON.parse(copy) as PreparedAsk)
                   : undefined
               }
             />
@@ -441,11 +449,11 @@ function NoteMenu({
   onDone,
   onDelete,
   onPicture,
-  onTryOnCopy,
+  onAskOnCopy,
 }: {
   readonly color: CardPaint;
   /** Asks for what the note says on a copy of its screen; absent where there is none to ask. */
-  readonly onTryOnCopy: (() => void) | undefined;
+  readonly onAskOnCopy: (() => void) | undefined;
   readonly onColor: (color: CardPaint) => void;
   readonly onDone: () => void;
   readonly onDelete: () => void;
@@ -499,7 +507,7 @@ function NoteMenu({
           ))}
         </RadioSwatchGroup>
         <MenuSeparator />
-        {onTryOnCopy ? <MenuItem onClick={onTryOnCopy}>Try it on a copy</MenuItem> : null}
+        {onAskOnCopy ? <MenuItem onClick={onAskOnCopy}>Ask on a copy</MenuItem> : null}
         <MenuItem onClick={() => picker.current?.click()}>Add a picture</MenuItem>
         <MenuItem onClick={onDone}>Mark done</MenuItem>
         <MenuItem onClick={onDelete}>Delete</MenuItem>

@@ -285,6 +285,8 @@ export interface OutlineInput {
   readonly tree: (screen: string) => ScreenTree | null;
   /** What each screen is called among the others (`screenNames`). */
   readonly names: ReadonlyMap<string, string>;
+  /** The words an element shows when they are not its file's (a text that follows a variable); else null. */
+  readonly shown: (node: ScreenNode) => string | null;
   /** Asked only for a screen whose elements are listed: identities cost a pass over its elements. */
   readonly identity: (screen: string) => RowIdentity | null;
   /** Row keys that stand open. */
@@ -347,7 +349,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         // By its name or by the words it says: a button is looked for by what stands on it.
         if (
           needle !== "" &&
-          !node.label.toLowerCase().includes(needle) &&
+          !(input.shown(node) ?? node.label).toLowerCase().includes(needle) &&
           !(node.text ?? "").toLowerCase().includes(needle)
         ) {
           continue;
@@ -361,7 +363,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
           screen: listed.file,
           node: node.id,
           depth: base + 1,
-          label: node.label,
+          label: input.shown(node) ?? node.label,
           written: node.label,
           words: wordsBeside(node),
           kind: node.layer.kind,
@@ -399,7 +401,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         screen: listed.file,
         node: id,
         depth,
-        label: node.label,
+        label: input.shown(node) ?? node.label,
         written: node.label,
         words: wordsBeside(node),
         kind: node.layer.kind,

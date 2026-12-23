@@ -4,6 +4,7 @@
  * picture's address a picture shown from there. On the canvas's ground, with no place in a screen,
  * a drawing, a picture or markup becomes a screen of its own.
  */
+import { drawAddressAsk, type PreparedAsk } from "../asks";
 import { useEffect } from "react";
 
 import { isFigmaClipboard, readFigFile, readFigmaClipboard } from "@t3tools/shared/design/io/figma";
@@ -36,8 +37,8 @@ type Incoming =
   | { readonly kind: "figma"; readonly html: string };
 
 export interface BringInHost {
-  /** Puts words in the composer for the person to send: an ask of the Mate. */
-  readonly ask?: ((words: string) => void) | undefined;
+  /** Puts a prepared ask in the composer for the person to send. */
+  readonly ask?: ((ask: PreparedAsk) => void) | undefined;
 }
 
 const PICTURE_ADDRESS = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/iu;
@@ -282,7 +283,7 @@ async function bringOne(
         return true;
       }
       if (host.ask) {
-        host.ask(`Draw ${entry.url} as a screen of this design.`);
+        host.ask(drawAddressAsk({ url: entry.url }));
         return true;
       }
       return insert(`<a href="${escapeAttribute(entry.url)}">${escapeText(entry.url)}</a>`);

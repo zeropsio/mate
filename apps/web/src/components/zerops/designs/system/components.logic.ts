@@ -18,7 +18,7 @@ import {
   partWords,
 } from "@t3tools/shared/design/parts";
 import { readManifest, writeManifest } from "@t3tools/shared/design/format";
-import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
+import { nodeSource, readScreen, standsWide } from "@t3tools/shared/design/tree";
 
 import type { CanvasSelection, FileChange } from "../designSession";
 
@@ -185,20 +185,11 @@ export function madeComponent(input: {
 /** How many variants a small picture shows at most, side by side; a bar shows its first alone. */
 const VARIANTS_SHOWN = 3;
 
-/**
- * Roots that stand the width of what holds them: a bar, a section, a form, a table. A `nav` is not
- * one by its tag (a breadcrumb is a nav), nor a `grid` (an icon centred in a square is one): a bar
- * says it by spreading its links apart, a layout by its columns.
- */
-const WIDE_TAGS = new Set(["header", "footer", "section", "form", "table", "main", "aside"]);
-const WIDE_CLASSES = /(?:^|\s)(?:w-full|w-screen|justify-between|grid-cols-\S+|container)(?:\s|$)/u;
-
 /** Whether a component is wide: its card spans the column, a small one stands two to a row. */
 export function partIsWide(partText: string): boolean {
   const tree = readScreen(partText);
   const root = tree.nodes.get(tree.nodes.get(tree.body)?.children[0] ?? "");
-  if (root === undefined) return false;
-  return WIDE_TAGS.has(root.tag) || WIDE_CLASSES.test(root.attributes.get("class") ?? "");
+  return root !== undefined && standsWide(root);
 }
 
 /**
@@ -217,13 +208,27 @@ const FIT_VARIANTS = `addEventListener("DOMContentLoaded", () => {
   new ResizeObserver(fit).observe(row);
 });`;
 
+/** A wide component is drawn on a page this wide, as a screen holds it, and stands at its own height. */
+export const WIDE_PAGE_WIDTH = 1200;
+
+/** What a wide component's page tells its card: its drawn height, under the card's own word. */
+export const VARIANTS_HEIGHT = "variantsHeight";
+
+/** Tells the card what height the component stands at on its page, again whenever it changes. */
+const REPORT_HEIGHT = (word: string) => `addEventListener("DOMContentLoaded", () => {
+  // The body's own height, never the window's: the card's frame is as tall as the card says.
+  const say = () => parent.postMessage({ ${VARIANTS_HEIGHT}: Math.ceil(document.body.getBoundingClientRect().height), word: ${JSON.stringify(word)} }, "*");
+  new ResizeObserver(say).observe(document.body);
+});`;
+
 /**
  * Every variant of a component side by side, as a small screen of its own: one instance per
- * choice of its first prop with choices, or the component alone. The page is the card's own
- * shape, small or wide and low for a bar (which shows its first variant alone), and its row of
- * variants is scaled to fill it, so a small button reads as large as a whole card does.
+ * choice of its first prop with choices, or the component alone. A small one's row of variants
+ * is scaled to fill a small page, so a button reads as large as a whole card does. A wide one (a
+ * bar, a section, a form) shows its first variant on a page a screen's width, at its own height,
+ * which the page tells the card under `word`: the card is that tall, scaled to its width.
  */
-export function variantsScreen(part: DesignPart, wide = false): string {
+export function variantsScreen(part: DesignPart, wide = false, word = ""): string {
   const varying = part.props.find((prop) => prop.choices !== null);
   const tag = `${INSTANCE_PREFIX}${part.name}`;
   const instances =
@@ -232,15 +237,24 @@ export function variantsScreen(part: DesignPart, wide = false): string {
       : varying.choices
           .slice(0, wide ? 1 : VARIANTS_SHOWN)
           .map((choice) => `<${tag} ${varying.name}="${choice}"></${tag}>`);
-  const [width, height] = wide ? [640, 128] : [200, 100];
+  if (wide) {
+    return [
+      "<!doctype html>",
+      `<title>${part.name}</title>`,
+      `<meta name="viewport" content="width=${WIDE_PAGE_WIDTH}" />`,
+      `<script>${REPORT_HEIGHT(word)}</script>`,
+      '<body class="p-6">',
+      ...instances.map((instance) => `  ${instance}`),
+      "</body>",
+    ].join("\n");
+  }
   return [
     "<!doctype html>",
     `<title>${part.name}</title>`,
-    `<meta name="viewport" content="width=${width}, height=${height}" />`,
+    '<meta name="viewport" content="width=200, height=100" />',
     `<script>${FIT_VARIANTS}</script>`,
     '<body class="flex min-h-screen items-center justify-center overflow-hidden">',
-    // A bar stands the page's width, as it stands a screen's; small ones keep their own.
-    `<div data-variants class="${wide ? "grid w-full" : "flex w-max"} shrink-0 items-center gap-3">`,
+    '<div data-variants class="flex w-max shrink-0 items-center gap-3">',
     ...instances.map((instance) => `  ${instance}`),
     "</div>",
     "</body>",

@@ -153,6 +153,7 @@ export function pointingContext(
           ...(pointed.at.length > 0 ? ["It is pinned to:"] : []),
         ]),
     ...pointed.at.flatMap(pointedLines),
+    ...(pointed.forMate === undefined ? [] : [pointed.forMate]),
     ...(guide === null ? [] : [`${GUIDE_LINE_START}${guide}`]),
   ].join("\n");
   return {

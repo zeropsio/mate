@@ -8,7 +8,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
@@ -18,6 +18,7 @@ import { Row } from "~/components/ui/row";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
+import { useNearViewport } from "~/hooks/useNearViewport";
 
 import { screenNameIn } from "../screenName";
 import type { DesignSource } from "../source";
@@ -34,7 +35,9 @@ export function DesignPastList(props: {
   /** The one looked at; null: the design as it is. */
   readonly shown: string | null;
   readonly now: number;
-  readonly picture: (sitting: Sitting) => ReactNode;
+  /** The library its components draw from. */
+  readonly library: DesignSource["library"];
+  readonly readPast: (id: string) => Promise<DesignSource>;
   readonly onLook: (sitting: Sitting | null) => void;
 }) {
   const { history } = props;
@@ -59,7 +62,12 @@ export function DesignPastList(props: {
               key={sitting.id}
               lead={
                 <PictureFrame className="h-8 w-13" size="control">
-                  {props.picture(sitting)}
+                  <SittingPicture
+                    files={sitting.files}
+                    id={sitting.id}
+                    library={props.library}
+                    readPast={props.readPast}
+                  />
                 </PictureFrame>
               }
               line={sitting.beside === true ? `${names} · set aside` : names}
@@ -78,32 +86,55 @@ export function DesignPastList(props: {
   );
 }
 
-/** What a sitting left, small: the first screen it touched, else the design's first. */
-export function SittingPicture(props: {
-  readonly source: DesignSource | null;
+/**
+ * What a sitting left, small: the first screen it touched, else the design's first. Read once its
+ * row is near the view: a long history reads what is looked at.
+ */
+function SittingPicture(props: {
+  readonly id: string;
   readonly files: ReadonlyArray<string>;
+  readonly library: DesignSource["library"];
+  readonly readPast: (id: string) => Promise<DesignSource>;
 }) {
-  const { source } = props;
+  const { id, readPast } = props;
+  const { ref, near } = useNearViewport<HTMLSpanElement>();
+  const [source, setSource] = useState<DesignSource | null>(null);
+  useEffect(() => {
+    if (!near) return;
+    let current = true;
+    readPast(id).then(
+      (past) => {
+        if (current) setSource(past);
+      },
+      // Its row stands without one: pressed, it is asked again and says why it could not.
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [id, near, readPast]);
   const files = source?.files;
   const design = useMemo(() => (files === undefined ? null : designScreens(files)), [files]);
-  const library = useMemo(() => composeLibraryOf(source?.library), [source?.library]);
+  const library = useMemo(() => composeLibraryOf(props.library ?? undefined), [props.library]);
   const assets = source?.assets;
   const assetUrl = useMemo(() => assetUrlOf(assets ?? NO_ASSETS), [assets]);
-  if (design === null || files === undefined) return null;
   const screen =
-    props.files.find((file) => designFileKind(file) === "screen" && files.has(file)) ??
-    design.screens[0];
-  const text = screen === undefined ? undefined : files.get(screen)?.text;
-  if (text === undefined) return null;
+    props.files.find((file) => designFileKind(file) === "screen" && files?.has(file) === true) ??
+    design?.screens[0];
+  const text = screen === undefined ? undefined : files?.get(screen)?.text;
   return (
-    <ScreenPicture
-      assetUrl={assetUrl}
-      className="size-full"
-      design={design.page}
-      library={library}
-      text={text}
-      title={readScreen(text).head.title}
-    />
+    <span className="block size-full" ref={ref}>
+      {design === null || text === undefined ? null : (
+        <ScreenPicture
+          assetUrl={assetUrl}
+          className="size-full"
+          design={design.page}
+          library={library}
+          text={text}
+          title={readScreen(text).head.title}
+        />
+      )}
+    </span>
   );
 }
 
@@ -113,10 +144,8 @@ const NO_ASSETS: DesignSource["assets"] = new Map();
 export function PastLine(props: {
   readonly at: string;
   readonly now: number;
-  /** Still being read: the design as it is stands under the line meanwhile. */
+  /** Still being read: what stood before is under the line meanwhile. */
   readonly reading: boolean;
-  /** Why it could not be read. */
-  readonly failure: string | null;
   /** Absent for a person who may only look. */
   readonly onBringBack?: (() => Promise<string | null>) | undefined;
   readonly onNow: () => void;
@@ -128,13 +157,13 @@ export function PastLine(props: {
     <div className="flex flex-col items-center gap-2">
       <Toolbar aria-label="The design as it was" size="stage">
         <span className="flex items-center gap-1.5 ps-2 pe-1 text-caption whitespace-nowrap text-foreground">
-          {props.reading ? <Spinner aria-label="Reading it" size="xs" /> : null}
-          {`As it was ${agoWords(props.at, props.now, { style: "sentence" })}`}
+          {props.reading ? <Spinner size="xs" /> : null}
+          {`${props.reading ? "Reading it as it was" : "As it was"} ${agoWords(props.at, props.now, { style: "sentence" })}`}
         </span>
-        {onBringBack === undefined || props.reading || props.failure !== null ? null : (
+        {onBringBack === undefined ? null : (
           <Button
             aria-busy={going}
-            disabled={going}
+            disabled={going || props.reading}
             onClick={() => {
               setGoing(true);
               setFailure(null);
@@ -154,7 +183,7 @@ export function PastLine(props: {
           Back to now
         </Button>
       </Toolbar>
-      {(failure ?? props.failure) === null ? null : <Failure cause={(failure ?? props.failure)!} />}
+      {failure === null ? null : <Failure cause={failure} />}
     </div>
   );
 }

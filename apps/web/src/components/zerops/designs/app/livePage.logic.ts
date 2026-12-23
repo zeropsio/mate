@@ -139,3 +139,20 @@ export const liveSizeOf = (page: Pick<LiveScreen, "width">): LiveSize =>
     : page.width <= LIVE_SIZES.tablet.width
       ? "tablet"
       : "desktop";
+
+/** An id for a page of the app added by hand to a design's live pages, one it does not use yet. */
+export function liveId(taken: ReadonlyArray<string>): string {
+  for (let n = 1; ; n += 1) {
+    const id = `page-${String(n)}`;
+    if (!taken.includes(id)) return id;
+  }
+}
+
+/** The app's part by its name when the conversation shows exactly one, for an ask to name it. */
+export function soleAppService(
+  addresses: ReadonlyArray<AppAddress>,
+  from: VersionsFrom,
+): string | null {
+  const services = appServices(addresses, from);
+  return services.length === 1 ? services[0]!.service : null;
+}

@@ -9,7 +9,6 @@ import type {
   DesignCarried,
   DesignHistory,
   DesignList,
-  DesignPast,
   EnvironmentId,
   ScopedThreadRef,
   ThreadId,
@@ -26,6 +25,7 @@ import {
   useDesignRoot,
   useDesignsFiles,
   useDesignWriter,
+  useDrawnBy,
 } from "~/zerops/designs/useDesign";
 import { useMateReach } from "~/zerops/useMateReadOnly";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -40,7 +40,8 @@ import { designMentions, type DesignMention, type MentionedDesign } from "./desi
 
 export function useDesignList(environmentId: EnvironmentId): DesignListView {
   const read = useDesigns(environmentId);
-  return useMemo(() => designListView(read), [read]);
+  const named = useDrawnBy(environmentId);
+  return useMemo(() => designListView(read, named), [named, read]);
 }
 
 /** A design's files as they stand, read where a person sees its names; empty while they are read. */
@@ -255,59 +256,49 @@ export function useDesignHistory(
       current = false;
     };
   }, [environmentId, host, path, savedAt]);
-  return read === undefined || read.of !== path ? HISTORY_UNREAD : read.history;
+  const named = useDrawnBy(environmentId);
+  return useMemo(() => {
+    if (read === undefined || read.of !== path) return HISTORY_UNREAD;
+    const { history } = read;
+    return history.state !== "known"
+      ? history
+      : {
+          ...history,
+          sittings: history.sittings.map((sitting) => ({ ...sitting, by: named(sitting.by) })),
+          last: history.last.map((save) => ({ ...save, by: named(save.by) })),
+        };
+  }, [named, path, read]);
 }
 
-/** A design of the project as its history holds it, to look at: nothing in it is written. */
-export type PastDesignRead =
-  | { readonly state: "reading" }
-  | { readonly state: "known"; readonly source: DesignSource }
-  | { readonly state: "failed"; readonly message: string };
-
-const PAST_UNREAD: PastDesignRead = { state: "reading" };
-
-export function usePastDesign(
+/**
+ * Reads a design of the project as its history holds it, to look at: nothing in it is written.
+ * Fails with why it could not, in words.
+ */
+export function useReadPast(
   environmentId: EnvironmentId,
   path: string | null,
-  id: string | null,
-): PastDesignRead {
+): (id: string) => Promise<DesignSource> {
   const host = useAtomValue(mateDesignsAtom);
   const loadable = useDesignAssetUrls(environmentId);
-  const [read, setRead] = useState<{
-    readonly of: string;
-    readonly past: DesignPast | { readonly message: string };
-  }>();
-  useEffect(() => {
-    if (host === null || path === null || id === null) return;
-    let current = true;
-    host.past({ environmentId, path }, id).then(
-      (past) => {
-        if (current) setRead({ of: id, past });
-      },
-      (error: unknown) => {
-        if (current)
-          setRead({ of: id, past: { message: failureWords(error, "The Mate didn't answer.") } });
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, [environmentId, host, id, path]);
-  return useMemo(() => {
-    if (path === null || id === null || read === undefined || read.of !== id) return PAST_UNREAD;
-    if ("message" in read.past) return { state: "failed", message: read.past.message };
-    const source: DesignSource = {
-      path,
-      state: "live",
-      files: new Map(read.past.files.map((file) => [file.file, file])),
-      assets: loadable(read.past.assets),
-      mayEdit: false,
-      hands: [],
-      write: () => Promise.resolve(NOT_NOW_THEN),
-      putAsset: () => Promise.reject(new Error(NOT_NOW_THEN.message)),
-    };
-    return { state: "known", source };
-  }, [id, loadable, path, read]);
+  return useCallback(
+    async (id) => {
+      if (host === null || path === null) throw new Error("The Mate is not connected.");
+      const past = await host.past({ environmentId, path }, id).catch((error: unknown) => {
+        throw new Error(failureWords(error, "The Mate didn't answer."));
+      });
+      return {
+        path,
+        state: "live",
+        files: new Map(past.files.map((file) => [file.file, file])),
+        assets: loadable(past.assets),
+        mayEdit: false,
+        hands: [],
+        write: () => Promise.resolve(NOT_NOW_THEN),
+        putAsset: () => Promise.reject(new Error(NOT_NOW_THEN.message)),
+      };
+    },
+    [environmentId, host, loadable, path],
+  );
 }
 
 const NOT_NOW_THEN = {

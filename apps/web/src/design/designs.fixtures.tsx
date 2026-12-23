@@ -21,17 +21,17 @@ import { ComposerFrame } from "~/components/ui/composer-frame";
 import { DesignDrawers } from "~/components/zerops/designs/panel/DesignDrawers";
 import { DesignPicture } from "~/components/zerops/designs/panel/DesignPicture";
 import {
-  DesignPastList,
-  PastLine,
-  SittingPicture,
-} from "~/components/zerops/designs/panel/DesignPast";
+  DesignInTime,
+  DesignLookedAt,
+  type Looking,
+} from "~/components/zerops/designs/panel/DesignInTime";
+import { DesignPastList } from "~/components/zerops/designs/panel/DesignPast";
 import { DesignSign } from "~/components/zerops/designs/panel/DesignSign";
 import {
   DesignPanelView,
   type DesignListView,
   type DesignWayIn,
 } from "~/components/zerops/designs/panel/DesignPanelView";
-import { DrawnDesign } from "~/components/zerops/designs/panel/DrawnDesign";
 import type { PointedDesign } from "~/components/zerops/designs/pointed";
 import type { DesignSource } from "~/components/zerops/designs/source";
 import type { DesignDrawer } from "~/zerops/designs/useDesign";
@@ -124,6 +124,31 @@ const source = (path: string): DesignSource => ({
   hands: [],
 });
 
+/** What each sitting left: fewer screens the further back, as a design grows. */
+const LEFT: Readonly<Record<string, ReadonlyArray<string>>> = {
+  b: ["home.html", "pay-phone.html"],
+  c: ["home.html"],
+  d: ["home.html"],
+  e: ["home.html"],
+};
+
+const leftBy = (path: string, id: string): DesignSource => {
+  const now = source(path);
+  const left = LEFT[id.charAt(0)];
+  const files = [...now.files].filter(
+    ([file]) =>
+      left === undefined || file.includes("/") || !file.endsWith(".html") || left.includes(file),
+  );
+  return { ...now, files: new Map(files), mayEdit: false };
+};
+/** As long as a Mate takes to read one, so the wait can be looked at. */
+const readPast = (id: string) =>
+  new Promise<DesignSource>((done) => setTimeout(() => done(leftBy(CHECKOUT_PATH, id)), 400));
+const readNoPast = () => Promise.reject(new Error("The Mate didn't answer."));
+
+/** One source for as long as a scene stands, as the panel's hooks give them. */
+const OPEN_CHECKOUT = source(CHECKOUT_PATH);
+
 const HERO: PointedDesign = {
   design: CHECKOUT_PATH,
   at: [
@@ -189,8 +214,10 @@ export interface DesignsScene {
   readonly open: string | null;
   /** Where the open design stands, as its corner says it. */
   readonly standing: DesignStanding;
-  /** The canvas shows it as a sitting of its history left it. */
-  readonly past: boolean;
+  /** What of it the canvas shows, held so; null: as it is, its history to look back in. */
+  readonly looking: Looking | null;
+  /** Whether an earlier state of it can be read. */
+  readonly pastReads: boolean;
   readonly pointed: PointedDesign | null;
   /** The composer holds the chip of what is pointed at. */
   readonly chip: boolean;
@@ -199,9 +226,60 @@ export interface DesignsScene {
   readonly at?: string;
 }
 
+/** The open design's canvas, as the panel fills it. */
+const canvasOf = (
+  open: DesignSource,
+  scene: Pick<DesignsScene, "standing">,
+  past: typeof readPast,
+): ComponentProps<typeof DesignInTime> => ({
+  asked: null,
+  mate: "Juno",
+  now: NOW,
+  onAsk: ignore,
+  onBack: ignore,
+  onBringBack: async () => null,
+  onPoint: ignore,
+  onShown: ignore,
+  readPast: past,
+  screenFile: { openFile: ignore, copyLink: ignore },
+  sign: (look) => (
+    <DesignSign
+      name="Checkout"
+      onStep={async () => "HQ did not answer: try again in a moment"}
+      standing={scene.standing}
+      history={(close) => (
+        <DesignPastList
+          files={open.files}
+          history={{ state: "known", sittings: SITTINGS, last: [] }}
+          library={null}
+          now={NOW}
+          onLook={(sitting) => {
+            look.onLook(sitting);
+            close();
+          }}
+          readPast={past}
+          shown={look.shown}
+        />
+      )}
+    />
+  ),
+  source: open,
+});
+
+/** It live, or held at one state of looking back. */
+function CheckoutCanvas({
+  looking,
+  ...canvas
+}: ComponentProps<typeof DesignInTime> & { readonly looking: Looking | null }) {
+  if (looking === null) return <DesignInTime {...canvas} />;
+  const { readPast: _read, ...held } = canvas;
+  return <DesignLookedAt {...held} looking={looking} onLook={ignore} />;
+}
+
 /** The menu's room, the conversation, and the Design tab beside it, at the owner's size. */
 export function DesignsSceneView(scene: DesignsScene) {
-  const open = scene.open === null ? null : source(scene.open);
+  const open = scene.open === null ? null : OPEN_CHECKOUT;
+  const past = scene.pastReads ? readPast : readNoPast;
   const surfaces: RightPanelSurface[] =
     scene.open === null
       ? [{ id: "design", kind: "design" }]
@@ -259,45 +337,7 @@ export function DesignsSceneView(scene: DesignsScene) {
               looks={LOOKS}
               canvas={
                 open === null ? null : (
-                  <DrawnDesign
-                    asked={null}
-                    mate="Juno"
-                    onAsk={ignore}
-                    onBack={ignore}
-                    onPoint={ignore}
-                    onShown={ignore}
-                    screenFile={{ openFile: ignore, copyLink: ignore }}
-                    sign={
-                      <DesignSign
-                        name="Checkout"
-                        onStep={async () => "HQ did not answer: try again in a moment"}
-                        standing={scene.standing}
-                        history={() => (
-                          <DesignPastList
-                            files={open.files}
-                            history={{ state: "known", sittings: SITTINGS, last: [] }}
-                            now={NOW}
-                            onLook={ignore}
-                            picture={({ files }) => <SittingPicture files={files} source={open} />}
-                            shown={scene.past ? SITTINGS[1]!.id : null}
-                          />
-                        )}
-                      />
-                    }
-                    past={
-                      scene.past ? (
-                        <PastLine
-                          at={SITTINGS[1]!.at}
-                          failure={null}
-                          now={NOW}
-                          onBringBack={async () => null}
-                          onNow={ignore}
-                          reading={false}
-                        />
-                      ) : undefined
-                    }
-                    source={open}
-                  />
+                  <CheckoutCanvas {...canvasOf(open, scene, past)} looking={scene.looking} />
                 )
               }
               list={scene.list}
@@ -529,7 +569,8 @@ const base: DesignsScene = {
   list: KNOWN,
   wayIn: "list",
   open: null,
-  past: false,
+  looking: null,
+  pastReads: true,
   standing: {
     word: "Not merged yet",
     line: "Merging adds it to the merged code, beside the setup.",
@@ -552,7 +593,21 @@ export const designsScenes = {
     list: { ...KNOWN, designs: DESIGNS.slice(0, 2), elsewhere: [LEFT_BEHIND] },
   }),
   "one-open": scene({ ...base, open: CHECKOUT_PATH }),
-  past: scene({ ...base, open: CHECKOUT_PATH, past: true }),
+  past: scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    looking: {
+      kind: "then",
+      state: SITTINGS[1]!,
+      source: leftBy(CHECKOUT_PATH, SITTINGS[1]!.id),
+    },
+  }),
+  "past-reading": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    looking: { kind: "reading", state: SITTINGS[1]!, meanwhile: null },
+  }),
+  "past-unread": scene({ ...base, open: CHECKOUT_PATH, pastReads: false }),
   "newer-than-draft": scene({
     ...base,
     open: CHECKOUT_PATH,

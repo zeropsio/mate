@@ -217,13 +217,16 @@ function DesignRow({
   const next =
     !followUps || door.kind !== "here"
       ? NO_FOLLOW_UPS
-      : followUpsOf({ design, files, guide }).map((follow) => ({
+      : followUpsOf({ design, files, service: null }).map((follow) => ({
           label: follow.label,
           onPress: () => {
             const handle = composer?.current ?? null;
             if (handle === null) return;
-            handle.pointDesign(pointingContext(follow.pointed, guide), {});
-            handle.insertTextAtEnd(follow.words, { ensureLeadingBoundary: true });
+            handle.pointDesign(
+              pointingContext({ ...follow.pointed, forMate: follow.ask.forMate }, guide),
+              {},
+            );
+            handle.insertTextAtEnd(follow.ask.words, { ensureLeadingBoundary: true });
             handle.focusAtEnd();
           },
         }));

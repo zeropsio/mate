@@ -25,10 +25,10 @@ import {
   type DesignSessionStore,
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
+import type { PointedDesign } from "../pointed";
 import { makeComponent } from "../system/ComponentsPage";
 import {
   pictureActFits,
-  pictureAsk,
   pictureTargetOf,
   type PictureAct,
   type PictureTarget,
@@ -40,8 +40,15 @@ import { variableOfColour } from "../paint/eyedropper.logic";
 import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
 import { startCrop, turnIntoShapes } from "../paint/pictureActs";
 import { takeable, takeInComponent } from "../libraries/takeIn";
-import { openNotesAsk } from "../versions/notesAsk";
-import { screensSplitAsk, versionsOfAsk } from "../versions/versions.logic";
+import {
+  openNotesAsk,
+  openNotesOnCopiesAsk,
+  pictureAsk,
+  screensSplitAsk,
+  versionsOfNextAsk,
+  type PreparedAsk,
+} from "../asks";
+import { nextVersionFiles } from "../versions/versions.logic";
 import { renameSelected } from "../layers/layersState";
 import { EXPORT_ACTS } from "../io/exportActs";
 import { BRING_PAGE_ACT } from "../io/BringPage";
@@ -51,8 +58,11 @@ import { copyScreens } from "./screenCopies";
 
 /** What the canvas's host does for an act it cannot do itself. */
 export interface CanvasActHost {
-  /** ⌘K: ask the Mate about what is selected; with `words`, they follow the chip (never sent). */
-  readonly ask?: ((words?: string) => void) | undefined;
+  /**
+   * ⌘K: ask the Mate about what is selected; with `words`, they follow the chip (never sent); with
+   * `about`, the chip is that (a prepared ask's machine half behind it).
+   */
+  readonly ask?: ((ask?: PreparedAsk, about?: PointedDesign) => void) | undefined;
   /** ⌘F: find a layer. */
   readonly find?: (() => void) | undefined;
   /** What the coding agent the composer sends to can do with pictures. */
@@ -163,6 +173,14 @@ async function askPicture(store: DesignSessionStore, host: CanvasActHost, act: P
 function setOffered(store: DesignSessionStore, isLibrary: boolean) {
   store.getState().changeManifest((manifest) => ({ ...manifest, isLibrary }));
 }
+
+/** Every open note pinned to a screen, each on its own next version of that screen. */
+const notesOnCopies = (session: DesignSession) =>
+  openNotesOnCopiesAsk({
+    notes: session.manifest.notes,
+    copiesOf: (screen, count) =>
+      nextVersionFiles(versionOfFile(screen)?.base ?? screen, session.screens, count),
+  });
 
 const pictureAct = (act: PictureAct, name: string): CanvasAct => ({
   id: `picture-${act}`,
@@ -1058,7 +1076,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Edit",
     keys: null,
     can: (session) => session.mayEdit,
-    run: (_store, host) => host.ask?.(versionsOfAsk({ count: 3, kind: "layout" })),
+    run: (_store, host) => host.ask?.(versionsOfNextAsk({ count: 3, kind: "layout" })),
   },
   {
     id: "screens-split",
@@ -1074,7 +1092,11 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "Edit",
     keys: null,
     can: (session) => session.mayEdit && session.manifest.notes.some((note) => !note.done),
-    run: (store, host) => host.ask?.(openNotesAsk(store.getState().manifest.notes)),
+    run: (store, host) =>
+      host.ask?.(openNotesAsk(store.getState().manifest.notes), {
+        design: store.getState().path,
+        at: [],
+      }),
   },
   {
     id: "library-use",
@@ -1220,6 +1242,18 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => store.getState().setMenu({ kind: "shortcuts" }),
   },
   {
+    id: "notes-on-copies",
+    name: "Ask on copies for the open notes",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit && notesOnCopies(session) !== null,
+    run: (store, host) => {
+      const session = store.getState();
+      const prepared = notesOnCopies(session);
+      if (prepared !== null) host.ask?.(prepared, { design: session.path, at: [] });
+    },
+  },
+  {
     id: "find",
     name: "Find a layer",
     group: "View",
@@ -1322,22 +1356,88 @@ export const HELD_KEYS: ReadonlyArray<{
   { code: null, keys: "← ↑ → ↓", name: "Nudge by 1 px, with ⇧ by 10 px", tool: null },
 ];
 
+/** What the layers list does on a key of its own. */
+export type LayersKey = "down" | "up" | "open" | "close" | "open-all" | "close-all" | "menu";
+
 /**
  * The layers list's own keys and presses, which no act has: with the keyboard in it the list walks
- * and opens its rows by them (`layers/LayersPanel.tsx`), and every other key is the canvas's. The
- * shortcuts sheet lists them with the acts.
+ * and opens its rows by them, and every other key is the canvas's. One table for both readers:
+ * the list finds what a key does here (`layersKeyOf`), and the shortcuts sheet lists the rows. A
+ * row with no `on` is a press of the pointer, said for the sheet alone.
  */
-export const LAYERS_KEYS: ReadonlyArray<{ readonly keys: string; readonly name: string }> = [
-  { keys: "↑ ↓", name: "Walk the rows, with ⇧ a range" },
-  { keys: "→", name: "Open a row, then go into it" },
-  { keys: "←", name: "Close a row, then go to what holds it" },
-  { keys: "⌥→ ⌥←", name: "Open or close everything inside" },
-  { keys: "⌥ press", name: "On a row's arrow: everything inside too" },
-  { keys: "⇧ press", name: "On a screen's arrow: open it beside the others" },
-  { keys: "⌥ drag", name: "Copy the rows where they are dropped" },
-  { keys: "Tab", name: "While renaming: go on to the next row's name" },
-  { keys: "⇧F10", name: "The menu of the selected row" },
+export const LAYERS_KEYS: ReadonlyArray<{
+  readonly keys: string;
+  readonly name: string;
+  readonly on: ReadonlyArray<{
+    readonly does: LayersKey;
+    readonly key: string;
+    /** ⌥ held or not; ⇧ only where it is named (it ranges while walking). */
+    readonly alt: boolean;
+    readonly shift?: boolean;
+  }>;
+}> = [
+  {
+    keys: "↑ ↓",
+    name: "Walk the rows, with ⇧ a range",
+    on: [
+      { does: "down", key: "ArrowDown", alt: false },
+      { does: "up", key: "ArrowUp", alt: false },
+    ],
+  },
+  {
+    keys: "→",
+    name: "Open a row, then go into it",
+    on: [{ does: "open", key: "ArrowRight", alt: false }],
+  },
+  {
+    keys: "←",
+    name: "Close a row, then go to what holds it",
+    on: [{ does: "close", key: "ArrowLeft", alt: false }],
+  },
+  {
+    keys: "⌥→ ⌥←",
+    name: "Open or close everything inside",
+    on: [
+      { does: "open-all", key: "ArrowRight", alt: true },
+      { does: "close-all", key: "ArrowLeft", alt: true },
+    ],
+  },
+  {
+    keys: "⇧F10",
+    name: "The menu of the selected row",
+    on: [
+      { does: "menu", key: "F10", alt: false, shift: true },
+      { does: "menu", key: "ContextMenu", alt: false },
+    ],
+  },
+  { keys: "⌥ press", name: "On a row's arrow: everything inside too", on: [] },
+  { keys: "⇧ press", name: "On a screen's arrow: open it beside the others", on: [] },
+  { keys: "⌥ drag", name: "Copy the rows where they are dropped", on: [] },
+  { keys: "Tab", name: "While renaming: go on to the next row's name", on: [] },
 ];
+
+/** What a key does in the layers list, by the table; null: it is the canvas's key. */
+export function layersKeyOf(event: {
+  readonly key: string;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+}): LayersKey | null {
+  if (event.metaKey || event.ctrlKey) return null;
+  for (const row of LAYERS_KEYS) {
+    for (const on of row.on) {
+      if (
+        on.key === event.key &&
+        on.alt === event.altKey &&
+        (on.shift === undefined || on.shift === event.shiftKey)
+      ) {
+        return on.does;
+      }
+    }
+  }
+  return null;
+}
 
 /**
  * The act a key stands for, by its physical key (⌥ changes the letter a Mac types). `meta` is ⌘

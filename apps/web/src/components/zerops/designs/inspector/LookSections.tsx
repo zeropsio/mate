@@ -58,6 +58,7 @@ import {
   type InspectorHands,
 } from "./InspectorParts";
 import { SidesRow } from "./GeometrySections";
+import { WordsFollowPress, WordsFollowRow } from "./WordsFollow";
 
 const TEXT_ALIGNS = [
   { value: "left", label: "Align text left", icon: <AlignLeftIcon /> },
@@ -86,7 +87,9 @@ export function TypeSection({
     const variable = variableOf(element, "font-family");
     if (variable !== null) return `var(${variable})`;
     const name = fontNameOf(element.computed["font-family"] ?? "");
-    return fonts.find((choice) => choice.label === name)?.value ?? name;
+    return (
+      fonts.find((choice) => choice.value === name || choice.value === `"${name}"`)?.value ?? name
+    );
   });
   // The words on their ground, by the one contrast rule; said only where they fall below AA.
   const contrast = elements.length === 1 && elements[0] ? textContrastOf(elements[0]) : null;
@@ -97,7 +100,8 @@ export function TypeSection({
     return value === "start" ? "left" : value === "end" ? "right" : value;
   });
   return (
-    <InspectorSection title="Type">
+    <InspectorSection actions={<WordsFollowPress hands={hands} />} title="Type">
+      <WordsFollowRow hands={hands} />
       <InspectorRow label="Font">
         <ChoiceSelect
           choices={

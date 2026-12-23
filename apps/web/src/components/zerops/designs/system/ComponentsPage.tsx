@@ -8,7 +8,7 @@ import { designFileKind } from "@t3tools/shared/design/format";
 import type { ComposeLibrary, DesignPageFiles } from "@t3tools/shared/design/compose";
 import type { DesignPart } from "@t3tools/shared/design/model";
 import { INSTANCE_PREFIX, partWords, readPart } from "@t3tools/shared/design/parts";
-import { countWords } from "@t3tools/shared/listWords";
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   ComponentIcon,
   DownloadIcon,
@@ -18,7 +18,7 @@ import {
   PlusIcon,
   SearchIcon,
 } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
@@ -27,6 +27,7 @@ import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
   MenuItem,
+  MenuItemText,
   MenuPopup,
   MenuShortcut,
   MenuSub,
@@ -59,10 +60,14 @@ import {
   partIsWide,
   renamedComponent,
   usesOf,
+  VARIANTS_HEIGHT,
   variantsScreen,
+  WIDE_PAGE_WIDTH,
 } from "./components.logic";
 
-const noAsset = () => null;
+/** A wide component's card stands at most this tall in page pixels, then fades; this tall at first. */
+const WIDE_MOST_HEIGHT = 720;
+const WIDE_FIRST_HEIGHT = 240;
 
 /** The design's components, read from its `parts/` files. */
 export function useDesignParts(): ReadonlyArray<DesignPart> {
@@ -268,9 +273,15 @@ export function ComponentsPage() {
                 }}
                 variant="destructive"
               >
-                {uses === 0
-                  ? "Delete"
-                  : `Delete: ${countWords(uses, "instance")} become plain elements`}
+                {uses === 0 ? (
+                  "Delete"
+                ) : (
+                  <MenuItemText
+                    description={`Its ${countWords(uses, "instance")} ${oneOrMany(uses, "becomes", "become")} plain elements`}
+                    descriptionId={`${part.file}-delete`}
+                    label="Delete"
+                  />
+                )}
               </MenuItem>
             </>
           )
@@ -486,6 +497,28 @@ function ComponentCard(props: {
 }) {
   const { part } = props;
   const words = partWords(part.name);
+  // Its pictures load from the design's own addresses, as a screen's do.
+  const assetUrl = useDesignSession((s) => s.assetUrl);
+  // A wide one stands at the height its page says it is drawn at, scaled to the card's width.
+  const word = useId();
+  const [drawnHeight, setDrawnHeight] = useState<number | null>(null);
+  useEffect(() => {
+    if (!props.wide) return;
+    const heard = (event: MessageEvent) => {
+      const said = event.data as { readonly word?: unknown; readonly [VARIANTS_HEIGHT]?: unknown };
+      if (said?.word === word && typeof said[VARIANTS_HEIGHT] === "number") {
+        setDrawnHeight(said[VARIANTS_HEIGHT]);
+      }
+    };
+    window.addEventListener("message", heard);
+    return () => window.removeEventListener("message", heard);
+  }, [props.wide, word]);
+  const cut = drawnHeight !== null && drawnHeight > WIDE_MOST_HEIGHT;
+  const ground = props.wide
+    ? {
+        aspectRatio: `${WIDE_PAGE_WIDTH} / ${Math.min(drawnHeight ?? WIDE_FIRST_HEIGHT, WIDE_MOST_HEIGHT)}`,
+      }
+    : undefined;
   return (
     <li className={`group/card flex min-w-0 flex-col ${props.wide ? "col-span-full" : ""}`}>
       <div className="relative grid">
@@ -507,15 +540,17 @@ function ComponentCard(props: {
             }
           >
             <PictureFrame
-              className={props.wide ? "aspect-[5/1] w-full" : "aspect-[2/1] w-full"}
+              className={props.wide ? "w-full" : "aspect-[2/1] w-full"}
+              cut={cut}
               size="control"
+              style={ground}
             >
               <ScreenPicture
-                assetUrl={noAsset}
+                assetUrl={assetUrl}
                 className="size-full"
                 library={props.library}
                 design={props.design}
-                text={variantsScreen(part, props.wide)}
+                text={variantsScreen(part, props.wide, word)}
                 title={words}
               />
             </PictureFrame>

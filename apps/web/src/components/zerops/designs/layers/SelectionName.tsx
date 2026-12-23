@@ -8,6 +8,7 @@ import { TooltipWhole } from "~/components/ui/tooltip";
 
 import { useDesignSession } from "../designSession";
 import { KindMark, type MarkKind } from "./KindMark";
+import { wordsShown } from "./wordsShown";
 
 export function SelectionName() {
   const named = useDesignSession((s): string | null => {
@@ -25,7 +26,10 @@ export function SelectionName() {
         return `several\u0000${countWords(selection.nodes.length, "element")}`;
       }
       const node = s.tree(selection.screen)?.nodes.get(only);
-      return node === undefined ? null : `${node.layer.kind}\u0000${node.label}`;
+      // A text whose words are a variable's is called by the words it shows.
+      return node === undefined
+        ? null
+        : `${node.layer.kind}\u0000${wordsShown(s, node) ?? node.label}`;
     }
     return null;
   });

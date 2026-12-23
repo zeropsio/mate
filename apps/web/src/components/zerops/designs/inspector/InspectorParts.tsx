@@ -525,14 +525,17 @@ export function ColorProp({
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1">
       {picker}
-      <ColorText
-        disabled={held}
-        key={value ?? ""}
-        name={name}
-        onCommit={(next) => hands.edit(set(next))}
-        value={value}
-      />
-      <span className="w-16 shrink-0">
+      {/* A colour always shows its six characters; its opacity gives way first. */}
+      <span className="flex min-w-16 flex-1">
+        <ColorText
+          disabled={held}
+          key={value ?? ""}
+          name={name}
+          onCommit={(next) => hands.edit(set(next))}
+          value={value}
+        />
+      </span>
+      <span className="w-12 shrink-0">
         <ScrubField
           disabled={held || parsed === null}
           label={null}

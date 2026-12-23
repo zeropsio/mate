@@ -475,6 +475,7 @@ export type CanvasSceneKind =
   | "ledger"
   | "sixty-long"
   | "rows"
+  | "words"
   | "tidied";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
@@ -564,6 +565,19 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return ledgerFiles(1);
     case "rows":
       return { ...DESIGN_FILES, "design.json": ROWS_MANIFEST };
+    case "words":
+      // The headline's words are a variable's, with other words in the dark theme.
+      return {
+        ...DESIGN_FILES,
+        "theme.css": THEME.replace(
+          "@theme {",
+          '@theme {\n  --hero-line: "Plants for every room.";',
+        ).replace(
+          '[data-theme="dark"] {',
+          '[data-theme="dark"] {\n  --hero-line: "Plants that like the dark.";',
+        ),
+        "home.html": HOME.replace("<h1 ", '<h1 data-words="var(--hero-line)" '),
+      };
     case "sixty-long":
       return ledgerFiles(60);
     case "tidied":
@@ -625,7 +639,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       if (!tree) return;
       const nodes = [...tree.nodes.values()];
       const picked =
-        kind === "selected"
+        kind === "selected" || kind === "words"
           ? nodes.filter((n) => n.tag === "h1").slice(0, 1)
           : nodes.filter((n) => n.tag === "x-product-card");
       setTimeout(() => {
@@ -685,12 +699,20 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   return {
     source: sourceNow(),
     inspector: <SessionInspector />,
+    // Ask stands in the bar as it does beside a conversation.
+    mate: "Juno",
+    onAsk: () => undefined,
+    // Stop ends the scripted agent's turn: its hand leaves.
+    onStopHand: () => {
+      hands = [];
+      session?.getState().sync(sourceNow());
+    },
     onSession: (store) => {
       // The canvas hands its session once; a second hand (a remount) changes nothing.
       if (session === store) return;
       session = store;
       if (kind === "drawing" || kind === "many" || kind === "sixty-long") draw();
-      if (kind === "selected" || kind === "several") select(store);
+      if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
     },
   };

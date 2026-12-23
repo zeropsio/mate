@@ -21,6 +21,7 @@ import {
   ThreadId,
   type DesignAsset,
   type DesignBrought,
+  type DesignBy,
   type DesignFileEdit,
   type DesignList,
   type DesignSummary,
@@ -203,6 +204,26 @@ export type DesignDrawer =
     };
 
 /**
+ * Who drew, by the names the app goes by. A save keeps the name its Mate had as HQ says it whole
+ * ("Shop - Opal") and at that time; who it is stays the same, so the name is looked up anew.
+ */
+export function useDrawnBy(
+  environmentId: EnvironmentId | null,
+): (by: ReadonlyArray<DesignBy>) => ReadonlyArray<DesignBy> {
+  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? undefined;
+  const mates = useAtomValue(shownHqMateIdentitiesAtom);
+  const nameOf = usePersonNames(orgId);
+  return useCallback(
+    (by) =>
+      by.map((one) => ({
+        ...one,
+        name: (one.kind === "mate" ? mates[one.id]?.name : nameOf(one.id)) ?? one.name,
+      })),
+    [mates, nameOf],
+  );
+}
+
+/**
  * Who drew a design last, by what the project calls them now; by their name then where it holds
  * them no more. Nobody for a design the project does not hold, or not saved yet.
  */
@@ -212,19 +233,15 @@ export function useDesignDrawers(
   const orgId = useMateOfEnvironment(environmentId)?.orgId ?? undefined;
   const mates = useAtomValue(shownHqMateIdentitiesAtom);
   const people = useHqPersonNames(orgId);
-  const nameOf = usePersonNames(orgId);
   return useCallback(
     ({ saved }) =>
       saved?._tag !== "saved"
         ? []
         : saved.by.map(({ kind, id, name }): DesignDrawer => {
-            if (kind === "person")
-              return { kind, id, name: nameOf(id) ?? name, picture: people.picture(id) ?? null };
-            const mate = mates[id];
-            const face = mate?.tint ?? recordedMateFace(undefined).tint;
-            return { kind, id, name: mate?.name ?? name, face };
+            if (kind === "person") return { kind, id, name, picture: people.picture(id) ?? null };
+            return { kind, id, name, face: mates[id]?.tint ?? recordedMateFace(undefined).tint };
           }),
-    [mates, nameOf, people],
+    [mates, people],
   );
 }
 
@@ -359,12 +376,27 @@ export function useDesign(
         : host.bringPage(key, page, writer),
     [host, key, writer],
   );
+  const named = useDrawnBy(environmentId);
+  const clashes = useMemo(
+    () =>
+      read.clashes === null
+        ? null
+        : {
+            ...read.clashes,
+            list: read.clashes.list.map((clash) => ({
+              ...clash,
+              who: named(clash.who),
+              lost: named(clash.lost),
+            })),
+          },
+    [named, read.clashes],
+  );
   return useMemo(
     () => ({
       state: read.state,
       files: read.files,
       assets,
-      clashes: read.clashes,
+      clashes,
       write,
       putAsset,
       copyFrom,
@@ -379,10 +411,10 @@ export function useDesign(
       appMatches,
       assets,
       bringPage,
+      clashes,
       copyFrom,
       pages,
       putAsset,
-      read.clashes,
       read.files,
       read.state,
       write,

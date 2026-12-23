@@ -82,7 +82,7 @@ interface Exported {
   readonly name: string;
 }
 
-/** What an export takes: the selected elements or screens, else every screen. */
+/** What an export takes: the selected elements, screens or component cards, else every screen. */
 export function exportedOf(session: DesignSession): ReadonlyArray<Exported> {
   const selection = session.selection;
   if (selection.kind === "nodes") {
@@ -94,15 +94,18 @@ export function exportedOf(session: DesignSession): ReadonlyArray<Exported> {
     }));
   }
   const screens = selection.kind === "screens" ? selection.screens : session.screens;
+  // A component's card selected exports as a screen does; with nothing selected, the screens alone.
+  const kinds = selection.kind === "screens" ? ["screen", "part"] : ["screen"];
   return screens
-    .filter((screen) => designFileKind(screen) === "screen")
+    .filter((screen) => kinds.includes(designFileKind(screen)))
     .map((screen) => ({ screen, node: null, name: session.screenName(screen) }));
 }
 
-/** The words an export's press says: `Home`, `3 screens`, `Hero`. */
-export function exportedWords(session: DesignSession): string {
+/** What an export of several says beside Export: `3 screens`; null for one. */
+export function exportedWords(session: DesignSession): string | null {
   const exported = exportedOf(session);
-  if (exported.length === 1) return exported[0]!.name;
+  // One is named by the inspector's head already: the press says Export alone.
+  if (exported.length <= 1) return null;
   return countWords(exported.length, session.selection.kind === "nodes" ? "element" : "screen");
 }
 

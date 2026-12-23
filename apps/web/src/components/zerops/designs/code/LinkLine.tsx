@@ -12,7 +12,8 @@ import { useDesignApp } from "../app/DesignApp";
 import { useCanvasAsk } from "../canvas/canvasAsk";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { useAppText } from "./CodeLinks";
-import { bringChangeAsk, buildChangeAsk, linkState, type LinkState } from "./code.logic";
+import { bringChangeAsk, buildChangeAsk } from "../asks";
+import { linkState, type LinkState } from "./code.logic";
 
 /** A file as a person knows it: its name, never its path. */
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);

@@ -680,8 +680,10 @@ function Report({
     touchesDesigns(wrote, looked, outcome.drew);
   const pictures = useMemo(() => {
     if (wordsShowPictures || part === "work") return [];
+    // A look at a design is the design row's, and so is the browser tool's shot of it.
     const all = resultPictures(outcome).filter(
-      (picture) => !designOn || picture.kind !== "check" || !isDesignPage(picture.page),
+      (picture) =>
+        !designOn || !isDesignPage(picture.kind === "check" ? picture.page : (picture.look ?? "")),
     );
     return replyPictures(
       hasWorkspace ? all : all.filter((picture) => picture.kind === "check"),

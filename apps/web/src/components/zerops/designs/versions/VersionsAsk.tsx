@@ -18,14 +18,13 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore, type DesignSession } from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
+import { versionsOfNextAsk, versionsOfScreenAsk, type PreparedAsk } from "../asks";
 import type { SubagentModel } from "./versionModels";
 import {
   LEAST_VERSIONS,
   MOST_VERSIONS,
   nextVersionFiles,
   VERSION_KINDS,
-  versionsOfAsk,
-  versionsOfScreen,
   type VersionKind,
 } from "./versions.logic";
 
@@ -54,7 +53,7 @@ export function VersionsAsk({
   onAsk,
   models,
 }: {
-  readonly onAsk: (words: string) => void;
+  readonly onAsk: (ask: PreparedAsk) => void;
   /** The models the agent behind the composer can start a subagent on; null: it cannot pick one. */
   readonly models: ReadonlyArray<SubagentModel> | null;
 }) {
@@ -80,10 +79,10 @@ export function VersionsAsk({
         )
       : undefined;
   const ask = () => {
-    const words =
+    const prepared =
       screen === null || title === null
-        ? versionsOfAsk({ count, kind, ...withModels(perVersion(count - 1)) })
-        : versionsOfScreen({
+        ? versionsOfNextAsk({ count, kind, ...withModels(perVersion(count - 1)) })
+        : versionsOfScreenAsk({
             title,
             file: screen,
             kind,
@@ -91,7 +90,7 @@ export function VersionsAsk({
             ...withModels(perVersion(files.length)),
           });
     setOpen(false);
-    onAsk(words);
+    onAsk(prepared);
   };
   if (!mayEdit) return null;
   return (

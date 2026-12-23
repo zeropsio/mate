@@ -17,6 +17,7 @@ import { Skeleton } from "./skeleton";
  * as the picture fades in: nothing moves when the picture comes or never does. Under a press around
  * it (a `Button variant="bare"` that opens the viewer) its hairline firms on hover.
  *
+ * `cut`: what it holds is taller than it and fades out at its foot.
  * `size` is its corner: `card` for a picture standing in a conversation or a report, `control` for
  * a thumbnail in a strip or a row, `mark` for a thumbnail at a line's height beside its words. `tone` is its edge's ink: `attention` for a picture of a check
  * that was retried, `failed` for one that failed.
@@ -24,12 +25,18 @@ import { Skeleton } from "./skeleton";
 const pictureFrameVariants = cva(
   "group/picture relative block overflow-hidden bg-foreground/5 after:pointer-events-none after:absolute after:inset-0 after:inset-ring after:transition-shadow after:duration-150 after:ease-out-strong motion-reduce:after:transition-none data-waiting:bg-transparent data-waiting:after:inset-ring-0 has-data-image-pending:bg-transparent has-data-image-pending:after:inset-ring-0 [&>[data-image-frame]]:block [&>[data-image-frame]]:size-full",
   {
-    defaultVariants: { size: "card", tone: "default" },
+    defaultVariants: { size: "card", tone: "default", cut: false },
     variants: {
       size: {
         card: "rounded-card after:rounded-card",
         control: "rounded-control after:rounded-control",
         mark: "rounded-mark after:rounded-mark",
+      },
+      // A picture taller than its frame, cut at the frame's foot: it fades out there, never ends
+      // on a hard line mid-drawing.
+      cut: {
+        true: "mask-b-from-80%",
+        false: "",
       },
       tone: {
         default: "after:inset-ring-foreground/10 [:hover>&]:after:inset-ring-foreground/20",
@@ -51,12 +58,13 @@ function PictureFrame({
   render,
   size,
   tone,
+  cut,
   waiting,
   children,
   ...props
 }: PictureFrameProps) {
   const defaultProps = {
-    className: cn(pictureFrameVariants({ size, tone }), className),
+    className: cn(pictureFrameVariants({ size, tone, cut }), className),
     "data-slot": "picture-frame",
     "data-waiting": waiting ? "" : undefined,
     children: (

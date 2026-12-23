@@ -89,17 +89,18 @@ export function AppTheme() {
     [found, themeText],
   );
 
-  if (found.kind === "looking") {
-    return <Text variant="meta">Looking for your app's theme…</Text>;
-  }
-  if (found.kind === "none") {
-    return <Text variant="meta">Your app has no stylesheet with a theme to bring in.</Text>;
+  // A foot only where there is something to bring in, or a stylesheet that could not be read.
+  if (
+    found.kind !== "found" ||
+    (found.css !== null && differences.length === 0 && found.candidates.length <= 1)
+  ) {
+    return null;
   }
   const bringIn = () => {
     if (found.css !== null) bringInAppTheme(store, found.file, found.css);
   };
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex shrink-0 flex-col gap-1.5 border-t border-border p-3">
       {found.candidates.length > 1 && remembered === null ? (
         <ChoiceSelect
           choices={found.candidates.map((file) => ({ value: file, label: fileName(file) }))}

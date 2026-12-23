@@ -33,7 +33,10 @@ export function ShortcutSheet({
     "While held",
     HELD_KEYS.map(({ keys, name }) => ({ keys, name })),
   );
-  groups.set("In the layers", [...LAYERS_KEYS]);
+  groups.set(
+    "In the layers",
+    LAYERS_KEYS.map(({ keys, name }) => ({ keys, name })),
+  );
   return (
     <Dialog
       onOpenChange={(open) => {

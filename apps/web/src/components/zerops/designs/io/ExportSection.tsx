@@ -7,12 +7,14 @@ import { DownloadIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Kbd } from "~/components/ui/kbd";
 import { Spinner } from "~/components/ui/spinner";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { ChoiceSelect, IconPress, InspectorSection } from "../inspector/InspectorParts";
 import {
   EXPORT_FORMATS,
+  EXPORT_ACTS,
   exportedWords,
   exportSelection,
   FORMAT_NAMES,
@@ -25,6 +27,9 @@ import {
 } from "./exportActs";
 
 const SCALES = ["1", "2", "3"] as const;
+
+/** The export act's key, as ⌘P and the shortcuts sheet say it. */
+const EXPORT_KEYS = EXPORT_ACTS.find((act) => act.id === "export")?.keys ?? null;
 
 export function ExportSection() {
   const store = useDesignSessionStore();
@@ -86,7 +91,8 @@ export function ExportSection() {
           variant="secondary"
         >
           {busy ? <Spinner /> : <DownloadIcon />}
-          Export {words}
+          {words === null ? "Export" : `Export ${words}`}
+          {EXPORT_KEYS === null ? null : <Kbd size="sm">{EXPORT_KEYS}</Kbd>}
         </Button>
       ) : null}
     </InspectorSection>

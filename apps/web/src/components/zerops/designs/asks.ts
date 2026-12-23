@@ -1,0 +1,392 @@
+/**
+ * Every ask the canvas prepares for the composer, in two halves: `words`, what a person would
+ * write, naming things as the canvas names them (never a path, key, JSON, tool or design.json), and
+ * `forMate`, how to do it, written behind the chip into the design_context block. Nothing is sent
+ * for the person: they read the words, may change them, and send.
+ */
+import type { DesignNote, LiveScreen } from "@t3tools/shared/design/model";
+import { partWords } from "@t3tools/shared/design/parts";
+import { listWords } from "@t3tools/shared/listWords";
+
+import type { PictureAct, PictureTarget } from "./pictures/pictures.logic";
+import type { SubagentModel } from "./versions/versionModels";
+import type { VersionKind } from "./versions/versions.logic";
+
+export interface PreparedAsk {
+  /** In the composer's box: the person's words. */
+  readonly words: string;
+  /** Behind the chip: everything the Mate needs to do it. */
+  readonly forMate: string;
+}
+
+const ask = (words: string, ...forMate: ReadonlyArray<string>): PreparedAsk => ({
+  words,
+  forMate: forMate.join(" "),
+});
+
+/** The app's part by its real name where the conversation shows one, else a placeholder. */
+const serviceOr = (service: string | null) => service ?? "<service>";
+
+// ── Versions ─────────────────────────────────────────────────────────────────────────────────
+
+/** What each kind keeps and changes: the person's words, and the Mate's. */
+const KINDS: Readonly<Record<VersionKind, { readonly words: string; readonly differ: string }>> = {
+  layout: {
+    words: "each a different layout",
+    differ: "each a different layout: the same words and style, arranged another way",
+  },
+  style: {
+    words: "each in another style",
+    differ:
+      "each a different style: the same layout and words in another look (type, colour, density, surfaces)",
+  },
+  surprise: {
+    words: "each a bold idea of its own",
+    differ: "each a bold idea of its own, unlike the others and unlike what stands",
+  },
+};
+
+const HOW =
+  "Start one subagent per version so they draw at the same time; without subagents, draw them one after another.";
+
+/** The model each version's subagent starts on, where the person picked one; null keeps this one. */
+function modelsWords(
+  files: ReadonlyArray<string>,
+  models: ReadonlyArray<SubagentModel | null> | undefined,
+): ReadonlyArray<string> {
+  const picked = files.flatMap((file, index) => {
+    const model = models?.[index];
+    return model ? [`${file} on ${model.name} (model "${model.id}")`] : [];
+  });
+  return picked.length === 0
+    ? []
+    : [`Start the subagent for ${listWords(picked)}; any other on this conversation's model.`];
+}
+
+/** Versions of a screen, each its own file beside it. */
+export function versionsOfScreenAsk(input: {
+  readonly title: string;
+  readonly file: string;
+  readonly kind: VersionKind;
+  readonly files: ReadonlyArray<string>;
+  /** Per version, in `files`' order: the model its subagent starts on; null or missing: this one. */
+  readonly models?: ReadonlyArray<SubagentModel | null>;
+}): PreparedAsk {
+  return ask(
+    `Draw ${String(input.files.length)} versions of ${input.title}, ${KINDS[input.kind].words}.`,
+    `Draw ${String(input.files.length)} versions of ${input.file}, ${KINDS[input.kind].differ}.`,
+    `Write each as its own file beside it: ${listWords(input.files)}, titled "${input.title} · " and its idea in two or three words.`,
+    HOW,
+    ...modelsWords(input.files, input.models),
+    `Leave ${input.file} as it is.`,
+  );
+}
+
+/** The person's next ask drawn in versions: their words follow. */
+export function versionsOfNextAsk(input: {
+  readonly count: number;
+  readonly kind: VersionKind;
+  readonly models?: ReadonlyArray<SubagentModel | null>;
+}): PreparedAsk {
+  const others = Array.from({ length: input.count - 1 }, (_, i) => `<name>.v${String(i + 2)}.html`);
+  return ask(
+    `Draw this in ${String(input.count)} versions, ${KINDS[input.kind].words}: `,
+    `Draw what is asked in ${String(input.count)} versions, ${KINDS[input.kind].differ}.`,
+    `The first is the screen, <name>.html; the others stand beside it as ${listWords(others)}, each titled with the screen's name, " · " and its idea in two or three words.`,
+    HOW,
+    ...modelsWords(others, input.models),
+  );
+}
+
+/** More versions of the screens a reply drew, each beside its own. */
+export function moreVersionsAsk(input: { readonly count: number }): PreparedAsk {
+  return ask(
+    `${String(input.count)} more versions of this, each a different layout.`,
+    `For each screen of the chip, draw ${String(input.count)} versions beside it, ${KINDS.layout.differ},`,
+    'as <name>.vN.html with the next free numbers, each titled with the screen\'s name, " · " and its idea in two or three words.',
+    HOW,
+    "Leave the screens as they are.",
+  );
+}
+
+/** The person's next ask drawn by one subagent per screen. */
+export function screensSplitAsk(): PreparedAsk {
+  return ask(
+    "Draw this with a subagent per screen: ",
+    "Draw what is asked with one subagent per screen, each writing only its own screen's file, so they draw at the same time; without subagents, draw them one after another.",
+    "Write theme.css and any shared components first, before they start.",
+  );
+}
+
+/** The screens a reply drew, drawn again for a phone, each beside its own. */
+export function phoneTooAsk(): PreparedAsk {
+  return ask(
+    "Draw these for a phone too.",
+    "Draw each screen of the chip for a phone too, 390 wide, as <name>-phone.html beside its own,",
+    'titled with the screen\'s name and ", phone", with the same components and variables.',
+  );
+}
+
+// ── Notes ────────────────────────────────────────────────────────────────────────────────────
+
+const openOf = (notes: ReadonlyArray<DesignNote>) =>
+  notes.filter((note) => !note.done && note.text.trim() !== "");
+
+/** Every open note answered at once. */
+export function openNotesAsk(notes: ReadonlyArray<DesignNote>): PreparedAsk {
+  return ask(
+    "Do what the open notes ask.",
+    `Do what the open notes in design.json ask: ${listWords(openOf(notes).map((note) => note.id))}.`,
+    "Answer each in its replies, naming what changed in words; leave done to the person.",
+  );
+}
+
+/**
+ * A note tried on a copy of its screen: the copy is the screen's next version, so the screen stays
+ * as it is and the two stand side by side to keep one.
+ */
+export function noteOnCopyAsk(input: {
+  readonly note: string;
+  readonly screen: string;
+  readonly title: string;
+  readonly copy: string;
+}): PreparedAsk {
+  return ask(
+    "Try this on a copy.",
+    `On a copy: do what note ${input.note} asks in ${input.copy}, a new version of ${input.screen} as it stands with the change,`,
+    `titled "${input.title} · " and the change in two or three words. Leave ${input.screen} as it is.`,
+    `Set the note's "copy" to "${input.copy}" and reply on it naming the version by its title.`,
+  );
+}
+
+/** Every open note pinned to a screen tried on its own copy; null when there is none. */
+export function openNotesOnCopiesAsk(input: {
+  readonly notes: ReadonlyArray<DesignNote>;
+  /** The note's screen's next version files, by screen: as many as its open notes. */
+  readonly copiesOf: (screen: string, count: number) => ReadonlyArray<string>;
+}): PreparedAsk | null {
+  const open = openOf(input.notes).filter((note) => note.screen !== null);
+  if (open.length === 0) return null;
+  const byScreen = new Map<string, DesignNote[]>();
+  for (const note of open)
+    byScreen.set(note.screen!, [...(byScreen.get(note.screen!) ?? []), note]);
+  const pairs = [...byScreen].flatMap(([screen, notes]) => {
+    const copies = input.copiesOf(screen, notes.length);
+    return notes.map((note, index) => `${note.id} in ${copies[index]!}`);
+  });
+  return ask(
+    "Try the open notes on copies.",
+    `Do each open note in design.json on its own copy of its screen, leaving the screen as it is: ${listWords(pairs)},`,
+    `each a new version titled with its screen's name, " · " and the change in two or three words.`,
+    `Set each note's "copy" to its file and reply on it naming the version by its title; done stays the person's.`,
+  );
+}
+
+// ── Pictures ─────────────────────────────────────────────────────────────────────────────────
+
+const STYLE = "in the design's own style: the colours, light and mood of theme.css and its screens";
+
+/** Where a new picture goes and how the element takes it. */
+function setAs(target: PictureTarget): string {
+  return target.kind === "image"
+    ? "set it as this picture's src, and its alt to what it shows"
+    : "make it this element's background in place of its fill: bg-[url(assets/<name>)] bg-cover bg-center";
+}
+
+/** A picture the Mate makes for the element of the chip; the person says what it shows. */
+export function pictureAsk(input: {
+  readonly act: PictureAct;
+  readonly target: PictureTarget;
+  /** The element's size on its screen, in pixels. */
+  readonly width: number;
+  readonly height: number;
+}): PreparedAsk {
+  const { act, target, width, height } = input;
+  const size = `${Math.round(width)} × ${Math.round(height)} px`;
+  const file = target.kind === "box" ? null : target.file;
+  const save = `Save it in the design's assets/ as a PNG under a short name of its own, then ${setAs(target)}`;
+  switch (act) {
+    case "picture":
+      return ask(
+        "Make a picture for this. It shows ",
+        `A picture for this element, ${size}, ${STYLE}. ${save}.`,
+      );
+    case "drawing":
+      return ask(
+        "Draw an icon or illustration here: ",
+        `An icon or illustration for this element, ${size}, as an inline <svg>`,
+        target.kind === "image" ? "in place of this picture," : "inside this element,",
+        `${STYLE}. Colour it with theme.css's variables (var(--color-…)) or currentColor, so it stays editable on the canvas.`,
+      );
+    case "another":
+      return ask(
+        "Make another picture like this one.",
+        `Another picture like ${file}, ${size}: look at it first, keep its subject, style and framing, and take it another way. ${save}; keep ${file}.`,
+      );
+    case "cutout":
+      return ask(
+        "Take this picture's background away.",
+        `Take the background away from ${file}: keep only its subject, on a transparent background, and check the edges. ${save}; keep ${file}.`,
+      );
+    case "wider":
+      return ask(
+        "Make this picture wider.",
+        `Make ${file} wider: look at it first, then extend the scene past its left and right edges to ${Math.round(width * 1.5)} × ${Math.round(height)} px, keeping everything already in it exactly where and as it is, in the same light and style. ${save}; keep ${file}.`,
+      );
+    case "edit":
+      return ask(
+        "Change this picture: ",
+        `Change ${file} as the person says, ${size}: look at it first and keep everything not named. ${save}; keep ${file}.`,
+      );
+  }
+}
+
+// ── The app ──────────────────────────────────────────────────────────────────────────────────
+
+/** A page of the app drawn as a new screen of the design. */
+export function drawPageAsk(input: {
+  readonly design: string;
+  readonly page: Pick<LiveScreen, "service" | "path" | "width" | "title">;
+}): PreparedAsk {
+  const { page } = input;
+  return ask(
+    page.title === null
+      ? "Draw this page of the app as a screen."
+      : `Draw the ${page.title} page as a screen.`,
+    `Draw the ${page.service} page at ${page.path} as a new screen of the design in ${input.design}, ${String(page.width)} wide,`,
+    "with the design's own components and variables. Look at the page with zerops_browser and at your screen beside it until they match.",
+  );
+}
+
+/**
+ * A screen (or what is pointed at in it) built into the app, paired with the page that serves it
+ * and its components linked, so the two stand side by side and a later change on either is seen.
+ */
+export function buildAsk(input: {
+  readonly design: string;
+  readonly screen: { readonly file: string; readonly title: string; readonly width: number };
+  /** Only part of the screen is pointed at: build that part into the page. */
+  readonly part: boolean;
+  /** The app's part the page goes in, by name, where the conversation shows one. */
+  readonly service: string | null;
+}): PreparedAsk {
+  const { screen } = input;
+  return ask(
+    input.part
+      ? `Build this part of ${screen.title} into the app.`
+      : `Build ${screen.title} into the app.`,
+    `Build ${input.part ? "the part pointed at in " : ""}${input.design}/${screen.file} as a page of the app.`,
+    "Use the app's own components and its variables, not the design's classes copied over.",
+    `When it serves, add it to the live pages in ${input.design}/design.json as`,
+    `{"id": "built-${screen.file.replace(/\.html$/u, "")}", "service": "${serviceOr(input.service)}", "path": "<path>", "screen": "${screen.file}", "width": ${String(screen.width)}},`,
+    `and link each of the design's components you build as one of the app's in its "links": "parts/<name>.html": {"app": "<its file>"};`,
+    "then take a picture of the page with zerops_browser and one of the screen, compare them and fix the differences.",
+  );
+}
+
+/** A page brought back to the screen it was built from. */
+export function fixDifferencesAsk(input: {
+  readonly design: string;
+  readonly page: Pick<LiveScreen, "service" | "path">;
+  readonly screen: { readonly file: string; readonly title: string };
+}): PreparedAsk {
+  return ask(
+    `Make the app's page match ${input.screen.title}.`,
+    `The ${input.page.service} page at ${input.page.path} differs from ${input.design}/${input.screen.file}.`,
+    "Take a picture of both with zerops_browser, list what differs, and change the page until it matches the screen.",
+  );
+}
+
+const LINK_DONE = (part: string) => `Then delete "at" from "${part}" in design.json's "links".`;
+
+/** The app's components brought in as the design's, each linked to its file and checked beside it. */
+export function bringInAsk(input: {
+  readonly design: string;
+  readonly files: ReadonlyArray<string>;
+  /** Each file's component by its name on the canvas, for the person's words. */
+  readonly names: ReadonlyArray<string>;
+  readonly service: string | null;
+}): PreparedAsk {
+  const { design, files } = input;
+  return ask(
+    `Bring in ${listWords(input.names.map(partWords))} from the app as components.`,
+    `Bring these components of the app into the design in ${design}: ${files.join(", ")}.`,
+    "Read each and write it as parts/<name>.html, named after it: its props as the template's attributes",
+    "(a | b for a choice, the first its default), its children as <slot>, styled with theme.css's variables;",
+    "a colour or font of the app's that the theme lacks goes into theme.css first.",
+    `Link each in design.json's "links": "parts/<name>.html": { "app": "<its file>" }.`,
+    'Add to "live" a page of the app that shows it:',
+    `{ "id": "app-<name>", "service": "${serviceOr(input.service)}", "path": "<path>", "screen": "parts/<name>.html" }.`,
+    `Look at that page and at /api/mate/design/screen?design=${design}&screen=parts/<name>.html`,
+    "with zerops_browser, and change the part until they match.",
+  );
+}
+
+/** The app's file changed since they matched: the design's component follows it. */
+export function bringChangeAsk(input: {
+  readonly design: string;
+  readonly part: string;
+  readonly name: string;
+  readonly app: string;
+}): PreparedAsk {
+  return ask(
+    `${input.name} changed in the app: bring it in.`,
+    `${input.app} changed in the app since ${input.design}/${input.part} matched it.`,
+    `Read it and change ${input.part} to match, keeping its name and props.`,
+    LINK_DONE(input.part),
+  );
+}
+
+/** The design's component changed since they matched: the app's file follows it. */
+export function buildChangeAsk(input: {
+  readonly design: string;
+  readonly part: string;
+  readonly name: string;
+  readonly app: string;
+}): PreparedAsk {
+  return ask(
+    `${input.name} changed here: build it into the app.`,
+    `${input.design}/${input.part} changed since ${input.app} matched it.`,
+    `Change ${input.app} to match, with the app's own components and variables, keeping its name and what it exports.`,
+    LINK_DONE(input.part),
+  );
+}
+
+/**
+ * A design started from the app: its theme is the app's already (or not found), its components
+ * come in as Bring in from the app brings them, then the app's first page is drawn of them as
+ * home.html, paired with that page so the two stand side by side.
+ */
+export function startFromAppAsk(input: {
+  readonly design: string;
+  /** The app's stylesheet the theme came from; null when the canvas found none. */
+  readonly theme: string | null;
+  readonly files: ReadonlyArray<string>;
+  readonly names: ReadonlyArray<string>;
+  readonly service: string | null;
+}): PreparedAsk {
+  const { design, theme, files } = input;
+  const service = serviceOr(input.service);
+  return ask(
+    "Start this design from the app: its theme, its components and its first page.",
+    `Start the design in ${design} from the app.`,
+    theme === null
+      ? "Bring the app's colours and type into theme.css as variables first."
+      : `Its theme.css has the app's variables already, from ${theme}.`,
+    files.length === 0
+      ? "Find the app's components and write each as parts/<name>.html, linked in design.json's \"links\"."
+      : bringInAsk({ design, files, names: input.names, service: input.service }).forMate,
+    "Then draw the app's first page, at /, as home.html, built of those components and variables,",
+    `and add it to "live": { "id": "app-home", "service": "${service}", "path": "/", "screen": "home.html" }.`,
+    "Look at the page and at home.html with zerops_browser until they match.",
+  );
+}
+
+/** A page the person pasted by its address, drawn as a screen of the design. */
+export function drawAddressAsk(input: { readonly url: string }): PreparedAsk {
+  return ask(
+    `Draw ${input.url} as a screen.`,
+    `Draw the page at ${input.url} as a new screen of this design, with the design's own components and variables.`,
+    "Look at the page with zerops_browser and at your screen beside it until they match.",
+  );
+}

@@ -18,7 +18,7 @@ import { applyEdit } from "@t3tools/shared/design/edit";
 import { nodeSource } from "@t3tools/shared/design/tree";
 
 import { useDesignSessionStore, type DesignSessionStore } from "../designSession";
-import { SCREEN_GAP } from "@t3tools/shared/design/format";
+import { desktopOf, SCREEN_GAP } from "@t3tools/shared/design/format";
 
 import {
   dropAt,
@@ -195,6 +195,26 @@ export function useLayerDrag(input: {
   };
   // Drawn where the pointer is from its first frame, then moved with it without a render.
   useLayoutEffect(placeGhost, [inHand]);
+  /** With ⌥ held the ghost wears the copy mark: letting go leaves the rows and puts their copy. */
+  const markCopy = (copy: boolean) => {
+    if (ghost.current && screenInHand.current === null) {
+      ghost.current.toggleAttribute("data-copy", copy);
+    }
+  };
+  // ⌥ pressed or let go with the pointer still: the mark follows the key.
+  useEffect(() => {
+    if (inHand === null) return;
+    const onKey = (event: KeyboardEvent) => markCopy(event.altKey);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+    };
+  }, [inHand]);
+  /** A phone's screen stands after its desktop's wherever that goes, by the canvas's own rule. */
+  const follows = (screen: string) =>
+    desktopOf(screen, new Set(session.getState().screens)) !== null;
   const pressed = useRef<{ x: number; y: number; row: LayerRow; pointer: number } | null>(null);
   const dragging = useRef<Dragging | null>(null);
   const shown = useRef<LayerDrop | null>(null);
@@ -269,8 +289,11 @@ export function useLayerDrag(input: {
       if (dragging.current === null && screenInHand.current === null) {
         if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_STARTS)
           return false;
-        // A version follows its screen: only a screen of its own is put in order.
-        if (press.row.node === null && press.row.version) return false;
+        // A version follows its screen and a phone's screen its desktop's: only a screen of its
+        // own is put in order.
+        if (press.row.node === null && (press.row.version || follows(press.row.screen))) {
+          return false;
+        }
         if (press.row.node === null) {
           screenInHand.current = press.row.screen;
           element.setPointerCapture(press.pointer);
@@ -302,6 +325,7 @@ export function useLayerDrag(input: {
       const { rows } = input;
       pointer.current = { x: event.clientX, y: event.clientY };
       placeGhost();
+      markCopy(event.altKey);
       const bounds = element.getBoundingClientRect();
       if (event.clientY < bounds.top + EDGE) element.scrollTop -= EDGE_STEP;
       else if (event.clientY > bounds.bottom - EDGE) element.scrollTop += EDGE_STEP;
@@ -320,7 +344,7 @@ export function useLayerDrag(input: {
       const row = rows[at];
       if (screenInHand.current !== null) {
         const landing = row
-          ? screenDropAt(rows, at, (y - row.top) / row.height, screenInHand.current)
+          ? screenDropAt(rows, at, (y - row.top) / row.height, screenInHand.current, follows)
           : null;
         if (
           landing?.before !== screenLanding.current?.before ||

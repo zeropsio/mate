@@ -19,8 +19,9 @@ const ROOM = 24;
 /** One row the height of the room: a long list scrolls inside its card. */
 const ONE_ROW = { gridTemplateRows: "minmax(0, 1fr)" } as const;
 
-export function LayersFloat() {
-  const shown = useDesignSession((s) => s.layersOpen);
+/** `folded`: a canvas too narrow for both columns shows the inspector in its place for now. */
+export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
+  const shown = useDesignSession((s) => s.layersOpen) && !folded;
   const setInsetLeft = useDesignSession((s) => s.setInsetLeft);
   const { width, handlers } = useResizableWidth({
     storageKey: "t3code:design-layers-width",

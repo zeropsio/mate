@@ -20,6 +20,7 @@ import { Input } from "~/components/ui/input";
 import {
   Menu,
   MenuItem,
+  MenuItemText,
   MenuPopup,
   MenuSub,
   MenuSubPopup,
@@ -40,7 +41,7 @@ import {
 } from "../designSession";
 import { libraryStanding } from "../libraries/library.logic";
 import { IconPress } from "../inspector/InspectorParts";
-import { fontNameOf } from "../inspector/inspector.logic";
+import { fontWords } from "../inspector/inspector.logic";
 import { AppTheme } from "./AppTheme";
 import { VariablesInOut } from "./VariablesInOut";
 import {
@@ -415,9 +416,7 @@ export function VariablesPage() {
           )}
         </div>
       )}
-      <div className="shrink-0 border-t border-border p-3">
-        <AppTheme />
-      </div>
+      <AppTheme />
     </div>
   );
 }
@@ -583,9 +582,15 @@ function VariableRow({
             </MenuSub>
           )}
           <MenuItem onClick={onRemove} variant="destructive">
-            {uses === 0
-              ? "Delete"
-              : `Delete: ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} its value`}
+            {uses === 0 ? (
+              "Delete"
+            ) : (
+              <MenuItemText
+                description={`Its ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} its value`}
+                descriptionId={`${token.name}-delete`}
+                label="Delete"
+              />
+            )}
           </MenuItem>
         </MenuPopup>
       </Menu>
@@ -759,7 +764,7 @@ function VariableCell({
   // A word, a font or any other value: on one line, whole under the pointer, typed in its popover.
   // A font shows its first family, as a person names it; its whole stack is under the pointer.
   const words = token.kind === "word" ? value.replace(/^(["'])(.*)\1$/su, "$2") : value;
-  const said = token.kind === "font" ? fontNameOf(value) : words;
+  const said = token.kind === "font" ? fontWords(value) : words;
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <TooltipWhole

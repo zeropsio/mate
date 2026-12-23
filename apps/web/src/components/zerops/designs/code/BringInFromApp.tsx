@@ -17,12 +17,15 @@ import { Popover, PopoverPopup, PopoverTitle } from "~/components/ui/popover";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 
+import { useDesignApp } from "../app/DesignApp";
+import { soleAppService } from "../app/livePage.logic";
+import { bringInAsk } from "../asks";
 import { useCanvasAsk } from "../canvas/canvasAsk";
 import { useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import {
   appComponents,
-  bringInAsk,
   COMPONENT_KINDS_WORDS,
+  componentNameOf,
   EXPORT_LINE,
   IMPORT_LINE,
   MARKUP_LINE,
@@ -82,6 +85,7 @@ export function BringInFromApp(props: {
 }) {
   const store = useDesignSessionStore();
   const ask = useCanvasAsk();
+  const app = useDesignApp();
   const [found, setFound] = useState<Found>({ kind: "idle" });
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [named, setNamed] = useState("");
@@ -128,7 +132,14 @@ export function BringInFromApp(props: {
     if (found.kind !== "found") return;
     const files = found.components.map((each) => each.file).filter((file) => ticked.has(file));
     setOpen(false);
-    ask?.(bringInAsk({ design: store.getState().path, files }));
+    ask?.(
+      bringInAsk({
+        design: store.getState().path,
+        files,
+        names: files.map(componentNameOf),
+        service: app === null ? null : soleAppService(app.addresses, app.from),
+      }),
+    );
   };
 
   if (ask === undefined) return null;

@@ -6,8 +6,7 @@
  * screen with it, keeping several makes them screens of their own.
  */
 import { versionOfFile, type VersionSet } from "@t3tools/shared/design/format";
-import type { SubagentModel } from "./versionModels";
-import { listWords } from "@t3tools/shared/listWords";
+import type { DesignNote } from "@t3tools/shared/design/model";
 
 /** The most versions one ask draws, and the least. */
 export const MOST_VERSIONS = 6;
@@ -98,94 +97,36 @@ export function keepSeveral(
   return changes;
 }
 
-/** The kinds as a person picks them, and what each asks of the Mate. */
-export const VERSION_KINDS: ReadonlyArray<{
-  readonly kind: VersionKind;
-  readonly name: string;
-  readonly differ: string;
-}> = [
-  {
-    kind: "layout",
-    name: "Layout",
-    differ: "each a different layout: the same words and style, arranged another way",
-  },
-  {
-    kind: "style",
-    name: "Style",
-    differ:
-      "each a different style: the same layout and words in another look (type, colour, density, surfaces)",
-  },
-  {
-    kind: "surprise",
-    name: "Surprise me",
-    differ: "each a bold idea of its own, unlike the others and unlike what stands",
-  },
+/** The kinds as a person picks them. */
+export const VERSION_KINDS: ReadonlyArray<{ readonly kind: VersionKind; readonly name: string }> = [
+  { kind: "layout", name: "Layout" },
+  { kind: "style", name: "Style" },
+  { kind: "surprise", name: "Surprise me" },
 ];
 
-const differOf = (kind: VersionKind) => VERSION_KINDS.find((entry) => entry.kind === kind)!.differ;
-
-const HOW =
-  "Start one subagent per version so they draw at the same time; without subagents, draw them one after another.";
-/** The model each version's subagent starts on, where the person picked one; null keeps this one. */
-function modelsWords(
-  files: ReadonlyArray<string>,
-  models: ReadonlyArray<SubagentModel | null> | undefined,
-): ReadonlyArray<string> {
-  const picked = files.flatMap((file, index) => {
-    const model = models?.[index];
-    return model ? [`${file} on ${model.name} (model "${model.id}")`] : [];
+/**
+ * The notes once versions are kept: a note tried on a kept copy is done, its copy now the screen;
+ * a note whose copy went keeps no pointer to it. Null when no note changes.
+ */
+export function notesAfterKeep(
+  notes: ReadonlyArray<DesignNote>,
+  kept: ReadonlyArray<string>,
+  gone: ReadonlyArray<string>,
+): ReadonlyArray<DesignNote> | null {
+  let changed = false;
+  const next = notes.map((note): DesignNote => {
+    if (note.copy === undefined) return note;
+    if (kept.includes(note.copy)) {
+      changed = true;
+      const { copy: _copy, ...rest } = note;
+      return { ...rest, done: true };
+    }
+    if (gone.includes(note.copy)) {
+      changed = true;
+      const { copy: _copy, ...rest } = note;
+      return rest;
+    }
+    return note;
   });
-  return picked.length === 0
-    ? []
-    : [`Start the subagent for ${listWords(picked)}; any other on this conversation's model.`];
-}
-
-/** What the composer gets for versions of a screen: the person reads it, may change it, and sends. */
-export function versionsOfScreen(input: {
-  readonly title: string;
-  readonly file: string;
-  readonly kind: VersionKind;
-  readonly files: ReadonlyArray<string>;
-  /** Per version, in `files`' order: the model its subagent starts on; null or missing: this one. */
-  readonly models?: ReadonlyArray<SubagentModel | null>;
-}): string {
-  return [
-    `Draw ${String(input.files.length)} versions of ${input.title} (${input.file}), ${differOf(input.kind)}.`,
-    `Write each as its own file beside it: ${listWords(input.files)}, titled "${input.title} · " and its idea in two or three words.`,
-    HOW,
-    ...modelsWords(input.files, input.models),
-    `Leave ${input.file} as it is.`,
-  ].join(" ");
-}
-
-/**
- * What the composer gets for versions of a whole ask: the way to draw them first, the person's
- * words after it.
- */
-export function versionsOfAsk(input: {
-  readonly count: number;
-  readonly kind: VersionKind;
-  /** Per version after the first: the model its subagent starts on; null or missing: this one. */
-  readonly models?: ReadonlyArray<SubagentModel | null>;
-}): string {
-  const others = Array.from({ length: input.count - 1 }, (_, i) => `<name>.v${String(i + 2)}.html`);
-  return [
-    `Draw this in ${String(input.count)} versions, ${differOf(input.kind)}.`,
-    `The first is the screen, <name>.html; the others stand beside it as ${listWords(others)}, each titled with the screen's name, " · " and its idea in two or three words.`,
-    HOW,
-    ...modelsWords(others, input.models),
-    "What to draw: ",
-  ].join(" ");
-}
-
-/**
- * What the composer gets to have several agents draw one ask at once, a screen each: each writes
- * only its own file, so none waits on another and no file is written twice.
- */
-export function screensSplitAsk(): string {
-  return [
-    "Draw this with one subagent per screen, each writing only its own screen's file, so they draw at the same time; without subagents, draw them one after another.",
-    "Write theme.css and any shared components first, before they start.",
-    "What to draw: ",
-  ].join(" ");
+  return changed ? next : null;
 }

@@ -5,7 +5,7 @@
  * own: rows are found, filtered, renamed, hidden, locked, and moved by dragging, the canvas
  * showing where they would land.
  */
-import { ListFilterIcon, SearchIcon } from "lucide-react";
+import { CopyPlusIcon, ListFilterIcon, SearchIcon } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
@@ -32,7 +32,7 @@ import {
 } from "~/components/ui/menu";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
-import { goIn, goOut } from "../canvas/canvasActs";
+import { goIn, goOut, layersKeyOf } from "../canvas/canvasActs";
 import { screenBox, useDesignSession, useDesignSessionStore } from "../designSession";
 import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
@@ -54,6 +54,7 @@ import {
   writtenIn,
 } from "./outline";
 import { useLayerDrag } from "./useLayerDrag";
+import { wordsShown } from "./wordsShown";
 
 /** Rows drawn beyond the view on each side, in pixels. */
 const OVERSCAN = 280;
@@ -203,6 +204,10 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   const [height, setHeight] = useState(600);
 
   const places = useDesignSession((s) => s.places);
+  // A text that follows a variable is named by the words it shows: they change with the theme.
+  const themeShown = useDesignSession(
+    (s) => `${s.screenTheme ?? ""} ${JSON.stringify(s.screenAxes)}`,
+  );
   const listed = useMemo(
     () => listScreens(screens, places, versionSets(screens)),
     [screens, places],
@@ -225,6 +230,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         screens: listed,
         tree: session.getState().tree,
         names,
+        shown: (node) => wordsShown(session.getState(), node),
         identity: layers.getState().identity,
         open,
         everything,
@@ -232,7 +238,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         filter,
       }),
     // The identities are asked for as the rows are built: again whenever the files change.
-    [listed, names, files, open, everything, selected, filter, layers, session], // eslint-disable-line react-hooks/exhaustive-deps
+    [listed, names, files, open, everything, selected, filter, layers, session, themeShown], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const index = useMemo(() => new Map(rows.map((row, at) => [row.key, at])), [rows]);
   const total = rows.length === 0 ? 0 : rows.at(-1)!.top + rows.at(-1)!.height;
@@ -565,9 +571,11 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       event.preventDefault();
       event.stopPropagation();
     };
-    if (!meta && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    // The list's own keys are one table, which the shortcuts sheet shows (`LAYERS_KEYS`).
+    const does = layersKeyOf(event);
+    if (does === "down" || does === "up") {
       handled();
-      const step = event.key === "ArrowDown" ? 1 : -1;
+      const step = does === "down" ? 1 : -1;
       // With nothing selected the keys start at the first layer found, or at the list's end.
       const first = flat ? rows.findIndex((each) => each.node !== null) : 0;
       const start =
@@ -579,15 +587,15 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       );
       return;
     }
-    if (!meta && row && at !== undefined && event.key === "ArrowRight") {
+    if (row && at !== undefined && (does === "open" || does === "open-all")) {
       handled();
-      if (row.hasChildren && !row.open) acts.toggle(row, event.altKey);
+      if (row.hasChildren && !row.open) acts.toggle(row, does === "open-all");
       else if (row.hasChildren) moveTo(at + 1, false);
       return;
     }
-    if (!meta && row && at !== undefined && event.key === "ArrowLeft") {
+    if (row && at !== undefined && (does === "close" || does === "close-all")) {
       handled();
-      if (row.hasChildren && row.open) acts.toggle(row, event.altKey);
+      if (row.hasChildren && row.open) acts.toggle(row, does === "close-all");
       else {
         const above = rows.findLastIndex((each, i) => i < at && each.depth < row.depth);
         if (above >= 0) moveTo(above, false);
@@ -604,7 +612,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       }
       return;
     }
-    if (row && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+    if (row && does === "menu") {
       handled();
       const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
       const drawn = event.currentTarget.querySelector(`[data-row="${CSS.escape(row.key)}"]`);
@@ -740,7 +748,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         ? createPortal(
             <div
               aria-hidden
-              className="pointer-events-none absolute top-0 left-0 z-30 max-w-56"
+              className="group/ghost pointer-events-none absolute top-0 left-0 z-30 max-w-56"
               ref={drag.ghost}
             >
               <Toolbar aria-label="In hand" size="stage">
@@ -750,6 +758,10 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
                   {drag.inHand.count > 1 ? (
                     <Text variant="meta">+{drag.inHand.count - 1}</Text>
                   ) : null}
+                  <CopyPlusIcon
+                    aria-hidden
+                    className="hidden size-3.5 shrink-0 text-info group-data-copy/ghost:block"
+                  />
                 </span>
               </Toolbar>
             </div>,

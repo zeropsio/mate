@@ -417,14 +417,14 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       hands = hands.filter((one) => one.conversation !== hand.conversation);
       sync();
     },
-    onAsk: (words, about) => {
-      if (about?.note !== undefined)
-        session
-          ?.getState()
-          .say(
-            `In the composer, as its chip: note ${about.note.id}${words === undefined ? "" : `, then: ${words}`}`,
-          );
-      else if (words !== undefined) session?.getState().say(`In the composer: ${words}`);
+    onAsk: (prepared, about) => {
+      const chip = about?.note === undefined ? "" : `, as its chip: note ${about.note.id}`;
+      if (prepared === undefined && chip === "") return;
+      session
+        ?.getState()
+        .say(
+          `In the composer${chip}: ${prepared?.words ?? ""}${prepared === undefined ? "" : ` | behind the chip: ${prepared.forMate}`}`,
+        );
     },
     onSession: (store) => {
       if (session === store) return;

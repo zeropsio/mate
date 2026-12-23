@@ -247,24 +247,15 @@ export function variableOf(element: InspectedElement, property: string): string 
 }
 
 /**
- * A length as the field shows it: the file's own words (`1.5rem`) while they are the length the
- * element has, else what it measures. A declared length the element does not have (a reset's
- * `border-radius: 0` under a class whose own value comes from a variable) never stands in for it.
+ * A length as the field shows it: in pixels, as the element measures, whatever the file writes
+ * (`1.5rem` reads 24). A bare number is a line height's multiple of its font size and stands as
+ * written; `normal`, `auto` and `none` stand as words.
  */
 export function lengthOf(element: InspectedElement, property: InspectedProperty): string {
   const computed = element.computed[property] ?? "";
   const measured = Number.parseFloat(computed);
-  const declared = /^(-?[\d.]+)(px|rem|em|%)?$/u.exec(element.declared[property]?.trim() ?? "");
-  if (declared !== null) {
-    const number = Number(declared[1]);
-    const unit = declared[2] ?? "";
-    // px and rem can be checked against the measure (rem at the page's 16 px); em, % and a bare
-    // number (a line height's multiple of the font size) keep their words.
-    const inPixels = unit === "px" ? number : unit === "rem" ? number * 16 : null;
-    if (inPixels === null || !Number.isFinite(measured) || Math.abs(inPixels - measured) < 0.5) {
-      return `${declared[1]}${unit}`;
-    }
-  }
+  const declared = element.declared[property]?.trim() ?? "";
+  if (/^-?(?:\d+\.?\d*|\.\d+)$/u.test(declared)) return declared;
   if (computed === "normal" || computed === "auto" || computed === "none") return computed;
   return Number.isFinite(measured) ? `${Math.round(measured * 100) / 100}px` : computed;
 }
@@ -700,6 +691,24 @@ export const FONT_WEIGHTS = [
 export const fontNameOf = (family: string): string =>
   (family.split(",")[0] ?? "").trim().replace(/^["']|["']$/gu, "");
 
+/** The system's own faces, and the generic ones, as a person names them. */
+const FONT_WORDS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(?:-apple-system|blinkmacsystemfont|system-ui|ui-sans-serif|segoe ui)$/iu, "System"],
+  [/^(?:ui-serif|serif)$/iu, "Serif"],
+  [/^(?:ui-monospace|monospace|sfmono-regular|menlo|consolas)$/iu, "Mono"],
+  [/^sans-serif$/iu, "Sans"],
+  [/^(?:ui-rounded)$/iu, "Rounded"],
+];
+
+/**
+ * A font as a person reads it: its first family (`Fraunces`), the system's own stack as System,
+ * a generic one as Serif, Sans or Mono. The whole stack stays the value and the tooltip.
+ */
+export const fontWords = (family: string): string => {
+  const first = fontNameOf(family);
+  return FONT_WORDS.find(([pattern]) => pattern.test(first))?.[1] ?? first;
+};
+
 /** Fonts a person picks from: the design's font variables first, then the ones its screens use. */
 export function fontChoices(
   tokens: ReadonlyArray<DesignToken>,
@@ -712,7 +721,9 @@ export function fontChoices(
     ...new Set([...used.map(fontNameOf), "Inter", "system-ui", "Georgia", "ui-monospace"]),
   ]
     .filter((name) => name !== "")
-    .map((name) => ({ value: /\s/u.test(name) ? `"${name}"` : name, label: name }));
+    .map((name) => ({ value: /\s/u.test(name) ? `"${name}"` : name, label: fontWords(name) }))
+    // -apple-system and system-ui both read System: the one the screens use stands.
+    .filter((choice, index, all) => all.findIndex((each) => each.label === choice.label) === index);
   return [...fromTokens, ...plain];
 }
 

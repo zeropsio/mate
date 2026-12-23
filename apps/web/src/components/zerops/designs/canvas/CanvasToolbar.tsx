@@ -4,6 +4,7 @@
  * seldom reached by eye (scale, redo) stays on its key, in ⌘P and in the right-press menu.
  */
 import {
+  ChevronUpIcon,
   CircleIcon,
   HistoryIcon,
   FrameIcon,
@@ -125,14 +126,18 @@ export const CanvasToolbar = memo(function CanvasToolbar({
       {SELECT_TOOLS.map(toolButton)}
       {mayEdit ? (
         <>
-          {/* Under a finger the canvas is looked at, pointed at and typed in: no drawing tools. */}
+          {/* Under a finger the canvas is looked at, pointed at and typed in: no drawing tools.
+              A narrow canvas folds them into one press, the last one used standing on it. */}
           <span className="contents pointer-coarse:hidden">
             <Separator className="mx-1 h-4" orientation="vertical" />
-            {MAKE_TOOLS.map(toolButton)}
+            <span className="contents @max-xl:hidden">{MAKE_TOOLS.map(toolButton)}</span>
+            <span className="hidden @max-xl:contents">
+              <FoldedShapes tool={tool} onTool={setTool} />
+            </span>
           </span>
           {pageTool}
-          {/* A narrow canvas lets go of what has a key first: undo and the recent changes, then the
-              zoom. The tools and Ask stay to the last. */}
+          {/* A narrower canvas still lets go of undo and the recent changes, which have keys; Move,
+              the zoom and Ask stay. */}
           <span className="contents @max-md:hidden">
             <Separator className="mx-1 h-4" orientation="vertical" />
             <Tip keys={actById("undo")?.keys} label={actById("undo")?.name ?? "Undo"}>
@@ -150,10 +155,8 @@ export const CanvasToolbar = memo(function CanvasToolbar({
           </span>
         </>
       ) : null}
-      <span className="contents @max-sm:hidden">
-        <Separator className="mx-1 h-4" orientation="vertical" />
-        <ZoomMenu />
-      </span>
+      <Separator className="mx-1 h-4" orientation="vertical" />
+      <ZoomMenu />
       {stop}
       {onAsk && askLabel ? (
         <span className="ms-1 flex">
@@ -167,6 +170,60 @@ export const CanvasToolbar = memo(function CanvasToolbar({
     </Toolbar>
   );
 });
+
+/**
+ * The drawing tools as one press, for a narrow canvas: the last one used stands on it and takes
+ * a press; the menu beside it offers every one.
+ */
+function FoldedShapes({
+  tool,
+  onTool,
+}: {
+  readonly tool: CanvasTool;
+  readonly onTool: (tool: CanvasTool) => void;
+}) {
+  const [last, setLast] = useState<ToolEntry>(MAKE_TOOLS[0]!);
+  const now = MAKE_TOOLS.find((entry) => entry.tool === tool);
+  if (now !== undefined && now !== last) setLast(now);
+  const act = actById(`tool-${last.tool}`);
+  return (
+    <>
+      <Tip keys={act?.keys} label={act?.name ?? last.tool}>
+        <Button
+          aria-label={act?.name ?? last.tool}
+          aria-pressed={tool === last.tool}
+          data-pressed={tool === last.tool || undefined}
+          onClick={() => onTool(last.tool)}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <last.Icon aria-hidden />
+        </Button>
+      </Tip>
+      <Menu>
+        <Tip label="Drawing tools">
+          <MenuTrigger
+            render={<Button aria-label="Drawing tools" size="icon-2xs" variant="ghost" />}
+          >
+            <ChevronUpIcon aria-hidden />
+          </MenuTrigger>
+        </Tip>
+        <MenuPopup align="center" side="top">
+          {MAKE_TOOLS.map((entry) => {
+            const each = actById(`tool-${entry.tool}`);
+            return (
+              <MenuItem key={entry.tool} onClick={() => onTool(entry.tool)}>
+                <entry.Icon aria-hidden />
+                {each?.name ?? entry.tool}
+                {each?.keys ? <MenuShortcut>{each.keys}</MenuShortcut> : null}
+              </MenuItem>
+            );
+          })}
+        </MenuPopup>
+      </Menu>
+    </>
+  );
+}
 
 /**
  * The view's scale, and every way to change it by eye: the bar holds this one press, the keys and

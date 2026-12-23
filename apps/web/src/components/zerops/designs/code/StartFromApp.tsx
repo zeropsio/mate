@@ -12,7 +12,10 @@ import { useCanvasAsk } from "../canvas/canvasAsk";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { bringInAppTheme } from "../system/AppTheme";
 import { findAppComponents } from "./BringInFromApp";
-import { startFromAppAsk } from "./code.logic";
+import { useDesignApp } from "../app/DesignApp";
+import { soleAppService } from "../app/livePage.logic";
+import { startFromAppAsk } from "../asks";
+import { componentNameOf } from "./code.logic";
 
 /** The components the first ask brings in: the app's top ones, so one turn can finish them. */
 const STARTED_WITH = 6;
@@ -43,6 +46,8 @@ export function StartFromApp() {
   const path = useDesignSession((s) => s.path);
   const ready = useDesignSession((s) => s.mayEdit && s.files.size > 0);
   const marked = useStartsFromApp((state) => state.pending.has(path));
+  const app = useDesignApp();
+  const service = app === null ? null : soleAppService(app.addresses, app.from);
   useEffect(() => {
     if (!ready || !marked || ask === undefined || !useStartsFromApp.getState().take(path)) return;
     void (async () => {
@@ -56,14 +61,17 @@ export function StartFromApp() {
         findAppComponents(store),
       ]);
       if (theme !== null) bringInAppTheme(store, theme.file, theme.css);
+      const files = found.components.slice(0, STARTED_WITH).map((each) => each.file);
       ask(
         startFromAppAsk({
           design: path,
           theme: theme?.file ?? null,
-          files: found.components.slice(0, STARTED_WITH).map((each) => each.file),
+          files,
+          names: files.map(componentNameOf),
+          service,
         }),
       );
     })();
-  }, [ask, marked, path, ready, store]);
+  }, [ask, marked, path, ready, service, store]);
   return null;
 }

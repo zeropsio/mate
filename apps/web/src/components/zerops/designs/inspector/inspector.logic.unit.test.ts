@@ -34,21 +34,18 @@ const corners = (px: string) => ({
   "border-bottom-left-radius": px,
 });
 
-// witness: apps/web/src/components/zerops/designs/inspector/inspector.logic.ts | if (inPixels === null || !Number.isFinite(measured) || Math.abs(inPixels - measured) < 0.5) { → if (true) {
-it("INS-READBACK: A length reads as its file writes it only while the element has that length, so a value typed never reads back as another, a line height's bare multiple stands as written, and a corner at half its shorter side or more reads Full; breaks: a typed 4 read back as a reset's 0, a line height of 0.98 read as 94.1, a round press read as 16777200", () => {
+// witness: apps/web/src/components/zerops/designs/inspector/inspector.logic.ts | if (/^-?(?:\d+\.?\d*|\.\d+)$/u.test(declared)) return declared; → if (false) return declared;
+it("INS-READBACK: A length reads in pixels as the element measures it, whatever the file writes, so a value typed never reads back as another, a line height's bare multiple stands as written, and a corner at half its shorter side or more reads Full; breaks: a typed 4 read back as a reset's 0, a line height of 0.98 read as 94.1, a round press read as 16777200", () => {
   // A button's reset says 0 under `rounded-sm`, whose own value comes from a variable: it measures 4.
   const typed = element(corners("4px"), { ...corners("0px"), "border-radius": "var(--radius-sm)" });
   expect(cornersOf(typed)).toEqual(["4px", "4px", "4px", "4px"]);
-  // The file's own words stand while they are what it measures, a rem at the page's 16 px.
+  // A rem the file writes reads as the pixels it measures.
   expect(
     lengthOf(element({ "padding-top": "24px" }, { "padding-top": "1.5rem" }), "padding-top"),
-  ).toBe("1.5rem");
+  ).toBe("24px");
   expect(
-    lengthOf(element({ "padding-top": "16px" }, { "padding-top": "1.5rem" }), "padding-top"),
-  ).toBe("16px");
-  expect(
-    lengthOf(element({ "padding-top": "16px" }, { "padding-top": "16px" }), "padding-top"),
-  ).toBe("16px");
+    lengthOf(element({ "padding-top": "6.08px" }, { "padding-top": "0.38rem" }), "padding-top"),
+  ).toBe("6.08px");
   // A bare number is a line height's multiple of its font size: it stands as written.
   expect(
     lengthOf(element({ "line-height": "94.08px" }, { "line-height": "0.98" }), "line-height"),

@@ -31,7 +31,7 @@ import {
   layDesign,
   versionRows,
   designFileKind,
-  deviceHeight,
+  leastHeight,
   readManifest,
   screensOnPage,
   writeManifest,
@@ -545,7 +545,11 @@ export function screenBox(state: DesignSessionState, screen: string): Box | null
   return { ...place, height: state.heights.get(screen) ?? place.height };
 }
 
-export function createDesignSession(source: DesignSource): DesignSessionStore {
+/** `whole`: its first view, and the view that follows it, hold every screen however small. */
+export function createDesignSession(
+  source: DesignSource,
+  options: { readonly whole?: boolean } = {},
+): DesignSessionStore {
   let latest = source;
   /** The files as the source last said, and as our own writes answered. */
   let confirmed = new Map<string, DesignText>();
@@ -644,7 +648,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       const all = unionBox(boxes);
       if (!all) return null;
       const whole = viewToFit(all, 1);
-      if (whole.zoom >= READABLE_ZOOM) return whole;
+      if (options.whole === true || whole.zoom >= READABLE_ZOOM) return whole;
       return latestThatFit(
         boxes.toSorted((a, b) => b.y - a.y || a.x - b.x),
         READABLE_ZOOM,
@@ -1268,9 +1272,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         // A screen shows at least its own height, or its device's when it names none: an empty
         // one stands as a frame of that size, never as a line.
         const head = get().tree(screen)?.head;
-        const height = head
-          ? Math.max(measured, head.height ?? deviceHeight(head.width))
-          : measured;
+        const height = head ? Math.max(measured, leastHeight(head, screen)) : measured;
         const now = heights.get(screen);
         // While a hand drags, a screen may grow but does not shrink: resizing its frame each step
         // makes every step wait for the frame to draw again. It settles on release.

@@ -88,6 +88,16 @@ const DesignSurface = Schema.Struct({
   name: Schema.optionalKey(Schema.String),
 }).check(Schema.makeFilter(({ id, path }) => id === `design:${path}`));
 
+/**
+ * The way in to the Mate's designs. `listed`: the person went back to the list from a design, so it
+ * stays the list even when the Mate has one design.
+ */
+const DesignWayInSurface = Schema.Struct({
+  id: Schema.Literal("design"),
+  kind: Schema.Literal("design"),
+  listed: Schema.optionalKey(Schema.Literal(true)),
+});
+
 const SingletonSurface = Schema.Union([
   singleton("files"),
   singleton("agents"),
@@ -98,7 +108,7 @@ const SingletonSurface = Schema.Union([
   singleton("mcp"),
   singleton("persona"),
   singleton("express"),
-  singleton("design"),
+  DesignWayInSurface,
   singleton("vault"),
   singleton("services"),
   singleton("overview"),
@@ -153,6 +163,13 @@ type ThreadPanels = typeof ThreadPanels.Type;
 
 interface RightPanelStoreState {
   byThreadKey: ThreadPanels;
+  /**
+   * The conversations whose design, too wide to stand beside them, stepped aside for them
+   * (`ChatView`'s narrow rule). Not kept over a reload; any opening of a design brings it back.
+   */
+  chatOverDesign: Readonly<Record<string, true>>;
+  /** The narrow row goes to the conversation (`true`) or back to its design. */
+  setChatOverDesign: (ref: ScopedThreadRef, chat: boolean) => void;
   open: (ref: ScopedThreadRef, kind: SingletonSurfaceKind) => void;
   /**
    * Shows an address in the panel's one browser at the page given (`url` keeps its path, query and
@@ -168,6 +185,8 @@ interface RightPanelStoreState {
   openData: (ref: ScopedThreadRef, service: string) => void;
   /** One tab per design; the way in (singleton `design`) hands over to the tab it opened. */
   openDesign: (ref: ScopedThreadRef, path: string, name?: string) => void;
+  /** Back from a design to the list: its own tab becomes the way in, where it stood. */
+  designBack: (ref: ScopedThreadRef, path: string) => void;
   /** A design's tab takes the name its design.json says, once read. */
   nameDesign: (ref: ScopedThreadRef, path: string, name: string) => void;
   /**
@@ -301,6 +320,19 @@ function normalizeRevealLine(line: number | undefined): number | null {
   return Math.max(1, Math.trunc(line));
 }
 
+/** `chatOverDesign` with `ref`'s conversation given the narrow row or not; the same object if unchanged. */
+function withChat(
+  over: Readonly<Record<string, true>>,
+  ref: ScopedThreadRef,
+  chat: boolean,
+): Readonly<Record<string, true>> {
+  const key = scopedThreadKey(ref);
+  if ((over[key] === true) === chat) return over;
+  if (chat) return { ...over, [key]: true };
+  const { [key]: _gone, ...rest } = over;
+  return rest;
+}
+
 export const useRightPanelStore = create<RightPanelStoreState>()(
   storedStore(
     "t3code:right-panel-state:v3",
@@ -309,11 +341,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
     },
     (set) => ({
       byThreadKey: {},
+      chatOverDesign: {},
+      setChatOverDesign: (ref, chat) =>
+        set((state) => ({ chatOverDesign: withChat(state.chatOverDesign, ref, chat) })),
       open: (ref, kind) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
             upsertSurface(current, singletonSurface(kind)),
           ),
+          ...(kind === "design"
+            ? { chatOverDesign: withChat(state.chatOverDesign, ref, false) }
+            : {}),
         })),
       openSite: (ref, url, copy) => {
         if (!isBrowsableUrl(url)) return;
@@ -379,6 +417,23 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             return { isOpen: true, activeSurfaceId: surface.id, surfaces };
           }),
         })),
+      designBack: (ref, path) =>
+        set((state) => ({
+          chatOverDesign: withChat(state.chatOverDesign, ref, false),
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const wayIn: RightPanelSurface = { id: "design", kind: "design", listed: true };
+            const surfaces = current.surfaces
+              .filter((entry) => entry.id !== wayIn.id)
+              .map((entry) => (entry.id === `design:${path}` ? wayIn : entry));
+            return {
+              isOpen: true,
+              activeSurfaceId: wayIn.id,
+              surfaces: surfaces.some((entry) => entry.id === wayIn.id)
+                ? surfaces
+                : [...surfaces, wayIn],
+            };
+          }),
+        })),
       nameDesign: (ref, path, name) =>
         set((state) => ({
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
@@ -434,6 +489,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         })),
       openDesign: (ref, path, name) =>
         set((state) => ({
+          chatOverDesign: withChat(state.chatOverDesign, ref, false),
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
             const surface: RightPanelSurface = {
               id: `design:${path}`,

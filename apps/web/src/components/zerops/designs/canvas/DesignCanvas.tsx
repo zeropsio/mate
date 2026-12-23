@@ -82,6 +82,7 @@ import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext } from "./canvasAsk";
 import { actById, type CanvasActHost } from "./canvasActs";
 import type { DesignAgent } from "../agent";
+import type { PreparedAsk } from "../asks";
 import { VersionsAsk } from "../versions/VersionsAsk";
 
 export interface DesignCanvasProps {
@@ -98,7 +99,7 @@ export interface DesignCanvasProps {
    * (an ask for versions): put there for the person to read and send, never sent. With `about`,
    * the chip is that instead of the selection (a note and what it is pinned to).
    */
-  readonly onAsk?: (words?: string, about?: PointedDesign) => void;
+  readonly onAsk?: (ask?: PreparedAsk, about?: PointedDesign) => void;
   /** Stops a hand's turn (its subagents with it); what it wrote stays. */
   readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
   /** The person at the canvas by name: the notes they write are signed with it. */
@@ -123,6 +124,11 @@ export interface DesignCanvasProps {
   readonly room?: DesignRoom | undefined;
   /** Hands the host the session, for what it shows beside the canvas (the composer's chip). */
   readonly onSession?: (session: DesignSessionStore) => void;
+  /**
+   * The session this design's canvas had when it was last here: it goes on in it, its view, what
+   * is selected and its undo as they were.
+   */
+  readonly session?: DesignSessionStore | undefined;
   /**
    * Opens the design played (`io/playing.ts`): a link to a prototype or a deck lands in it, at the
    * screen or slide it names.
@@ -154,8 +160,12 @@ export function DesignCanvas({
   room,
   agent,
   screenFile,
+  session,
 }: DesignCanvasProps) {
-  const [store] = useState(() => createDesignSession(source));
+  // A state of the past is looked at as a whole; the design itself opens where the work is.
+  const [store] = useState(
+    () => session ?? createDesignSession(source, { whole: past !== undefined }),
+  );
   const [opening] = useState(playing);
   useEffect(() => {
     if (opening) setPlaying(opening);
@@ -190,6 +200,7 @@ export function DesignCanvas({
             screenFile={screenFile}
             source={source}
             tailwindUrl={tailwindUrl}
+            viewed={session !== undefined}
           />
           <Player />
           <BringPage />
@@ -228,7 +239,10 @@ function CanvasStage({
   room,
   agent,
   screenFile,
+  viewed,
 }: {
+  /** Its session has a view of its own already. */
+  readonly viewed: boolean;
   readonly onStopHand: DesignCanvasProps["onStopHand"];
   readonly room: DesignCanvasProps["room"];
   readonly agent: DesignCanvasProps["agent"];
@@ -254,6 +268,30 @@ function CanvasStage({
   const setLayersOpen = useDesignSession((s) => s.setLayersOpen);
   const layersOpen = useDesignSession((s) => s.layersOpen);
   const mayEdit = useDesignSession((s) => s.mayEdit);
+  // Too narrow for the list and the inspector with a canvas between them, one stands at a time:
+  // a selection brings the inspector, the list's press the list; both again once there is room.
+  const [stageWidth, setStageWidth] = useState(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    if (!stage) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setStageWidth(entry.contentRect.width);
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [stage]);
+  const roomForBoth = stageWidth >= BOTH_COLUMNS;
+  const selected = useDesignSession((s) => s.selection.kind !== "none");
+  const [front, setFront] = useState<"list" | "inspector">("list");
+  useEffect(
+    () =>
+      store.subscribe((now, before) => {
+        if (now.selection !== before.selection && now.selection.kind !== "none") {
+          setFront("inspector");
+        }
+        if (now.layersOpen && !before.layersOpen) setFront("list");
+      }),
+    [store],
+  );
   // A design that is gone or refused keeps only the way back: nothing on it can be used.
   const open = sourceState !== "gone" && sourceState !== "refused";
 
@@ -297,7 +335,9 @@ function CanvasStage({
     return () => observer.disconnect();
   }, [stage, store]);
   // The first time there are screens, they fit: once all are measured, or after a moment.
-  const fitted = useRef(false);
+  const fitted = useRef(viewed);
+  // A state of the past shows once it stands whole, never first at some other size.
+  const [shown, setShown] = useState(viewed || past === undefined);
   const measured = useDesignSession(
     (s) => s.screens.length > 0 && s.screens.every((f) => s.heights.has(f)),
   );
@@ -308,6 +348,7 @@ function CanvasStage({
       if (fitted.current) return;
       fitted.current = true;
       store.getState().openView();
+      setShown(true);
     };
     if (measured) {
       fit();
@@ -331,11 +372,14 @@ function CanvasStage({
       role="application"
       tabIndex={0}
     >
-      <div className="absolute top-0 left-0 origin-top-left will-change-transform" ref={world}>
+      <div
+        className={`absolute top-0 left-0 origin-top-left will-change-transform ${shown ? "" : "invisible"}`}
+        ref={world}
+      >
         <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
         {beside}
       </div>
-      <CanvasOverlay />
+      {shown ? <CanvasOverlay /> : null}
       <HandMarks onStop={onStopHand} room={room} />
       <NamedMark />
       <div className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto">
@@ -399,7 +443,10 @@ function CanvasStage({
                   aria-label="Layers"
                   aria-pressed={layersOpen}
                   data-pressed={layersOpen || undefined}
-                  onClick={() => setLayersOpen(!layersOpen)}
+                  onClick={() => {
+                    if (!roomForBoth && layersOpen && front !== "list") setFront("list");
+                    else setLayersOpen(!layersOpen);
+                  }}
                   size="icon-sm"
                   variant="ghost"
                 >
@@ -413,7 +460,7 @@ function CanvasStage({
           </Toolbar>
         ) : null}
       </div>
-      {open ? <LayersFloat /> : null}
+      {open ? <LayersFloat folded={!roomForBoth && front !== "list" && selected} /> : null}
       {past ? (
         <div className="absolute top-14 left-1/2 -translate-x-1/2 @5xl:top-3" data-canvas-chrome>
           {past}
@@ -423,6 +470,7 @@ function CanvasStage({
       ) : null}
       {inspector ? (
         <FloatingInspector
+          folded={!roomForBoth && front !== "inspector" && layersOpen}
           acts={
             <>
               {onAsk ? <MakePicture host={{ ask: onAsk, pictures: agent?.pictures }} /> : null}
@@ -484,14 +532,20 @@ function Standing({
  */
 const INSPECTOR_ROOM = 272;
 
+/** The least canvas width for the list and the inspector both, with 320 px of canvas between. */
+const BOTH_COLUMNS = 272 + INSPECTOR_ROOM + 320;
+
 function FloatingInspector({
   acts,
   children,
+  folded,
 }: {
   readonly acts: ReactNode;
   readonly children: ReactNode;
+  /** The list stands in its place for now: the canvas is too narrow for both. */
+  readonly folded: boolean;
 }) {
-  const shown = useDesignSession((s) => s.selection.kind !== "none");
+  const shown = useDesignSession((s) => s.selection.kind !== "none") && !folded;
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
   useEffect(() => {
     setInsetRight(shown ? INSPECTOR_ROOM : 0);

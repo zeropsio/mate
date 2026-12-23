@@ -21,9 +21,15 @@ import {
   useScreenBox,
   type DesignSessionStore,
 } from "../designSession";
-import { versionSets, type VersionSet } from "@t3tools/shared/design/format";
+import {
+  MANIFEST_FILE,
+  readManifest,
+  versionSets,
+  writeManifest,
+  type VersionSet,
+} from "@t3tools/shared/design/format";
 
-import { keepOne, keepSeveral, setOf } from "./versions.logic";
+import { keepOne, keepSeveral, notesAfterKeep, setOf } from "./versions.logic";
 
 /** A world point on the stage, for a mark that keeps its own size. */
 const worldPoint = (x: number, y: number): CSSProperties => ({
@@ -127,16 +133,36 @@ function Bar({
       picked.length === 1
         ? keepOne(set, last, textOf)
         : keepSeveral(set, picked, state.screens, textOf);
+    // A note tried on a kept copy is settled by the keep: in the same change, one undo step.
+    const gone = set.members.slice(1).filter((file) => !picked.includes(file));
+    const notes = notesAfterKeep(state.manifest.notes, picked, gone);
     // One undo step brings every version back; a file somebody changed since is left as it stands.
     state.changeDesign({
-      files: changes.map(({ file, text }) => {
-        const before = textOf(file);
-        return {
-          file,
-          apply: (now) => (now === before ? text : undefined),
-          refused: `${file} was changed meanwhile, so nothing was changed.`,
-        };
-      }),
+      files: [
+        ...changes.map(({ file, text }) => {
+          const before = textOf(file);
+          return {
+            file,
+            apply: (now: string | null) => (now === before ? text : undefined),
+            refused: `${file} was changed meanwhile, so nothing was changed.`,
+          };
+        }),
+        ...(notes === null
+          ? []
+          : [
+              {
+                file: MANIFEST_FILE,
+                apply: (now: string | null) => {
+                  const manifest = readManifest(now);
+                  const settled = notesAfterKeep(manifest.notes, picked, gone);
+                  return settled === null
+                    ? now
+                    : writeManifest(now, { ...manifest, notes: settled });
+                },
+                refused: "The notes could not be saved.",
+              },
+            ]),
+      ],
     });
     state.select({ kind: "screens", screens: picked.length === 1 ? [set.base] : picked });
   };

@@ -519,7 +519,8 @@ export function StopMenu({
       {worded ? (
         <MenuTrigger render={<Button aria-label="Stop drawing" size="sm" variant="secondary" />}>
           <SquareIcon aria-hidden />
-          Stop
+          {/* A narrow canvas keeps its square alone: the bar must fit its panel. */}
+          <span className="@max-2xl:sr-only">Stop</span>
         </MenuTrigger>
       ) : (
         <MenuTrigger render={<Button aria-label="Stop drawing" size="icon-sm" variant="ghost" />}>

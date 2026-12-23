@@ -20,6 +20,7 @@ export default defineFlow(states, {
     ledger: canvasScene("ledger"),
     "sixty-long": canvasScene("sixty-long"),
     rows: canvasScene("rows"),
+    words: canvasScene("words"),
     tidied: canvasScene("tidied"),
   },
 });

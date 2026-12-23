@@ -15,8 +15,7 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Tip } from "../canvas/CanvasToolbar";
 import { useDesignApp } from "./DesignApp";
 import type { DesignSessionStore } from "../designSession";
-import { liveId } from "./appAsks";
-import { appServices, LIVE_SIZES, type AppService, type LiveSize } from "./livePage.logic";
+import { appServices, LIVE_SIZES, liveId, type AppService, type LiveSize } from "./livePage.logic";
 
 const SIZE_ICONS = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
 const SIZE_WORDS = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;

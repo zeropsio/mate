@@ -2039,6 +2039,11 @@ export type OutcomePicture =
       readonly path: string;
       /** The file's name: "home-mobile.png". */
       readonly name: string;
+      /**
+       * The page of the browser look it belongs to: the browser tool's own shot, opened after
+       * that look in the same turn (`turnPictures`).
+       */
+      readonly look?: string;
     };
 
 export interface OutcomeModel {
@@ -2516,6 +2521,27 @@ function fileName(path: string): string {
 }
 
 /**
+ * A shot the browser tool keeps itself: agent-browser's own folder, or the file zcp's browser
+ * tool has it write. A check's record carries no file name, so a picture is tied to its look by
+ * this folder and by coming after it.
+ */
+const BROWSER_SHOT =
+  /(?:[\\/]\.agent-browser[\\/]tmp[\\/]screenshots[\\/][^\\/]+|(?:^|[\\/])zcp-browser-screenshot-[^\\/]*)$/u;
+
+/** The page of the last browser look that settled by `at`. */
+function lookBefore(
+  looks: ReadonlyArray<{ readonly at: number | null; readonly page: string }>,
+  at: number,
+): string | null {
+  let last: { readonly at: number; readonly page: string } | null = null;
+  for (const look of looks) {
+    if (look.at === null || look.at > at || (last !== null && look.at < last.at)) continue;
+    last = { at: look.at, page: look.page };
+  }
+  return last?.page ?? null;
+}
+
+/**
  * The pictures a turn took and looked at, in the order they were taken — a
  * check's when it came back, a look's when the Mate saw it: each page's last
  * take with a picture on each device, and each file the Mate looked at. A picture taken
@@ -2566,13 +2592,19 @@ function turnPictures(
       },
     });
   }
+  const looks = checks.map((check) => ({
+    at: parseMs(check.settledAt ?? check.anchorAt),
+    page: browserCheckPage(check),
+  }));
   for (const entry of entries) {
     if (entry.kind !== "work" && entry.kind !== "generic-call") continue;
     const path = pictureSeen(entry.entry);
     if (path === null) continue;
+    const at = parseMs(entry.entry.updatedAt ?? entry.entry.createdAt) ?? 0;
+    const look = BROWSER_SHOT.test(path) ? lookBefore(looks, at) : null;
     taken.push({
       same: `path:${path}`,
-      at: parseMs(entry.entry.updatedAt ?? entry.entry.createdAt) ?? 0,
+      at,
       picture: {
         kind: "file",
         key: `file:${path}`,
@@ -2581,6 +2613,7 @@ function turnPictures(
         ...(entry.entry.viewedImageDimensions
           ? { dimensions: entry.entry.viewedImageDimensions }
           : {}),
+        ...(look === null ? {} : { look }),
       },
     });
   }

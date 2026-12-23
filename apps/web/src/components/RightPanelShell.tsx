@@ -45,6 +45,33 @@ const SIBLING_COLUMN_OPENING_WIDTH = 485;
 const SIBLING_BESIDE_WIDTH_STORAGE_KEY = "t3code:sibling-beside-width";
 const SIBLING_BESIDE_DEFAULT_WIDTH = 416;
 const PANEL_BESIDE_MIN_WIDTH = 560;
+/** The narrowest a design's canvas is drawn beside the conversation. */
+const DESIGN_BESIDE_MIN_WIDTH = 480;
+
+/**
+ * Whether a design and the conversation each get their minimum side by side in `row`, the room
+ * right of the menu. Not, the open design takes the whole row or steps aside for the conversation:
+ * the one place this is decided, read again as the window changes. Re-renders only when it flips.
+ */
+export function useDesignFitsBeside(): {
+  readonly fits: boolean;
+  /** The row: the conversation's column and the panel. */
+  readonly row: (element: HTMLElement | null) => void;
+} {
+  const [element, row] = useState<HTMLElement | null>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () =>
+      setFits(element.clientWidth >= SIBLING_COLUMN_MIN_WIDTH + DESIGN_BESIDE_MIN_WIDTH);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return { fits, row };
+}
 
 /** The width a panel nobody has resized opens at, in a row of `rowWidth`. */
 export function openingPanelWidth(preferred: number, rowWidth: number | undefined): number {
@@ -87,6 +114,8 @@ export function PreviewPanelShell(props: {
   defaultWidth?: number;
   /** A panel standing in for one on its way: seen in its place, never reached. */
   inert?: boolean;
+  /** Stepped aside for its sibling: kept with all it shows, not drawn. */
+  aside?: boolean;
   children: ReactNode;
 }) {
   const isInline = props.mode === "inline";
@@ -122,6 +151,7 @@ export function PreviewPanelShell(props: {
             ? "flex-1 border-l border-border"
             : "shrink-0 border-l border-border"
           : "w-full",
+        props.aside && "hidden",
       )}
       style={
         sized ? { width: beside ? `calc(100% - ${sibling.width}px)` : `${width}px` } : undefined
