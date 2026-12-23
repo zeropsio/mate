@@ -15,8 +15,9 @@
  *   `zerops_workflow` for `status` only, and the lead's `describe-change` of
  *   its run's Draft on the Mate's copy of it; `zerops_verify` and
  *   `zerops_browser` only while this crewmate's work is shown on dev, or at
- *   any time on a pool container of the writer's own, and a reader's browser
- *   on the own app of the writer whose task it reviews.
+ *   any time on a pool container of the writer's own; a reader's browser
+ *   on the own app of the writer whose task it reviews, and a reader's and the
+ *   lead's on what landed, which the crew's pool containers run beside the copies.
  * - **Writers:** `Write`/`Edit`/`MultiEdit`/`NotebookEdit` only inside their
  *   own copy by realpath, never on another crewmate's `migrations:` paths, and
  *   in a design of the project, which is in no copy (`projectDesignsIn`).
@@ -98,8 +99,16 @@ interface CrewGateMember {
    * private hostname (null while the crew does not know it).
    */
   readonly container?: string | null;
-  /** A reader's: the app of the writer whose task it reviews, the one place its browser opens. */
+  /** A reader's: the app of the writer whose task it reviews, the one unlanded work its browser opens. */
   readonly reviewsApp?: string;
+  /**
+   * A reader's and the lead's: the crew's pool containers. Each holds its writer's service with
+   * what landed, on any port but the writer's crew port, where its copy's own app runs.
+   */
+  readonly landedOn?: ReadonlyArray<{
+    readonly container: string;
+    readonly crewPort: number | null;
+  }>;
   /** A reader's: the copy of the writer whose task it reviews, where that work not landed yet is. */
   readonly reviewsCopy?: string;
   readonly env: Readonly<Record<string, string>>;
@@ -982,10 +991,24 @@ const notShowingOnDev = (ctx: LiveGateContext, what: string): GateDecision =>
   deny(
     ctx.member.kind === "writer"
       ? `${what} runs only while dev shows your work: ask with crew_show_on_dev, then call again once the person grants it.`
-      : ctx.member.reviewsApp !== undefined
-        ? `${what} opens only ${ctx.member.reviewsApp}, the app of the work you review.`
-        : `${what} is a writer's, while dev shows its work; ask through crew_report with a question.`,
+      : `${what} is a writer's, while dev shows its work; ask through crew_report with a question.`,
   );
+
+/** Where a reader's or the lead's browser opens, said to one that asked for another address. */
+const readerBrowserWay = (ctx: LiveGateContext): GateDecision => {
+  const { reviewsApp, landedOn = [] } = ctx.member;
+  const opens = [
+    ...(reviewsApp === undefined ? [] : [`${reviewsApp}, the app of the work you review`]),
+    ...(landedOn.length === 0
+      ? []
+      : [
+          `what landed, on the dev server's port of ${landedOn.map((copy) => copy.container).join(" or ")}`,
+        ]),
+  ];
+  return opens.length === 0
+    ? notShowingOnDev(ctx, "The browser")
+    : deny(`The browser opens only ${opens.join(", and ")}.`);
+};
 
 /** A URL on the pool writer's own container, on any port. */
 const onOwnContainer = (ctx: LiveGateContext, url: unknown): boolean => {
@@ -1009,6 +1032,19 @@ const onReviewedApp = (ctx: LiveGateContext, url: unknown): boolean => {
   }
 };
 
+/** A URL where the crew's landed work runs: a pool container of the crew, not a copy's own app. */
+const onLandedWork = (ctx: LiveGateContext, url: unknown): boolean => {
+  if (typeof url !== "string") return false;
+  try {
+    const { hostname, port } = new URL(url);
+    return (ctx.member.landedOn ?? []).some(
+      (copy) => copy.container === hostname && String(copy.crewPort) !== port,
+    );
+  } catch {
+    return false;
+  }
+};
+
 const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateDecision => {
   // `zerops_verify` and `zerops_browser` are gated below.
   if (ZCP_CREW_READ_TOOLS.has(tool)) return allow;
@@ -1025,9 +1061,15 @@ const decideZerops = (ctx: LiveGateContext, tool: string, input: unknown): GateD
       return args.serviceHostname === host ? allow : deny(`Verify only your own host, ${host}.`);
     }
     case "zerops_browser":
-      if (underClaim || onReviewedApp(ctx, args.url) || onOwnContainer(ctx, args.url)) {
+      if (
+        underClaim ||
+        onReviewedApp(ctx, args.url) ||
+        onOwnContainer(ctx, args.url) ||
+        onLandedWork(ctx, args.url)
+      ) {
         return allow;
       }
+      if (ctx.member.kind !== "writer") return readerBrowserWay(ctx);
       return ownHost ? deny(ownContainerWay(ctx)) : notShowingOnDev(ctx, "The browser");
     case "zerops_workflow":
       return args.action === "status"

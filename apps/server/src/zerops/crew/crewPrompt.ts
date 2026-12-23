@@ -129,7 +129,7 @@ const writerRules = (
  * asks for, where its agent has a browser; else it says in its verdict what it could not look at.
  */
 const READER_LOOKS =
-  '- Look at the app the crewmate you review runs from its copy as a person sees it, with zerops_browser at the address your piece\'s card names: one call for each width your piece asks for, with ["set","viewport","<width>","<height>"] among its commands and screenshot true. crew_open_app reads one of its pages\' status and markup. No other address of it is yours to open.';
+  '- Look at the app the crewmate you review runs from its copy as a person sees it, with zerops_browser at the address your piece\'s card names: one call for each width your piece asks for, with ["set","viewport","<width>","<height>"] among its commands and screenshot true. crew_open_app reads one of its pages\' status and markup. What has landed runs on the dev server\'s port of a builder\'s own container, where the crew has such containers: open it there for a piece about the whole product, never another builder\'s copy.';
 const READER_NO_BROWSER =
   "- You have no browser: read the pages of the app the crewmate you review runs from its copy with crew_open_app, which gives a page's status and markup. In your verdict, name what only a look would show, such as its layout at a width, as not checked.";
 

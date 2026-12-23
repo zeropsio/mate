@@ -161,6 +161,11 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
               handle: member.handle,
               kind: member.kind,
               ...(app === null ? {} : { reviewsApp: app }),
+              landedOn: membersInOrder(state).flatMap((other) =>
+                other.kind === "writer" && other.pool !== null && other.container
+                  ? [{ container: other.container, crewPort: other.crewPort }]
+                  : [],
+              ),
               ...(reviewed === undefined || Option.isNone(reviewedRepository)
                 ? {}
                 : {

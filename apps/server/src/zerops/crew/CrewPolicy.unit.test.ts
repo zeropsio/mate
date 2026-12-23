@@ -523,6 +523,25 @@ it("CM62: A reader's browser opens only the own app of the writer whose task it 
   ]).toEqual(["allow", "deny", "deny", "deny", "deny"]);
 });
 
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | (copy) => copy.container === hostname && String(copy.crewPort) !== port, → (copy) => copy.container === hostname && String(copy.crewPort) === port,
+it("CM-READERLANDED: A reader's and the lead's browser opens what landed, on any port of the crew's pool containers but the one a builder's own copy runs on, whether or not its piece reviews one builder's work; a container outside the crew is refused; breaks: nobody in a crew can look at the product as it stands, only at one builder's unfinished copy", () => {
+  const landedOn = [
+    { container: "node-id-7.runtime.webpool.zerops", crewPort: 3001 },
+    { container: "node-id-8.runtime.webpool.zerops", crewPort: null },
+  ];
+  const browse = (from: LiveGateContext, url: string) =>
+    decision({ ...from, member: { ...from.member, landedOn } }, "mcp__zerops__zerops_browser", {
+      url,
+    }).kind;
+  expect([
+    browse(reader, "http://node-id-7.runtime.webpool.zerops:5173/?page=2"),
+    browse(lead, "http://node-id-8.runtime.webpool.zerops:5173/"),
+    browse(reader, "http://node-id-7.runtime.webpool.zerops:3001/"),
+    browse(reader, "http://node-id-9.runtime.webpool.zerops:5173/"),
+    browse(reader, "https://mate.zerops.io/"),
+  ]).toEqual(["allow", "allow", "deny", "deny", "deny"]);
+});
+
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | return args.action === "status" → return args.action === "status" || args.action === "describe-change"
 it("CM-LEADNODESCRIBE: No crewmate, the lead included, describes the run's Draft, with handover or as a working note: the Mate alone writes its note and hands it over once the run has finished; breaks: each landing rewrites the Draft's note as the run goes, or a partly built Draft is handed over and HQ builds a Preview of it", () => {
   const describe = (ctx: LiveGateContext, args: Record<string, unknown>) =>
