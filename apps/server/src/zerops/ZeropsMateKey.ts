@@ -15,8 +15,15 @@
  * `mate.env` (`../zcp/internal/mate/mate.go` `EnvFilePath`) carries only the
  * non-secret `T3CODE_ZEROPS_*` identifiers — "Only non-secret identifiers
  * ever go in — never a token" (`mate.go:95-97`) — so `ZCP_API_KEY` is never
- * written there. The precedence is therefore two-level, not three: the live
- * store, then the boot snapshot.
+ * written there. The precedence is therefore the live store, then the boot
+ * snapshot, then a key HQ handed over (`hqKeyHttp.ts`).
+ *
+ * HQ hands a new Mate the key it also wrote to the service's variable, seconds
+ * before the store carries it. The reader takes one only while it resolves
+ * none, keeps it in memory alone and drops it once the store or the snapshot
+ * gives a key. A server that restarts before that holds no key and waits for
+ * the store's write. zcp reads the store itself, so what zcp needs a key for
+ * waits for the container's own ({@link onFirstKey}, {@link untilNotOnlyHanded}).
  *
  * A `ZeropsMateKeyReader` keeps the key it resolved until the store changes:
  * it watches the store file and re-reads it at the next read after a change
@@ -28,6 +35,7 @@
  * @module ZeropsMateKey
  */
 import * as Context from "effect/Context";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -42,8 +50,8 @@ import * as ServerConfig from "../config.ts";
 import { type WatcherHandle, watchWithFallback } from "./ZeropsAgentAuthWatcher.ts";
 import * as ZeropsKeyRefusal from "./ZeropsKeyRefusal.ts";
 
-/** Which of the two sources a resolved key most recently came from. */
-export type ZeropsMateKeySource = "store" | "snapshot";
+/** Which source a resolved key most recently came from. */
+export type ZeropsMateKeySource = "store" | "snapshot" | "handed";
 
 /** The env store key this Mate's own key is published under. */
 const MATE_KEY_STORE_FIELD = "ZCP_API_KEY";
@@ -143,11 +151,17 @@ export interface ZeropsMateKeyReader {
   readonly invalidate: Effect.Effect<void>;
   /** Whether the store names the Mate pool's organisation: an unclaimed pool item. */
   readonly pooled: Effect.Effect<boolean>;
-  /** How often the store has changed so far (never {@link invalidate}): a mark for {@link changedSince}. */
+  /** Takes the key HQ handed over, unless the Mate holds one already; answers whether it took it. */
+  readonly take: (key: string) => Effect.Effect<boolean>;
+  /**
+   * How often the store has changed or a key was taken so far (never {@link invalidate}): a mark
+   * for {@link changedSince}.
+   */
   readonly revision: Effect.Effect<number>;
   /**
-   * Completes once the store has changed after {@link revision} answered `mark`: the owner may have
-   * set the key or a variable it is judged by. Never, where there is no store.
+   * Completes once the store has changed, or a key was taken, after {@link revision} answered
+   * `mark`: the owner may have set the key or a variable it is judged by. Never, where there is no
+   * store.
    */
   readonly changedSince: (mark: number) => Effect.Effect<void>;
 }
@@ -181,11 +195,12 @@ export const make = (input: {
     // The store's own changes, apart from `invalidate`'s; each counted before it is told.
     let storeChanges = 0;
     const storeChanged = yield* PubSub.unbounded<void>();
-    const handle = input.watch(storePath, () => {
+    const changed = () => {
       changes++;
       storeChanges++;
       PubSub.publishUnsafe(storeChanged, undefined);
-    });
+    };
+    const handle = input.watch(storePath, changed);
     yield* Effect.addFinalizer(() => Effect.sync(() => handle.dispose()));
     const lastGoodStoreKey = yield* Ref.make<string | undefined>(undefined);
     // The keys the store carried while it named the pool's organisation: the pool item's own key,
@@ -193,6 +208,7 @@ export const make = (input: {
     // It never dials HQ: the Mate waits for its owner's key, as with no key at all.
     // TODO: pool items will stop carrying ZCP_API_KEY; then delete this check.
     const poolKeys = new Set<string>();
+    let handed: string | undefined;
 
     const readStoreResult = input.fs.readFileString(storePath).pipe(
       Effect.flatMap(decodeUnknownJson),
@@ -220,9 +236,11 @@ export const make = (input: {
         yield* Ref.set(lastGoodStoreKey, resolved.lastGoodStoreKey);
       }
       const pool = resolved.key !== undefined && poolKeys.has(resolved.key);
+      const own = pool ? undefined : resolved.key;
+      if (own !== undefined) handed = undefined;
       const entry: CacheEntry = {
-        key: pool ? undefined : resolved.key,
-        source: pool ? undefined : resolved.source,
+        key: own ?? handed,
+        source: own !== undefined ? resolved.source : handed !== undefined ? "handed" : undefined,
         pooled,
         changes: seen,
       };
@@ -244,6 +262,16 @@ export const make = (input: {
       changes++;
     });
 
+    // The check and the taking are one synchronous step, so of two hand-overs one is refused.
+    const take = (key: string): Effect.Effect<boolean> =>
+      Effect.flatMap(currentOrResolve, (entry) => {
+        if (entry.key !== undefined || handed !== undefined) return Effect.succeed(false);
+        if (entry.changes !== changes) return take(key);
+        handed = key;
+        changed();
+        return Effect.succeed(true);
+      });
+
     const revision = Effect.sync(() => storeChanges);
     // Subscribed before the count is looked at, so a change between the two is still heard.
     const changedSince = (mark: number) =>
@@ -255,7 +283,7 @@ export const make = (input: {
       );
 
     const refusal = yield* ZeropsKeyRefusal.make(Effect.andThen(invalidate, read));
-    return { read, lastSource, pooled, invalidate, revision, changedSince, refusal };
+    return { read, lastSource, pooled, invalidate, take, revision, changedSince, refusal };
   });
 
 /**
@@ -270,29 +298,52 @@ export const snapshotOnlyReader = (snapshot: string | undefined): ZeropsMateKeyR
   lastSource: Effect.succeed(snapshot !== undefined ? "snapshot" : undefined),
   pooled: Effect.succeed(false),
   invalidate: Effect.void,
+  take: () => Effect.succeed(false),
   revision: Effect.succeed(0),
   changedSince: () => Effect.never,
 });
 
+const untilSource = (
+  reader: Pick<ZeropsMateKeyReader, "lastSource" | "revision" | "changedSince">,
+  met: (source: ZeropsMateKeySource | undefined) => boolean,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    while (true) {
+      // Marked before the read, so a store change between the two still wakes the wait.
+      const mark = yield* reader.revision;
+      if (met(yield* reader.lastSource)) return;
+      yield* reader.changedSince(mark);
+    }
+  });
+
 /**
- * Runs `run` once, at the first key this server run holds: at once when it starts with one, else
+ * Waits, at most `within`, while the Mate holds only the key HQ handed it: the store, where zcp
+ * finds the key, gets the same one seconds later.
+ */
+export const untilNotOnlyHanded = (
+  reader: Pick<ZeropsMateKeyReader, "lastSource" | "revision" | "changedSince">,
+  within: Duration.Input,
+): Effect.Effect<void> =>
+  untilSource(reader, (source) => source !== "handed").pipe(
+    Effect.timeoutOption(within),
+    Effect.asVoid,
+  );
+
+/**
+ * Runs `run` once, at the first key this server run finds in its container: at once when it starts with one, else
  * at the change of the store that brings one — never on a timer. A Mate made without its key (a
  * pooled one, its key written when its owner claims it) is configured when the key arrives; one
  * whose key came before this server started is configured too, since the key may have arrived
  * after zcp's own start-up steps ran without it.
  */
 export const onFirstKey = <E, R>(
-  reader: Pick<ZeropsMateKeyReader, "read" | "revision" | "changedSince">,
+  reader: Pick<ZeropsMateKeyReader, "lastSource" | "revision" | "changedSince">,
   run: Effect.Effect<void, E, R>,
 ): Effect.Effect<void, E, R> =>
-  Effect.gen(function* () {
-    while (true) {
-      // Marked before the read, so a store change between the two still wakes the wait.
-      const mark = yield* reader.revision;
-      if ((yield* reader.read) !== undefined) return yield* run;
-      yield* reader.changedSince(mark);
-    }
-  });
+  Effect.andThen(
+    untilSource(reader, (source) => source === "store" || source === "snapshot"),
+    run,
+  );
 
 /**
  * Runs one own-key request, and on `401`/`403` invalidates the reader,

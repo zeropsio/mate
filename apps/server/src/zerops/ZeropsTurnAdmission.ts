@@ -24,6 +24,9 @@
  * refuses it in the words its turn would be refused in. A login nobody holds
  * can be signed in by whoever has the project's permission.
  *
+ * A run asked for while the Mate holds only the key HQ handed it waits for the container's own: its
+ * agent starts zcp, which reads the key once, from the env store.
+ *
  * @module ZeropsTurnAdmission
  */
 import {
@@ -41,6 +44,7 @@ import {
 import { classifyZeropsAgentAuth } from "@t3tools/shared/zeropsAgentAuth";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -62,6 +66,7 @@ import { ZeropsAgentLogin } from "./ZeropsAgentLogin.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { ZeropsLogins } from "./ZeropsLogins.ts";
+import { untilNotOnlyHanded, ZeropsMateKey } from "./ZeropsMateKey.ts";
 import { ZeropsProjectSigners } from "./ZeropsProjectSigners.ts";
 import { ZeropsSignerStanding } from "./ZeropsSignerStanding.ts";
 import { takenMessageOf } from "./work/WorkOwner.ts";
@@ -190,6 +195,9 @@ export class ZeropsTurnAdmission extends Context.Service<
   }
 >()("t3/zerops/ZeropsTurnAdmission") {}
 
+/** How long a run waits for the container's key; HQ's write reaches the store within seconds. */
+const CONTAINER_KEY_WAIT = Duration.seconds(15);
+
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const agentAuth = yield* ZeropsAgentAuth.ZeropsAgentAuth;
@@ -202,6 +210,7 @@ export const make = Effect.gen(function* () {
   const zeropsLogins = yield* ZeropsLogins;
   const sql = yield* SqlClient.SqlClient;
   const automation = yield* ZeropsAutomation;
+  const mateKey = yield* ZeropsMateKey;
 
   /**
    * The agent an instance runs, by its driver — a second instance of a driver
@@ -307,6 +316,7 @@ export const make = Effect.gen(function* () {
     principal,
   }) {
     if (!isZeropsEnvironment(config)) return;
+    yield* untilNotOnlyHanded(mateKey, CONTAINER_KEY_WAIT);
     const target = yield* targetOf(instanceId, principal);
     const standing = asksStanding(principal, target)
       ? yield* signerStanding.standing(principal.startedBy)

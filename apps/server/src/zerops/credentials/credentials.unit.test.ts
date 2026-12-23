@@ -21,6 +21,7 @@ import {
   requestWithMateKey,
   resolveMateKey,
   snapshotOnlyReader,
+  untilNotOnlyHanded,
 } from "../ZeropsMateKey.ts";
 import {
   layer as observeCredentialLayer,
@@ -379,18 +380,20 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateKey.ts | if ((yield* reader.read) !== undefined) return yield* run; → if ((yield* reader.read) === undefined) return yield* run;
+// witness: apps/server/src/zerops/ZeropsMateKey.ts | untilSource(reader, (source) => source === "store" || source === "snapshot"), → untilSource(reader, (source) => source !== undefined),
 it.effect(
-  "CR13: zcp's key steps run once, with the key, at the first key the server holds: at once when it starts with one, else at the store change that brings it, never at a change that brings none; breaks: a pooled Mate claimed by its owner never configures, or configures before it has a key",
+  "CR13: zcp's key steps run once, with the key, at the first key the container holds: at once when it starts with one, else at the store change that brings it, never at a change that brings none nor at a key HQ handed the server; breaks: a pooled Mate claimed by its owner never configures, or configures before zcp finds a key",
   () =>
     Effect.gen(function* () {
       // The store as it reads after each change: the reader moves on only when the wait asks.
-      const runWith = (stores: ReadonlyArray<string | undefined>) =>
+      const runWith = (stores: ReadonlyArray<string | undefined>, handedAt?: number) =>
         Effect.gen(function* () {
           let at = 0;
           const ranWith: Array<string | undefined> = [];
           const reader = {
-            read: Effect.sync(() => stores[at]),
+            lastSource: Effect.sync(() =>
+              at === handedAt ? "handed" : stores[at] === undefined ? undefined : "store",
+            ),
             revision: Effect.sync(() => at),
             changedSince: () => Effect.sync(() => void at++),
           };
@@ -405,6 +408,10 @@ it.effect(
         changes: 0,
       });
       expect(yield* runWith([undefined, undefined, "claimed-key", "later-key"])).toEqual({
+        ranWith: ["claimed-key"],
+        changes: 2,
+      });
+      expect(yield* runWith([undefined, undefined, "claimed-key"], 1)).toEqual({
         ranWith: ["claimed-key"],
         changes: 2,
       });
@@ -443,6 +450,60 @@ it.effect(
       expect(yield* reader.pooled).toBe(false);
       yield* fs.writeFileString(storePath, orgStoreDoc("owner-key", "owner-org"));
       watched[0]!();
+      expect(yield* reader.read).toBe("owner-key");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/zerops/ZeropsMateKey.ts | if (entry.key !== undefined || handed !== undefined) return Effect.succeed(false); → if (entry.key !== undefined) return Effect.succeed(false);
+it.effect(
+  "CR-HANDED: A Mate that holds no key takes the one HQ hands it, once: it wakes who waits for a key, a second one and any handed to a Mate with its own are refused, the store's key goes before it from its first write, and a run waits for that write at most its bound; breaks: a new Mate waits seconds for its variable, or a handed key replaces the one its project holds",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "mate-key-" });
+      const storePath = path.join(dir, "env.json");
+      yield* fs.writeFileString(storePath, orgStoreDoc("pool-key", MATE_POOL_ORGANISATION));
+      const watched: Array<() => void> = [];
+      const reader = yield* make({
+        fs,
+        snapshot: undefined,
+        storePath,
+        watch: (_target, onChange) => {
+          watched.push(onChange);
+          return { dispose: () => {} };
+        },
+      });
+      const mark = yield* reader.revision;
+      const woken = yield* reader
+        .changedSince(mark)
+        .pipe(Effect.forkChild({ startImmediately: true }));
+      const taken = yield* Effect.all([reader.take("handed-key"), reader.take("second-key")], {
+        concurrency: "unbounded",
+      });
+      expect(taken.toSorted()).toEqual([false, true]);
+      yield* Fiber.join(woken);
+      const held = yield* reader.read;
+      expect(held).toBe(taken[0] ? "handed-key" : "second-key");
+      expect(yield* reader.lastSource).toBe("handed");
+      expect(yield* reader.take("third-key")).toBe(false);
+
+      const bounded = yield* untilNotOnlyHanded(reader, "15 seconds").pipe(
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* TestClock.adjust("14 seconds");
+      expect(bounded.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust("1 second");
+      yield* Fiber.join(bounded);
+
+      const waiting = yield* untilNotOnlyHanded(reader, "15 seconds").pipe(
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* fs.writeFileString(storePath, orgStoreDoc("owner-key", "owner-org"));
+      watched[0]!();
+      yield* Fiber.join(waiting);
+      expect([yield* reader.read, yield* reader.lastSource]).toEqual(["owner-key", "store"]);
+      expect(yield* reader.take("late-key")).toBe(false);
       expect(yield* reader.read).toBe("owner-key");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

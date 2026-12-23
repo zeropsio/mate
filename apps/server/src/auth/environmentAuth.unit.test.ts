@@ -39,6 +39,7 @@ it.effect(
             Tickets.ZeropsTicketDoor,
             Tickets.ZeropsTicketDoor.of({
               refreshKeys: Effect.forkDetach(Effect.void),
+              proofHolds: () => Effect.succeed(false),
               redeem: (ticket) =>
                 Effect.succeed(
                   ticket === "opaque-ticket"

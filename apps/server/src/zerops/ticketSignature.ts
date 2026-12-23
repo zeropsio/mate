@@ -9,6 +9,10 @@
  * expiry is HQ's to judge (its redeem refuses an expired one): the Mate's clock may be off, and a
  * signed ticket costs at most one ask whenever it is presented, since HQ takes it once.
  *
+ * The same keys sign the proof of a key HQ hands a new Mate (Key hand-over): `k1.` + the same two
+ * parts, the signature over `mate-key-v1|` + the Mate's project id + `|` + the 21 bytes + the
+ * key's SHA-256. The Mate judges its expiry itself, by its own clock.
+ *
  * @module ticketSignature
  */
 import * as NodeCrypto from "node:crypto";
@@ -40,6 +44,36 @@ const publicKeyOf = (publicKey: string) => {
   }
 };
 
+/** The payload and signature of `prefix` + base64url + `.` + base64url; none for any other form. */
+const signedParts = (signed: string, prefix: string) => {
+  const parts = signed.split(".");
+  if (parts.length !== 3 || parts[0] !== prefix) return undefined;
+  const payload = decode(parts[1]);
+  const signature = decode(parts[2]);
+  return payload?.length === PAYLOAD_BYTES && signature?.length === SIGNATURE_BYTES
+    ? { payload, signature }
+    : undefined;
+};
+
+/** Whether the key named by the payload's first byte signed `message`. */
+const signatureVerdict = (
+  { payload, signature }: { readonly payload: Buffer; readonly signature: Buffer },
+  message: ReadonlyArray<Uint8Array>,
+  held: TicketKeys,
+): "signed" | "refuse" | "unknownKey" => {
+  const key = held.keys.find(({ kid }) => kid === payload[0]);
+  if (key === undefined) return "unknownKey";
+  const publicKey = publicKeyOf(key.publicKey);
+  if (publicKey === undefined) return "refuse";
+  try {
+    return NodeCrypto.verify(null, Buffer.concat(message), publicKey, signature)
+      ? "signed"
+      : "refuse";
+  } catch {
+    return "refuse";
+  }
+};
+
 /**
  * Whether the Mate asks HQ about `ticket` (`ask`), refuses it unasked (`refuse`), or holds no key
  * of the ticket's `kid` (`unknownKey`: HQ may have a new key the Mate has not read yet). A
@@ -54,19 +88,30 @@ export const ticketVerdict = (
 ): "ask" | "refuse" | "unknownKey" => {
   if (input.held.keys.length === 0 || input.projectId === undefined) return "ask";
   if (!ticket.startsWith("m1.")) return input.held.refuseUnsigned ? "refuse" : "ask";
-  const parts = ticket.split(".");
-  if (parts.length !== 3) return "refuse";
-  const payload = decode(parts[1]);
-  const signature = decode(parts[2]);
-  if (payload?.length !== PAYLOAD_BYTES || signature?.length !== SIGNATURE_BYTES) return "refuse";
-  const key = input.held.keys.find(({ kid }) => kid === payload[0]);
-  if (key === undefined) return "unknownKey";
-  const publicKey = publicKeyOf(key.publicKey);
-  if (publicKey === undefined) return "refuse";
-  const signed = Buffer.concat([Buffer.from(`mate-ticket-v1|${input.projectId}|`), payload]);
-  try {
-    return NodeCrypto.verify(null, signed, publicKey, signature) ? "ask" : "refuse";
-  } catch {
-    return "refuse";
-  }
+  const parts = signedParts(ticket, "m1");
+  if (parts === undefined) return "refuse";
+  const signed = [Buffer.from(`mate-ticket-v1|${input.projectId}|`), parts.payload];
+  const verdict = signatureVerdict(parts, signed, input.held);
+  return verdict === "signed" ? "ask" : verdict;
+};
+
+/**
+ * Whether `proof` shows that HQ hands `key` to the Mate of `projectId` now (`holds`), or names a
+ * key of HQ's that the Mate does not hold (`unknownKey`).
+ */
+export const keyProofVerdict = (
+  { key, proof }: { readonly key: string; readonly proof: string },
+  input: {
+    readonly projectId: string | undefined;
+    readonly held: TicketKeys;
+    readonly nowMs: number;
+  },
+): "holds" | "refuse" | "unknownKey" => {
+  const parts = signedParts(proof, "k1");
+  if (input.projectId === undefined || parts === undefined) return "refuse";
+  if (input.nowMs >= parts.payload.readUInt32BE(1) * 1_000) return "refuse";
+  const keyHash = NodeCrypto.createHash("sha256").update(key).digest();
+  const signed = [Buffer.from(`mate-key-v1|${input.projectId}|`), parts.payload, keyHash];
+  const verdict = signatureVerdict(parts, signed, input.held);
+  return verdict === "signed" ? "holds" : verdict;
 };

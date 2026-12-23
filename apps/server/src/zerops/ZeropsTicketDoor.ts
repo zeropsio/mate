@@ -19,6 +19,10 @@
  * refused if the key is still unknown: a new key reaches the Mate with HQ's deploy, whose relink
  * welcomes it, and a ticket signed before that welcome still opens.
  *
+ * The same keys prove a key HQ hands a new Mate (`hqKeyHttp.ts`). That Mate has had no welcome and
+ * may hold no key of its own, so HQ's keys are asked for without one, and a proof naming a key the
+ * Mate does not hold reads them again, at most once per {@link PROOF_KEYS_READ_EVERY_MS}.
+ *
  * @module ZeropsTicketDoor
  */
 import type { ZeropsUserId } from "@t3tools/contracts";
@@ -42,7 +46,12 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
 import * as ServerConfig from "../config.ts";
-import { NO_TICKET_KEYS, type TicketKeys, ticketVerdict } from "./ticketSignature.ts";
+import {
+  keyProofVerdict,
+  NO_TICKET_KEYS,
+  type TicketKeys,
+  ticketVerdict,
+} from "./ticketSignature.ts";
 import { requestWithMateKey, ZeropsMateKey } from "./ZeropsMateKey.ts";
 
 /** Who HQ lets into the conversation, and the role on the Mate's project HQ read for them. */
@@ -73,11 +82,18 @@ export class ZeropsTicketDoor extends Context.Service<
     readonly redeem: (ticket: string) => Effect.Effect<RedeemedTicket>;
     /** Reads HQ's ticket keys again, beside the caller (the link's welcome): never waits on HQ. */
     readonly refreshKeys: Effect.Effect<Fiber.Fiber<void>>;
+    /** Whether HQ signed the hand-over of `key` to this Mate and its proof has not expired. */
+    readonly proofHolds: (handOver: {
+      readonly key: string;
+      readonly proof: string;
+    }) => Effect.Effect<boolean>;
   }
 >()("t3/zerops/ZeropsTicketDoor") {}
 
 /** How long one redeem waits on HQ. */
 const REDEEM_WAIT = Duration.seconds(10);
+/** The least time between two reads of HQ's keys that hand-overs' proofs cause. */
+const PROOF_KEYS_READ_EVERY_MS = 5_000;
 /** How many redeems wait on HQ at once: a Mate's people reconnecting together, never a stranger's flood. */
 const REDEEMS_UNANSWERED_MAX = 64;
 
@@ -160,17 +176,16 @@ export const make = Effect.gen(function* () {
   const fetchKeys = Effect.gen(function* () {
     const environment = config.zerops;
     if (environment === undefined) return;
-    const { response } = yield* requestWithMateKey(mateKey, (key) =>
+    const ask = (key: string | undefined) =>
       httpClient.execute(
         HttpClientRequest.get(`${environment.hqOrigin}/api/mate/ticket-keys`).pipe(
           HttpClientRequest.setHeaders({
-            authorization: `Project ${key}`,
+            ...(key === undefined ? {} : { authorization: `Project ${key}` }),
             accept: "application/json",
           }),
         ),
-      ),
-    );
-    if (response === undefined) return;
+      );
+    const response = (yield* requestWithMateKey(mateKey, ask)).response ?? (yield* ask(undefined));
     if (response.status === 404) return yield* keep(NO_TICKET_KEYS);
     if (response.status !== 200) {
       yield* Effect.logWarning("zerops ticket door: HQ did not give its ticket keys", {
@@ -195,16 +210,22 @@ export const make = Effect.gen(function* () {
     ),
   );
   const keysScope = yield* Effect.scope;
+  let lastRead: { readonly fiber: Fiber.Fiber<void>; readonly atMs: number } | undefined;
+  const readKeys = Effect.gen(function* () {
+    const fiber = yield* Effect.forkIn(fetchKeys, keysScope);
+    lastRead = { fiber, atMs: yield* Clock.currentTimeMillis };
+    return fiber;
+  });
   /** The one read of HQ's keys an unknown `kid` may cause since the last welcome. */
   let unknownKeyRead: Fiber.Fiber<void> | undefined;
   const refreshKeys = Effect.suspend(() => {
     unknownKeyRead = undefined;
-    return Effect.forkIn(fetchKeys, keysScope);
+    return readKeys;
   });
   yield* refreshKeys;
   const readKeysForUnknown = Effect.suspend(() => {
     if (unknownKeyRead !== undefined) return Fiber.join(unknownKeyRead);
-    return Effect.flatMap(Effect.forkIn(fetchKeys, keysScope), (fiber) => {
+    return Effect.flatMap(readKeys, (fiber) => {
       unknownKeyRead = fiber;
       return Fiber.join(fiber);
     });
@@ -217,6 +238,22 @@ export const make = Effect.gen(function* () {
       yield* readKeysForUnknown;
       const again = ticketVerdict(ticket, { projectId, held });
       return again === "unknownKey" ? "refuse" : again;
+    });
+
+  const proofHolds: ZeropsTicketDoor["Service"]["proofHolds"] = (handOver) =>
+    Effect.gen(function* () {
+      const verdictNow = Effect.map(Clock.currentTimeMillis, (nowMs) =>
+        keyProofVerdict(handOver, { projectId: config.zerops?.projectId, held, nowMs }),
+      );
+      const first = yield* verdictNow;
+      if (first !== "unknownKey") return first === "holds";
+      const now = yield* Clock.currentTimeMillis;
+      const recent =
+        lastRead !== undefined && now - lastRead.atMs < PROOF_KEYS_READ_EVERY_MS
+          ? lastRead.fiber
+          : yield* readKeys;
+      yield* Fiber.join(recent);
+      return (yield* verdictNow) === "holds";
     });
 
   const askHq = (ticket: string): Effect.Effect<Asked> =>
@@ -303,6 +340,6 @@ export const make = Effect.gen(function* () {
       } as const;
     });
 
-  return ZeropsTicketDoor.of({ redeem, refreshKeys });
+  return ZeropsTicketDoor.of({ redeem, refreshKeys, proofHolds });
 });
 export const layer = Layer.effect(ZeropsTicketDoor, make);

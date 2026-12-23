@@ -2,7 +2,8 @@
  * zcp's steps that need the Mate's key (`zcp mate configure`), run once in a server run, at its
  * first key (`ZeropsMateKey.onFirstKey`). A Mate's container installs the whole Mate at its start
  * and is then only configured: a pooled Mate starts without its key and gets it when its owner
- * claims it, with no restart, so zcp's start-up ran those steps without it.
+ * claims it, with no restart, so zcp's start-up ran those steps without it. A key HQ handed the
+ * server starts nothing here: zcp reads the env store, which does not carry it yet.
  *
  * @module ZeropsMateConfigure
  */

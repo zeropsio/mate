@@ -13,9 +13,11 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
+import { makeHqKeyAnswer } from "../zerops/hqKeyHttp.ts";
 import * as Connections from "../zerops/ZeropsConnections.ts";
 import { resolveZeropsEnvironment } from "../zerops/ZeropsEnvironment.ts";
 import {
@@ -84,6 +86,22 @@ const hqSigner = () => {
         privateKey,
       );
       return `m1.${payload.toString("base64url")}.${signature.toString("base64url")}`;
+    },
+    /** The proof HQ hands `key` over with, as mate-hq's `internal/matelink/keygive.go` makes it. */
+    proof: (key: string, projectId: string, expiresSeconds: number) => {
+      const payload = Buffer.alloc(21, 7);
+      payload[0] = kid;
+      payload.writeUInt32BE(expiresSeconds, 1);
+      const signature = NodeCrypto.sign(
+        null,
+        Buffer.concat([
+          Buffer.from(`mate-key-v1|${projectId}|`),
+          payload,
+          NodeCrypto.createHash("sha256").update(key).digest(),
+        ]),
+        privateKey,
+      );
+      return `k1.${payload.toString("base64url")}.${signature.toString("base64url")}`;
     },
   };
 };
@@ -617,4 +635,103 @@ it.effect(
       expect(yield* store.load).toEqual({});
       expect(yield* store.lastSigners).toEqual({ "claude-code": "u-eva" });
     }),
+);
+
+// witness: apps/server/src/zerops/hqKeyHttp.ts | if (!(yield* door.value.proofHolds(handOver.value))) { → if (false) {
+it.effect(
+  "AU-KEY-HANDED: A Mate without a key takes the one HQ hands it with a proof for that key, that Mate and now (204), refuses every other proof alike whether or not it holds a key (401), and answers 409 only to HQ's own; breaks: a stranger gives a Mate a key of theirs, or learns which Mates have none",
+  () =>
+    Effect.gen(function* () {
+      const hq = hqSigner();
+      const stranger = hqSigner();
+      const reader = (initial: string | undefined) => {
+        let key = initial;
+        return {
+          ...snapshotOnlyReader(undefined),
+          read: Effect.sync(() => key),
+          take: (handed: string) =>
+            Effect.sync(() => {
+              if (key !== undefined) return false;
+              key = handed;
+              return true;
+            }),
+        };
+      };
+      const mateWith = (key: string | undefined) =>
+        Effect.gen(function* () {
+          const mateKey = reader(key);
+          const made = yield* mate(
+            answers({}),
+            { reader: mateKey },
+            { answer: () => Effect.succeed(hq.keys()) },
+          );
+          const answer = makeHqKeyAnswer();
+          const post = (body: string) =>
+            answer.pipe(
+              Effect.provideService(ZeropsMateKey, mateKey),
+              Effect.provideService(Tickets.ZeropsTicketDoor, made.door),
+              Effect.provideService(
+                HttpServerRequest.HttpServerRequest,
+                HttpServerRequest.fromWeb(
+                  new Request("http://mate.example/hq-key", { method: "POST", body }),
+                ),
+              ),
+              Effect.map(({ status }) => status),
+            );
+          const give = (handed: string, proof: string) =>
+            post(JSON.stringify({ key: handed, proof }));
+          return { ...made, mateKey, post, give };
+        });
+      yield* TestClock.setTime(1_000_000);
+      const fresh = yield* mateWith(undefined);
+      const holding = yield* mateWith("own-key");
+      const refused = [
+        ["k", stranger.proof("k", "project", 1_030)],
+        ["k", hq.proof("k", "another-project", 1_030)],
+        ["k", hq.proof("other-key", "project", 1_030)],
+        ["k", hq.proof("k", "project", 1_000)],
+        ["k", hq.sign("project", 1_030)],
+        ["k", hq.sign("project", 1_030).replace("m1.", "k1.")],
+        ["k", "made-up"],
+      ] as const;
+      for (const [key, proof] of refused) {
+        expect(yield* fresh.give(key, proof)).toBe(401);
+        expect(yield* holding.give(key, proof)).toBe(401);
+      }
+      for (const body of ["", "{}", "[]", JSON.stringify({ key: "", proof: "x" })])
+        expect(yield* fresh.post(body)).toBe(400);
+      expect(yield* fresh.post(JSON.stringify({ key: "k".repeat(5_000), proof: "x" }))).toBe(400);
+      expect(yield* fresh.mateKey.read).toBeUndefined();
+
+      const proof = hq.proof("birth-key", "project", 1_030);
+      expect(yield* holding.give("birth-key", proof)).toBe(409);
+      expect(yield* fresh.give("birth-key", proof)).toBe(204);
+      expect(yield* fresh.mateKey.read).toBe("birth-key");
+      expect(yield* fresh.give("birth-key", proof)).toBe(409);
+      expect(yield* fresh.give("second", hq.proof("second", "project", 1_030))).toBe(409);
+      expect(yield* fresh.mateKey.read).toBe("birth-key");
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+);
+
+// witness: apps/server/src/zerops/ZeropsTicketDoor.ts | lastRead !== undefined && now - lastRead.atMs < PROOF_KEYS_READ_EVERY_MS → lastRead === undefined
+it.effect(
+  "AU-KEY-KEYS: A Mate without a key asks HQ's public keys with none, and a proof naming a key it does not hold reads them again at most once in 5 s; breaks: a new Mate refuses HQ's hand-over because it could not ask for HQ's keys, or strangers' proofs make it flood HQ",
+  () =>
+    Effect.gen(function* () {
+      const hq = hqSigner();
+      let answer: HqAnswer = { status: 503, body: {} };
+      const { door, keysAsked } = yield* mate(
+        answers({}),
+        { key: undefined },
+        { answer: () => Effect.sync(() => answer) },
+      );
+      const handOver = { key: "k", proof: hq.proof("k", "project", 4_000_000) };
+      expect(yield* door.proofHolds(handOver)).toBe(false);
+      expect(yield* door.proofHolds(handOver)).toBe(false);
+      expect(keysAsked).toEqual([undefined]);
+      answer = hq.keys();
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* door.proofHolds(handOver)).toBe(true);
+      expect(keysAsked).toEqual([undefined, undefined]);
+    }).pipe(Effect.scoped, Effect.provide(platform)),
 );

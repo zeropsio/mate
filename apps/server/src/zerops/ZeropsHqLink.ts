@@ -9,8 +9,8 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  * - **Who it is:** the project's key (`ZeropsMateKey`), read afresh before every dial and sent as
  *   the first frame (`hello`, with the service's label); nothing goes in the URL. The HQ is the one
  *   the server was started with (`ZeropsEnvironment.hqOrigin`). While the container holds no key,
- *   nothing is dialled and the link waits for its env store to change, never on a timer: a key
- *   arrives only as a write to that store (a birth's configure, a pool claim).
+ *   nothing is dialled and the link waits for one, never on a timer: a key arrives as a write to its
+ *   env store (a birth's configure, a pool claim) or, before that, from HQ itself (`hqKeyHttp.ts`).
  * - **Up values:** once HQ answered the hello with its `welcome` and named what it holds of
  *   this server run (`acked`, by the hello's `run`), the values HQ does not hold, each with a
  *   version raised within the run: the overview (`summary`, `summaryOutbox.ts`): whole when HQ
@@ -76,8 +76,9 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *
  * A link HQ admitted and then handed over (`1001`, `1012`: HQ going away or restarting) is dialled
  * again after a random wait within the relink spread HQ's welcome named (none: at once, at most 30 s),
- * and one that dropped (`1006`) waits at least as long; a link that closes otherwise or never opens is tried again after a growing wait,
- * one superseded (`4409`) after the shortest. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
+ * and one that dropped (`1006`) waits at least as long; a link that closes otherwise is tried again after a growing wait,
+ * one superseded (`4409`) after the shortest. A dial that never opened did not reach HQ: it repeats at the
+ * shortest wait for a minute ({@link UNREACHED_FAST_MS}), then after the growing one. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
  * state, so the Mate dials again only once its env store changed (`ZeropsMateKey.changedSince`) or
  * it restarted, never on a timer. HQ is reached over IPv6 only, and the link is kept until it closes.
  *
@@ -824,7 +825,16 @@ export const makeZeropsHqLink = (
     );
     // Why the newest dial failed before its socket opened (DNS, refused, TLS): HQ never heard it.
     let dialError: string | undefined;
+    // Whether the newest dial's socket opened, and since when no dial's has.
+    let dialOpened = false;
+    let unreachedSince: number | undefined;
     const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`;
+
+    /** Whether no dial has reached HQ for {@link UNREACHED_FAST_MS}. */
+    const unreachedLong = Effect.map(
+      Clock.currentTimeMillis,
+      (now) => unreachedSince !== undefined && now - unreachedSince >= UNREACHED_FAST_MS,
+    );
 
     /**
      * One link, opened with the project's key in its first frame, then relayed in the scope's
@@ -833,6 +843,7 @@ export const makeZeropsHqLink = (
      */
     const openLink = Effect.fnUntraced(function* (handshake: HandshakeSignals) {
       dialError = undefined;
+      dialOpened = false;
       const key = yield* options.readKey;
       if (options.publicOrigin === undefined) return Result.fail("no_public_origin" as const);
       if (key === undefined || key === "") return Result.fail("no_key" as const);
@@ -859,6 +870,7 @@ export const makeZeropsHqLink = (
           ),
       );
       socket.addEventListener("open", () => {
+        dialOpened = true;
         Deferred.doneUnsafe(handshake.opened, Effect.void);
         Queue.offerUnsafe(events, { _tag: "open" });
       });
@@ -888,7 +900,7 @@ export const makeZeropsHqLink = (
       // Node's socket says why it failed; the type of a socket that does not is `() => void`.
       socket.addEventListener("error", (event?: { readonly message?: unknown }) => {
         if (!Deferred.isDoneUnsafe(handshake.opened))
-          dialError = String(event?.message ?? "") || "the socket failed";
+          dialError ??= String(event?.message ?? "") || "the socket failed";
         Queue.offerUnsafe(events, { _tag: "close", close: undefined });
       });
       const sendFrame = (encode: () => string) =>
@@ -911,10 +923,13 @@ export const makeZeropsHqLink = (
           yield* Effect.sleep(Duration.millis(remaining));
         }
       });
-      const first = yield* Queue.take(events);
-      if (first._tag !== "open") {
+      const openWithin = (yield* unreachedLong) ? HQ_HANDSHAKE_BUDGET : FAST_DIAL_OPENS_WITHIN;
+      const first = yield* Queue.take(events).pipe(Effect.timeoutOption(openWithin));
+      if (Option.isNone(first)) {
+        dialError ??= `HQ did not answer within ${Duration.toSeconds(openWithin)} s`;
         return Result.fail("closed" as const);
       }
+      if (first.value._tag !== "open") return Result.fail("closed" as const);
       const acked = yield* values.acked;
       const observeFingerprint = yield* (
         options.observeFingerprint ?? Effect.succeed(Option.none<string>())
@@ -1581,6 +1596,7 @@ export const makeZeropsHqLink = (
               Effect.succeed({ opened: false, failed: String(Cause.squash(cause)) } as const),
             ),
           );
+          if (dialOpened) unreachedSince = undefined;
           const close = "close" in ran ? ran.close : undefined;
           const heard = verdictOf(close);
           yield* SubscriptionRef.set(up, false);
@@ -1648,10 +1664,21 @@ export const makeZeropsHqLink = (
             yield* Effect.sleep(Duration.millis(yield* Random.nextIntBetween(0, relinkSpreadMs)));
             continue;
           }
+          // A dial that never opened loads no HQ, so it repeats soon while HQ may be a moment away.
+          const now = yield* Clock.currentTimeMillis;
+          if (!dialOpened && ended !== "no_public_origin") {
+            unreachedSince ??= began;
+            if (!(yield* unreachedLong)) {
+              const shortest = delays[0] ?? 1_000;
+              const spread = yield* Random.nextIntBetween(0, Math.floor(shortest / 4));
+              yield* Effect.sleep(Duration.millis(Math.max(0, shortest - (now - began)) + spread));
+              continue;
+            }
+          }
           // Only an admitted link that stayed up, or one the Mate's own newer link superseded, resets
           // the wait. A handover of a link HQ never admitted climbs like a failure: an HQ that keeps
           // closing links must not be redialled by every Mate at the shortest wait.
-          const lived = (yield* Clock.currentTimeMillis) - began;
+          const lived = now - began;
           attempt =
             close?.code === SUPERSEDED || (ran.opened && ran.stated && lived >= LINK_STABLE_MS)
               ? 0
@@ -1691,6 +1718,10 @@ export const makeZeropsHqLink = (
 
 /** The longest relink spread the Mate takes from a welcome: within HQ's 60 s relink grace. */
 const RELINK_SPREAD_BOUND_MS = 30_000;
+/** How long dials that never reach HQ repeat at the shortest wait. */
+const UNREACHED_FAST_MS = 60_000;
+/** Time for such a dial's socket to open; after that minute it is {@link HQ_HANDSHAKE_BUDGET}. */
+const FAST_DIAL_OPENS_WITHIN = Duration.seconds(4);
 /** Time after the socket opens for HQ to admit the key and send its welcome. */
 const HQ_HANDSHAKE_BUDGET = Duration.seconds(30);
 /** How long an admitted link must stay up before the next reconnect starts from the shortest wait. */

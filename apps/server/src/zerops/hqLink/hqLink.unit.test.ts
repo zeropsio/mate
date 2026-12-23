@@ -2870,6 +2870,37 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const UNREACHED_FAST_MS = 60_000; → const UNREACHED_FAST_MS = 0;
+it.effect(
+  "HL-UNREACHED: A dial that never opens, failed or unanswered for 4 s, repeats at the shortest wait for a minute and after the growing wait from then on, while a link HQ opened and closed waits longer at once; breaks: a new Mate stays unlinked for half a minute after HQ came back, or dials an HQ that is gone each second for ever",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { sockets } = yield* rig({ reconnectDelaysMs: [1_000, 30_000] });
+        yield* TestClock.adjust(Duration.zero);
+        assert.lengthOf(sockets, 1);
+        for (let dial = 0; dial < 20; dial++) {
+          sockets[dial]!.failDial("connect ECONNREFUSED");
+          yield* TestClock.adjust(Duration.millis(1_250));
+          assert.lengthOf(sockets, dial + 2);
+        }
+        // Unanswered: closed after 4 s and dialled again within the spread.
+        yield* TestClock.adjust(Duration.millis(4_250));
+        assert.isTrue(sockets[20]!.closed);
+        assert.lengthOf(sockets, 22);
+        for (let dial = 21; sockets.length === dial + 1 && dial < 80; dial++) {
+          sockets[dial]!.failDial("connect ECONNREFUSED");
+          yield* TestClock.adjust(Duration.millis(1_250));
+        }
+        // The minute is over: the shortest wait once more, then the longest.
+        const after = sockets.length;
+        assert.isBelow(after, 70);
+        yield* TestClock.adjust(Duration.seconds(20));
+        assert.lengthOf(sockets, after);
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | if (unheard !== undefined && unheard !== warned) { → if (unheard === "") {
 it.effect(
   "HL-UNHEARD: A link try that fails before HQ hears it, by a throw in the dial or a socket failing before it opens, writes why to the container's log once per cause and the link keeps dialling; breaks: a Mate that never reaches HQ stands at closed with nothing in its journal and nothing at HQ",
