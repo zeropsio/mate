@@ -24,6 +24,7 @@ import { useCallback, useMemo } from "react";
 
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useChangedSinceShown } from "~/hooks/useChangedSinceShown";
+import { useProjectServices } from "~/zerops/accountData";
 import { useStopPress, useStopPressStore } from "~/zerops/conversationStop";
 import { mateFaceCues } from "~/zerops/mateFace.logic";
 import { hqPlacementKnownAtom } from "~/zerops/platformProjects";
@@ -59,6 +60,7 @@ import {
   mateRowDraftQuote,
   mateRowHeldLines,
   mateRowTime,
+  mateServicesFailedLine,
   ownerBadge,
   type MateDraftOf,
 } from "./SidebarMateRow.logic";
@@ -249,6 +251,11 @@ export function useMateFaceLine<T extends CandidateRow>({
   // What is read of the organization's key: an automated Mate at rest may wait for it.
   const automatedKey = useAutomatedKey();
   const hq = candidate.project.hq;
+  // Its project's services, read only where HQ names one that did not build.
+  const failedServices = hq?.mate?.failedServices;
+  const { services } = useProjectServices(
+    failedServices === undefined ? undefined : candidate.project.id,
+  );
   const automated = mateAutomation(hq?.mate, automatedKey);
   // The one line under the name, its last message (`mateLineOf`).
   const second = mateLineOf({
@@ -259,6 +266,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     restart: row.backBeforeHq ? undefined : mateRestartOf(candidate.project),
     projectChange: row.backBeforeHq ? undefined : mateProjectChangeOf(hq?.operation),
     handOver: mateHandOverOf(candidate.project),
+    servicesFailed: mateServicesFailedLine(failedServices, services),
     away,
     stop,
     notAnswering,

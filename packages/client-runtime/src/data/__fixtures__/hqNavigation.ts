@@ -206,6 +206,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
     ...(mate.task === undefined ? {} : { task: mate.task }),
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
+    ...(mate.failedServices === undefined ? {} : { failedServices: mate.failedServices }),
   });
   const { waitsOnViewer, unseen, ...person } = seed.person ?? PERSON;
   // Each placed Mate's own parts on navigation. What runs for it is its detail's.

@@ -112,6 +112,7 @@ import {
   type HqCurrentWork,
   type HqHiddenEnvironment,
   type HqMateOpenWork,
+  type HqMateFailedService,
   type HqNavigationMateStage,
   type HqNavigationAppChanges,
   type HqNavigationAppReleases,
@@ -269,6 +270,8 @@ export interface HqMate extends Partial<HqMateRecord> {
   readonly task?: HqNavigationMateTask | null | undefined;
   /** Zerops refused its key and HQ dropped it, until a hand-over admits a new one. */
   readonly keyRefused?: true | undefined;
+  /** Its tier's services Zerops did not build (`HqNavigationMate.failedServices`); absent: none. */
+  readonly failedServices?: ReadonlyArray<HqMateFailedService> | undefined;
   /** Its stage, its main's preview, as navigation names it (`HqNavigationMateStage`); absent where HQ names none. */
   readonly stage?: HqNavigationMateStage | undefined;
 }

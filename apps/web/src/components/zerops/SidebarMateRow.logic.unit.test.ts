@@ -26,6 +26,7 @@ import {
   mateRowDotLabel,
   mateRowLife,
   mateRowTime,
+  mateServicesFailedLine,
   mateAutomation,
   mateAutomatedLine,
   type MateRowView,
@@ -101,6 +102,46 @@ it("MN462: A Mate's menu line is its main conversation's last message — the Ma
     kind: "paused",
     until: paused.slot.until,
   });
+});
+
+// witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | id === serviceId && status !== "ACTIVE" → id === serviceId
+it("MN-SERVICES-FAILED: a Mate at rest says which services of its project didn't build, while they still don't run; breaks: a service that never built is told nowhere, or one built since still reads failed", () => {
+  const failed = (name: string, code: string) => ({
+    name,
+    serviceId: name,
+    processId: `${name}-build`,
+    code,
+  });
+  const worker = failed("worker", "zeropsYamlSetupNotFound");
+  const waits = { id: "worker", status: "READY_TO_DEPLOY" } as const;
+  const cases = [
+    ["one", [worker], [waits], "worker didn't build"],
+    [
+      "two",
+      [worker, failed("cron", "buildFailed")],
+      [waits, { id: "cron", status: "READY_TO_DEPLOY" }],
+      "worker and cron didn't build",
+    ],
+    ["built since", [worker], [{ ...waits, status: "ACTIVE" }], undefined],
+    ["deleted since", [worker], [], undefined],
+    ["its services unread", [worker], undefined, undefined],
+    ["none failed", undefined, [waits], undefined],
+  ] as const;
+  for (const [what, services, live, text] of cases)
+    expect({ what, text: mateServicesFailedLine(services, live) }).toEqual({
+      what,
+      text: text === undefined ? undefined : { kind: "services-failed", text },
+    });
+  const line = (state: "idle" | "working") =>
+    mateLineOf({
+      view: { state, reply: undefined, slot: { kind: "age" } },
+      askLine: undefined,
+      servicesFailed: mateServicesFailedLine([worker], [waits]),
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+    }).kind;
+  expect([line("idle"), line("working")]).toEqual(["services-failed", "none"]);
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const runSince = activity.runSince; → const runSince = activity.runSince || activity.at;

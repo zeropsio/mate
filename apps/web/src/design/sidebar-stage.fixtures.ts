@@ -11,6 +11,8 @@ import {
   projectApp,
   projectDetail,
   projectEvidence,
+  projectFixtureBaseline,
+  projectFixtureOrg,
   stopServices,
   zeropsProject,
 } from "./project-page.fixtures";
@@ -150,7 +152,73 @@ function fixture(job: HqNavigationJob): EvidenceFixture<Record<string, never>> {
   };
 }
 
+const service = (name: string, base: string, status: "ACTIVE" | "READY_TO_DEPLOY") => ({
+  id: `${mateId}-${name}`,
+  projectId: mateId,
+  name,
+  base,
+  status,
+});
+
+/** A new Mate whose worker, a service its project came with, Zerops did not build. */
+function serviceFailed(): EvidenceFixture<Record<string, never>> {
+  const placed = matePlacement(appId, mateId, "Wren");
+  const services = [
+    {
+      ...service("zcp", "zcp@1", "ACTIVE"),
+      subdomainAccess: true,
+      ports: [{ port: 8080, scheme: "http" }],
+    },
+    service("db", "postgresql@17", "ACTIVE"),
+    service("worker", "nodejs@22", "READY_TO_DEPLOY"),
+  ];
+  return {
+    kind: "evidence",
+    props: {},
+    route: { path: "/zerops", entry: "/zerops" },
+    evidence: projectEvidence({
+      apps: [projectApp(appId, "Sprig", { projectIds: [mateId] })],
+      placements: [
+        {
+          ...placed,
+          mate: {
+            ...placed.mate,
+            failedServices: [
+              {
+                name: "worker",
+                serviceId: `${mateId}-worker`,
+                processId: "worker-build",
+                code: "zeropsYamlSetupNotFound",
+              },
+            ],
+          },
+        },
+      ],
+      projects: [
+        {
+          ...zeropsProject(mateId, "Wren", ["mate"]),
+          publicZone: "sprig.prg1-zerops.zone",
+          zeropsSubdomainHost: "sprig",
+        },
+      ],
+      services,
+      commits: [
+        projectFixtureBaseline(
+          `zerops:${projectFixtureOrg}:project-services:${mateId}`,
+          services.map((value) => ({
+            family: "service",
+            id: value.id,
+            value,
+            revision: { kind: "zerops", version: 1 },
+          })),
+        ),
+      ],
+    }),
+  };
+}
+
 export const sidebarStageFixtures = {
+  "service-failed": serviceFailed(),
   deploying: fixture(sidebarStageJobs.building),
   failed: fixture(sidebarStageJobs.failed),
 };

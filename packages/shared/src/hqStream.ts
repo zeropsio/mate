@@ -642,6 +642,15 @@ export const HqNavigationMateStage = Schema.Struct({
 });
 export type HqNavigationMateStage = typeof HqNavigationMateStage.Type;
 
+/** A service of a Mate's tier Zerops did not make or build; `code` is Zerops', "" where it gave none. */
+export const HqMateFailedService = Schema.Struct({
+  name: Schema.String,
+  serviceId: Schema.String,
+  processId: Schema.String,
+  code: Schema.String,
+});
+export type HqMateFailedService = typeof HqMateFailedService.Type;
+
 export const HqNavigationMate = Schema.Struct({
   face: Schema.String,
   madeBy: Schema.NullOr(Schema.String),
@@ -662,6 +671,11 @@ export const HqNavigationMate = Schema.Struct({
    * hands it over. Present only as `true`.
    */
   keyRefused: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * The services its tier brought beside its container that Zerops did not make or build, each with
+   * the process that failed. One built since still stands here: the live service is asked first.
+   */
+  failedServices: Schema.optionalKey(Schema.Array(HqMateFailedService)),
   /** The task an automated Mate is on, or none: what its row names while it works. */
   task: Schema.optionalKey(Schema.NullOr(HqNavigationMateTask)),
   /**

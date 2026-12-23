@@ -3247,6 +3247,7 @@ function MateLastLine({
     case "restart-failed":
     case "mate-change-failed":
     case "handover-failed":
+    case "services-failed":
       return (
         <span
           className="block text-body leading-5.5 truncate text-status-failed-text"

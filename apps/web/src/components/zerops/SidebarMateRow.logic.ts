@@ -1,6 +1,6 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { HqChange } from "@t3tools/shared/hqChanges";
-import { FAILED_WORD, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { FAILED_WORD, LINK_WORDS, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
 import { mateAwaySettling } from "../../zerops/lastKnownMate.logic";
@@ -26,6 +26,7 @@ import {
   type MateLife,
   type MatePoseFacts,
   type ZeropsGroupPendingMember,
+  type ZeropsService,
 } from "@t3tools/client-runtime/zerops";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
@@ -920,6 +921,7 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | coming up, deleting, outside, no container | that, in its own words                      |
  * | its deletion failed                        | that, with Zerops' code, in the fail colour |
  * | moved, restarted or handed over by HQ      | that, while it runs; at rest once it ended  |
+ * | a service of its project didn't build      | that, at rest                               |
  * | waiting for its sign-in                    | the sign-in                                 |
  * | at its limit                               | that it is                                  |
  * | its run broke off                          | its card's line (`mateStoppedLine`)         |
@@ -970,6 +972,8 @@ type MateRowLine =
   | { readonly kind: "handing-over"; readonly text: string }
   /** HQ's hand-over of it failed: why, until the next hand-over. */
   | { readonly kind: "handover-failed"; readonly text: string }
+  /** Services its project came with that Zerops did not build (`mateServicesFailedLine`). */
+  | { readonly kind: "services-failed"; readonly text: string }
   /** Zerops stops its computer, holds it stopped or starts it again (`mateStopLine`). */
   | { readonly kind: "stop"; readonly text: string }
   | { readonly kind: "outside" }
@@ -1453,6 +1457,25 @@ export function mateHandOverLine(handOver: MateHandOver | undefined): MateRowSec
         text: `Hand-over failed · ${operationFailureWords(handOver.failure, "mate_handover")}`,
       };
   }
+}
+
+/**
+ * What a Mate's row and card say of the services its project came with that Zerops did not build
+ * (`HqNavigationMate.failedServices`): each still in the project and not running. HQ keeps one that
+ * was built since, so nothing is said until the project's services are read.
+ */
+export function mateServicesFailedLine(
+  failed: ReadonlyArray<{ readonly name: string; readonly serviceId: string }> | undefined,
+  services: ReadonlyArray<Partial<Pick<ZeropsService, "id" | "status">>> | undefined,
+): MateRowSecond | undefined {
+  const standing = (failed ?? []).filter(({ serviceId }) =>
+    services?.some(({ id, status }) => id === serviceId && status !== "ACTIVE"),
+  );
+  if (standing.length === 0) return undefined;
+  return {
+    kind: "services-failed",
+    text: LINK_WORDS.didntBuild(standing.map(({ name }) => name)),
+  };
 }
 
 /** What a Mate's row and card say of its computer's stop and start, where it says anything. */
