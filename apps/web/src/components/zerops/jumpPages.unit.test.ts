@@ -10,7 +10,7 @@ it("MN-JUMPWORDS: The box finds a setting by the words people use for it, and of
     const [first] = findJumpPages(text, viewer);
     return first === undefined ? undefined : [first.title, first.to, first.where];
   };
-  const appearance = ["Color scheme", "/settings/appearance", "Settings · Appearance"];
+  const appearance = ["Light or dark", "/settings/appearance", "Settings · Appearance"];
   expect(firstFor("dark")).toEqual(appearance);
   expect(firstFor("dark mode")).toEqual(appearance);
   expect(firstFor("theme")).toEqual(appearance);

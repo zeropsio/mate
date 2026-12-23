@@ -4,16 +4,18 @@ import { projectPagePill } from "./projectPagePill.logic";
 import { pageTrail } from "./system/Crumbs.logic";
 
 // witness: apps/web/src/components/zerops/system/Crumbs.logic.ts |   return here === undefined ? [overview] : [overview, { label: here, to: undefined }]; →   return here === undefined ? [{ ...overview, to: undefined }] : [overview, { label: here, to: undefined }];
-it("MN506: A page whose pill names its project, a place's or a change's, trails Overview and the page's own name with no step for the project, and Overview opens even while that name is unread; breaks: the trail over a place says Overview as a dead word while the place's name loads", () => {
+it("MN506: A page whose pill names its project, a place's or a change's, trails the page of all projects and its own name with no step for the project, and that page opens even while that name is unread; breaks: the trail over a place names that page as a dead word while the place's name loads", () => {
   expect(pageTrail({ here: "Production" })).toEqual([
-    { label: "Overview", to: { kind: "overview" } },
+    { label: "Projects & Mates", to: { kind: "overview" } },
     { label: "Production", to: undefined },
   ]);
   expect(pageTrail({ here: "#4" })).toEqual([
-    { label: "Overview", to: { kind: "overview" } },
+    { label: "Projects & Mates", to: { kind: "overview" } },
     { label: "#4", to: undefined },
   ]);
-  expect(pageTrail({ here: undefined })).toEqual([{ label: "Overview", to: { kind: "overview" } }]);
+  expect(pageTrail({ here: undefined })).toEqual([
+    { label: "Projects & Mates", to: { kind: "overview" } },
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/projectPagePill.logic.ts |   place: null, →   place: "project",
