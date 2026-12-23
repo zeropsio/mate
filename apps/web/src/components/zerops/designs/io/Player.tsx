@@ -125,6 +125,20 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
       ? { motion: playing.state.motion, back: playing.state.back }
       : { motion: "slide" as PlayMotion, back: false };
   const over = playing.kind === "play" ? playing.state.over : [];
+  // A screen opened over the others that closes stays drawn while it leaves.
+  const [closing, setClosing] = useState<{
+    readonly entry: (typeof over)[number];
+    readonly index: number;
+  } | null>(null);
+  const closed = useCallback(() => setClosing(null), []);
+  const opened = useRef(over);
+  useEffect(() => {
+    const before = opened.current;
+    opened.current = over;
+    if (over.length < before.length) {
+      setClosing({ entry: before[over.length]!, index: over.length });
+    }
+  }, [over]);
 
   // The base screens drawn: the one shown, and the one it replaces while it comes in.
   const next = useRef(0);
@@ -287,20 +301,24 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
               })}
             </PictureFrame>
           </div>
-          {over.map((entry, index) => (
-            <OverScreen
-              key={`${index}:${entry.screen}`}
-              motion={entry.motion}
-              onClose={() => back()}
-              page={pageOf(entry.screen)}
-              register={(element) => {
-                const window_ = element?.contentWindow;
-                if (window_) frames.current.set(window_, -1 - index);
-              }}
-              room={room}
-              size={store.getState().tree(entry.screen)?.head ?? null}
-            />
-          ))}
+          {[...over, ...(closing && closing.index === over.length ? [closing.entry] : [])].map(
+            (entry, index) => (
+              <OverScreen
+                key={`${index}:${entry.screen}`}
+                leaving={index >= over.length}
+                motion={entry.motion}
+                onClose={() => back()}
+                onGone={closed}
+                page={pageOf(entry.screen)}
+                register={(element) => {
+                  const window_ = element?.contentWindow;
+                  if (window_) frames.current.set(window_, -1 - index);
+                }}
+                room={room}
+                size={store.getState().tree(entry.screen)?.head ?? null}
+              />
+            ),
+          )}
         </div>
         {presenter && playing.kind === "present" ? (
           <PresenterSide
@@ -469,12 +487,16 @@ function PlayedLayer(props: {
 function OverScreen(props: {
   readonly page: string | null;
   readonly motion: PlayMotion;
+  /** It is closing: it leaves the way it came, the ground lightening, then is gone. */
+  readonly leaving: boolean;
+  readonly onGone: () => void;
   readonly size: { readonly width: number; readonly height: number | null } | null;
   readonly room: { readonly width: number; readonly height: number };
   readonly register: (element: HTMLIFrameElement | null) => void;
   readonly onClose: () => void;
 }) {
   const panel = useRef<HTMLDivElement | null>(null);
+  const ground = useRef<HTMLDivElement | null>(null);
   const [page] = useState(props.page);
   const width = props.size?.width ?? 480;
   const height = props.size?.height ?? OVER_HEIGHT;
@@ -484,17 +506,40 @@ function OverScreen(props: {
     (props.room.height - MARGIN * 2) / height,
   );
   const motion = props.motion;
+  const { leaving, onGone } = props;
+  // It comes in by its motion over a ground that darkens with it; none still fades the ground.
   useEffect(() => {
-    if (!panel.current || motion === "none" || prefersReducedMotion()) return;
-    const animation = panel.current.animate([away(motion), { transform: "none", opacity: 1 }], {
-      duration: MOTION_MS,
-      easing: EASE,
-    });
-    return () => animation.cancel();
+    if (!panel.current || !ground.current || prefersReducedMotion()) return;
+    const timing = { duration: MOTION_MS, easing: EASE };
+    const animations = [
+      ground.current.animate([{ opacity: 0 }, { opacity: 1 }], timing),
+      ...(motion === "none"
+        ? []
+        : [panel.current.animate([away(motion), { transform: "none", opacity: 1 }], timing)]),
+    ];
+    return () => {
+      for (const animation of animations) animation.cancel();
+    };
   }, [motion]);
+  // Closing, it leaves the way it came, faster, and the ground lightens with it.
+  useEffect(() => {
+    if (!leaving) return;
+    if (!panel.current || !ground.current || prefersReducedMotion()) {
+      onGone();
+      return;
+    }
+    const timing = { duration: MOTION_MS * 0.75, easing: EASE, fill: "forwards" as const };
+    const out = panel.current.animate(
+      [{ transform: "none", opacity: 1 }, motion === "none" ? { opacity: 0 } : away(motion)],
+      timing,
+    );
+    ground.current.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+    void out.finished.then(onGone, onGone);
+  }, [leaving, motion, onGone]);
   if (page === null) return null;
   return (
     <div className="absolute inset-0 grid place-items-center">
+      <div aria-hidden className="dialog-backdrop-plain absolute inset-0" ref={ground} />
       <Button
         aria-label="Close"
         className="absolute inset-0"

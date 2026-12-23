@@ -51,9 +51,10 @@ import { TextEditor } from "./TextEditor";
 import { useCanvasHands } from "./useCanvasHands";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { useBringIn } from "../io/bringIn";
+import { BringPage } from "../io/BringPage";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
-import { HandMarks } from "../versions/HandMarks";
+import { HandMarks, StopDrawing } from "../versions/HandMarks";
 import { NamedMark } from "../versions/NamedMark";
 import { VersionBar } from "../versions/VersionBar";
 import { CodeLinks } from "../code/CodeLinks";
@@ -64,7 +65,7 @@ import { composeLibraryOf } from "../panel/designFiles";
 import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext } from "./canvasAsk";
 import type { CanvasActHost } from "./canvasActs";
-import type { PictureAct } from "../pictures/pictures.logic";
+import type { DesignAgent } from "../agent";
 import { VersionsAsk } from "../versions/VersionsAsk";
 
 export interface DesignCanvasProps {
@@ -90,14 +91,16 @@ export interface DesignCanvasProps {
   readonly personId?: string | null | undefined;
   /** The Mate the canvas asks, by name, for its presses ("Ask Juno"). */
   readonly mate?: string | undefined;
-  /** What the coding agent behind the composer can do with pictures; none: no picture asks. */
-  readonly pictures?: ReadonlySet<PictureAct> | undefined;
+  /** What the coding agent behind the composer can do: picture asks, a version's model. */
+  readonly agent?: DesignAgent | undefined;
   /** Leaves this design for the list of them. */
   readonly onBack?: () => void;
   /** A press among the drawing tools that puts a page of the app on the canvas. */
   readonly pageTool?: ReactNode;
   /** The design's name and where it stands, in the corner bar. */
   readonly sign?: ReactNode;
+  /** Over the canvas in place of what it says of itself: a design shown as it was. */
+  readonly past?: ReactNode;
   /** What may be done with the selection as a whole, above its properties. */
   readonly acts?: ReactNode;
   /** Everyone else who has the design open, each through their own Mate; absent: nobody is met. */
@@ -123,6 +126,7 @@ export function DesignCanvas({
   onBack,
   pageTool,
   sign,
+  past,
   acts,
   onSession,
   beside,
@@ -132,7 +136,7 @@ export function DesignCanvas({
   onStopHand,
   playing,
   room,
-  pictures,
+  agent,
   screenFile,
 }: DesignCanvasProps) {
   const [store] = useState(() => createDesignSession(source));
@@ -159,18 +163,20 @@ export function DesignCanvas({
             beside={beside}
             pageTool={pageTool}
             sign={sign}
+            past={past}
             inspector={inspector}
             mate={mate}
             onAsk={onAsk}
             onBack={onBack}
             onStopHand={onStopHand}
             room={room}
-            pictures={pictures}
+            agent={agent}
             screenFile={screenFile}
             source={source}
             tailwindUrl={tailwindUrl}
           />
           <Player />
+          <BringPage />
         </div>
       </CanvasAskContext>
     </DesignSessionContext>
@@ -200,15 +206,16 @@ function CanvasStage({
   onBack,
   pageTool,
   sign,
+  past,
   acts,
   onStopHand,
   room,
-  pictures,
+  agent,
   screenFile,
 }: {
   readonly onStopHand: DesignCanvasProps["onStopHand"];
   readonly room: DesignCanvasProps["room"];
-  readonly pictures: DesignCanvasProps["pictures"];
+  readonly agent: DesignCanvasProps["agent"];
   readonly screenFile: DesignCanvasProps["screenFile"];
   readonly source: DesignSource;
   readonly tailwindUrl: string;
@@ -219,6 +226,7 @@ function CanvasStage({
   readonly onBack: (() => void) | undefined;
   readonly pageTool: ReactNode;
   readonly sign: ReactNode;
+  readonly past: ReactNode;
   readonly acts: ReactNode;
 }) {
   const store = useDesignSessionStore();
@@ -324,7 +332,12 @@ function CanvasStage({
       <NewScreens />
       <TextEditor />
       <CanvasMenus
-        host={{ ask: onAsk, find: () => findLayer(store), pictures, ...screenFile }}
+        host={{
+          ask: onAsk,
+          find: () => findLayer(store),
+          pictures: agent?.pictures,
+          ...screenFile,
+        }}
         stage={stage}
       />
       {sourceState === "reading" ? (
@@ -382,13 +395,19 @@ function CanvasStage({
         ) : null}
       </div>
       {open ? <LayersFloat /> : null}
-      {open ? <StandingLine mate={mate} /> : null}
+      {past ? (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 @5xl:top-3" data-canvas-chrome>
+          {past}
+        </div>
+      ) : open ? (
+        <StandingLine mate={mate} />
+      ) : null}
       {inspector ? (
         <FloatingInspector
           acts={
             <>
-              {onAsk ? <MakePicture host={{ ask: onAsk, pictures }} /> : null}
-              {onAsk ? <VersionsAsk onAsk={onAsk} /> : null}
+              {onAsk ? <MakePicture host={{ ask: onAsk, pictures: agent?.pictures }} /> : null}
+              {onAsk ? <VersionsAsk models={agent?.subagentModels ?? null} onAsk={onAsk} /> : null}
               {acts}
             </>
           }
@@ -404,6 +423,7 @@ function CanvasStage({
               askLabel={mate === undefined ? undefined : `Ask ${mate}`}
               onAsk={onAsk}
               pageTool={pageTool}
+              stop={onStopHand ? <StopDrawing onStop={onStopHand} /> : null}
             />
           </div>
         ) : null}
@@ -657,9 +677,13 @@ function ScreenFrames({
   );
 }
 
-/** Play and Present, one press each: the canvas's own acts, as ⌘P and the right press run them. */
+/**
+ * Play, and Present for a design that has slides: the canvas's own acts, as ⌘P and the right
+ * press run them.
+ */
 function PlayPresses() {
   const store = useDesignSessionStore();
+  const slides = useDesignSession((s) => s.manifest.slides.length > 0);
   return (
     <>
       <Tip keys="⌥⌘↵" label="Play" side="bottom">
@@ -672,16 +696,18 @@ function PlayPresses() {
           <PlayIcon aria-hidden />
         </Button>
       </Tip>
-      <Tip label="Present" side="bottom">
-        <Button
-          aria-label="Present"
-          onClick={() => present(store.getState())}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <PresentationIcon aria-hidden />
-        </Button>
-      </Tip>
+      {slides ? (
+        <Tip label="Present" side="bottom">
+          <Button
+            aria-label="Present"
+            onClick={() => present(store.getState())}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <PresentationIcon aria-hidden />
+          </Button>
+        </Tip>
+      ) : null}
     </>
   );
 }
@@ -728,6 +754,7 @@ const CanvasScreen = memo(function CanvasScreen({
   );
   const theme = useDesignSession((s) => s.screenTheme);
   const variant = useDesignSession((s) => s.cardVariants[screen] ?? null);
+  const axes = useDesignSession((s) => s.screenAxes);
   const title = useDesignSession((s) => s.screenName(screen));
   const glide = useDesignSession((s) => s.gliding);
   const { design, assetUrl, library } = inputs;
@@ -743,10 +770,11 @@ const CanvasScreen = memo(function CanvasScreen({
         script: FRAME_RUNTIME,
         showTheme: theme,
         showVariant: variant,
+        showAxes: axes,
       }),
     // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
     // follow it) reaches it as a morph, never a reload.
-    [text, design, library, assetUrl, tailwindUrl, theme, variant],
+    [text, design, library, assetUrl, tailwindUrl, theme, variant, axes],
   );
   // Whoever else draws this screen (the layers' small picture) takes the page composed here.
   const store = useDesignSessionStore();
@@ -763,7 +791,6 @@ const CanvasScreen = memo(function CanvasScreen({
       place={at}
       screen={screen}
       text={text}
-      theme={theme}
       title={title}
     />
   );

@@ -42,6 +42,7 @@ import { openNotesAsk } from "../versions/notesAsk";
 import { screensSplitAsk, versionsOfAsk } from "../versions/versions.logic";
 import { renameSelected } from "../layers/layersState";
 import { EXPORT_ACTS } from "../io/exportActs";
+import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { unionOf } from "./geometry";
 import { copyScreens } from "./screenCopies";
@@ -1059,6 +1060,32 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     offered: (_host, session) => session.manifest.isLibrary,
     run: (store) => setOffered(store, false),
   },
+  {
+    id: "look-save",
+    name: "Save this look as a style",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (_host, session) => !session.manifest.isStyle,
+    run: (store) => {
+      store.getState().changeManifest((manifest) => ({ ...manifest, isStyle: true }));
+      store
+        .getState()
+        .say(
+          "Its theme and components are a style of the project now: new designs can start from it.",
+        );
+    },
+  },
+  {
+    id: "look-unsave",
+    name: "Stop offering this look as a style",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (_host, session) => session.manifest.isStyle,
+    run: (store) =>
+      store.getState().changeManifest((manifest) => ({ ...manifest, isStyle: false })),
+  },
   pictureAct("picture", "Make a picture…"),
   pictureAct("drawing", "Draw an icon or illustration…"),
   pictureAct("another", "Make another like this"),
@@ -1146,6 +1173,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: always,
     run: (store) => store.getState().setLayersOpen(!store.getState().layersOpen),
   },
+  BRING_PAGE_ACT,
   ...PLAY_ACTS,
   ...EXPORT_ACTS,
 ];

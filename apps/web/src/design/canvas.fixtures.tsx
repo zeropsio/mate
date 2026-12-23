@@ -456,7 +456,8 @@ export type CanvasSceneKind =
   | "look-only"
   | "slow"
   | "ledger"
-  | "sixty-long";
+  | "sixty-long"
+  | "tidied";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
 function ledgerFiles(count: number): Record<string, string> {
@@ -472,6 +473,41 @@ function ledgerFiles(count: number): Record<string, string> {
   }
   files["design.json"] = `${JSON.stringify({ name: "Hearth Mutual", places }, null, 2)}\n`;
   return files;
+}
+
+/**
+ * A design laid in rows as Tidy up lays it: nine screens (two with a phone screen), Home with three
+ * versions under it, and a page of the app with no screen, in the flow after the rest.
+ */
+function tidiedFiles(): Record<string, string> {
+  const titled = (text: string, title: string) =>
+    text.replace(/<title>[^<]*<\/title>/u, `<title>${title}</title>`);
+  const screens: Array<[string, string, string]> = [
+    ["home.html", HOME, "Home"],
+    ["home-phone.html", HOME_PHONE, "Home, phone"],
+    ["checkout.html", CHECKOUT, "Checkout"],
+    ["parcel.html", CART, "Your parcel"],
+    ["roastery.html", PRODUCT, "The roastery"],
+    ["roastery-phone.html", HOME_PHONE, "The roastery, phone"],
+    ["beans.html", PRODUCT, "The bean list"],
+    ["gift.html", CART, "Gift a parcel"],
+    ["account.html", CHECKOUT, "Your account"],
+  ];
+  const out: Record<string, string> = Object.fromEntries(
+    Object.entries(DESIGN_FILES).filter(([file]) => file.includes("/") || !file.endsWith(".html")),
+  );
+  for (const [file, text, title] of screens) out[file] = titled(text, title);
+  for (const n of [2, 3, 4]) out[`home.v${n}.html`] = titled(HOME, `Home · ${n}`);
+  out["design.json"] = `${JSON.stringify(
+    {
+      name: "Slow Post",
+      rows: Object.fromEntries(screens.map(([file], n) => [file, { at: 1, n }])),
+      live: [{ id: "app", service: "app", path: "/", width: 1440, height: 900 }],
+    },
+    null,
+    2,
+  )}\n`;
+  return out;
 }
 
 /** Sixty screens: the six, ten times over, in rows. */
@@ -510,6 +546,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return ledgerFiles(1);
     case "sixty-long":
       return ledgerFiles(60);
+    case "tidied":
+      return tidiedFiles();
     default:
       return { ...DESIGN_FILES };
   }

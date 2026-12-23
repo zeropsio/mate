@@ -563,7 +563,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
    * places, each word where it stands. What it cannot say (filters, masks, transforms) it leaves.
    */
   const vectorSvg = (
-    target: Element,
+    targets: ReadonlyArray<Element>,
     origin: DOMRect,
     faces: string,
     pictures: ReadonlyMap<string, string>,
@@ -679,6 +679,32 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
             }
           });
         }
+        // What paint drew in the element's shadow root: a shader's still as a picture of the box,
+        // a script's drawing as the drawing it made.
+        const painted = element.shadowRoot;
+        if (painted) {
+          const shader = painted.querySelector("canvas.paint") as HTMLCanvasElement | null;
+          if (shader && shader.style.display !== "none" && shader.width > 0) {
+            const id = `p${++ids}`;
+            defs.push(
+              `<clipPath id="${id}">${boxShape(x, y, rect.width, rect.height, radii, "")}</clipPath>`,
+            );
+            out.push(
+              `<image href="${shader.toDataURL()}" x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}" preserveAspectRatio="none" clip-path="url(#${id})"/>`,
+            );
+          }
+          const drawing = painted.querySelector(".drawn svg");
+          if (drawing) {
+            out.push(
+              new XMLSerializer()
+                .serializeToString(drawing)
+                .replace(
+                  /^<svg\b/u,
+                  `<svg x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}"`,
+                ),
+            );
+          }
+        }
         if (element instanceof HTMLImageElement && element.currentSrc) {
           const fit =
             style.objectFit === "cover"
@@ -699,7 +725,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const inner = out.join("");
       if (inner === "") return "";
       const opacity = Number(style.opacity);
-      const clips = style.overflow !== "visible" && element !== target && rect.width > 0;
+      const clips = style.overflow !== "visible" && !targets.includes(element) && rect.width > 0;
       let wrapped = inner;
       if (clips) {
         const id = `c${++ids}`;
@@ -743,7 +769,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           : ` letter-spacing="${escapeXml(style.letterSpacing)}"`;
       return `<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}>${words.join(" ")}</text>`;
     };
-    const body = draw(target);
+    const body = targets.map(draw).join("");
     const width = Math.ceil(origin.width);
     const height = Math.ceil(origin.height);
     const style = faces ? `<style>${escapeXml(faces).replaceAll("&quot;", '"')}</style>` : "";
@@ -753,16 +779,32 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${style}${defs.join("")}</defs>${under}${body}</svg>`;
   };
 
-  const draw = async (node: string | null, plain: boolean, vector: boolean) => {
+  /** `nodes`: the elements drawn together, their union's box; null: the whole screen. */
+  const draw = async (nodes: ReadonlyArray<string> | null, plain: boolean, vector: boolean) => {
     missing = new Set<string>();
-    const target = node
-      ? document.querySelector(`[${nodeAttribute}="${CSS.escape(node)}"]`)
-      : document.body;
-    if (!target) throw new Error("That element is not on the screen.");
+    const node = nodes !== null && nodes.length > 0 ? nodes : null;
+    const targets = node
+      ? node.map((id) => document.querySelector(`[${nodeAttribute}="${CSS.escape(id)}"]`))
+      : [document.body];
+    if (targets.some((each) => each === null))
+      throw new Error("That element is not on the screen.");
+    const shown = targets as Element[];
     const page = document.documentElement;
     const pageWidth = Math.max(page.scrollWidth, window.innerWidth);
     const pageHeight = Math.max(page.scrollHeight, document.body.scrollHeight);
-    const box = node ? target.getBoundingClientRect() : new DOMRect(0, 0, pageWidth, pageHeight);
+    const unionOf = (rects: ReadonlyArray<DOMRect>) => {
+      const left = Math.min(...rects.map((rect) => rect.left));
+      const top = Math.min(...rects.map((rect) => rect.top));
+      return new DOMRect(
+        left,
+        top,
+        Math.max(...rects.map((rect) => rect.right)) - left,
+        Math.max(...rects.map((rect) => rect.bottom)) - top,
+      );
+    };
+    const box = node
+      ? unionOf(shown.map((each) => each.getBoundingClientRect()))
+      : new DOMRect(0, 0, pageWidth, pageHeight);
     const origin = new DOMRect(box.left + scrollX, box.top + scrollY, box.width, box.height);
 
     const css = await pageCss();
@@ -771,9 +813,9 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     for (const element of clone.querySelectorAll("script, style, link, meta, title"))
       element.remove();
     const marked = clone.querySelectorAll(`[${nodeAttribute}]`);
-    const cloneTarget = node
-      ? clone.querySelector(`[${nodeAttribute}="${CSS.escape(node)}"]`)
-      : clone.querySelector("body");
+    const cloneTargets = node
+      ? node.map((id) => clone.querySelector(`[${nodeAttribute}="${CSS.escape(id)}"]`))
+      : [];
     // One element drawn alone: everything else hidden, the page's ground too.
     // A browser paints the page's ground (the root's, else the body's) over the whole window, and
     // white where neither has one; a drawing paints only boxes, so the whole screen is given it.
@@ -785,8 +827,8 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
         ? ground(document.body)
         : "#ffffff";
     let only = `html{min-height:${pageHeight}px;background-color:${pageGround}}`;
-    if (node && cloneTarget) {
-      cloneTarget.setAttribute("data-export-target", "");
+    if (node) {
+      for (const each of cloneTargets) each?.setAttribute("data-export-target", "");
       only =
         "html,body{background:transparent!important}body *{visibility:hidden!important}[data-export-target],[data-export-target] *{visibility:visible!important}";
     }
@@ -803,14 +845,19 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     const height = Math.ceil(origin.height);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${origin.left} ${origin.top} ${width} ${height}"><foreignObject x="0" y="0" width="${pageWidth}" height="${pageHeight}">${xhtml}</foreignObject></svg>`;
 
-    const markup = target.cloneNode(true) as Element;
-    withPaint(target, markup);
-    for (const element of [markup, ...markup.querySelectorAll(`[${nodeAttribute}]`)]) {
-      element.removeAttribute(nodeAttribute);
-    }
-    for (const script of markup.querySelectorAll("script")) script.remove();
-    const html = markup.outerHTML;
-    const words = wordsOf(target, new DOMRect(box.left, box.top, box.width, box.height));
+    const html = shown
+      .map((each) => {
+        const markup = each.cloneNode(true) as Element;
+        withPaint(each, markup);
+        for (const element of [markup, ...markup.querySelectorAll(`[${nodeAttribute}]`)]) {
+          element.removeAttribute(nodeAttribute);
+        }
+        for (const script of markup.querySelectorAll("script")) script.remove();
+        return markup.outerHTML;
+      })
+      .join("\n");
+    const area = new DOMRect(box.left, box.top, box.width, box.height);
+    const words = shown.flatMap((each) => wordsOf(each, area));
     const theme = page.getAttribute("data-theme");
     return {
       svg,
@@ -818,13 +865,13 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       height,
       words,
       html,
-      plain: plain ? plainHtml(target) : null,
+      plain: plain ? shown.map(plainHtml).join("\n") : null,
       vector: vector
         ? vectorSvg(
-            target,
+            shown,
             new DOMRect(box.left, box.top, box.width, box.height),
             facesOf(css),
-            await picturesOf(target),
+            new Map((await Promise.all(shown.map(picturesOf))).flatMap((each) => [...each])),
             node ? null : pageGround,
           )
         : null,
@@ -838,7 +885,12 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   addEventListener("message", (event) => {
     const data = event.data as {
       protocol?: string;
-      message?: { id?: number; node?: string | null; plain?: boolean; vector?: boolean };
+      message?: {
+        id?: number;
+        nodes?: ReadonlyArray<string> | null;
+        plain?: boolean;
+        vector?: boolean;
+      };
     };
     if (
       event.source !== parent ||
@@ -851,7 +903,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     void ready
       .then(() =>
         draw(
-          data.message?.node ?? null,
+          data.message?.nodes ?? null,
           data.message?.plain === true,
           data.message?.vector === true,
         ),

@@ -15,10 +15,12 @@ import {
   type MateFeedReading,
 } from "@t3tools/client-runtime/data";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+import { designListView } from "@t3tools/client-runtime/zerops/designList";
 import { recordedMateFace } from "@t3tools/client-runtime/zerops";
 import {
   ThreadId,
   type DesignAsset,
+  type DesignBrought,
   type DesignFileEdit,
   type DesignList,
   type DesignSummary,
@@ -84,6 +86,8 @@ export interface DesignRead {
   readonly state: MateDesignRead["state"];
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, DesignAssetEntry>;
+  /** What two people changed at once, as the server last told it; null before any. */
+  readonly clashes?: MateDesignRead["clashes"];
   readonly write: (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer>;
   readonly putAsset: (file: File) => Promise<string>;
   /**
@@ -108,12 +112,22 @@ export interface DesignRead {
   ) => Promise<ReadonlyArray<{ readonly path: string; readonly line: string }>>;
   /** One of the app's files, whole; null when it cannot be read or is cut short. */
   readonly appFile?: (path: string) => Promise<string | null>;
+  /**
+   * Brings a page of the web in as a new screen, read by the Mate's own browser; absent where the
+   * Mate has none (outside a container), so the press is not offered.
+   */
+  readonly bringPage?: (page: {
+    readonly url: string;
+    readonly width: number;
+    readonly selector?: string;
+  }) => Promise<DesignBrought>;
 }
 
 const NOT_READ = Atom.make<MateDesignRead>({
   state: "reading",
   files: new Map(),
   assets: new Map(),
+  clashes: null,
 });
 const NO_ASSETS: ReadonlyMap<string, DesignAssetEntry> = new Map();
 /** Each asset the Mate sent, as loaded from one base: the same object while revision and url stand. */
@@ -130,6 +144,27 @@ function entryOf(asset: DesignAsset, base: string): DesignAssetEntry | null {
   const entry = { revision: asset.revision, url };
   loadable.set(asset, { base, entry });
   return entry;
+}
+
+function assetsFrom(
+  assets: Iterable<DesignAsset>,
+  base: string,
+): ReadonlyMap<string, DesignAssetEntry> {
+  const loaded = new Map<string, DesignAssetEntry>();
+  for (const asset of assets) {
+    const entry = entryOf(asset, base);
+    if (entry !== null) loaded.set(asset.file, entry);
+  }
+  return loaded.size === 0 ? NO_ASSETS : loaded;
+}
+
+/** Pictures and fonts a Mate named, as a page loads them from it. */
+export function useDesignAssetUrls(
+  environmentId: EnvironmentId | null,
+): (assets: ReadonlyArray<DesignAsset>) => ReadonlyMap<string, DesignAssetEntry> {
+  const connection = usePreparedConnection(environmentId);
+  const base = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
+  return useCallback((assets) => (base === null ? NO_ASSETS : assetsFrom(assets, base)), [base]);
 }
 
 const NOT_CONNECTED: MateDesignWriteAnswer = {
@@ -215,13 +250,7 @@ export function useDesign(
   const connection = usePreparedConnection(environmentId);
   const base = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const assets = useMemo(() => {
-    if (base === null || read.assets.size === 0) return NO_ASSETS;
-    const loaded = new Map<string, DesignAssetEntry>();
-    for (const [file, asset] of read.assets) {
-      const entry = entryOf(asset, base);
-      if (entry !== null) loaded.set(file, entry);
-    }
-    return loaded;
+    return base === null ? NO_ASSETS : assetsFrom(read.assets.values(), base);
   }, [base, read.assets]);
   const writer = useDesignWriter(environmentId);
   const write = useCallback(
@@ -318,19 +347,46 @@ export function useDesign(
     },
     [environmentId, root, workspace],
   );
+  const list = useDesigns(environmentId);
+  const pages = useMemo(() => {
+    const view = designListView(list);
+    return view.state === "known" && view.pages;
+  }, [list]);
+  const bringPage = useCallback(
+    (page: { readonly url: string; readonly width: number; readonly selector?: string }) =>
+      host === null || key === null
+        ? Promise.reject(new Error("The Mate is not connected, so no page was read."))
+        : host.bringPage(key, page, writer),
+    [host, key, writer],
+  );
   return useMemo(
     () => ({
       state: read.state,
       files: read.files,
       assets,
+      clashes: read.clashes,
       write,
       putAsset,
       copyFrom,
       appFiles,
       appMatches,
       appFile,
+      ...(pages ? { bringPage } : {}),
     }),
-    [appFile, appFiles, appMatches, assets, copyFrom, putAsset, read.files, read.state, write],
+    [
+      appFile,
+      appFiles,
+      appMatches,
+      assets,
+      bringPage,
+      copyFrom,
+      pages,
+      putAsset,
+      read.clashes,
+      read.files,
+      read.state,
+      write,
+    ],
   );
 }
 

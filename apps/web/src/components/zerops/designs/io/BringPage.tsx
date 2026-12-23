@@ -1,0 +1,207 @@
+/**
+ * Bring in a page: a page of the web, at an address the person gives (or pasted), read by the
+ * Mate's own browser at a screen's width and written as a new screen in the design's words; the
+ * whole page or only the element a selector names. The press waits with its spinner and ends
+ * honestly: the new screen shown, or why not, and the dialog stays to try again.
+ */
+import { useState, useSyncExternalStore } from "react";
+
+import { failureWords } from "@t3tools/shared/failureWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
+
+import { Button } from "~/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
+import { Spinner } from "~/components/ui/spinner";
+import { Text } from "~/components/ui/text";
+
+import type { CanvasAct } from "../canvas/canvasActs";
+import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { ChoiceSelect } from "../inspector/InspectorParts";
+
+/** The address the dialog opens with; null while it is closed. */
+let opened: { readonly url: string } | null = null;
+const listeners = new Set<() => void>();
+const watch = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+export const openBringPage = (url = "") => {
+  opened = { url };
+  for (const listener of listeners) listener();
+};
+const closeBringPage = () => {
+  opened = null;
+  for (const listener of listeners) listener();
+};
+
+const WIDTHS = [
+  { value: "1440", label: "Desktop, 1440" },
+  { value: "1280", label: "Laptop, 1280" },
+  { value: "768", label: "Tablet, 768" },
+  { value: "390", label: "Phone, 390" },
+] as const;
+
+/** How long the new screen is waited for in the design's own stream before it is selected anyway. */
+const ARRIVAL_MS = 10_000;
+
+export const BRING_PAGE_ACT: CanvasAct = {
+  id: "bring-page",
+  name: "Bring in a page",
+  group: "Edit",
+  keys: null,
+  can: (session) => session.mayEdit && session.pagesOffered,
+  run: () => openBringPage(),
+};
+
+export function BringPage() {
+  const state = useSyncExternalStore(watch, () => opened);
+  const offered = useDesignSession((s) => s.pagesOffered);
+  if (state === null || !offered) return null;
+  return <BringPageDialog initial={state.url} key={state.url} />;
+}
+
+function BringPageDialog({ initial }: { readonly initial: string }) {
+  const store = useDesignSessionStore();
+  const [url, setUrl] = useState(initial);
+  const [width, setWidth] = useState<(typeof WIDTHS)[number]["value"]>("1440");
+  const [selector, setSelector] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  const bring = async () => {
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const answer = await store.getState().bringPage({
+        url: url.trim(),
+        width: Number(width),
+        ...(selector.trim() === "" ? {} : { selector: selector.trim() }),
+      });
+      if (answer._tag === "refused") {
+        setRefusal(answer.message);
+        return;
+      }
+      closeBringPage();
+      showWhenArrived(answer.file);
+      const notes = [
+        ...(answer.picturesLeft > 0
+          ? [
+              `${countWords(answer.picturesLeft, "picture")} ${oneOrMany(answer.picturesLeft, "shows", "show")} from the page's site`,
+            ]
+          : []),
+        ...(answer.cut ? ["the page was longer than a screen takes, so its end was left out"] : []),
+      ];
+      store
+        .getState()
+        .say(notes.length > 0 ? `The page came in; ${listWords(notes)}.` : "The page came in.");
+    } catch (error) {
+      setRefusal(failureWords(error, "The page could not be brought in."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Selects the new screen once the design's stream brings its file, and shows it. */
+  const showWhenArrived = (file: string) => {
+    const show = () => {
+      store.getState().select({ kind: "screens", screens: [file] });
+      store.getState().fitSelection();
+    };
+    if (store.getState().files.has(file)) {
+      show();
+      return;
+    }
+    const stop = store.subscribe((session) => {
+      if (!session.files.has(file)) return;
+      stop();
+      clearTimeout(timer);
+      show();
+    });
+    const timer = setTimeout(stop, ARRIVAL_MS);
+  };
+
+  return (
+    <Dialog
+      onOpenChange={(open) => {
+        if (!open && !busy) closeBringPage();
+      }}
+      open
+    >
+      <DialogPopup>
+        <DialogHeader>
+          <DialogTitle>Bring in a page</DialogTitle>
+          <DialogDescription>
+            The Mate opens it in its own browser and draws it as a new screen, words and layout as
+            they are.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogPanel>
+          <form
+            className="flex flex-col gap-4"
+            id="bring-page"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy && url.trim() !== "") void bring();
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bring-page-address">Address</Label>
+              <Input
+                autoFocus
+                id="bring-page-address"
+                onChange={(event) => setUrl(event.target.value)}
+                placeholder="https://"
+                type="url"
+                value={url}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>Width</Label>
+              <ChoiceSelect choices={WIDTHS} name="Width" onChoose={setWidth} value={width} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="bring-page-only">Only one element (optional)</Label>
+              <Input
+                id="bring-page-only"
+                onChange={(event) => setSelector(event.target.value)}
+                placeholder="#pricing, .hero, header"
+                value={selector}
+              />
+            </div>
+            {refusal !== null ? (
+              <Text render={<p />} role="alert" variant="error">
+                {refusal}
+              </Text>
+            ) : null}
+          </form>
+        </DialogPanel>
+        <DialogFooter variant="bare">
+          <Button disabled={busy} onClick={closeBringPage} type="button" variant="secondary">
+            Cancel
+          </Button>
+          <Button
+            aria-busy={busy || undefined}
+            disabled={busy || url.trim() === ""}
+            form="bring-page"
+            type="submit"
+          >
+            {busy ? <Spinner /> : null}
+            Bring in
+          </Button>
+        </DialogFooter>
+      </DialogPopup>
+    </Dialog>
+  );
+}

@@ -6,12 +6,15 @@ import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignText, DesignToken, TokenKind } from "@t3tools/shared/design/model";
 import {
   addTheme,
+  aliasOf,
   inlineToken,
   readTokens,
   renameToken,
   setToken,
   tokenUses,
 } from "@t3tools/shared/design/tokens";
+
+import { contrastOf, parseColor } from "~/components/ui/color.logic";
 
 import type { FileChange } from "../designSession";
 
@@ -212,4 +215,58 @@ export function takenInVariable(
       return out;
     }, "The theme could not be saved."),
   ];
+}
+
+/** A variable's value in a theme, a chain of variables followed to the end. */
+export const resolved = (
+  tokens: ReadonlyArray<DesignToken>,
+  token: DesignToken,
+  theme: string | null,
+  seen: ReadonlySet<string> = new Set(),
+): string => {
+  const value = (theme === null ? null : token.themes[theme]) ?? token.value;
+  const target = aliasOf(value);
+  const next =
+    target === null || seen.has(target) ? undefined : tokens.find((each) => each.name === target);
+  return next === undefined ? value : resolved(tokens, next, theme, new Set(seen).add(token.name));
+};
+
+/** Grounds plain text stands on: the page's paper, a raised surface, a card. */
+const GROUNDS = ["paper", "surface", "ground", "card", "background"];
+/** Plain text colours, read on every ground. */
+const TEXTS = new Set(["ink", "muted", "text", "foreground"]);
+
+/**
+ * The text and ground pairs a theme names, by the guide's words: `X-ink` and `on-X` on `X`, and
+ * plain text (`ink`, `muted`) on each ground. Each pair's contrast in the theme, by the one rule.
+ */
+export function contrastPairs(
+  tokens: ReadonlyArray<DesignToken>,
+  theme: string | null,
+): ReadonlyArray<{
+  readonly text: string;
+  readonly ground: string;
+  readonly ratio: number;
+  readonly needs: number;
+  readonly passes: boolean;
+}> {
+  const colors = new Map(
+    tokens
+      .filter((token) => token.kind === "color" && token.name.startsWith("--color-"))
+      .map((token) => [token.name.slice("--color-".length), token] as const),
+  );
+  const pairs: Array<readonly [string, string]> = [];
+  for (const name of colors.keys()) {
+    const ground = /^(.+)-ink$/u.exec(name)?.[1] ?? /^on-(.+)$/u.exec(name)?.[1];
+    if (ground !== undefined && colors.has(ground)) pairs.push([name, ground]);
+    if (TEXTS.has(name)) {
+      for (const each of GROUNDS) if (colors.has(each)) pairs.push([name, each]);
+    }
+  }
+  return pairs.flatMap(([text, ground]) => {
+    const fore = parseColor(resolved(tokens, colors.get(text)!, theme));
+    const back = parseColor(resolved(tokens, colors.get(ground)!, theme));
+    if (fore === null || back === null) return [];
+    return [{ text: `--color-${text}`, ground: `--color-${ground}`, ...contrastOf(fore, back) }];
+  });
 }

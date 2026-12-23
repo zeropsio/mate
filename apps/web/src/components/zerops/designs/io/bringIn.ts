@@ -12,6 +12,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 import type { DesignSessionStore } from "../designSession";
 import { bringFigma } from "./bringFigma";
+import { openBringPage } from "./BringPage";
 import { cleanPastedHtml } from "./cleanHtml";
 import {
   takeIncoming,
@@ -275,6 +276,11 @@ async function bringOne(
       return newScreen("Picture", screenFile({ title: "Picture", width: 800, body: tag }));
     }
     case "page":
+      // The Mate's own browser draws it, when it has one; else the Mate is asked to.
+      if (s().pagesOffered) {
+        openBringPage(entry.url);
+        return true;
+      }
       if (host.ask) {
         host.ask(`Draw ${entry.url} as a screen of this design.`);
         return true;

@@ -4,7 +4,7 @@
  * conversation's browser would open for that service now, its Draft's copy first.
  */
 import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/projections/place";
-import type { Box, DesignManifest, LiveScreen } from "@t3tools/shared/design/model";
+import type { LiveScreen } from "@t3tools/shared/design/model";
 
 /** A part by the name its copies share: `app` for `appdev`, `apppool`, `appstage`. */
 export function serviceOf(part: string): string {
@@ -116,33 +116,3 @@ export const liveSizeOf = (page: Pick<LiveScreen, "width">): LiveSize =>
     : page.width <= LIVE_SIZES.tablet.width
       ? "tablet"
       : "desktop";
-
-/** The space between a screen and the page built from it, and above a new page. */
-export const LIVE_GAP = 120;
-
-/**
- * Where a live page stands: under the screen it was built from (moving with it), so a row of screens
- * keeps its order; else its own place. A screen that is gone leaves it at its own place.
- */
-export function livePageBox(page: LiveScreen, screens: ReadonlyMap<string, Box>): Box {
-  const screen = page.screen === null ? undefined : screens.get(page.screen);
-  if (screen === undefined) return page;
-  return {
-    x: screen.x,
-    y: screen.y + screen.height + LIVE_GAP,
-    width: page.width,
-    height: page.height,
-  };
-}
-
-/** A new unpaired page's place: in a row under everything on the canvas. */
-export function newLivePlace(
-  manifest: DesignManifest,
-  screens: ReadonlyMap<string, Box>,
-): { readonly x: number; readonly y: number } {
-  const boxes = [...screens.values(), ...manifest.live.map((page) => livePageBox(page, screens))];
-  if (boxes.length === 0) return { x: 0, y: 0 };
-  const left = Math.min(...boxes.map((box) => box.x));
-  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
-  return { x: left, y: bottom + LIVE_GAP };
-}

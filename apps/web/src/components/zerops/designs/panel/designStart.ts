@@ -55,8 +55,15 @@ export function newDesignFiles(input: {
   readonly name: string;
   readonly theme: string | null;
   readonly screen: string | null;
+  /** More files it starts with: a project style's components and their code. */
+  readonly more?: ReadonlyMap<string, string>;
 }): ReadonlyArray<DesignEdit> {
   return [
+    ...[...(input.more ?? new Map<string, string>())].map(([file, text]) => ({
+      file,
+      base: null,
+      text,
+    })),
     {
       file: MANIFEST_FILE,
       base: null,

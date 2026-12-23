@@ -16,25 +16,31 @@ import {
   type RefObject,
 } from "react";
 
-import { useDesignDrawers } from "~/zerops/designs/useDesign";
+import { useDesignDrawers, useDesignsFiles } from "~/zerops/designs/useDesign";
 import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerops/designList";
 import { useNowMs } from "~/zerops/useNowMs";
+import { useNearViewport } from "~/hooks/useNearViewport";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useStartsFromApp } from "../code/StartFromApp";
 import { libraryChoices } from "../libraries/library.logic";
 import { DesignLibrariesContext } from "../libraries/LibraryPress";
-import { pictureActsOf } from "../pictures/pictures.logic";
+import { designAgentOf } from "../agent";
 import type { PointedDesign } from "../pointed";
+import type { DesignSource } from "../source";
 import {
+  useBringBack,
   useCarryDesign,
+  useDesignHistory,
   useDesignList,
   useDesignSource,
   useMoveDesign,
+  usePastDesign,
   useScreenFileActs,
   useWriteDesign,
 } from "./designData";
 import { DesignDrawers } from "./DesignDrawers";
+import { DesignPastList, PastLine, SittingPicture } from "./DesignPast";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
 import { DesignPicture } from "./DesignPicture";
 import { DesignSign } from "./DesignSign";
@@ -42,6 +48,8 @@ import { pointingContext, pointingKey } from "./designPointing";
 import { useDesignReveal } from "./designReveal";
 import { useDesignTabs } from "./useDesignTabs";
 import { designName, newDesignFiles, newDesignPath } from "./designStart";
+import { designScreens } from "./designFiles";
+import { lookId, type ProjectLook } from "./StylePicker";
 import { DrawnDesign } from "./DrawnDesign";
 import { AddLivePage } from "../app/AddLivePage";
 import { DesignAppProvider, type DesignApp } from "../app/DesignApp";
@@ -54,6 +62,9 @@ import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
 import { useStopDesignHand } from "~/zerops/designs/useDesign";
 import { useDesignRoom } from "~/zerops/designs/useDesignRoom";
+
+import { useDesignVisitedAt } from "../canvas/designVisits";
+import { awayLine } from "../people/awayLine";
 
 /** What the panel asks of the conversation's composer (`ChatComposerHandle`). */
 interface DesignComposer {
@@ -75,6 +86,12 @@ export interface DesignPanelProps {
   readonly mate: string | undefined;
   /** The coding agent the composer sends to (`codex`): which picture asks it can answer. */
   readonly driver: string | null;
+  /** The models that agent lists: what a version's subagent can be started on. */
+  readonly driverModels: ReadonlyArray<{
+    readonly slug: string;
+    readonly name: string;
+    readonly isLegacy?: boolean | undefined;
+  }>;
   readonly composer: RefObject<DesignComposer | null>;
   /** The folder this conversation's code is in: the app a design brings components in from. */
   readonly codeFolder: string | null;
@@ -104,6 +121,28 @@ export function DesignPanel(props: DesignPanelProps) {
   // and the tab on its old place becomes its new place's (`designMoved`).
   const [move, setMove] = useState<DesignMove | null>(null);
   const list = useMemo(() => designListMoving(read, move), [move, read]);
+  // The project's designs whose look was saved as a style: read whole, to start from and to draw.
+  const lookPaths = useMemo(
+    () =>
+      list.state === "known"
+        ? list.designs.filter((design) => design.isStyle === true).map((design) => design.path)
+        : [],
+    [list],
+  );
+  const lookFiles = useDesignsFiles(environmentId, lookPaths);
+  const looks = useMemo(
+    (): ReadonlyArray<ProjectLook> =>
+      lookFiles.flatMap(({ path, files }) => {
+        const read = designScreens(files);
+        const first = read.screens[0];
+        const sample = first === undefined ? undefined : files.get(first)?.text;
+        if (sample === undefined) return [];
+        return [
+          { path, name: read.name ?? path.split("/").at(-1) ?? path, design: read.page, sample },
+        ];
+      }),
+    [lookFiles],
+  );
   // Done, the move is forgotten once the list no longer holds the old place.
   if (
     move?.to != null &&
@@ -128,10 +167,20 @@ export function DesignPanel(props: DesignPanelProps) {
   const drawersOf = useDesignDrawers(environmentId);
   // The guide's address, as the Mate's server gives it, goes in every design chip as it is.
   const guide = list.state === "known" ? list.guide : null;
-  const now = useNowMs(path === null);
-  // The sign's "Drawn last by Dana, 5 minutes ago", while a design is open.
-  const signNow = useNowMs(path !== null);
-  const pictures = useMemo(() => pictureActsOf(props.driver), [props.driver]);
+  // Its history, read while the sign is open, and the state of it looked at in place of the design.
+  const [signOpen, setSignOpen] = useState(false);
+  const [lookedAt, setLookedAt] = useState<{
+    readonly path: string;
+    readonly id: string;
+    readonly at: string;
+  } | null>(null);
+  const looking = lookedAt !== null && lookedAt.path === path ? lookedAt : null;
+  // Ages in the list, the history, and the sign's "Drawn last by Dana, 5 minutes ago".
+  const now = useNowMs();
+  const agent = useMemo(
+    () => designAgentOf(props.driver, props.driverModels),
+    [props.driver, props.driverModels],
+  );
   const libraries = useMemo(
     () => (list.state !== "known" || path === null ? [] : libraryChoices(list.designs, path)),
     [list, path],
@@ -268,27 +317,36 @@ export function DesignPanel(props: DesignPanelProps) {
       );
       return null;
     }
-    const style = begin.kind === "style" ? await loadDesignStyle(begin.style) : null;
+    // A project's own look brings its components and their code; a style Mate brings, its theme.
+    const look =
+      begin.kind === "style" ? looks.find((each) => lookId(each.path) === begin.style) : undefined;
+    const style =
+      begin.kind === "style" && look === undefined ? await loadDesignStyle(begin.style) : null;
     // From the app: its theme, components and first page come once its canvas stands.
     if (begin.kind === "app") useStartsFromApp.getState().mark(to);
     const answer = await write(
       to,
       newDesignFiles({
-        name: designName(begin.name || (style?.name ?? "")),
-        theme: style?.theme ?? null,
-        screen: style?.sample ?? null,
+        name: designName(begin.name || (look?.name ?? style?.name ?? "")),
+        theme: look?.design.theme ?? style?.theme ?? null,
+        screen: look?.sample ?? style?.sample ?? null,
+        ...(look === undefined
+          ? {}
+          : { more: new Map([...look.design.parts, ...look.design.code]) }),
       }),
     );
     if (answer.kind !== "written") useStartsFromApp.getState().take(to);
     if (answer.kind === "failed") return answer.message;
     if (answer.kind === "conflict") return "A design of that name stands already: give it another.";
     setWayIn("list");
-    openDesign(to, designName(begin.name || (style?.name ?? "")));
+    openDesign(to, designName(begin.name || (look?.name ?? style?.name ?? "")));
     return null;
   };
 
   // The canvas's session, for what the head adds to the design (a page of the app).
   const session = useRef<DesignSessionStore | null>(null);
+  // The canvas's session once it stands: what the panel says on the canvas waits for it.
+  const [canvas, setCanvas] = useState<DesignSessionStore | null>(null);
   // A page and the screen it was built from, compared over the canvas.
   const [comparing, setComparing] = useState<LiveScreen | null>(null);
   const fix = (page: LiveScreen) => {
@@ -313,13 +371,58 @@ export function DesignPanel(props: DesignPanelProps) {
     shown === undefined || source === null
       ? null
       : designStanding(shown, mate, source.mayEdit, {
-          now: signNow,
+          now,
           drawing: source.hands[0]?.name ?? null,
         });
+  const saved = shown?.saved?._tag === "saved" ? shown.saved : null;
+  // Read while the sign is open, and once as the design opens: what changed while the person
+  // was away is said then (`awayLine`), once.
+  const [awayTold, setAwayTold] = useState<string | null>(null);
+  const history = useDesignHistory(
+    environmentId,
+    (signOpen || awayTold !== path) && saved !== null ? path : null,
+    saved?.at ?? null,
+  );
+  const awayFrom = useDesignVisitedAt(path ?? "");
+  useEffect(() => {
+    if (path === null || awayTold === path || history.state === "reading" || canvas === null)
+      return;
+    if (history.state !== "known") {
+      setAwayTold(path);
+      return;
+    }
+    const known = history.last;
+    const tell = () => {
+      setAwayTold(path);
+      const state = canvas.getState();
+      const line = awayLine({
+        last: known,
+        since: awayFrom,
+        viewer: personId,
+        nameOf: (file) => (state.files.has(file) ? state.screenName(file) : null),
+      });
+      if (line !== null) state.say(line);
+    };
+    // Said once the design's screens stand, so a screen still being read is not taken for gone.
+    if (canvas.getState().sourceState === "live") return tell();
+    const stop = canvas.subscribe((state) => {
+      if (state.sourceState !== "live") return;
+      stop();
+      tell();
+    });
+    return stop;
+  }, [awayFrom, awayTold, canvas, history, path, personId]);
+  const past = usePastDesign(environmentId, path, looking?.id ?? null);
+  const pastSource =
+    looking === null || past.state !== "known" || source === null
+      ? null
+      : { ...past.source, library: source.library ?? null };
+  const bringBack = useBringBack(environmentId, threadRef.threadId);
   const takeFurther = async (at: string, step: DesignStep): Promise<string | null> => {
     try {
       if (step === "move") openDesign(await moveTo(at), name);
       else if (step === "merge") await carryDesign.merge(at);
+      else if (step === "bring-in") await carryDesign.bringIn(at);
       else await carryDesign.addToDraft(at);
       return null;
     } catch (error) {
@@ -352,6 +455,7 @@ export function DesignPanel(props: DesignPanelProps) {
       <DesignLibrariesContext value={libraries}>
         <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
           <DesignPanelView
+            looks={looks}
             canvas={
               source === null ? null : (
                 <div className="relative flex min-h-0 flex-1 flex-col">
@@ -359,19 +463,20 @@ export function DesignPanel(props: DesignPanelProps) {
                     asked={asked}
                     onSession={(store) => {
                       session.current = store;
+                      setCanvas(store);
                     }}
-                    key={source.path}
+                    key={pastSource === null ? source.path : `${source.path}@${looking!.id}`}
                     acts={<BuildThis onBuild={build} screen={buildable} />}
                     mate={mate}
                     person={person}
                     personId={personId}
-                    pictures={pictures}
-                    room={room}
+                    agent={agent}
+                    room={pastSource === null ? room : undefined}
                     onStopHand={stopHand}
                     onAsk={askFromCanvas}
                     onBack={() => showWayIn("list")}
                     screenFile={screenFile}
-                    onPoint={point}
+                    onPoint={pastSource === null ? point : NOTHING}
                     onShown={() => {
                       if (asked !== null) useDesignReveal.getState().settle(asked.at);
                     }}
@@ -381,11 +486,65 @@ export function DesignPanel(props: DesignPanelProps) {
                           name={shown.name}
                           onStep={(step) => takeFurther(shown.path, step)}
                           standing={standing}
+                          onOpen={setSignOpen}
+                          history={
+                            saved === null
+                              ? undefined
+                              : (close) => (
+                                  <DesignPastList
+                                    files={source.files}
+                                    history={history}
+                                    now={now}
+                                    onLook={(sitting) => {
+                                      setLookedAt(
+                                        sitting === null
+                                          ? null
+                                          : { path: source.path, id: sitting.id, at: sitting.at },
+                                      );
+                                      close();
+                                    }}
+                                    picture={(sitting) => (
+                                      <LiveSittingPicture
+                                        environmentId={environmentId}
+                                        files={sitting.files}
+                                        id={sitting.id}
+                                        library={source.library}
+                                        path={source.path}
+                                      />
+                                    )}
+                                    shown={looking?.id ?? null}
+                                  />
+                                )
+                          }
+                        />
+                      )
+                    }
+                    past={
+                      looking === null ? undefined : (
+                        <PastLine
+                          at={looking.at}
+                          failure={past.state === "failed" ? past.message : null}
+                          now={now}
+                          onBringBack={
+                            source.mayEdit
+                              ? async () => {
+                                  try {
+                                    await bringBack(looking.path, looking.id);
+                                    setLookedAt(null);
+                                    return null;
+                                  } catch (error) {
+                                    return failureWords(error, "It could not be brought back.");
+                                  }
+                                }
+                              : undefined
+                          }
+                          onNow={() => setLookedAt(null)}
+                          reading={past.state === "reading"}
                         />
                       )
                     }
                     pageTool={<AddLivePage session={() => session.current} />}
-                    source={source}
+                    source={pastSource ?? source}
                   />
                   {comparing === null ? null : (
                     <CompareView
@@ -434,4 +593,24 @@ function LiveDesignPicture(props: {
   const source = useDesignSource(props.environmentId, props.path);
   if (source === null || source.files.size === 0) return null;
   return <DesignPicture assets={source.assets} files={source.files} library={source.library} />;
+}
+
+const NOTHING = () => undefined;
+
+/** A sitting's picture, read once its row is near the view: a long history reads what is looked at. */
+function LiveSittingPicture(props: {
+  readonly environmentId: DesignPanelProps["threadRef"]["environmentId"];
+  readonly path: string;
+  readonly id: string;
+  readonly files: ReadonlyArray<string>;
+  readonly library: DesignSource["library"];
+}) {
+  const { ref, near } = useNearViewport<HTMLSpanElement>();
+  const past = usePastDesign(props.environmentId, props.path, near ? props.id : null);
+  const source = past.state === "known" ? { ...past.source, library: props.library ?? null } : null;
+  return (
+    <span className="block size-full" ref={ref}>
+      <SittingPicture files={props.files} source={source} />
+    </span>
+  );
 }

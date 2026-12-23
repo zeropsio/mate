@@ -16,6 +16,7 @@ import {
   EyeOffIcon,
   MinusIcon,
   PlusIcon,
+  SeparatorHorizontalIcon,
   SpaceIcon,
   StrikethroughIcon,
   UnderlineIcon,
@@ -25,6 +26,7 @@ import {
 
 import { Button } from "~/components/ui/button";
 import { MenuTrigger } from "~/components/ui/menu";
+import { ratioWords } from "~/components/ui/color.logic";
 import { Text } from "~/components/ui/text";
 
 import {
@@ -37,6 +39,7 @@ import {
   isHidden,
   sharedOf,
   styleEdit,
+  textContrastOf,
   tokenLabel,
   variableOf,
   addStrokeEdit,
@@ -85,6 +88,8 @@ export function TypeSection({
     const name = fontNameOf(element.computed["font-family"] ?? "");
     return fonts.find((choice) => choice.label === name)?.value ?? name;
   });
+  // The words on their ground, by the one contrast rule; said only where they fall below AA.
+  const contrast = elements.length === 1 && elements[0] ? textContrastOf(elements[0]) : null;
   const decoration = (line: "underline" | "line-through") =>
     elements.every((element) => (element.computed["text-decoration-line"] ?? "").includes(line));
   const align = sharedOf(elements, (element) => {
@@ -199,6 +204,11 @@ export function TypeSection({
       <InspectorRow label="Colour">
         <ColorProp hands={hands} name="Text colour" property="color" />
       </InspectorRow>
+      {contrast === null || contrast.passes ? null : (
+        <Text variant="note">
+          {`${ratioWords(contrast.ratio)} on what stands behind it: text this size wants ${ratioWords(contrast.needs)} (WCAG AA).`}
+        </Text>
+      )}
     </InspectorSection>
   );
 }
@@ -208,6 +218,85 @@ const STROKE_STYLES = [
   { value: "dashed", label: "Dashed" },
   { value: "dotted", label: "Dotted" },
 ] as const;
+
+/**
+ * A drawn path (a pen's, an icon): its line's colour, width and dashes, and its fill, written as
+ * the drawing's style (over its attributes, and a variable can stand there); Fill's minus leaves
+ * it unfilled.
+ */
+export function PathSection({ hands }: { readonly hands: InspectorHands }) {
+  const { elements, mayEdit } = hands;
+  const filled = elements.every((element) => {
+    const fill = element.computed["fill"] ?? "none";
+    return fill !== "none" && !/rgba\(.*,\s*0\)$/u.test(fill);
+  });
+  const dashed = elements.every((element) => {
+    const dashes = element.computed["stroke-dasharray"] ?? "none";
+    return dashes !== "none" && dashes !== "";
+  });
+  return (
+    <>
+      <InspectorSection title="Line">
+        <InspectorRow label="Colour">
+          <ColorProp
+            hands={hands}
+            name="Line colour"
+            property="stroke"
+            write={(value) => styleEdit(elements, { stroke: value })}
+          />
+        </InspectorRow>
+        <InspectorRow label="Width">
+          <NumberProp
+            hands={hands}
+            label={<MinusIcon />}
+            min={0}
+            name="Line width"
+            property="stroke-width"
+            write={(value) => styleEdit(elements, { "stroke-width": value })}
+          />
+          <TogglePress
+            disabled={!mayEdit}
+            icon={<SeparatorHorizontalIcon />}
+            name="Dashed"
+            onPressedChange={(pressed) =>
+              hands.edit(styleEdit(elements, { "stroke-dasharray": pressed ? "6 4" : null }))
+            }
+            pressed={dashed}
+          />
+        </InspectorRow>
+      </InspectorSection>
+      <InspectorSection
+        actions={
+          !mayEdit ? undefined : filled ? (
+            <IconPress
+              icon={<MinusIcon />}
+              name="Remove the fill"
+              onPress={() => hands.edit(styleEdit(elements, { fill: "none" }))}
+            />
+          ) : (
+            <IconPress
+              icon={<PlusIcon />}
+              name="Add a fill"
+              onPress={() => hands.edit(styleEdit(elements, { fill: "currentColor" }))}
+            />
+          )
+        }
+        title="Fill"
+      >
+        {filled ? (
+          <InspectorRow label="Colour">
+            <ColorProp
+              hands={hands}
+              name="Fill colour"
+              property="fill"
+              write={(value) => styleEdit(elements, { fill: value })}
+            />
+          </InspectorRow>
+        ) : null}
+      </InspectorSection>
+    </>
+  );
+}
 
 export function StrokeSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;

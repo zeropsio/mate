@@ -1,9 +1,9 @@
 /**
  * Two people on one design, each through their own Mate: Ada (her Mate Juno) on the left, Mira
  * (her Mate Opal) on the right, met in the test page's room loop. Each Mate keeps its own copy of
- * the files; a change one of them writes reaches the other's Mate late, sometimes twice and out of
- * order, as the project's fast path may bring it: that Mate keeps the newest of each file and
- * passes over the rest, so its canvas follows. In `typing` Mira is typing in Home's headline when
+ * the files; what one saves reaches the project late, which keeps what it held where both changed
+ * a screen since their shared save (and says so), and sends what it holds to both Mates, late,
+ * sometimes twice and out of order. In `typing` Mira is typing in Home's headline when
  * Ada arrives at it; in `late` the fast path takes seconds, so both can write the same words
  * before either hears of the other.
  */
@@ -57,6 +57,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     mate: string;
     files: ReadonlyMap<string, DesignText>;
     seen: Map<string, number>;
+    clashes: NonNullable<DesignSource["clashes"]> | null;
     session: DesignSessionStore | null;
     room: DesignRoom;
   }> = [
@@ -67,6 +68,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     mate,
     files: memoryFiles(DESIGN_FILES),
     seen: new Map(),
+    clashes: null,
     session: null,
     room: room.join({ id: name.toLowerCase(), name, picture: null }),
   }));
@@ -81,26 +83,87 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       write: writers[index]!,
       putAsset: async (file) => `assets/${file.name}`,
       hands: [],
+      clashes: side.clashes,
     };
   };
-  /** The other Mate takes a change in: late, maybe twice, the newest of each file kept. */
-  const carry = (to: number, file: string, text: string | null, order: number) => {
+  /**
+   * The project: what git holds of the design, and who saved each file last. A Mate's save reaches
+   * it late; where the file moved on since the save's base it merges element by element as the
+   * Mate's server does (`mergePage`), what it held standing where both changed one thing, and
+   * every viewer is told so. What it holds reaches each Mate late, maybe twice, an older one than
+   * the Mate took passed by.
+   */
+  const project = new Map<string, { text: string | null; by: number }>(
+    Object.entries(DESIGN_FILES).map(([file, text]) => [file, { text, by: -1 }]),
+  );
+  const lateMs = () => {
+    const [least, most] = kind === "late" ? LATE_MS.slow : LATE_MS.usual;
+    return least + chance() * (most - least);
+  };
+  type Clashes = NonNullable<DesignSource["clashes"]>["list"];
+  const deliver = (
+    to: number,
+    file: string,
+    text: string | null,
+    order: number,
+    clashes: Clashes,
+  ) => {
     const deliveries = chance() < TWICE ? 2 : 1;
     for (let one = 0; one < deliveries; one += 1) {
-      const [least, most] = kind === "late" ? LATE_MS.slow : LATE_MS.usual;
-      const late = least + chance() * (most - least);
       setTimeout(() => {
         const side = sides[to]!;
         if ((side.seen.get(file) ?? 0) >= order) return;
         side.seen.set(file, order);
+        // A clash comes with the change it is about, as the server tells it.
+        if (clashes.length > 0) side.clashes = { seq: (side.clashes?.seq ?? 0) + 1, list: clashes };
+        if ((side.files.get(file)?.text ?? null) === text) {
+          if (clashes.length > 0) side.session?.getState().sync(sourceOf(to));
+          return;
+        }
         const next = new Map(side.files);
         if (text === null) next.delete(file);
         else next.set(file, { ...textOf(file, text), by: "project" });
         side.files = next;
         side.session?.getState().sync(sourceOf(to));
-      }, late);
+      }, lateMs());
     }
   };
+  const save = (from: number, file: string, base: string | null, text: string | null) =>
+    setTimeout(() => {
+      const held = project.get(file) ?? { text: null, by: -1 };
+      let taken = text;
+      let clashes: Clashes = [];
+      if (
+        held.text !== base &&
+        held.text !== text &&
+        held.text !== null &&
+        text !== null &&
+        base !== null
+      ) {
+        // Both changed the screen since the save they shared: what the project held stands (the
+        // Mate's server merges element by element; this loop keeps the screen whole).
+        taken = held.text;
+        const stands = sides[held.by] ?? sides[1 - from]!;
+        const lost = sides[from]!;
+        clashes = [
+          {
+            file,
+            of: "all" as const,
+            label: "",
+            who: [{ kind: "person" as const, id: stands.name.toLowerCase(), name: stands.name }],
+            lost: [{ kind: "person" as const, id: lost.name.toLowerCase(), name: lost.name }],
+          },
+        ];
+      }
+      project.set(file, { text: taken, by: clashes.length > 0 ? held.by : from });
+      written += 1;
+      // The Mate that saved has it already, unless the merge made something of it.
+      for (const to of [0, 1]) {
+        if (to === from && taken === text && clashes.length === 0)
+          sides[to]!.seen.set(file, written);
+        else deliver(to, file, taken, written, clashes);
+      }
+    }, lateMs());
   const writers = sides.map((_, index) =>
     memoryWrite(
       () => sides[index]!.files,
@@ -111,14 +174,10 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         side.session?.getState().sync(sourceOf(index));
         for (const [file, text] of next) {
           if (before.get(file)?.text === text.text) continue;
-          written += 1;
-          side.seen.set(file, written);
-          carry(1 - index, file, text.text, written);
+          save(index, file, before.get(file)?.text ?? null, text.text);
         }
         for (const file of before.keys()) {
-          if (next.has(file)) continue;
-          written += 1;
-          carry(1 - index, file, null, written);
+          if (!next.has(file)) save(index, file, before.get(file)?.text ?? null, null);
         }
       },
     ),
@@ -131,6 +190,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         source: sourceOf(index),
         mate: side.mate,
         person: side.name,
+        personId: side.name.toLowerCase(),
         room: side.room,
         onSession: (store) => {
           if (side.session === store) return;

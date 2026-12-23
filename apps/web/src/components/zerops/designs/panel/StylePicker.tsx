@@ -9,6 +9,7 @@ import {
   surpriseStyle,
   type DesignStyle,
 } from "@t3tools/shared/design/styles";
+import type { DesignPageFiles } from "@t3tools/shared/design/compose";
 import { ShuffleIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -25,6 +26,21 @@ import { feelsOf, STYLE_FEELS, type StyleFeel } from "./styleFeels";
 
 const NO_ASSETS = () => null;
 const EVERY = "every";
+
+/**
+ * A design of the project whose look was saved as a style: drawn by its first screen, with its own
+ * theme and components. Picked, a new design starts from its theme, components and that screen.
+ */
+export interface ProjectLook {
+  /** The design's path. */
+  readonly path: string;
+  readonly name: string;
+  readonly design: DesignPageFiles;
+  readonly sample: string;
+}
+
+/** The id a project look is picked by, beside the built-in styles' own ids. */
+export const lookId = (path: string) => `look:${path}`;
 
 /** A style as picked: what its picture needs to grow into the canvas, and where it stood. */
 export interface PickedStyle {
@@ -46,6 +62,8 @@ export function StylePicker(props: {
   readonly said?: ReactNode;
   /** The wall's first cards, before the styles: the ways to start that are no style. */
   readonly first?: ReactNode;
+  /** The project's own saved looks: shown first, before the styles Mate brings. */
+  readonly looks?: ReadonlyArray<ProjectLook>;
 }) {
   const [feel, setFeel] = useState<StyleFeel | null>(null);
   const styles = useMemo(
@@ -98,6 +116,16 @@ export function StylePicker(props: {
       {props.said}
       <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3 @7xl:grid-cols-4">
         {feel === null ? props.first : null}
+        {feel === null
+          ? (props.looks ?? []).map((look) => (
+              <LookCard
+                disabled={props.disabled}
+                key={look.path}
+                look={look}
+                onPick={props.onPick}
+              />
+            ))
+          : null}
         {shown.map((style) => (
           <StyleCard
             disabled={props.disabled}
@@ -177,6 +205,40 @@ function StyleCard(props: {
         )}
       </span>
       <Row meta={props.feel} title={props.name} />
+    </Card>
+  );
+}
+
+/** A project's saved look on the wall: its first screen in its own theme, marked as the project's. */
+function LookCard(props: {
+  readonly look: ProjectLook;
+  readonly onPick: (picked: PickedStyle) => void;
+  readonly disabled: boolean;
+}) {
+  const picture = useRef<HTMLSpanElement | null>(null);
+  const { look } = props;
+  return (
+    <Card
+      onClick={() => {
+        const from = picture.current?.getBoundingClientRect();
+        if (from) props.onPick({ id: lookId(look.path), name: look.name, body: null, from });
+      }}
+      pressable
+      render={<button disabled={props.disabled} type="button" />}
+    >
+      <span
+        className="block aspect-[16/10] overflow-hidden rounded-t-card border-b border-rule bg-foreground/4"
+        ref={picture}
+      >
+        <ScreenPicture
+          assetUrl={NO_ASSETS}
+          className="size-full"
+          design={look.design}
+          text={look.sample}
+          title={look.name}
+        />
+      </span>
+      <Row meta="This project" title={look.name} />
     </Card>
   );
 }

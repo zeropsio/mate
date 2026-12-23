@@ -39,7 +39,8 @@ let nextId = 0;
 export async function drawScreen(
   session: DesignSession,
   screen: string,
-  node: NodeId | null,
+  /** An element, several drawn together as one picture of their union, or null for the screen. */
+  node: NodeId | ReadonlyArray<NodeId> | null,
   options: { readonly plain?: boolean; readonly vector?: boolean } = {},
 ): Promise<Drawn> {
   const page = exportPage(session, screen);
@@ -84,7 +85,12 @@ export async function drawScreen(
           frame.contentWindow?.postMessage(
             {
               protocol: EXPORT_PROTOCOL,
-              message: { id, node, plain: options.plain === true, vector: options.vector === true },
+              message: {
+                id,
+                nodes: node === null ? null : typeof node === "string" ? [node] : node,
+                plain: options.plain === true,
+                vector: options.vector === true,
+              },
             },
             "*",
           );

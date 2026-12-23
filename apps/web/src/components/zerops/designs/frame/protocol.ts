@@ -25,7 +25,8 @@ export type ToFrame =
       readonly styles: string;
       readonly bodyAttributes: Readonly<Record<string, string>>;
       readonly body: string;
-      readonly theme: string | null;
+      /** The page's `data-` attributes on `<html>`: the theme shown and any other axis. */
+      readonly html: Readonly<Record<string, string>>;
       /**
        * False when the person made the change, or asked for less motion: it lands at once.
        */
@@ -81,6 +82,8 @@ export interface HitNode {
   readonly box: Box;
   /** Under the point stands this instance's empty place for content, by its name (`""`: the default). */
   readonly place?: string;
+  /** In a component's card, under the point stands this other variant's drawing (`ghost`). */
+  readonly variant?: string;
 }
 
 /** The parts of an element's computed look the canvas and the inspector read. */
@@ -98,6 +101,12 @@ export interface NodeLook {
    * its classes match and its own `style`, by longhand CSS name. A property left alone is missing.
    */
   readonly declared: Readonly<Record<string, string>>;
+  /**
+   * The one colour behind its words, as `rgb()`: its own ground or its nearest ancestor's that
+   * paints one, see-through ones laid over the ground below; null where a picture or a gradient
+   * stands in between.
+   */
+  readonly ground: string | null;
   /** Its parent element, which decides what its size and place mean; null for the body. */
   readonly parent: {
     readonly box: Box;
@@ -220,11 +229,12 @@ export function readFrameMessage(data: unknown): FromFrame | null {
       const chain: HitNode[] = [];
       for (const entry of message.chain) {
         if (!isRecord(entry) || typeof entry.node !== "string" || !isBox(entry.box)) return null;
-        chain.push(
-          typeof entry.place === "string"
-            ? { node: entry.node, box: entry.box, place: entry.place }
-            : { node: entry.node, box: entry.box },
-        );
+        chain.push({
+          node: entry.node,
+          box: entry.box,
+          ...(typeof entry.place === "string" ? { place: entry.place } : {}),
+          ...(typeof entry.variant === "string" ? { variant: entry.variant } : {}),
+        });
       }
       return { kind: "hit", id: message.id, version: versionOf(message), chain };
     }
@@ -275,6 +285,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
           position: look.position,
           style: strings(look.style),
           declared: isRecord(look.declared) ? strings(look.declared) : {},
+          ground: typeof look.ground === "string" ? look.ground : null,
           parent:
             parent === null
               ? null

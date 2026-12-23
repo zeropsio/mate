@@ -242,7 +242,11 @@ export function TurnSceneView(scene: TurnScene) {
   return (
     <GivenDesignsProvider value={GIVEN}>
       <div className="flex h-dvh bg-background text-foreground">
-        <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: 435 }} />
+        {/* The menu's room; a phone has none beside the conversation. */}
+        <div
+          className="shrink-0 border-e border-border bg-sidebar max-sm:hidden"
+          style={{ width: 435 }}
+        />
         <div
           className={`flex min-w-0 flex-col px-3 pt-3 sm:px-5 sm:pt-4 ${scene.beside ? "w-104 flex-none" : "flex-1"}`}
         >
@@ -255,6 +259,7 @@ export function TurnSceneView(scene: TurnScene) {
         {scene.beside ? (
           <div className="flex min-w-0 flex-1 flex-col border-s border-border">
             <DesignPanelView
+              looks={[]}
               canvas={
                 <DrawnDesign
                   asked={null}

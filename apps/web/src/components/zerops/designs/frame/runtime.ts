@@ -30,6 +30,10 @@ const LOOK_PROPERTIES = Object.values({
     "flex-shrink",
     "flex-basis",
     "overflow",
+    "stroke",
+    "stroke-width",
+    "stroke-dasharray",
+    "fill",
     "z-index",
     "visibility",
     "white-space",
@@ -153,7 +157,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     styles: string;
     bodyAttributes: Record<string, string>;
     body: string;
-    theme: string | null;
+    html: Record<string, string>;
     animate: boolean;
     marked?: boolean;
     version: number;
@@ -393,9 +397,17 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     // Somebody else's change: the walk says where it landed, drawn in or (less motion) still.
     const marked = message.marked === true;
     finishTyping();
+    // The page's theme and other axes stand on <html>: those it has now, and no others.
     const html = document.documentElement;
-    if (message.theme) html.setAttribute("data-theme", message.theme);
-    else html.removeAttribute("data-theme");
+    for (const attribute of Array.from(html.attributes)) {
+      const name = attribute.name;
+      if (name.startsWith("data-") && !name.startsWith("data-mate-") && !(name in message.html)) {
+        html.removeAttribute(name);
+      }
+    }
+    for (const [name, value] of Object.entries(message.html)) {
+      if (html.getAttribute(name) !== value) html.setAttribute(name, value);
+    }
     const style = tailwindStyle();
     // Font imports change only with the theme: rewritten only then, or fonts would load again.
     // Tailwind's own output is a plain style too: the imports' one is known by its words.
@@ -902,7 +914,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   // ── Questions ──────────────────────────────────────────────────────────────────────────────
 
   const hit = (x: number, y: number) => {
-    const chain: Array<{ node: string; box: object; place?: string }> = [];
+    const chain: Array<{ node: string; box: object; place?: string; variant?: string }> = [];
     // What a hand drags travels under the pointer: the question is what lies beneath it.
     const dragged = [...previewed.keys()];
     const top = document
@@ -928,6 +940,17 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         if (box) chain.unshift({ node, box });
       }
       current = current.parentElement ? current.parentElement.closest("[data-node]") : null;
+    }
+    // In a component's card, another variant drawn beside its own: a press there chooses it.
+    const holder = top?.closest("[data-card-variant]");
+    const variant = holder?.getAttribute("data-card-variant");
+    if (holder && variant !== null && variant !== undefined) {
+      // Its insides are no elements of the file: it answers for the card, with its own box.
+      const deepest = chain.at(-1);
+      const box = boxOf([holder]);
+      if (deepest) deepest.variant = variant;
+      else if (box)
+        chain.push({ node: document.body.getAttribute("data-node") ?? "", box, variant });
     }
     return chain;
   };
@@ -1048,6 +1071,42 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     return into;
   };
 
+  // A colour as the screen paints it, whatever its notation (oklch, a variable's value): one pixel.
+  const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const rgbaOf = (colour: string): [number, number, number, number] | null => {
+    if (!pixel) return null;
+    pixel.clearRect(0, 0, 1, 1);
+    pixel.fillStyle = "#000";
+    pixel.fillStyle = colour;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+    return [r!, g!, b!, a! / 255];
+  };
+  /**
+   * The one colour behind an element's words: its own ground or its nearest ancestor's that
+   * paints one, a see-through one laid over the next one down, to the page's own; null where a
+   * picture or a gradient stands in between.
+   */
+  const groundOf = (element: Element): string | null => {
+    const layers: Array<[number, number, number, number]> = [];
+    for (let at: Element | null = element; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.backgroundImage !== "none") return null;
+      const colour = rgbaOf(style.backgroundColor);
+      if (!colour || colour[3] === 0) continue;
+      layers.push(colour);
+      if (colour[3] >= 1) break;
+    }
+    // Under every see-through ground, the page's own (white where nothing paints).
+    let [r, g, b] = [255, 255, 255];
+    for (const [lr, lg, lb, la] of layers.toReversed()) {
+      r = lr * la + r * (1 - la);
+      g = lg * la + g * (1 - la);
+      b = lb * la + b * (1 - la);
+    }
+    return `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+  };
+
   // A look is the page's own: words hidden under the canvas's editor are read as they show.
   const looks = (nodes: string[]) => {
     const typing = editing?.element;
@@ -1078,6 +1137,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
           position: computed.position,
           style,
           declared: declaredOf(element),
+          ground: groundOf(element),
           parent:
             parentElement && parentStyle && parentBox
               ? {

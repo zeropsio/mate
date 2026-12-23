@@ -678,7 +678,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         const several = selectedKeys.size > 1 && selectedKeys.has(row.key);
         if (several && !keys.shift && !keys.meta) held.current = row;
         else select(row, keys);
-        if (mayEdit && row.node !== null && !flat) drag.begin(event, row);
+        if (mayEdit && !flat) drag.begin(event, row);
       }}
       onPointerLeave={() => session.getState().setHover(null)}
       onPointerMove={(event) => {
@@ -772,6 +772,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
             />
           </div>
         ))}
+        {drag.screenDrop ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-2 z-20 h-0.5 -translate-y-px bg-info"
+            style={{ top: drag.screenDrop.top }}
+          />
+        ) : null}
         {drag.drop?.line ? (
           <span
             aria-hidden

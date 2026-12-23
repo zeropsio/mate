@@ -399,10 +399,18 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
     source: sourceNow(),
     inspector: <SessionInspector />,
     mate: "Juno",
-    // Codex makes pictures; Claude only draws them as SVG.
-    pictures: new Set(
-      kind === "picture-claude" ? ["drawing"] : ["picture", "drawing", "another", "cutout"],
-    ),
+    // Codex makes pictures; Claude only draws them as SVG. Claude starts a version's subagent on
+    // another of its models.
+    agent: {
+      pictures: new Set(
+        kind === "picture-claude" ? ["drawing"] : ["picture", "drawing", "another", "cutout"],
+      ),
+      subagentModels: [
+        { id: "opus", name: "Opus" },
+        { id: "sonnet", name: "Sonnet" },
+        { id: "haiku", name: "Haiku" },
+      ],
+    },
     // Stopped, the turn's subagents leave and what they drew stays.
     onStopHand: (hand) => {
       stopped = true;
@@ -411,7 +419,11 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
     },
     onAsk: (words, about) => {
       if (about?.note !== undefined)
-        session?.getState().say(`In the composer, as its chip: note ${about.note.id}`);
+        session
+          ?.getState()
+          .say(
+            `In the composer, as its chip: note ${about.note.id}${words === undefined ? "" : `, then: ${words}`}`,
+          );
       else if (words !== undefined) session?.getState().say(`In the composer: ${words}`);
     },
     onSession: (store) => {

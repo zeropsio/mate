@@ -7,6 +7,7 @@
  */
 import type { Box, NodeId } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
+import { clashLine } from "./clashLines";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import {
   memo,
@@ -31,6 +32,8 @@ import {
   screenBox,
   useDesignSession,
   useDesignSessionStore,
+  followedPerson,
+  followPersonId,
   type DesignSessionStore,
   type PlacedHand,
 } from "../designSession";
@@ -49,6 +52,8 @@ import {
 const SAY_EVERY_MS = 50;
 /** A person's pointer follows their moves this closely: each word eases in over this. */
 const PERSON_GLIDE_MS = 110;
+/** How far apart a server's clash and the files it is about may come: one line for both. */
+const CLASH_WINDOW_MS = 1_500;
 /** When a change's moved elements stand where they go (the frame eases them 240 ms). */
 const SETTLED_MS = 320;
 /** The stage's pixels a chip needs to the right of its pointer. */
@@ -362,17 +367,13 @@ export const RoomMarks = memo(function RoomMarks({
  * The people here, in the canvas's corner beside the Mates drawing: each a press that follows
  * them, the view gliding to where they point whenever they leave it.
  */
-export function RoomFaces({
-  people,
-  following,
-  onFollow,
-}: {
-  readonly people: ReadonlyArray<RoomPerson>;
-  readonly following: string | null;
-  readonly onFollow: (person: string | null) => void;
-}) {
+export function RoomFaces({ people }: { readonly people: ReadonlyArray<RoomPerson> }) {
+  const store = useDesignSessionStore();
+  const following = useDesignSession((s) => s.following);
   return people.map((person) => {
-    const on = following === person.id;
+    const on = following === followPersonId(person.id);
+    const onFollow = (next: string | null) =>
+      store.getState().follow(next === null ? null : followPersonId(next));
     return (
       <Tooltip key={person.id}>
         <TooltipTrigger
@@ -399,17 +400,17 @@ export function RoomFaces({
  * Following a person: the view glides to their pointer (or what they selected) when it leaves the
  * stage; the person's own pan or press lets go.
  */
-export function useFollowPerson(
-  people: ReadonlyArray<RoomPerson>,
-  stage: RefObject<HTMLElement | null>,
-): readonly [string | null, (person: string | null) => void] {
+export function useFollowPerson(people: ReadonlyArray<RoomPerson>) {
   const store = useDesignSessionStore();
-  const [following, setFollowing] = useState<string | null>(null);
+  const following = useDesignSession((s) =>
+    s.following === null ? null : followedPerson(s.following),
+  );
   const person = people.find((one) => one.id === following) ?? null;
   const at = person?.here.p ?? null;
+  // One who left is followed no more.
   useEffect(() => {
-    if (following !== null && person === null) setFollowing(null);
-  }, [following, person]);
+    if (following !== null && person === null) store.getState().follow(null);
+  }, [following, person, store]);
   useEffect(() => {
     if (!at) return;
     const world = worldOf(store, at);
@@ -429,18 +430,6 @@ export function useFollowPerson(
       y: viewport.height / 2 - world.y * view.zoom,
     });
   }, [at, store]);
-  useEffect(() => {
-    const element = stage.current?.parentElement;
-    if (following === null || !element) return;
-    const letGo = () => setFollowing(null);
-    element.addEventListener("wheel", letGo, { passive: true });
-    element.addEventListener("pointerdown", letGo);
-    return () => {
-      element.removeEventListener("wheel", letGo);
-      element.removeEventListener("pointerdown", letGo);
-    };
-  }, [following, stage]);
-  return [following, setFollowing] as const;
 }
 
 /**
@@ -460,10 +449,29 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
   }, [people]);
   useEffect(() => {
     const own = new Map<string, { text: string; words: OwnWords }>();
+    // A words clash the server tells for a file is the one line for it: this check's own line
+    // waits a moment (the clash comes just before or after the files) and stands down for it.
+    const clashedAt = new Map<string, number>();
+    const waiting = new Map<string, ReturnType<typeof setTimeout>>();
     let was = store.getState();
-    return store.subscribe((state) => {
+    const unsubscribe = store.subscribe((state) => {
       const before = was;
       was = state;
+      if (
+        state.clashes &&
+        state.clashes !== before.clashes &&
+        state.clashes.seq !== before.clashes?.seq
+      ) {
+        for (const clash of state.clashes.list) {
+          // Any clash of a file is its one line; the words check stands down for it.
+          {
+            clashedAt.set(clash.file, performance.now());
+            clearTimeout(waiting.get(clash.file));
+            waiting.delete(clash.file);
+          }
+          state.say(clashLine(clash, state.screenName(clash.file), state.personId));
+        }
+      }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
       for (const [file, text] of state.ownTexts) {
         if (before.ownTexts.get(file) === text) continue;
@@ -491,8 +499,21 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
             ? state.hands.find((hand) => hand.id === writer)?.name
             : lastAt.current.get(file)) ?? null;
         const line = wordsTakenLine(who, taken);
-        if (line) state.say(line);
+        if (!line) continue;
+        if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) continue;
+        clearTimeout(waiting.get(file));
+        waiting.set(
+          file,
+          setTimeout(() => {
+            waiting.delete(file);
+            store.getState().say(line);
+          }, CLASH_WINDOW_MS),
+        );
       }
     });
+    return () => {
+      unsubscribe();
+      for (const timer of waiting.values()) clearTimeout(timer);
+    };
   }, [store]);
 }

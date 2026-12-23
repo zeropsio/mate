@@ -273,14 +273,23 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
     return;
   }
   const exported = exportedOf(session);
-  const drawing = Promise.all(
-    exported.map((item) =>
-      drawScreen(session, item.screen, item.node, {
-        plain: format === "html",
-        vector: format === "svg",
-      }),
-    ),
-  );
+  // Several elements of one screen are one picture or one drawing of their union, as they stand.
+  const selection = session.selection;
+  const drawing =
+    (format === "png" || format === "svg") &&
+    selection.kind === "nodes" &&
+    selection.nodes.length > 1
+      ? drawScreen(session, selection.screen, selection.nodes, { vector: format === "svg" }).then(
+          (drawn) => [drawn],
+        )
+      : Promise.all(
+          exported.map((item) =>
+            drawScreen(session, item.screen, item.node, {
+              plain: format === "html",
+              vector: format === "svg",
+            }),
+          ),
+        );
   const failed = (error: unknown) => say(failureWords(error, "That could not be copied."));
   const blob = (text: Promise<string>, type: string) =>
     text.then((value) => new Blob([value], { type }));

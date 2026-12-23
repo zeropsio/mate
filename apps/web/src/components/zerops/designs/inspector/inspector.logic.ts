@@ -14,6 +14,8 @@ import type {
   ScreenTree,
 } from "@t3tools/shared/design/model";
 
+import { contrastOf, parseColor } from "~/components/ui/color.logic";
+
 /** What the frame runtime measures for a selected element: `getComputedStyle` of these. */
 export const INSPECTED_PROPERTIES = [
   "display",
@@ -74,6 +76,11 @@ export const INSPECTED_PROPERTIES = [
   "mix-blend-mode",
   "clip-path",
   "mask-image",
+  "overflow",
+  "stroke",
+  "stroke-width",
+  "stroke-dasharray",
+  "fill",
 ] as const;
 
 export type InspectedProperty = (typeof INSPECTED_PROPERTIES)[number];
@@ -98,6 +105,8 @@ export interface InspectedElement {
     readonly alignItems: string;
     readonly position: string;
   } | null;
+  /** The one colour behind its words, as the frame paints it; null behind a picture or a gradient. */
+  readonly ground?: string | null;
 }
 
 export type InspectorSelection =
@@ -123,6 +132,7 @@ export type InspectorSectionId =
   | "fill"
   | "stroke"
   | "corners"
+  | "path"
   | "effects"
   | "layer";
 
@@ -199,6 +209,11 @@ export function inspectorSections(
   }
   if (every((e) => e.node.text !== null || WORDS.has(e.node.tag) || isInstance(e.node))) {
     sections.push("type");
+  }
+  // A drawn path is coloured by its own stroke and fill, not a box's background and border.
+  if (every((e) => e.node.tag === "svg" || e.node.tag === "path")) {
+    sections.push("path", "effects", "layer");
+    return sections;
   }
   sections.push("fill", "stroke", "corners", "effects", "layer");
   return sections;
@@ -796,6 +811,7 @@ export interface MeasuredLook {
   readonly style: Readonly<Record<string, string>>;
   readonly declared: Readonly<Record<string, string>>;
   readonly parent: InspectedElement["parent"];
+  readonly ground?: string | null;
 }
 
 /**
@@ -826,6 +842,7 @@ export function selectionFromCanvas(input: {
       computed: look.style,
       declared: look.declared,
       parent: look.parent,
+      ground: look.ground ?? null,
     };
   };
   if (nodes === null) {
@@ -873,4 +890,17 @@ export function freePropName(part: DesignPart): string {
   const taken = new Set(part.props.map((prop) => prop.name));
   if (!taken.has("prop")) return "prop";
   for (let n = 2; ; n += 1) if (!taken.has(`prop-${n}`)) return `prop-${n}`;
+}
+
+/**
+ * An element's words on what stands behind them, by the one contrast rule: its text colour on its
+ * ground, large at 24 px or 18.66 px bold. Null where no single colour stands behind it.
+ */
+export function textContrastOf(element: InspectedElement): ReturnType<typeof contrastOf> | null {
+  const text = parseColor(element.computed.color ?? "");
+  const ground = element.ground == null ? null : parseColor(element.ground);
+  if (text === null || ground === null) return null;
+  const size = Number.parseFloat(element.computed["font-size"] ?? "16");
+  const weight = Number.parseFloat(element.computed["font-weight"] ?? "400");
+  return contrastOf(text, ground, size >= 24 || (size >= 18.66 && weight >= 700));
 }

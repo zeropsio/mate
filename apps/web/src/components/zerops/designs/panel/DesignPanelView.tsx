@@ -31,7 +31,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { DesignSource } from "../source";
 import { ScreenPicture } from "./ScreenPicture";
 import { stylePageFiles } from "./designFiles";
-import { StylePicker, type PickedStyle } from "./StylePicker";
+import { StylePicker, type PickedStyle, type ProjectLook } from "./StylePicker";
 
 export type { DesignListView };
 
@@ -71,6 +71,8 @@ export interface DesignPanelViewProps {
   readonly drawers: (design: ListedDesign) => ReactNode;
   /** A design's first screens, small, for its card in the list. */
   readonly picture: (path: string) => ReactNode;
+  /** The project's saved looks, first on the wall a new design starts from. */
+  readonly looks: ReadonlyArray<ProjectLook>;
   readonly now: number;
 }
 
@@ -257,6 +259,7 @@ function WayIn(
         back={back}
         fromApp={props.fromApp === true}
         kept={list.home !== null}
+        looks={props.looks}
         mate={props.mate}
         name={name}
         onName={setName}
@@ -336,6 +339,7 @@ function StartDesign(props: {
   readonly onPick: (picked: PickedStyle) => void;
   readonly starting: boolean;
   readonly said: ReactNode;
+  readonly looks: ReadonlyArray<ProjectLook>;
 }) {
   const nameId = useId();
   const blocked = props.starting || !props.kept;
@@ -391,6 +395,7 @@ function StartDesign(props: {
           </div>
         </>
       }
+      looks={props.looks}
       onPick={props.onPick}
       said={props.kept ? props.said : <Failure cause={`Update ${props.mate} to draw here.`} />}
     />

@@ -87,10 +87,13 @@ export const CanvasToolbar = memo(function CanvasToolbar({
   onAsk,
   askLabel,
   pageTool,
+  stop,
 }: {
   readonly onAsk?: (() => void) | undefined;
   readonly askLabel?: string | undefined;
   readonly pageTool?: ReactNode;
+  /** Stops what is drawing, beside Ask; nothing while nobody draws. */
+  readonly stop?: ReactNode;
 }) {
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const setTool = useDesignSession((s) => s.setTool);
@@ -147,6 +150,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
         <Separator className="mx-1 h-4" orientation="vertical" />
         <ZoomMenu />
       </span>
+      {stop}
       {onAsk && askLabel ? (
         <span className="ms-1 flex">
           <Tip keys={ASK_KEYS} label="About what is selected">

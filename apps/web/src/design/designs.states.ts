@@ -10,6 +10,7 @@ export default {
     { id: "new", group: wayIn, label: "A new design beside three: its name and the wall" },
     { id: "elsewhere", group: wayIn, label: "One not in the project" },
     { id: "one-open", group: open, label: "Checkout open, the conversation beside it" },
+    { id: "past", group: open, label: "Looked at as it was three hours ago" },
     { id: "newer-than-draft", group: open, label: "Drawn on since its Draft went to review" },
     { id: "chip", group: open, label: "The Hero pointed at: a chip in the composer" },
     { id: "sent", group: open, label: "The message sent with its chip" },

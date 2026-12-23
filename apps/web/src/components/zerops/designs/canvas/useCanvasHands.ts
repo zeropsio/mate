@@ -7,6 +7,7 @@ import { useEffect } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import { designFileKind } from "@t3tools/shared/design/format";
 import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import { DEFAULT_SCREEN_WIDTH, followNodes, nodeSource } from "@t3tools/shared/design/tree";
@@ -165,6 +166,8 @@ type Gesture =
       start: Box;
       looks: ReadonlyArray<NodeLook>;
       scale: boolean;
+      /** With K: everything inside, whose own lengths scale with it on release. */
+      inside: ReadonlyArray<NodeLook>;
       /** What its edges snap to: its siblings and its parent. */
       others: ReadonlyArray<Box>;
     }
@@ -807,7 +810,9 @@ export function useCanvasHands(
           released: null,
         };
         gesture = waiting;
-        void port.looks([...picked.nodes, ...siblings]).then((asked) => {
+        const scale = tool() === "scale";
+        const inside = scale && tree ? insideOf(tree, picked.nodes) : [];
+        void port.looks([...picked.nodes, ...siblings, ...inside]).then((asked) => {
           const looks = asked.filter((look) => picked.nodes.includes(look.node));
           const boxes = looks.map((l) => l.box);
           if (boxes.length === 0) {
@@ -823,9 +828,10 @@ export function useCanvasHands(
             handle: handle as ResizeHandle,
             start,
             looks,
-            scale: tool() === "scale",
+            scale,
+            inside: asked.filter((look) => inside.includes(look.node)),
             others: [
-              ...asked.filter((look) => !picked.nodes.includes(look.node)).map((l) => l.box),
+              ...asked.filter((look) => siblings.includes(look.node)).map((l) => l.box),
               ...(looks[0]?.parent ? [looks[0].parent.box] : []),
             ],
           });
@@ -908,6 +914,13 @@ export function useCanvasHands(
       const alt = event.altKey;
       void port.hit(inScreen(at.file, world)).then((chain) => {
         if (token !== pressToken) {
+          settlePress(press, "none", false);
+          return;
+        }
+        // Another variant in a component's card: the press makes it the one drawn and edited.
+        const variant = chain.at(-1)?.variant;
+        if (variant !== undefined && designFileKind(at.file) === "part" && s().mayEdit) {
+          s().chooseCardVariant(at.file, variant);
           settlePress(press, "none", false);
           return;
         }
@@ -1199,11 +1212,20 @@ export function useCanvasHands(
         case "resize":
           if (drag?.kind === "resize") {
             s().preview(done.screen, null);
-            s().edit(done.screen, {
-              kind: "style",
-              nodes: done.nodes,
-              set: resizeStyle(done, drag.box),
-            });
+            const ratio = done.start.width > 0 ? drag.box.width / done.start.width : 1;
+            // With K, what is inside scales too, each by the lengths it sets itself: one change.
+            const inside: ScreenEdit[] = done.scale
+              ? done.inside.flatMap((look) => {
+                  const set = scaledLengths(look, ratio, true);
+                  return Object.keys(set).length > 0
+                    ? [{ kind: "style" as const, nodes: [look.node], set }]
+                    : [];
+                })
+              : [];
+            s().edit(done.screen, [
+              { kind: "style", nodes: done.nodes, set: resizeStyle(done, drag.box) },
+              ...inside,
+            ]);
           }
           return;
         case "screens":
@@ -1540,14 +1562,15 @@ export function useCanvasHands(
       if (drag.points.length < 2) return;
       const tree = treeOf(drag.screen);
       if (!tree) return;
-      // The svg stands where its points do, as large as they reach, the stroke's half inside.
+      // The svg stands where its points do, as large as they reach, the stroke's half inside; its
+      // line and fill are the svg's own, so the drawing selected is what the inspector colours.
       const bounds = pathBounds(drag.points);
       const pad = 2;
       const origin = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
       const width = Math.ceil(bounds.x + bounds.width) + pad - origin.x;
       const height = Math.ceil(bounds.y + bounds.height) + pad - origin.y;
       const d = pathData(drag.points, drag.closed, origin);
-      const html = `<svg class="absolute left-[${origin.x}px] top-[${origin.y}px] overflow-visible" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" data-name="Path"><path d="${d}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
+      const html = `<svg class="absolute left-[${origin.x}px] top-[${origin.y}px] overflow-visible" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-name="Path"><path d="${d}" /></svg>`;
       const children = tree.nodes.get(tree.body)?.children.length ?? 0;
       session.edit(drag.screen, { kind: "insert", parent: tree.body, index: children, html });
     };
@@ -2282,24 +2305,65 @@ function resizeStyle(
   return set;
 }
 
+/** The most elements inside one that K scales with it. */
+const SCALED_INSIDE_MAX = 400;
+
+/** Every element inside the selected ones, in reading order. */
+function insideOf(tree: ScreenTree, nodes: ReadonlyArray<NodeId>): NodeId[] {
+  const out: NodeId[] = [];
+  const visit = (id: NodeId) => {
+    for (const child of tree.nodes.get(id)?.children ?? []) {
+      if (out.length >= SCALED_INSIDE_MAX) return;
+      out.push(child);
+      visit(child);
+    }
+  };
+  for (const node of nodes) visit(node);
+  return out;
+}
+
+/**
+ * A length scaled by `ratio`, as its file sets it: a variable stays one, in a `calc()` that says
+ * how much of it (`calc(var(--spacing) * 8)` → `calc(var(--spacing) * 12)`); any other is pixels.
+ */
+const scaledLength = (computed: number, declared: string | undefined, ratio: number) => {
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  if (declared !== undefined && declared.includes("var(")) {
+    const times = /^calc\(\s*(var\(--[\w-]+\))\s*\*\s*(-?[\d.]+)\s*\)$/u.exec(declared.trim());
+    if (times) return `calc(${times[1]} * ${String(round(Number(times[2]) * ratio))})`;
+    return `calc(${declared.trim()} * ${String(round(ratio))})`;
+  }
+  return px(computed * ratio);
+};
+
 /**
  * An element's own lengths scaled by `ratio`, written as a designer would: one value for four
- * equal sides or corners, one gap for both; a pill's full round stays full.
+ * equal sides or corners, one gap for both; a pill's full round stays full; a variable stays
+ * one. `ownOnly`: only what the element sets itself (one inside a scaled element: what it
+ * inherits scales with its parent), its width and height too.
  */
-function scaledLengths(look: NodeLook, ratio: number): Record<string, string> {
+function scaledLengths(look: NodeLook, ratio: number, ownOnly = false): Record<string, string> {
   const read = (name: string) => Number.parseFloat(look.style[name] ?? "");
+  const declared = (name: string) => look.declared[name];
   const out: Record<string, string> = {};
-  const scaled = (value: number) =>
-    Number.isFinite(value) && value !== 0 ? px(value * ratio) : null;
-  const put = (name: string, value: number) => {
-    const written = scaled(value);
-    if (written !== null) out[name] = written;
+  const put = (name: string, value: number, from: ReadonlyArray<string> = [name]) => {
+    if (!Number.isFinite(value) || value === 0) return;
+    if (ownOnly && from.every((each) => declared(each) === undefined)) return;
+    // A share of the parent (`100%`), or `auto`, follows the parent: no length of its own.
+    if (/%|auto|content|fr\b/u.test(declared(from[0]!) ?? "")) return;
+    // A line height the text size brings is a share of that size: it follows it already.
+    if (name === "line-height" && /line-height|tw-leading/u.test(declared(name) ?? "")) return;
+    out[name] = scaledLength(value, declared(from[0]!), ratio);
   };
   for (const name of ["font-size", "line-height", "letter-spacing"]) put(name, read(name));
+  if (ownOnly) for (const name of ["width", "height"]) put(name, read(name));
   const four = (names: ReadonlyArray<string>, together: string, cap = Infinity) => {
     const values = names.map(read);
     if (values.some((value) => value >= cap)) return;
-    if (values.every((value) => value === values[0])) put(together, values[0]!);
+    const same =
+      values.every((value) => value === values[0]) &&
+      names.every((name) => declared(name) === declared(names[0]!));
+    if (same) put(together, values[0]!, names);
     else names.forEach((name, index) => put(name, values[index]!));
   };
   four(["padding-top", "padding-right", "padding-bottom", "padding-left"], "padding");

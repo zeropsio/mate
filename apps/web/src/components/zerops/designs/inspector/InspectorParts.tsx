@@ -373,6 +373,8 @@ export interface NumberPropProps {
   readonly read?: (element: InspectedElement) => string;
   /** The edit a value makes; the property set to it by default. */
   readonly write?: (value: string) => ScreenEdit;
+  /** What letting go of its variable writes; its first measure by default. */
+  readonly detach?: () => ScreenEdit;
 }
 
 /** A number of the selection, Mixed where it differs, scrubbed with a preview, or a variable. */
@@ -391,6 +393,7 @@ export function NumberProp({
   disabled = false,
   read,
   write,
+  detach,
 }: NumberPropProps) {
   const { elements } = hands;
   const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
@@ -405,6 +408,7 @@ export function NumberProp({
         disabled={held}
         name={variable}
         onDetach={() => {
+          if (detach !== undefined) return hands.edit(detach());
           const measured = elements[0]?.computed[property];
           if (measured !== undefined) hands.edit(set(measured));
         }}

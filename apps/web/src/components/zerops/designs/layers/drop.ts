@@ -161,3 +161,35 @@ export function movedNodes(tree: ScreenTree, nodes: ReadonlyArray<NodeId>): Read
  */
 export const movedWhole = (tree: ScreenTree, node: NodeId, everything: boolean) =>
   outerOf(tree, node, everything);
+
+/** Where a dragged screen's row lands: before another screen's row, or after the last. */
+export interface ScreenDrop {
+  /** The screen it lands before; null: after the last one. */
+  readonly before: string | null;
+  /** The gap's height in the list. */
+  readonly top: number;
+}
+
+/**
+ * The gap a dragged screen would take: above the screen whose rows the pointer is in when it is
+ * over the upper half of that screen's own row, else below all that screen's rows.
+ */
+export function screenDropAt(
+  rows: ReadonlyArray<LayerRow>,
+  at: number,
+  down: number,
+  moved: string,
+): ScreenDrop | null {
+  const own = rows.findLastIndex((row, index) => index <= at && row.node === null);
+  if (own < 0) return null;
+  // A version stands under its screen wherever that goes: the gaps are between screens of their own.
+  const next = rows.findIndex((row, index) => index > own && row.node === null && !row.version);
+  const above = at === own && down < 0.5 && !rows[own]!.version;
+  const target = above ? rows[own]! : next < 0 ? null : rows[next]!;
+  const last = rows.at(-1)!;
+  if (target?.screen === moved || (!above && rows[own]!.screen === moved)) return null;
+  return {
+    before: target?.screen ?? null,
+    top: target?.top ?? last.top + last.height,
+  };
+}

@@ -7,12 +7,23 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 
 import type { Box, NodeId } from "@t3tools/shared/design/model";
+import { applyEdit } from "@t3tools/shared/design/edit";
 import { nodeSource } from "@t3tools/shared/design/tree";
 
 import { useDesignSessionStore, type DesignSessionStore } from "../designSession";
-import { dropAt, INDENT, movedNodes, movedWhole, type LayerDrop } from "./drop";
+import { SCREEN_GAP } from "@t3tools/shared/design/format";
+
+import {
+  dropAt,
+  INDENT,
+  movedNodes,
+  movedWhole,
+  screenDropAt,
+  type LayerDrop,
+  type ScreenDrop,
+} from "./drop";
+import { canvasRows, placesAfterMove, rowsAfterMove, type LayerRow } from "./outline";
 import type { LayersStore } from "./layersState";
-import type { LayerRow } from "./outline";
 
 /** How far the pointer goes before a press is a drag, in pixels. */
 const DRAG_STARTS = 4;
@@ -91,6 +102,58 @@ function showOnCanvas(session: DesignSessionStore, drop: LayerDrop, still: () =>
   });
 }
 
+/**
+ * While a screen's row is dragged the canvas opens the gap it would take: the screens that stand
+ * from there to the end of that line make room by its width, as they will once it lands. Shown
+ * with the canvas's own drag of screens, which writes nothing; `landing` null closes it again.
+ */
+function openGapOnCanvas(session: DesignSessionStore, moved: string, landing: ScreenDrop | null) {
+  const state = session.getState();
+  const own = state.places.get(moved);
+  const before = landing?.before ?? null;
+  if (before === null || own === undefined) {
+    if (state.drag?.kind === "screens") state.setDrag(null);
+    return;
+  }
+  const line = canvasRows([...state.places.keys()], state.places).find((row) =>
+    row.files.includes(before),
+  );
+  const from = line?.files.indexOf(before) ?? -1;
+  const pushed = (line?.files.slice(from) ?? []).filter((file) => file !== moved);
+  state.setDrag({ kind: "screens", screens: pushed, by: { x: own.width + SCREEN_GAP, y: 0 } });
+}
+
+/**
+ * A screen takes its place before another (null: after the last). Screens that stand in rows change
+ * their row and order in `design.json` and the canvas lays them out again; a screen dropped before
+ * one a person placed takes a place beside it, as placed screens do. One change, one undo step.
+ */
+function moveScreen(
+  session: DesignSessionStore,
+  moved: string,
+  before: string | null,
+  rows: ReadonlyArray<LayerRow>,
+) {
+  const state = session.getState();
+  const placed = (file: string) => state.manifest.places[file] !== undefined;
+  const listed = rows.flatMap((row) => (row.node === null && !row.version ? [row.screen] : []));
+  const flowing = listed.filter((file) => file === moved || !placed(file));
+  const next = rowsAfterMove({ rows: state.manifest.rows, flowing, moved, before });
+  if (next !== null) {
+    state.changeManifest((manifest) => ({
+      ...manifest,
+      rows: next,
+      places: Object.fromEntries(
+        Object.entries(manifest.places).filter(([file]) => file !== moved),
+      ),
+    }));
+    return;
+  }
+  // Among screens a person placed: its place in their line, the line closing up and making room.
+  const standing = new Map([...state.places].filter(([file]) => file === moved || placed(file)));
+  state.placeScreens(placesAfterMove(standing, moved, before, SCREEN_GAP), { glide: true });
+}
+
 export function useLayerDrag(input: {
   readonly layers: LayersStore;
   readonly rows: ReadonlyArray<LayerRow>;
@@ -99,6 +162,10 @@ export function useLayerDrag(input: {
 }) {
   const session = useDesignSessionStore();
   const [drop, setDrop] = useState<LayerDrop | null>(null);
+  /** A screen's row in hand lands between screens: its place on the canvas follows. */
+  const [screenDrop, setScreenDrop] = useState<ScreenDrop | null>(null);
+  const screenInHand = useRef<string | null>(null);
+  const screenLanding = useRef<ScreenDrop | null>(null);
   /** The rows in hand, by key. */
   const [dragged, setDragged] = useState<ReadonlySet<string> | null>(null);
   const pressed = useRef<{ x: number; y: number; row: LayerRow; pointer: number } | null>(null);
@@ -113,6 +180,10 @@ export function useLayerDrag(input: {
     pressed.current = null;
     dragging.current = null;
     shown.current = null;
+    if (screenInHand.current !== null) openGapOnCanvas(session, screenInHand.current, null);
+    screenInHand.current = null;
+    screenLanding.current = null;
+    setScreenDrop(null);
     setDrop(null);
     setDragged(null);
     const drag = session.getState().drag;
@@ -125,6 +196,8 @@ export function useLayerDrag(input: {
       if (opening.current) clearTimeout(opening.current.timer);
       const drag = session.getState().drag;
       if (drag?.kind === "move" && drag.nodes.length === 0) session.getState().setDrag(null);
+      if (screenInHand.current !== null && drag?.kind === "screens")
+        session.getState().setDrag(null);
     },
     [session],
   );
@@ -152,6 +225,7 @@ export function useLayerDrag(input: {
 
   return {
     drop,
+    screenDrop,
     dragged,
     /** A press on an element's row: it may become a drag. */
     begin: (event: PointerEvent<HTMLElement>, row: LayerRow) => {
@@ -162,9 +236,19 @@ export function useLayerDrag(input: {
       const press = pressed.current;
       const element = input.scroller.current;
       if (!press || !element) return false;
-      if (dragging.current === null) {
+      if (dragging.current === null && screenInHand.current === null) {
         if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < DRAG_STARTS)
           return false;
+        // A version follows its screen: only a screen of its own is put in order.
+        if (press.row.node === null && press.row.version) return false;
+        if (press.row.node === null) {
+          screenInHand.current = press.row.screen;
+          element.setPointerCapture(press.pointer);
+          session.getState().setHover(null);
+          setDragged(new Set([press.row.key]));
+        }
+      }
+      if (dragging.current === null && screenInHand.current === null) {
         const state = session.getState();
         const selection = state.selection;
         const tree = state.tree(press.row.screen);
@@ -200,11 +284,25 @@ export function useLayerDrag(input: {
         }
       }
       const row = rows[at];
+      if (screenInHand.current !== null) {
+        const landing = row
+          ? screenDropAt(rows, at, (y - row.top) / row.height, screenInHand.current)
+          : null;
+        if (
+          landing?.before !== screenLanding.current?.before ||
+          landing?.top !== screenLanding.current?.top
+        ) {
+          screenLanding.current = landing;
+          setScreenDrop(landing);
+          openGapOnCanvas(session, screenInHand.current, landing);
+        }
+        return true;
+      }
       if (!row) {
         show(null);
         return true;
       }
-      const moved = dragging.current;
+      const moved = dragging.current!;
       const next = dropAt({
         rows,
         at,
@@ -237,13 +335,34 @@ export function useLayerDrag(input: {
     end: (event: PointerEvent<HTMLElement>): boolean => {
       const moved = dragging.current;
       const landing = shown.current;
+      const screen = screenInHand.current;
+      const between = screenLanding.current;
       const element = input.scroller.current;
       if (element?.hasPointerCapture(event.pointerId))
         element.releasePointerCapture(event.pointerId);
       settle();
+      const state = session.getState();
+      if (screen !== null) {
+        if (between !== null) moveScreen(session, screen, between.before, input.rows);
+        return true;
+      }
       if (moved === null) return false;
       if (landing === null) return true;
-      const state = session.getState();
+      // With ⌥ held the rows stay and their copy lands: their source put in at the gap.
+      if (event.altKey) {
+        const text = state.files.get(moved.screen)?.text;
+        const tree = state.tree(moved.screen);
+        if (text === undefined || tree === null) return true;
+        const html = moved.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
+        const put = state.edit(landing.screen, {
+          kind: "insert",
+          parent: landing.parent,
+          index: landing.index,
+          html,
+        });
+        if (!put) state.say("That layer cannot go there.");
+        return true;
+      }
       if (landing.screen === moved.screen) {
         const done = state.edit(moved.screen, {
           kind: "move",
@@ -259,14 +378,25 @@ export function useLayerDrag(input: {
       const tree = state.tree(moved.screen);
       if (text === undefined || tree === null) return true;
       const html = moved.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
-      const put = state.edit(landing.screen, {
-        kind: "insert",
-        parent: landing.parent,
-        index: landing.index,
-        html,
+      // One change of both screens, so one undo step puts the rows back where they were. The
+      // rows are taken from the text they were read in: written meanwhile, the move is refused.
+      const put = state.changeDesign({
+        screen: {
+          file: landing.screen,
+          edits: [{ kind: "insert", parent: landing.parent, index: landing.index, html }],
+        },
+        files: [
+          {
+            file: moved.screen,
+            apply: (now) =>
+              now === text
+                ? applyEdit(now, { kind: "remove", nodes: moved.nodes })?.text
+                : undefined,
+            refused: "That layer changed meanwhile: it was not moved.",
+          },
+        ],
       });
-      if (put) state.edit(moved.screen, { kind: "remove", nodes: moved.nodes });
-      else state.say("That layer cannot go there.");
+      if (!put) state.say("That layer cannot go there.");
       return true;
     },
   };

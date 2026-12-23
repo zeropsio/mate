@@ -10,6 +10,7 @@ import {
   ArrowDownIcon,
   ArrowRightIcon,
   Columns3Icon,
+  CropIcon,
   LayoutGridIcon,
   MoveHorizontalIcon,
   PinIcon,
@@ -276,6 +277,22 @@ export function LayoutSection({ hands }: { readonly hands: InspectorHands }) {
         </>
       ) : null}
       {mode !== null ? <SidesRow hands={hands} kind="padding" /> : null}
+      {mode !== null ? (
+        <InspectorRow label="Clip">
+          {/* What reaches past the element's edges is cut off there, as a frame clips. */}
+          <TogglePress
+            disabled={!mayEdit}
+            icon={<CropIcon />}
+            name="Clip content"
+            onPressedChange={(pressed) =>
+              hands.edit(styleEdit(elements, { overflow: pressed ? "hidden" : null }))
+            }
+            pressed={elements.every((element) =>
+              /^(?:hidden|clip)/u.test(element.computed["overflow"] ?? ""),
+            )}
+          />
+        </InspectorRow>
+      ) : null}
     </InspectorSection>
   );
 }
@@ -450,6 +467,17 @@ export function SidesRow({
           }
         : {})}
       {...(each || kind === "stroke" ? {} : { variables: "length" as const })}
+      {...(oneVariable === null || elements[0] === undefined
+        ? {}
+        : {
+            // Let go of, each side keeps what it measures, an uneven corner its two radii.
+            detach: () => {
+              const [one, two, three, four] = SIDES[kind].properties.map(
+                (property) => elements[0]?.computed[property] ?? "0px",
+              );
+              return write(elements, [one!, two!, three!, four!]);
+            },
+          })}
       write={setAt(indexes)}
     />
   );

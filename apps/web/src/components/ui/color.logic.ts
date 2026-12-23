@@ -225,3 +225,41 @@ export function hsvaToRgb({ h, s, v, a }: Hsva): Rgba {
 export function sameColor(one: Rgba, other: Rgba): boolean {
   return formatColor(one, "hex") === formatColor(other, "hex");
 }
+
+/** WCAG 2's contrast minimums at level AA: body text, and large text (24 px, or 18.66 px bold). */
+export const AA_CONTRAST = { text: 4.5, large: 3 } as const;
+
+const linear = (channel: number) =>
+  channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+const luminance = ({ r, g, b }: Rgba) =>
+  0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+
+/**
+ * The one contrast rule: text of a colour on a ground, its alpha laid over that ground, as WCAG 2
+ * measures it (1 to 21), and whether it reaches AA for its size: `large` is 24 px and up, or
+ * 18.66 px and up at weight 700.
+ */
+export function contrastOf(
+  text: Rgba,
+  ground: Rgba,
+  large = false,
+): { readonly ratio: number; readonly needs: number; readonly passes: boolean } {
+  const over = (top: number, under: number) => top * text.a + under * (1 - text.a);
+  const seen = {
+    r: over(text.r, ground.r),
+    g: over(text.g, ground.g),
+    b: over(text.b, ground.b),
+    a: 1,
+  };
+  const [light, dark] = [luminance(seen), luminance(ground)].toSorted((a, b) => b - a) as [
+    number,
+    number,
+  ];
+  const ratio = (light + 0.05) / (dark + 0.05);
+  const needs = large ? AA_CONTRAST.large : AA_CONTRAST.text;
+  // Measured to two places, as the rule is stated: 4.49 does not pass.
+  return { ratio, needs, passes: Math.floor(ratio * 100) / 100 >= needs };
+}
+
+/** A ratio as people read it: `3.1 : 1`. */
+export const ratioWords = (ratio: number) => `${(Math.floor(ratio * 10) / 10).toFixed(1)} : 1`;

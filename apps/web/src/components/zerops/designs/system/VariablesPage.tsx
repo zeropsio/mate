@@ -6,13 +6,15 @@
  */
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken, TokenKind } from "@t3tools/shared/design/model";
-import { aliasOf, readTokens } from "@t3tools/shared/design/tokens";
+import { aliasOf, readTokens, themeAxes, themeKeyParts } from "@t3tools/shared/design/tokens";
+import { partWords } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
+import { ratioWords } from "~/components/ui/color.logic";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
 import {
@@ -46,6 +48,8 @@ import {
   groupedTokens,
   KIND_ORDER,
   NEW_WORDS,
+  contrastPairs,
+  resolved,
   newVariable,
   renameChanges,
   takenInVariable,
@@ -80,20 +84,6 @@ const previewVariable = (
   }
 };
 
-/** A variable's value in a theme, a chain of variables followed to the end. */
-const resolved = (
-  tokens: ReadonlyArray<DesignToken>,
-  token: DesignToken,
-  theme: string | null,
-  seen: ReadonlySet<string> = new Set(),
-): string => {
-  const value = (theme === null ? null : token.themes[theme]) ?? token.value;
-  const target = aliasOf(value);
-  const next =
-    target === null || seen.has(target) ? undefined : tokens.find((each) => each.name === target);
-  return next === undefined ? value : resolved(tokens, next, theme, new Set(seen).add(token.name));
-};
-
 export function VariablesPage() {
   const store = useDesignSessionStore();
   const themeText = useDesignSession((s) => s.files.get(THEME_FILE)?.text ?? null);
@@ -122,7 +112,61 @@ export function VariablesPage() {
     variableWords(token.name).toLowerCase().includes(find.trim().toLowerCase());
   const shownTokens = tokens.filter(found);
   const shownLibrary = fromLibrary.filter(found);
-  const columns: ReadonlyArray<string | null> = [null, ...themes];
+  // A second axis (brand, density…) shows only once the theme names one: then one axis's values
+  // are the columns at a time, and the blocks where two meet are an axis of their own.
+  const axes = useMemo(() => themeAxes(themes), [themes]);
+  const meetings = themes.filter((key) => key.includes("+"));
+  const manyAxes = axes.some((each) => each.axis !== "theme") || meetings.length > 0;
+  const [axisChosen, setAxisChosen] = useState("theme");
+  const axis = manyAxes
+    ? axisChosen === MEETINGS || axes.some((each) => each.axis === axisChosen)
+      ? axisChosen
+      : (axes[0]?.axis ?? "theme")
+    : "theme";
+  const columns: ReadonlyArray<string | null> = !manyAxes
+    ? [null, ...themes]
+    : [
+        null,
+        ...(axis === MEETINGS
+          ? meetings
+          : (axes.find((each) => each.axis === axis)?.values ?? []).map((value) =>
+              axis === "theme" ? value : `${axis}=${value}`,
+            )),
+      ];
+  const screenAxes = useDesignSession((s) => s.screenAxes);
+  /** Whether the screens show a column's key: every value it names is the one shown. */
+  const showing = (key: string | null) => {
+    if (key === null) {
+      return axis === "theme" ? shown === null : axis === MEETINGS ? false : !screenAxes[axis];
+    }
+    return Object.entries(themeKeyParts(key)).every(([each, value]) =>
+      each === "theme" ? shown === value : screenAxes[each] === value,
+    );
+  };
+  const show = (key: string | null) => {
+    const state = store.getState();
+    if (key === null) {
+      if (axis === "theme") state.setScreenTheme(null);
+      else if (axis !== MEETINGS) state.setScreenAxis(axis, null);
+      return;
+    }
+    for (const [each, value] of Object.entries(themeKeyParts(key))) {
+      if (each === "theme") state.setScreenTheme(value);
+      else state.setScreenAxis(each, value);
+    }
+  };
+  const [addingAxis, setAddingAxis] = useState(false);
+  // Text on its ground below WCAG AA, by theme: said quietly on the text's own cell.
+  const failing = useMemo(
+    () =>
+      new Map(
+        [null, ...themes].map((theme) => [
+          theme,
+          contrastPairs(tokens, theme).filter((pair) => !pair.passes),
+        ]),
+      ),
+    [tokens, themes],
+  );
 
   const change = (files: ReadonlyArray<FileChange>) => store.getState().changeDesign({ files });
 
@@ -149,11 +193,29 @@ export function VariablesPage() {
     setAddingTheme(false);
     const name = themeName(typed);
     if (name === null) return;
-    if (themes.includes(name)) {
+    // On another axis's page a new value is that axis's: `brand=forest`.
+    const key = axis === "theme" || axis === MEETINGS ? name : `${axis}=${name}`;
+    if (themes.includes(key)) {
       store.getState().say(`There is a theme named ${name} already.`);
       return;
     }
-    change([themeFrom(name, from, tokens)]);
+    change([themeFrom(key, from, tokens)]);
+  };
+
+  /** A second axis, with its first value: `brand kiln` → [data-brand="kiln"], empty. */
+  const addAxis = (typed: string) => {
+    setAddingAxis(false);
+    const [first, ...rest] = typed.trim().split(/\s+/u);
+    const name = themeName(first ?? "");
+    const value = themeName(rest.join(" "));
+    if (name === null || value === null) return;
+    const key = name === "theme" ? value : `${name}=${value}`;
+    if (themes.includes(key)) {
+      store.getState().say(`There is a ${name} ${value} already.`);
+      return;
+    }
+    change([themeFrom(key, null, [])]);
+    setAxisChosen(name);
   };
 
   return (
@@ -201,40 +263,87 @@ export function VariablesPage() {
                   {NEW_WORDS[each.kind]}
                 </MenuItem>
               ))}
-              {columns.map((theme) => (
-                <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
-                  A theme from {theme ?? "Base"}
-                </MenuItem>
-              ))}
+              {axis === MEETINGS
+                ? null
+                : columns.map((theme) => (
+                    <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
+                      {axis === "theme" ? "A theme" : `A ${axis}`} from{" "}
+                      {theme === null ? "Base" : keyWords(theme)}
+                    </MenuItem>
+                  ))}
+              <MenuItem onClick={() => setAddingAxis(true)}>
+                Another axis, as brand or density
+              </MenuItem>
             </MenuPopup>
           </Menu>
           <VariablesInOut anchor={head} />
         </span>
       </div>
+      {manyAxes ? (
+        <div className="flex h-7 shrink-0 items-center gap-1 px-3">
+          {[...axes.map((each) => each.axis), ...(meetings.length > 0 ? [MEETINGS] : [])].map(
+            (each) => (
+              <Button
+                aria-pressed={axis === each}
+                key={each}
+                onClick={() => setAxisChosen(each)}
+                size="xs"
+                variant={axis === each ? "secondary" : "ghost"}
+              >
+                {each === MEETINGS
+                  ? "Where they meet"
+                  : each === "theme"
+                    ? "Theme"
+                    : partWords(each)}
+              </Button>
+            ),
+          )}
+        </div>
+      ) : null}
       {/* The themes, one column each: a press shows the screens in it. */}
       <div className="flex h-7 shrink-0 items-center gap-1 px-3">
         <Text className="min-w-0 flex-1" variant="label">
           Variable
         </Text>
         {columns.map((theme) => (
-          <Tooltip key={theme ?? ""}>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-pressed={shown === theme}
-                  className="w-16 justify-start"
-                  onClick={() => store.getState().setScreenTheme(theme)}
-                  size="xs"
-                  variant={shown === theme ? "secondary" : "ghost"}
-                />
-              }
-            >
-              <span className="truncate">{theme === null ? "Base" : theme}</span>
-            </TooltipTrigger>
-            <TooltipPopup>Show the screens in this theme</TooltipPopup>
-          </Tooltip>
+          <span className={VALUE_COLUMN} key={theme ?? ""}>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-pressed={showing(theme)}
+                    className="w-full justify-start"
+                    onClick={() => show(theme)}
+                    size="xs"
+                    variant={showing(theme) ? "secondary" : "ghost"}
+                  />
+                }
+              >
+                <span className="truncate">{theme === null ? "Base" : keyWords(theme)}</span>
+              </TooltipTrigger>
+              <TooltipPopup>Show the screens in this theme</TooltipPopup>
+            </Tooltip>
+          </span>
         ))}
       </div>
+      {addingAxis ? (
+        <div className="shrink-0 px-3 pb-2">
+          <Input
+            aria-label="New axis and its first value"
+            autoFocus
+            onBlur={(event) => addAxis(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                setAddingAxis(false);
+              }
+            }}
+            placeholder="Its name and first value: brand kiln"
+            size="field"
+          />
+        </div>
+      ) : null}
       {addingTheme === false ? null : (
         <div className="shrink-0 px-3 pb-2">
           <Input
@@ -272,6 +381,7 @@ export function VariablesPage() {
               {group.tokens.map((token) => (
                 <VariableRow
                   columns={columns}
+                  failing={failing}
                   tokens={tokens}
                   key={token.name}
                   mayEdit={mayEdit}
@@ -337,7 +447,7 @@ function LibraryVariableRow({
       {columns.map((theme) => {
         const value = resolved(tokens, token, theme);
         return (
-          <span className="flex w-16 shrink-0 items-center gap-1 px-1" key={theme ?? ""}>
+          <span className={`${VALUE_COLUMN} gap-1 px-1`} key={theme ?? ""}>
             {token.kind === "color" ? (
               <ColorSwatch value={value === "" ? "transparent" : value} />
             ) : (
@@ -364,6 +474,7 @@ function LibraryVariableRow({
 function VariableRow({
   token,
   columns,
+  failing,
   mayEdit,
   renaming,
   store,
@@ -376,6 +487,7 @@ function VariableRow({
   readonly token: DesignToken;
   readonly tokens: ReadonlyArray<DesignToken>;
   readonly columns: ReadonlyArray<string | null>;
+  readonly failing: ReadonlyMap<string | null, ReturnType<typeof contrastPairs>>;
   readonly mayEdit: boolean;
   readonly renaming: boolean;
   readonly store: DesignSessionStore;
@@ -423,13 +535,16 @@ function VariableRow({
         </TooltipWhole>
       )}
       {columns.map((theme) => (
-        <span className="w-16 shrink-0" key={theme ?? ""}>
+        <span className={`${VALUE_COLUMN} gap-0.5`} key={theme ?? ""}>
           <VariableCell
             mayEdit={mayEdit}
             store={store}
             theme={theme}
             token={token}
             tokens={tokens}
+          />
+          <ContrastMark
+            pairs={(failing.get(theme) ?? []).filter((pair) => pair.text === token.name)}
           />
         </span>
       ))}
@@ -475,6 +590,39 @@ function VariableRow({
         </MenuPopup>
       </Menu>
     </div>
+  );
+}
+
+/**
+ * A theme's column: 64 px at least, growing with the panel to 128 px, so a wide column shows a
+ * font's name and an uneven length whole; the header and the rows share it.
+ */
+const VALUE_COLUMN = "flex min-w-16 max-w-32 flex-1 basis-0 items-center";
+
+/** The blocks where two axes meet, as a page of the axis switch. */
+const MEETINGS = "+";
+
+/** A theme key as a column says it: `brand=kiln` → kiln, `dark+brand=kiln` → dark · kiln. */
+const keyWords = (key: string) => Object.values(themeKeyParts(key)).join(" · ");
+
+/** A text colour's lowest contrast on its grounds in one theme, where it falls below AA. */
+function ContrastMark({ pairs }: { readonly pairs: ReturnType<typeof contrastPairs> }) {
+  const worst = pairs.toSorted((a, b) => a.ratio - b.ratio)[0];
+  if (worst === undefined) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="shrink-0" />}>
+        <Text variant="meta">{ratioWords(worst.ratio).replace(" : 1", "")}</Text>
+      </TooltipTrigger>
+      <TooltipPopup>
+        {pairs
+          .map(
+            (pair) =>
+              `On ${variableWords(pair.ground)}: ${ratioWords(pair.ratio)}, text wants ${ratioWords(pair.needs)} (WCAG AA)`,
+          )
+          .join(". ")}
+      </TooltipPopup>
+    </Tooltip>
   );
 }
 

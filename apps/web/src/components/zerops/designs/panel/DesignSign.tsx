@@ -4,7 +4,7 @@
  */
 import type { DesignStanding, DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
 import { CloudCheckIcon, CloudOffIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
@@ -15,6 +15,9 @@ import { Text } from "~/components/ui/text";
 export function DesignSign(props: {
   readonly name: string;
   readonly standing: DesignStanding;
+  /** What was drawn in it before, asked for while the sign is open. */
+  readonly history?: ((close: () => void) => ReactNode) | undefined;
+  readonly onOpen?: (open: boolean) => void;
   /** Answers why it could not, or null once it is done. */
   readonly onStep: (step: DesignStep) => Promise<string | null>;
 }) {
@@ -22,6 +25,11 @@ export function DesignSign(props: {
   const [open, setOpen] = useState(false);
   const [going, setGoing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const change = (next: boolean) => {
+    setOpen(next);
+    props.onOpen?.(next);
+    if (!next) setFailure(null);
+  };
   const step = () => {
     if (standing.step === null) return;
     setGoing(true);
@@ -32,13 +40,7 @@ export function DesignSign(props: {
     });
   };
   return (
-    <Popover
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setFailure(null);
-      }}
-      open={open}
-    >
+    <Popover onOpenChange={change} open={open}>
       <PopoverTrigger
         render={
           <Button aria-label={`${props.name}: ${standing.word}`} size="sm" variant="ghost-muted" />
@@ -54,7 +56,7 @@ export function DesignSign(props: {
         <span className="hidden max-w-40 truncate text-foreground @3xl:block">{props.name}</span>
         <span className="hidden @xl:block">{standing.word}</span>
       </PopoverTrigger>
-      <PopoverPopup align="start" side="bottom" sideOffset={8} width="md">
+      <PopoverPopup align="start" side="bottom" sideOffset={8} width="lg">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <Text render={<h3 />} variant="heading">
@@ -86,6 +88,7 @@ export function DesignSign(props: {
             </div>
           )}
           {failure === null ? null : <Failure cause={failure} />}
+          {props.history?.(() => change(false))}
         </div>
       </PopoverPopup>
     </Popover>

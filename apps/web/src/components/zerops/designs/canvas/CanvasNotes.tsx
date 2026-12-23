@@ -15,6 +15,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
+import { designFileKind, versionOfFile } from "@t3tools/shared/design/format";
 import type { DesignNote } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -38,6 +39,8 @@ import {
 import { anchoredNode, noteAnchorAt } from "./noteAnchor";
 import { pointedBy } from "../panel/designPointing";
 import type { PointedDesign } from "../pointed";
+import { noteOnCopyAsk } from "../versions/notesAsk";
+import { nextVersionFiles } from "../versions/versions.logic";
 
 export interface CanvasNotesProps {
   /** The Mate the canvas asks, by name; absent where no Mate stands beside the canvas. */
@@ -173,8 +176,12 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   const y = (pinned?.y ?? 0) + (anchored?.y ?? note.y) + (moved?.y ?? 0);
   const drag = (event: ReactPointerEvent<HTMLElement>) => {
     if (!mayEdit || event.button !== 0) return;
-    event.stopPropagation();
     const head = event.currentTarget;
+    // Only the head's own ground drags: a press in it (the note's menu) and its menu's popup, whose
+    // events React brings up through the portal, keep their presses.
+    const target = event.target as Element;
+    if (!head.contains(target) || target.closest("button, [role=menu], [role=menuitem]")) return;
+    event.stopPropagation();
     head.setPointerCapture(event.pointerId);
     const from = { x: event.clientX, y: event.clientY };
     const zoom = store.getState().view.zoom;
@@ -268,8 +275,19 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     }));
   };
 
+  // A note on a screen can be tried on a copy of it, the screen's next version, which stays beside it.
+  const copy = useDesignSession((s) => {
+    const screen = note.screen;
+    if (screen === null || designFileKind(screen) !== "screen") return null;
+    const base = versionOfFile(screen)?.base ?? screen;
+    const [file] = nextVersionFiles(base, s.screens, 1);
+    return file === undefined
+      ? null
+      : noteOnCopyAsk({ screen: base, title: s.tree(base)?.head.title ?? base, copy: file });
+  });
+
   /** The note, and the element under it on its screen (else the screen), as the composer's chip. */
-  const ask = async (words?: string) => {
+  const ask = async (words?: string, then?: string) => {
     if (!onAsk) return;
     const state = store.getState();
     const screen = note.screen;
@@ -294,7 +312,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           read,
         )?.at ?? [];
     }
-    onAsk(undefined, {
+    onAsk(then, {
       design: state.path,
       note: { id: note.id, by: note.by || "Someone", text: words ?? (text || note.text) },
       at,
@@ -354,6 +372,11 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
               onDelete={() => change(() => null)}
               onPicture={addPicture}
               onDone={() => change((n) => ({ ...n, done: true }))}
+              onTryOnCopy={
+                onAsk && mate && note.text && copy !== null
+                  ? () => void ask(undefined, copy)
+                  : undefined
+              }
             />
           ) : null}
         </div>
@@ -418,8 +441,11 @@ function NoteMenu({
   onDone,
   onDelete,
   onPicture,
+  onTryOnCopy,
 }: {
   readonly color: CardPaint;
+  /** Asks for what the note says on a copy of its screen; absent where there is none to ask. */
+  readonly onTryOnCopy: (() => void) | undefined;
   readonly onColor: (color: CardPaint) => void;
   readonly onDone: () => void;
   readonly onDelete: () => void;
@@ -473,6 +499,7 @@ function NoteMenu({
           ))}
         </RadioSwatchGroup>
         <MenuSeparator />
+        {onTryOnCopy ? <MenuItem onClick={onTryOnCopy}>Try it on a copy</MenuItem> : null}
         <MenuItem onClick={() => picker.current?.click()}>Add a picture</MenuItem>
         <MenuItem onClick={onDone}>Mark done</MenuItem>
         <MenuItem onClick={onDelete}>Delete</MenuItem>

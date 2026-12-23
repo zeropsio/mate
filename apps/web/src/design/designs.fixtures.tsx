@@ -4,7 +4,7 @@
  * chip in the sent message. The designs are literal files (`designs.screens.fixtures.ts`).
  */
 import type { DesignStanding } from "@t3tools/client-runtime/zerops/designStanding";
-import type { DesignBy, DesignSummary } from "@t3tools/contracts";
+import type { DesignBy, DesignSitting, DesignSummary } from "@t3tools/contracts";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import type { ComponentProps } from "react";
@@ -20,6 +20,11 @@ import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { DesignDrawers } from "~/components/zerops/designs/panel/DesignDrawers";
 import { DesignPicture } from "~/components/zerops/designs/panel/DesignPicture";
+import {
+  DesignPastList,
+  PastLine,
+  SittingPicture,
+} from "~/components/zerops/designs/panel/DesignPast";
 import { DesignSign } from "~/components/zerops/designs/panel/DesignSign";
 import {
   DesignPanelView,
@@ -76,6 +81,23 @@ const summary = (
   ).length,
   changedAt: new Date(NOW - minutesAgo * 60_000).toISOString(),
 });
+
+const sitting = (
+  id: string,
+  minutesAgo: number,
+  by: ReadonlyArray<DesignBy>,
+  files: ReadonlyArray<string>,
+): DesignSitting => {
+  const at = new Date(NOW - minutesAgo * 60_000).toISOString();
+  return { id: id.repeat(40), at, from: at, by, files };
+};
+const SITTINGS: ReadonlyArray<DesignSitting> = [
+  sitting("a", 12, [DREW.dana, DREW.juno], ["home.html", "cart.html"]),
+  sitting("b", 60 * 3, [DREW.opal], ["pay-phone.html"]),
+  { ...sitting("c", 60 * 3 + 4, [DREW.dana], ["home.html"]), beside: true },
+  sitting("d", 60 * 27, [DREW.juno], ["parts/button.html", "theme.css"]),
+  sitting("e", 60 * 24 * 6, [DREW.dana], ["design.json"]),
+];
 
 const DESIGNS: ReadonlyArray<DesignSummary> = [
   summary(CHECKOUT_PATH, "Checkout", 12, [DREW.dana, DREW.juno]),
@@ -167,6 +189,8 @@ export interface DesignsScene {
   readonly open: string | null;
   /** Where the open design stands, as its corner says it. */
   readonly standing: DesignStanding;
+  /** The canvas shows it as a sitting of its history left it. */
+  readonly past: boolean;
   readonly pointed: PointedDesign | null;
   /** The composer holds the chip of what is pointed at. */
   readonly chip: boolean;
@@ -221,6 +245,7 @@ export function DesignsSceneView(scene: DesignsScene) {
         >
           <RightPanelPage kind="design">
             <DesignPanelView
+              looks={LOOKS}
               canvas={
                 open === null ? null : (
                   <DrawnDesign
@@ -236,7 +261,29 @@ export function DesignsSceneView(scene: DesignsScene) {
                         name="Checkout"
                         onStep={async () => "HQ did not answer: try again in a moment"}
                         standing={scene.standing}
+                        history={() => (
+                          <DesignPastList
+                            files={open.files}
+                            history={{ state: "known", sittings: SITTINGS, last: [] }}
+                            now={NOW}
+                            onLook={ignore}
+                            picture={({ files }) => <SittingPicture files={files} source={open} />}
+                            shown={scene.past ? SITTINGS[1]!.id : null}
+                          />
+                        )}
                       />
+                    }
+                    past={
+                      scene.past ? (
+                        <PastLine
+                          at={SITTINGS[1]!.at}
+                          failure={null}
+                          now={NOW}
+                          onBringBack={async () => null}
+                          onNow={ignore}
+                          reading={false}
+                        />
+                      ) : undefined
                     }
                     source={open}
                   />
@@ -295,6 +342,16 @@ const CHECKOUT_PARTS = new Map([
   ["parts/button.html", CHECKOUT.get("parts/button.html")?.text ?? ""],
 ]);
 const CHECKOUT_THEME = CHECKOUT.get("theme.css")?.text ?? null;
+
+/** The project's one saved look: Checkout's theme and components, drawn by its home screen. */
+const LOOKS = [
+  {
+    path: "app/design/checkout",
+    name: "Checkout",
+    design: { theme: CHECKOUT_THEME, parts: CHECKOUT_PARTS, code: new Map<string, string>() },
+    sample: CHECKOUT.get("home.html")?.text ?? "",
+  },
+];
 
 /** What `@b` offers of the Mate's designs, as `designMentions` answers it, then a file. */
 const AT_ITEMS: ReadonlyArray<ComposerCommandItem> = [
@@ -435,6 +492,7 @@ const KNOWN: DesignListView = {
   elsewhere: [],
   home: "app-designs",
   guide: GUIDE,
+  pages: true,
 };
 const NONE: DesignListView = {
   state: "known",
@@ -442,6 +500,7 @@ const NONE: DesignListView = {
   elsewhere: [],
   home: "app-designs",
   guide: GUIDE,
+  pages: true,
 };
 
 /** A scene on the conversation's route, with Design switched on. */
@@ -459,6 +518,7 @@ const base: DesignsScene = {
   list: KNOWN,
   wayIn: "list",
   open: null,
+  past: false,
   standing: {
     word: "Not merged yet",
     line: "Merging adds it to the merged code, beside the setup.",
@@ -481,6 +541,7 @@ export const designsScenes = {
     list: { ...KNOWN, designs: DESIGNS.slice(0, 2), elsewhere: [LEFT_BEHIND] },
   }),
   "one-open": scene({ ...base, open: CHECKOUT_PATH }),
+  past: scene({ ...base, open: CHECKOUT_PATH, past: true }),
   "newer-than-draft": scene({
     ...base,
     open: CHECKOUT_PATH,

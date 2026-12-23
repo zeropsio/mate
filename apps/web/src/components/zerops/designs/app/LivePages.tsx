@@ -26,9 +26,9 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
 import { FramedPage } from "../../mateBrowser/FramedPage";
 import { PreviewWake } from "../../mateBrowser/PreviewWake";
-import { useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
+import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { useDesignApp, type DesignApp } from "./DesignApp";
-import { LIVE_SIZES, liveAt, liveSizeOf, livePageBox, type LiveSize } from "./livePage.logic";
+import { LIVE_SIZES, liveAt, liveSizeOf, type LiveSize } from "./livePage.logic";
 
 const SIZE_ICONS = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
 const SIZE_WORDS = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;
@@ -47,7 +47,6 @@ export const LivePages = memo(function LivePages() {
 });
 
 function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveScreen }) {
-  const screen = useScreenBox(page.screen);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const changeManifest = useDesignSession((s) => s.changeManifest);
   const store = useDesignSessionStore();
@@ -82,7 +81,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
     };
   }, []);
   const active = near || picked || by !== null;
-  const placed = livePageBox(page, screen === null ? new Map() : new Map([[page.screen!, screen]]));
+  const placed = useDesignSession((s) => s.livePlaces.get(page.id)) ?? page;
   const box = by === null ? placed : { ...placed, x: placed.x + by.x, y: placed.y + by.y };
   const at = liveAt(app.addresses, app.from, page.service, page.path);
   const url = at.kind === "open" ? at.url : null;
@@ -95,7 +94,8 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
       live: manifest.live.map((each) => (each.id === page.id ? { ...each, ...next } : each)),
     }));
 
-  // An unpaired page moves by its head; one built from a screen stands under it.
+  // An unpaired page moves by its head, and then stands at a place of its own; one built from a
+  // screen stands at its right.
   const movable = mayEdit && page.screen === null;
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!movable || event.button !== 0) return;
@@ -113,7 +113,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
     if (by === null) return;
     setBy(null);
     if (by.x !== 0 || by.y !== 0)
-      change({ x: Math.round(page.x + by.x), y: Math.round(page.y + by.y) });
+      change({ x: Math.round(placed.x + by.x), y: Math.round(placed.y + by.y), placed: true });
   };
 
   return (

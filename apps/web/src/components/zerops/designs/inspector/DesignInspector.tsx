@@ -21,7 +21,7 @@ import {
   type InspectorSelection,
 } from "./inspector.logic";
 import type { InspectorHands } from "./InspectorParts";
-import { LayerSection, StrokeSection, TypeSection } from "./LookSections";
+import { LayerSection, PathSection, StrokeSection, TypeSection } from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
 
 /** The sections another part draws on the same hands: paint's fills, shaders and effects. */
@@ -145,6 +145,8 @@ export function DesignInspector(props: DesignInspectorProps) {
         return <Fragment key={name}>{props.slot("fill", hands)}</Fragment>;
       case "stroke":
         return <StrokeSection hands={hands} key={name} />;
+      case "path":
+        return <PathSection hands={hands} key={name} />;
       case "corners":
         return <CornersSection hands={hands} key={name} />;
       case "effects":

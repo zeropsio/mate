@@ -513,6 +513,7 @@ const NO_READER_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
 const NO_SIGNERS = Atom.make<ReturnType<typeof mateSigners.derive>>(undefined);
 const NO_MATES_SIGNING_IN = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
 const EMPTY_ACTIVITIES: OrchestrationThreadActivity[] = [];
+const NO_PROVIDER_MODELS: ReadonlyArray<never> = [];
 const EMPTY_PROVIDERS: ServerProvider[] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -5585,6 +5586,7 @@ function ConversationView(props: ChatViewProps) {
                     codeFolder={gitCwd ?? null}
                     composer={composerRef}
                     driver={selectedProvider}
+                    driverModels={activeProviderStatus?.models ?? NO_PROVIDER_MODELS}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
                     mate={pageMateName}
                     onDrawingChange={takeRoomWhile}

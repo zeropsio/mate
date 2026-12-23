@@ -11,7 +11,7 @@ import { DesignCanvas, type DesignCanvasProps } from "../canvas/DesignCanvas";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
-import type { PictureAct } from "../pictures/pictures.logic";
+import type { DesignAgent } from "../agent";
 import type { PointedDesign } from "../pointed";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 
@@ -25,8 +25,8 @@ export interface DrawnDesignProps {
   readonly onAsk: (words?: string, about?: PointedDesign) => void;
   /** The Mate, by name, for the canvas's presses. */
   readonly mate?: string | undefined;
-  /** What the coding agent behind the composer can do with pictures. */
-  readonly pictures?: ReadonlySet<PictureAct> | undefined;
+  /** What the coding agent behind the composer can do. */
+  readonly agent?: DesignAgent | undefined;
   /** Stops a hand's turn, its subagents with it. */
   readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
   /** The person by name, for the notes they sign. */
@@ -39,6 +39,8 @@ export interface DrawnDesignProps {
   readonly pageTool?: ReactNode;
   /** The design's name and where it stands, in the corner bar. */
   readonly sign?: ReactNode;
+  /** While the design is shown as it was: the line that says so. */
+  readonly past?: ReactNode;
   readonly acts?: ReactNode;
   /**
    * What is selected now; null for nothing. `picked` is false when the person selected nothing
@@ -115,12 +117,13 @@ export function DrawnDesign(props: DrawnDesignProps) {
       mate={props.mate}
       person={props.person}
       personId={props.personId}
-      pictures={props.pictures}
+      agent={props.agent}
       room={props.room}
       onStopHand={props.onStopHand}
       acts={props.acts}
       pageTool={props.pageTool}
       sign={props.sign}
+      past={props.past}
       onAsk={props.onAsk}
       onBack={props.onBack}
       onSession={setSession}

@@ -27,7 +27,6 @@ export interface ScreenFrameProps {
   readonly text: string;
   readonly title: string;
   readonly composed: ComposedScreen;
-  readonly theme: string | null;
   /** The person's own edit lands at once; somebody else's draws in. */
   readonly animate: boolean;
   /** Somebody else made the change: the frame walks it (`walk`), drawn in or, with less motion, still. */
@@ -38,12 +37,24 @@ export interface ScreenFrameProps {
   readonly glide: boolean;
 }
 
+/**
+ * The page's own `data-` attributes on `<html>`, as compose wrote them: the theme shown and any
+ * other axis (`data-theme="dark"`, `data-brand="kiln"`).
+ */
+const htmlDataOf = (document: string): Readonly<Record<string, string>> => {
+  const tag = /<html\b([^>]*)>/iu.exec(document)?.[1] ?? "";
+  const data: Record<string, string> = {};
+  for (const [, name, value] of tag.matchAll(/\s(data-[\w-]+)(?:="([^"]*)")?/gu)) {
+    data[name!] = (value ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+  }
+  return data;
+};
+
 export const ScreenFrame = memo(function ScreenFrame({
   screen,
   text,
   title,
   composed,
-  theme,
   animate,
   marked,
   place,
@@ -239,11 +250,12 @@ export const ScreenFrame = memo(function ScreenFrame({
   useEffect(() => {
     const port = store.getState().frame(screen);
     if (!port) return;
-    const key = `${theme ?? ""}\u0000${composed.live.imports}\u0000${composed.live.styles}\u0000${JSON.stringify(composed.live.bodyAttributes)}\u0000${composed.live.body}`;
+    const html = htmlDataOf(composed.document);
+    const key = `${JSON.stringify(html)}\u0000${composed.live.imports}\u0000${composed.live.styles}\u0000${JSON.stringify(composed.live.bodyAttributes)}\u0000${composed.live.body}`;
     if (sentBody.current === null) {
       sentBody.current = key;
-      // The first page is the one the frame loaded; only a theme differs from it.
-      if (theme === null) return;
+      // The first page is the one the frame loaded; only a theme or an axis shown differs.
+      if (Object.keys(html).length === 0) return;
     }
     if (sentBody.current === key) return;
     sentBody.current = key;
@@ -252,8 +264,8 @@ export const ScreenFrame = memo(function ScreenFrame({
     versions.current.set(version, text);
     // A frame answers at most a few changes behind.
     versions.current.delete(version - 12);
-    port.post({ kind: "morph", ...composed.live, theme, animate, marked, version });
-  }, [composed, theme, animate, marked, screen, store, text]);
+    port.post({ kind: "morph", ...composed.live, html, animate, marked, version });
+  }, [composed, animate, marked, screen, store, text]);
 
   return (
     <iframe

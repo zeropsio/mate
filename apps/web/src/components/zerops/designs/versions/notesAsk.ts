@@ -9,3 +9,19 @@ export function openNotesAsk(notes: ReadonlyArray<DesignNote>): string {
     "Answer each in its replies, and leave done to me.",
   ].join(" ");
 }
+
+/**
+ * What the composer gets to try a note on a copy of its screen: the copy is the screen's next
+ * version, so the screen itself stays as it is and the two stand side by side to keep one.
+ */
+export function noteOnCopyAsk(input: {
+  readonly screen: string;
+  readonly title: string;
+  readonly copy: string;
+}): string {
+  return [
+    `Do what this note asks on a copy: write ${input.copy} beside ${input.screen}, as it stands with the change,`,
+    `titled "${input.title} · " and the change in two or three words. Leave ${input.screen} as it is,`,
+    "and answer in the note's replies with the copy's name.",
+  ].join(" ");
+}

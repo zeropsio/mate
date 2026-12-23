@@ -17,8 +17,8 @@ import { screenNameIn } from "../screenName";
 
 type FilesProps = ComponentProps<typeof ReviewFiles>;
 
-/** A screen's picture in the review: as wide as half the room, a desktop's shape. */
-const PICTURE_HEIGHT = 180;
+/** A screen's picture in the review: as wide as half the room, a desktop's shape at any width. */
+const PICTURE_SHAPE = { aspectRatio: "16 / 10" } as const;
 
 export interface ReviewScreensProps {
   readonly appId: string;
@@ -106,7 +106,7 @@ function ScreenSide(props: {
     <div className="flex min-w-0 flex-col gap-1.5">
       <PictureFrame
         size="control"
-        style={{ height: PICTURE_HEIGHT }}
+        style={PICTURE_SHAPE}
         waiting={props.read.reading && text === undefined}
       >
         {text === undefined ? (

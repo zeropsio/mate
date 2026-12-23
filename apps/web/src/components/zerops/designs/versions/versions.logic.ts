@@ -6,6 +6,7 @@
  * screen with it, keeping several makes them screens of their own.
  */
 import { versionOfFile, type VersionSet } from "@t3tools/shared/design/format";
+import type { SubagentModel } from "./versionModels";
 import { listWords } from "@t3tools/shared/listWords";
 
 /** The most versions one ask draws, and the least. */
@@ -125,9 +126,19 @@ const differOf = (kind: VersionKind) => VERSION_KINDS.find((entry) => entry.kind
 
 const HOW =
   "Start one subagent per version so they draw at the same time; without subagents, draw them one after another.";
-/** Versions drawn by different models differ more than one model's do. */
-const MODELS =
-  "Where you can pick each subagent's model or coding agent, give each a different one.";
+/** The model each version's subagent starts on, where the person picked one; null keeps this one. */
+function modelsWords(
+  files: ReadonlyArray<string>,
+  models: ReadonlyArray<SubagentModel | null> | undefined,
+): ReadonlyArray<string> {
+  const picked = files.flatMap((file, index) => {
+    const model = models?.[index];
+    return model ? [`${file} on ${model.name} (model "${model.id}")`] : [];
+  });
+  return picked.length === 0
+    ? []
+    : [`Start the subagent for ${listWords(picked)}; any other on this conversation's model.`];
+}
 
 /** What the composer gets for versions of a screen: the person reads it, may change it, and sends. */
 export function versionsOfScreen(input: {
@@ -135,13 +146,14 @@ export function versionsOfScreen(input: {
   readonly file: string;
   readonly kind: VersionKind;
   readonly files: ReadonlyArray<string>;
-  readonly models?: boolean;
+  /** Per version, in `files`' order: the model its subagent starts on; null or missing: this one. */
+  readonly models?: ReadonlyArray<SubagentModel | null>;
 }): string {
   return [
     `Draw ${String(input.files.length)} versions of ${input.title} (${input.file}), ${differOf(input.kind)}.`,
     `Write each as its own file beside it: ${listWords(input.files)}, titled "${input.title} · " and its idea in two or three words.`,
     HOW,
-    ...(input.models ? [MODELS] : []),
+    ...modelsWords(input.files, input.models),
     `Leave ${input.file} as it is.`,
   ].join(" ");
 }
@@ -153,14 +165,15 @@ export function versionsOfScreen(input: {
 export function versionsOfAsk(input: {
   readonly count: number;
   readonly kind: VersionKind;
-  readonly models?: boolean;
+  /** Per version after the first: the model its subagent starts on; null or missing: this one. */
+  readonly models?: ReadonlyArray<SubagentModel | null>;
 }): string {
   const others = Array.from({ length: input.count - 1 }, (_, i) => `<name>.v${String(i + 2)}.html`);
   return [
     `Draw this in ${String(input.count)} versions, ${differOf(input.kind)}.`,
     `The first is the screen, <name>.html; the others stand beside it as ${listWords(others)}, each titled with the screen's name, " · " and its idea in two or three words.`,
     HOW,
-    ...(input.models ? [MODELS] : []),
+    ...modelsWords(others, input.models),
     "What to draw: ",
   ].join(" ");
 }

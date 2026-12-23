@@ -34,6 +34,8 @@ import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
+import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { worldBox } from "../canvas/geometry";
@@ -43,11 +45,12 @@ import {
   useDesignSessionStore,
   useScreenBox,
   type DesignSessionStore,
+  followedPerson,
   type FrameWalk,
   type PlacedHand,
 } from "../designSession";
 import { Pointer, type PointerMotion } from "../people/Pointer";
-import type { DesignRoom, RoomPoint } from "~/zerops/designs/designRoom";
+import type { DesignRoom, RoomPerson, RoomPoint } from "~/zerops/designs/designRoom";
 import {
   RoomFaces,
   RoomMarks,
@@ -143,7 +146,7 @@ export const HandMarks = memo(function HandMarks({
       .join("\n");
   });
   const compact = useMemo(() => new Set(compactKey.split("\n")), [compactKey]);
-  const [followingPerson, followPerson] = useFollowPerson(people, anchor);
+  useFollowPerson(people);
   useWordsKept(people);
   const byScreen = useMemo(() => {
     const map = new Map<string, PlacedHand[]>();
@@ -171,19 +174,26 @@ export const HandMarks = memo(function HandMarks({
           hand={hand}
           key={hand.id}
           onRest={onRest}
+          stop={
+            onStop === undefined
+              ? null
+              : {
+                  words: stopWords(
+                    turnsOf(hands).get(hand.conversation) ?? { lead: hand, subagents: 0 },
+                  ),
+                  run: () => onStop(hand),
+                }
+          }
           walkers={walkers}
         />
       ))}
       <span hidden ref={anchor} />
       <RoomMarks people={people} />
+      <FollowFrame people={people} />
       <DrawingNow
         hands={hands}
         onStop={onStop}
-        people={
-          people.length === 0 ? null : (
-            <RoomFaces following={followingPerson} onFollow={followPerson} people={people} />
-          )
-        }
+        people={people.length === 0 ? null : <RoomFaces people={people} />}
       />
     </>
   );
@@ -292,8 +302,11 @@ function HandPointer({
   walkers,
   onRest,
   compact,
+  stop,
 }: {
   readonly hand: PlacedHand;
+  /** Its turn's stop, with its subagents; null where nobody here may stop it. */
+  readonly stop: { readonly words: string; readonly run: () => void } | null;
   /** Among others close by: its arrow and face alone, its name under the hand. */
   readonly compact: boolean;
   readonly walkers: Map<string, WalkTo>;
@@ -378,9 +391,89 @@ function HandPointer({
               {followed ? `Stop following ${handWho(hand)}` : `Follow ${handWho(hand)}`}
             </TooltipPopup>
           </Tooltip>
+          {stop === null ? null : (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    aria-label={stop.words}
+                    onClick={stop.run}
+                    size="icon-xs"
+                    variant="ghost"
+                  />
+                }
+              >
+                <SquareIcon aria-hidden />
+              </TooltipTrigger>
+              <TooltipPopup>What is drawn stays</TooltipPopup>
+            </Tooltip>
+          )}
         </Toolbar>
       </div>
     </Pointer>
+  );
+}
+
+/**
+ * Whom the view follows, said by a thin frame round the stage in their colour and their name at its
+ * top: a Mate's hand in its tint, a person in theirs. Escape, or a pan or zoom of one's own, ends it.
+ */
+function FollowFrame({ people }: { readonly people: ReadonlyArray<RoomPerson> }) {
+  const store = useDesignSessionStore();
+  const following = useDesignSession((s) => s.following);
+  const hand = useDesignSession((s) => s.hands.find((one) => one.id === s.following) ?? null);
+  const frame = useRef<HTMLDivElement>(null);
+  // Escape anywhere on the stage, a press of its chrome focused or not, ends the following first.
+  useEffect(() => {
+    const stage = frame.current?.parentElement;
+    if (following === null || !stage) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      store.getState().follow(null);
+    };
+    stage.addEventListener("keydown", onKey, { capture: true });
+    return () => stage.removeEventListener("keydown", onKey, { capture: true });
+  }, [following, store]);
+  if (following === null) return null;
+  const personId = followedPerson(following);
+  const person = personId === null ? null : (people.find((one) => one.id === personId) ?? null);
+  if (hand === null && person === null) return null;
+  const name = hand ? handWho(hand) : person!.name;
+  const face = hand ? readMateFace(hand.face) : null;
+  return (
+    <div
+      aria-label={`Following ${name}`}
+      ref={frame}
+      className={
+        person
+          ? "pointer-events-none absolute inset-0 outline-1 -outline-offset-1 outline-person-to outline-solid"
+          : "pointer-events-none absolute inset-0"
+      }
+      role="status"
+      style={
+        person
+          ? ({ "--person-hue": personMark(person).hue } as CSSProperties)
+          : {
+              outline: `1px solid var(--zerops-mate-tint-${face?.tint ?? "sky"})`,
+              outlineOffset: -1,
+            }
+      }
+    >
+      <div className="absolute top-3 left-1/2 -translate-x-1/2">
+        <Toolbar aria-label={`Following ${name}`}>
+          <span className="flex items-center gap-1.5 px-1.5">
+            {person ? (
+              <PersonAvatar name={person.name} picture={person.picture} size={16} />
+            ) : (
+              <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
+            )}
+            <Text variant="meta">Following {name} · Esc</Text>
+          </span>
+        </Toolbar>
+      </div>
+    </div>
   );
 }
 
@@ -410,37 +503,35 @@ function keepInView(store: DesignSessionStore, hand: string, screen: string, box
  * crewmate's: its subagents stop with it, so they stand under it rather than apart. What was
  * written stays.
  */
-function StopMenu({
+export function StopMenu({
   hands,
   onStop,
+  worded = false,
 }: {
   readonly hands: ReadonlyArray<PlacedHand>;
   readonly onStop: (hand: PlacedHand) => void;
+  /** Its press says "Stop": among the bar's drawing tools a bare square reads as a rectangle. */
+  readonly worded?: boolean;
 }) {
-  const turns = new Map<string, { lead: PlacedHand; subagents: number }>();
-  for (const hand of hands) {
-    const turn = turns.get(hand.conversation);
-    if (!turn)
-      turns.set(hand.conversation, { lead: hand, subagents: hand.by === "subagent" ? 1 : 0 });
-    else {
-      if (turn.lead.by === "subagent" && hand.by !== "subagent") turn.lead = hand;
-      if (hand.by === "subagent") turn.subagents += 1;
-    }
-  }
-  const whose = (lead: PlacedHand) => (lead.by === "subagent" ? (lead.of ?? lead.name) : lead.name);
+  const turns = turnsOf(hands);
   return (
     <Menu>
-      <MenuTrigger render={<Button aria-label="Stop drawing" size="icon-sm" variant="ghost" />}>
-        <SquareIcon aria-hidden />
-      </MenuTrigger>
+      {worded ? (
+        <MenuTrigger render={<Button aria-label="Stop drawing" size="sm" variant="secondary" />}>
+          <SquareIcon aria-hidden />
+          Stop
+        </MenuTrigger>
+      ) : (
+        <MenuTrigger render={<Button aria-label="Stop drawing" size="icon-sm" variant="ghost" />}>
+          <SquareIcon aria-hidden />
+        </MenuTrigger>
+      )}
       <MenuPopup align="end">
         <MenuGroup>
           <MenuGroupLabel>What is drawn stays</MenuGroupLabel>
           {[...turns.values()].map(({ lead, subagents }) => (
             <MenuItem key={lead.conversation} onClick={() => onStop(lead)}>
-              {subagents === 0
-                ? `Stop ${whose(lead)}`
-                : `Stop ${whose(lead)} and ${countWords(subagents, "subagent")}`}
+              {stopWords({ lead, subagents })}
             </MenuItem>
           ))}
           {turns.size > 1 ? (
@@ -456,6 +547,35 @@ function StopMenu({
       </MenuPopup>
     </Menu>
   );
+}
+
+/** The bottom bar's stop while anyone draws: one turn, or everyone; nothing while nobody does. */
+export function StopDrawing({ onStop }: { readonly onStop: (hand: PlacedHand) => void }) {
+  const hands = useDesignSession((s) => s.hands);
+  return hands.length === 0 ? null : <StopMenu hands={hands} onStop={onStop} worded />;
+}
+
+/** The turns drawing now, by conversation: the one who leads each and how many subagents it runs. */
+function turnsOf(hands: ReadonlyArray<PlacedHand>) {
+  const turns = new Map<string, { lead: PlacedHand; subagents: number }>();
+  for (const hand of hands) {
+    const turn = turns.get(hand.conversation);
+    if (!turn)
+      turns.set(hand.conversation, { lead: hand, subagents: hand.by === "subagent" ? 1 : 0 });
+    else {
+      if (turn.lead.by === "subagent" && hand.by !== "subagent") turn.lead = hand;
+      if (hand.by === "subagent") turn.subagents += 1;
+    }
+  }
+  return turns;
+}
+
+/** A turn's stop, said as it stops: its subagents stop with it. */
+function stopWords({ lead, subagents }: { readonly lead: PlacedHand; readonly subagents: number }) {
+  const whose = lead.by === "subagent" ? (lead.of ?? lead.name) : lead.name;
+  return subagents === 0
+    ? `Stop ${whose}`
+    : `Stop ${whose} and ${countWords(subagents, "subagent")}`;
 }
 
 /** Everyone drawing now, each a press that follows them. */

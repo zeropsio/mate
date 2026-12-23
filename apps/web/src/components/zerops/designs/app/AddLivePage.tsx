@@ -16,13 +16,7 @@ import { Tip } from "../canvas/CanvasToolbar";
 import { useDesignApp } from "./DesignApp";
 import type { DesignSessionStore } from "../designSession";
 import { liveId } from "./appAsks";
-import {
-  appServices,
-  LIVE_SIZES,
-  newLivePlace,
-  type AppService,
-  type LiveSize,
-} from "./livePage.logic";
+import { appServices, LIVE_SIZES, type AppService, type LiveSize } from "./livePage.logic";
 
 const SIZE_ICONS = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
 const SIZE_WORDS = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;
@@ -37,27 +31,32 @@ const standing = (service: AppService): string | undefined =>
         ? "Not running"
         : undefined;
 
-/** Puts the page under everything on the canvas and shows it there. */
+/** Puts the page in the flow, in a line of its own after the rest, and shows it there. */
 function addLivePage(
-  state: ReturnType<DesignSessionStore["getState"]>,
+  store: DesignSessionStore,
   page: { readonly service: string; readonly path: string; readonly size: LiveSize },
 ) {
-  const box = { ...newLivePlace(state.manifest, state.places), ...LIVE_SIZES[page.size] };
+  const state = store.getState();
+  const id = liveId(state.manifest.live.map((each) => each.id));
   state.changeManifest((manifest) => ({
     ...manifest,
     live: [
       ...manifest.live,
       {
-        id: liveId(manifest.live.map((each) => each.id)),
+        id,
         service: page.service,
         path: page.path,
         title: null,
         screen: null,
-        ...box,
+        placed: false,
+        x: 0,
+        y: 0,
+        ...LIVE_SIZES[page.size],
       },
     ],
   }));
-  state.fit([box], { upTo: 1 });
+  const box = store.getState().livePlaces.get(id);
+  if (box) state.fit([box], { upTo: 1 });
 }
 
 export function AddLivePage(props: {
@@ -148,9 +147,9 @@ export function AddLivePage(props: {
                 onClick={() => {
                   if (chosen === null) return;
                   const trimmed = path.trim();
-                  const state = props.session()?.getState();
-                  if (state !== undefined) {
-                    addLivePage(state, {
+                  const store = props.session();
+                  if (store !== null) {
+                    addLivePage(store, {
                       service: chosen,
                       path:
                         trimmed === "" ? "/" : trimmed.startsWith("/") ? trimmed : `/${trimmed}`,

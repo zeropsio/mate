@@ -17,6 +17,8 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore, type DesignSession } from "../designSession";
+import { ChoiceSelect } from "../inspector/InspectorParts";
+import type { SubagentModel } from "./versionModels";
 import {
   LEAST_VERSIONS,
   MOST_VERSIONS,
@@ -45,25 +47,48 @@ function versionedScreen(session: DesignSession): string | null {
   return versionOfFile(file)?.base ?? file;
 }
 
-export function VersionsAsk({ onAsk }: { readonly onAsk: (words: string) => void }) {
+/** The choice of each version's model: this conversation's, or one the agent can start. */
+const SAME = "";
+
+export function VersionsAsk({
+  onAsk,
+  models,
+}: {
+  readonly onAsk: (words: string) => void;
+  /** The models the agent behind the composer can start a subagent on; null: it cannot pick one. */
+  readonly models: ReadonlyArray<SubagentModel> | null;
+}) {
   const screen = useDesignSession(versionedScreen);
   const title = useDesignSession((s) => (screen === null ? null : s.screenName(screen)));
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(3);
   const [kind, setKind] = useState<VersionKind>("layout");
-  const [models, setModels] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
   const store = useDesignSessionStore();
+  // The files the versions take, for naming each version in the choice.
+  const files =
+    screen === null
+      ? Array.from({ length: count - 1 }, (_, index) => `v${String(index + 2)}`)
+      : nextVersionFiles(screen, store.getState().screens, count);
+  const perVersion = (length: number) =>
+    choosing && models !== null
+      ? Array.from(
+          { length },
+          (_, index) => models.find((model) => model.id === picked[index]) ?? null,
+        )
+      : undefined;
   const ask = () => {
     const words =
       screen === null || title === null
-        ? versionsOfAsk({ count, kind, models })
+        ? versionsOfAsk({ count, kind, ...withModels(perVersion(count - 1)) })
         : versionsOfScreen({
             title,
             file: screen,
             kind,
-            files: nextVersionFiles(screen, store.getState().screens, count),
-            models,
+            files,
+            ...withModels(perVersion(files.length)),
           });
     setOpen(false);
     onAsk(words);
@@ -128,10 +153,39 @@ export function VersionsAsk({ onAsk }: { readonly onAsk: (words: string) => void
               />
             ))}
           </RadioGroup>
-          <Label>
-            <Checkbox checked={models} onCheckedChange={(checked) => setModels(checked === true)} />
-            Each on a different model
-          </Label>
+          {models === null ? null : (
+            <div className="flex flex-col gap-2">
+              <Label>
+                <Checkbox
+                  checked={choosing}
+                  onCheckedChange={(checked) => setChoosing(checked === true)}
+                />
+                A model for each version
+              </Label>
+              {choosing
+                ? files.map((file, index) => (
+                    <div className="flex items-center gap-2" key={file}>
+                      <Text className="w-28 shrink-0" truncate variant="meta">
+                        {file}
+                      </Text>
+                      <ChoiceSelect
+                        choices={[
+                          { value: SAME, label: "Same model" },
+                          ...models.map((model) => ({ value: model.id, label: model.name })),
+                        ]}
+                        name={`${file}'s model`}
+                        onChoose={(value) => {
+                          const next = [...picked];
+                          next[index] = value;
+                          setPicked(next);
+                        }}
+                        value={picked[index] ?? SAME}
+                      />
+                    </div>
+                  ))
+                : null}
+            </div>
+          )}
           <Button onClick={ask} variant="primary">
             Put in the composer
           </Button>
@@ -147,3 +201,6 @@ const LINES: Readonly<Record<VersionKind, string>> = {
   style: "Same layout and words, another look",
   surprise: "Each a bold idea of its own",
 };
+
+const withModels = (models: ReadonlyArray<SubagentModel | null> | undefined) =>
+  models === undefined ? {} : { models };

@@ -92,6 +92,7 @@ const BUILT_HOME = {
   path: "/",
   screen: "home.html",
   title: null,
+  placed: false,
   x: 0,
   y: 0,
   width: 1440,
@@ -121,6 +122,7 @@ export function AppSceneView(scene: AppScene) {
       }}
     >
       <DesignPanelView
+        looks={[]}
         canvas={
           <div className="relative flex min-h-0 flex-1 flex-col">
             <DrawnDesign

@@ -7,7 +7,14 @@
  * and whether the row stands open, while an agent writes around it, though its node name in the
  * file's new text is another.
  */
-import type { LayerKind, NodeId, ScreenNode, ScreenTree } from "@t3tools/shared/design/model";
+import { withCompanions } from "@t3tools/shared/design/format";
+import type {
+  LayerKind,
+  NodeId,
+  RowSpot,
+  ScreenNode,
+  ScreenTree,
+} from "@t3tools/shared/design/model";
 import { layerChildren, layerParent, type LayerListing } from "@t3tools/shared/design/naming";
 import { followNodes } from "@t3tools/shared/design/tree";
 
@@ -155,8 +162,87 @@ export interface ListedScreen {
 
 /** How far apart two screens' tops may be and still stand in one row of the canvas, in its pixels. */
 const ROW_BAND = 320;
-const DEVICE_TAIL = /[-_.](?:phone|mobile|tablet)$/iu;
-const stemOf = (file: string) => file.replace(/\.html?$/iu, "");
+
+/** The canvas's rows of screens from the top, each from the left: screens whose tops stand within one band. */
+export function canvasRows(
+  screens: ReadonlyArray<string>,
+  places: ReadonlyMap<string, { readonly x: number; readonly y: number }>,
+): ReadonlyArray<{ readonly y: number; readonly files: ReadonlyArray<string> }> {
+  const placed = screens.toSorted((a, b) => places.get(a)!.y - places.get(b)!.y);
+  const rows: Array<{ y: number; files: ReadonlyArray<string> }> = [];
+  for (let from = 0; from < placed.length;) {
+    const top = places.get(placed[from]!)!.y;
+    let to = from;
+    while (to < placed.length && places.get(placed[to]!)!.y <= top + ROW_BAND) to += 1;
+    rows.push({
+      y: top,
+      files: placed.slice(from, to).toSorted((a, b) => places.get(a)!.x - places.get(b)!.x),
+    });
+    from = to;
+  }
+  return rows;
+}
+
+/**
+ * Where screens stand after one is moved in the list to stand before another (null: after the
+ * last): it leaves its row, which closes up, and its new row makes room, each row laid out again
+ * from where it began with the canvas's own gap. Only the screens that move are answered.
+ */
+export function placesAfterMove(
+  places: ReadonlyMap<string, { readonly x: number; readonly y: number; readonly width: number }>,
+  moved: string,
+  before: string | null,
+  gap: number,
+): ReadonlyMap<string, { readonly x: number; readonly y: number }> {
+  const rows = canvasRows([...places.keys()], places).map((row) => ({
+    y: row.y,
+    x: Math.min(...row.files.map((file) => places.get(file)!.x)),
+    files: row.files.filter((file) => file !== moved),
+  }));
+  const target = before === null ? rows.at(-1) : rows.find((row) => row.files.includes(before));
+  const moves = new Map<string, { readonly x: number; readonly y: number }>();
+  if (target === undefined || !places.has(moved) || before === moved) return moves;
+  const at = before === null ? target.files.length : target.files.indexOf(before);
+  target.files = [...target.files.slice(0, at), moved, ...target.files.slice(at)];
+  for (const row of rows) {
+    let x = row.x;
+    for (const file of row.files) {
+      const now = places.get(file)!;
+      if (now.x !== x || now.y !== row.y) moves.set(file, { x, y: row.y });
+      x += now.width + gap;
+    }
+  }
+  return moves;
+}
+
+/**
+ * The rows of `design.json` after a screen is moved in the list to stand before another (null:
+ * after the last of the last row): it takes that screen's row and the place before it, the row's
+ * members numbered anew in their order. The canvas lays the rows out again from that
+ * (`placeScreens`), so the design keeps flowing and nobody is given a place. A screen with no row
+ * written yet stands in the last row, as the canvas lays it. null: the screen it would stand
+ * before is in no row (a person placed it), which is a move by places.
+ */
+export function rowsAfterMove(input: {
+  readonly rows: Readonly<Record<string, RowSpot>>;
+  /** The design's screens that stand in rows (no place, no version), in the list's order. */
+  readonly flowing: ReadonlyArray<string>;
+  readonly moved: string;
+  readonly before: string | null;
+}): Readonly<Record<string, RowSpot>> | null {
+  const { rows, flowing, moved, before } = input;
+  const lastAt = Math.max(1, ...Object.values(rows).map((spot) => spot.at));
+  const spotOf = (file: string): RowSpot => rows[file] ?? { at: lastAt, n: Infinity };
+  const target = before ?? flowing.findLast((file) => file !== moved) ?? null;
+  if (target === null || !flowing.includes(target)) return null;
+  const at = spotOf(target).at;
+  const members = flowing
+    .filter((file) => file !== moved && spotOf(file).at === at)
+    .toSorted((a, b) => spotOf(a).n - spotOf(b).n);
+  const gap = before === null ? members.length : members.indexOf(before);
+  const next = [...members.slice(0, gap), moved, ...members.slice(gap)];
+  return { ...rows, ...Object.fromEntries(next.map((file, n) => [file, { at, n: n + 1 }])) };
+}
 
 /**
  * The screens as the canvas is read: its rows from the top, each from the left, by where the
@@ -171,38 +257,17 @@ export function listScreens(
   const under = new Map(versions.map((set) => [set.base, set.members.slice(1)]));
   const isVersion = new Set(versions.flatMap((set) => set.members.slice(1)));
   const bases = screens.filter((file) => !isVersion.has(file));
-  const placed = bases
-    .filter((file) => places.has(file))
-    .toSorted((a, b) => places.get(a)!.y - places.get(b)!.y);
-  const ordered: string[] = [];
-  for (let from = 0; from < placed.length;) {
-    const top = places.get(placed[from]!)!.y;
-    let to = from;
-    while (to < placed.length && places.get(placed[to]!)!.y <= top + ROW_BAND) to += 1;
-    ordered.push(...placed.slice(from, to).toSorted((a, b) => places.get(a)!.x - places.get(b)!.x));
-    from = to;
-  }
+  const ordered = canvasRows(
+    bases.filter((file) => places.has(file)),
+    places,
+  ).flatMap((row) => row.files);
   ordered.push(...bases.filter((file) => !places.has(file)));
-  // A phone's screen follows its desktop's.
-  const stems = new Map(ordered.map((file) => [stemOf(file).toLowerCase(), file]));
-  const after = new Map<string, string[]>();
-  const kept = ordered.filter((file) => {
-    const stem = stemOf(file);
-    const desktop = DEVICE_TAIL.test(stem)
-      ? stems.get(stem.replace(DEVICE_TAIL, "").toLowerCase())
-      : undefined;
-    if (desktop === undefined || desktop === file) return true;
-    after.set(desktop, [...(after.get(desktop) ?? []), file]);
-    return false;
-  });
   const withVersions = (file: string): ListedScreen[] => [
     { file, version: false },
     ...(under.get(file) ?? []).map((member) => ({ file: member, version: true })),
   ];
-  return kept.flatMap((file) => [
-    ...withVersions(file),
-    ...(after.get(file) ?? []).flatMap(withVersions),
-  ]);
+  // A phone's screen follows its desktop's, by the canvas's own rule for a row.
+  return withCompanions(ordered).flatMap(withVersions);
 }
 
 export interface LayerFilter {
@@ -317,11 +382,12 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       continue;
     }
 
-    const under = layerChildren(tree, tree.body, listing);
     const open = input.open.has(key);
-    push({ ...head, open, hasChildren: under.length > 0 });
+    // A closed screen's row asks for no name of its elements: a screen is named when it is opened.
+    push({ ...head, open, hasChildren: (tree.nodes.get(tree.body)?.children.length ?? 0) > 0 });
     const identity = open ? input.identity(listed.file) : null;
     if (identity === null) continue;
+    const under = layerChildren(tree, tree.body, listing);
     const visit = (id: NodeId, depth: number, faint: boolean, within: boolean) => {
       const node = tree.nodes.get(id);
       if (node === undefined) return;

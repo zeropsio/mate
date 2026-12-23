@@ -7,16 +7,20 @@ import { mateDesignsAtom } from "@t3tools/client-runtime/data";
 import { designListView, type DesignListView } from "@t3tools/client-runtime/zerops/designList";
 import type {
   DesignCarried,
+  DesignHistory,
   DesignList,
+  DesignPast,
   EnvironmentId,
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
 import { MANIFEST_FILE, neighbourPath, readManifest } from "@t3tools/shared/design/format";
-import { useCallback, useMemo } from "react";
+import { failureWords } from "@t3tools/shared/failureWords";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   useDesign,
+  useDesignAssetUrls,
   useDesignHands,
   useDesigns,
   useDesignRoot,
@@ -198,12 +202,13 @@ export function useMoveDesign(environmentId: EnvironmentId): (path: string) => P
 }
 
 /**
- * The presses that take a design of the project further: into the merged code, or its newest save
- * into the Draft it goes with. Each fails with why it could not.
+ * The presses that take a design of the project further: into the merged code, its newest save into
+ * the Draft it goes with, or what is merged into it. Each fails with why it could not.
  */
 export function useCarryDesign(environmentId: EnvironmentId): {
   readonly merge: (path: string) => Promise<DesignCarried>;
   readonly addToDraft: (path: string) => Promise<DesignCarried>;
+  readonly bringIn: (path: string) => Promise<DesignCarried>;
 } {
   const host = useAtomValue(mateDesignsAtom);
   return useMemo(() => {
@@ -211,6 +216,120 @@ export function useCarryDesign(environmentId: EnvironmentId): {
     return {
       merge: (path) => (host === null ? away() : host.merge({ environmentId, path })),
       addToDraft: (path) => (host === null ? away() : host.addToDraft({ environmentId, path })),
+      bringIn: (path) => (host === null ? away() : host.bringIn({ environmentId, path })),
     };
   }, [environmentId, host]);
+}
+
+/** A design's history, and the last save that touched each file. */
+export type DesignHistoryRead =
+  | { readonly state: "reading" }
+  | ({ readonly state: "known" } & DesignHistory)
+  | { readonly state: "failed"; readonly message: string };
+
+const HISTORY_UNREAD: DesignHistoryRead = { state: "reading" };
+
+/**
+ * The history of a design of the project, read while `path` is given and again once `savedAt`, its
+ * last save, moves; what was read stands meanwhile.
+ */
+export function useDesignHistory(
+  environmentId: EnvironmentId,
+  path: string | null,
+  savedAt: string | null,
+): DesignHistoryRead {
+  const host = useAtomValue(mateDesignsAtom);
+  const [read, setRead] = useState<{ readonly of: string; readonly history: DesignHistoryRead }>();
+  useEffect(() => {
+    if (host === null || path === null) return;
+    let current = true;
+    const answer = (history: DesignHistoryRead) => {
+      if (current) setRead({ of: path, history });
+    };
+    host.history({ environmentId, path }).then(
+      (history) => answer({ state: "known", ...history }),
+      (error: unknown) =>
+        answer({ state: "failed", message: failureWords(error, "The Mate didn't answer.") }),
+    );
+    return () => {
+      current = false;
+    };
+  }, [environmentId, host, path, savedAt]);
+  return read === undefined || read.of !== path ? HISTORY_UNREAD : read.history;
+}
+
+/** A design of the project as its history holds it, to look at: nothing in it is written. */
+export type PastDesignRead =
+  | { readonly state: "reading" }
+  | { readonly state: "known"; readonly source: DesignSource }
+  | { readonly state: "failed"; readonly message: string };
+
+const PAST_UNREAD: PastDesignRead = { state: "reading" };
+
+export function usePastDesign(
+  environmentId: EnvironmentId,
+  path: string | null,
+  id: string | null,
+): PastDesignRead {
+  const host = useAtomValue(mateDesignsAtom);
+  const loadable = useDesignAssetUrls(environmentId);
+  const [read, setRead] = useState<{
+    readonly of: string;
+    readonly past: DesignPast | { readonly message: string };
+  }>();
+  useEffect(() => {
+    if (host === null || path === null || id === null) return;
+    let current = true;
+    host.past({ environmentId, path }, id).then(
+      (past) => {
+        if (current) setRead({ of: id, past });
+      },
+      (error: unknown) => {
+        if (current)
+          setRead({ of: id, past: { message: failureWords(error, "The Mate didn't answer.") } });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [environmentId, host, id, path]);
+  return useMemo(() => {
+    if (path === null || id === null || read === undefined || read.of !== id) return PAST_UNREAD;
+    if ("message" in read.past) return { state: "failed", message: read.past.message };
+    const source: DesignSource = {
+      path,
+      state: "live",
+      files: new Map(read.past.files.map((file) => [file.file, file])),
+      assets: loadable(read.past.assets),
+      mayEdit: false,
+      hands: [],
+      write: () => Promise.resolve(NOT_NOW_THEN),
+      putAsset: () => Promise.reject(new Error(NOT_NOW_THEN.message)),
+    };
+    return { state: "known", source };
+  }, [id, loadable, path, read]);
+}
+
+const NOT_NOW_THEN = {
+  kind: "failed",
+  message: "This is the design as it was: go back to now to draw.",
+} as const satisfies DesignWriteAnswer;
+
+/** Makes a design again what it was, as this person's change; fails with why it could not. */
+export function useBringBack(
+  environmentId: EnvironmentId,
+  thread: ThreadId,
+): (path: string, id: string) => Promise<void> {
+  const host = useAtomValue(mateDesignsAtom);
+  const writer = useDesignWriter(environmentId);
+  return useCallback(
+    (path, id) =>
+      host === null
+        ? Promise.reject(new Error("The Mate is not connected, so nothing was brought back."))
+        : host.bringBack(
+            { environmentId, path },
+            { id, thread, ...(writer === undefined ? {} : { writer }) },
+          ),
+    [environmentId, host, thread, writer],
+  );
 }
