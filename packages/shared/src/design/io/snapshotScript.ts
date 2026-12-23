@@ -455,7 +455,7 @@ function snapshotPage(selector: string | null, limit: number): string {
     const markup = new page.XMLSerializer()
       .serializeToString(copy)
       .replace(/<!--[\s\S]*?-->/gu, "")
-      .replace(/>\s+</gu, "><")
+      .replace(/>\s+(?=[<])/gu, ">")
       // Path data runs numbers together (`-.121.64` is two): a rounded one after a digit is
       // set apart, or it would join the number before it.
       .replace(/\d*\.\d+/gu, (number, at: number, whole: string) => {
@@ -598,6 +598,33 @@ function snapshotPage(selector: string | null, limit: number): string {
     );
     if (styles["font-family"])
       for (const name of familiesOf(styles["font-family"])) families.add(name);
+    // A page laid out content-box (a browser's own default) sizes inside its padding and border;
+    // a screen lays out border-box: the sizes it sets are written as the box they make.
+    if (style.getPropertyValue("box-sizing") === "content-box") {
+      const length = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+      const across =
+        length("padding-left") +
+        length("padding-right") +
+        length("border-left-width") +
+        length("border-right-width");
+      const down =
+        length("padding-top") +
+        length("padding-bottom") +
+        length("border-top-width") +
+        length("border-bottom-width");
+      for (const [name, extra] of [
+        ["width", across],
+        ["min-width", across],
+        ["max-width", across],
+        ["height", down],
+        ["min-height", down],
+        ["max-height", down],
+      ] as const) {
+        const value = styles[name];
+        if (extra > 0 && value !== undefined && /^[\d.]+px$/u.test(value))
+          styles[name] = `${Math.round((Number.parseFloat(value) + extra) * 100) / 100}px`;
+      }
+    }
     // An old page's `<center>` centres the blocks in it too, as margins at auto do.
     const centring = parentStyle?.getPropertyValue("text-align");
     if (centring === "-webkit-center" && !style.display.startsWith("inline") && !fixed) {
@@ -642,7 +669,7 @@ function snapshotPage(selector: string | null, limit: number): string {
         const text = child.textContent ?? "";
         if (text.trim() !== "" || (spaced && text !== ""))
           children.push({ text: text.slice(0, 4000) });
-        // A space alone still parts two words (`like <code>flex</code>`); between blocks the
+        // A space alone still parts two words (a word, then code, then a word); between blocks the
         // writer leaves it out.
         else if (text !== "" && children.length > 0) children.push({ text: " " });
       } else if (child.nodeType === ELEMENT) {

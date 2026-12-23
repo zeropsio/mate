@@ -14,7 +14,16 @@ const TRACE_EDGE = 1024;
  * flat shapes: curve simplification made straight edges wobble, so it is off.
  */
 const LOOKS = {
-  flat: { preset: "poster", filterSpeckle: 4, cornerThreshold: 60, optimize: 1 },
+  // Few colours, near ones merged: a JPEG's fringe of in-between colours joins its shape instead of
+  // tracing as a ragged edge of its own (a flat logo: 5 shapes, not 69).
+  flat: {
+    preset: "poster",
+    colorPrecision: 4,
+    layerDifference: 48,
+    filterSpeckle: 10,
+    cornerThreshold: 60,
+    optimize: 1,
+  },
   bw: { preset: "bw", filterSpeckle: 4, cornerThreshold: 60, optimize: 1 },
 } as const;
 

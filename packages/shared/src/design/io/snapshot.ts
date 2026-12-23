@@ -220,6 +220,26 @@ function compact(styles: Readonly<Record<string, string>>, root = false): Array<
     out.delete("row-gap");
     out.delete("column-gap");
   }
+  // At the root, a value that is CSS's own start says nothing: nothing above it is the page's.
+  if (root) {
+    const initial: Readonly<Record<string, string>> = {
+      "text-align": "start",
+      direction: "ltr",
+      hyphens: "manual",
+      "caption-side": "top",
+      "list-style-type": "disc",
+      "list-style-position": "outside",
+      "text-indent": "0px",
+      "text-transform": "none",
+      "white-space": "normal",
+      "word-spacing": "0px",
+      "font-style": "normal",
+      "text-shadow": "none",
+      "text-wrap-style": "auto",
+    };
+    for (const [name, value] of Object.entries(initial))
+      if (out.get(name) === value) out.delete(name);
+  }
   // On a placed element a side at nothing is its place: `top: 0` holds a bar to the top.
   const placed = /^(absolute|fixed|sticky)$/u.test(out.get("position") ?? "");
   return [...out].filter(([name, value]) =>

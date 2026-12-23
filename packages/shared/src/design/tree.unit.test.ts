@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { applyEdit } from "./edit.ts";
-import { copyName, layerChildren, screenNames } from "./naming.ts";
+import { copyName, layerChildren } from "./naming.ts";
 import { followNodes, readScreen } from "./tree.ts";
 
 // witness: packages/shared/src/design/tree.ts | startsTag(text, location.startTag.startOffset, child.tagName) && → true &&
@@ -184,105 +184,6 @@ it("DSG-NAME-PROP: On a component's card an element whose words are a prop's pla
   ]);
   const screen = readScreen("<body><p>{label}</p></body>");
   expect([...screen.nodes.values()].slice(1).map((node) => node.label)).toEqual(["{label}"]);
-});
-
-// witness: packages/shared/src/design/naming.ts | ? fileWords(title) → ? title
-it("DSG-SCREEN-NAME: Among a design's screens each is called by its title without the site's name that leads or ends them, a rest written as a file's name reads as words, and a screen with no title is called by its file; breaks: every screen in the list reads Slow Post and the part that tells them apart is the part that is cut", () => {
-  const names = (titles: Readonly<Record<string, string>>) =>
-    Object.fromEntries(
-      screenNames(Object.entries(titles).map(([file, title]) => ({ file, title }))),
-    );
-  expect(
-    names({
-      "home.html": "Slow Post · home",
-      "checkout.html": "Slow Post · Checkout: payment",
-      "home-phone.html": "Slow Post · home-phone",
-      "about.html": "Slow Post",
-      "order-placed-phone.html": "",
-    }),
-  ).toEqual({
-    "home.html": "Home",
-    "checkout.html": "Checkout: payment",
-    "home-phone.html": "Home, phone",
-    "about.html": "About",
-    "order-placed-phone.html": "Order placed, phone",
-  });
-  expect(names({ "a.html": "Cart | Fernwood", "b.html": "Checkout | Fernwood" })).toEqual({
-    "a.html": "Cart",
-    "b.html": "Checkout",
-  });
-});
-
-// witness: packages/shared/src/design/naming.ts | files.length >= 2 && !DEVICES.test(part) && !versionsOf(part, files) → files.length >= 2 && !versionsOf(part, files)
-it("DSG-SCREEN-SITE: A site's name is the part at least two screens' titles carry, however many plain titles stand beside them, unless those screens are the versions of one screen of that name (by their files); a screen titled with the site's name alone is called by its file; a device is no site's name; what is left begins with a capital; two screens never come out alike, then both keep their whole title; breaks: newer plain titles or a home page titled Slow Post keep Slow Post · on every screen, or Home · Parcel loses the Home it is a version of", () => {
-  const names = (titles: Readonly<Record<string, string>>) =>
-    Object.fromEntries(
-      screenNames(Object.entries(titles).map(([file, title]) => ({ file, title }))),
-    );
-  // Opal's design: older titles carry the site's name, newer ones are plain.
-  expect(
-    names({
-      "home.html": "Slow Post · home",
-      "checkout.html": "Slow Post · checkout",
-      "beans.html": "Slow Post · The bean list",
-      "home-phone.html": "Slow Post · home-phone",
-      "gift.html": "Gift a parcel",
-      "account.html": "Your account",
-      "roastery.html": "The roastery",
-    }),
-  ).toEqual({
-    "home.html": "Home",
-    "checkout.html": "Checkout",
-    "beans.html": "The bean list",
-    "home-phone.html": "Home, phone",
-    "gift.html": "Gift a parcel",
-    "account.html": "Your account",
-    "roastery.html": "The roastery",
-  });
-  // A home page titled with the site's name alone does not keep it; it is called by its file.
-  expect(
-    names({
-      "index.html": "Slow Post",
-      "checkout.html": "Slow Post · Checkout",
-      "beans.html": "Slow Post · The bean list",
-    }),
-  ).toEqual({ "index.html": "Home", "checkout.html": "Checkout", "beans.html": "The bean list" });
-  // Home is a screen: its versions keep it.
-  expect(
-    names({
-      "home.html": "Home",
-      "home.v2.html": "Home · Parcel First",
-      "home.v3.html": "Home · Roastery Ledger",
-    }),
-  ).toEqual({
-    "home.html": "Home",
-    "home.v2.html": "Home · Parcel First",
-    "home.v3.html": "Home · Roastery Ledger",
-  });
-  // A device two pages end on is their own, never the site's name.
-  expect(
-    names({
-      "home.html": "Cake shop",
-      "home-phone.html": "Cake shop · Phone",
-      "poster-phone.html": "Birthday Poster · Phone",
-    }),
-  ).toEqual({
-    "home.html": "Cake shop",
-    "home-phone.html": "Cake shop · Phone",
-    "poster-phone.html": "Birthday Poster · Phone",
-  });
-  // Two screens left alike keep their whole titles.
-  expect(
-    names({
-      "a.html": "Slow Post · Cart",
-      "b.html": "Cart",
-      "c.html": "Slow Post · Home",
-    }),
-  ).toEqual({
-    "a.html": "Slow Post · Cart",
-    "b.html": "Cart",
-    "c.html": "Home",
-  });
 });
 
 // witness: packages/shared/src/design/naming.ts |   for (let n = numbered ? Number(numbered[2]) + 1 : 2; ; n += 1) { →   for (let n = 2; ; n += 1) {

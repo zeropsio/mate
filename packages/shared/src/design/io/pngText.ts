@@ -67,7 +67,8 @@ export function pngText(bytes: Uint8Array, keyword: string): string | null {
   if (!isPng(bytes)) return null;
   for (const chunk of chunks(bytes)) {
     if (chunk.type !== "tEXt") continue;
-    const data = String.fromCharCode(...bytes.subarray(chunk.data, chunk.data + chunk.length));
+    // A long page's text is hundreds of kilobytes: decoded whole, never spread into one call.
+    const data = new TextDecoder().decode(bytes.subarray(chunk.data, chunk.data + chunk.length));
     const split = data.indexOf("\u0000");
     if (split < 0 || data.slice(0, split) !== keyword) continue;
     try {

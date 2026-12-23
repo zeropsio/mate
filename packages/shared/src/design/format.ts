@@ -359,12 +359,34 @@ export const versionSets = (screens: ReadonlyArray<string>): ReadonlyArray<Versi
 export const versionRows = (
   screens: ReadonlyArray<string>,
   manifest: DesignManifest,
-): ReadonlySet<string> =>
-  new Set(
+): ReadonlySet<string> => {
+  const rows = new Set(
     versionSets(screens).flatMap((set) =>
       set.members.slice(1).filter((file) => manifest.places[file] === undefined),
     ),
   );
+  // A version's phone and tablet pages stand beside it in its row, so they follow it too.
+  const all = new Set(screens);
+  for (const file of screens) {
+    const desktop = desktopOf(file, all);
+    if (desktop !== null && rows.has(desktop) && manifest.places[file] === undefined)
+      rows.add(file);
+  }
+  return rows;
+};
+
+/** A row of versions with each one's phone and tablet pages right after it. */
+const withVersionCompanions = (
+  row: ReadonlyArray<string>,
+  screens: ReadonlyArray<string>,
+  rows: ReadonlySet<string>,
+): ReadonlyArray<string> => {
+  const all = new Set(screens);
+  return row.flatMap((version) => [
+    version,
+    ...screens.filter((file) => rows.has(file) && desktopOf(file, all) === version),
+  ]);
+};
 
 /**
  * Between one line of screens and the next, and over a row of versions: room for the screens'
@@ -497,7 +519,11 @@ export const layDesign = (input: {
   const sets = new Map(
     versionSets(files).map((set) => [
       set.base,
-      set.members.slice(1).filter((file) => versions.has(file)),
+      withVersionCompanions(
+        set.members.slice(1).filter((file) => versions.has(file)),
+        files,
+        versions,
+      ),
     ]),
   );
   const pairedTo = new Map<string, LiveScreen[]>();
@@ -535,10 +561,26 @@ export const layDesign = (input: {
     const top = Math.max(...along.map((item) => item.height));
     const row = sets.get(file) ?? [];
     const rowSizes = row.map(shown);
-    const rowWidth = rowSizes.reduce((sum, size) => sum + size.width + SCREEN_GAP, -SCREEN_GAP);
-    const rowHeight = Math.max(0, ...rowSizes.map((size) => size.height));
+    // The versions wrap under the screen within its own width, so their coming never widens its
+    // block and moves the screens beside it.
+    const width = Math.max(lineWidth, ...rowSizes.map((size) => size.width));
+    const offsets: Array<{ x: number; y: number }> = [];
+    let lineX = 0;
+    let lineY = 0;
+    let lineHeight = 0;
+    for (const size of rowSizes) {
+      if (lineX > 0 && lineX + size.width > width) {
+        lineY += lineHeight + LINE_GAP;
+        lineX = 0;
+        lineHeight = 0;
+      }
+      offsets.push({ x: lineX, y: lineY });
+      lineX += size.width + SCREEN_GAP;
+      lineHeight = Math.max(lineHeight, size.height);
+    }
+    const rowHeight = lineY + lineHeight;
     return {
-      width: Math.max(lineWidth, row.length > 0 ? rowWidth : 0),
+      width,
       height: top + (row.length > 0 ? LINE_GAP + rowHeight : 0),
       put: (x: number, y: number) => {
         let at = x;
@@ -549,12 +591,11 @@ export const layDesign = (input: {
           stand(box);
           at += item.width + SCREEN_GAP;
         }
-        let next = x;
         row.forEach((version, index) => {
           const size = rowSizes[index]!;
-          placed.set(version, { x: next, y: y + top + LINE_GAP, ...sizeOfFile(version) });
-          stand({ x: next, y: y + top + LINE_GAP, ...size });
-          next += size.width + SCREEN_GAP;
+          const at = { x: x + offsets[index]!.x, y: y + top + LINE_GAP + offsets[index]!.y };
+          placed.set(version, { ...at, ...sizeOfFile(version) });
+          stand({ ...at, ...size });
         });
       },
     };
@@ -707,8 +748,20 @@ export const rowArrivals = (input: {
   const at = goesOn ? input.open!.at : input.now;
   let n = goesOn ? input.open!.n : -1;
   const rows: Record<string, RowSpot> = {};
-  for (const file of withCompanions(arrived)) rows[file] = { at, n: ++n };
-  return { rows, open: { at, n, last: input.now } };
+  const all = new Set(input.files);
+  let opened = false;
+  for (const file of withCompanions(arrived)) {
+    // A phone or tablet page drawn after its screen stands beside it, in its screen's row.
+    const desktop = desktopOf(file, all);
+    const beside = desktop === null ? undefined : (input.manifest.rows[desktop] ?? rows[desktop]);
+    if (beside !== undefined) {
+      rows[file] = { at: beside.at, n: beside.n };
+      continue;
+    }
+    rows[file] = { at, n: ++n };
+    opened = true;
+  }
+  return { rows, open: opened ? { at, n, last: input.now } : input.open };
 };
 
 /** Each row of versions under its screen, clear of what stands above it (`placeScreens`). */
@@ -730,7 +783,11 @@ const placeVersionRows = (
   for (const set of versionSets(files)) {
     const base = shown(set.base);
     if (!base) continue;
-    const row = set.members.slice(1).filter((file) => rows.has(file));
+    const row = withVersionCompanions(
+      set.members.slice(1).filter((file) => rows.has(file)),
+      files,
+      rows,
+    );
     if (row.length === 0) continue;
     const sizes = row.map((file) => sizeOf(heads.get(file)!, file));
     const span = {
