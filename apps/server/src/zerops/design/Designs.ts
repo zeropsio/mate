@@ -48,7 +48,14 @@ import { HttpServer } from "effect/http";
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
-import { designFileKind, readManifest } from "@t3tools/shared/design/format";
+import {
+  designFileKind,
+  MANIFEST_FILE,
+  placeScreens,
+  readManifest,
+  writeManifest,
+} from "@t3tools/shared/design/format";
+import { readScreen } from "@t3tools/shared/design/tree";
 
 import { ServerConfig } from "../../config.ts";
 import { ProviderRuntimeEventBus } from "../../spi/ProviderRuntimeEventBus.ts";
@@ -111,6 +118,16 @@ export interface DesignsShape {
 }
 
 export class Designs extends Context.Service<Designs, DesignsShape>()("t3/zerops/design/Designs") {}
+
+/** Whether a file's words read as JSON: a design.json half written by its writer does not. */
+const readsAsJson = (text: string): boolean => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const failure = (failure: DesignError["failure"], message: string) =>
   new DesignError({ failure, message });
@@ -322,6 +339,62 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       let address = yield* addressOf(folder);
       if (state !== null) watches.set([...state.folders, ...above]);
 
+      /** Where this server last put each screen: a place an agent's design.json dropped comes back. */
+      const placedHere = new Map<string, { x: number; y: number }>();
+
+      /**
+       * A screen's place is one fact, in design.json, the same for everyone and after every
+       * reload: the first time a screen stands without one, this server, its one writer, writes
+       * it, after the placed ones. A design.json that does not read as JSON is being written:
+       * it is left to its writer, and read again at its next change.
+       */
+      const placeArrivals = Effect.gen(function* () {
+        if (state === null) return;
+        const manifestFile = state.files.get(MANIFEST_FILE);
+        if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return;
+        const manifest = readManifest(manifestFile?.text ?? null);
+        const screens = [...state.files.values()]
+          .filter((file) => designFileKind(file.file) === "screen")
+          .toSorted((a, b) => a.file.localeCompare(b.file));
+        const unplaced = screens.filter((file) => manifest.places[file.file] === undefined);
+        if (unplaced.length === 0) return;
+        const placed = placeScreens({
+          screens: screens.map((file) => ({ file: file.file, head: readScreen(file.text).head })),
+          manifest,
+          held: placedHere,
+        });
+        const places: Record<string, { x: number; y: number }> = { ...manifest.places };
+        for (const file of unplaced) {
+          const box = placed.get(file.file);
+          if (box === undefined) continue;
+          places[file.file] = { x: Math.round(box.x), y: Math.round(box.y) };
+          placedHere.set(file.file, places[file.file]!);
+        }
+        const text = writeManifest(manifestFile?.text ?? null, { ...manifest, places });
+        const result = yield* applyEdits(folder, [
+          { file: MANIFEST_FILE, base: manifestFile?.revision ?? null, text },
+        ]);
+        // Someone wrote design.json first: its change is read, and the places follow it then.
+        if (result._tag !== "written") return;
+        const before = state;
+        const files = new Map(before.files);
+        for (const file of result.files) files.set(file.file, file);
+        state = { ...before, files };
+        yield* PubSub.publish(events, {
+          _tag: "changed",
+          files: result.files,
+          assets: [],
+          removed: [],
+        });
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("A design's new screens could not be placed", {
+            design: designPath,
+            cause,
+          }),
+        ),
+      );
+
       const refresh = Effect.gen(function* () {
         const read = yield* bounded(folder, readDesign(folder, state ?? EMPTY_DESIGN)).pipe(
           Effect.catchCause((cause) =>
@@ -342,6 +415,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         if (state === null) {
           state = next;
           yield* PubSub.publish(events, snapshotOf(designPath, next, address.prefix));
+          yield* placeArrivals;
           return;
         }
         const diff = diffDesign(state, next);
@@ -354,7 +428,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           assets: assetsOf({ ...next, assets: new Map(diff.assets) }, address.prefix),
           removed: diff.removed,
         });
+        yield* placeArrivals;
       });
+
+      // The design as first read places what stands without a place, before any viewer joins.
+      yield* lock.withPermits(1)(placeArrivals);
 
       yield* Queue.take(changes).pipe(
         Effect.andThen(lock.withPermits(1)(refresh)),

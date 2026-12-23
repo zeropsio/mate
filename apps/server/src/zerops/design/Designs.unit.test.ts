@@ -246,3 +246,41 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/design/Designs.ts | yield* lock.withPermits(1)(placeArrivals); → yield* Effect.void;
+it.effect(
+  "DG-PLACED: A screen that stands without a place gets one written into design.json once, by the server, and a server opening the design again keeps it; breaks: each viewer places screens in its own order of arrival, so two people and two reloads see two different canvases",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, root, designs } = yield* workspace({
+          "design.json": `{"name":"Demo"}`,
+          "home.html": SCREEN,
+          "checkout.html": SCREEN.replace("Home", "Checkout"),
+        });
+        const open = (service: typeof designs) =>
+          Effect.gen(function* () {
+            const first = yield* Deferred.make<DesignEvent>();
+            yield* service.subscribe("design/demo").pipe(
+              Stream.runForEach((event) => Deferred.succeed(first, event)),
+              Effect.forkScoped,
+            );
+            yield* Deferred.await(first);
+            return yield* fs.readFileString(`${root}/design/demo/design.json`);
+          });
+        const written = yield* open(designs);
+        const places = (JSON.parse(written).places ?? {}) as Record<
+          string,
+          { x: number; y: number }
+        >;
+        assert.deepStrictEqual(Object.keys(places).toSorted(), ["checkout.html", "home.html"]);
+        const again = yield* Designs.make({
+          root,
+          copies: Effect.succeed([""]),
+          settled: Stream.never,
+          guide: Effect.succeed("http://127.0.0.1:3773/api/mate/design/guide"),
+        });
+        assert.strictEqual(yield* open(again), written);
+      }),
+    ),
+);
