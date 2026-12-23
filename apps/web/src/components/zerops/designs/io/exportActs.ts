@@ -373,7 +373,12 @@ export async function reactOf(session: DesignSession): Promise<string | null> {
     const text = session.files.get(selection.screen)?.text;
     const tree = session.tree(selection.screen);
     if (!text || !tree) return null;
-    const markup = selection.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
+    // The screen's own rules come with a piece of it: what it is leans on them.
+    const rules = text.match(/<style\b[^>]*>[\s\S]*?<\/style>/giu) ?? [];
+    const markup = [
+      ...rules,
+      ...selection.nodes.map((node) => nodeSource(text, tree, node).trim()),
+    ].join("\n");
     const first = tree.nodes.get(selection.nodes[0]!);
     const masks = await masksUnder(selection.screen, selection.nodes);
     return toReact({ name: first?.label ?? "Element", markup, parts, theme, masks });

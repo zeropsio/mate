@@ -696,7 +696,12 @@ function snapshotPage(
       attributes.src = element.currentSrc;
       attributes.alt = element.alt ?? "";
     }
-    if (tag === "a" && element.href) attributes.href = element.href;
+    // A link within the page itself (`#`, `#prices`) stays one: resolved, it would lead to wherever
+    // the page was read from (a pasted page's is the canvas).
+    if (tag === "a" && element.href) {
+      const written = element.getAttribute("href") ?? "";
+      attributes.href = written.startsWith("#") ? written : element.href;
+    }
     const placeholder = element.getAttribute("placeholder");
     if (placeholder) attributes.placeholder = placeholder;
     if (tag === "input" && element.type) attributes.type = element.type;

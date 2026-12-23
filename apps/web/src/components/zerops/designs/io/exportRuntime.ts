@@ -1428,7 +1428,13 @@ function exportRuntime(
     return [...(shaders ? ["shaders"] : []), ...(effects ? ["effects"] : [])];
   };
 
-  const draw = async (nodes: ReadonlyArray<string> | null, plain: boolean, vector: boolean) => {
+  /** `shownHeight`: the height the canvas shows the screen at, which a whole screen is drawn at. */
+  const draw = async (
+    nodes: ReadonlyArray<string> | null,
+    plain: boolean,
+    vector: boolean,
+    shownHeight: number | null,
+  ) => {
     missing = new Set<string>();
     const node = nodes !== null && nodes.length > 0 ? nodes : null;
     const targets = node
@@ -1438,16 +1444,23 @@ function exportRuntime(
       throw new Error("That element is not on the screen.");
     const shown = targets as Element[];
     const page = document.documentElement;
-    // A screen's file is exactly the screen: the frame is its width, and its height where it says
-    // one; else as high as the canvas measures it. What sticks out (a picture a mask cuts, a layer
-    // over the edge) widens nothing.
+    // A screen's file is exactly the frame the canvas shows: its width, and the height the canvas
+    // gives it (the one it names, else what it holds, at least its device's height: things that all
+    // stand free hold no height of their own). What sticks out (a picture a mask cuts, a layer over
+    // the edge) widens nothing.
     const declared = /\bheight\s*=\s*\d/u.test(
       document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
     );
     const pageWidth = window.innerWidth;
     const pageHeight = declared
       ? window.innerHeight
-      : Math.ceil(Math.max(document.body.scrollHeight, page.getBoundingClientRect().height));
+      : Math.ceil(
+          Math.max(
+            shownHeight ?? 0,
+            document.body.scrollHeight,
+            page.getBoundingClientRect().height,
+          ),
+        );
     const unionOf = (rects: ReadonlyArray<DOMRect>) => {
       const left = Math.min(...rects.map((rect) => rect.left));
       const top = Math.min(...rects.map((rect) => rect.top));
@@ -1572,6 +1585,7 @@ function exportRuntime(
         nodes?: ReadonlyArray<string> | null;
         plain?: boolean;
         vector?: boolean;
+        height?: number;
       };
     };
     if (
@@ -1588,6 +1602,7 @@ function exportRuntime(
           data.message?.nodes ?? null,
           data.message?.plain === true,
           data.message?.vector === true,
+          typeof data.message?.height === "number" ? data.message.height : null,
         ),
       )
       .then(

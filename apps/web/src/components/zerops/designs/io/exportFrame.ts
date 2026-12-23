@@ -151,6 +151,8 @@ export async function drawScreen(
   if (composed === null || tree === null) throw new Error("That screen is gone.");
   const { page, left } = composed;
   const width = tree.head.width;
+  // The frame the canvas shows: the height the screen names, else the one the canvas gives it (what
+  // it holds, at least its device's height), never what its flowing content alone measures.
   const height = tree.head.height ?? session.heights.get(screen) ?? 900;
 
   const frame = document.createElement("iframe");
@@ -192,6 +194,7 @@ export async function drawScreen(
               message: {
                 id,
                 nodes: node === null ? null : typeof node === "string" ? [node] : node,
+                height,
                 plain: options.plain === true,
                 vector: options.vector === true,
               },

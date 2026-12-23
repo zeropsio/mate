@@ -151,7 +151,9 @@ function write(node: ChildNode, indent: string, writing: Writing): string {
   if (node.nodeName === "#comment" || !isElement(node)) return "";
   const element = node;
   const tag = element.tagName;
-  if (tag === "script" || tag === "style") return "";
+  // A screen file's head (its name, its width) and its rules are no part of what it draws.
+  if (tag === "script" || tag === "style" || tag === "title" || tag === "meta" || tag === "link")
+    return "";
   if (tag === "slot") {
     const name = element.attrs.find((attribute) => attribute.name === "name")?.value;
     const prop = name ? propName(name) : "children";
@@ -339,6 +341,29 @@ function themeCssOf(theme: string | null): string {
   );
 }
 
+/** The text of every `<style>` in a piece of markup (a part's template content too), in order. */
+function styleRulesOf(parent: ParentNode): string {
+  const out: string[] = [];
+  const visit = (node: ParentNode) => {
+    for (const child of node.childNodes) {
+      if (!isElement(child)) continue;
+      if (child.tagName === "style") {
+        const text = child.childNodes
+          .map((each) => (each as { value?: string }).value ?? "")
+          .join("")
+          .trim();
+        if (text !== "") out.push(text);
+        continue;
+      }
+      visit(
+        child.tagName === "template" ? (child as DefaultTreeAdapterTypes.Template).content : child,
+      );
+    }
+  };
+  visit(parent);
+  return out.join("\n");
+}
+
 /**
  * The module for a screen (its body) or an element (its markup): its components first, each once,
  * then the screen as the default export.
@@ -371,6 +396,16 @@ export function toReact(input: {
     }
   }
   const theme = themeCssOf(input.theme);
+  // The page's own rules (a `<style>` a pasted page or a Mate wrote) are no JSX: they travel as
+  // CSS beside the theme's, so what leans on them keeps its look.
+  const rules = [
+    styleRulesOf(fragment),
+    ...[...written.keys()].map((name) =>
+      styleRulesOf(parseFragment(input.parts.get(partFileOf(name)) ?? "")),
+    ),
+  ]
+    .filter((each) => each !== "")
+    .join("\n");
   const jsx =
     body.length === 1
       ? body[0]!.replace(/^ {6}/gmu, "    ")
@@ -408,6 +443,11 @@ ${painted ? ownIds(jsx) : jsx}
     ...(theme
       ? [
           `\n/** The design's variables, as CSS: put them in the page's stylesheet beside Tailwind. */\nexport const themeCss = ${JSON.stringify(theme)};`,
+        ]
+      : []),
+    ...(rules
+      ? [
+          `\n/** The page's own rules, as CSS: put them in the page's stylesheet beside Tailwind. */\nexport const pageCss = ${JSON.stringify(rules)};`,
         ]
       : []),
     ...[...written.values()].map((text) => `\n${text}`),

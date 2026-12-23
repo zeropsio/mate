@@ -53,6 +53,24 @@ export interface BringInHost {
   readonly ask?: ((ask: PreparedAsk) => void) | undefined;
 }
 
+/** A whole HTML file: its doctype, its root or its head first. */
+const WHOLE_PAGE = /^(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s+html|html[\s>]|head[\s>])/iu;
+
+/** The words of a page's own `<title>`, when it names itself. */
+const titleOf = (html: string): string | null => {
+  const words = /<title[^>]*>([\s\S]*?)<\/title>/iu
+    .exec(html)?.[1]
+    ?.replace(/<[^>]*>/gu, "")
+    .replace(/&amp;/gu, "&")
+    .replace(/&lt;/gu, "<")
+    .replace(/&gt;/gu, ">")
+    .replace(/&quot;/gu, '"')
+    .replace(/&#39;/gu, "'")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return words ? words : null;
+};
+
 const PICTURE_ADDRESS = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/iu;
 
 const stemOf = (name: string) =>
@@ -85,6 +103,9 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
       { kind: PICTURE_ADDRESS.test(new URL(text).pathname) ? "picture-url" : "page", url: text },
     ];
   }
+  // A whole page's file (its source pasted as words) is a page from elsewhere, never the canvas's
+  // own copy of an element: it is cleaned as one, its own rules turned into the screen's words.
+  if (WHOLE_PAGE.test(text)) return [{ kind: "html", html: text, own: false }];
   if (html.trim() !== "") {
     return [{ kind: "html", html: cleanCopiedHtml(html), own: html.trim() === text }];
   }
@@ -325,13 +346,16 @@ async function bringOne(
       }
       const html = entry.own ? entry.html : (cleaned?.html ?? entry.html);
       if (place) return insert(html);
-      // A screen of the piece's own size, not a page's.
+      // A screen of the piece's own size, not a page's, called as the page calls itself.
+      // A whole page flows: it names no height, so it grows as it is changed.
+      const title = titleOf(entry.html) ?? "Pasted";
+      const page = WHOLE_PAGE.test(entry.html);
       return newScreen(
-        "Pasted",
+        title,
         screenFile({
-          title: "Pasted",
+          title,
           width: cleaned ? Math.max(40, cleaned.width) : 1440,
-          height: cleaned && cleaned.height > 0 ? cleaned.height : null,
+          height: !page && cleaned && cleaned.height > 0 ? cleaned.height : null,
           body: html,
         }),
       );
