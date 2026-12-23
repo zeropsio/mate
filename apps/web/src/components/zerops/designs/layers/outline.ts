@@ -21,6 +21,8 @@ import { followNodes } from "@t3tools/shared/design/tree";
 
 export const SCREEN_ROW = 44;
 export const ELEMENT_ROW = 28;
+/** An element's row under a finger: a whole target tall, so no row's press reaches into the next. */
+export const ELEMENT_ROW_FINGER = 44;
 
 /** Which elements a filter of the list keeps, by what they are. */
 export const KIND_GROUPS = [
@@ -324,6 +326,8 @@ export interface OutlineInput {
   readonly filter: LayerFilter;
   /** The component a use draws, as its file reads: what the use holds, listed under it. */
   readonly inside: (screen: string, instance: NodeId) => ScreenTree | null;
+  /** How tall an element's row is: `ELEMENT_ROW`, or a finger's where one points. */
+  readonly elementRow?: number;
 }
 
 const isHidden = (node: ScreenNode) => node.attributes.has("hidden");
@@ -344,6 +348,7 @@ const wordsBeside = (node: ScreenNode): string | null =>
 
 export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
   const rows: LayerRow[] = [];
+  const elementRow = input.elementRow ?? ELEMENT_ROW;
   let top = 0;
   const push = (row: Omit<LayerRow, "top">) => {
     rows.push({ ...row, top });
@@ -418,7 +423,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
           absolute: node.layer.absolute,
           within: false,
           version: false,
-          height: ELEMENT_ROW,
+          height: elementRow,
         });
       }
       if (found.length === 0) continue;
@@ -458,7 +463,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         absolute: node.layer.absolute,
         within,
         version: false,
-        height: ELEMENT_ROW,
+        height: elementRow,
       });
       if (!rowOpen) return;
       const inside = within || selected.has(id);
@@ -507,7 +512,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         absolute: node.layer.absolute,
         within: false,
         version: false,
-        height: ELEMENT_ROW,
+        height: elementRow,
       });
       if (rowOpen)
         for (const child of node.children) visitInner(instance, part, child, depth + 1, dim);

@@ -284,10 +284,14 @@ export function LayoutSection({
         />
       </InspectorRow>
       {laidOut ? (
-        // The pad is as tall as the two fields beside it: where the children stand, and how far apart.
-        <div className="grid grid-cols-2 gap-x-2">
+        // The pad is as tall as the two fields beside it: where the children stand, and how far
+        // apart. Under a finger its nine places take the whole width, the two fields a row under it.
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 pointer-coarse:grid-cols-1">
           <AlignmentPad hands={hands} mode={mode} />
-          <div className="flex min-w-0 flex-col gap-1.5" data-row="layout.gap">
+          <div
+            className="flex min-w-0 flex-col gap-1.5 pointer-coarse:grid pointer-coarse:grid-cols-2 pointer-coarse:gap-x-2"
+            data-row="layout.gap"
+          >
             <NumberProp
               hands={hands}
               label={<MoveHorizontalIcon />}

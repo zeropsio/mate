@@ -209,7 +209,7 @@ export function TypeSection({
           rest="0px"
         />
       </InspectorRow>
-      <InspectorRow row="type.align">
+      <InspectorRow apart row="type.align">
         <Choices
           choices={TEXT_ALIGNS}
           disabled={!mayEdit}

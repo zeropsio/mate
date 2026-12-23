@@ -208,7 +208,8 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
         )}
       </span>
       {renaming ? null : (
-        <span className="flex shrink-0 items-center text-icon-muted">
+        // Under a finger Lock and Hide stand a whole target apart.
+        <span className="flex shrink-0 items-center text-icon-muted pointer-coarse:gap-6">
           {props.changed ? (
             <span className="mx-1 flex text-component">
               <Dot aria-label="Changed here" size="sm" tone="current" />

@@ -229,10 +229,6 @@ function FoldedTools({
  */
 export function ZoomMenu() {
   const zoom = useDesignSession((s) => s.view.zoom);
-  const zoomTo = useDesignSession((s) => s.zoomTo);
-  const fit = useDesignSession((s) => s.fit);
-  const fitSelection = useDesignSession((s) => s.fitSelection);
-  const hasSelection = useDesignSession((s) => s.selection.kind !== "none");
   return (
     <Menu>
       <Tip label="Zoom">
@@ -243,15 +239,39 @@ export function ZoomMenu() {
         </MenuTrigger>
       </Tip>
       <MenuPopup align="end" side="bottom">
-        {/* Each named and keyed as its act is, in ⌘P and the shortcuts sheet. */}
-        <ZoomItem act="zoom-fit" onClick={() => fit()} />
-        <ZoomItem act="zoom-selection" disabled={!hasSelection} onClick={() => fitSelection()} />
-        <ZoomItem act="zoom-100" onClick={() => zoomTo(1)} />
-        <MenuSeparator />
-        <ZoomItem act="zoom-in" keepOpen onClick={() => zoomTo(zoom * 2)} />
-        <ZoomItem act="zoom-out" keepOpen onClick={() => zoomTo(zoom / 2)} />
+        <ZoomItems />
       </MenuPopup>
     </Menu>
+  );
+}
+
+/** The zoom's acts as a menu's rows, each named and keyed as its act is in ⌘P and the shortcuts sheet. */
+function ZoomItems() {
+  const zoom = useDesignSession((s) => s.view.zoom);
+  const zoomTo = useDesignSession((s) => s.zoomTo);
+  const fit = useDesignSession((s) => s.fit);
+  const fitSelection = useDesignSession((s) => s.fitSelection);
+  const hasSelection = useDesignSession((s) => s.selection.kind !== "none");
+  return (
+    <>
+      <ZoomItem act="zoom-fit" onClick={() => fit()} />
+      <ZoomItem act="zoom-selection" disabled={!hasSelection} onClick={() => fitSelection()} />
+      <ZoomItem act="zoom-100" onClick={() => zoomTo(1)} />
+      <MenuSeparator />
+      <ZoomItem act="zoom-in" keepOpen onClick={() => zoomTo(zoom * 2)} />
+      <ZoomItem act="zoom-out" keepOpen onClick={() => zoomTo(zoom / 2)} />
+    </>
+  );
+}
+
+/** The zoom behind the corner bar's More, where its number has no room: the number heads its acts. */
+export function ZoomGroup() {
+  const zoom = useDesignSession((s) => s.view.zoom);
+  return (
+    <MenuGroup>
+      <MenuGroupLabel>Zoom {Math.round(zoom * 100)}%</MenuGroupLabel>
+      <ZoomItems />
+    </MenuGroup>
   );
 }
 
@@ -280,7 +300,8 @@ const HISTORY_SHOWN = 8;
 
 /**
  * Back and forward in the person's own changes, and everybody's latest ones behind the small
- * arrow. They stand in the navigation corner at every width: a finger slips on a phone first.
+ * arrow. Undo stands in the navigation corner at every width: a finger slips on a phone first.
+ * Forward and the latest changes leave a narrow canvas's bar (`RedoItem` behind its More).
  */
 export function UndoPresses() {
   const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
@@ -294,35 +315,33 @@ export function UndoPresses() {
           <Undo2Icon aria-hidden />
         </Button>
       </Tip>
-      <Tip keys={actById("redo")?.keys} label={actById("redo")?.name ?? "Redo"} side="bottom">
-        <Button aria-label="Redo" disabled={!canRedo} onClick={redo} size="icon-sm" variant="ghost">
-          <Redo2Icon aria-hidden />
-        </Button>
-      </Tip>
-      <span className="contents @max-md:hidden">
+      <span className="contents @max-lg:hidden">
+        <Tip keys={actById("redo")?.keys} label={actById("redo")?.name ?? "Redo"} side="bottom">
+          <Button
+            aria-label="Redo"
+            disabled={!canRedo}
+            onClick={redo}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <Redo2Icon aria-hidden />
+          </Button>
+        </Tip>
         <ChangeHistory />
       </span>
     </>
   );
 }
 
-/** Back and forward as a menu's rows, where the corner bar has no room for their presses. */
-export function UndoItems() {
-  const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
+/** Forward as a menu's row, where the corner bar has no room for its press. */
+export function RedoItem() {
   const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
-  const undo = useDesignSession((s) => s.undoChange);
   const redo = useDesignSession((s) => s.redoChange);
   return (
-    <>
-      <MenuItem disabled={!canUndo} onClick={undo}>
-        <Undo2Icon aria-hidden />
-        {actById("undo")?.name ?? "Undo"}
-      </MenuItem>
-      <MenuItem disabled={!canRedo} onClick={redo}>
-        <Redo2Icon aria-hidden />
-        {actById("redo")?.name ?? "Redo"}
-      </MenuItem>
-    </>
+    <MenuItem disabled={!canRedo} onClick={redo}>
+      <Redo2Icon aria-hidden />
+      {actById("redo")?.name ?? "Redo"}
+    </MenuItem>
   );
 }
 

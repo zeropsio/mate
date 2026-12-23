@@ -34,8 +34,14 @@ const toggleVariants = cva(
         segmented: "h-6 min-w-0 rounded-control px-2.5 text-caption sm:text-caption",
         /** A lone segment beside a head's small presses: their words and, on its track, their height. */
         "segmented-body": "h-7 min-w-0 rounded-control px-2 sm:h-6",
-        /** One of the nine places on a dense panel's 3 × 3 pad: three rows as tall as two fields. */
-        pad: "h-4.5 min-w-0 rounded-mark px-0",
+        /**
+         * One of the nine places on a dense panel's 3 × 3 pad: three rows as tall as two fields;
+         * under a finger each place is a whole target.
+         */
+        pad: "h-4.5 min-w-0 rounded-mark px-0 pointer-coarse:h-11",
+        /** A choice on a dense panel's track: under a finger as tall as the fields beside it. */
+        dense:
+          "h-6 min-w-0 rounded-control px-2.5 text-caption pointer-coarse:h-10 sm:text-caption",
         /** A segmented choice inside a dense row. */
         "segmented-sm": "h-5.5 min-w-0 rounded-control px-2.5 text-caption sm:text-caption",
         sm: "h-8 min-w-8 px-[calc(--spacing(1.5)-1px)] sm:h-7 sm:min-w-7",

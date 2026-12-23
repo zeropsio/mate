@@ -57,7 +57,8 @@ export function WhereIAm() {
             </Text>
           ) : null}
           <InlineButton
-            className={index === 0 ? "max-w-24 min-w-0 shrink-0" : "min-w-0 shrink"}
+            // Under a finger a part's target is 44 px tall and 4 px wider than its word to either side.
+            className={`relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 ${index === 0 ? "max-w-24 min-w-0 shrink-0" : "min-w-0 shrink"}`}
             onClick={() => select(part.id)}
             tone="muted"
           >

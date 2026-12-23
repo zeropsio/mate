@@ -19,7 +19,7 @@ function ToggleGroup({
   size = variant === "segmented" || variant === "pill"
     ? variant
     : variant === "dense"
-      ? "segmented"
+      ? "dense"
       : "default",
   orientation = "horizontal",
   children,

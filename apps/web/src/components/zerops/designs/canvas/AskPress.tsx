@@ -50,11 +50,12 @@ export function AskPress({
         <Menu>
           <Tip label={`More to ask ${mate}`}>
             <MenuTrigger
-              render={
-                <Button aria-label={`More to ask ${mate}`} size="icon-xs" variant="primary" />
-              }
+              render={<Button aria-label={`More to ask ${mate}`} size="xs" variant="primary" />}
             >
-              <ChevronUpIcon aria-hidden />
+              {/* Under a finger the press is a whole target wide, beside Ask and never over it. */}
+              <span className="flex pointer-coarse:px-2.5">
+                <ChevronUpIcon aria-hidden />
+              </span>
             </MenuTrigger>
           </Tip>
           <MenuPopup align="end" side="top">

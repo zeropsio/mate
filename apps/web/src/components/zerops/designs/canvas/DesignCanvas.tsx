@@ -84,7 +84,7 @@ import { HeadActs, HeadMore } from "./HeadActs";
 import { CARD_EDGE, CARD_TOP } from "./cards";
 import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
-import { CanvasToolbar, UndoItems, UndoPresses, ZoomMenu } from "./CanvasToolbar";
+import { CanvasToolbar, RedoItem, UndoPresses, ZoomGroup, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
 import { play, playFrom, present } from "../io/playing";
 import { nextPageName } from "./canvasActs";
@@ -531,6 +531,11 @@ function CanvasStage({
     footInsets.current = insetLeft + insetRight;
   }, [insetLeft, insetRight]);
 
+  // The two corner bars, and whether the zoom's number still has room between them.
+  const [leftBar, setLeftBar] = useState<HTMLElement | null>(null);
+  const [rightBar, setRightBar] = useState<HTMLElement | null>(null);
+  const zoomBehind = useZoomBehind(stage, leftBar, rightBar);
+
   useCanvasHands(stage, store, {
     onAsk,
     onFind: () => findLayer(store),
@@ -740,6 +745,7 @@ function CanvasStage({
         </FirstSheet>
       ) : null}
       <HandMarks
+        barRef={setRightBar}
         onStop={onStopHand}
         room={room}
         view={
@@ -749,7 +755,7 @@ function CanvasStage({
               {share}
               {hasScreens ? <PlayPresses onOpen={onOpen} /> : null}
               <PageChooser />
-              <ZoomMenu />
+              {zoomBehind ? null : <ZoomMenu />}
               {inspector && roomForOne ? (
                 <Tip label="Properties" side="bottom">
                   <Button
@@ -799,7 +805,7 @@ function CanvasStage({
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
       ) : null}
-      <div className="absolute top-3 empty:hidden" style={{ left: 12 }}>
+      <div className="absolute top-3 empty:hidden" ref={setLeftBar} style={{ left: 12 }}>
         {past ? (
           // An earlier state looked at: the corner is its own bar, back to now first.
           past
@@ -851,14 +857,11 @@ function CanvasStage({
                   );
                 })
               : null}
-            {open && mayEdit ? (
-              <span className="contents @max-lg:hidden">
-                <UndoPresses />
-              </span>
-            ) : null}
+            {open && mayEdit ? <UndoPresses /> : null}
             {open ? (
               <span className="contents @lg:hidden">
                 <BarMore
+                  zoom={zoomBehind}
                   onPage={(page) => {
                     store.getState().setColumnPage(page);
                     setFront("list");
@@ -1029,9 +1032,16 @@ const COLUMN_PAGES = [
 
 /**
  * What the corner bar has no room for on a narrow canvas, behind one press and named in full: the
- * left card's other pages, and back and forward in the person's own changes.
+ * left card's other pages, forward in the person's own changes, and the zoom where its number has
+ * no room beside who is at work (`useZoomBehind`). Undo and Stop never go behind it.
  */
-function BarMore({ onPage }: { readonly onPage: (page: "components" | "variables") => void }) {
+function BarMore({
+  onPage,
+  zoom,
+}: {
+  readonly onPage: (page: "components" | "variables") => void;
+  readonly zoom: boolean;
+}) {
   const mayEdit = useDesignSession((s) => s.mayEdit);
   return (
     <Menu>
@@ -1050,12 +1060,47 @@ function BarMore({ onPage }: { readonly onPage: (page: "components" | "variables
         {mayEdit ? (
           <>
             <MenuSeparator />
-            <UndoItems />
+            <RedoItem />
+          </>
+        ) : null}
+        {zoom ? (
+          <>
+            <MenuSeparator />
+            <ZoomGroup />
           </>
         ) : null}
       </MenuPopup>
     </Menu>
   );
+}
+
+/** Between the corner bars, as between a bar and its card. */
+const BARS_APART = 8;
+/** What the zoom's number takes in its bar: its press and the gap before it, under a finger. */
+const ZOOM_ROOM = 72;
+
+/**
+ * Whether the zoom's number has left the view's bar for the corner bar's More: once the two bars
+ * would touch, and until there is room for it again. Read where the bars' sizes change, never
+ * guessed from who is here.
+ */
+function useZoomBehind(
+  stage: HTMLElement | null,
+  left: HTMLElement | null,
+  right: HTMLElement | null,
+): boolean {
+  const [behind, setBehind] = useState(false);
+  useEffect(() => {
+    if (!stage || !left || !right) return;
+    const read = () => {
+      const free = right.getBoundingClientRect().left - left.getBoundingClientRect().right;
+      setBehind((was) => free < BARS_APART + (was ? ZOOM_ROOM : 0));
+    };
+    const observer = new ResizeObserver(read);
+    for (const each of [stage, left, right]) observer.observe(each);
+    return () => observer.disconnect();
+  }, [stage, left, right]);
+  return behind;
 }
 
 /** Where an element stands from the window's left, no glide it is in counted. */

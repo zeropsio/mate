@@ -518,7 +518,7 @@ function PlayerHead(props: {
   return (
     <div
       aria-label="Player"
-      className="absolute inset-x-0 top-0 flex h-12 items-center gap-1 px-2"
+      className="absolute inset-x-0 top-0 flex h-12 items-center gap-1 px-2 pointer-coarse:gap-4"
       role="toolbar"
     >
       <Tip keys="Esc" label="Leave the player" side="bottom">
@@ -605,7 +605,11 @@ function PlayerHead(props: {
       <span className="flex-1" />
       {/* The same page as each device it is drawn for shows it. */}
       {playing.kind === "play" && siblings.length > 1 ? (
-        <span aria-label="Device" className="me-2 flex items-center gap-1" role="group">
+        <span
+          aria-label="Device"
+          className="me-2 flex items-center gap-1 pointer-coarse:gap-4"
+          role="group"
+        >
           {siblings.map((each) => {
             const Icon = DEVICE_ICON[each.device];
             const on = each.screen === screen;

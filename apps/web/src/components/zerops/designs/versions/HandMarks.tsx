@@ -91,10 +91,13 @@ export function handWho(hand: DesignHand): string {
 }
 
 export const HandMarks = memo(function HandMarks({
+  barRef,
   onStop,
   room,
   view,
 }: {
+  /** The view's bar as an element, for whoever lays out beside it. */
+  readonly barRef?: (bar: HTMLElement | null) => void;
   /** Stops one subagent, or a turn with its subagents; what they wrote stays. Absent: no stop here. */
   readonly onStop?: ((stop: DesignHandStop) => void) | undefined;
   /** Everyone else who has the design open; absent: nobody is met here. */
@@ -243,6 +246,7 @@ export const HandMarks = memo(function HandMarks({
         lately={lately.length === 0 ? null : <ChangedLately lately={lately} />}
         onStop={onStop}
         people={people.length === 0 ? null : <RoomFaces people={people} />}
+        barRef={barRef}
         view={view}
       />
     </>
@@ -974,6 +978,7 @@ const whoKey = (hand: DesignHand): string => `${hand.by}\u0000${hand.of ?? ""}\u
  * (a turn or subagent that has not written yet) goes to where its pointer waits.
  */
 function DrawingNow({
+  barRef,
   hands,
   lately,
   onStop,
@@ -988,6 +993,7 @@ function DrawingNow({
   /** The people here, before the Mates: always shown, the way to each of them. */
   readonly people: ReactNode;
   readonly view: ReactNode;
+  readonly barRef: ((bar: HTMLElement | null) => void) | undefined;
   /** Who is at work but has not written yet, each where its waiting pointer stands. */
   readonly waiting: ReadonlyArray<DesignHand>;
 }) {
@@ -1030,7 +1036,12 @@ function DrawingNow({
     });
   };
   return (
-    <div className="pointer-events-auto absolute top-3" data-canvas-chrome style={{ right: 12 }}>
+    <div
+      className="pointer-events-auto absolute top-3"
+      data-canvas-chrome
+      ref={barRef}
+      style={{ right: 12 }}
+    >
       <Toolbar aria-label="Who is here, and the view" size="stage">
         {lately}
         {people}
@@ -1072,7 +1083,12 @@ function DrawingNow({
           );
         })}
         {stop}
-        {anyone && view ? <Separator className="mx-1 h-4" orientation="vertical" /> : null}
+        {anyone && view ? (
+          // On a narrow canvas the bar's own gaps part who is here from the view.
+          <span className="contents @max-lg:hidden">
+            <Separator className="mx-1 h-4" orientation="vertical" />
+          </span>
+        ) : null}
         {view}
       </Toolbar>
     </div>

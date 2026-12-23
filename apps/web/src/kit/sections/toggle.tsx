@@ -31,6 +31,7 @@ const SIZES = variantsOf<ToggleSize>({
   "segmented-body": true,
   "segmented-sm": true,
   pad: true,
+  dense: true,
 });
 
 function ToggleSpecimens() {

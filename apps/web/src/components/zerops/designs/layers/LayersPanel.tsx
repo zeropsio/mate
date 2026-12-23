@@ -10,6 +10,8 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+
 import type { DesignPart, NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { THEME_FILE, designFileKind, versionSets } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, readPart } from "@t3tools/shared/design/parts";
@@ -49,6 +51,8 @@ import {
   KIND_GROUPS,
   keysAbove,
   keysInside,
+  ELEMENT_ROW,
+  ELEMENT_ROW_FINGER,
   outlineRows,
   rowAt,
   rowFor,
@@ -66,6 +70,8 @@ const OVERSCAN = 280;
  * the window of rows as it is renders nothing.
  */
 const WINDOW_STEP = 140;
+/** A finger that moved less than this between landing and lifting pressed; more, it scrolled. */
+const FINGER_SLOP = 10;
 /** How long new and gone rows take to settle, and the most of them that do. */
 const SETTLES_MS = 260;
 const MOST_MOVING = 24;
@@ -238,6 +244,8 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         : null,
     [selection],
   );
+  // Under a finger a row is a whole target tall: the list places and windows its rows by that.
+  const finger = useMediaQuery("(pointer: coarse)");
   const rows = useMemo(
     () =>
       outlineRows({
@@ -251,9 +259,10 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         selected,
         filter,
         inside: (screen, instance) => partTreeOf(session.getState(), screen, instance),
+        elementRow: finger ? ELEMENT_ROW_FINGER : ELEMENT_ROW,
       }),
     // The identities are asked for as the rows are built: again whenever the files change.
-    [listed, names, files, open, everything, selected, filter, layers, session, themeShown], // eslint-disable-line react-hooks/exhaustive-deps
+    [listed, names, files, open, everything, selected, filter, layers, session, themeShown, finger], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const index = useMemo(() => new Map(rows.map((row, at) => [row.key, at])), [rows]);
   const total = rows.length === 0 ? 0 : rows.at(-1)!.top + rows.at(-1)!.height;
@@ -565,6 +574,8 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
 
   /** A plain press on one of several selected rows waits for the release: a drag takes them all. */
   const held = useRef<LayerRow | null>(null);
+  // The row a finger landed on, until it lifts or the list scrolls under it.
+  const fingerOn = useRef<{ row: LayerRow; x: number; y: number } | null>(null);
 
   // ── Keys ───────────────────────────────────────────────────────────────────────────────────
   const moveTo = (to: number, shift: boolean, step = 1) => {
@@ -718,6 +729,12 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         const row = rowOf(event.target);
         if (!row) return;
         event.currentTarget.focus({ preventScroll: true });
+        // A finger that lands may be about to scroll the list: it takes the row where it lifts
+        // without having moved, and never carries a layer away.
+        if (event.pointerType === "touch") {
+          fingerOn.current = { row, x: event.clientX, y: event.clientY };
+          return;
+        }
         const keys = { shift: event.shiftKey, meta: event.metaKey || event.ctrlKey };
         const several = selectedKeys.size > 1 && selectedKeys.has(row.key);
         if (several && !keys.shift && !keys.meta) held.current = row;
@@ -725,7 +742,11 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         if (mayEdit && !flat) drag.begin(event, row);
       }}
       onPointerLeave={() => session.getState().setHover(null)}
+      onPointerCancel={() => {
+        fingerOn.current = null;
+      }}
       onPointerMove={(event) => {
+        if (event.pointerType === "touch") return;
         if (drag.move(event)) return;
         const row = rowOf(event.target);
         const now = session.getState().hover;
@@ -736,6 +757,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         }
       }}
       onPointerUp={(event) => {
+        const finger = fingerOn.current;
+        fingerOn.current = null;
+        if (finger) {
+          const moved = Math.hypot(event.clientX - finger.x, event.clientY - finger.y);
+          if (moved < FINGER_SLOP) select(finger.row, { shift: false, meta: false });
+          return;
+        }
         const dragged = drag.end(event);
         const row = held.current;
         held.current = null;

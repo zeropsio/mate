@@ -118,7 +118,7 @@ export function InspectorSection({
       }`}
       data-empty={empty ? "" : undefined}
     >
-      <header className="flex h-7 items-center justify-between gap-2">
+      <header className="flex h-7 items-center justify-between gap-2 pointer-coarse:h-11">
         <h3
           className={`truncate text-caption ${empty ? "font-medium text-muted-foreground" : "font-semibold text-foreground"}`}
         >
@@ -126,7 +126,9 @@ export function InspectorSection({
         </h3>
         {actions === undefined || looks ? null : (
           // A press's sign ends on the line every field ends on.
-          <span className="-me-1.25 flex shrink-0 items-center gap-0.5">{actions}</span>
+          <span className="-me-1.25 flex shrink-0 items-center gap-0.5 pointer-coarse:gap-5">
+            {actions}
+          </span>
         )}
       </header>
       {empty ? children : <div className="flex flex-col gap-1.5">{children}</div>}
@@ -149,6 +151,7 @@ export function InspectorRow({
   end,
   row,
   acts = false,
+  apart = false,
 }: {
   readonly label?: string;
   readonly above?: string;
@@ -158,6 +161,8 @@ export function InspectorRow({
   readonly end?: ReactNode;
   /** Its controls only act on the selection (align it, tidy it): one who only looks has no such row. */
   readonly acts?: boolean;
+  /** Under a finger each control takes a row of its own: two groups of four are too narrow halved. */
+  readonly apart?: boolean;
 }) {
   const looks = use(InspectorLooksOnly);
   const items = Children.toArray(children);
@@ -175,7 +180,9 @@ export function InspectorRow({
   return (
     <div className="flex flex-col has-[>[data-controls]:empty]:hidden" data-row={row}>
       {above === undefined ? null : (
-        <div className="flex h-5.5 items-center justify-between gap-2">
+        <div
+          className={`flex h-5.5 items-center justify-between gap-2 ${press === null ? "" : "pointer-coarse:h-11"}`}
+        >
           <Text truncate variant="meta">
             {above}
           </Text>
@@ -184,7 +191,7 @@ export function InspectorRow({
       )}
       {label === undefined ? (
         <div
-          className="grid min-h-7 items-center gap-x-2"
+          className={`grid min-h-7 items-center gap-x-2 pointer-coarse:min-h-11 ${apart ? "pointer-coarse:grid-cols-1! pointer-coarse:gap-y-1.5" : ""}`}
           data-controls
           style={{
             gridTemplateColumns: above === undefined && press !== null ? `${fields} auto` : fields,
@@ -196,7 +203,7 @@ export function InspectorRow({
           ) : null}
         </div>
       ) : (
-        <div className="grid min-h-7 grid-cols-2 items-center gap-x-2">
+        <div className="grid min-h-7 grid-cols-2 items-center gap-x-2 pointer-coarse:min-h-11">
           <TooltipWhole render={<Text truncate variant="meta" />} whole={label}>
             {label}
           </TooltipWhole>
@@ -230,7 +237,7 @@ export function SwitchRow({
   if (use(InspectorLooksOnly)) return on ? <PlainValue>{name}</PlainValue> : null;
   return (
     <label
-      className="flex h-7 cursor-pointer items-center justify-between gap-2 text-caption text-foreground"
+      className="flex h-7 cursor-pointer items-center justify-between gap-2 text-caption text-foreground pointer-coarse:h-11"
       data-row={row}
     >
       {name}

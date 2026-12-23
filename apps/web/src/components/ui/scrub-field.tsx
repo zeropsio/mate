@@ -217,11 +217,14 @@ export function ScrubField({
       />
       {end == null ? null : (
         // After the value, which starts at the field's other end: showing it moves nothing.
-        <span className="me-1 hidden shrink-0 items-center group-focus-within/scrub:flex group-hover/scrub:flex has-data-popup-open:flex pointer-coarse:flex">
+        // Under a finger its 20 px press keeps a target of its own: 12 px to either side.
+        <span className="me-1 hidden shrink-0 items-center group-focus-within/scrub:flex group-hover/scrub:flex has-data-popup-open:flex pointer-coarse:mx-3 pointer-coarse:flex">
           {end}
         </span>
       )}
-      {after == null ? null : <span className="flex shrink-0 items-center">{after}</span>}
+      {after == null ? null : (
+        <span className="flex shrink-0 items-center pointer-coarse:mx-2.5">{after}</span>
+      )}
     </span>
   );
 }
