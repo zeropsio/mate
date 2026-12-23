@@ -1,11 +1,12 @@
 import { expect, it } from "vite-plus/test";
 import { RunId } from "@t3tools/contracts";
-import { callItem, engineRow } from "../__fixtures__/mateEngine.ts";
+import { callItem, engineRow, workItem } from "../__fixtures__/mateEngine.ts";
 import { engineConversationScopes, engineFactId, engineRowsScope } from "../families/mateEngine.ts";
 import { emptyAccount, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
-import { designScreenOf, mateDesignHands } from "./mateDesignHands.ts";
+import { recordedMateFace } from "../../zerops/mateTints.ts";
+import { designScreenInCopy, designScreenOf, mateDesignHands } from "./mateDesignHands.ts";
 
 const ENV = "env-ada";
 const revision = { kind: "mate-conversation", environmentId: ENV, epoch: 1, seq: 1 } as const;
@@ -55,12 +56,25 @@ const rowOf = (conversationId: string, runId: string, agent?: object): Row => ({
   },
   revision,
 });
-const callOf = (runId: string, ordinal: number, state: "running" | "done", path: string): Row => {
+const itemRow = (item: ReturnType<typeof callItem>): Row => ({
+  family: "mateEngineItem",
+  id: engineFactId(ENV, item.id),
+  value: { ...item, environmentId: ENV },
+  revision,
+});
+const callOf = (
+  runId: string,
+  ordinal: number,
+  state: "running" | "done",
+  path: string,
+  helperId?: string,
+): Row => {
   const item = callItem(runId, ordinal, {
     step: "edit",
     tool: { name: "Write" },
     state,
     shows: { files: [{ path }] },
+    ...(helperId === undefined ? {} : { by: { kind: "helper" as const, helperId } }),
   });
   return {
     family: "mateEngineItem",
@@ -70,7 +84,7 @@ const callOf = (runId: string, ordinal: number, state: "running" | "done", path:
   };
 };
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (item.kind !== "known" || item.value.kind !== "call" || item.value.state !== "running") → if (item.kind !== "known" || item.value.kind !== "call" || item.value.state === "running")
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (item.kind !== "call" || item.state !== "running") continue; → if (item.kind !== "call" || item.state === "running") continue;
 it("PJ-DESIGNHANDS: A conversation whose open call writes a file of the design shows as a hand on that screen, a crewmate's under its own name; a finished call or a file outside the design shows none", () => {
   const state = held([
     rowOf("mine", "mine/r/1"),
@@ -92,13 +106,42 @@ it("PJ-DESIGNHANDS: A conversation whose open call writes a file of the design s
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (!inWorkspace.startsWith(folder)) return null; → if (!inWorkspace.includes(folder)) return null;
-it("PJ-DESIGNSCREEN: A file of the same folder in another copy of the code is no screen of the workspace's design", () => {
-  expect(
-    designScreenOf("/var/www/.leases/one/app/design/checkout/home.html", key.path, key.root),
-  ).toBeNull();
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | const screen = own ?? designScreenInCopy(changed, path); → const screen = own;
+it("PJ-DESIGNCOPY: A call writing the same design in another copy of the code shows as a hand on that screen, marked as in another copy; another design's file shows none", () => {
+  const state = held([
+    rowOf("crew", "crew/r/1", {
+      instanceId: "claude",
+      driver: "claude",
+      model: null,
+      profile: { kind: "crewmate", id: "ana", name: "Ana" },
+    }),
+    callOf("crew/r/1", 1, "running", "/var/www/.crew/ana-1/app/design/checkout/cart.html"),
+    callOf("crew/r/1", 2, "running", "/var/www/.crew/ana-1/app/design/onboarding/home.html"),
+  ]);
+  const hands = mateDesignHands.derive(readsOfState(state), key);
+  expect(hands.map(({ name, screen, copy }) => ({ name, screen, copy }))).toEqual([
+    { name: "Ana", screen: "cart.html", copy: true },
+  ]);
   expect(designScreenOf("/var/www/app/design/checkout/home.html", key.path, key.root)).toBe(
     "home.html",
   );
-  expect(designScreenOf("./app/design/checkout/theme.css", key.path, key.root)).toBe("theme.css");
+  expect(designScreenInCopy("design/checkout/home.html", key.path)).toBe("home.html");
+});
+
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | name: helper === null ? name : (helper.name ?? `${name}'s subagent`), → name,
+it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the screen it writes, named by what it was started for, in a tint other than its Mate's", () => {
+  const state = held([
+    rowOf("mine", "mine/r/1"),
+    itemRow(workItem("mine/r/1", 1, { work: "w-2", title: "Home · Centred story" })),
+    itemRow(workItem("mine/r/1", 2, { work: "w-3", title: "Home · Shelf first" })),
+    callOf("mine/r/1", 3, "running", "/var/www/app/design/checkout/home.v2.html", "w-2"),
+    callOf("mine/r/1", 4, "running", "/var/www/app/design/checkout/home.v3.html", "w-3"),
+  ]);
+  const hands = mateDesignHands.derive(readsOfState(state), key);
+  expect(hands.map(({ name, screen, by, of }) => ({ name, screen, by, of }))).toEqual([
+    { name: "Home · Centred story", screen: "home.v2.html", by: "subagent", of: "Your Mate" },
+    { name: "Home · Shelf first", screen: "home.v3.html", by: "subagent", of: "Your Mate" },
+  ]);
+  const mate = recordedMateFace(undefined).tint;
+  expect(new Set([mate, ...hands.map((hand) => hand.face)]).size).toBe(3);
 });

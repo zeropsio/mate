@@ -1,9 +1,14 @@
 /**
  * Who is writing a design's files now: a conversation of its Mate, the Mate's own or a crewmate's,
- * whose run has a call open that changes a file under the design's folder. Read from what the
- * account already holds (the Mate's conversation rows, the items of runs it follows, HQ's crew
- * digest), never asked of the Mate: a conversation the account does not follow shows no hand.
+ * or a subagent either started, whose run has a call open that changes a file of the design: under
+ * its folder, or under the same `design/<name>` in another copy of the code (a crewmate's or a
+ * lease's). Read from what the account already holds (the Mate's conversation rows, the items of
+ * runs it follows, HQ's crew digest), never asked of the Mate: a conversation the account does not
+ * follow shows no hand.
  */
+import type { Item } from "@t3tools/contracts";
+import { MATE_TINT_IDS } from "@t3tools/shared/brand";
+
 import { recordedMateFace } from "../../zerops/mateTints.ts";
 import { extractChangedFiles } from "../../work-log/activityNormalization.ts";
 import { engineFactId, engineRowsKey } from "../families/mateEngine.ts";
@@ -21,6 +26,12 @@ export interface MateDesignHand {
   readonly face: string;
   /** The file under the design's folder: `home.html`, `parts/button.html`. */
   readonly screen: string;
+  /** The Mate itself, a subagent it or a crewmate started, or a crewmate. */
+  readonly by: "mate" | "subagent" | "crewmate";
+  /** Whose subagent it is: the Mate's or the crewmate's name; null for no subagent. */
+  readonly of: string | null;
+  /** It writes the design in another copy of the code: what it writes shows once it is brought back. */
+  readonly copy: boolean;
 }
 
 export interface MateDesignHandsKey {
@@ -48,6 +59,20 @@ export function designScreenOf(changed: string, path: string, root: string | nul
   const folder = `${path.replace(/\/+$/u, "")}/`;
   if (!inWorkspace.startsWith(folder)) return null;
   const screen = inWorkspace.slice(folder.length);
+  return screen.length === 0 || screen.split("/").includes("..") ? null : screen;
+}
+
+/**
+ * The file of the design a path names in another copy of the code, by the design's own
+ * `design/<name>` folder; null when it names none, or names the design's own folder (`designScreenOf`).
+ */
+export function designScreenInCopy(changed: string, path: string): string | null {
+  const own = /(?:^|\/)(design\/[^/]+)\/*$/u.exec(path)?.[1];
+  if (own === undefined) return null;
+  const at = changed.lastIndexOf(`/${own}/`);
+  const start = at === -1 ? (changed.startsWith(`${own}/`) ? 0 : -1) : at + 1;
+  if (start === -1) return null;
+  const screen = changed.slice(start + own.length + 1);
   return screen.length === 0 || screen.split("/").includes("..") ? null : screen;
 }
 
@@ -82,15 +107,41 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           ? (crewmate?.displayName ?? profile.name)
           : (mate?.name ?? "Your Mate");
       const face = crewmate?.tint ?? mateFace;
+      const by = profile?.kind === "crewmate" ? "crewmate" : "mate";
       const run = engineFactId(environmentId, row.value.activeRunId);
+      const items: Array<Item> = [];
       for (const itemId of read.index("engineItemsOfRun", run)) {
         const item = read.fact("mateEngineItem", itemId);
-        if (item.kind !== "known" || item.value.kind !== "call" || item.value.state !== "running")
-          continue;
-        for (const changed of extractChangedFiles({ data: item.value.shows ?? null })) {
-          const screen = designScreenOf(changed, path, root);
-          if (screen !== null)
-            hands.push({ id: `${item.value.id}\u0000${screen}`, name, face, screen });
+        if (item.kind === "known") items.push(item.value);
+      }
+      // A subagent is named by what it was started for, and wears a tint the Mate does not.
+      const tints = MATE_TINT_IDS.filter((tint) => tint !== face);
+      const subagents = new Map<string, { readonly name: string | null; readonly face: string }>();
+      const subagentOf = (helperId: string, title: string | null = null) => {
+        const known = subagents.get(helperId);
+        if (known !== undefined) return known;
+        const made = { name: title, face: tints[subagents.size % tints.length] ?? face };
+        subagents.set(helperId, made);
+        return made;
+      };
+      for (const item of items)
+        if (item.kind === "work" && item.workKind === "helper") subagentOf(item.work, item.title);
+      for (const item of items) {
+        if (item.kind !== "call" || item.state !== "running") continue;
+        const helper = item.by.kind === "helper" ? subagentOf(item.by.helperId) : null;
+        for (const changed of extractChangedFiles({ data: item.shows ?? null })) {
+          const own = designScreenOf(changed, path, root);
+          const screen = own ?? designScreenInCopy(changed, path);
+          if (screen === null) continue;
+          hands.push({
+            id: `${item.id}\u0000${screen}`,
+            name: helper === null ? name : (helper.name ?? `${name}'s subagent`),
+            face: helper === null ? face : helper.face,
+            screen,
+            by: helper === null ? by : "subagent",
+            of: helper === null ? null : name,
+            copy: own === null,
+          });
         }
       }
     }
