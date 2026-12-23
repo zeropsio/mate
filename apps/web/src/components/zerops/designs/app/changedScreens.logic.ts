@@ -3,7 +3,8 @@
  * `design/<name>/` of a repository (the project's setup repository holds the project's designs),
  * and each changed screen is drawn before and after in the change's review.
  */
-import { designFileKind } from "@t3tools/shared/design/format";
+import { DESIGNS_FOLDER, designFileKind, PROJECT_HOME } from "@t3tools/shared/design/format";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 /** A file of a change as its review lists it. */
 interface ChangeFile {
@@ -36,4 +37,16 @@ export function changedDesigns(files: ReadonlyArray<ChangeFile>): ReadonlyArray<
     found.set(match[1]!, screens);
   }
   return [...found].map(([folder, screens]) => ({ folder, screens }));
+}
+
+/**
+ * Where a changed design stands on a Mate, as its list names it: the project's designs are kept in
+ * the application's setup repository at `design/<name>` and stand on every Mate of the project
+ * under the same folder (`PROJECT_HOME`). Null for a design in any other repository (a service's
+ * own code): where a Mate holds that is not known from the change.
+ */
+export function mateDesignPath(repo: string, folder: string): string | null {
+  return repo === RECIPE_REPO && folder.startsWith(`${DESIGNS_FOLDER}/`)
+    ? `${PROJECT_HOME}/${folder}`
+    : null;
 }

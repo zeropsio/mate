@@ -1092,6 +1092,7 @@ export function ChangeReviewView({
           fileAt={(path) => gitFileLink(repoAt, repoAt.sha, path)}
           files={readout.files}
           head={repoAt.sha}
+          mateProjectId={detail?.change.mateProjectId}
           onOpen={props.diffs?.ask}
           repo={repoAt.repo}
         />

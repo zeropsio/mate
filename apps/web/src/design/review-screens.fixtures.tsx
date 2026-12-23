@@ -8,6 +8,7 @@ import { ScreenChange } from "~/components/zerops/designs/app/ReviewScreens";
 
 import { CHECKOUT_PATH, PANEL_DESIGN_FILES } from "./designs.screens.fixtures";
 
+const ignore = () => undefined;
 const AFTER = PANEL_DESIGN_FILES[CHECKOUT_PATH]!;
 /** The design before the change: Home's headline shorter, its button another word. */
 const BEFORE: ReadonlyMap<string, DesignText> = new Map(
@@ -44,6 +45,8 @@ export function ReviewScreensSceneView(scene: ReviewScreensScene) {
       <ScreenChange
         after={scene.change === "removed" ? null : side(reading ? NOTHING : AFTER, reading)}
         before={scene.change === "added" ? null : side(reading ? NOTHING : BEFORE, reading)}
+        // As in a review of the project's own design: the page it leaves opens the design.
+        onOpen={ignore}
         screen={scene.screen}
       />
     </div>

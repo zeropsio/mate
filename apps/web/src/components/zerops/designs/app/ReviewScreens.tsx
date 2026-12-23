@@ -1,21 +1,27 @@
 /**
  * A change's screens in its review: each page of a design it touches as it stood before the change
  * and as the change leaves it (`ScreenChange`), from the change's own files at both commits; its
- * text diff is one press away under them. Read only while the review shows them.
+ * text diff is one press away under them. Read only while the review shows them. The page as the
+ * change leaves it is a press: it opens the design at that screen, with the change's Mate
+ * (`mateDesignPath`); a design whose place on a Mate the change does not say stays a picture.
  */
 import { ArrowRightIcon } from "lucide-react";
-import { useMemo, type ComponentProps } from "react";
+import { use, useMemo, type ComponentProps } from "react";
 
 import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
 import { useDesignAtRevision } from "~/zerops/designs/useDesignAtRevision";
+import { useOpenMate } from "~/zerops/useOpenMate";
 
+import { LeaveDialogContext } from "../../gitBrowser/GitBrowserLink";
 import { ReviewFiles } from "../../review/ZeropsReviewSurface";
 import { assetUrlOf, designScreens } from "../panel/designFiles";
+import { useDesignReveal } from "../panel/designReveal";
 import { ScreenPicture } from "../panel/ScreenPicture";
-import { changedDesigns, type ChangedDesign } from "./changedScreens.logic";
+import { changedDesigns, mateDesignPath, type ChangedDesign } from "./changedScreens.logic";
 import { sheetShapeOf } from "./turnDesigns.logic";
 import { screenNameIn } from "../screenName";
 
@@ -24,6 +30,8 @@ type FilesProps = ComponentProps<typeof ReviewFiles>;
 export interface ReviewScreensProps {
   readonly appId: string;
   readonly repo: string;
+  /** The change's Mate: a screen's picture opens the design with it. */
+  readonly mateProjectId: string | undefined;
   /** The change's merge base; null, there is nothing before it to draw. */
   readonly base: string | null;
   readonly head: string;
@@ -68,6 +76,27 @@ function ReviewDesign(props: ReviewScreensProps & { readonly design: ChangedDesi
     { appId: props.appId, repo: props.repo, sha: props.head, folder: design.folder, screens: is },
     true,
   );
+  const openMate = useOpenMate();
+  const leave = use(LeaveDialogContext);
+  const path = mateDesignPath(props.repo, design.folder);
+  const { mateProjectId } = props;
+  // The design at that screen, in the conversation of the change's Mate; the review closes for it.
+  const open =
+    path === null || mateProjectId === undefined
+      ? undefined
+      : (screen: string) => {
+          leave?.();
+          openMate({ projectId: mateProjectId }, (conversation) =>
+            useDesignReveal.getState().show(
+              { design: path, file: screen, lines: null },
+              {
+                conversation,
+                name: design.folder.slice(design.folder.lastIndexOf("/") + 1),
+                from: null,
+              },
+            ),
+          );
+        };
   return (
     <div className="flex flex-col gap-6">
       {design.screens.map((screen) => {
@@ -77,6 +106,7 @@ function ReviewDesign(props: ReviewScreensProps & { readonly design: ChangedDesi
             <ScreenChange
               after={screen.status === "deleted" ? null : after}
               before={screen.status === "added" ? null : before}
+              onOpen={open === undefined ? undefined : () => open(screen.file)}
               screen={screen.file}
             />
             {file === undefined ? null : (
@@ -114,6 +144,8 @@ export function ScreenChange(props: {
   readonly before: SideRead | null;
   /** Null: the change takes the page away. */
   readonly after: SideRead | null;
+  /** Opens the design at this screen; none where the change does not say where it stands. */
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const named = props.after ?? props.before;
   const title = named === null ? props.screen : screenNameIn(named.files, props.screen);
@@ -143,6 +175,7 @@ export function ScreenChange(props: {
         )}
         {props.after === null ? null : (
           <ScreenSide
+            onOpen={props.onOpen}
             quiet={false}
             read={props.after}
             screen={props.screen}
@@ -160,6 +193,7 @@ function ScreenSide(props: {
   readonly title: string;
   /** How it stood, beside how it is: it stands back. */
   readonly quiet: boolean;
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const { files, assets } = props.read;
   const inputs = useMemo(() => designScreens(files), [files]);
@@ -174,20 +208,34 @@ function ScreenSide(props: {
     };
   }, [props.screen, text]);
   if (text === undefined && !props.read.reading) return null;
+  const picture = (
+    <PictureFrame className="size-full" size="control" waiting={text === undefined}>
+      {text === undefined ? null : (
+        <ScreenPicture
+          assetUrl={assetUrl}
+          className="size-full"
+          design={inputs.page}
+          fromTop
+          text={text}
+          title={props.title}
+        />
+      )}
+    </PictureFrame>
+  );
   return (
     <span className={cn("flex min-w-0 basis-0", props.quiet && "opacity-70")} style={shape}>
-      <PictureFrame className="size-full" size="control" waiting={text === undefined}>
-        {text === undefined ? null : (
-          <ScreenPicture
-            assetUrl={assetUrl}
-            className="size-full"
-            design={inputs.page}
-            fromTop
-            text={text}
-            title={props.title}
-          />
-        )}
-      </PictureFrame>
+      {props.onOpen === undefined ? (
+        picture
+      ) : (
+        <Button
+          aria-label={`${props.title}: open it in the design`}
+          className="size-full"
+          onClick={props.onOpen}
+          variant="bare"
+        >
+          {picture}
+        </Button>
+      )}
     </span>
   );
 }
