@@ -1,6 +1,5 @@
 /** The organization Git overview renders the shared project and repository decisions. */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   gitOverviewGroups,
   gitStandingNotice,
@@ -12,24 +11,28 @@ import { hqKeptGitQuestions, type KeptGitQuestionView } from "@t3tools/client-ru
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { useAtomValue } from "@effect/atom-react";
-import { FolderGit2Icon, SearchIcon } from "lucide-react";
+import { FolderGit2Icon } from "lucide-react";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { shownHqMateIdentitiesAtom, type HqMateIdentity } from "@t3tools/client-runtime/data";
 import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { LogoTile } from "../ui/logo-tile";
-import { Section } from "../ui/section";
+import { List } from "../ui/list";
 import { Skeleton } from "../ui/skeleton";
-import { Tab, TabCount, TabLabel, TabPress, TabStrip } from "../ui/tab-strip";
-import ProjectCard, {
+import {
+  GitProjectGroup,
   GitRepositoryRows,
   GitSetup,
   GitStandingBadge,
   gitGroupFacts,
   type GitGroup,
   type GitLinks,
-} from "./GitProjectCard";
+} from "./GitProjectGroup";
+import { SettingsBarEnd } from "../settings/SettingsBar";
+import { SettingsRoutePage } from "../settings/SettingsRoutePage";
+import { SettingsGroup, SettingsPageContainer } from "../settings/settingsLayout";
+import { SettingsFind, SettingsViews } from "../settings/settingsParts";
+import { MateFace } from "./primitives";
 import { useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -48,13 +51,11 @@ import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
-import { ZeropsHostedFrame } from "./landing/ZeropsHostedFrame";
 import { gitPageOverview, gitPageState, type GitPageState } from "./ZeropsGitPage.logic";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { KeptCodeQuestion, useKeptCodeAnswer } from "./KeptCodeQuestion";
 import { CodeStandingActions, CodeStandingBanner } from "./CodeStandingActions";
 import { GitBrowserLink, useGitLinkProps } from "./gitBrowser/GitBrowserLink";
-import { InPhoneBar, useInPhoneBar } from "./system/PhoneBar";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -65,23 +66,31 @@ export type { GitPageState };
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
 
+/** The overview while its first list is read: a project's heading and its rows, as they will stand. */
 function Reading({ count = 3 }: { readonly count?: number }) {
   return (
     <Loading label="Projects and their repositories" data-zerops-surface="git-reading">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-12">
         {Array.from({ length: count }, (_, index) => (
-          <Card key={index} variant="sheet">
-            <div className="flex flex-col gap-4 px-5 py-4">
-              <Skeleton className="h-5 w-56" shape="pill" surface="card" />
-              {Array.from({ length: count - index }, (_, row) => (
-                <div className="flex items-center gap-3" key={row}>
-                  <Skeleton className="size-5.5" surface="card" />
-                  <Skeleton className="h-4 w-32" shape="pill" surface="card" />
-                  <Skeleton className="ms-24 h-4 w-40" shape="pill" surface="card" />
-                </div>
-              ))}
+          <div className="flex flex-col gap-3" key={index}>
+            <div className="flex h-7 items-center gap-2">
+              <Skeleton className="size-5" shape="pill" />
+              <Skeleton className="h-4 w-40" shape="pill" />
             </div>
-          </Card>
+            <Card>
+              <List>
+                {Array.from({ length: count - index }, (_, row) => (
+                  <div className="flex min-h-14 items-center gap-3 px-5" key={row}>
+                    <Skeleton className="size-8" surface="card" />
+                    <div className="flex flex-col gap-1.5">
+                      <Skeleton className="h-3.5 w-32" shape="pill" surface="card" />
+                      <Skeleton className="h-3 w-56" shape="pill" surface="card" />
+                    </div>
+                  </div>
+                ))}
+              </List>
+            </Card>
+          </div>
         ))}
       </div>
     </Loading>
@@ -102,53 +111,46 @@ type OverviewProps = {
   readonly onDelete?: ((appId: string) => void) | undefined;
   readonly onReview?: ((appId: string) => void) | undefined;
   readonly onOpenProject?: ((appId: string) => void) | undefined;
-  readonly chiefByApp?:
-    | ReadonlyMap<string, { readonly identity?: HqMateIdentity | undefined }>
+  readonly mateByApp?:
+    | ReadonlyMap<
+        string,
+        { readonly identity?: HqMateIdentity | undefined; readonly chief: boolean }
+      >
     | undefined;
   readonly repositoryHref?: ((appId: string, repo: string, view?: "changes") => string) | undefined;
   readonly onOpenRepository?: ((appId: string, repo: string, view?: "changes") => void) | undefined;
 };
 
-function GitOverviewFilter({
+/** Find in the bar: the field keeps the person's edit while the address takes it. */
+function GitOverviewFind({
   filter,
   onSearchChange,
-  wide = false,
-}: Pick<OverviewProps, "onSearchChange"> & { readonly filter: string; readonly wide?: boolean }) {
+}: Pick<OverviewProps, "onSearchChange"> & { readonly filter: string }) {
   const [text, setText] = useState(filter);
   const [previousFilter, setPreviousFilter] = useState(filter);
   if (filter !== previousFilter) {
     setPreviousFilter(filter);
     setText(filter);
   }
-
   return (
-    <InputGroup className={wide ? "w-full" : "w-72"}>
-      <InputGroupAddon>
-        <SearchIcon aria-hidden />
-      </InputGroupAddon>
-      <InputGroupInput
-        type="search"
-        size="sm"
-        aria-label="Find a project or repository"
-        placeholder="Find a project or repository"
-        value={text}
-        onChange={(event) => {
-          const nextFilter = event.currentTarget.value;
-          // Preserve the browser's edit while the route applies the search.
-          setText(nextFilter);
-          onSearchChange(
-            ({ filter: _filter, ...current }) =>
-              nextFilter === "" ? current : { ...current, filter: nextFilter },
-            true,
-          );
-        }}
-      />
-    </InputGroup>
+    <SettingsFind
+      label="Find a project or repository"
+      value={text}
+      onChange={(nextFilter) => {
+        setText(nextFilter);
+        onSearchChange(
+          ({ filter: _filter, ...current }) =>
+            nextFilter === "" ? current : { ...current, filter: nextFilter },
+          true,
+        );
+      }}
+    />
   );
 }
 
+type GitTab = "all" | "open" | "kept";
+
 function ZeropsGitOverview(props: OverviewProps) {
-  const inBar = useInPhoneBar();
   const { state, search, onSearchChange, standingOf, questions = [] } = props;
   const { tab, filter, needle, overview, shown, failure, reading, empty, showingLastReadList } =
     gitPageOverview(
@@ -157,71 +159,54 @@ function ZeropsGitOverview(props: OverviewProps) {
       (id) => standingOf(id).standing,
       questions.map(({ question }) => question),
     );
-  const selectTab = (id: string) => {
-    if (id === "all" || id === "open" || id === "kept") {
-      onSearchChange(
-        ({ tab: _tab, ...current }) => (id === "all" ? current : { ...current, tab: id }),
-        false,
-      );
-    }
+  const selectTab = (id: GitTab) => {
+    onSearchChange(
+      ({ tab: _tab, ...current }) => (id === "all" ? current : { ...current, tab: id }),
+      false,
+    );
   };
-  const card = (group: GitGroup) => {
-    const question = questions.find(({ question }) => question.appId === group.appId);
+  const group = (project: GitGroup) => {
+    const question = questions.find(({ question }) => question.appId === project.appId);
     return (
-      <ProjectCard
-        key={group.appId}
-        group={group}
-        view={standingOf(group.appId)}
+      <GitProjectGroup
+        key={project.appId}
+        group={project}
+        view={standingOf(project.appId)}
         question={question}
         answer={
           question === undefined || props.answer === undefined
             ? undefined
             : (choice) => props.answer!(question, choice)
         }
-        chief={props.chiefByApp?.get(group.appId)}
+        mate={props.mateByApp?.get(project.appId)}
         repositoryHref={props.repositoryHref}
         onOpenRepository={props.onOpenRepository}
         onOpenProject={
-          props.onOpenProject === undefined ? undefined : () => props.onOpenProject!(group.appId)
+          props.onOpenProject === undefined ? undefined : () => props.onOpenProject!(project.appId)
         }
-        onAddMate={() => props.onAddMate?.(group.appId)}
-        onDelete={() => props.onDelete?.(group.appId)}
-        onReview={() => props.onReview?.(group.appId)}
+        onAddMate={() => props.onAddMate?.(project.appId)}
+        onDelete={() => props.onDelete?.(project.appId)}
+        onReview={() => props.onReview?.(project.appId)}
       />
     );
   };
-  const tabs = [
-    { id: "all" as const, label: "All projects" },
-    { id: "open" as const, label: "Open changes", count: overview.openChanges },
-    { id: "kept" as const, label: "Kept code", count: overview.keptCount },
-  ];
-  const line = "Your organisation's code, by project.";
   const searchable = !(
     state.kind === "unread" ||
     state.kind === "refused" ||
     empty === "organization"
   );
+  const size =
+    tab === "kept"
+      ? overview.keptSize.complete
+        ? `${formatStorageBytes(overview.keptSize.bytes)} billed as storage`
+        : null
+      : `${String(overview.repositories)} ${oneOrMany(overview.repositories, "repository", "repositories")}${overview.size.complete ? ` · ${formatStorageBytes(overview.size.bytes)}` : ""}`;
   return (
-    <div className="flex flex-col gap-8" data-zerops-surface="git-overview">
-      {/* A phone's bar holds one line: the title there, its line and search under it in the page. */}
-      <InPhoneBar>
-        <PageHeader
-          title="Git"
-          line={inBar ? undefined : line}
-          actions={
-            searchable && !inBar ? (
-              <GitOverviewFilter filter={filter} onSearchChange={onSearchChange} />
-            ) : undefined
-          }
-        />
-      </InPhoneBar>
-      {inBar ? (
-        <div className="flex flex-col gap-3">
-          <Text variant="description">{line}</Text>
-          {searchable ? (
-            <GitOverviewFilter filter={filter} onSearchChange={onSearchChange} wide />
-          ) : null}
-        </div>
+    <div className="contents" data-zerops-surface="git-overview">
+      {searchable ? (
+        <SettingsBarEnd>
+          <GitOverviewFind filter={filter} onSearchChange={onSearchChange} />
+        </SettingsBarEnd>
       ) : null}
       {state.kind === "refused" ? (
         <Failure
@@ -234,51 +219,38 @@ function ZeropsGitOverview(props: OverviewProps) {
           }
         />
       ) : empty === "organization" ? (
-        <EmptyState
-          size="page"
-          title="No code yet"
-          mark={
-            <LogoTile size="xl">
-              <FolderGit2Icon />
-            </LogoTile>
-          }
-          action={
-            <Button size="sm" variant="secondary" render={<a href={`${appBasePath()}/zerops`} />}>
-              Open Projects
-            </Button>
-          }
-        >
-          A project's repositories appear here once its first Mate is set up.
-        </EmptyState>
-      ) : (
-        <>
-          <div
-            className={
-              inBar
-                ? "flex flex-col items-stretch gap-2"
-                : "flex items-center justify-between gap-4"
+        <Card>
+          <EmptyState
+            size="section"
+            title="No code yet"
+            mark={
+              <LogoTile size="xl">
+                <FolderGit2Icon />
+              </LogoTile>
+            }
+            action={
+              <Button size="sm" variant="secondary" render={<a href={`${appBasePath()}/zerops`} />}>
+                Open Projects
+              </Button>
             }
           >
-            <TabStrip activeId={tab} items={tabs} onSelect={selectTab}>
-              {tabs.map((item) => (
-                <Tab key={item.id} tabId={item.id} active={tab === item.id}>
-                  <TabPress onClick={() => selectTab(item.id)}>
-                    <TabLabel>{item.label}</TabLabel>
-                    {item.count === undefined || item.count === 0 ? null : (
-                      <TabCount>{item.count}</TabCount>
-                    )}
-                  </TabPress>
-                </Tab>
-              ))}
-            </TabStrip>
-            {state.kind === "read" ? (
-              <Text variant="meta">
-                {overview.repositories}{" "}
-                {oneOrMany(overview.repositories, "repository", "repositories")}
-                {overview.size.complete ? ` · ${formatStorageBytes(overview.size.bytes)}` : ""}
-              </Text>
-            ) : null}
-          </div>
+            A project's repositories appear here once its first Mate is set up.
+          </EmptyState>
+        </Card>
+      ) : (
+        <>
+          <SettingsViews<GitTab>
+            label="Code"
+            onChange={selectTab}
+            value={tab}
+            views={[
+              { value: "all", label: "All projects" },
+              { value: "open", label: "Open changes", count: overview.openChanges },
+              { value: "kept", label: "Kept code", count: overview.keptCount },
+            ]}
+          >
+            {state.kind === "read" && size !== null ? <Text variant="meta">{size}</Text> : null}
+          </SettingsViews>
           {failure === null ? null : (
             <Failure
               cause={failure}
@@ -291,55 +263,32 @@ function ZeropsGitOverview(props: OverviewProps) {
               {showingLastReadList ? "Showing the last read list." : undefined}
             </Failure>
           )}
-          {shown.waiting.length === 0 ? null : (
-            <Section title={NEEDS_YOU_WORD} count={shown.waiting.length}>
-              <div className="flex flex-col gap-4">{shown.waiting.map(card)}</div>
-            </Section>
-          )}
-          {shown.projects.length + shown.refusals.length === 0 ? null : (
-            <Section
-              title={tab === "open" ? "With open changes" : "Projects"}
-              count={shown.projects.length + shown.refusals.length}
+          {shown.waiting.map(group)}
+          {shown.projects.map(group)}
+          {shown.refusals.map(({ appId, name, reason }) => (
+            <SettingsGroup
+              key={appId}
+              mark={<MateFace size={20} state="idle" tint="slate" />}
+              title={name}
             >
-              <div className="flex flex-col gap-4">
-                {shown.projects.map(card)}
-                {shown.refusals.map(({ appId, name, reason }) => (
-                  <Card key={appId} variant="sheet">
-                    <div className="flex flex-col gap-1 px-5 py-4">
-                      <Text variant="headline">{name}</Text>
-                      <Failure size="line" cause={reason} />
-                    </div>
-                  </Card>
-                ))}
+              <div className="flex min-h-14 items-center px-5 py-2">
+                <Failure size="line" cause={reason} />
               </div>
-            </Section>
-          )}
-          {shown.kept.length === 0 ? null : (
-            <Section
-              title="Kept code"
-              count={shown.kept.length}
-              line="Nobody works on these projects. Add a Mate to start again, or delete what you no longer need."
-              action={
-                overview.keptSize.complete ? (
-                  <Text variant="meta">
-                    {formatStorageBytes(overview.keptSize.bytes)} billed as storage
-                  </Text>
-                ) : undefined
-              }
-            >
-              <div className="flex flex-col gap-4">{shown.kept.map(card)}</div>
-            </Section>
-          )}
+            </SettingsGroup>
+          ))}
+          {shown.kept.map(group)}
           {empty !== null ? (
-            <EmptyState size="line">
-              {empty === "filter"
-                ? `No project or repository matches “${needle}”.`
-                : empty === "open"
-                  ? "No open changes."
-                  : empty === "kept"
-                    ? "No kept code."
-                    : "No projects to show."}
-            </EmptyState>
+            <Card>
+              <EmptyState size="list">
+                {empty === "filter"
+                  ? `No project or repository matches “${needle}”.`
+                  : empty === "open"
+                    ? "No open changes."
+                    : empty === "kept"
+                      ? "No kept code."
+                      : "No projects to show."}
+              </EmptyState>
+            </Card>
           ) : null}
           {reading ? <Reading count={overview.projects === 0 ? 3 : 1} /> : null}
         </>
@@ -421,17 +370,15 @@ function ProjectCode({
         tag={<GitStandingBadge standing={standing} />}
         line={group?.listed ? gitGroupFacts(group) : undefined}
         trail={
-          <InPhoneBar>
-            <WorkspaceBreadcrumb ariaLabel="Project code">
-              <WorkspaceBreadcrumbItem>
-                <GitBrowserLink to={{}} tone="muted">
-                  Git
-                </GitBrowserLink>
-              </WorkspaceBreadcrumbItem>
-              <WorkspaceBreadcrumbSeparator />
-              <WorkspaceBreadcrumbItem current>{name}</WorkspaceBreadcrumbItem>
-            </WorkspaceBreadcrumb>
-          </InPhoneBar>
+          <WorkspaceBreadcrumb ariaLabel="Project code">
+            <WorkspaceBreadcrumbItem>
+              <GitBrowserLink to={{}} tone="muted">
+                Code
+              </GitBrowserLink>
+            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbItem current>{name}</WorkspaceBreadcrumbItem>
+          </WorkspaceBreadcrumb>
         }
         actions={
           <>
@@ -493,22 +440,20 @@ function ProjectCode({
               <Loading shape="rows" count={3} label="Repositories" />
             ) : null
           ) : (
-            <Section title="Repositories" count={group.repositoryCount}>
+            <SettingsGroup title="Repositories" count={group.repositoryCount}>
               {group.repositories.length === 0 ? (
-                <EmptyState size="line">
+                <EmptyState size="list">
                   {name} has no code repository. Its setup files are under Setup.
                 </EmptyState>
               ) : (
-                <Card variant="sheet">
-                  <GitRepositoryRows
-                    appId={appId}
-                    repositories={group.repositories}
-                    repositoryHref={repositoryHref}
-                    onOpenRepository={onOpenRepository}
-                  />
-                </Card>
+                <GitRepositoryRows
+                  appId={appId}
+                  repositories={group.repositories}
+                  repositoryHref={repositoryHref}
+                  onOpenRepository={onOpenRepository}
+                />
               )}
-            </Section>
+            </SettingsGroup>
           )}
         </>
       )}
@@ -524,17 +469,15 @@ function ProjectCodeGone() {
         title="Project"
         placeholder
         trail={
-          <InPhoneBar>
-            <WorkspaceBreadcrumb ariaLabel="Project code">
-              <WorkspaceBreadcrumbItem>
-                <GitBrowserLink to={{}} tone="muted">
-                  Git
-                </GitBrowserLink>
-              </WorkspaceBreadcrumbItem>
-              <WorkspaceBreadcrumbSeparator />
-              <WorkspaceBreadcrumbItem current>Project</WorkspaceBreadcrumbItem>
-            </WorkspaceBreadcrumb>
-          </InPhoneBar>
+          <WorkspaceBreadcrumb ariaLabel="Project code">
+            <WorkspaceBreadcrumbItem>
+              <GitBrowserLink to={{}} tone="muted">
+                Code
+              </GitBrowserLink>
+            </WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumbSeparator />
+            <WorkspaceBreadcrumbItem current>Project</WorkspaceBreadcrumbItem>
+          </WorkspaceBreadcrumb>
         }
       />
       <EmptyState
@@ -547,7 +490,7 @@ function ProjectCodeGone() {
         }
         action={
           <Button variant="secondary" render={<a {...git} />}>
-            Back to Git
+            Back to Code
           </Button>
         }
       >
@@ -571,17 +514,18 @@ export function ZeropsGitPage() {
   const addMate = useAddMate();
   const inventory = useInventoryRead();
   const identities = useAtomValue(shownHqMateIdentitiesAtom);
-  const chiefByApp = useMemo(() => {
-    const chiefs = new Map<string, { identity?: HqMateIdentity | undefined }>();
+  // Each project's face: its Chief's where it is one, else its first Mate's.
+  const mateByApp = useMemo(() => {
+    const mates = new Map<string, { identity?: HqMateIdentity | undefined; chief: boolean }>();
     for (const project of inventory?.projects ?? []) {
-      if (
-        project.hq?.appId != null &&
-        (project.hq.kind === "mate" || project.hq.kind === "devstage") &&
-        isChief(project)
-      )
-        chiefs.set(project.hq.appId, { identity: identities[project.id] });
+      const appId = project.hq?.appId;
+      if (appId == null || (project.hq?.kind !== "mate" && project.hq?.kind !== "devstage"))
+        continue;
+      const chief = isChief(project);
+      if (mates.has(appId) && !chief) continue;
+      mates.set(appId, { identity: identities[project.id], chief });
     }
-    return chiefs;
+    return mates;
   }, [inventory?.projects, identities]);
   const accountTrouble = useAccountTrouble();
   const navigate = useNavigate();
@@ -627,9 +571,11 @@ export function ZeropsGitPage() {
   });
   if (search.appId !== undefined && state.deniedAppIds?.has(search.appId)) {
     return (
-      <ZeropsHostedFrame bar={false} width="wide">
-        <ProjectCodeGone />
-      </ZeropsHostedFrame>
+      <SettingsRoutePage>
+        <SettingsPageContainer>
+          <ProjectCodeGone />
+        </SettingsPageContainer>
+      </SettingsRoutePage>
     );
   }
   const overviewApp =
@@ -679,24 +625,112 @@ export function ZeropsGitPage() {
   };
 
   return (
-    <ZeropsHostedFrame bar={false} width={detailOpen ? "full" : "wide"}>
-      {projectOpen && search.appId !== undefined && selectedStanding !== undefined ? (
-        !registry.loading && selectedApp === undefined && projectGroup === undefined ? (
-          <ProjectCodeGone />
-        ) : (
-          <ProjectCode
-            appId={search.appId}
-            name={selectedApp?.name ?? projectGroup?.name ?? "Project"}
-            group={projectGroup}
-            state={projectState}
-            view={selectedStanding}
-            question={projectQuestion}
-            answer={
-              projectQuestion === undefined || answer === undefined
-                ? undefined
-                : (choice) => answer(projectQuestion, choice)
+    <SettingsRoutePage>
+      <SettingsPageContainer width={detailOpen ? "full" : "page"}>
+        {projectOpen && search.appId !== undefined && selectedStanding !== undefined ? (
+          !registry.loading && selectedApp === undefined && projectGroup === undefined ? (
+            <ProjectCodeGone />
+          ) : (
+            <ProjectCode
+              appId={search.appId}
+              name={selectedApp?.name ?? projectGroup?.name ?? "Project"}
+              group={projectGroup}
+              state={projectState}
+              view={selectedStanding}
+              question={projectQuestion}
+              answer={
+                projectQuestion === undefined || answer === undefined
+                  ? undefined
+                  : (choice) => answer(projectQuestion, choice)
+              }
+              onAgain={readAgain}
+              repositoryHref={(appId, repo, view) =>
+                `${appBasePath()}/git?${new URLSearchParams({ appId, repo, ...(view === undefined ? {} : { view }) })}`
+              }
+              onOpenRepository={(appId, repo, view) => {
+                void navigate({
+                  to: "/git",
+                  search: { appId, repo, ...(view === undefined ? {} : { view }) },
+                });
+              }}
+              onOpenProject={() => {
+                void navigate({
+                  to: "/group/$groupId/settings",
+                  params: { groupId: search.appId! },
+                });
+              }}
+              onAddMate={() => addMate(search.appId!)}
+              onDelete={() => deleteGroup(search.appId!)}
+              onReview={() => deleteGroup(search.appId!)}
+            />
+          )
+        ) : null}
+        {search.appId !== undefined && search.repo !== undefined ? (
+          <ZeropsRepositoryBrowser
+            key={`${activeOrganization?.id}:${search.appId}:${search.repo}`}
+            allowed={offersOf(search.appId)?.read}
+            accessReason={offersOf(search.appId)?.why.read}
+            banner={
+              selectedStanding === undefined ? undefined : (
+                <CodeStandingBanner
+                  sentence={sentence}
+                  name={selectedApp?.name ?? "Project"}
+                  view={selectedStanding}
+                  onAddMate={() => addMate(search.appId!)}
+                  onDelete={() => deleteGroup(search.appId!)}
+                  onReview={() => deleteGroup(search.appId!)}
+                  answer={
+                    <GitBrowserLink to={{ appId: search.appId }}>Answer in Code</GitBrowserLink>
+                  }
+                />
+              )
             }
+            appId={search.appId}
+            appsKnown={!registry.loading}
+            appListed={selectedApp !== undefined}
+            repositories={
+              selectedApp?.repositories === undefined
+                ? undefined
+                : overviewApp?.repositories.map(({ name }) => name)
+            }
+            project={selectedApp?.name ?? "Project"}
+            repository={repository}
+            changesFailure={
+              projectState.kind === "refused" ? undefined : (projectState.failure ?? undefined)
+            }
+            onReadChanges={readAgain}
+            onOpenChange={(number) => openChange(search.appId!, number)}
+            repo={search.repo}
+            query={search}
+            onBack={() => {
+              void navigate({ to: "/git", search: {} });
+            }}
+            onNavigate={(query) => {
+              void navigate({
+                to: "/git",
+                search: { appId: search.appId!, repo: search.repo!, ...query },
+              });
+            }}
+          />
+        ) : null}
+        {detailOpen || projectOpen ? null : (
+          <ZeropsGitOverview
+            key={activeOrganization?.id ?? "unscoped"}
+            search={search}
+            onSearchChange={(update, replace) => {
+              void navigate({ from: "/git", to: "/git", search: update, replace });
+            }}
             onAgain={readAgain}
+            standingOf={standingOf}
+            mateByApp={mateByApp}
+            onOpenProject={(appId) => {
+              void navigate({ to: "/git", search: { appId } });
+            }}
+            questions={questions}
+            answer={answer}
+            onAddMate={addMate}
+            onDelete={deleteGroup}
+            onReview={deleteGroup}
             repositoryHref={(appId, repo, view) =>
               `${appBasePath()}/git?${new URLSearchParams({ appId, repo, ...(view === undefined ? {} : { view }) })}`
             }
@@ -706,91 +740,10 @@ export function ZeropsGitPage() {
                 search: { appId, repo, ...(view === undefined ? {} : { view }) },
               });
             }}
-            onOpenProject={() => {
-              void navigate({ to: "/group/$groupId/settings", params: { groupId: search.appId! } });
-            }}
-            onAddMate={() => addMate(search.appId!)}
-            onDelete={() => deleteGroup(search.appId!)}
-            onReview={() => deleteGroup(search.appId!)}
+            state={state}
           />
-        )
-      ) : null}
-      {search.appId !== undefined && search.repo !== undefined ? (
-        <ZeropsRepositoryBrowser
-          key={`${activeOrganization?.id}:${search.appId}:${search.repo}`}
-          allowed={offersOf(search.appId)?.read}
-          accessReason={offersOf(search.appId)?.why.read}
-          banner={
-            selectedStanding === undefined ? undefined : (
-              <CodeStandingBanner
-                sentence={sentence}
-                name={selectedApp?.name ?? "Project"}
-                view={selectedStanding}
-                onAddMate={() => addMate(search.appId!)}
-                onDelete={() => deleteGroup(search.appId!)}
-                onReview={() => deleteGroup(search.appId!)}
-                answer={<GitBrowserLink to={{ appId: search.appId }}>Answer on Git</GitBrowserLink>}
-              />
-            )
-          }
-          appId={search.appId}
-          appsKnown={!registry.loading}
-          appListed={selectedApp !== undefined}
-          repositories={
-            selectedApp?.repositories === undefined
-              ? undefined
-              : overviewApp?.repositories.map(({ name }) => name)
-          }
-          project={selectedApp?.name ?? "Project"}
-          repository={repository}
-          changesFailure={
-            projectState.kind === "refused" ? undefined : (projectState.failure ?? undefined)
-          }
-          onReadChanges={readAgain}
-          onOpenChange={(number) => openChange(search.appId!, number)}
-          repo={search.repo}
-          query={search}
-          onBack={() => {
-            void navigate({ to: "/git", search: {} });
-          }}
-          onNavigate={(query) => {
-            void navigate({
-              to: "/git",
-              search: { appId: search.appId!, repo: search.repo!, ...query },
-            });
-          }}
-        />
-      ) : null}
-      {detailOpen || projectOpen ? null : (
-        <ZeropsGitOverview
-          key={activeOrganization?.id ?? "unscoped"}
-          search={search}
-          onSearchChange={(update, replace) => {
-            void navigate({ from: "/git", to: "/git", search: update, replace });
-          }}
-          onAgain={readAgain}
-          standingOf={standingOf}
-          chiefByApp={chiefByApp}
-          onOpenProject={(appId) => {
-            void navigate({ to: "/git", search: { appId } });
-          }}
-          questions={questions}
-          answer={answer}
-          onAddMate={addMate}
-          onDelete={deleteGroup}
-          onReview={deleteGroup}
-          repositoryHref={(appId, repo, view) =>
-            `${appBasePath()}/git?${new URLSearchParams({ appId, repo, ...(view === undefined ? {} : { view }) })}`
-          }
-          onOpenRepository={(appId, repo, view) => {
-            void navigate({
-              to: "/git",
-              search: { appId, repo, ...(view === undefined ? {} : { view }) },
-            });
-          }}
-          state={state}
-        />
-      )}
-    </ZeropsHostedFrame>
+        )}
+      </SettingsPageContainer>
+    </SettingsRoutePage>
   );
 }

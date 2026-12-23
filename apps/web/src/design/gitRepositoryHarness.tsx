@@ -273,7 +273,7 @@ function Harness() {
               onAddMate={() => {}}
               onDelete={() => {}}
               onReview={() => {}}
-              answer={<GitBrowserLink to={{ appId: bannerId }}>Answer on Git</GitBrowserLink>}
+              answer={<GitBrowserLink to={{ appId: bannerId }}>Answer in Code</GitBrowserLink>}
             />
           )}
           <GitRepoTabs

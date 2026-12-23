@@ -67,7 +67,7 @@ export function gitPageOverview(
   standingOf: (appId: string) => CodeStanding,
   questions: ReadonlyArray<{ readonly appId: string; readonly appName: string }>,
 ) {
-  const tab = search.tab ?? "all";
+  const tab: "all" | "open" | "kept" = search.tab ?? "all";
   const filter = search.filter ?? "";
   const overview = gitOverviewGroups(
     state.kind === "read" ? state.apps : [],

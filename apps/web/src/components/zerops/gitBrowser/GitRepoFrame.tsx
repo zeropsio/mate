@@ -157,7 +157,7 @@ export function GitRepoHeading({
   readonly where?: string | undefined;
   /** Where's own page on its host (the GitHub repository), opened beside Mate. */
   readonly whereHref?: string | undefined;
-  /** The way back where the page stands in another column (Settings › Code); else Git's trail. */
+  /** The way back where the page stands in another column (Settings › Code); else Code's trail. */
   readonly trail?: ReactNode;
 }) {
   return (
@@ -191,7 +191,7 @@ export function GitRepoHeading({
             <WorkspaceBreadcrumb ariaLabel="Repository">
               <WorkspaceBreadcrumbItem>
                 <GitBrowserLink to={{}} tone="muted">
-                  Git
+                  Code
                 </GitBrowserLink>
               </WorkspaceBreadcrumbItem>
               <WorkspaceBreadcrumbSeparator />

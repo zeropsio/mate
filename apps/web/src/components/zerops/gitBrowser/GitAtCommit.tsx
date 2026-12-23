@@ -55,7 +55,7 @@ export const troubleWords = (view: GitReadStop) =>
 
 /**
  * Why a read ended in no answer, and the way on: Read again where HQ may answer next time; where
- * it refused, back to the repository; where it denied access, back to Git.
+ * it refused, back to the repository; where it denied access, back to Code.
  */
 export function GitReadStopped({
   view,
@@ -80,7 +80,7 @@ export function GitReadStopped({
           Read again
         </Button>
       ) : view.state === "withheld" ? (
-        <GitBrowserLink to={{}}>Back to Git</GitBrowserLink>
+        <GitBrowserLink to={{}}>Back to Code</GitBrowserLink>
       ) : at === null ? null : (
         <GitBrowserLink to={{ appId: at.appId, repo: at.repo }}>
           Back to the repository

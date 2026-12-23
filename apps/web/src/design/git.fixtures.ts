@@ -177,7 +177,7 @@ function fixture(
 ): EvidenceFixture<GitProps> {
   const organization = {
     id: orgId,
-    name: "Acme",
+    name: "Northwind",
     membershipId: "git-member",
     roleCode,
     canCreateProjects: roleCode === "OWNER",
@@ -255,21 +255,21 @@ const storeChanges = [
   change("store", "storefront", "store-mate", 1),
   change("store", "storefront", "store-mate", 2, true),
 ];
-const store = app("store", "Acme Store", ["store-mate"], storeChanges);
-const storeMate = project("store-mate", "Store Mate");
+const store = app("store", "Plant shop", ["store-mate"], storeChanges);
+const storeMate = project("store-mate", "Plant shop Mate");
 const storeRepos = [
   repo("group", 512),
-  repo("storefront", 12_400_000, "https://github.com/acme/storefront.git"),
+  repo("storefront", 12_400_000, "https://github.com/northwind/storefront.git"),
   repo("api", 3_500_000),
   repo("admin", 942_000),
 ];
 const storeDetail = detail(store.id, storeRepos, storeChanges);
 
 const harborChanges = [change("harbor", "stream", "harbor-mate", 3)];
-const harbor = app("harbor", "Harbor Radio", ["harbor-mate"], harborChanges);
+const harbor = app("harbor", "Ferry times", ["harbor-mate"], harborChanges);
 const harborRepos = [
   repo("group", 512),
-  repo("stream", 50_500_000, "https://github.com/harbor-radio/stream.git"),
+  repo("stream", 50_500_000, "https://github.com/northwind/stream.git"),
   repo("site", 2_200_000),
 ];
 const harborDetail = detail(harbor.id, harborRepos, harborChanges);
@@ -285,7 +285,7 @@ const archive = {
 } satisfies HqApp;
 const archiveDetail = detail("archive", [
   repo("group", 512),
-  repo("archive", 25_800_000, "https://github.com/acme/archive.git"),
+  repo("archive", 25_800_000, "https://github.com/northwind/archive.git"),
   repo("legacy-api", 8_700_000),
 ]);
 const setup = app("dmx", "DMX");
@@ -293,7 +293,7 @@ const setupDetail = detail("dmx", [repo("group", 24_576)]);
 const apps = [store, harbor, docs, chief, archive, setup];
 const projects = [
   storeMate,
-  project("harbor-mate", "Harbor Mate"),
+  project("harbor-mate", "Ferry times Mate"),
   docsMate,
   { ...project("chief-project", "Chief · Ada"), tagList: ["mate", "chief"] },
 ];
@@ -362,15 +362,50 @@ const waiting = {
 const deletingDetail = detail("deleting", [repo("group", 512), repo("pilot", 5_800_000)]);
 const failedDetail = detail("failed", [
   repo("group", 512),
-  repo("lab", 12_600_000, "https://github.com/acme/lab.git"),
+  repo("lab", 12_600_000, "https://github.com/northwind/lab.git"),
 ]);
 const waitingDetail = detail("waiting", [repo("group", 512), repo("workbench", 7_340_032)]);
 
 const paymentsMateId = "payments-mate";
 const payments = app("private", "Payments", [paymentsMateId]);
 
+const longName = app(
+  "long",
+  "The Long Now Research Cooperative of Greater Bohemia",
+  ["long-mate"],
+  [change("long", "a-repository-whose-name-runs-past-any-column-it-is-given", "long-mate", 9)],
+);
+const longDetail = detail(
+  "long",
+  [
+    repo("group", 512),
+    repo(
+      "a-repository-whose-name-runs-past-any-column-it-is-given",
+      987_654_321,
+      "https://github.com/northwind/a-repository-whose-name-runs-past-any-column-it-is-given.git",
+    ),
+    ...Array.from({ length: 6 }, (_, at) =>
+      repo(`service-${String(at + 1)}`, 1_200_000 * (at + 1)),
+    ),
+  ],
+  [change("long", "a-repository-whose-name-runs-past-any-column-it-is-given", "long-mate", 9)],
+);
+const longMate = project("long-mate", "Long Mate");
+const one = app("one", "Ferry times", ["one-mate"]);
+const oneDetail = detail("one", [
+  repo("group", 512),
+  repo("timetable", 21_000_000, "https://github.com/northwind/timetable.git"),
+]);
+
 export const gitFixtures = {
   default: fixture("/git", apps, projects, details),
+  one: fixture("/git", [one], [project("one-mate", "Ferry times Mate")], [oneDetail]),
+  "long-names": fixture(
+    "/git",
+    [...apps, longName],
+    [...projects, longMate],
+    [...details, longDetail],
+  ),
   "open-changes": fixture("/git?tab=open", apps, projects, details),
   "open-changes-empty": fixture("/git?tab=open", [docs], [docsMate], [docsDetail]),
   "no-access-left-out": fixture(
@@ -451,7 +486,7 @@ export const gitFixtures = {
     ],
     "READ_ONLY",
   ),
-  search: fixture("/git?filter=store", apps, projects, details),
+  search: fixture("/git?filter=plant", apps, projects, details),
   "search-none": fixture("/git?filter=zzz", apps, projects, details),
   reading: fixture("/git", [store, harbor], projects, [storeDetail]),
   unread: fixture("/git", undefined),

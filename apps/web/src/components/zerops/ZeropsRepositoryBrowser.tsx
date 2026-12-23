@@ -21,7 +21,7 @@ function RepositoryGone({ onBack }: { readonly onBack: () => void }) {
     <EmptyState
       action={
         <Button variant="secondary" onClick={onBack}>
-          Back to Git
+          Back to Code
         </Button>
       }
       mark={

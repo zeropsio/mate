@@ -1,8 +1,10 @@
 export default {
-  title: "Git",
-  area: "Git",
+  title: "Code",
+  area: "Settings",
   states: [
     { id: "default", label: "All repositories", shows: "read" },
+    { id: "one", label: "One project, one repository", shows: "read" },
+    { id: "long-names", label: "Long names and many repositories", shows: "read" },
     { id: "open-changes", label: "Open changes", shows: "read" },
     { id: "open-changes-empty", label: "No open changes", shows: "read" },
     { id: "no-access-left-out", label: "An inaccessible project is absent", shows: "read" },
