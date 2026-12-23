@@ -2,11 +2,23 @@
  * The account's designs: one demanded stream per Mate and folder, shared by every view that holds
  * it and stopped with the last, and the writes a canvas makes. Gone with the account.
  */
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import {
+  DesignError,
+  EnvironmentAuthorizationError,
+  WS_METHODS,
+  type DesignBrought,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
+import { request } from "../../rpc/client.ts";
+import { neverLeft } from "../../rpc/link.ts";
 import { mateDesignId, type MateDesignKey } from "../families/mateDesign.ts";
 import { designWriteSend } from "../operations/executors/mateDesignWrite.ts";
 import type { AccountStore } from "../store.ts";
 import { makeMateDesignWire, startMateDesign } from "./mateDesign.ts";
+import { makeDesignHistoryReads } from "./mateDesignHistory.ts";
 import {
   designAssetSend,
   designCarrySend,
@@ -14,6 +26,11 @@ import {
   designMoveSend,
   makeDesignWrites,
 } from "./mateDesignWrites.ts";
+
+/** A page's reading, its pictures copied and its screen written: the server's own bounds, and a little. */
+const BRING_PAGE_BOUND_MS = 60_000;
+const isDesignError = Schema.is(DesignError);
+const isAuthorization = Schema.is(EnvironmentAuthorizationError);
 
 export function makeMateDesigns(options: {
   readonly store: AccountStore;
@@ -63,8 +80,41 @@ export function makeMateDesigns(options: {
     putAsset: writes.putAsset,
     copy: writes.copy,
     move: writes.move,
+    /**
+     * Brings a page of the web into the design as a new screen, read by the Mate's own browser;
+     * answers its screen, or why not in words for the person.
+     */
+    async bringPage(
+      key: MateDesignKey,
+      page: { readonly url: string; readonly width: number; readonly selector?: string },
+      writer: string | undefined,
+    ): Promise<DesignBrought> {
+      const answer = await Effect.runPromise(
+        Effect.result(
+          registry
+            .run(
+              key.environmentId as EnvironmentId,
+              request(WS_METHODS.designsBringPage, {
+                path: key.path,
+                url: page.url,
+                width: page.width,
+                ...(page.selector === undefined ? {} : { selector: page.selector }),
+                ...(writer === undefined ? {} : { writer }),
+              }),
+            )
+            .pipe(Effect.timeout(BRING_PAGE_BOUND_MS)),
+        ),
+      );
+      if (answer._tag === "Success") return answer.success;
+      const error = answer.failure;
+      if (neverLeft(error)) throw new Error("The Mate is not connected, so no page was read.");
+      if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+      throw new Error("The Mate's answer was lost: the design shows the page if it came.");
+    },
     merge: writes.merge,
     addToDraft: writes.addToDraft,
+    bringIn: writes.bringIn,
+    ...makeDesignHistoryReads(registry),
     close() {
       closed = true;
       for (const entry of held.values()) entry.stop();

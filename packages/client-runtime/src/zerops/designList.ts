@@ -18,6 +18,8 @@ export type DesignListView =
       readonly home: string | null;
       /** The guide's whole address, for the agent in the container (`<design_context>`). */
       readonly guide: string;
+      /** The Mate's own browser can bring a page of the web in. */
+      readonly pages: boolean;
     }
   | { readonly state: "failed"; readonly message: string };
 
@@ -32,13 +34,14 @@ const failureMessage = (failure: FailureReason): string =>
 
 export function designListView(read: Known<DesignList>): DesignListView {
   if (read.state === "known") {
-    const { designs, home, guide } = read.value;
+    const { designs, home, guide, pages } = read.value;
     return {
       state: "known",
       designs: designs.filter((design) => design.movable !== true),
       elsewhere: designs.filter((design) => design.movable === true),
       home: home ?? null,
       guide,
+      pages: pages === true,
     };
   }
   if (read.state === "failed") return { state: "failed", message: failureMessage(read.failure) };

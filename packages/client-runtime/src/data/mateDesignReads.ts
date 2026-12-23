@@ -10,7 +10,12 @@ import { mateDesign, type MateDesignRead } from "./projections/mateDesign.ts";
 /** The signed-in account's designs; `null` between accounts. */
 export const mateDesignsAtom = Atom.make<MateDesigns | null>(null).pipe(Atom.keepAlive);
 
-const READING: MateDesignRead = { state: "reading", files: new Map(), assets: new Map() };
+const READING: MateDesignRead = {
+  state: "reading",
+  files: new Map(),
+  assets: new Map(),
+  clashes: null,
+};
 
 const designAtoms = Atom.family((id: string) => {
   const [environmentId, path] = JSON.parse(id) as [string, string];

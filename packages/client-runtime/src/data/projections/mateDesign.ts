@@ -1,5 +1,5 @@
 /** One design's files as the account holds them, and where its stream stands. */
-import type { DesignAsset } from "@t3tools/contracts";
+import type { DesignAsset, DesignClash } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { mateDesignId, mateDesignScope, type MateDesignKey } from "../families/mateDesign.ts";
 import { liveOrHeld } from "../streamMachine.ts";
@@ -14,6 +14,8 @@ export interface MateDesignRead {
   readonly state: "reading" | "live" | "away" | "gone" | "refused";
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, DesignAsset>;
+  /** What two people changed at once, as the server last told it (`MateDesignValue.clashes`). */
+  readonly clashes: { readonly seq: number; readonly list: ReadonlyArray<DesignClash> } | null;
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
@@ -22,6 +24,7 @@ const nothing = (state: MateDesignRead["state"]): MateDesignRead => ({
   state,
   files: NO_FILES,
   assets: NO_ASSETS,
+  clashes: null,
 });
 
 /** Its maps are the fact's own, so a screen whose file did not change keeps its entry object. */
@@ -29,7 +32,10 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
   name: "mateDesign",
   keyOf: mateDesignId,
   equals: (left, right) =>
-    left.state === right.state && left.files === right.files && left.assets === right.assets,
+    left.state === right.state &&
+    left.files === right.files &&
+    left.assets === right.assets &&
+    left.clashes === right.clashes,
   derive: (read, key) => {
     const stream = read.stream(mateDesignScope(key));
     const fact = read.fact("mateDesign", mateDesignId(key));
@@ -41,6 +47,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
       state: liveOrHeld(stream) ? "live" : "away",
       files: fact.value.files,
       assets: fact.value.assets,
+      clashes: fact.value.clashes ?? null,
     };
   },
 };

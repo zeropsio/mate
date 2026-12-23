@@ -8,7 +8,7 @@ import { listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 
 /** What the one press does. */
-export type DesignStep = "move" | "merge" | "add-to-draft";
+export type DesignStep = "move" | "merge" | "add-to-draft" | "bring-in";
 
 export interface DesignStanding {
   /** Beside the design's name. */
@@ -31,6 +31,8 @@ export interface DesignStanding {
    */
   readonly listed: boolean;
 }
+
+const BRING_IN = { does: "bring-in", label: "Bring it in" } as const;
 
 const at = (word: string, line: string | null = null): DesignStanding => ({
   word,
@@ -105,7 +107,10 @@ export function designStanding(
   if (place.draft !== undefined) {
     const { number, title, holds, newer } = place.draft;
     const draft = `Draft #${String(number)}`;
-    if (holds && !newer) return at(`In ${draft}`, `It merges with the Draft “${title}”.`);
+    if (holds && !newer)
+      return place.main === "apart" || place.main === "behind"
+        ? offered(`In ${draft}`, "The merged one changed too.", BRING_IN)
+        : at(`In ${draft}`, `It merges with the Draft “${title}”.`);
     return offered(
       holds ? `Newer than ${draft}` : `Not in ${draft}`,
       "Adding it sends the Draft back to review.",
@@ -134,8 +139,16 @@ export function designStanding(
     case "same":
       return at("Merged");
     case "behind":
-      return at("Merged one is newer");
+      return offered(
+        "Merged one is newer",
+        "Somebody merged this design from elsewhere.",
+        BRING_IN,
+      );
     case "apart":
-      return at("Merged one changed too");
+      return offered(
+        "Merged one changed too",
+        "Bringing it in keeps what was drawn here, and what others merged.",
+        BRING_IN,
+      );
   }
 }

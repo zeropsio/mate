@@ -86,13 +86,24 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     before !== null &&
     before.skipped.length === skipped.length &&
     before.skipped.every((file, index) => skipped[index] === file);
-  if (before !== null && nextFiles === heldFiles && nextAssets === heldAssets && sameSkipped)
+  // A clash is told once as it happens: its own number, never folded into the files.
+  const clashed = event._tag === "changed" ? (event.clashes ?? []) : [];
+  const clashes =
+    clashed.length > 0 ? { seq: (before?.clashes?.seq ?? 0) + 1, list: clashed } : before?.clashes;
+  if (
+    before !== null &&
+    nextFiles === heldFiles &&
+    nextAssets === heldAssets &&
+    sameSkipped &&
+    clashes === before.clashes
+  )
     return before;
   return {
     kind: "files",
     files: nextFiles,
     assets: nextAssets,
     skipped: sameSkipped && before !== null ? before.skipped : skipped,
+    ...(clashes === undefined ? {} : { clashes }),
   };
 }
 

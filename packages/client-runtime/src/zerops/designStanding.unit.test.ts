@@ -14,7 +14,7 @@ const draft = (holds: boolean, newer: boolean) => ({
 });
 
 // witness: packages/client-runtime/src/zerops/designStanding.ts | if (holds && !newer) → if (holds)
-it("ZV-DESIGNSTEP: A design offers the one press that takes it further: Merge while the merged code holds none or an older one, Add to its Draft while that was handed over without the newest drawing, Move while only this Mate has it, and none while its Draft takes it along, HQ is merging it, the merged one is newer, or the person may only look; breaks: a person merges a design its Draft carries, or finds no way to add to a Draft what they drew after its review began", () => {
+it("ZV-DESIGNSTEP: A design offers the one press that takes it further: Merge while the merged code holds none or an older one, Add to its Draft while that was handed over without the newest drawing, Move while only this Mate has it, Bring it in while the merged code holds a newer one, and none while its Draft takes it along, HQ is merging it, or the person may only look; breaks: a person merges a design its Draft carries, or finds no way to add to a Draft what they drew after its review began", () => {
   const cases: ReadonlyArray<readonly [Pick<DesignSummary, "saved" | "movable">, string | null]> = [
     [{ movable: true }, "move"],
     [{ saved: { _tag: "saving" } }, null],
@@ -24,10 +24,11 @@ it("ZV-DESIGNSTEP: A design offers the one press that takes it further: Merge wh
     [saved({ main: "new" }), "merge"],
     [saved({ main: "ahead" }), "merge"],
     [saved({ main: "same" }), null],
-    [saved({ main: "behind" }), null],
-    [saved({ main: "apart" }), null],
+    [saved({ main: "behind" }), "bring-in"],
+    [saved({ main: "apart" }), "bring-in"],
     [saved({ main: "ahead", landing: 14 }), null],
     [saved({ main: "new", draft: draft(true, false) }), null],
+    [saved({ main: "apart", draft: draft(true, false) }), "bring-in"],
     [saved({ main: "new", draft: draft(true, true) }), "add-to-draft"],
     [saved({ main: "ahead", draft: draft(false, true) }), "add-to-draft"],
   ];

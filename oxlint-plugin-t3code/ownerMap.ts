@@ -246,6 +246,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/zerops/designs/panel/designData.ts`,
       `${RUNTIME}/designList.ts`,
       `${RUNTIME}/designStanding.ts`,
+      `${RUNTIME}/designSitting.ts`,
     ],
     answer: [
       "useDesigns",
@@ -271,6 +272,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "DesignStanding",
       "DesignStep",
       "useCarryDesign",
+      // What was drawn in it, sitting by sitting, a state of it, and making it that again.
+      "useDesignHistory",
+      "DesignHistoryRead",
+      "usePastDesign",
+      "PastDesignRead",
+      "useBringBack",
+      "sittingWords",
+      "useDesignAssetUrls",
       "useDesignDrawers",
       "DesignDrawer",
       "useDesignWriter",

@@ -106,7 +106,10 @@ export const designMoveSend =
     sendDesignMove(registry, environmentId, input);
 
 /** The presses that take one of the project's designs further. */
-type DesignCarryMethod = typeof WS_METHODS.designsMerge | typeof WS_METHODS.designsAddToDraft;
+type DesignCarryMethod =
+  | typeof WS_METHODS.designsMerge
+  | typeof WS_METHODS.designsAddToDraft
+  | typeof WS_METHODS.designsBringIn;
 
 const sendDesignCarry = (
   registry: EnvironmentRegistry["Service"],
@@ -293,7 +296,7 @@ export function makeDesignWrites(options: {
     throw new Error("The Mate's answer was lost: the list says where the design is.");
   };
 
-  /** Takes a design further: into the merged code, or into its Draft; answers where it went. */
+  /** Takes a design further, or what is merged into it; answers where it went. */
   const carry = async (key: MateDesignKey, method: DesignCarryMethod): Promise<DesignCarried> => {
     const answer = await Effect.runPromise(
       Effect.result(options.sendCarry(key.environmentId as EnvironmentId, method, key.path)),
@@ -306,6 +309,7 @@ export function makeDesignWrites(options: {
   };
   const merge = (key: MateDesignKey) => carry(key, WS_METHODS.designsMerge);
   const addToDraft = (key: MateDesignKey) => carry(key, WS_METHODS.designsAddToDraft);
+  const bringIn = (key: MateDesignKey) => carry(key, WS_METHODS.designsBringIn);
 
-  return { write, putAsset, copy, move, merge, addToDraft };
+  return { write, putAsset, copy, move, merge, addToDraft, bringIn };
 }

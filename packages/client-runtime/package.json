@@ -131,6 +131,10 @@
       "types": "./src/zerops/designList.ts",
       "default": "./src/zerops/designList.ts"
     },
+    "./zerops/designSitting": {
+      "types": "./src/zerops/designSitting.ts",
+      "default": "./src/zerops/designSitting.ts"
+    },
     "./zerops/designStanding": {
       "types": "./src/zerops/designStanding.ts",
       "default": "./src/zerops/designStanding.ts"

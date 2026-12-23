@@ -2,7 +2,7 @@
  * One design of a Mate (`design/<name>` of a working copy), as its stream and our own writes say
  * it: one fact per Mate and folder, its files folded from the snapshot and each change after it.
  */
-import type { DesignAsset } from "@t3tools/contracts";
+import type { DesignAsset, DesignClash } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
@@ -14,6 +14,11 @@ export type MateDesignValue =
       readonly assets: ReadonlyMap<string, DesignAsset>;
       /** Files the Mate left out for their size. */
       readonly skipped: ReadonlyArray<string>;
+      /**
+       * What two people changed at once, each their own way, as the server last told it: a moment,
+       * numbered so a reader says each once; nothing before the first.
+       */
+      readonly clashes?: { readonly seq: number; readonly list: ReadonlyArray<DesignClash> };
     }
   /** The folder is not there: deleted, or its working copy is on a branch without it. */
   | { readonly kind: "gone" };
