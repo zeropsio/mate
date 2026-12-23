@@ -91,6 +91,19 @@ const u32 = (bytes: Uint8Array, at: number) =>
 const tagAt = (bytes: Uint8Array, at: number) =>
   String.fromCharCode(bytes[at]!, bytes[at + 1]!, bytes[at + 2]!, bytes[at + 3]!);
 
+/** Whether a file is a font by its first bytes (TrueType, OpenType, WOFF, WOFF2), whatever it is named. */
+export const isFontBytes = (bytes: Uint8Array): boolean => {
+  if (bytes.length < 4) return false;
+  const tag = tagAt(bytes, 0);
+  return (
+    u32(bytes, 0) === 0x00010000 ||
+    tag === "OTTO" ||
+    tag === "true" ||
+    tag === "wOFF" ||
+    tag === "wOF2"
+  );
+};
+
 /** Where each table of a TrueType or OpenType file stands; null for another kind of file. */
 export const sfntTables = (
   bytes: Uint8Array,

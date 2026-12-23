@@ -793,7 +793,7 @@ export const editClasses = (
     items.push({ separator: match[1]!, token: match[2]! });
   for (const [property, next] of Object.entries(set)) {
     const name = property.trim().toLowerCase();
-    const plainUtilities = next === null ? [] : utilitiesFor(name, next);
+    const plainUtilities = next === null ? [] : utilitiesFor(name, next, tailwind.lengths);
     const probes = next === null ? probesFor(name) : [...plainUtilities, `[${name}:x]`];
     const sets = (token: string) => {
       const { variants, utility } = splitVariants(token);

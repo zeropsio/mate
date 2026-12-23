@@ -869,7 +869,10 @@ export const screenNames = (
       return named && carriers.every((file) => versions.test(file));
     });
   };
-  /** The part at one end that most screens carry, at least two, that is no screen's own name. */
+  /**
+   * The part at one end that most screens carry, at least two, that is no screen's own name and no
+   * device's: "Home · Phone" and "Cart · Phone" are two screens' phone pages, not a site's.
+   */
   const site = (pick: (title: ReadonlyArray<string>) => string): string | null => {
     const carriers = new Map<string, string[]>();
     parts.forEach((title, at) => {
@@ -877,7 +880,9 @@ export const screenNames = (
         carriers.set(pick(title), [...(carriers.get(pick(title)) ?? []), screens[at]!.file]);
     });
     const [most] = [...carriers]
-      .filter(([part, files]) => files.length >= 2 && !versionsOf(part, files))
+      .filter(
+        ([part, files]) => files.length >= 2 && !DEVICES.test(part) && !versionsOf(part, files),
+      )
       .toSorted((a, b) => b[1].length - a[1].length);
     return most?.[0] ?? null;
   };

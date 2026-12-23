@@ -213,8 +213,8 @@ it("DSG-SCREEN-NAME: Among a design's screens each is called by its title withou
   });
 });
 
-// witness: packages/shared/src/design/naming.ts | .filter(([part, files]) => files.length >= 2 && !versionsOf(part, files)) → .filter(([, files]) => files.length >= 2)
-it("DSG-SCREEN-SITE: A site's name is the part at least two screens' titles carry, however many plain titles stand beside them, unless those screens are the versions of one screen of that name (by their files); a screen titled with the site's name alone is called by its file; what is left begins with a capital; two screens never come out alike, then both keep their whole title; breaks: newer plain titles or a home page titled Slow Post keep Slow Post · on every screen, or Home · Parcel loses the Home it is a version of", () => {
+// witness: packages/shared/src/design/naming.ts | files.length >= 2 && !DEVICES.test(part) && !versionsOf(part, files) → files.length >= 2 && !versionsOf(part, files)
+it("DSG-SCREEN-SITE: A site's name is the part at least two screens' titles carry, however many plain titles stand beside them, unless those screens are the versions of one screen of that name (by their files); a screen titled with the site's name alone is called by its file; a device is no site's name; what is left begins with a capital; two screens never come out alike, then both keep their whole title; breaks: newer plain titles or a home page titled Slow Post keep Slow Post · on every screen, or Home · Parcel loses the Home it is a version of", () => {
   const names = (titles: Readonly<Record<string, string>>) =>
     Object.fromEntries(
       screenNames(Object.entries(titles).map(([file, title]) => ({ file, title }))),
@@ -258,6 +258,18 @@ it("DSG-SCREEN-SITE: A site's name is the part at least two screens' titles carr
     "home.html": "Home",
     "home.v2.html": "Home · Parcel First",
     "home.v3.html": "Home · Roastery Ledger",
+  });
+  // A device two pages end on is their own, never the site's name.
+  expect(
+    names({
+      "home.html": "Cake shop",
+      "home-phone.html": "Cake shop · Phone",
+      "poster-phone.html": "Birthday Poster · Phone",
+    }),
+  ).toEqual({
+    "home.html": "Cake shop",
+    "home-phone.html": "Cake shop · Phone",
+    "poster-phone.html": "Birthday Poster · Phone",
   });
   // Two screens left alike keep their whole titles.
   expect(

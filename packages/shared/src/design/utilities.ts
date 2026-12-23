@@ -43,6 +43,8 @@ export interface TailwindClasses {
    * `dark:`) or does not apply at this width.
    */
   readonly widthStrength: (variants: string, width: number) => number | null;
+  /** The design's lengths: what its rem and its spacing step are. */
+  readonly lengths: DesignLengths;
 }
 
 /** Tailwind 4's breakpoints, in px; a theme's `--breakpoint-*` change or add to them. */
@@ -89,6 +91,7 @@ export const tailwindClasses = (theme: string | null): TailwindClasses => {
     extend: { theme: scales },
   });
   const classes: TailwindClasses = {
+    lengths: designLengths(theme),
     isTailwindClass: (token) => {
       const utility = withoutImportant(splitVariants(token).utility);
       if (utility === "") return false;
@@ -156,15 +159,79 @@ const numberOf = (value: string) => {
   return match ? Number(match[1]) : null;
 };
 
-/** A length in px, when it is one: `16px`, `1rem`, `0`. */
-const pixels = (value: string): number | null => {
+/**
+ * How a design's lengths become pixels and back: what its `1rem` is (its root's font size) and what
+ * one spacing step is (its `--spacing`), and the sizes and corners it names itself. Every length a
+ * writer puts in a design is written through it, so 900 px stays 900 px whatever the design's root.
+ */
+export interface DesignLengths {
+  /** The root's font size, in px: what `1rem` is. */
+  readonly root: number;
+  /** One spacing step, in px: what `p-1` is. */
+  readonly step: number;
+  /** A length in px, when it is one: `16px`, `1rem`, `0`. */
+  readonly px: (value: string) => number | null;
+  /** The design's own font sizes (`--text-*`) and corners (`--radius-*`), by their px. */
+  readonly textNames: ReadonlyMap<number, string>;
+  readonly radiusNames: ReadonlyMap<number, string>;
+}
+
+/** A length in px with `1rem` at `root` px; a bare number only when it is 0. */
+const pixelsAt = (value: string, root: number): number | null => {
   const match = /^(-?(?:\d+\.?\d*|\.\d+))(px|rem)?$/.exec(value.trim());
   if (!match) return null;
   const number = Number(match[1]);
-  if (match[2] === "rem") return number * 16;
+  if (match[2] === "rem") return number * root;
   if (match[2] === undefined && number !== 0) return null;
   return number;
 };
+
+/** The root's font size a theme sets on `html` or `:root`, in px. */
+const rootOf = (theme: string): number => {
+  let root = 16;
+  for (const block of theme.matchAll(/(?:^|[\s,}])(?:html|:root)\s*\{([^}]*)\}/g)) {
+    const size = /(?:^|[;\s])font-size\s*:\s*([^;]+)/.exec(block[1]!)?.[1]?.trim();
+    if (size === undefined) continue;
+    const percent = /^(\d*\.?\d+)%$/.exec(size);
+    const px = percent ? (Number(percent[1]) / 100) * 16 : pixelsAt(size, 16);
+    if (px !== null && px > 0) root = px;
+  }
+  return root;
+};
+
+/** A theme's own names in one namespace (`--text-`), by their px; line heights and the like left out. */
+const namesOf = (theme: string, prefix: string, root: number): Map<number, string> => {
+  const names = new Map<number, string>();
+  const pattern = new RegExp(`${prefix}([a-z0-9][\\w.-]*?)\\s*:\\s*([^;}]+)`, "gi");
+  for (const match of theme.matchAll(pattern)) {
+    if (match[1]!.includes("--")) continue;
+    const px = pixelsAt(match[2]!, root);
+    if (px !== null && !names.has(px)) names.set(px, match[1]!);
+  }
+  return names;
+};
+
+let lastLengths: { readonly theme: string | null; readonly lengths: DesignLengths } | null = null;
+
+/** The lengths of the design whose `theme.css` this is; Tailwind's own with none. */
+export const designLengths = (theme: string | null): DesignLengths => {
+  if (lastLengths && lastLengths.theme === theme) return lastLengths.lengths;
+  const text = theme ?? "";
+  const root = rootOf(text);
+  const declared = /--spacing\s*:\s*([^;}]+)/.exec(text)?.[1];
+  const step = (declared === undefined ? null : pixelsAt(declared, root)) ?? root / 4;
+  const lengths: DesignLengths = {
+    root,
+    step,
+    px: (value) => pixelsAt(value, root),
+    textNames: namesOf(text, "--text-", root),
+    radiusNames: namesOf(text, "--radius-", root),
+  };
+  lastLengths = { theme, lengths };
+  return lengths;
+};
+
+const TAILWIND_LENGTHS = designLengths(null);
 
 const formatStep = (step: number) => String(Number(step.toFixed(4)));
 
@@ -174,25 +241,26 @@ const varName = (value: string) => /^var\(\s*(--[\w-]+)\s*\)$/.exec(value.trim()
  * A spacing value: `16px` → `4`, `2px` → `0.5`, `1px` → `px`, `100%` → `full`, others arbitrary.
  * Negative values come back with their sign apart, for the utility to put first.
  */
-const spacing = (value: string): { negative: boolean; step: string } => {
+const spacing = (value: string, lengths: DesignLengths): { negative: boolean; step: string } => {
   const trimmed = value.trim();
   if (trimmed === "auto") return { negative: false, step: "auto" };
   if (trimmed === "100%") return { negative: false, step: "full" };
   const variable = varName(trimmed);
   if (variable?.startsWith("--spacing-")) return { negative: false, step: variable.slice(10) };
   if (variable) return { negative: false, step: `(${variable})` };
-  const px = pixels(trimmed);
+  const px = lengths.px(trimmed);
   if (px === null) return { negative: false, step: arbitrary(trimmed) };
   const negative = px < 0;
   const size = Math.abs(px);
   if (size === 1) return { negative, step: "px" };
-  const step = size / 4;
-  if (Number.isInteger(step * 2)) return { negative, step: formatStep(step) };
+  // Half steps only, and only when they land on the very pixel: `p-2.5` is 8 px at a 3.2 px step.
+  const step = Math.round((size / lengths.step) * 2) / 2;
+  if (Math.abs(step * lengths.step - size) < 0.001) return { negative, step: formatStep(step) };
   return { negative: false, step: arbitrary(trimmed) };
 };
 
-const spaced = (prefix: string, value: string, signed: boolean) => {
-  const { negative, step } = spacing(value);
+const spaced = (prefix: string, value: string, signed: boolean, lengths: DesignLengths) => {
+  const { negative, step } = spacing(value, lengths);
   if (negative && !signed) return `${prefix}-${arbitrary(value)}`;
   return `${negative ? "-" : ""}${prefix}-${step}`;
 };
@@ -263,21 +331,6 @@ const pick = (prefix: string, table: Readonly<Record<string, string>>, value: st
   return found === null ? null : found === "" ? prefix : `${prefix}-${found}`;
 };
 
-const FONT_SIZES: Record<string, string> = {
-  "12": "xs",
-  "14": "sm",
-  "16": "base",
-  "18": "lg",
-  "20": "xl",
-  "24": "2xl",
-  "30": "3xl",
-  "36": "4xl",
-  "48": "5xl",
-  "60": "6xl",
-  "72": "7xl",
-  "96": "8xl",
-  "128": "9xl",
-};
 const FONT_WEIGHTS: Record<string, string> = {
   "100": "thin",
   "200": "extralight",
@@ -308,17 +361,6 @@ const TRACKINGS: Record<string, string> = {
   "0.025em": "wide",
   "0.05em": "wider",
   "0.1em": "widest",
-};
-const RADII: Record<string, string> = {
-  "0": "none",
-  "2": "xs",
-  "4": "sm",
-  "6": "md",
-  "8": "lg",
-  "12": "xl",
-  "16": "2xl",
-  "24": "3xl",
-  "32": "4xl",
 };
 const DISPLAYS: Record<string, string> = {
   block: "block",
@@ -502,28 +544,34 @@ const sides = (value: string) => {
   return { top: top!, right: right!, bottom: bottom!, left: left!, count: parts.length };
 };
 
-const borderWidth = (prefix: string, value: string) => {
-  const px = pixels(value);
+const borderWidth = (prefix: string, value: string, lengths: DesignLengths) => {
+  const px = lengths.px(value);
   if (px === 1) return prefix;
   if (px !== null && px >= 0 && Number.isInteger(px)) return `${prefix}-${px}`;
   return length(prefix, value);
 };
 
-const radius = (prefix: string, value: string) => {
+const radius = (prefix: string, value: string, lengths: DesignLengths) => {
   const trimmed = value.trim();
   const variable = varName(trimmed);
   if (variable?.startsWith("--radius-")) return `${prefix}-${variable.slice(9)}`;
-  const px = pixels(trimmed);
+  const px = lengths.px(trimmed);
   if (px !== null && px >= 9999) return `${prefix}-full`;
-  const named = px === null ? undefined : RADII[String(px)];
+  const named = px === null ? undefined : lengths.radiusNames.get(px);
   return named ? `${prefix}-${named}` : `${prefix}-${arbitrary(trimmed)}`;
 };
 
 /**
  * The utilities that set `property` to `value`, plainest first. Most properties take one; a box
- * shorthand with several values (`padding: 8px 16px`) takes one per side it names.
+ * shorthand with several values (`padding: 8px 16px`) takes one per side it names. Lengths are
+ * read and written at the design's own root and step; a size or a corner takes a name only when
+ * the design names that very length itself.
  */
-export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<string> => {
+export const utilitiesFor = (
+  property: string,
+  rawValue: string,
+  lengths: DesignLengths = TAILWIND_LENGTHS,
+): ReadonlyArray<string> => {
   const name = property.trim().toLowerCase();
   const value = rawValue.replace(/\s*!important\s*$/i, "").trim();
   const lower = value.toLowerCase();
@@ -535,20 +583,23 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
     if ((name === "padding" || name === "margin") && sides(value).count > 1) {
       const box = sides(value);
       if (box.top === box.bottom && box.left === box.right) {
-        return [spaced(`${prefix}y`, box.top, signed), spaced(`${prefix}x`, box.left, signed)];
+        return [
+          spaced(`${prefix}y`, box.top, signed, lengths),
+          spaced(`${prefix}x`, box.left, signed, lengths),
+        ];
       }
       return [
-        spaced(`${prefix}t`, box.top, signed),
-        spaced(`${prefix}r`, box.right, signed),
-        spaced(`${prefix}b`, box.bottom, signed),
-        spaced(`${prefix}l`, box.left, signed),
+        spaced(`${prefix}t`, box.top, signed, lengths),
+        spaced(`${prefix}r`, box.right, signed, lengths),
+        spaced(`${prefix}b`, box.bottom, signed, lengths),
+        spaced(`${prefix}l`, box.left, signed, lengths),
       ];
     }
     if (name === "gap" && sides(value).count === 2) {
       const [row, column] = value.split(/\s+/);
-      return [spaced("gap-y", row!, false), spaced("gap-x", column!, false)];
+      return [spaced("gap-y", row!, false, lengths), spaced("gap-x", column!, false, lengths)];
     }
-    return [spaced(prefix, value, signed)];
+    return [spaced(prefix, value, signed, lengths)];
   }
 
   const sizePrefix = SIZE_PREFIXES[name];
@@ -557,20 +608,20 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
     if (word && !(word === "none" && !name.startsWith("max"))) return [`${sizePrefix}-${word}`];
     if (lower === "100vw" && name.includes("width")) return [`${sizePrefix}-screen`];
     if (lower === "100vh" && name.includes("height")) return [`${sizePrefix}-screen`];
-    return [spaced(sizePrefix, value, false)];
+    return [spaced(sizePrefix, value, false, lengths)];
   }
 
   if (name in CORNERS) {
     if (name === "border-radius" && sides(value).count > 1) {
       const box = sides(value);
       return [
-        radius("rounded-tl", box.top),
-        radius("rounded-tr", box.right),
-        radius("rounded-br", box.bottom),
-        radius("rounded-bl", box.left),
+        radius("rounded-tl", box.top, lengths),
+        radius("rounded-tr", box.right, lengths),
+        radius("rounded-br", box.bottom, lengths),
+        radius("rounded-bl", box.left, lengths),
       ];
     }
-    return [radius(CORNERS[name]!, value)];
+    return [radius(CORNERS[name]!, value, lengths)];
   }
 
   const border = /^border(?:-(top|right|bottom|left|inline|block))?(?:-(width|color|style))?$/.exec(
@@ -579,7 +630,7 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
   if (border) {
     const prefix = BORDER_SIDES[border[1] ?? ""]!;
     const part = border[2];
-    if (part === "width") return [borderWidth(prefix, value)];
+    if (part === "width") return [borderWidth(prefix, value, lengths)];
     if (part === "color") return [color(prefix, value)];
     if (part === "style") {
       return border[1] === undefined && BORDER_STYLES.has(lower) ? [`border-${lower}`] : one(null);
@@ -588,8 +639,8 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
     if (lower === "none" || lower === "0") return [`${prefix}-0`];
     const out: string[] = [];
     for (const piece of value.split(/\s+(?![^(]*\))/)) {
-      if (pixels(piece) !== null || /^(?:thin|medium|thick)$/.test(piece))
-        out.push(borderWidth(prefix, piece));
+      if (lengths.px(piece) !== null || /^(?:thin|medium|thick)$/.test(piece))
+        out.push(borderWidth(prefix, piece, lengths));
       else if (BORDER_STYLES.has(piece.toLowerCase()) && border[1] === undefined)
         out.push(`border-${piece.toLowerCase()}`);
       else if (BORDER_STYLES.has(piece.toLowerCase())) return one(null);
@@ -635,8 +686,8 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
     case "font-size": {
       const variable = varName(value);
       if (variable?.startsWith("--text-")) return [`text-${variable.slice(7)}`];
-      const px = pixels(value);
-      const named = px === null ? undefined : FONT_SIZES[String(px)];
+      const px = lengths.px(value);
+      const named = px === null ? undefined : lengths.textNames.get(px);
       return [named ? `text-${named}` : length("text", value)];
     }
     case "font-weight":
@@ -653,7 +704,7 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
     case "line-height": {
       const named = lookup(LEADINGS, value);
       if (named) return [`leading-${named}`];
-      if (pixels(value) !== null && pixels(value)! > 0) return [spaced("leading", value, false)];
+      if ((lengths.px(value) ?? 0) > 0) return [spaced("leading", value, false, lengths)];
       return [`leading-${arbitrary(value)}`];
     }
     case "letter-spacing":

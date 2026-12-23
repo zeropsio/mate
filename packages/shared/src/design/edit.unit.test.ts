@@ -718,8 +718,8 @@ it("DSG-SPLICE: A hand edit changes only the bytes of what it touches, reads bac
   expect(inverses).toBeGreaterThan(160);
 });
 
-// witness: packages/shared/src/design/utilities.ts | if (Number.isInteger(step * 2)) return { negative, step: formatStep(step) }; → if (Number.isInteger(step * 4)) return { negative, step: formatStep(step) };
-it("DSG-TAILWIND: A style goes into the element's Tailwind classes as the plainest utility, at the strongest width that sets it on the screen, replacing only classes of that width that set the same thing", () => {
+// witness: packages/shared/src/design/utilities.ts | if (Math.abs(step * lengths.step - size) < 0.001) return { negative, step: formatStep(step) }; → if (Math.abs(step * 4 - size) < 0.001) return { negative, step: formatStep(step) };
+it("DSG-TAILWIND: A style goes into the element's Tailwind classes as the plainest utility that draws its very pixels at the design's own root and spacing step, at the strongest width that sets it on the screen, replacing only classes of that width that set the same thing", () => {
   const styled = (
     element: string,
     set: Record<string, string | null>,
@@ -748,16 +748,26 @@ it("DSG-TAILWIND: A style goes into the element's Tailwind classes as the plaine
       "padding-left": "8px",
     }),
     styled('<div class="flex mt-2">', { "margin-top": null }),
+    styled(
+      '<div class="w-10">',
+      { width: "900px", padding: "16px" },
+      "@theme { --spacing: 0.2rem; }",
+    ),
+    styled('<div class="p-1">', { padding: "20px" }, "html { font-size: 20px; }"),
+    styled('<div class="text-sm">', { "font-size": "14px" }, "@theme { --text-body: 0.875rem; }"),
   ]).toEqual([
     '<div class="flex p-4 2xl:pl-8 pl-4">',
     '<div class="p-8 md:p-12 hover:pl-2 md:pl-5">',
     '<div class="pl-[17px] flex">',
     '<div class="flex bg-brand">',
     '<div class="p-2 flex">',
-    '<div class="text-lg leading-7">',
-    '<div class="rounded-lg flex">',
+    '<div class="text-[18px] leading-7">',
+    '<div class="rounded-[8px] flex">',
     '<div class="flex pl-2" style="color: red">',
     '<div class="flex">',
+    '<div class="w-[900px] p-5">',
+    '<div class="p-4">',
+    '<div class="text-body">',
   ]);
 });
 
