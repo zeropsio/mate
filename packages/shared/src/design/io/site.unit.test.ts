@@ -116,10 +116,7 @@ const handed = () => {
 it("DIO-SITEINDEX: A design handed on opens on its canvas: its index loads the design's data file and then the viewer, and the data names every screen's page, its height and its pictures as the folder's own files; breaks: a press on a screen of the canvas opens nothing", () => {
   const index = decode(SITE.get("index.html"));
   expect(index).toContain("<title>Fernwood</title>");
-  expect(index.indexOf('<script src="design.js">')).toBeGreaterThan(0);
-  expect(index.indexOf('<script src="viewer/viewer.js">')).toBeGreaterThan(
-    index.indexOf('<script src="design.js">'),
-  );
+  expect(index).toContain('["design.js","viewer/viewer.js"]');
   expect(handed().pages).toEqual({ "home.html": "home.html", "checkout.html": "checkout.html" });
   expect(handed().heights).toEqual({ "home.html": 1800, "checkout.html": 900 });
   // The picture the page loads as a file is the same file here: once in the folder.

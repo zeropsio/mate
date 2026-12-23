@@ -711,6 +711,17 @@ export async function siteOf(store: DesignSessionStore): Promise<{
 /** How many pixels across a screen's picture in its folder is: a phone's page, sharp on a phone. */
 const PICTURE_WIDTH = 780;
 
+/** The colour a page stands on, read at its left edge half way down; null where it cannot be. */
+async function groundOf(picture: Blob): Promise<string | null> {
+  const bitmap = await createImageBitmap(picture);
+  const canvas = new OffscreenCanvas(1, 1);
+  const pen = canvas.getContext("2d");
+  pen?.drawImage(bitmap, 1, Math.floor(bitmap.height / 2), 1, 1, 0, 0, 1, 1);
+  bitmap.close();
+  const [red, green, blue] = pen?.getImageData(0, 0, 1, 1).data ?? [];
+  return red === undefined ? null : `rgb(${String(red)} ${String(green)} ${String(blue)})`;
+}
+
 /**
  * A screen's picture for its folder: the page whole, PICTURE_WIDTH pixels across (a phone's page
  * at twice its size, which a phone shows sharp; a desktop's at about half of its), as WebP where
@@ -720,7 +731,9 @@ const PICTURE_WIDTH = 780;
 async function screenPicture(drawn: Drawn): Promise<NonNullable<SiteScreen["picture"]>> {
   const scale = Math.min(2, Math.max(0.5, PICTURE_WIDTH / Math.max(1, drawn.width)));
   const picture = await rasterize(drawn, scale, "image/webp", 0.8);
+  const ground = await groundOf(picture);
   return {
+    ...(ground === null ? {} : { ground }),
     bytes: new Uint8Array(await picture.arrayBuffer()),
     extension: picture.type === "image/webp" ? "webp" : "png",
   };

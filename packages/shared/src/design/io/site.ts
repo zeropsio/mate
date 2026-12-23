@@ -40,7 +40,7 @@ const VIEWER_FOLDER = "viewer/";
  * to press one. It lies over the canvas, which draws under it and takes it away as it
  * stands. Its stylesheet stands after it in the page, so none of it waits for that.
  */
-const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { background: #f2f5f7; color: #5f6a72; } @media (prefers-color-scheme: dark) { body { background: #151b1a; color: #9faea9; } } #design-opening { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: inherit; pointer-events: none; } #design-opening p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font: 500 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; } #design-opening div { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #design-opening a { position: absolute; pointer-events: auto; } #design-opening img { display: block; width: 100%; height: 100%; background: #ffffff; }`;
+const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { background: #f2f5f7; color: #5f6a72; } @media (prefers-color-scheme: dark) { body { background: #151b1a; color: #9faea9; } } #design-opening { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: inherit; pointer-events: none; } #design-opening p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font: 500 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; } #design-opening div { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #design-opening a { position: absolute; pointer-events: auto; background: #ffffff; } #design-opening img { display: block; width: 100%; height: 100%; }`;
 
 /**
  * Stands the screens' pictures where the canvas will show the screens: the view the address holds
@@ -77,6 +77,32 @@ const OPENING_SCRIPT = `(() => {
   place();
 })();`;
 
+/**
+ * Loads the design's data and the viewer, in that order, once the first picture is in or could not
+ * come: together with it they share a slow line, and the visitor looks at an empty sheet for longer.
+ * At most `VIEWER_WAITS_MS`.
+ */
+const VIEWER_WAITS_MS = 1500;
+const LOADING_SCRIPT = `(() => {
+  const files = ${JSON.stringify([HANDED_FILE, `${VIEWER_FOLDER}${VIEWER_SCRIPT}`])};
+  let begun = false;
+  const begin = () => {
+    if (begun) return;
+    begun = true;
+    for (const file of files) {
+      const script = document.createElement("script");
+      script.async = false;
+      script.src = file;
+      document.body.append(script);
+    }
+  };
+  const world = document.getElementById("design-opening").lastElementChild;
+  const asked = [...world.querySelectorAll("img")].filter((picture) => picture.src !== "");
+  if (asked.length === 0 || asked.some((picture) => picture.complete)) return begin();
+  for (const told of ["load", "error"]) world.addEventListener(told, begin, { capture: true, once: true });
+  setTimeout(begin, ${String(VIEWER_WAITS_MS)});
+})();`;
+
 export interface SiteScreen {
   readonly file: string;
   readonly title: string;
@@ -94,6 +120,8 @@ export interface SiteScreen {
     readonly bytes: Uint8Array;
     /** `webp`, `png`. */
     readonly extension: string;
+    /** The colour the page stands on (`rgb(251 245 236)`): what stands there until it is in. */
+    readonly ground?: string;
   } | null;
   /** Its own size, for when it opens over another: its height null when it names none. */
   readonly size?: { readonly width: number; readonly height: number | null };
@@ -444,14 +472,13 @@ export function siteFiles(input: {
     .map((screen) => {
       const picture = pictureOf(screen);
       const { x, y } = round(screen.place);
-      return `<a href="${escapeAttribute(encodeURI(screen.file))}" aria-label="${escapeAttribute(screen.title)}" style="left:${String(x)}px;top:${String(y)}px;width:${String(Math.round(screen.place.width))}px;height:${String(Math.round(screen.place.height))}px"><img${picture === null ? "" : ` data-src="${escapeAttribute(picture)}"`} alt=""></a>`;
+      return `<a href="${escapeAttribute(encodeURI(screen.file))}" aria-label="${escapeAttribute(screen.title)}" style="left:${String(x)}px;top:${String(y)}px;width:${String(Math.round(screen.place.width))}px;height:${String(Math.round(screen.place.height))}px${screen.picture?.ground === undefined ? "" : `;background:${escapeAttribute(screen.picture.ground)}`}"><img${picture === null ? "" : ` data-src="${escapeAttribute(picture)}"`} alt=""></a>`;
     })
     .join("")}</div></div>
   <script>${HANDED_VIEW}\n${OPENING_SCRIPT}</script>
   <div id="design"></div>
   <link rel="stylesheet" href="${VIEWER_FOLDER}${VIEWER_STYLE}">
-  <script src="${HANDED_FILE}"></script>
-  <script src="${VIEWER_FOLDER}${VIEWER_SCRIPT}"></script>
+  <script>${LOADING_SCRIPT}</script>
 </body>
 </html>
 `),
