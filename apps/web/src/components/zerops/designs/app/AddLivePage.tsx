@@ -13,7 +13,7 @@ import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
-import { Tip } from "../canvas/CanvasToolbar";
+import { Tip } from "../canvas/Tip";
 import { useDesignApp } from "./DesignApp";
 import type { DesignSessionStore } from "../designSession";
 import {

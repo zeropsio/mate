@@ -16,13 +16,12 @@ import {
   TypeIcon,
   Undo2Icon,
 } from "lucide-react";
-import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { memo, useState } from "react";
 
 import { agoWords } from "@t3tools/shared/timeWords";
 
 import { Button } from "~/components/ui/button";
-import { Kbd } from "~/components/ui/kbd";
 import {
   Menu,
   MenuGroupLabel,
@@ -34,11 +33,11 @@ import {
 } from "~/components/ui/menu";
 import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, type CanvasTool } from "../designSession";
 import { actById } from "./canvasActs";
 import { ASK_KEYS } from "../panel/designPointing";
+import { Tip } from "./Tip";
 
 interface ToolEntry {
   readonly tool: CanvasTool;
@@ -58,30 +57,6 @@ const MAKE_TOOLS: ReadonlyArray<ToolEntry> = [
   { tool: "pen", Icon: PenToolIcon },
   { tool: "note", Icon: StickyNoteIcon },
 ];
-
-export function Tip({
-  label,
-  keys,
-  side = "top",
-  children,
-}: {
-  label: string;
-  keys?: string | null | undefined;
-  side?: "top" | "bottom";
-  children: ReactElement;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={children} />
-      <TooltipPopup side={side}>
-        <span className="flex items-center gap-2">
-          {label}
-          {keys ? <Kbd>{keys}</Kbd> : null}
-        </span>
-      </TooltipPopup>
-    </Tooltip>
-  );
-}
 
 export const CanvasToolbar = memo(function CanvasToolbar({
   onAsk,

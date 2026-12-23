@@ -33,7 +33,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
-import { Tip } from "../canvas/CanvasToolbar";
+import { Tip } from "../canvas/Tip";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
