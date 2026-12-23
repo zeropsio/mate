@@ -27,11 +27,11 @@ const EFFECTS = {
     "They stay on what they run and show Out of date until someone presses Update merged app.",
 } as const;
 const LABELS = {
-  "build-once": "Build once",
-  "follow-main": "Build again on each merge",
-  "every-push": "Each change to main",
-  "own-merges": "Only my Mate's merges",
-  manual: "Only manually",
+  "build-once": "Check once",
+  "follow-main": "Check after every merge",
+  "every-push": "Every merge",
+  "own-merges": "Only its own merges",
+  manual: "Only by hand",
 } as const;
 
 function rule(

@@ -25,11 +25,11 @@ export const FOLLOW_TITLES: { readonly [S in HqFollowSettingName]: string } = {
 };
 
 export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
-  "build-once": "Build once",
-  "follow-main": "Build again on each merge",
-  "every-push": "Each change to main",
-  "own-merges": "Only my Mate's merges",
-  manual: "Only manually",
+  "build-once": "Check once",
+  "follow-main": "Check after every merge",
+  "every-push": "Every merge",
+  "own-merges": "Only its own merges",
+  manual: "Only by hand",
 };
 
 /** The block the two settings stand in, the same at every level: its title. */

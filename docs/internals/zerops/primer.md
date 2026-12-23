@@ -28,7 +28,7 @@
   is a pull request, withdraws the Accept: the change is a Draft again, the composer aims at it, and
   the preview keeps running until the Mate's next handover, which waits for a new Accept. Newer work after a passing build runs in a new dev copy and stops the preview until the
   next Accept. When `main` moves under it without a clash, the preview stays as built and Merge stays open on it,
-  unless _After Accept_ is **Build again on each merge** (product.md, Preview): then it builds again on today's
+  unless _After Accept_ is **Check after every merge** (product.md, Preview): then it builds again on today's
   `main` by itself and Merge waits for it. Merge or Drop deletes it.
 - A change's **entry parts** are its affected parts that serve HTTP and that no other affected
   part's values point at: the parts a person opens it through. They differ from the application's

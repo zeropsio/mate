@@ -54,7 +54,7 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
     choices: [
       {
         value: "build-once",
-        label: "Build once",
+        label: "Check once",
         effect:
           "Other merges build nothing again: the passing Preview still counts for Merge. Only a clash with main has the Mate fix it and the Preview build again.",
         builtIn: true,
@@ -62,7 +62,7 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
       },
       {
         value: "follow-main",
-        label: "Build again on each merge",
+        label: "Check after every merge",
         effect:
           "The Preview builds again each time another change merges. Merge waits until it passes.",
         builtIn: false,
@@ -72,8 +72,8 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
   });
   const org = followRows(known(follow(setting({}))), "organisation", names);
   expect(org.kind === "shown" && org.rows[1]?.choices.map((c) => [c.label, c.checked])).toEqual([
-    ["Each change to main", true],
-    ["Only manually", false],
+    ["Every merge", true],
+    ["Only by hand", false],
   ]);
 });
 
@@ -87,7 +87,7 @@ it("CDS-FOLLOW-PRESS: Under a value from above the press keeps it on this level 
     return rows.kind === "shown" ? rows.rows[0]?.press : undefined;
   };
   expect(press("application", { from: "organisation" })).toEqual({
-    label: "Keep Build once for this project",
+    label: "Keep Check once for this project",
     value: "build-once",
   });
   expect(press("mate", { set: "follow-main", value: "follow-main", from: "mate" })).toEqual({
@@ -152,7 +152,7 @@ it("CDS-FOLLOW-PICK: A pointer press or Space on a choice saves it; the arrow ke
 });
 
 // witness: packages/shared/src/hqFollow.ts |   "own-merges", →   "own-merge",
-it("CDS-FOLLOW-OWN-MERGES: An After merge read that offers Only my Mate's merges decodes and shows it as a choice with its effect; breaks: HQ's third value fails the whole read", () => {
+it("CDS-FOLLOW-OWN-MERGES: An After merge read that offers Only its own merges decodes and shows it as a choice with its effect; breaks: HQ's third value fails the whole read", () => {
   const decoded = (() => {
     try {
       return Schema.decodeUnknownSync(HqFollow)({
@@ -170,8 +170,8 @@ it("CDS-FOLLOW-OWN-MERGES: An After merge read that offers Only my Mate's merges
   })();
   const rows = decoded === undefined ? undefined : followRows(known(decoded), "mate", names);
   expect(rows?.kind === "shown" && rows.rows[1]?.choices.map((c) => [c.label, c.checked])).toEqual([
-    ["Each change to main", false],
-    ["Only my Mate's merges", true],
-    ["Only manually", false],
+    ["Every merge", false],
+    ["Only its own merges", true],
+    ["Only by hand", false],
   ]);
 });

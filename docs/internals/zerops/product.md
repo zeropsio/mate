@@ -67,11 +67,12 @@ this page adds only what a design needs on top. User-facing words are the
   joined with main as it was when the Preview was built. Two settings, under **How changes move** (folded
   under **Advanced** on a project's and a Mate's page, its heading naming any rule not built-in),
   decide what builds again by itself; the organization sets them, a project or a Mate may
-  choose otherwise, and the nearest choice wins. _After Accept_: **Build once** (default) keeps the
+  choose otherwise, and the nearest choice wins. _After Accept_: **Check once** (default) keeps the
   Preview built at Accept and Merge stays open on it while other changes merge, unless the change
-  clashes with main: its Mate's repair then builds it again, as after any failed check (primer.md); **Build again on each merge** builds it again on
+  clashes with main: its Mate's repair then builds it again, as after any failed check (primer.md); **Check after every merge** builds it again on
   today's merged code by itself (**Checking again on today's merged code**) and Merge waits for that build.
-  _After Merge_: **Every push** (default) updates the Mates' merged apps right away; **Only manually**
+  _After Merge_: **Every merge** (default; a push on GitHub counts too) updates the Mates' merged
+  apps right away; **Only its own merges** does so for that Mate's own merges alone; **Only by hand**
   leaves them until someone presses **Update merged app** (Out of date · N changes behind). Each Stage, its
   own Zerops project, has its own source and rule: it builds the merged code or a branch people push to,
   on every push or only manually, as its row says (release · manually). Newer work

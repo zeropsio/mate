@@ -20,6 +20,7 @@ import {
   type FollowRows,
   type FollowValue,
   pickIsChosen,
+  FOLLOW_VALUE_WORDS,
 } from "~/zerops/follow.logic";
 import { useAutoUpdatePolicy } from "~/zerops/useAutoUpdatePolicy";
 import { useFollowSettings } from "~/zerops/useFollowSettings";
@@ -164,7 +165,7 @@ const PLACES = ["first", "second", "third", "fourth", "fifth"] as const;
  */
 const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops: Stop[] } } = {
   "build-once": {
-    title: "Check once",
+    title: FOLLOW_VALUE_WORDS["build-once"],
     line: "Only a clash with main checks it again.",
     stops: [
       ["yours", "Accept"],
@@ -175,7 +176,7 @@ const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops:
     ],
   },
   "follow-main": {
-    title: "Check after every merge",
+    title: FOLLOW_VALUE_WORDS["follow-main"],
     line: "Merge waits until it passes again.",
     stops: [
       ["yours", "Accept"],
@@ -186,7 +187,7 @@ const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops:
     ],
   },
   "every-push": {
-    title: "Every merge",
+    title: FOLLOW_VALUE_WORDS["every-push"],
     line: "Also a push on GitHub.",
     stops: [
       ["theirs", "another"],
@@ -197,12 +198,12 @@ const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops:
     ],
   },
   "own-merges": {
-    title: "Only its own merges",
+    title: FOLLOW_VALUE_WORDS["own-merges"],
     line: "Other merges and pushes wait for Update.",
     stops: [["theirs", "another"], null, ["yours", "its own"], ["done", "updated"], null],
   },
   manual: {
-    title: "Only by hand",
+    title: FOLLOW_VALUE_WORDS.manual,
     line: "It says Out of date till then.",
     stops: [
       ["theirs", "another"],
