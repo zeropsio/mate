@@ -41,6 +41,7 @@ import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
 import * as ZeropsFrameCheckModule from "./ZeropsFrameCheck.ts";
+import * as DesignsModule from "./design/Designs.ts";
 import * as ZeropsMatePeersModule from "./ZeropsMatePeers.ts";
 import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
 import * as ZeropsLifecycle from "./ZeropsLifecycle.ts";
@@ -462,6 +463,8 @@ const liveLayer = Layer.mergeAll(
   ZeropsGitRemoteProbeModule.layer,
   ZeropsFrameCheckModule.layer,
   ZeropsMatePeersModule.layer,
+  // The designs in the working copies, one watch per design however many viewers.
+  DesignsModule.layer,
 ).pipe(
   // Startup's one read of why running turns were interrupted, over the same own-key reader.
   Layer.provideMerge(ZeropsRestartReadModule.layer),

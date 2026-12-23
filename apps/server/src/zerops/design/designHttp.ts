@@ -1,0 +1,115 @@
+// @effect-diagnostics nodeBuiltinImport:off
+/**
+ * The design addresses an agent reads from inside the container (`SPEC` of the design canvas):
+ * the guide, the styles, a screen's page and the sheet, for `zerops_browser` and `curl`. Only a
+ * request from the container itself is answered (`localRequest.ts`), on the server's own port.
+ * `tailwind.js` alone answers anyone: the canvas's sandboxed frames load it from the Mate too.
+ */
+import * as NodeModule from "node:module";
+
+import type { DesignError } from "@t3tools/contracts";
+import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
+import { DESIGN_STYLES, loadDesignStyle } from "@t3tools/shared/design/styles";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+
+import { localRequest } from "../localRequest.ts";
+import { DESIGN_ROUTE_PREFIX } from "./designFiles.ts";
+import { Designs } from "./Designs.ts";
+import { screenPage, sheetPage, TAILWIND_PATH } from "./designPages.ts";
+
+/** A design page runs its own scripts at an origin of its own, never the Mate's. */
+const PAGE = {
+  contentType: "text/html; charset=utf-8",
+  headers: { "Cache-Control": "no-store", "Content-Security-Policy": "sandbox allow-scripts" },
+};
+
+const STATUS_OF: Record<DesignError["failure"], number> = {
+  not_found: 404,
+  outside_workspace: 400,
+  not_a_design_file: 400,
+  too_large: 413,
+  unreadable: 503,
+  unwritable: 503,
+};
+
+const refusal = (error: DesignError) =>
+  HttpServerResponse.text(`${error.message}\n`, { status: STATUS_OF[error.failure] });
+
+/** The package's own file, read once: the packed server carries the package (`cli-external-packages.ts`). */
+const tailwindFile = NodeModule.createRequire(import.meta.url).resolve("@tailwindcss/browser");
+
+export const designRouteLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const tailwind = yield* Effect.cached(fs.readFileString(tailwindFile));
+    return HttpRouter.add(
+      "GET",
+      `${DESIGN_ROUTE_PREFIX}*`,
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const url = HttpServerRequest.toURL(request);
+        if (Option.isNone(url)) return HttpServerResponse.text("Bad Request", { status: 400 });
+        const route = url.value.pathname;
+        const query = url.value.searchParams;
+
+        if (route === TAILWIND_PATH) {
+          return yield* tailwind.pipe(
+            Effect.map((script) =>
+              HttpServerResponse.text(script, {
+                contentType: "text/javascript; charset=utf-8",
+                headers: {
+                  "Cache-Control": "public, max-age=86400",
+                  "Access-Control-Allow-Origin": "*",
+                  "Cross-Origin-Resource-Policy": "cross-origin",
+                },
+              }),
+            ),
+            Effect.catchCause((cause) =>
+              Effect.logError("Tailwind's browser build could not be read", { cause }).pipe(
+                Effect.as(HttpServerResponse.text("Not Found", { status: 404 })),
+              ),
+            ),
+          );
+        }
+        if (!(yield* localRequest)) return HttpServerResponse.empty({ status: 403 });
+
+        const name = route.slice(DESIGN_ROUTE_PREFIX.length);
+        if (name === "guide")
+          return HttpServerResponse.text(DESIGN_GUIDE, {
+            contentType: "text/markdown; charset=utf-8",
+          });
+        if (name === "styles") return HttpServerResponse.jsonUnsafe(DESIGN_STYLES);
+        if (name.startsWith("styles/")) {
+          const style = yield* Effect.promise(() =>
+            loadDesignStyle(decodeURIComponent(name.slice("styles/".length))),
+          );
+          return style === null
+            ? HttpServerResponse.text("No such style\n", { status: 404 })
+            : HttpServerResponse.jsonUnsafe(style);
+        }
+        if (name !== "screen" && name !== "sheet")
+          return HttpServerResponse.text("Not Found", { status: 404 });
+
+        const design = query.get("design");
+        if (design === null) return HttpServerResponse.text("Name the design\n", { status: 400 });
+        const showTheme = query.get("theme");
+        const designs = yield* Designs;
+        return yield* designs.read(design).pipe(
+          Effect.map((read) => {
+            if (name === "sheet")
+              return HttpServerResponse.text(sheetPage({ ...read, showTheme }), PAGE);
+            const page = screenPage({ ...read, screen: query.get("screen") ?? "", showTheme });
+            return page === null
+              ? HttpServerResponse.text("No such screen in this design\n", { status: 404 })
+              : HttpServerResponse.text(page, PAGE);
+          }),
+          Effect.catchTags({ DesignError: (error) => Effect.succeed(refusal(error)) }),
+        );
+      }),
+    );
+  }),
+);

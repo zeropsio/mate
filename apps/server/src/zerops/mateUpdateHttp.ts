@@ -19,6 +19,7 @@ import {
 } from "../update/UpdateCandidate.ts";
 import { dropDatabaseSnapshots } from "./mateUpdateDatabase.ts";
 import { writeLoaderRequest } from "./loaderState.ts";
+import { localRequest } from "./localRequest.ts";
 import { ZeropsToldToStop } from "./ZeropsToldToStop.ts";
 import {
   abandonVerdict,
@@ -90,22 +91,8 @@ const endHold = (fence: UpdateFence) =>
     return true;
   });
 
-/** nginx always stamps these headers. Only direct loopback zcp may hold admission. */
-function isLocalUpdateRequest(
-  address: string | undefined,
-  headers: Readonly<Record<string, string | undefined>>,
-): boolean {
-  return (
-    (address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1") &&
-    headers["x-forwarded-for"] === undefined &&
-    headers["x-real-ip"] === undefined &&
-    headers.origin === undefined
-  );
-}
-const local = Effect.gen(function* () {
-  const request = yield* HttpServerRequest.HttpServerRequest;
-  return isLocalUpdateRequest(Option.getOrUndefined(request.remoteAddress), request.headers);
-});
+/** Only direct loopback zcp may hold admission (`localRequest.ts`). */
+const local = localRequest;
 const refused = HttpServerResponse.empty({ status: 403 });
 
 /**

@@ -43,6 +43,8 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeZeropsDataConsole
   | typeof WS_METHODS.subscribeZeropsCrew
   | typeof WS_METHODS.subscribeVcsStatus
+  | typeof WS_METHODS.subscribeDesigns
+  | typeof WS_METHODS.subscribeDesign
   | typeof WS_METHODS.subscribeVoice
   | typeof WS_METHODS.subscribeVoiceCall
   | typeof WS_METHODS.terminalAttach;

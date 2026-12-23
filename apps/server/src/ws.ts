@@ -97,6 +97,8 @@ import { MateEngine } from "./engine/MateEngine.ts";
 import { currentProviderThread } from "./engineSessionDirectory.ts";
 import { engineStreamWindows, registerEngineRpc } from "./engine/registerEngineRpc.ts";
 import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
+import { registerDesignRpc } from "./zerops/design/registerDesignRpc.ts";
+import * as DesignsModule from "./zerops/design/Designs.ts";
 import { registerVoiceRpc } from "./voice/registerVoiceRpc.ts";
 import { Voice } from "./voice/Voice.ts";
 import { ZeropsMateAttention } from "./zerops/ZeropsMateAttention.ts";
@@ -215,6 +217,7 @@ const makeWsRpcLayer = (
       // What a thread's agent wrote, read back; absent where no store backs it.
       const threadFileWrites = Option.getOrUndefined(yield* Effect.serviceOption(ThreadFileWrites));
       const crew = yield* CrewEngine;
+      const designs = yield* DesignsModule.Designs;
       const admit = rpcAdmitOf(updateAdmission);
 
       const withZeropsAgentAuth = (providers: ReadonlyArray<ServerProvider>) =>
@@ -335,6 +338,7 @@ const makeWsRpcLayer = (
           admit,
           reach: callerReach,
         }),
+        ...registerDesignRpc({ designs, admit }),
         ...registerTerminalRpc({ terminalManager, currentSessionId, admit }),
         ...registerVoiceRpc({ voice, subject: currentSession.subject, admit }),
       });

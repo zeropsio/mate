@@ -1,0 +1,248 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import type { DesignEvent } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+
+import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
+import { revisionOf } from "./designFiles.ts";
+import * as Designs from "./Designs.ts";
+
+const SCREEN = '<!doctype html>\n<title>Home</title>\n<body class="p-4">Hello</body>\n';
+const encode = (text: string) => new TextEncoder().encode(text);
+
+const signingKey = Layer.succeed(AssetSigningKey, { get: Effect.succeed(new Uint8Array(32)) });
+
+/** A workspace in a temporary folder holding `design/demo` with `files`, and the service over it. */
+const workspace = (files: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+    for (const [file, text] of Object.entries(files)) {
+      const target = `${root}/design/demo/${file}`;
+      yield* fs.makeDirectory(target.slice(0, target.lastIndexOf("/")), { recursive: true });
+      yield* fs.writeFileString(target, text);
+    }
+    const designs = yield* Designs.make({
+      root,
+      copies: Effect.succeed([""]),
+      settled: Stream.never,
+      guide: Effect.succeed("http://127.0.0.1:3773/api/mate/design/guide"),
+    });
+    return { fs, root, designs };
+  });
+
+const run = <A, E>(
+  effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | AssetSigningKey | Scope.Scope>,
+) => effect.pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, signingKey)));
+
+// witness: apps/server/src/zerops/design/Designs.ts | const stale = planned.some( → const stale = planned.every(
+it.effect(
+  "DG-CONFLICT: A write whose base for one file is no longer the file's revision answers conflict with the files as they stand and writes none of its edits; breaks: a canvas edit made on an old copy overwrites what an agent wrote meanwhile",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, root, designs } = yield* workspace({
+          "home.html": SCREEN,
+          "theme.css": "@theme { --color-brand: red; }",
+        });
+        yield* fs.writeFileString(
+          `${root}/design/demo/theme.css`,
+          "@theme { --color-brand: blue; }",
+        );
+        const result = yield* designs.write({
+          path: "design/demo",
+          edits: [
+            { file: "home.html", base: revisionOf(encode(SCREEN)), text: "<title>New</title>" },
+            {
+              file: "theme.css",
+              base: revisionOf(encode("@theme { --color-brand: red; }")),
+              text: "@theme { --color-brand: green; }",
+            },
+          ],
+        });
+        assert.strictEqual(result._tag, "conflict");
+        assert.deepStrictEqual(
+          result.files.map((file) => [file.file, file.text]),
+          [
+            ["home.html", SCREEN],
+            ["theme.css", "@theme { --color-brand: blue; }"],
+          ],
+        );
+        assert.strictEqual(yield* fs.readFileString(`${root}/design/demo/home.html`), SCREEN);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts | for (const back of done.toReversed()) { → for (const back of done.slice(0, 0)) {
+it.effect(
+  "DG-ALLORNONE: A write whose second file cannot take its place puts the first file back as it was and answers unwritable; breaks: a half-applied edit leaves a screen naming a part that was never written",
+  () =>
+    Effect.gen(function* () {
+      const real = yield* FileSystem.FileSystem;
+      // The disk refuses the second file's place after the first one took its own.
+      const refusing = FileSystem.FileSystem.of({
+        ...real,
+        rename: (from, to) =>
+          to.endsWith("/card.html")
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "rename",
+                  pathOrDescriptor: to,
+                }),
+              )
+            : real.rename(from, to),
+      });
+      const { fs, root, designs } = yield* workspace({ "home.html": SCREEN }).pipe(
+        Effect.provideService(FileSystem.FileSystem, refusing),
+      );
+      const result = yield* Effect.result(
+        designs.write({
+          path: "design/demo",
+          edits: [
+            { file: "home.html", base: revisionOf(encode(SCREEN)), text: "<title>Changed</title>" },
+            { file: "parts/card.html", base: null, text: "<template>card</template>" },
+          ],
+        }),
+      );
+      assert.strictEqual(
+        result._tag === "Failure" ? result.failure.failure : "written",
+        "unwritable",
+      );
+      assert.strictEqual(yield* fs.readFileString(`${root}/design/demo/home.html`), SCREEN);
+      assert.deepStrictEqual(yield* real.readDirectory(`${root}/design/demo/parts`), []);
+    }).pipe(run),
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts | const [base, target] = yield* Effect.all([real(folder), real(path.join(folder, file))]); → const [base, target] = [folder, path.join(folder, file)];
+it.effect(
+  "DG-ESCAPE: A write to a file whose folder is a link leading out of the design is refused as outside the workspace and nothing is written outside; breaks: a design file links to the app's code and a canvas edit overwrites it",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, root, designs } = yield* workspace({ "home.html": SCREEN });
+        yield* fs.makeDirectory(`${root}/app`);
+        yield* fs.symlink(`${root}/app`, `${root}/design/demo/parts`);
+        const refused = yield* Effect.result(
+          designs.write({
+            path: "design/demo",
+            edits: [{ file: "parts/server.js", base: null, text: "owned" }],
+          }),
+        );
+        assert.strictEqual(
+          refused._tag === "Failure" ? refused.failure.failure : "written",
+          "outside_workspace",
+        );
+        assert.deepStrictEqual(yield* fs.readDirectory(`${root}/app`), []);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/design/designRead.ts | for (let attempt = 0; attempt < SETTLE_TRIES; attempt++) { → for (let attempt = 0; attempt < 1; attempt++) {
+it.effect(
+  "DG-SETTLED: A screen still being written when it is read is sent only as it stands once its size and change time hold still; breaks: the canvas draws half a file and the person's next edit is made on it",
+  () =>
+    Effect.gen(function* () {
+      const nodeFs = yield* FileSystem.FileSystem;
+      const half = SCREEN.slice(0, 20);
+      let firstRead = true;
+      // The writer finishes the file just after the first read took its first half.
+      const writing = FileSystem.FileSystem.of({
+        ...nodeFs,
+        readFile: (file) =>
+          file.endsWith("/home.html") && firstRead
+            ? Effect.tap(nodeFs.readFile(file), () => {
+                firstRead = false;
+                return nodeFs.writeFileString(file, SCREEN);
+              })
+            : nodeFs.readFile(file),
+      });
+      const { designs } = yield* workspace({ "home.html": half }).pipe(
+        Effect.provideService(FileSystem.FileSystem, writing),
+      );
+      const read = yield* designs.read("design/demo");
+      assert.strictEqual(read.state.files.get("home.html")?.text, SCREEN);
+    }).pipe(run),
+);
+
+/** The folder watches this process holds open. */
+const openWatches = () =>
+  process.getActiveResourcesInfo().filter((resource) => resource === "FSEventWrap").length;
+/** libuv closes a watch's handle a loop turn or two after `close()`: those turns, at most twenty. */
+const watchesBackTo = (count: number) =>
+  Effect.gen(function* () {
+    for (let turn = 0; turn < 20 && openWatches() !== count; turn++) {
+      yield* Effect.promise(() => new Promise<void>((done) => setImmediate(done)));
+    }
+    return openWatches();
+  });
+
+// witness: apps/server/src/zerops/design/Designs.ts | RcMap.make({ lookup: openDesign }) → RcMap.make({ lookup: openDesign, idleTimeToLive: Duration.infinity })
+it.effect(
+  "DG-WATCHCLOSES: Two viewers of one design share its one set of folder watches, and the watches close when the last viewer leaves; breaks: every canvas opened leaves a watch behind until the Mate runs out of them",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { designs } = yield* workspace({
+          "home.html": SCREEN,
+          "parts/card.html": "<template></template>",
+        });
+        const before = openWatches();
+        const view = Effect.gen(function* () {
+          const first = yield* Deferred.make<DesignEvent>();
+          const fiber = yield* designs.subscribe("design/demo").pipe(
+            Stream.runForEach((event) => Deferred.succeed(first, event)),
+            Effect.forkScoped,
+          );
+          assert.strictEqual((yield* Deferred.await(first))._tag, "snapshot");
+          return fiber;
+        });
+        const one = yield* view;
+        const watching = openWatches() - before;
+        const two = yield* view;
+        assert.isAbove(watching, 0);
+        assert.strictEqual(openWatches() - before, watching);
+        yield* Fiber.interrupt(one);
+        assert.strictEqual((yield* watchesBackTo(before)) - before, watching);
+        yield* Fiber.interrupt(two);
+        assert.strictEqual(yield* watchesBackTo(before), before);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/design/designFiles.ts | extension: ".svg", matches: isSvg → extension: ".svgz", matches: isSvg
+it.effect(
+  "DG-SVGPICTURE: An SVG in a design is a picture a screen loads by its address, one found on disk and one a person puts in alike; breaks: a logo in a screen draws as a broken picture, or dropping it in is refused",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const logo =
+          '<?xml version="1.0"?>\n<!-- drawn by hand -->\n<svg viewBox="0 0 8 8"></svg>\n';
+        const { designs } = yield* workspace({ "home.html": SCREEN, "assets/logo.svg": logo });
+        const put = yield* designs.putAsset({
+          path: "design/demo",
+          name: "Our Mark.svg",
+          base64: Buffer.from(logo).toString("base64"),
+        });
+        const first = yield* designs.subscribe("design/demo").pipe(Stream.take(1), Stream.runHead);
+        const snapshot = Option.getOrThrow(first);
+        assert.strictEqual(put.file, "assets/our-mark.svg");
+        assert.deepStrictEqual(
+          snapshot._tag === "snapshot"
+            ? snapshot.assets.map((asset) => asset.file).toSorted()
+            : null,
+          ["assets/logo.svg", "assets/our-mark.svg"],
+        );
+      }),
+    ),
+);

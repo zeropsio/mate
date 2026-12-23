@@ -422,6 +422,31 @@ const signAssetUrl = Effect.fnUntraced(function* (input: {
   };
 });
 
+/**
+ * One signed address for every picture and font of a folder: `<prefix><file>` opens a file below
+ * it as a page's dependency (`isPreviewDependencyPath`: a known type, no hidden or dot segment),
+ * never the folder's other files. A design's canvas frames are sandboxed, so the address is their
+ * only door; `workspaceRoot` is canonical and `folder` relative to it.
+ */
+export const signFolderAddress = Effect.fn("AssetAccess.signFolderAddress")(function* (input: {
+  readonly workspaceRoot: string;
+  readonly folder: string;
+  readonly expiresAt: number;
+}) {
+  const signingKey = yield* AssetSigningKey;
+  const signingSecret = yield* signingKey.get;
+  const encodedPayload = base64UrlEncode(
+    encodeAssetClaims({
+      version: 1,
+      kind: "workspace-file",
+      workspaceRoot: input.workspaceRoot,
+      baseRelativePath: input.folder,
+      expiresAt: input.expiresAt,
+    }),
+  );
+  return `${ASSET_ROUTE_PREFIX}/${encodedPayload}.${signPayload(encodedPayload, signingSecret)}/`;
+});
+
 export const resolveConversationImageFile = Effect.fn("resolveConversationImageFile")(function* (
   resource: Extract<AssetResource, { readonly _tag: "workspace-file" }>,
   workspaceRoot: string,

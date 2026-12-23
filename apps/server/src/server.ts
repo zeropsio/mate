@@ -34,6 +34,7 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
 import { layerConfig as SqlitePersistenceLayerLive } from "./persistence/Layers/Sqlite.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
 import { loaderDarkLayer, mateUpdateRouteLayer } from "./zerops/mateUpdateHttp.ts";
+import { designRouteLayer } from "./zerops/design/designHttp.ts";
 import { ZeropsLayerLive, ZeropsConnectionsLive } from "./zerops/zeropsFeedsLayer.ts";
 import { AgentCliReleaseLive } from "./spi/agentCliRelease.ts";
 import { McpServersLayerLive } from "./zerops/mcp/McpServers.ts";
@@ -456,6 +457,7 @@ const makeRoutesLayer = Layer.mergeAll(
   zeropsSetupRouteLayer,
   mcpSignInRouteLayer,
   mateUpdateRouteLayer,
+  designRouteLayer,
   staticAndDevRouteLayer,
   websocketRpcRouteLayer,
 ).pipe(

@@ -218,6 +218,15 @@ import {
   ServerSettingsPatch,
 } from "./settings.ts";
 import {
+  DesignError,
+  DesignEvent,
+  DesignList,
+  DesignPutAssetInput,
+  DesignSubscribeInput,
+  DesignWriteInput,
+  DesignWriteResult,
+} from "./design.ts";
+import {
   ThreadFileWritesError,
   ThreadFileWritesInput,
   ThreadFileWritesResult,
@@ -232,6 +241,12 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
+
+  // Designs: folders of screens in the Mate's code
+  subscribeDesigns: "subscribeDesigns",
+  subscribeDesign: "subscribeDesign",
+  designsWrite: "designs.write",
+  designsPutAsset: "designs.putAsset",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -1070,6 +1085,35 @@ const WsZeropsFrameCheckRpc = Rpc.make(WS_METHODS.zeropsFrameCheck, {
   error: EnvironmentAuthorizationError,
 });
 
+/** The designs in the Mate's working copies, now and at each change (`design.ts`). */
+const WsSubscribeDesignsRpc = Rpc.make(WS_METHODS.subscribeDesigns, {
+  payload: Schema.Struct({}),
+  success: DesignList,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+/** One design's files, then each file as it changes on disk, whoever wrote it. */
+const WsSubscribeDesignRpc = Rpc.make(WS_METHODS.subscribeDesign, {
+  payload: DesignSubscribeInput,
+  success: DesignEvent,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsDesignsWriteRpc = Rpc.make(WS_METHODS.designsWrite, {
+  payload: DesignWriteInput,
+  success: DesignWriteResult,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** Puts a picture or font in a design; answers the file's name there. */
+const WsDesignsPutAssetRpc = Rpc.make(WS_METHODS.designsPutAsset, {
+  payload: DesignPutAssetInput,
+  success: Schema.Struct({ file: Schema.String }),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** What a thread's write or edit calls wrote, from their stored payloads (`threadFileWrites.ts`). */
 const WsThreadsFileWritesRpc = Rpc.make(WS_METHODS.threadsFileWrites, {
   payload: ThreadFileWritesInput,
@@ -1291,6 +1335,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsWriteFileRpc,
+  WsSubscribeDesignsRpc,
+  WsSubscribeDesignRpc,
+  WsDesignsWriteRpc,
+  WsDesignsPutAssetRpc,
   WsShellOpenInEditorRpc,
   WsAssetsCreateUrlRpc,
   WsAttachmentsCreateUploadUrlRpc,

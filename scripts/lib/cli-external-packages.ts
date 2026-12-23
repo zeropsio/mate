@@ -47,6 +47,9 @@ export const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   // becoming real if either is ever declared as a dependency.
   "bufferutil",
   "utf-8-validate",
+  // Tailwind's browser build: never imported, read whole from its package as the file the Mate
+  // serves design pages at `/api/mate/design/tailwind.js`, so the package must be on disk.
+  "@tailwindcss/browser",
 ] as const;
 
 /**
