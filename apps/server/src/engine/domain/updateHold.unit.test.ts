@@ -1,5 +1,5 @@
 import { assert, expect, it } from "@effect/vitest";
-import { ConversationId, EffectId, RequestId, RunId, SessionId, WakeId } from "@t3tools/contracts";
+import { ConversationId, EffectId, RequestId, RunId, SessionId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
@@ -24,90 +24,54 @@ import { makeEngineUpdateDrain } from "../updateDrain.ts";
 import { engineStateBlockers, lastRunEndedAt } from "../updateIdle.ts";
 import { initialState } from "./state.ts";
 
-// witness: apps/server/src/engine/updateIdle.ts | : wake.kind === "usage-resume" && wake.dueAt === pausedUntil, → : wake.kind === "usage-resume",
-it("ED129: A message queued behind a usage limit does not hold its Mate's update while the wake that lifts the limit is armed, the resume due at the limit's reset or the probe when the reset is unknown; with a resume due at another time, or no such wake, it holds the update. Breaks: one conversation waiting out a week's limit keeps its Mate from every release.", () => {
-  for (const [pausedUntil, wakes, held] of [
-    [
-      1000,
-      {
-        resume: {
-          id: WakeId.make("resume"),
-          kind: "usage-resume",
-          dueAt: 1000,
-          cron: null,
-          principal: { kind: "person", subject: "ana" },
-          joins: null,
-          text: null,
-          armedSeq: 1,
-        },
-      },
-      false,
-    ],
-    [
-      "unknown",
-      {
-        probe: {
-          id: WakeId.make("probe"),
-          kind: "usage-probe",
-          dueAt: 500,
-          cron: null,
-          principal: { kind: "person", subject: "ana" },
-          joins: null,
-          text: null,
-          armedSeq: 1,
-        },
-      },
-      false,
-    ],
-    [
-      1000,
-      {
-        resume: {
-          id: WakeId.make("resume"),
-          kind: "usage-resume",
-          dueAt: 2000,
-          cron: null,
-          principal: { kind: "person", subject: "ana" },
-          joins: null,
-          text: null,
-          armedSeq: 1,
-        },
-      },
-      true,
-    ],
-    [1000, {}, true],
-  ] as const) {
-    const blockers = engineStateBlockers({
-      ...initialState(ConversationId.make("idle")),
-      queue: [RunId.make("queued")],
-      runs: {
-        queued: { state: "queued", admittedAt: null, startedAt: null, end: null, waitingOn: null },
-      },
-      pausedUntil,
-      wakes,
-    });
-    expect(blockers.length > 0).toBe(held);
-  }
-});
-
-// witness: apps/server/src/engine/updateIdle.ts | const parkedIds = new Set<string>(queue); → const parkedIds = new Set<string>(Object.keys(runs));
-it("ED130: A run that has not ended and is not waiting in the queue holds its Mate's update unless it is the active run waiting only on its person's question, with its active pointer missing (even on such a question) and beside a queue a usage limit parks alike, and so does a queued run already admitted", () => {
-  const resume = {
-    resume: {
-      id: WakeId.make("resume"),
-      kind: "usage-resume",
-      dueAt: 1000,
-      cron: null,
-      principal: { kind: "person", subject: "ana" },
-      joins: null,
-      text: null,
-      armedSeq: 1,
-    },
+// witness: apps/server/src/engine/updateIdle.ts | id !== state.activeRunId && → true &&
+it("ED129: A message waiting untouched in the queue holds none of its Mate's update, whatever it waits behind: a question nobody answers, a usage limit an archive or a crew; the restart admits it. Breaks: one message sent behind an unanswered question keeps its Mate from every release, a forced one too.", () => {
+  const idle = initialState(ConversationId.make("idle"));
+  const queue = [RunId.make("queued")];
+  const queued = {
+    state: "queued",
+    admittedAt: null,
+    startedAt: null,
+    end: null,
+    waitingOn: null,
+    unresponsiveSince: null,
+  } as const;
+  const asking = {
+    state: "waiting",
+    admittedAt: 1,
+    startedAt: 2,
+    end: null,
+    waitingOn: RequestId.make("ask"),
+    unresponsiveSince: null,
   } as const;
   for (const patch of [
     {
+      activeRunId: RunId.make("asking"),
+      runs: { asking, queued },
+      requests: { ask: { runId: RunId.make("asking"), kind: "question", asked: [{ id: "q" }] } },
+    },
+    { runs: { queued }, pausedUntil: 1000 },
+    { runs: { queued }, pausedUntil: "unknown" },
+    { runs: { queued }, heldBy: "crew" },
+    { runs: { queued }, archived: true },
+  ] as const) {
+    expect(engineStateBlockers({ ...idle, queue, ...patch })).toEqual([]);
+  }
+});
+
+// witness: apps/server/src/engine/updateIdle.ts | run.admittedAt === null && → true &&
+it("ED130: A run that has not ended and is not waiting in the queue holds its Mate's update unless it is the active run waiting only on its person's question, with its active pointer missing (even on such a question) and beside a queued message alike, and so does a queued run already admitted", () => {
+  for (const patch of [
+    {
       runs: {
-        lost: { end: null, state: "admitted", admittedAt: 1, startedAt: null, waitingOn: null },
+        lost: {
+          end: null,
+          state: "admitted",
+          admittedAt: 1,
+          startedAt: null,
+          waitingOn: null,
+          unresponsiveSince: null,
+        },
       },
     },
     {
@@ -118,6 +82,7 @@ it("ED130: A run that has not ended and is not waiting in the queue holds its Ma
           admittedAt: 1,
           startedAt: 2,
           waitingOn: RequestId.make("ask"),
+          unresponsiveSince: null,
         },
       },
       requests: { ask: { runId: RunId.make("lost"), kind: "question", asked: [{ id: "q" }] } },
@@ -125,19 +90,36 @@ it("ED130: A run that has not ended and is not waiting in the queue holds its Ma
     {
       queue: [RunId.make("queued")],
       runs: {
-        queued: { state: "queued", admittedAt: null, startedAt: null, end: null, waitingOn: null },
-        running: { state: "running", admittedAt: 1, startedAt: 2, end: null, waitingOn: null },
+        queued: {
+          state: "queued",
+          admittedAt: null,
+          startedAt: null,
+          end: null,
+          waitingOn: null,
+          unresponsiveSince: null,
+        },
+        running: {
+          state: "running",
+          admittedAt: 1,
+          startedAt: 2,
+          end: null,
+          waitingOn: null,
+          unresponsiveSince: null,
+        },
       },
-      pausedUntil: 1000,
-      wakes: resume,
     },
     {
       queue: [RunId.make("queued")],
       runs: {
-        queued: { state: "queued", admittedAt: 1, startedAt: null, end: null, waitingOn: null },
+        queued: {
+          state: "queued",
+          admittedAt: 1,
+          startedAt: null,
+          end: null,
+          waitingOn: null,
+          unresponsiveSince: null,
+        },
       },
-      pausedUntil: 1000,
-      wakes: resume,
     },
   ] as const) {
     expect(
@@ -147,7 +129,7 @@ it("ED130: A run that has not ended and is not waiting in the queue holds its Ma
 });
 
 // witness: apps/server/src/engine/updateIdle.ts | if (held || Object.keys(state.answering).length > 0) blockers.push("open request"); → if (held) blockers.push("open request");
-it("ED131: A conversation holds its Mate's update while a run is active, a message waits in a queue no usage limit parks, a request its turn waits on is open, an answer awaits its receipt, an effect is unsettled or its session is closing; an ask the record keeps and a question a restart asks again by message hold none, and a conversation with none of these is idle", () => {
+it("ED131: A conversation holds its Mate's update while a run is active, its queue names a run it does not hold, a request its turn waits on is open, an answer awaits its receipt, an effect is unsettled or its session is closing; an ask the record keeps and a question a restart asks again by message hold none, and a conversation with none of these is idle", () => {
   for (const patch of [
     { activeRunId: RunId.make("active") },
     { queue: [RunId.make("queued")] },
@@ -188,6 +170,7 @@ it("ED138: A run whose turn only waits on its person's answer to a question hold
         startedAt: 2,
         end: null,
         waitingOn: RequestId.make("ask"),
+        unresponsiveSince: null,
       },
     },
     requests: { ask: { runId: RunId.make("run"), asked: [{ id: "q" }], ...request } },

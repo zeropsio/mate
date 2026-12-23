@@ -68,6 +68,7 @@ import {
   diffSourceOf,
   initialCrewState,
   type CrewState,
+  type MemberRecord,
 } from "./state.ts";
 import {
   CrewWorld,
@@ -3694,6 +3695,19 @@ it("CD-COPYIDLE: A pool builder holds a copy only while its crew works: Apply as
     [null, "unheld", null],
     undefined,
     null,
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.copies.ts | member.pool == null || copyNeeded(b.state, member) → member.pool === null || copyNeeded(b.state, member)
+it("CD-COPYNOPOOL: A builder applied before crews had pools, its record naming none, keeps its dev service's copy as its crew moves on, idle; breaks: every restart gives that copy back without a lease, fails for minutes and holds the Mate's update meanwhile", () => {
+  const w = new CrewWorld().apply(home(writer("frontend")));
+  const { pool: _pool, leaseId: _leaseId, ...old } = w.state.members["frontend"]!;
+  w.state = { ...w.state, members: { frontend: old as MemberRecord } };
+  const before = copyOf(w, "frontend");
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 10, resetsAt: null }] });
+  expect([w.pending("crew.copy.release", "frontend"), copyOf(w, "frontend")]).toEqual([
+    undefined,
+    before,
   ]);
 });
 

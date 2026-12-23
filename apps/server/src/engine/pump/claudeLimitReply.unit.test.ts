@@ -45,14 +45,37 @@ const SPEND_LIMIT_WORDS =
 const SIGNED_OUT_WORDS =
   "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs";
 
+/** Claude Code's reply when the account's plan has ended, as a Mate recorded it (2026-12-23). */
+const PLAN_ENDED_WORDS =
+  "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)";
+
 const REPLIES = [
-  { error: "rate_limit", status: 429, words: SPEND_LIMIT_WORDS, ends: "usage_limit" },
-  { error: "authentication_failed", status: 401, words: SIGNED_OUT_WORDS, ends: "provider_error" },
+  {
+    error: "rate_limit",
+    status: 429,
+    words: SPEND_LIMIT_WORDS,
+    ends: "usage_limit",
+    says: "Claude usage limit reached.",
+  },
+  {
+    error: "authentication_failed",
+    status: 401,
+    words: SIGNED_OUT_WORDS,
+    ends: "provider_error",
+    says: "Claude could not authenticate.",
+  },
+  {
+    error: "oauth_org_not_allowed",
+    status: 403,
+    words: PLAN_ENDED_WORDS,
+    ends: "provider_error",
+    says: PLAN_ENDED_WORDS,
+  },
 ] as const;
 
-// witness: apps/server/src/provider/claude/ClaudeMessages.ts | message.error !== "rate_limit" && message.error !== "authentication_failed" → message.error !== "rate_limit"
+// witness: apps/server/src/provider/claude/ClaudeMessages.ts | !ACCOUNT_REFUSALS.has(message.error) → true
 it.live(
-  "PU-LIMITREPLY: A turn Claude refuses, over its spend limit or its login that ran out, ends as that failure and Claude Code's own reply never becomes the agent's words in the conversation; breaks: the CLI's \"You've hit your monthly spend limit\", or its \"Run claude auth login\", stands as the Mate's answer",
+  "PU-LIMITREPLY: A turn Claude refuses, over its spend limit, its login that ran out or its account that may not be used, ends as that failure in words that say why, and Claude Code's own reply never becomes the agent's words in the conversation; breaks: the CLI's \"You've hit your monthly spend limit\", or its \"Run claude auth login\", stands as the Mate's answer",
   () =>
     Effect.forEach(REPLIES, (reply) =>
       Effect.gen(function* () {
@@ -145,12 +168,18 @@ it.live(
         yield* settle;
 
         const said = events
+          .filter((event) => event.type !== "runtime.error" && event.type !== "turn.completed")
           .filter((event) => JSON.stringify({ ...event, raw: undefined }).includes(reply.words))
           .map((event) => event.type);
         expect(said).toEqual([]);
         expect(
           events.filter((event) => event.type === "runtime.error").map((event) => event.payload),
-        ).toEqual([expect.objectContaining({ class: reply.ends })]);
+        ).toEqual([
+          expect.objectContaining({
+            class: reply.ends,
+            message: expect.stringContaining(reply.says),
+          }),
+        ]);
         expect(events.filter((event) => event.type === "turn.completed")).toHaveLength(1);
       }).pipe(Effect.scoped),
     ).pipe(

@@ -1,5 +1,5 @@
 import type { UpdateIdleFacts } from "../update/MateUpdateDrain.ts";
-import { overridableBlocker } from "../update/NativeResume.ts";
+import { overridableBlocker, UNRESPONSIVE_RUN } from "../update/NativeResume.ts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -307,7 +307,12 @@ const conversationBlocker = (blocker: string) => {
 export const stoppableFirst = (waitedOn: ReadonlyArray<string>): ReadonlyArray<string> => {
   const stoppable = (blocker: string) => {
     const reason = conversationBlocker(blocker)?.reason;
-    return reason === "active run" || reason === "accepted run" || reason === "open request";
+    return (
+      reason === "active run" ||
+      reason === "accepted run" ||
+      reason === "open request" ||
+      reason === UNRESPONSIVE_RUN
+    );
   };
   return [...waitedOn.filter(stoppable), ...waitedOn.filter((blocker) => !stoppable(blocker))];
 };
@@ -375,6 +380,7 @@ export function updateHeldWhy(
     return named === undefined ? [] : [named];
   });
   const turn = held.find(({ reason }) => reason === "active run" || reason === "accepted run");
+  const silent = held.find(({ reason }) => reason === UNRESPONSIVE_RUN);
   const asks = held.find(({ reason }) => reason === "open request");
   // Other work, then a session a restart would not resume, named by its crewmate where it has
   // one; neither leads with its id, since no Stop ends a step under way or an idle session.
@@ -388,17 +394,19 @@ export function updateHeldWhy(
   const words =
     turn !== undefined
       ? `${turn.id}: ${possessive(nameOf(turn.id))} turn hasn't finished`
-      : asks !== undefined
-        ? `${asks.id}: ${possessive(nameOf(asks.id))} question waits for an answer`
-        : crewmateWork !== undefined
-          ? `${crewmateWork}'s work hasn't finished`
-          : work.length > 0
-            ? "Work the Mate started hasn't finished"
-            : waitedOn.some(overridableBlocker)
-              ? resumeName === undefined
-                ? "The Mate would lose track of a conversation"
-                : `${resumeName} would lose track of the conversation`
-              : "A turn ended less than a minute ago";
+      : silent !== undefined
+        ? `${silent.id}: ${possessive(nameOf(silent.id))} turn stopped answering`
+        : asks !== undefined
+          ? `${asks.id}: ${possessive(nameOf(asks.id))} question waits for an answer`
+          : crewmateWork !== undefined
+            ? `${crewmateWork}'s work hasn't finished`
+            : work.length > 0
+              ? "Work the Mate started hasn't finished"
+              : waitedOn.some(overridableBlocker)
+                ? resumeName === undefined
+                  ? "The Mate would lose track of a conversation"
+                  : `${resumeName} would lose track of the conversation`
+                : "A turn ended less than a minute ago";
   const bytes = new TextEncoder().encode(words);
   return bytes.length <= UPDATE_WHY_BYTES
     ? words

@@ -2,8 +2,10 @@ import { expect, it } from "vite-plus/test";
 import { ConversationId, RunId, SessionId } from "@t3tools/contracts";
 
 import { initialState, type ConversationState } from "./domain/state.ts";
-import { engineStateBlockers, restartClosesSession } from "./updateIdle.ts";
-import { fired, play, r, running, send, signal, T0 } from "./testing/scene.ts";
+import { forcedUpdateFacts } from "../update/NativeResume.ts";
+import { WATCHDOG_SILENCE_MS } from "./domain/decide.runs.ts";
+import { engineStateBlockers, leftToRestart, restartClosesSession } from "./updateIdle.ts";
+import { fired, note, play, r, running, signal, T, T0 } from "./testing/scene.ts";
 
 const thread = "crew-main-mira-1/s/1";
 /** A crewmate conversation of a crew removed long ago, as a Mate's drain found it: archived, on a
@@ -40,21 +42,56 @@ it("BOOT-RESUMEHELD: Only a native session open now, the engine's or the provide
   const running = {
     ...archived,
     activeRunId: RunId.make("r1"),
-    runs: { r1: { end: null, state: "running", admittedAt: 1, startedAt: 2, waitingOn: null } },
+    runs: {
+      r1: {
+        end: null,
+        state: "running",
+        admittedAt: 1,
+        startedAt: 2,
+        waitingOn: null,
+        unresponsiveSince: null,
+      },
+    },
   } as const;
   expect(engineStateBlockers(running)).toContain("active run");
 });
 
-// witness: apps/server/src/engine/updateIdle.ts |       state.archived || →       false ||
-it("BOOT-ARCHIVEHELD: A message held in an archived conversation holds no update of its Mate, since a restore admits it after the restart as before; breaks: one archived chat keeps its Mate from every release", () => {
-  const reset = T0 + 60 * 60_000;
-  const held = play([
+// witness: apps/server/src/engine/updateIdle.ts | blockers.push(isUnresponsive(state) ? UNRESPONSIVE_RUN : "active run"); → blockers.push("active run");
+it("BOOT-UNRESPONSIVEHELD: A turn marked unresponsive with no call open passes a forced update and is left to the restart, which continues it, while it still holds one that is not forced; a silent turn with a call open, or one that spoke again, holds both; breaks: a turn that never ends keeps its Mate from a forced update", () => {
+  const forced = (state: ConversationState) => {
+    const blockers = engineStateBlockers(state);
+    return { blockers, passes: forcedUpdateFacts({ idle: false, blockers }).idle };
+  };
+  const silent = [...running, fired("watchdog", r(1), T0 + WATCHDOG_SILENCE_MS)];
+  const opens = (key: string, body: "note" | "call") =>
+    signal({
+      kind: "item-opened",
+      turn: T(1),
+      key,
+      by: { kind: "mate" },
+      body:
+        body === "note"
+          ? note(key)
+          : {
+              kind: "call",
+              step: "command",
+              tool: { name: "Bash" },
+              words: null,
+              state: "running",
+              endedAt: null,
+            },
+    });
+  const dead = play(silent).state;
+  expect(forced(dead)).toEqual({ blockers: ["unresponsive run"], passes: true });
+  expect(leftToRestart(dead)).toBe(true);
+  const calling = play([
     ...running,
-    signal({ kind: "usage-limit", resetsAt: reset }),
-    send("still there?"),
-    { _tag: "Archive" },
-    fired("usage-resume", r(1), reset),
+    opens("k", "call"),
+    fired("watchdog", r(1), T0 + WATCHDOG_SILENCE_MS),
   ]).state;
-  expect(held.queue).toEqual([r(2)]);
-  expect(engineStateBlockers(held)).toEqual([]);
+  expect(calling.runs[r(1)]).toMatchObject({ unresponsiveSince: T0 });
+  for (const alive of [calling, play([...silent, opens("k", "note")]).state]) {
+    expect(forced(alive)).toEqual({ blockers: ["active run"], passes: false });
+    expect(leftToRestart(alive)).toBe(false);
+  }
 });

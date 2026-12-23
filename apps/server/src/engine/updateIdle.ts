@@ -1,5 +1,6 @@
 import { isRefusedAttempt } from "@t3tools/contracts";
 
+import { UNRESPONSIVE_RUN } from "../update/NativeResume.ts";
 import {
   isAskedAgainByMessage,
   isRecordKeptAsk,
@@ -8,13 +9,16 @@ import {
   type RunRecord,
 } from "./domain/state.ts";
 
-type IdleRun = Pick<RunRecord, "end" | "state" | "admittedAt" | "startedAt" | "waitingOn">;
+type IdleRun = Pick<
+  RunRecord,
+  "end" | "state" | "admittedAt" | "startedAt" | "waitingOn" | "unresponsiveSince"
+>;
 type IdleRequest = Pick<OpenRequest, "runId" | "dismissible" | "kind" | "asked" | "byHelper">;
 
-/** Ready sessions and durable armed wakes are safe; accepted work and unsettled writes are not. */
+/** Ready sessions and untouched queued runs are safe; work under way and unsettled writes are not. */
 type IdleState = Pick<
   ConversationState,
-  "activeRunId" | "queue" | "closing" | "pausedUntil" | "wakes" | "reportsDue" | "archived"
+  "activeRunId" | "queue" | "closing" | "wakes" | "reportsDue" | "items"
 > & {
   readonly runs: Readonly<Record<string, IdleRun>>;
   readonly requests: Readonly<Record<string, IdleRequest>>;
@@ -29,14 +33,28 @@ type IdleState = Pick<
  * takes. The update's idle close leaves its session to that restart, where the close would end
  * the run as a crash; an update called off after the close leaves the run waiting as it was.
  */
-export const leftToRestart = (
-  state: Pick<IdleState, "activeRunId" | "runs" | "requests">,
-): boolean => {
+const waitsOnQuestion = (state: Pick<IdleState, "activeRunId" | "runs" | "requests">): boolean => {
   const run = state.activeRunId === null ? undefined : state.runs[state.activeRunId];
   if (run?.state !== "waiting" || run.waitingOn === null) return false;
   const request = state.requests[run.waitingOn];
   return request !== undefined && isAskedAgainByMessage(request);
 };
+
+/**
+ * The active run's turn is marked unresponsive and no call of it is open, so nothing of it is at
+ * work. A forced update passes it (`overridableBlocker`), and the restart continues the run.
+ */
+const isUnresponsive = (state: Pick<IdleState, "activeRunId" | "runs" | "items">): boolean => {
+  const id = state.activeRunId;
+  const run = id === null ? undefined : state.runs[id];
+  if (run?.state !== "running" || run.unresponsiveSince === null) return false;
+  return !Object.values(state.items).some((item) => item.runId === id && item.body.kind === "call");
+};
+
+/** The open turn is the restart's to cut, so the update's idle close leaves its session alone. */
+export const leftToRestart = (
+  state: Pick<IdleState, "activeRunId" | "runs" | "requests" | "items">,
+): boolean => waitsOnQuestion(state) || isUnresponsive(state);
 
 /**
  * Whether a restart would close a native session the conversation's next one resumes: a session
@@ -51,40 +69,29 @@ export const restartClosesSession = (
   providerHolds: boolean,
 ): boolean => state.session?.nativeRef === thread || providerHolds;
 
-const hasAcceptedRun = (state: IdleState): boolean => {
-  const { queue, runs, pausedUntil, wakes } = state;
-  if (queue.length > 0) {
-    // An archive holds the queue until a restore admits it, and the armed wake survives the
-    // admission fence, even if its reset comes due during the update.
-    const parked =
-      state.archived ||
-      (pausedUntil !== null &&
-        Object.values(wakes).some((wake) =>
-          pausedUntil === "unknown"
-            ? wake.kind === "usage-probe"
-            : wake.kind === "usage-resume" && wake.dueAt === pausedUntil,
-        ));
-    if (!parked) return true;
-    for (const id of queue) {
-      const run = runs[id];
-      if (
-        run?.state !== "queued" ||
-        run.admittedAt !== null ||
-        run.startedAt !== null ||
-        run.end !== null
-      )
-        return true;
-    }
-  }
-  const parkedIds = new Set<string>(queue);
-  if (state.activeRunId !== null && leftToRestart(state)) parkedIds.add(state.activeRunId);
-  return Object.entries(runs).some(([id, run]) => run.end === null && !parkedIds.has(id));
-};
+/**
+ * A run that has not ended and is neither active nor untouched in the queue. A queued run is safe
+ * whatever holds the queue: the record keeps it, and the restart admits it (`recovered`).
+ */
+const hasAcceptedRun = (state: IdleState): boolean =>
+  state.queue.some((id) => state.runs[id] === undefined) ||
+  Object.entries(state.runs).some(
+    ([id, run]) =>
+      run.end === null &&
+      id !== state.activeRunId &&
+      !(
+        run.state === "queued" &&
+        run.admittedAt === null &&
+        run.startedAt === null &&
+        state.queue.some((queued) => queued === id)
+      ),
+  );
 
 export const engineStateBlockers = (state: IdleState): ReadonlyArray<string> => {
   const blockers: string[] = [];
-  const left = leftToRestart(state);
-  if (state.activeRunId !== null && !left) blockers.push("active run");
+  const left = waitsOnQuestion(state);
+  if (state.activeRunId !== null && !left)
+    blockers.push(isUnresponsive(state) ? UNRESPONSIVE_RUN : "active run");
   if (hasAcceptedRun(state)) blockers.push("accepted run");
   // An ask on a card and a question asked by message live in the record, not in the agent's
   // turn, and the restart asks every question of the run it is left again by message (`endRun`):

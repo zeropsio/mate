@@ -14,14 +14,15 @@ import {
   type UpdateOwnerFacts,
 } from "./mateUpdateDrain.ts";
 
-// witness: apps/server/src/update/NativeResume.ts | return at >= 0 && blocker.slice(at + 2).startsWith(NATIVE_RESUME_BLOCKER); → return at >= 0;
-it("RH27: An operator's forced update passes only a native resume blocker, bare or after its conversation's id; every other blocker, a running turn among them, still holds it; breaks: a forced update cuts a person's running turn", () => {
+// witness: apps/server/src/update/NativeResume.ts | return at >= 0 && overridableReason(blocker.slice(at + 2)); → return at >= 0;
+it("RH27: An operator's forced update passes only a native resume blocker and a run that stopped answering, bare or after its conversation's id; every other blocker, a running turn among them, still holds it; breaks: a forced update cuts a person's running turn", () => {
   expect(
     forcedUpdateFacts({
       idle: false,
       blockers: [
         "native resume is unsupported",
         "c1: native resume cursor is missing or disagrees",
+        "c2: unresponsive run",
       ],
     }),
   ).toEqual({ idle: true, blockers: [] });
@@ -34,13 +35,14 @@ it("RH27: An operator's forced update passes only a native resume blocker, bare 
 });
 
 // witness: apps/server/src/zerops/mateUpdateDrain.ts | const turn = held.find(({ reason }) => reason === "active run" || reason === "accepted run"); → const turn = held.find(({ reason }) => reason === "active run");
-it("RH-HELDWHY: A drain refused for work tells zcp which work in one line: a conversation's turn first, queued or running, named by its crewmate and led by its conversation's id, then its question, else plainly once; breaks: the version row says nothing, or names no turn a person could stop, while an update waits on it", () => {
+it("RH-HELDWHY: A drain refused for work tells zcp which work in one line: a conversation's turn first, queued or running, named by its crewmate and led by its conversation's id, then one that stopped answering, then its question, else plainly once; breaks: the version row says nothing, or names no turn a person could stop, while an update waits on it", () => {
   const names = new Map([["crew-main-theo-1", "Theo"]]);
   const nameOf = (id: string) => names.get(id);
   expect(
     [
       ["crew-main-theo-1: unsettled effect", "crew-main-theo-1: active run"],
       ["mate-thread: accepted run"],
+      ["crew-main-theo-1: unresponsive run", "mate-thread: open request"],
       ["agent login in progress", "crew-main-theo-1: open request"],
       ["a quiet minute after the last turn"],
       ["crew operation running"],
@@ -49,6 +51,7 @@ it("RH-HELDWHY: A drain refused for work tells zcp which work in one line: a con
   ).toEqual([
     "crew-main-theo-1: Theo's turn hasn't finished",
     "mate-thread: A turn hasn't finished",
+    "crew-main-theo-1: Theo's turn stopped answering",
     "crew-main-theo-1: Theo's question waits for an answer",
     "A turn ended less than a minute ago",
     "Work the Mate started hasn't finished",
@@ -64,11 +67,13 @@ it("RH-STOPPABLE: A busy drain answers a conversation's run or question before t
       "live provider call",
       "c1: active run",
       "c2: open request",
+      "c3: unresponsive run",
       "terminal open",
     ]),
   ).toEqual([
     "c1: active run",
     "c2: open request",
+    "c3: unresponsive run",
     "c1: live background work",
     "live provider call",
     "terminal open",

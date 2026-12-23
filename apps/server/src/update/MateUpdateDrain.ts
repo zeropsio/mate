@@ -11,9 +11,10 @@ export interface UpdateIdleFacts {
 /** The engine's idle proof: its own blockers and the provider threads it leaves to the restart. */
 export interface EngineIdleFacts extends UpdateIdleFacts {
   /**
-   * The provider threads whose open turn only waits on its person: the restart cuts it and asks
-   * its question again by message, so neither its live session nor its resume cursor holds an
-   * update.
+   * The provider threads whose open turn the restart cuts: one that only waits on its person is
+   * asked again by message, and an unresponsive one is continued. Neither their live sessions nor
+   * their resume cursors hold an update; an unresponsive run's own blocker still holds one that is
+   * not forced.
    */
   readonly leftToRestart: ReadonlySet<string>;
 }

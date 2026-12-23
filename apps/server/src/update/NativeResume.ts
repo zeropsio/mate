@@ -65,16 +65,22 @@ export const nativeResumeBlocker = Effect.fnUntraced(function* (input: {
 });
 
 const NATIVE_RESUME_BLOCKER = "native resume ";
+/** The blocker of a turn that stopped answering with no call open (`engineStateBlockers`). */
+export const UNRESPONSIVE_RUN = "unresponsive run";
+
+const overridableReason = (reason: string): boolean =>
+  reason.startsWith(NATIVE_RESUME_BLOCKER) || reason === UNRESPONSIVE_RUN;
 
 /**
  * Whether an operator's forced update may pass a blocker (zcp's `Overridable`, zcp `docs/mate-contract.md`, The updater seam):
- * only a native resume blocker, bare or after its conversation's id. Forcing it starts that
- * conversation's next session fresh; every other blocker, a running turn among them, still holds.
+ * a native resume blocker or an unresponsive run, bare or after its conversation's id. Forcing the
+ * first starts that conversation's next session fresh; the restart cuts and continues the second.
+ * Every other blocker, a turn at work among them, still holds.
  */
 export function overridableBlocker(blocker: string): boolean {
-  if (blocker.startsWith(NATIVE_RESUME_BLOCKER)) return true;
+  if (overridableReason(blocker)) return true;
   const at = blocker.indexOf(": ");
-  return at >= 0 && blocker.slice(at + 2).startsWith(NATIVE_RESUME_BLOCKER);
+  return at >= 0 && overridableReason(blocker.slice(at + 2));
 }
 
 /** An idle proof as a forced update reads it: the overridable blockers pass. */

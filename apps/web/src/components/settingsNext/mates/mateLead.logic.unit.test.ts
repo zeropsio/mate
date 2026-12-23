@@ -145,6 +145,7 @@ it("SNM-HELD: Under the release loader, an update waiting on a conversation's tu
     [
       waiting("busy: crew-crew2-theo-1: active run"),
       waiting("busy: 6f1c2d9e-aaaa-bbbb-cccc-0123456789ab: open request"),
+      waiting("busy: crew-crew2-theo-1: unresponsive run"),
       waiting("busy: mate did not prove idle"),
     ].map((answer) => mateVersionStanding({ ...idle, answer })),
   ).toEqual([
@@ -159,6 +160,12 @@ it("SNM-HELD: Under the release loader, an update waiting on a conversation's tu
       tone: "update",
       press: "update",
       stops: "6f1c2d9e-aaaa-bbbb-cccc-0123456789ab",
+    },
+    {
+      line: "Not updated: a turn stopped answering",
+      tone: "update",
+      press: "update",
+      stops: "crew-crew2-theo-1",
     },
     { line: "Not updated: busy: mate did not prove idle", tone: "muted", press: "update" },
   ]);

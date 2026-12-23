@@ -57,7 +57,8 @@ type UpdateVerdict = Settlement | null;
  * `busy: ` and the first blocker the Mate's drain named (a conversation's run or question first,
  * `stoppableFirst`), which leads with its conversation's id and `: `.
  */
-const BUSY_ON_CONVERSATION = /^busy: ([\w-]{8,}): (active run|accepted run|open request)$/u;
+const BUSY_ON_CONVERSATION =
+  /^busy: ([\w-]{8,}): (active run|accepted run|unresponsive run|open request)$/u;
 
 /**
  * What holds the Mate's update back, as its release loader records it: the conversation whose run
@@ -77,7 +78,11 @@ export function updateHeld(
   if (named === null) return undefined;
   return {
     words:
-      named[2] === "open request" ? "a question waits for an answer" : "a turn hasn't finished",
+      named[2] === "open request"
+        ? "a question waits for an answer"
+        : named[2] === "unresponsive run"
+          ? "a turn stopped answering"
+          : "a turn hasn't finished",
     conversationId: named[1]!,
   };
 }

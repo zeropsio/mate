@@ -34,6 +34,14 @@ import type { ClaudeAssistantText } from "./ClaudeAssistantText.ts";
 import type { ClaudeToolCalls } from "./ClaudeToolCalls.ts";
 import type { ClaudeTurns } from "./ClaudeTurns.ts";
 
+/** Refusals of the account itself, which Claude Code's reply explains with the way on: pay, verify, use another. */
+const ACCOUNT_REFUSALS: ReadonlySet<string | undefined> = new Set([
+  "oauth_org_not_allowed",
+  "account_on_hold",
+  "verification_required",
+  "billing_error",
+]);
+
 /** The SDK's user and assistant messages: tool results, replies, plans and helpers. */
 export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
   kit: ClaudeAdapterKit,
@@ -355,6 +363,9 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
           configDir: claudeEnvironment.CLAUDE_CONFIG_DIR,
           cwd: path.resolve(context.session.cwd ?? "."),
         });
+      } else if (ACCOUNT_REFUSALS.has(message.error)) {
+        context.turnState.authenticationFailureMessage =
+          extractAssistantTextBlocks(message).join("\n").trim() || undefined;
       }
       if (
         normalizeClaudeActiveTokenUsage(
@@ -369,11 +380,15 @@ export const makeClaudeMessages = Effect.fn("makeClaudeMessages")(function* (
       yield* backfillThinkingFromSnapshot(context, message);
       // A refused limit's reply is the CLI's own sentence ("You've hit your monthly spend limit…"),
       // not the agent's words: the run's usage-limit end says it in Mate's, with its ways on. So is
-      // a refused login's ("Run `claude auth login`…"), which the run's own failure says.
+      // a refused login's or account's ("Run `claude auth login`…"), which the run's own failure says.
       if (context.turnState.summarised === false) {
         // Before it compacts for a Summarise, Claude Code only says why it does not: the turn's end.
         context.turnState.summaryRefusal = extractAssistantTextBlocks(message).join("\n").trim();
-      } else if (message.error !== "rate_limit" && message.error !== "authentication_failed") {
+      } else if (
+        message.error !== "rate_limit" &&
+        message.error !== "authentication_failed" &&
+        !ACCOUNT_REFUSALS.has(message.error)
+      ) {
         yield* backfillAssistantTextBlocksFromSnapshot(context, message);
       }
     }
