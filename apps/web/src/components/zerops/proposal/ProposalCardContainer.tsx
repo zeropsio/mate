@@ -31,7 +31,6 @@ import {
   type ProposalOperation,
   organizationProjects,
   projectsGrants,
-  accountReadsAtom,
   shownHqProjectPeopleAtom,
   type HqProjectPeople,
   type MembersRead,
@@ -48,7 +47,7 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, use, useCallback, useMemo, useState } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { useOperationPresses } from "~/zerops/useOperationPresses";
@@ -357,16 +356,6 @@ function Proposal({
     accessOrg === null || proposal.kind !== "access.set"
       ? ""
       : proposal.params.projects.map(({ id }) => id).join(",");
-  const demandDetail = useAtomValue(accountReadsAtom)?.demandDetail;
-  useEffect(() => {
-    if (demandDetail === undefined || accessProjectKey === "") return;
-    const releases = accessProjectKey
-      .split(",")
-      .map((ownerId) => demandDetail({ family: "project", listing: "project", ownerId }));
-    return () => {
-      for (const release of releases) release();
-    };
-  }, [demandDetail, accessProjectKey]);
   const grants = useProjection(
     projectsGrants,
     accessOrg === null || accessProjectKey === ""

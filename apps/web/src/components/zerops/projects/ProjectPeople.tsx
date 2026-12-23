@@ -20,7 +20,6 @@ import { Link } from "@tanstack/react-router";
 import { accessMates, type AccessMate } from "@t3tools/client-runtime/data/projections/mate";
 import {
   accessOperations,
-  accountReadsAtom,
   initialStream,
   NO_ACCESS_OPERATIONS,
   organizationMembers,
@@ -39,7 +38,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { Atom } from "effect/reactivity";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import {
   useAccountDataOptional,
@@ -132,19 +131,6 @@ function useAccessReads(projects: AccessProjects) {
   const session = useZeropsSessionOptional();
   const orgId = useAccountOrgId();
   const projectIds = useMemo(() => projects.map(({ projectId }) => projectId), [projects]);
-  const projectKey = projectIds.join(",");
-
-  // Each project's own row, held while the chips are drawn: everybody's grants as they are now.
-  const demandDetail = useAtomValue(accountReadsAtom)?.demandDetail;
-  useEffect(() => {
-    if (demandDetail === undefined || projectKey === "") return;
-    const releases = projectKey
-      .split(",")
-      .map((ownerId) => demandDetail({ family: "project", listing: "project", ownerId }));
-    return () => {
-      for (const release of releases) release();
-    };
-  }, [demandDetail, projectKey]);
 
   // The organization's members: who they are, their role, whether they joined. Displayed here,
   // never a gate: what anyone may do is Zerops' and HQ's to decide.

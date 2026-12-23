@@ -1154,7 +1154,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/projections/projectGrants.ts | read.stream(projectsScope(orgId)).phase === "live" → stream.phase === "live"
+// witness: packages/client-runtime/src/data/projections/projectGrants.ts | stream.phase === "live" && followed(read, orgId) → stream.phase === "live"
 it.effect(
   "AD-PLAIN-PEOPLE: While the plain list stands and Zerops has not taken up the projects' changes, who reaches a project on screen is still being read, after a dropped connection too; breaks: someone taken off the app while the page opened, or while the laptop slept, is let into the production set up from it",
   () =>

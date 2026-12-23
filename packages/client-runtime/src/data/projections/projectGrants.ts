@@ -1,17 +1,17 @@
 /**
  * Everybody's grants on each of some projects (`userRoles`), as the project's own row names them
- * (`families/project.ts`): read only while a screen holds that row's detail
- * (`{ family: "project", listing: "project" }`), since a listing row names at most the viewer's.
+ * (`families/project.ts`): read only while a screen draws them (`demand`), since a listing row
+ * names at most the viewer's.
  * Retained grants stay visible while the row is read again; `status` says whether a read is under
  * way, answered or failed — never the absence of grants. An own row read before Zerops took up the
  * projects' changes may lack one, so none is ready until the projects' own scope is live.
  *
  * @module data/projections/projectGrants
  */
-import { detailScopeOf } from "../demand.ts";
+import { detailScopeOf, type DetailDemand } from "../demand.ts";
 import { projectsScope, type ProjectValue } from "../families/project.ts";
 import type { StreamKey } from "../model.ts";
-import type { Projection } from "../store.ts";
+import type { Projection, ProjectionReads } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
 export interface ProjectGrantsRead {
@@ -24,6 +24,16 @@ export interface ProjectGrantsRead {
   readonly status: "loading" | "ready" | "failed";
 }
 
+/** Whether Zerops follows the projects' changes: a row read before that may lack one. */
+const followed = (read: ProjectionReads, orgId: string): boolean =>
+  read.stream(projectsScope(orgId)).phase === "live";
+
+const ownRow = (ownerId: string): DetailDemand => ({
+  family: "project",
+  listing: "project",
+  ownerId,
+});
+
 export const projectsGrants: Projection<
   { readonly orgId: string; readonly projectIds: ReadonlyArray<string> },
   Readonly<Record<string, ProjectGrantsRead>>
@@ -34,9 +44,7 @@ export const projectsGrants: Projection<
     Object.fromEntries(
       projectIds.map((projectId): [string, ProjectGrantsRead] => {
         const fact = read.fact("project", projectId);
-        const stream = read.stream(
-          detailScopeOf(orgId, { family: "project", listing: "project", ownerId: projectId }),
-        );
+        const stream = read.stream(detailScopeOf(orgId, ownRow(projectId)));
         const link = stream.parent === null ? null : read.stream(stream.parent as StreamKey);
         let grants: ProjectValue["userRoles"];
         switch (fact.kind) {
@@ -67,9 +75,7 @@ export const projectsGrants: Projection<
             grants,
             status: failing
               ? "failed"
-              : grants !== undefined &&
-                  stream.phase === "live" &&
-                  read.stream(projectsScope(orgId)).phase === "live"
+              : grants !== undefined && stream.phase === "live" && followed(read, orgId)
                 ? "ready"
                 : "loading",
           },
@@ -77,4 +83,12 @@ export const projectsGrants: Projection<
       }),
     ),
   equals: sameValue,
+  // An own row read before the projects' changes are followed is read again once they are: its first
+  // read waits for that, and the row is then held through every later read of the list.
+  demand: (read, { orgId, projectIds }) =>
+    projectIds
+      .map(ownRow)
+      .filter(
+        (own) => followed(read, orgId) || read.stream(detailScopeOf(orgId, own)).phase !== "idle",
+      ),
 };

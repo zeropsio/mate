@@ -10,7 +10,6 @@
 import {
   NOT_READ_VAULT,
   SLOW_AFTER_MS,
-  accountReadsAtom,
   initialStream,
   REVEAL_UNRECORDABLE,
   OperationStopped,
@@ -117,11 +116,6 @@ export function RevealAsk({
     others === null ? null : { orgId: others.orgId, clientId: others.orgId },
     UNREAD_MEMBERS,
   );
-  const demandDetail = useAtomValue(accountReadsAtom)?.demandDetail;
-  useEffect(() => {
-    if (demandDetail === undefined || others === null) return;
-    return demandDetail({ family: "project", listing: "project", ownerId: others.projectId });
-  }, [demandDetail, others]);
   const grants = useProjection(
     projectsGrants,
     others === null ? null : { orgId: others.orgId, projectIds: [others.projectId] },

@@ -16,3 +16,19 @@ it("PJ37: A project that is only listed names nobody's grants yet: its grants re
     projectsGrants.derive(readsOfState(listed), { orgId: ORG, projectIds: ["p"] })["p"],
   ).toEqual({ grants: undefined, status: "loading" });
 });
+
+const grantsKey = { orgId: ORG, projectIds: ["p"] };
+
+// witness: packages/client-runtime/src/data/projections/projectGrants.ts | followed(read, orgId) || → true ||
+it("PJ-GRANTS-ONCE: Grants drawn before the projects' changes are followed ask for the project's own row only once they are", () => {
+  const demanded = (state: typeof emptyAccount) =>
+    projectsGrants.demand?.(readsOfState(state), grantsKey);
+  const followed = liveZerops({ running: [], projects: [{ id: "p" }] }).reduce(
+    (current, input) => reduceAccount(current, input).state,
+    emptyAccount,
+  );
+  expect([demanded(emptyAccount), demanded(followed)]).toEqual([
+    [],
+    [{ family: "project", listing: "project", ownerId: "p" }],
+  ]);
+});
