@@ -3,6 +3,7 @@
  * Each calls one method of `Designs`; scopes stay in `auth/RpcAuthorization.ts`.
  */
 import { SessionSubject, WS_METHODS, zeropsUserIdOf, type WsRpcGroup } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
@@ -15,9 +16,14 @@ type DesignRpcTag =
   | typeof WS_METHODS.designsWrite
   | typeof WS_METHODS.designsPutAsset
   | typeof WS_METHODS.designsCopy
+  | typeof WS_METHODS.designsBringPage
   | typeof WS_METHODS.designsMove
   | typeof WS_METHODS.designsMerge
-  | typeof WS_METHODS.designsAddToDraft;
+  | typeof WS_METHODS.designsAddToDraft
+  | typeof WS_METHODS.designsBringIn
+  | typeof WS_METHODS.designsHistory
+  | typeof WS_METHODS.designsPast
+  | typeof WS_METHODS.designsBringBack;
 
 type DesignRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: DesignRpcTag }>;
 
@@ -45,11 +51,22 @@ export const registerDesignRpc = (deps: {
       deps.admit(WS_METHODS.designsPutAsset, deps.designs.putAsset(input, by(input.writer))),
     [WS_METHODS.designsCopy]: (input) =>
       deps.admit(WS_METHODS.designsCopy, deps.designs.copy(input, by(input.writer))),
+    [WS_METHODS.designsBringPage]: (input) =>
+      deps.admit(WS_METHODS.designsBringPage, deps.designs.bringPage(input, by(input.writer))),
     [WS_METHODS.designsMove]: (input) =>
       deps.admit(WS_METHODS.designsMove, deps.designs.move(input.path, by(input.writer))),
     [WS_METHODS.designsMerge]: (input) =>
       deps.admit(WS_METHODS.designsMerge, deps.designs.merge(input.path)),
     [WS_METHODS.designsAddToDraft]: (input) =>
       deps.admit(WS_METHODS.designsAddToDraft, deps.designs.addToDraft(input.path)),
+    [WS_METHODS.designsBringIn]: (input) =>
+      deps.admit(WS_METHODS.designsBringIn, deps.designs.bringIn(input.path)),
+    [WS_METHODS.designsHistory]: (input) => deps.designs.history(input.path),
+    [WS_METHODS.designsPast]: (input) => deps.designs.stateAt(input.path, input.id),
+    [WS_METHODS.designsBringBack]: (input) =>
+      deps.admit(
+        WS_METHODS.designsBringBack,
+        Effect.as(deps.designs.bringBack(input, by(input.writer)), {}),
+      ),
   } satisfies DesignRpcHandlers;
 };

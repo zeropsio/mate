@@ -15,7 +15,10 @@ import {
   DESIGN_FILE_MAX_BYTES,
   DesignError,
   type DesignAsset,
+  type DesignBringPageInput,
+  type DesignBrought,
   type DesignBy,
+  type DesignBringBackInput,
   type DesignCarried,
   type DesignClash,
   type DesignCopied,
@@ -24,6 +27,8 @@ import {
   type DesignFile,
   type DesignFileEdit,
   type DesignHandOrigin,
+  type DesignHistory,
+  type DesignPast,
   type DesignList,
   type DesignPutAssetInput,
   type DesignSaved,
@@ -50,6 +55,9 @@ import * as Stream from "effect/Stream";
 import { HttpServer } from "effect/http";
 
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
+import * as ProcessRunner from "../../processRunner.ts";
+import * as DesignBrowserModule from "./designBrowser.ts";
+import { pageAddress, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
 import {
@@ -60,6 +68,11 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import type { RowSpot } from "@t3tools/shared/design/model";
+import {
+  PAGE_PICTURE,
+  snapshotToHtml,
+  type SnapshotNode,
+} from "@t3tools/shared/design/io/snapshot";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { ServerConfig } from "../../config.ts";
@@ -140,6 +153,8 @@ export interface DesignsOptions {
   }>;
   /** The guide's address inside the container, on the port the server really listens on. */
   readonly guide: Effect.Effect<string>;
+  /** The container's own browser, to bring a page of the web in; none outside a container. */
+  readonly browser?: DesignBrowserShape | undefined;
 }
 
 /** A design as the local pages read it once: its files and where its pictures load from. */
@@ -181,6 +196,22 @@ export interface DesignsShape {
   readonly merge: (path: string) => Effect.Effect<DesignCarried, DesignError>;
   /** Puts a design's newest save in its Draft, for a person to review again. */
   readonly addToDraft: (path: string) => Effect.Effect<DesignCarried, DesignError>;
+  /** Brings what the project's main holds newer of a design into it. */
+  readonly bringIn: (path: string) => Effect.Effect<DesignCarried, DesignError>;
+  /** What was drawn in a design of the project, sitting by sitting. */
+  readonly history: (path: string) => Effect.Effect<DesignHistory, DesignError>;
+  /** A design of the project as its history holds it. */
+  readonly stateAt: (path: string, id: string) => Effect.Effect<DesignPast, DesignError>;
+  /** Makes a design again what it was, as a change of the person's. */
+  readonly bringBack: (
+    input: DesignBringBackInput,
+    by: DesignBy | null,
+  ) => Effect.Effect<void, DesignError>;
+  /** Brings a page of the web in as a new screen, read by the container's own browser. */
+  readonly bringPage: (
+    input: DesignBringPageInput,
+    by: DesignBy | null,
+  ) => Effect.Effect<DesignBrought, DesignError>;
   readonly read: (path: string) => Effect.Effect<DesignRead, DesignError>;
 }
 
@@ -718,6 +749,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           screens: screens.length,
           changedAt: newest === 0 ? null : DateTime.formatIso(DateTime.makeUnsafe(newest)),
           ...(read.isLibrary ? { isLibrary: true as const } : {}),
+          ...(read.isStyle ? { isStyle: true as const } : {}),
         });
       }
       return { summaries, folders };
@@ -739,6 +771,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         { summaries: ReadonlyArray<DesignSummary>; folders: ReadonlyArray<string> }
       >();
       let current: DesignList = { designs: [], guide: yield* options.guide };
+      const pages = options.browser === undefined ? false : yield* options.browser.available;
       if (project !== undefined) {
         // Somebody looks: the project's designs are kept in step, and their standings told.
         yield* project.designs.ready.pipe(
@@ -790,6 +823,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             .toSorted((a, b) => a.path.localeCompare(b.path)),
           ...(into === undefined ? {} : { home: into }),
           guide: current.guide,
+          ...(pages ? { pages: true } : {}),
         };
         if (sameList(next, current)) return;
         current = next;
@@ -1193,10 +1227,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   });
 
   /** A press on one of the project's designs. */
-  const pressed = (
+  const pressed = <A>(
     designPath: string,
-    press: (designs: ProjectDesigns, name: string) => Effect.Effect<DesignCarried, DesignError>,
-  ) => {
+    press: (designs: ProjectDesigns, name: string) => Effect.Effect<A, DesignError>,
+  ): Effect.Effect<A, DesignError> => {
     const name = projectName(designPath);
     return project === undefined || name === null
       ? Effect.fail(failure("not_now", "Move the design to the project first"))
@@ -1205,6 +1239,39 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   const merge = (designPath: string) => pressed(designPath, (designs, name) => designs.merge(name));
   const addToDraft = (designPath: string) =>
     pressed(designPath, (designs, name) => designs.addToDraft(name));
+  const bringIn = (designPath: string) =>
+    pressed(designPath, (designs, name) => designs.bringIn(name));
+  const history = (designPath: string) =>
+    pressed(designPath, (designs, name) => designs.history(name));
+  const stateAt = (designPath: string, id: string) =>
+    pressed(designPath, (designs, name) =>
+      Effect.gen(function* () {
+        const { texts, assets } = yield* designs.stateAt(name, id);
+        const now = yield* read(designPath);
+        const held = new Set(assets);
+        return {
+          files: texts
+            .filter(({ bytes }) => bytes.length <= DESIGN_FILE_MAX_BYTES)
+            .map(({ file, bytes }) => ({
+              file,
+              revision: revisionOf(bytes),
+              text: decoder.decode(bytes),
+            })),
+          assets: assetsOf(now.state, now.prefix).filter(({ file }) => held.has(file)),
+        };
+      }),
+    );
+  const bringBack = Effect.fn("Designs.bringBack")(function* (
+    input: DesignBringBackInput,
+    by: DesignBy | null,
+  ) {
+    yield* pressed(input.path, (designs, name) =>
+      Effect.gen(function* () {
+        if (input.thread !== undefined) yield* designs.drawingIn(name, input.thread, true);
+        yield* designs.bringBack(name, input.id, by, landedAs(by));
+      }),
+    );
+  });
 
   if (project !== undefined && options.drawing !== undefined)
     yield* options.drawing.pipe(
@@ -1224,28 +1291,153 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       Effect.forkScoped,
     );
 
+  /** Tells whoever has the design open what was written in it, told under its folder's lock. */
+  const landedAs =
+    (by: DesignBy | "project" | null): ProjectDesignsModule.Landed =>
+    (name, edits) =>
+      Effect.gen(function* () {
+        const folder = path.join(root, project!.home, DESIGNS_FOLDER, name);
+        const texts = edits.filter(({ file }) => isDesignTextFile(file));
+        yield* (
+          watched.get(folder)?.wrote(
+            texts.flatMap(({ file, bytes }) =>
+              bytes === null
+                ? []
+                : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
+            ),
+            texts.flatMap(({ file, bytes }) => (bytes === null ? [file] : [])),
+            by,
+          ) ?? Effect.void
+        );
+        // Its pictures are read again, and the list with them.
+        yield* poke(folder);
+      });
+
   // What the project's other Mates write lands here in the order it came.
   if (project !== undefined)
     yield* project.link.told.pipe(
-      Stream.runForEach((frame) =>
-        project.designs.heard(
-          frame,
-          (name, edits) =>
-            watched.get(path.join(root, project.home, DESIGNS_FOLDER, name))?.wrote(
-              edits.flatMap(({ file, bytes }) =>
-                bytes === null
-                  ? []
-                  : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
-              ),
-              edits.flatMap(({ file, bytes }) => (bytes === null ? [file] : [])),
-              "project",
-            ) ?? Effect.void,
-        ),
-      ),
+      Stream.runForEach((frame) => project.designs.heard(frame, landedAs("project"))),
       Effect.forkScoped,
     );
 
-  return Designs.of({ list, subscribe, write, putAsset, copy, move, merge, addToDraft, read });
+  /** Pictures a brought page's screen copies at most; the rest show from their own address. */
+  const PAGE_PICTURES = 24;
+  const refused = (
+    reason: Extract<DesignBrought, { _tag: "refused" }>["reason"],
+    message: string,
+  ): DesignBrought => ({ _tag: "refused", reason, message });
+
+  const bringPage = Effect.fn("Designs.bringPage")(function* (
+    input: DesignBringPageInput,
+    by: DesignBy | null,
+  ) {
+    const browser = options.browser;
+    if (browser === undefined || !(yield* browser.available)) {
+      return refused("no_browser", "This Mate has no browser to read a page with.");
+    }
+    const address = pageAddress(input.url);
+    if (address === null) {
+      return refused(
+        "address",
+        "Only a page of another site, at an http or https address, comes in.",
+      );
+    }
+    const { exists } = yield* locate(input.path);
+    if (!exists) return yield* failure("not_found", "The design is not there");
+    const answer = yield* browser.read(address, input.width, input.selector ?? null);
+    if (answer.kind === "busy") {
+      return refused("busy", "Another page is being read: try again in a moment.");
+    }
+    if (answer.kind === "timed_out") {
+      return refused("timed_out", "The page took longer than 20 seconds to read. Try again.");
+    }
+    if (answer.kind === "unreadable") return refused("unreadable", answer.message);
+    const page = answer.page;
+    const { html, pictures } = snapshotToHtml({ ...page.snapshot, tag: "div" } as SnapshotNode);
+    // Its pictures, six at a time; one its site refuses shows from its own address.
+    const placed = yield* Effect.forEach(
+      pictures,
+      (url, index) =>
+        index >= PAGE_PICTURES
+          ? Effect.succeed({ name: url, left: true })
+          : browser.picture(url).pipe(
+              Effect.flatMap((fetched) =>
+                fetched.kind === "left"
+                  ? Effect.succeed({ name: url, left: true })
+                  : Effect.result(
+                      putAsset(
+                        {
+                          path: input.path,
+                          name: decodeURIComponent(
+                            new URL(url).pathname.split("/").at(-1) || "picture",
+                          ),
+                          base64: Buffer.from(fetched.bytes).toString("base64"),
+                        },
+                        by,
+                      ),
+                    ).pipe(
+                      // A picture the design refuses (no picture by its bytes) shows from its address.
+                      Effect.map((put) =>
+                        put._tag === "Success"
+                          ? { name: put.success.file, left: false }
+                          : { name: url, left: true },
+                      ),
+                    ),
+              ),
+            ),
+      { concurrency: 6 },
+    );
+    const written = html.replace(
+      new RegExp(`${PAGE_PICTURE}(\\d+)`, "gu"),
+      (_whole, index: string) => placed[Number(index)]?.name ?? "",
+    );
+    const text = pageScreenText(page.title, input.width, address, written);
+    const stem =
+      (page.title || new URL(address).hostname)
+        .normalize("NFKD")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/gu, "-")
+        .replace(/^-+|-+$/gu, "")
+        .slice(0, 40) || "page";
+    // A name the design does not hold: the write refuses one somebody made meanwhile.
+    for (let index = 1; index <= 20; index++) {
+      const file = `${index === 1 ? stem : `${stem}-${index}`}.html`;
+      const result = yield* write(
+        {
+          path: input.path,
+          edits: [{ file, base: null, text }],
+          ...(input.writer === undefined ? {} : { writer: input.writer }),
+        },
+        by,
+      );
+      if (result._tag === "written") {
+        return {
+          _tag: "brought",
+          file,
+          picturesLeft: placed.filter((entry) => entry.left).length,
+          cut: page.cut,
+        } satisfies DesignBrought;
+      }
+    }
+    return yield* failure("unwritable", "The page's screen could not be written");
+  });
+
+  return Designs.of({
+    list,
+    subscribe,
+    write,
+    putAsset,
+    copy,
+    move,
+    merge,
+    addToDraft,
+    bringIn,
+    history,
+    stateAt,
+    bringBack,
+    read,
+    bringPage,
+  });
 });
 
 /** The folder holding the project's designs: a name no service (no dash) and no lease (no number) has. */
@@ -1403,6 +1595,10 @@ export const layer = (conversations: DesignConversations) =>
               );
         }),
       );
-      return yield* make({ root, disk, copies, project, settled, drawing, guide });
+      // The container's own browser reads pages of the web; outside a container there is none.
+      const browser = zerops
+        ? yield* DesignBrowserModule.make().pipe(Effect.provide(ProcessRunner.layer))
+        : undefined;
+      return yield* make({ root, disk, copies, project, settled, drawing, guide, browser });
     }),
   );

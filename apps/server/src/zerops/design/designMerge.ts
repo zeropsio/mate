@@ -129,6 +129,11 @@ const mergeValue = (
   if (same(theirs, base)) return ours;
   // An edit against a removal keeps the edit.
   if (ours === undefined || theirs === undefined) return ours ?? theirs;
+  // A screen's row is one value too. Two servers each gave a new screen one: nobody put it there.
+  if (path.length === 2 && path[0] === "rows") {
+    if (base !== undefined) met(path);
+    return theirs;
+  }
   const byKey = (before: Json, mine: Json, saved: Json, skip: ReadonlyArray<string>) => {
     const merged: Record<string, unknown> = {};
     for (const key of new Set([...Object.keys(saved), ...Object.keys(mine)])) {
@@ -171,11 +176,16 @@ export const mergeManifest = (base: string | null, ours: string, theirs: string)
   if (!isObject(mine) || !isObject(saved)) return null;
   const met: Array<DesignMet> = [];
   const merged = mergeValue(read(base), mine, saved, ([part, name, field]) => {
-    if (part === "places" && name !== undefined) met.push({ file: name, of: "place", label: "" });
+    if ((part === "places" || part === "rows") && name !== undefined)
+      met.push({ file: name, of: "place", label: "" });
     else if (part === "notes" && field !== undefined)
       met.push({ file: MANIFEST_FILE, of: "note", label: "" });
     else met.push({ file: MANIFEST_FILE, of: "settings", label: "" });
   });
+  // Dragged on one side and given another row on the other: where a person put it stands.
+  if (isObject(merged) && isObject(merged.places) && isObject(merged.rows))
+    for (const file of Object.keys(merged.places))
+      delete (merged.rows as Record<string, unknown>)[file];
   return { text: `${JSON.stringify(merged, null, 2)}\n`, met };
 };
 

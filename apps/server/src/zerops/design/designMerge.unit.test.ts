@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import { againstMain, mergeFiles, mergeManifest, mergeTheme, versionFile } from "./designMerge.ts";
-import { isDesignName, readSave, refusalOf, saveMessage } from "./designSave.ts";
+import { isDesignName, readSave, refusalOf, saveMessage, sittingsOf } from "./designSave.ts";
 
 const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
 
@@ -60,6 +60,46 @@ describe("a design two sides drew", () => {
         { id: "n2", text: "Bigger", done: false },
       ],
     });
+  });
+
+  // witness: apps/server/src/zerops/design/designMerge.ts | for (const file of Object.keys(merged.places)) → for (const file of Object.keys(merged.rows))
+  it("DG-ROWS: A screen one person dragged out of its row stands where they put it while the screens that arrived on the other side keep their row, and one two Mates each gave a row takes the saved one without a word; breaks: a dragged screen jumps back into its row, or the canvas tells two people they moved a screen neither touched", () => {
+    const row = (at: number, n: number) => ({ at, n });
+    const merge = (base: object, ours: object, theirs: object) => {
+      const joined = mergeManifest(
+        ...([base, ours, theirs].map((side) => JSON.stringify(side)) as [string, string, string]),
+      );
+      return { ...JSON.parse(joined!.text), met: joined!.met };
+    };
+    const base = { places: {}, rows: { "home.html": row(1, 0) } };
+    assert.deepStrictEqual(
+      merge(
+        base,
+        { places: { "home.html": { x: 40, y: 7 } }, rows: { "new.html": row(5, 0) } },
+        // Their server went on with the row the dragged screen was in.
+        {
+          places: {},
+          rows: { "home.html": row(1, 1), "cart.html": row(1, 0), "new.html": row(6, 0) },
+        },
+      ),
+      {
+        places: { "home.html": { x: 40, y: 7 } },
+        rows: { "cart.html": row(1, 0), "new.html": row(6, 0) },
+        met: [],
+      },
+    );
+    assert.deepStrictEqual(
+      merge(
+        base,
+        { ...base, rows: { "home.html": row(2, 0) } },
+        { ...base, rows: { "home.html": row(3, 0) } },
+      ),
+      {
+        places: {},
+        rows: { "home.html": row(3, 0) },
+        met: [{ file: "home.html", of: "place", label: "" }],
+      },
+    );
   });
 
   // witness: apps/server/src/zerops/design/designMerge.ts | if (variablesOf(text).get(key)?.value === wanted) continue; → if (variablesOf(text).get(key)?.value !== wanted) continue;
@@ -183,5 +223,52 @@ describe("a save's words", () => {
       ].map(isDesignName),
       [true, true, false, false, false, false, false, false],
     );
+  });
+});
+
+describe("a design's history", () => {
+  const dana = { kind: "person", id: "u1", name: "Dana" } as const;
+  const mira = { kind: "person", id: "u2", name: "Mira" } as const;
+  const opal = { kind: "mate", id: "p1", name: "Opal" } as const;
+  const save = (
+    sha: string,
+    time: string,
+    by: ReadonlyArray<typeof dana | typeof mira | typeof opal>,
+    names: ReadonlyArray<string>,
+    beside = false,
+  ) => ({ sha, at: `2026-12-23T${time}:00Z`, by, files: names, beside });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | if (!near) left ??= sha; → if (near) left ??= sha;
+  it("DG-SITTINGS: Many saves of one sitting read as one, named by its last state and by all who drew in it; a pause of over half an hour or hands that did not meet begin another, a commit nobody drew in belongs to what stood before it, and work that did not stand is told apart; breaks: an afternoon's drawing is a list of eighty saves, or bringing back the last state loses the screen the server placed after it", () => {
+    const saves = [
+      save("8", "15:20", [], ["design.json"]),
+      save("7", "14:10", [mira], ["cart.html"]),
+      save("6", "14:05", [dana], ["home.html"], true),
+      save("5", "14:00", [dana, opal], ["plans.html"]),
+      save("4", "13:59", [], ["design.json"]),
+      save("3", "13:40", [dana], ["home.html"]),
+      save("2", "13:15", [opal], ["home.html", "theme.css"]),
+      save("1", "12:00", [opal], ["home.html"]),
+    ];
+    const at = (time: string) => `2026-12-23T${time}:00Z`;
+    assert.deepStrictEqual(sittingsOf(saves), [
+      { id: "8", at: at("14:10"), from: at("14:10"), by: [mira], files: ["cart.html"] },
+      {
+        id: "6",
+        at: at("14:05"),
+        from: at("14:05"),
+        by: [dana],
+        files: ["home.html"],
+        beside: true,
+      },
+      {
+        id: "5",
+        at: at("14:00"),
+        from: at("13:15"),
+        by: [dana, opal],
+        files: ["plans.html", "home.html", "theme.css"],
+      },
+      { id: "1", at: at("12:00"), from: at("12:00"), by: [opal], files: ["home.html"] },
+    ]);
   });
 });

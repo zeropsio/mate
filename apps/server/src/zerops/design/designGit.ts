@@ -264,14 +264,15 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     );
 
   /**
-   * A commit of `files` as the design `name`, over everything else its first parent holds, whatever
-   * the other parents hold; with no parent it holds the design alone. `taking` is a second parent whose other files come in too,
+   * A commit of `files` as the design `name`, over everything else `over` holds, its first parent
+   * unless told, whatever the other parents hold; with no parent it holds the design alone. `taking` is a second parent whose other files come in too,
    * where git puts the two together without a clash; else the first parent's stand alone.
    */
   const commit = (input: {
     readonly name: string;
     readonly files: DesignFiles;
     readonly parents: ReadonlyArray<string>;
+    readonly over?: string;
     readonly taking?: string | null;
     readonly message: string;
     readonly author: { readonly name: string; readonly email: string };
@@ -300,8 +301,8 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           else yield* fs.remove(index, { force: true });
         }
       }
-      if (parent !== undefined && taken === null)
-        yield* git("commit", ["read-tree", parent], { env });
+      const over = input.over ?? parent;
+      if (over !== undefined && taken === null) yield* git("commit", ["read-tree", over], { env });
       const before = new Set(
         nulSplit((yield* git("commit", ["ls-files", "-z", "--", folder], { env })).stdout).map(
           (file) => file.slice(folder.length + 1),
@@ -378,10 +379,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     Effect.gen(function* () {
       const sha = Option.getOrUndefined(yield* readShared)?.[name];
       if (sha === undefined) return null;
-      const held = yield* git("read", ["cat-file", "-e", `${sha}^{commit}`], {
-        allowNonZeroExit: true,
-      });
-      return held.exitCode === 0 ? sha : null;
+      return (yield* holds(sha)) ? sha : null;
     });
   const share = (name: string, sha: string) =>
     Effect.gen(function* () {
@@ -393,11 +391,12 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     });
 
   /** A branch's commits that touched the design, newest first. */
-  const history = (commit: string, name: string, limit: number) =>
+  const history = (commit: string, name: string, limit: number, more: ReadonlyArray<string> = []) =>
     Effect.map(
       git("read", [
         "log",
         "-z",
+        ...more,
         `--max-count=${String(limit)}`,
         "--format=%H%n%cI%n%B",
         commit,
@@ -411,6 +410,44 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
             ? []
             : [{ sha, at, message: message.join("\n") }];
         }),
+    );
+
+  /**
+   * Every save of the design a commit's history holds, newest first, those that did not stand
+   * included: `beside` tells them, off the line the branch itself went.
+   */
+  const allSaves = (commit: string, name: string, limit: number) =>
+    Effect.gen(function* () {
+      const saves = yield* history(commit, name, limit, ["--full-history", "--date-order"]);
+      const line = yield* git("read", ["rev-list", "--first-parent", commit]);
+      const onLine = new Set(line.stdout.split("\n"));
+      return saves.map((save) => ({ ...save, beside: !onLine.has(save.sha) }));
+    });
+
+  /** What a file of the design was, newest first, by its contents. */
+  const contentsOf = (commit: string, name: string, file: string) =>
+    Effect.map(
+      git("read", [
+        "log",
+        "--format=",
+        "--raw",
+        "--no-abbrev",
+        "--no-renames",
+        commit,
+        "--",
+        `${designFolder(name)}/${file}`,
+      ]),
+      ({ stdout }) =>
+        stdout.split("\n").flatMap((line) => {
+          const [, , , after] = line.split(" ");
+          return after === undefined || after === NO_OBJECT ? [] : [after];
+        }),
+    );
+
+  const holds = (commit: string) =>
+    Effect.map(
+      git("read", ["cat-file", "-e", `${commit}^{commit}`], { allowNonZeroExit: true }),
+      ({ exitCode }) => exitCode === 0,
     );
 
   /** Every content a branch's saves of the design ever held: an older state is no clash. */
@@ -461,6 +498,9 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     shared,
     share,
     history,
+    allSaves,
+    contentsOf,
+    holds,
     everHeld,
     joinText,
   };

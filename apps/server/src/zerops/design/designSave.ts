@@ -2,7 +2,13 @@
  * How a save of a design reads in git: whose it was and which screens it touched, in words a person
  * reads in the project's history and in trailers the Mate reads back. Pure.
  */
-import type { DesignBy, DesignPlace, DesignSaved } from "@t3tools/contracts";
+import type {
+  DesignBy,
+  DesignHistory,
+  DesignPlace,
+  DesignSaved,
+  DesignSitting,
+} from "@t3tools/contracts";
 
 /** The branch a design's saves stand on: one per design, every Mate of the project's. */
 export const DESIGN_BRANCHES = "design/";
@@ -111,3 +117,56 @@ const BUSY = /workspace is (?:full|out of)/iu;
 /** What HQ's reason for not taking a push means: make the save again on the newer one, wait, or no. */
 export const refusalOf = (reason: string): "behind" | "busy" | "refused" =>
   BEHIND.test(reason) ? "behind" : BUSY.test(reason) ? "busy" : "refused";
+
+/** How long a design rests before drawing it again is another sitting. */
+const SITTING_PAUSE_MS = 30 * 60_000;
+
+interface SittingSave extends DesignSaveRecord {
+  readonly sha: string;
+  readonly at: string;
+  /** Off the line the design went: work that did not stand. */
+  readonly beside: boolean;
+}
+
+/**
+ * A design's saves, newest first, folded into the sittings they were made in: saves close together
+ * in time by hands that met. One that names nobody drew nothing (the server placing a screen, the
+ * project's own commits), so it is part of what the sitting before it left. Work that did not stand
+ * is a sitting of its own, where it was made.
+ */
+export const sittingsOf = (saves: ReadonlyArray<SittingSave>): ReadonlyArray<DesignSitting> => {
+  const sittings: Array<{ -readonly [K in keyof DesignSitting]: DesignSitting[K] }> = [];
+  const besides: Array<DesignSitting> = [];
+  let open: (typeof sittings)[number] | undefined;
+  let left: string | null = null;
+  for (const { sha, at, by, files, beside } of saves) {
+    if (beside) {
+      if (by.length > 0) besides.push({ id: sha, at, from: at, by, files, beside: true });
+      continue;
+    }
+    const near = open !== undefined && Date.parse(open.from) - Date.parse(at) <= SITTING_PAUSE_MS;
+    if (by.length === 0) {
+      if (!near) left ??= sha;
+      continue;
+    }
+    if (open !== undefined && near && by.some(({ id }) => open!.by.some((one) => one.id === id))) {
+      open.from = at;
+      open.files = [...new Set([...open.files, ...files])];
+      open.by = [...new Map([...open.by, ...by].map((one) => [one.id, one])).values()];
+      continue;
+    }
+    open = { id: left ?? sha, at, from: at, by, files };
+    left = null;
+    sittings.push(open);
+  }
+  return [...sittings, ...besides].toSorted((a, b) => b.at.localeCompare(a.at));
+};
+
+/** The last save that touched each file: a drawing somebody made, not the server's placing of a screen. */
+export const lastTouched = (saves: ReadonlyArray<SittingSave>): DesignHistory["last"] => {
+  const last = new Map<string, DesignHistory["last"][number]>();
+  for (const { at, by, files, beside } of saves)
+    if (!beside && by.length > 0)
+      for (const file of files) if (!last.has(file)) last.set(file, { file, at, by });
+  return [...last.values()];
+};
