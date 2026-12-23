@@ -283,8 +283,8 @@ export type SheetSubject =
  * A sheet's facts (`SheetFacts`), a task's and a change's alike, with the name its Mate's face goes
  * by (`mate`) and the crew that builds it (`crew`), where known. A task's change is its change in
  * Mate, its pull request beside it; a change no task made is its Mate's, named as whose it is. A
- * task names where it came from only where that was outside the team (an issue, a channel, a
- * webhook): a person's put is its History's first moment, and is not said twice.
+ * task always names who put it or the source it came from, so a reader sees it without opening
+ * History.
  */
 export function sheetFacts(
   subject: SheetSubject,
@@ -316,7 +316,7 @@ export function sheetFacts(
     holder: holding(row.holder, row.route),
     change: row.change?.work === undefined ? null : row.change.said,
     pullRequest: row.pullRequest,
-    put: row.origin.putBy === null ? { origin: row.origin, words: row.origin.full } : null,
+    put: { origin: row.origin, words: row.origin.full },
   };
 }
 

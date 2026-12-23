@@ -521,7 +521,7 @@ it("MN567: A face in the Board's head shows its automated Mate free to take the 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = taskWorkChange(task); → const change = task.pullRequest === null ? taskWorkChange(task) : null;
-it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and where it came from only where that was outside the team; a task that has only a pull request is linked by that alone; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, its sheet is not its change's, or a person's put is said in its head and again in its History", () => {
+it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and who put it on the Board or the source it came from; a task that has only a pull request is linked by that alone; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, its sheet is not its change's, or who put it is read only in its folded History", () => {
   const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
   const source = { kind: "board" as const, putBy: "u-rhea", title: "Mirrored" };
   // Sol, a pool Mate, merged its change #20, which GitHub mirrors as PR #386; Rhea put the task.
@@ -580,16 +580,22 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
       holder: { kind: "mate", words: "Sol", who: "Sol", opens: "/mate/p-sol" },
       change: "#20",
       pullRequest: pr.url,
-      put: null,
+      put: "Put on board by Rhea",
     },
     prOnly: {
       work: null,
       holder: { kind: "mate", words: "Sol", who: "Sol", opens: "/mate/p-sol" },
       change: null,
       pullRequest: pr.url,
-      put: null,
+      put: "Put on board by Rhea",
     },
-    queued: { work: null, holder: null, change: null, pullRequest: null, put: null },
+    queued: {
+      work: null,
+      holder: null,
+      change: null,
+      pullRequest: null,
+      put: "Put on board by Rhea",
+    },
     issue: { work: null, holder: null, change: null, pullRequest: null, put: "Issue #31" },
   });
 });

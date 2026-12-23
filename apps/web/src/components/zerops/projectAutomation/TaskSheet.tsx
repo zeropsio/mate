@@ -6,7 +6,7 @@
  * it, no stop before; none once it ended, whose outcome says it), where it stands where the path
  * does not say it, and its facts in words
  * (`TaskSheetFacts`): who holds it, which leads to its conversation, its pull request on GitHub,
- * where it came from outside the team (who put it is History's). Then its card's line grown into
+ * who put it on the Board or where it came from. Then its card's line grown into
  * its steps where its host knows them (`ChangeCardExpanded`), else what waits on the reader and its
  * presses — a task nobody has taken, what it needs and Take (Edit and ··· beside it); a task its
  * Mate answered, the way to that answer in its chat, Mark done beside it; a task that ended stopped
