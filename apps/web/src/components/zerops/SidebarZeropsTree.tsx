@@ -1187,7 +1187,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 own === undefined
                   ? stop.lacks === undefined
                     ? STOP_DOT[stop.state]
-                    : "attention"
+                    : stop.lacks.restarting
+                      ? "spinner"
+                      : "attention"
                   : chipDot(own),
               word:
                 own === undefined ? `Stage ${stop.version?.label ?? ""}`.trim() : chipWords(own),
