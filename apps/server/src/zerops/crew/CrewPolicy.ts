@@ -179,6 +179,8 @@ export const CREW_UNLISTED_TOOLS: ReadonlyArray<string> = [
     "Workflow",
   ],
   ...[
+    // A public link anyone may open: a crewmate nobody talks to never publishes one by itself.
+    "artifact",
     "board_list",
     "board_propose",
     "box",
