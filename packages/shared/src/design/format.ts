@@ -4,11 +4,27 @@ import type {
   DesignLink,
   DesignManifest,
   DesignNote,
+  DesignPage,
   LiveScreen,
   Point,
   RowSpot,
   ScreenHead,
 } from "./model.ts";
+
+/** The folder every working copy keeps its designs in: `<copy>/design/<name>`. */
+export const DESIGNS_FOLDER = "design";
+
+/** The folder holding the project's designs: a name no service (no dash) and no lease (no number) has. */
+export const PROJECT_HOME = "app-designs";
+
+/**
+ * Where every agent of a Mate draws the project's designs, from the Mate's root, and the guide it
+ * reads first: a file beside them, since a crewmate's commands run where the server's address is not.
+ */
+export const projectDesignsIn = (root: string) => ({
+  designs: `${root}/${PROJECT_HOME}/${DESIGNS_FOLDER}`,
+  guide: `${root}/${PROJECT_HOME}/guide.md`,
+});
 
 export const MANIFEST_FILE = "design.json";
 export const THEME_FILE = "theme.css";
@@ -38,6 +54,7 @@ export const EMPTY_MANIFEST: DesignManifest = {
   name: null,
   places: {},
   rows: {},
+  pages: [],
   slides: [],
   live: [],
   notes: [],
@@ -183,7 +200,10 @@ export const readManifest = (text: string | null): DesignManifest => {
         typeof value.n === "number" &&
         Number.isFinite(value.n)
       ) {
-        rows[file] = { at: value.at, n: value.n };
+        rows[file] =
+          typeof value.wrap === "number" && Number.isFinite(value.wrap) && value.wrap > 0
+            ? { at: value.at, n: value.n, wrap: value.wrap }
+            : { at: value.at, n: value.n };
       }
     }
   }
@@ -191,6 +211,18 @@ export const readManifest = (text: string | null): DesignManifest => {
     name: isText(json.name) && json.name.trim() !== "" ? json.name : null,
     places,
     rows,
+    pages: Array.isArray(json.pages)
+      ? json.pages.flatMap((page) =>
+          isObject(page) && isText(page.name) && page.name.trim() !== ""
+            ? [
+                {
+                  name: page.name.trim(),
+                  screens: Array.isArray(page.screens) ? page.screens.filter(isText) : [],
+                },
+              ]
+            : [],
+        )
+      : [],
     slides: Array.isArray(json.slides) ? json.slides.filter(isText) : [],
     live: Array.isArray(json.live) ? json.live.flatMap((value) => readLive(value) ?? []) : [],
     notes: Array.isArray(json.notes) ? json.notes.flatMap((value) => readNote(value) ?? []) : [],
@@ -216,6 +248,10 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
     name: next.name ?? undefined,
     places: Object.keys(next.places).length > 0 ? next.places : undefined,
     rows: Object.keys(next.rows).length > 0 ? next.rows : undefined,
+    pages:
+      next.pages.length > 0
+        ? next.pages.map((page) => ({ name: page.name, screens: [...page.screens] }))
+        : undefined,
     slides: next.slides.length > 0 ? next.slides : undefined,
     live:
       next.live.length > 0
@@ -314,6 +350,27 @@ export const versionRows = (
  */
 export const LINE_GAP = SCREEN_GAP * 2;
 
+/**
+ * The screens on a page: those it names, and on the first page every screen no page names. With
+ * no pages, every screen.
+ */
+export const screensOnPage = (
+  screens: ReadonlyArray<string>,
+  pages: ReadonlyArray<DesignPage>,
+  page: string | null,
+): ReadonlyArray<string> => {
+  if (pages.length === 0) return screens;
+  const shown = pages.find((each) => each.name === page) ?? pages[0]!;
+  const named = new Set(pages.flatMap((each) => each.screens));
+  const own = new Set(shown.screens);
+  const first = shown === pages[0];
+  return screens.filter((screen) => {
+    // A version stands with its screen.
+    const base = versionOfFile(screen)?.base ?? screen;
+    return own.has(base) || own.has(screen) || (first && !named.has(base) && !named.has(screen));
+  });
+};
+
 /** A row of screens wraps once it would pass about four desktop widths. */
 export const ROW_WRAP = 6400;
 
@@ -358,11 +415,12 @@ export interface RowCursor {
 export const layInRow = (
   sizes: ReadonlyArray<{ readonly file: string; readonly width: number; readonly height: number }>,
   cursor: RowCursor,
+  wrap: number = ROW_WRAP,
 ): { readonly places: ReadonlyMap<string, Point>; readonly cursor: RowCursor } => {
   const places = new Map<string, Point>();
   let { x, y, height } = cursor;
   for (const size of sizes) {
-    if (x > cursor.left && x + size.width - cursor.left > ROW_WRAP) {
+    if (x > cursor.left && x + size.width - cursor.left > wrap) {
       y += height + LINE_GAP;
       x = cursor.left;
       height = 0;
@@ -480,6 +538,7 @@ export const layDesign = (input: {
   };
 
   const rows = new Map<number, Array<{ file: string; n: number }>>();
+  const wraps = new Map<number, number>();
   const loose: string[] = [];
   const own: string[] = [];
   for (const screen of input.screens) {
@@ -491,6 +550,7 @@ export const layDesign = (input: {
       own.push(screen.file);
     } else if (spot) {
       rows.set(spot.at, [...(rows.get(spot.at) ?? []), { file: screen.file, n: spot.n }]);
+      if (spot.wrap !== undefined) wraps.set(spot.at, Math.max(wraps.get(spot.at) ?? 0, spot.wrap));
     } else loose.push(screen.file);
   }
   // Screens at their own places: their pages at their right, their versions under them.
@@ -552,6 +612,7 @@ export const layDesign = (input: {
     const laid = layInRow(
       [...blocks].map(([file, each]) => ({ file, width: each.width, height: each.height })),
       rowUnder(standing),
+      wraps.get(at),
     );
     for (const [file, point] of laid.places) blocks.get(file)!.put(point.x, point.y);
   }

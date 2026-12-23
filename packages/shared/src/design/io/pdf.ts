@@ -2,7 +2,8 @@
  * A PDF of screens, one page each: the screen's picture (a JPEG, as the browser drew it) filling
  * the page, and its words over it in invisible text where they stand, so the PDF reads, finds and
  * copies as the screen's words while it looks exactly like the screen. A page's size is the
- * screen's in CSS pixels, written as points (1 px = 0.75 pt), so it prints at the size it is seen.
+ * screen's in CSS pixels, written as points (1 px = 0.75 pt), so it prints at the size it is seen;
+ * a screen longer than a PDF page may be (200 inches) is drawn smaller to fit, whole on its page.
  */
 
 /** One line of words on a page, in the screen's pixels from its top left. */
@@ -28,6 +29,8 @@ export interface PdfPage {
 }
 
 const PT_PER_PX = 0.75;
+/** The longest side a PDF page may have (200 inches): a longer screen's page is drawn smaller. */
+const PAGE_MAX_PT = 14_400;
 /** Helvetica's average advance per font size, to stretch invisible words over their line. */
 const HELVETICA_ADVANCE = 0.5;
 
@@ -83,20 +86,21 @@ export function writePdf(pages: ReadonlyArray<PdfPage>): Uint8Array<ArrayBuffer>
 
   pages.forEach((page, index) => {
     const id = pageIds[index]!;
-    const width = page.width * PT_PER_PX;
-    const height = page.height * PT_PER_PX;
+    const pt = Math.min(PT_PER_PX, PAGE_MAX_PT / page.width, PAGE_MAX_PT / page.height);
+    const width = page.width * pt;
+    const height = page.height * pt;
     const content = [
       `q ${number(width)} 0 0 ${number(height)} 0 0 cm /P Do Q`,
       // Invisible text (render mode 3): there to be read, found and copied, never seen.
       ...page.words.flatMap((words) => {
         if (words.text.trim() === "") return [];
-        const size = words.size * PT_PER_PX;
+        const size = words.size * pt;
         const natural = words.text.length * size * HELVETICA_ADVANCE;
-        const stretch = natural > 0 ? (words.width * PT_PER_PX * 100) / natural : 100;
+        const stretch = natural > 0 ? (words.width * pt * 100) / natural : 100;
         // The baseline sits about four fifths down the line box.
-        const baseline = height - (words.y + words.height * 0.8) * PT_PER_PX;
+        const baseline = height - (words.y + words.height * 0.8) * pt;
         return [
-          `BT 3 Tr /F 1 Tf ${number(size)} 0 0 ${number(size)} ${number(words.x * PT_PER_PX)} ${number(baseline)} Tm ${number(stretch)} Tz ${pdfString(words.text)} Tj ET`,
+          `BT 3 Tr /F 1 Tf ${number(size)} 0 0 ${number(size)} ${number(words.x * pt)} ${number(baseline)} Tm ${number(stretch)} Tz ${pdfString(words.text)} Tj ET`,
         ];
       }),
     ].join("\n");

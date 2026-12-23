@@ -26,6 +26,13 @@ import { Sha } from "./hqChanges.ts";
  */
 export const RECIPE_PROPOSAL_TITLE = "Set up the app's environments";
 
+/**
+ * What the title of a design's own change starts with. The Mate's server opens it in the recipe
+ * repository to merge one design alone, and HQ's rows do not say what a change holds: the client
+ * knows it by this.
+ */
+export const DESIGN_CHANGE_TITLE = "Design: ";
+
 export const RECIPE_TIERS = ["mate", "stage", "production"] as const;
 export const RecipeTier = Schema.Literals(RECIPE_TIERS);
 export type RecipeTier = typeof RecipeTier.Type;

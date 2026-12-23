@@ -1,0 +1,320 @@
+/**
+ * A screen or a component of a design as React: one module of clean JSX with the design's own
+ * Tailwind classes, each component a component (its props with their choices as types and their
+ * defaults, a slot `children`, a named slot a prop of its own, an instance's classes merged onto
+ * its root), and the theme as CSS variables (`themeCss`, `:root` and each theme's own block).
+ */
+import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+
+import { partFileOf, partNameOf, readPart } from "../parts.ts";
+
+type Element = DefaultTreeAdapterTypes.Element;
+type ChildNode = DefaultTreeAdapterTypes.ChildNode;
+type ParentNode = DefaultTreeAdapterTypes.ParentNode;
+
+const isElement = (node: ChildNode | ParentNode): node is Element => "tagName" in node;
+
+const VOID = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+const BOOLEAN = new Set([
+  "disabled",
+  "checked",
+  "readonly",
+  "required",
+  "selected",
+  "multiple",
+  "autofocus",
+  "hidden",
+  "open",
+  "controls",
+  "loop",
+  "muted",
+  "playsinline",
+]);
+/** HTML's and SVG's attribute names as React spells them. */
+const RENAMED: Readonly<Record<string, string>> = {
+  class: "className",
+  for: "htmlFor",
+  tabindex: "tabIndex",
+  readonly: "readOnly",
+  maxlength: "maxLength",
+  minlength: "minLength",
+  colspan: "colSpan",
+  rowspan: "rowSpan",
+  srcset: "srcSet",
+  autocomplete: "autoComplete",
+  autofocus: "autoFocus",
+  crossorigin: "crossOrigin",
+  enterkeyhint: "enterKeyHint",
+  inputmode: "inputMode",
+  playsinline: "playsInline",
+  "xlink:href": "href",
+  "xml:space": "xmlSpace",
+};
+
+/** `my-button` → `MyButton`; a name that would start with a digit gets a `Part`. */
+const componentName = (name: string) => {
+  const pascal = name
+    .split(/[^a-zA-Z0-9]+/u)
+    .filter(Boolean)
+    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .join("");
+  return /^[A-Z]/u.test(pascal) ? pascal : `Part${pascal}`;
+};
+/** `font-size` → `fontSize`, `data-x` and `aria-x` as they are. */
+const camel = (name: string) =>
+  /^(data|aria)-/u.test(name)
+    ? name
+    : name.replace(/[-:]([a-z])/gu, (_, letter: string) => letter.toUpperCase());
+const propName = (name: string) => {
+  const own = camel(name);
+  return /^[a-zA-Z_$][\w$]*$/u.test(own) && own !== "class" && own !== "children"
+    ? own
+    : `${own.replace(/\W/gu, "_")}Prop`;
+};
+
+const quote = (text: string) => JSON.stringify(text);
+/** Words as JSX text: braces and angle brackets kept as words. */
+const jsxText = (text: string) => text.replace(/[{}<>]/gu, (character) => `{${quote(character)}}`);
+
+/** A value that names props (`{variant}`, `€{amount}`) as a JSX expression; a plain one quoted. */
+function valueOf(text: string, props: ReadonlySet<string>): string {
+  const parts = text.split(/(\{[a-zA-Z0-9_-]+\})/u).filter((part) => part !== "");
+  const named = parts.map((part) => {
+    const match = /^\{([a-zA-Z0-9_-]+)\}$/u.exec(part);
+    return match && props.has(match[1]!.toLowerCase())
+      ? { prop: propName(match[1]!.toLowerCase()) }
+      : { text: part };
+  });
+  if (named.every((part) => "text" in part)) return quote(text);
+  if (named.length === 1 && "prop" in named[0]!) return `{${named[0].prop}}`;
+  return `{\`${named
+    .map((part) =>
+      "prop" in part ? `\${${part.prop}}` : part.text.replace(/[`\\$]/gu, (c) => `\\${c}`),
+    )
+    .join("")}\`}`;
+}
+
+/** A style attribute as React's object. */
+function styleOf(text: string): string {
+  const entries = text
+    .split(";")
+    .map((declaration) => declaration.split(":"))
+    .filter((pair) => pair.length >= 2 && pair[0]!.trim() !== "")
+    .map(([name, ...value]) => {
+      const property = name!.trim();
+      const key = property.startsWith("--") ? quote(property) : camel(property.toLowerCase());
+      return `${key}: ${quote(value.join(":").trim())}`;
+    });
+  return `{{ ${entries.join(", ")} }}`;
+}
+
+interface Writing {
+  /** The part's own props, when writing a component's file. */
+  readonly props: ReadonlySet<string>;
+  readonly parts: ReadonlyMap<string, string>;
+  /** Components the writing names, to be written beside it. */
+  readonly used: Set<string>;
+  /** The element that takes an instance's own classes: the component's root. */
+  readonly root: Element | null;
+}
+
+function write(node: ChildNode, indent: string, writing: Writing): string {
+  if (node.nodeName === "#text") {
+    const text = (node as DefaultTreeAdapterTypes.TextNode).value;
+    if (text.trim() === "") return "";
+    const words = text.replace(/\s+/gu, " ").trim();
+    const props = writing.props;
+    const inner =
+      props.size > 0 && /\{[a-zA-Z0-9_-]+\}/u.test(words) ? valueOf(words, props) : jsxText(words);
+    // A value written as an expression stands as one; plain words as they are.
+    return `${indent}${inner.startsWith('"') ? jsxText(words) : inner}`;
+  }
+  if (node.nodeName === "#comment" || !isElement(node)) return "";
+  const element = node;
+  const tag = element.tagName;
+  if (tag === "script" || tag === "style") return "";
+  if (tag === "slot") {
+    const name = element.attrs.find((attribute) => attribute.name === "name")?.value;
+    const prop = name ? propName(name) : "children";
+    const fallback = element.childNodes
+      .map((child) => write(child, "", writing))
+      .filter(Boolean)
+      .join(" ");
+    return `${indent}{${prop}${fallback ? ` ?? <>${fallback}</>` : ""}}`;
+  }
+  const partName = partNameOf(tag);
+  const partText = partName === null ? undefined : writing.parts.get(partFileOf(partName));
+  const name = partName !== null && partText !== undefined ? componentName(partName) : tag;
+  if (partName !== null && partText !== undefined) writing.used.add(partName);
+
+  const attributes: string[] = [];
+  const named: Array<[string, string]> = [];
+  for (const attribute of element.attrs) {
+    const raw = attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name;
+    if (raw.startsWith("on")) continue;
+    if (raw === "slot") continue;
+    const own =
+      name !== tag && raw === "class"
+        ? "className"
+        : (RENAMED[raw] ?? (name !== tag ? propName(raw) : camel(raw)));
+    if (raw === "style") {
+      attributes.push(`style=${styleOf(attribute.value)}`);
+      continue;
+    }
+    if (BOOLEAN.has(raw) && (attribute.value === "" || attribute.value === raw)) {
+      attributes.push(own);
+      continue;
+    }
+    let value = valueOf(attribute.value, writing.props);
+    if (element === writing.root && raw === "class") {
+      value = `{[${value.startsWith("{") ? value.slice(1, -1) : value}, className].filter(Boolean).join(" ")}`;
+    }
+    attributes.push(`${own}=${value}`);
+  }
+  if (element === writing.root && !element.attrs.some((attribute) => attribute.name === "class")) {
+    attributes.push("className={className}");
+  }
+  // An instance's children that fill a named slot go to that slot's prop.
+  const children = element.childNodes.filter(
+    (child) =>
+      !(
+        child.nodeName === "#text" &&
+        (child as DefaultTreeAdapterTypes.TextNode).value.trim() === ""
+      ),
+  );
+  const own: ChildNode[] = [];
+  for (const child of children) {
+    const slot = isElement(child)
+      ? child.attrs.find((attribute) => attribute.name === "slot")?.value
+      : undefined;
+    if (slot && name !== tag) named.push([propName(slot), write(child, "", writing).trim()]);
+    else own.push(child);
+  }
+  for (const [prop, value] of named) attributes.push(`${prop}={${value}}`);
+  const open = `${indent}<${name}${attributes.length > 0 ? ` ${attributes.join(" ")}` : ""}`;
+  if (VOID.has(tag) || own.length === 0) return `${open} />`;
+  const inline = own.every(
+    (child) =>
+      child.nodeName === "#text" ||
+      (isElement(child) &&
+        ["a", "span", "strong", "em", "b", "i", "br", "small", "code"].includes(child.tagName)),
+  );
+  if (inline) {
+    const inner = own
+      .map((child) => write(child, "", writing))
+      .join(" ")
+      .trim();
+    return `${open}>${inner}</${name}>`;
+  }
+  const inner = own.map((child) => write(child, `${indent}  `, writing)).filter(Boolean);
+  return `${open}>\n${inner.join("\n")}\n${indent}</${name}>`;
+}
+
+/** One component's function, from its part file. */
+function component(
+  name: string,
+  text: string,
+  parts: ReadonlyMap<string, string>,
+  used: Set<string>,
+): string {
+  const part = readPart(partFileOf(name), text);
+  const fragment = parseFragment(text);
+  const template = fragment.childNodes.find(
+    (child): child is Element => isElement(child) && child.tagName === "template",
+  );
+  const content = template
+    ? (template as Element & { content: DefaultTreeAdapterTypes.DocumentFragment }).content
+    : fragment;
+  const roots = content.childNodes.filter(isElement);
+  const props = new Set(part.props.map((prop) => prop.name.toLowerCase()));
+  const writing: Writing = { props, parts, used, root: roots[0] ?? null };
+  const body = content.childNodes.map((child) => write(child, "      ", writing)).filter(Boolean);
+  const typed = part.props.map((prop) => {
+    const type = prop.choices ? prop.choices.map(quote).join(" | ") : "string";
+    return `${propName(prop.name)}?: ${type}`;
+  });
+  const slots = part.slots.map(
+    (slot) => `${slot === "" ? "children" : propName(slot)}?: React.ReactNode`,
+  );
+  const fields = [...typed, ...slots, "className?: string"];
+  const defaults = [
+    ...part.props.map((prop) => `${propName(prop.name)} = ${quote(prop.fallback)}`),
+    ...part.slots.map((slot) => (slot === "" ? "children" : propName(slot))),
+    "className",
+  ];
+  const single = body.length === 1;
+  return `export function ${componentName(name)}({ ${defaults.join(", ")} }: { ${fields.join("; ")} }) {
+  return (
+${single ? body[0]!.replace(/^ {6}/gmu, "    ") : `    <>\n${body.join("\n")}\n    </>`}
+  );
+}`;
+}
+
+/** The theme's variables as plain CSS: Tailwind's `@theme` as `:root`, each theme as it is. */
+function themeCssOf(theme: string | null): string {
+  if (theme === null) return "";
+  return theme
+    .replace(/@import\s+["']tailwindcss[^;]*;\s*/gu, "")
+    .replace(/@theme\s*(?:inline\s*)?\{/gu, ":root {")
+    .trim();
+}
+
+/**
+ * The module for a screen (its body) or an element (its markup): its components first, each once,
+ * then the screen as the default export.
+ */
+export function toReact(input: {
+  /** The screen's or element's name, as the person reads it: `Home`, `Plan card`. */
+  readonly name: string;
+  /** Its markup as the design writes it: Tailwind classes, instances `<x-name>`. */
+  readonly markup: string;
+  readonly parts: ReadonlyMap<string, string>;
+  readonly theme: string | null;
+}): string {
+  const used = new Set<string>();
+  const fragment = parseFragment(input.markup.replace(/<\/?body[^>]*>/giu, ""));
+  const writing: Writing = { props: new Set(), parts: input.parts, used, root: null };
+  const body = fragment.childNodes.map((child) => write(child, "      ", writing)).filter(Boolean);
+  // Each component the screen names, and those they name in turn, once.
+  const written = new Map<string, string>();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const name of [...used]) {
+      if (written.has(name)) continue;
+      const text = input.parts.get(partFileOf(name));
+      if (text === undefined) continue;
+      written.set(name, component(name, text, input.parts, used));
+      grew = true;
+    }
+  }
+  const theme = themeCssOf(input.theme);
+  const screen = `export default function ${componentName(input.name || "Screen")}() {
+  return (
+${body.length === 1 ? body[0]!.replace(/^ {6}/gmu, "    ") : `    <>\n${body.join("\n")}\n    </>`}
+  );
+}`;
+  return [
+    `import type React from "react";`,
+    ...(theme
+      ? [
+          `\n/** The design's variables, as CSS: put them in the page's stylesheet beside Tailwind. */\nexport const themeCss = ${JSON.stringify(theme)};`,
+        ]
+      : []),
+    ...[...written.values()].map((text) => `\n${text}`),
+    `\n${screen}\n`,
+  ].join("\n");
+}

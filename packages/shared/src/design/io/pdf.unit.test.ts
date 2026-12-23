@@ -50,3 +50,12 @@ it("DIO-PDFWORDS: A screen's words stand on its PDF page as invisible text at th
   const line = /BT .* ET/u.exec(text)![0];
   expect(line).toBe("BT 3 Tr /F 1 Tf 12 0 0 12 30 123 Tm 83.33 Tz (Save \\(now\\) \\\\ 5?) Tj ET");
 });
+
+// witness: packages/shared/src/design/io/pdf.ts | const pt = Math.min(PT_PER_PX, PAGE_MAX_PT / page.width, PAGE_MAX_PT / page.height); → const pt = PT_PER_PX;
+it("DIO-PDFTALL: A screen longer than a PDF page may be (200 inches) stands whole on its page, drawn smaller, its words smaller with it", () => {
+  const text = decode(
+    writePdf([page(1440, 28800, [{ text: "Hi", x: 0, y: 0, width: 20, height: 20, size: 16 }])]),
+  );
+  expect(/\/MediaBox \[([^\]]+)\]/u.exec(text)![1]).toBe("0 0 720 14400");
+  expect(text).toContain("/F 1 Tf 8 0 0 8 ");
+});

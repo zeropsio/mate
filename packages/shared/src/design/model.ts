@@ -115,6 +115,11 @@ export interface DesignManifest {
    * pushes the rows under it.
    */
   readonly rows: Readonly<Record<string, RowSpot>>;
+  /**
+   * The design's pages, each a name and its screens; the canvas shows one page at a time. Empty:
+   * one page holds every screen. A screen no page names stands on the first.
+   */
+  readonly pages: ReadonlyArray<DesignPage>;
   /** Screens in slide order; empty: this design is no presentation. */
   readonly slides: ReadonlyArray<string>;
   readonly live: ReadonlyArray<LiveScreen>;
@@ -134,10 +139,21 @@ export interface DesignManifest {
   readonly links: Readonly<Record<string, DesignLink>>;
 }
 
-/** A screen's row and its place in it: `at`, when the row began (ms); `n`, its order there. */
+/** A page of a design: its name and the screens on it, by file. */
+export interface DesignPage {
+  readonly name: string;
+  readonly screens: ReadonlyArray<string>;
+}
+
+/**
+ * A screen's row and its place in it: `at`, when the row began (ms); `n`, its order there;
+ * `wrap`, how wide its lines may run before they wrap (a tidy fits them to the view it was done
+ * in), else about four desktop widths.
+ */
 export interface RowSpot {
   readonly at: number;
   readonly n: number;
+  readonly wrap?: number;
 }
 
 /** What a screen's own `<title>` and `<meta name="viewport">` say. */
