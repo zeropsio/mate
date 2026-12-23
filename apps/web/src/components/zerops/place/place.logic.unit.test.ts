@@ -2,32 +2,47 @@ import { expect, it } from "vite-plus/test";
 
 import { serviceNotAdded } from "./place.logic";
 
-const NOT_CREATED = { refused: true, reason: "HQ cannot build mailer" };
-const UNBUILDABLE = { reason: "Mate can't build it.", code: "service_not_buildable" };
+const REASON = "Mate can't build mailer from git.test/mailer.";
+const LEFT_OUT = { refused: true, reason: REASON, setup: "same" } as const;
+const REFUSED = { refused: true, reason: "The import was refused." };
+const UNBUILDABLE = { reason: REASON, code: "service_not_buildable" };
 
-// witness: apps/web/src/components/zerops/place/place.logic.ts | if (!input.mayAdd) return []; → if (false) return [];
-it("ZV-NOTADDEDREADER: A person who may not add a service reads why it is missing and gets no button; breaks: a reader presses Add and is refused", () => {
-  expect(
-    serviceNotAdded({ notCreated: NOT_CREATED, refused: undefined, mayAdd: false, fixer: true }),
-  ).toEqual({ line: "Not added. HQ cannot build mailer", presses: [] });
+const says = (input: Partial<Parameters<typeof serviceNotAdded>[0]>) =>
+  serviceNotAdded({
+    notCreated: undefined,
+    refused: undefined,
+    mayAdd: true,
+    fixer: true,
+    ...input,
+  });
+
+// witness: apps/web/src/components/zerops/place/place.logic.ts | input.mayAdd ? presses.filter( → true ? presses.filter(
+it("PDR-NOTADDEDREADER: A person who may not add a service reads why it is missing and gets no button; breaks: a reader presses Add and is refused", () => {
+  expect(says({ notCreated: LEFT_OUT, mayAdd: false })).toEqual({
+    line: `Not added. ${REASON}`,
+    presses: [],
+  });
+});
+
+// witness: apps/web/src/components/zerops/place/place.logic.ts | refused === undefined && notCreated?.setup === "same" → false
+it("PDR-NOTADDEDAGAIN: A service nobody can build as the setup files stand offers only the Mate that can fix them, before and after a press, and Add once they changed; breaks: Add stands there to be refused again, or never comes back", () => {
+  const asks = { line: `Not added. ${REASON}`, presses: ["ask"] };
+  expect(says({ notCreated: LEFT_OUT })).toEqual(asks);
+  expect(says({ notCreated: LEFT_OUT, fixer: false })?.presses).toEqual([]);
+  const changed = { ...LEFT_OUT, setup: "changed" } as const;
+  expect(says({ notCreated: changed })).toEqual({
+    line: "Not added yet. The setup files changed since Mate last tried.",
+    presses: ["add"],
+  });
+  expect(says({ notCreated: changed, refused: UNBUILDABLE })).toEqual(asks);
 });
 
 // witness: apps/web/src/components/zerops/place/place.logic.ts | refused?.reason ?? notCreated?.reason → notCreated?.reason ?? refused?.reason
-it("ZV-NOTADDEDSTEP: A service that was not added says the last press's refusal before its creation's, and offers the step that can help first; breaks: a refused Add ends in silence, or offers the same refused press again", () => {
-  const says = (input: Partial<Parameters<typeof serviceNotAdded>[0]>) =>
-    serviceNotAdded({
-      notCreated: undefined,
-      refused: undefined,
-      mayAdd: true,
-      fixer: true,
-      ...input,
-    });
+it("PDR-NOTADDEDSTEP: A service that was not added says the last press's refusal before its creation's, and offers the step that can help first; breaks: a refused Add ends in silence", () => {
   expect(says({})).toBeUndefined();
-  expect(says({ notCreated: NOT_CREATED })?.presses).toEqual(["ask", "add"]);
-  expect(says({ notCreated: { ...NOT_CREATED, refused: false } })?.presses).toEqual(["add", "ask"]);
-  expect(says({ notCreated: NOT_CREATED, refused: UNBUILDABLE })).toEqual({
-    line: "Not added. Mate can't build it.",
-    presses: ["ask"],
-  });
-  expect(says({ refused: UNBUILDABLE, fixer: false })?.presses).toEqual(["add"]);
+  expect(says({ notCreated: REFUSED })?.presses).toEqual(["ask", "add"]);
+  expect(says({ notCreated: { ...REFUSED, refused: false } })?.presses).toEqual(["add", "ask"]);
+  expect(says({ notCreated: REFUSED, refused: { reason: "Try later." } })?.line).toBe(
+    "Not added. Try later.",
+  );
 });

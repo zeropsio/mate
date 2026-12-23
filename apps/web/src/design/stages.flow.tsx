@@ -213,8 +213,9 @@ type View =
   | "creating-places"
   | "creating-page"
   | "update-held"
+  | "update-refused"
   | "not-added"
-  | "not-added-part"
+  | "not-added-changed"
   | "not-added-reader";
 
 type StagesProps = ProjectHomeProps & { readonly view: View };
@@ -270,9 +271,10 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     "add-limit": at("add-limit", projectHomeFixtures["names-mate"]),
     settings: at("settings", projectHomeStages, DEMO),
     places: at("places", projectHomeStages, { tab: "places" }),
-    "update-held": at("update-held", projectHomeStageRefused.whole),
-    "not-added": at("not-added", projectHomeStageRefused.whole, DEMO),
-    "not-added-part": at("not-added-part", projectHomeStageRefused.part, DEMO),
+    "update-held": at("update-held", projectHomeStageRefused.held),
+    "update-refused": at("update-refused", projectHomeStageRefused.same),
+    "not-added": at("not-added", projectHomeStageRefused.same, DEMO),
+    "not-added-changed": at("not-added-changed", projectHomeStageRefused.changed, DEMO),
     "not-added-reader": at("not-added-reader", projectHomeStageRefused.reader, DEMO),
     remove: at("remove", projectHomeStages),
     "remove-open": at("remove-open", projectHomeStages),

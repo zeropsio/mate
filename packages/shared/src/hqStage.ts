@@ -9,6 +9,7 @@
 import * as Schema from "effect/Schema";
 
 import { HqFollowSetting, type HqFollowValue } from "./hqFollow.ts";
+import { added } from "./hqProblems.ts";
 import { ReleaseVaultGap } from "./hqRelease.ts";
 
 /** What a Stage builds from: `main`, or a branch people push to. */
@@ -61,6 +62,12 @@ export const HqStage = Schema.Struct({
   may: Schema.Array(Schema.String),
   /** The values its services read that its vault lacks; absent from an HQ that does not say. */
   missing: Schema.optionalKey(Schema.Array(ReleaseVaultGap)),
+  /**
+   * The half merged change an Update would be refused on; `null` where none holds it, absent from an
+   * HQ that does not say. A change merged on GitHub whose open setup part adds what the Stage lacks
+   * is named only by the refused press.
+   */
+  held: added(Schema.NullOr(Schema.Struct({ change: Schema.Number }))),
 });
 export type HqStage = typeof HqStage.Type;
 

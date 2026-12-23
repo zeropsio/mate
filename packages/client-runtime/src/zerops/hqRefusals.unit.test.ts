@@ -1,3 +1,4 @@
+import type { HqUnbuildable } from "@t3tools/shared/hqProblems";
 import { expect, it } from "vite-plus/test";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -80,8 +81,28 @@ it("ZV-HALFMERGEDNAMED: An Update a half merged change holds names the change, w
   );
   for (const needs of [undefined, []])
     expect(hqRefusalWords({ ...held, needs })).toBe(
-      "Change #41 is merged in only some of its repositories. Merge the rest, then update.",
+      "Change #41 is only partly merged. Merge the rest, then update.",
     );
+});
+
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | .replace(/^.*@/u, "") → .trim()
+it("ZV-NOTBUILDABLENAMED: A service nobody can build is refused by its name and what the setup files say wrong, never with the sign-in its address carries; breaks: the person reads that some service is wrong, or a token", () => {
+  const refused = (...services: ReadonlyArray<HqUnbuildable>) =>
+    hqRefusalWords({ code: "conflict", reason: "service_not_buildable", services });
+  expect(
+    refused({ hostname: "mailer", why: "foreign_build", address: "https://u:t@git.test/mailer" }),
+  ).toBe(
+    "Mate can't build mailer from git.test/mailer. The setup files need one of this project's repositories there.",
+  );
+  expect(
+    refused(
+      { hostname: "mailer", why: "no_setup" },
+      { hostname: "cron", why: "no_code" },
+      { hostname: "feed", why: "a_later_reason" },
+    ),
+  ).toBe(
+    "The setup files don't say which build setup mailer uses. The setup files don't say where the code of cron is. Mate can't build feed from what the setup files say.",
+  );
 });
 
 // witness: packages/shared/src/hqGitTargets.ts |   ref_missing: → ref_missing_unsaid:

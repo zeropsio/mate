@@ -37,7 +37,7 @@ const demo: HqStage = {
   may: ["update"],
 };
 
-// witness: apps/web/src/zerops/stage.logic.ts |     update: behind && stage.may.includes("update"), →     update: behind,
+// witness: apps/web/src/zerops/stage.logic.ts | held === undefined && stage.may.includes("update"), → held === undefined,
 it("CDS-STAGE-ROW: A Stage's row says its source and rule, and offers Update only where it is behind and HQ lets the reader update it; breaks: a reader HQ refuses gets an Update button that 403s", () => {
   const refused = { ...demo, may: [] };
   const onHead = {
@@ -55,6 +55,19 @@ it("CDS-STAGE-ROW: A Stage's row says its source and rule, and offers Update onl
     false,
     undefined,
   ]);
+});
+
+// witness: apps/web/src/zerops/stage.logic.ts | behind && held === undefined && → behind &&
+it("CDS-STAGEHELD: A Stage whose Update a half merged change holds says so before the press and offers no Update; breaks: Update is pressed only to be refused", () => {
+  const held = stageRowOf({ ...demo, held: { change: 41 } });
+  expect([held?.update, held?.held]).toEqual([
+    false,
+    {
+      change: 41,
+      words: "Change #41 is only partly merged. Merge the rest, then update.",
+    },
+  ]);
+  expect(stageRowOf({ ...demo, held: null })).toEqual(stageRowOf(demo));
 });
 
 // witness: apps/web/src/zerops/stage.logic.ts |   return setting.choices.filter(isStageRule); →   return setting.choices as ReadonlyArray<StageRule>;

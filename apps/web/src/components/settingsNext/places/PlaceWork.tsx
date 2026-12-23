@@ -385,18 +385,23 @@ function usePlaceWork({
     readonly service: string;
     /** The creation that had failed before the press: a newer one speaks instead of its answer. */
     readonly after: string | undefined;
+    /** Where the setup files stood at the press: once they moved, its refusal no longer holds. */
+    readonly recipe: string | undefined;
     readonly outcome: Awaited<ReturnType<typeof verbs.redeploy>>;
   }>();
   const outcome = pressed?.outcome;
   const superseded =
-    pressed !== undefined && notCreatedOf(pressed.service)?.jobId !== pressed.after;
+    pressed !== undefined &&
+    (notCreatedOf(pressed.service)?.jobId !== pressed.after ||
+      declared?.recipeHead !== pressed.recipe);
   const refusedOf = (service: string) =>
     pressed?.service !== service || pressed.outcome.ok || superseded ? undefined : pressed.outcome;
   const deployAnswer = outcome?.ok === true ? outcome.deploys : undefined;
   const said = (service: string, asked: ReturnType<typeof verbs.redeploy>) => {
     const after = notCreatedOf(service)?.jobId;
+    const recipe = declared?.recipeHead;
     setPressed(undefined);
-    void asked.then((answer) => setPressed({ service, after, outcome: answer }));
+    void asked.then((answer) => setPressed({ service, after, recipe, outcome: answer }));
   };
 
   const { changes: asked } = useAppNeedsYou(groupId);
@@ -958,20 +963,9 @@ function usePlaceWork({
         ),
     };
   };
-  // HQ's words that name no service in their fields stand under the rows, tied to none of them.
-  const creationNote = missing.some((hostname) => toldOf(hostname) === undefined)
-    ? declared?.stageCreationNote
-    : undefined;
   const serviceExtras =
-    stopsUnverified.length === 0 &&
-    otherDeploys === undefined &&
-    creationNote === undefined ? undefined : (
+    stopsUnverified.length === 0 && otherDeploys === undefined ? undefined : (
       <>
-        {creationNote === undefined ? null : (
-          <Text render={<p />} variant="description">
-            {creationNote}
-          </Text>
-        )}
         {stopsUnverified.length === 0 ? null : (
           // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
           <div className="grid gap-2" data-place-stop-unverified="">

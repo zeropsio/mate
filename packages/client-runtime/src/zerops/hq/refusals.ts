@@ -1,3 +1,4 @@
+import type { HqUnbuildable } from "@t3tools/shared/hqProblems";
 import { oneOrMany, listWords } from "@t3tools/shared/listWords";
 import { ORG_PERSONA_TEMPLATES_MAX } from "@t3tools/shared/personaTemplates";
 import * as Schema from "effect/Schema";
@@ -749,7 +750,7 @@ type Said = {
   readonly zerops?: HqZeropsAnswer | undefined;
   /** The release and the services HQ names beside `release_creation_unresolved`. */
   readonly tag?: string | undefined;
-  readonly services?: ReadonlyArray<string> | undefined;
+  readonly services?: ReadonlyArray<string | HqUnbuildable> | undefined;
   /** The change HQ names beside `change_half_merged`, and what its open part adds. */
   readonly change?: number | undefined;
   readonly needs?: ReadonlyArray<string> | undefined;
@@ -757,10 +758,27 @@ type Said = {
   readonly unworded?: string;
 };
 
+/** Why nobody can build a service the setup files declare, and what they should say instead. */
+export function notBuildableWords({ hostname, why, address }: HqUnbuildable): string {
+  switch (why) {
+    case "foreign_build": {
+      // Without its scheme and any sign-in it carries, which is never shown.
+      const from = address?.replace(/^[a-z+]+:\/\//iu, "").replace(/^.*@/u, "");
+      return `Mate can't build ${hostname} from ${from || "its address"}. The setup files need one of this project's repositories there.`;
+    }
+    case "no_setup":
+      return `The setup files don't say which build setup ${hostname} uses.`;
+    case "no_code":
+      return `The setup files don't say where the code of ${hostname} is.`;
+    default:
+      return `Mate can't build ${hostname} from what the setup files say.`;
+  }
+}
+
 /** Which change holds a Stage's Update, what it still adds, and the step that lets the Update go. */
-function halfMergedWords(change: number, needs: ReadonlyArray<string> = []): string {
+export function halfMergedWords(change: number, needs: ReadonlyArray<string> = []): string {
   return needs.length === 0
-    ? `Change #${String(change)} is merged in only some of its repositories. Merge the rest, then update.`
+    ? `Change #${String(change)} is only partly merged. Merge the rest, then update.`
     : `Change #${String(change)} is merged in its code, its setup part isn't: it adds ${listWords(needs)}. Merge it, then update.`;
 }
 
@@ -769,7 +787,13 @@ function refusalWords(refusal: Said): string | undefined {
   if (reason === "change_half_merged" && refusal.change !== undefined)
     return halfMergedWords(refusal.change, refusal.needs);
   if (refusal.code === CREATION_UNRESOLVED)
-    return creationUnresolvedWords(refusal.tag, refusal.services);
+    return creationUnresolvedWords(
+      refusal.tag,
+      refusal.services?.filter((service) => typeof service === "string"),
+    );
+  const unbuildable = refusal.services?.filter((service) => typeof service !== "string") ?? [];
+  if (reason === "service_not_buildable" && unbuildable.length > 0)
+    return unbuildable.map(notBuildableWords).join(" ");
   if (refusal.code === "release_tag_not_found")
     return "This release has no tag in that repository.";
   if (refusal.code === "conflict" && isPushTagRefusal(reason)) return PUSH_TAG_WORDS[reason];

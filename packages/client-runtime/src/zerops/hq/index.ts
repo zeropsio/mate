@@ -69,6 +69,7 @@ export {
   ASK_TO_CREATE_PROJECTS,
   birthRefusalWords,
   couldntRead,
+  halfMergedWords,
   HQ_NOT_OPEN,
   hqMergeOfferWords,
   hqOfferWords,

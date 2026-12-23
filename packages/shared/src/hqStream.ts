@@ -1,6 +1,6 @@
 import { MateHealth, ZeropsUserId } from "@t3tools/contracts";
 import { MateAttention as HqAttentionValue } from "@t3tools/contracts";
-import { HqProblem } from "./hqProblems.ts";
+import { added, HqProblem, HqUnbuildable } from "./hqProblems.ts";
 import { HqZeropsAnswer } from "./hqOperationFailure.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -742,6 +742,10 @@ export const HqNavigationJob = Schema.Struct({
   supersededBy: Schema.NullOr(Schema.String),
   /** A delta's: the services it creates, by hostname. Absent for a deploy. */
   services: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** A delta's: the services its recipe declares and nobody can build, left out of it. */
+  unbuildable: added(Schema.Array(HqUnbuildable)),
+  /** A delta's: the recipe's commit it read. */
+  recipe: added(Schema.NullOr(Schema.String)),
   /**
    * A merge's job: the change whose merge it deploys, read in the same snapshot. `null` for every
    * other cause and where HQ holds no change merged at `ref` (a push to main on GitHub); absent on

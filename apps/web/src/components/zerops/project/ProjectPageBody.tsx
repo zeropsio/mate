@@ -54,7 +54,7 @@ import { automatedMatesLine, linesProductionFirst, productionFirst } from "./pro
 import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
 import { StageFollowSays, StageUpdate } from "./StageFollow";
-import { stageRowOf } from "~/zerops/stage.logic";
+import { stageRowOf, type StageRowFacts } from "~/zerops/stage.logic";
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { useOpenReview } from "~/zerops/review";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
@@ -384,11 +384,12 @@ function ProjectPlaces<T>({
         {view.verb}
       </Button>
     );
-  /** Why a Stage's own last Update failed, under its row. */
-  const stageTrouble = (environment: string | undefined) => {
-    const stage = environment === undefined ? undefined : stageUpdates.stages[environment];
-    if (stage?.kind !== "failed") return null;
-    const { change, words } = stage;
+  /** What holds a Stage's Update, or why its last one failed, under its row. */
+  const stageTrouble = (environment: string | undefined, held: StageRowFacts["held"]) => {
+    const update = environment === undefined ? undefined : stageUpdates.stages[environment];
+    const said = held ?? (update?.kind === "failed" ? update : undefined);
+    if (said === undefined) return null;
+    const { change, words } = said;
     return (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className={cn(PAGE_WORDS, "min-w-0 flex-1 basis-64")} role="status">
@@ -620,7 +621,7 @@ function ProjectPlaces<T>({
             trailing={placeDoors(line, environment.id)}
           />
         )}
-        {stageTrouble(environment.stage?.environment)}
+        {stageTrouble(environment.stage?.environment, stageRowOf(environment.stage)?.held)}
         {notice !== null ? null : environment.tier === "production" ? (
           productionTail(line, slot.note?.text)
         ) : slot.note === undefined ? null : (

@@ -48,9 +48,20 @@ export const HqProblem = Schema.Struct({
 });
 export type HqProblem = typeof HqProblem.Type;
 
-/** A refusal's added field, absent where HQ sent something else there: the refusal still stands. */
-const added = <S extends Schema.Top>(field: S) =>
+/** An added field, absent where HQ sent something else there: what carries it still stands. */
+export const added = <S extends Schema.Top>(field: S) =>
   Schema.optionalKey(field.pipe(Schema.catchDecoding(() => Effect.succeedNone)));
+
+/**
+ * A service the setup files declare and nobody can build: why (`foreign_build`, `no_setup`,
+ * `no_code`) and its build address without a sign-in.
+ */
+export const HqUnbuildable = Schema.Struct({
+  hostname: Schema.String,
+  why: Schema.String,
+  address: Schema.optionalKey(Schema.String),
+});
+export type HqUnbuildable = typeof HqUnbuildable.Type;
 
 /**
  * The body of a request HQ refused (`4xx`/`5xx`): `{code}` or `{code,reason}`, with what some
@@ -74,9 +85,12 @@ export const HqRefusal = Schema.Struct({
   /** A merge's file limit in bytes and the largest file above it (`too_large`). */
   limit: added(Schema.Number),
   size: added(Schema.Number),
-  /** A deploy's release and the services it could not create (`release_creation_unresolved`). */
+  /**
+   * A deploy's release and the services it could not create (`release_creation_unresolved`); the
+   * services nobody can build, each with why (`service_not_buildable`).
+   */
   tag: added(Schema.String),
-  services: added(Schema.Array(Schema.String)),
+  services: added(Schema.Array(Schema.Union([Schema.String, HqUnbuildable]))),
   /** The change that holds a Stage's Update, and the services and variables its open part adds (`change_half_merged`). */
   change: added(Schema.Number),
   needs: added(Schema.Array(Schema.String)),

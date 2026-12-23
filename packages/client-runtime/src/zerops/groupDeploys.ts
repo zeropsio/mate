@@ -44,6 +44,7 @@ import {
   jobInFlight,
   jobsByService,
 } from "./hq/environments.ts";
+import { notBuildableWords } from "./hq/refusals.ts";
 import { recipeTierRepositories, recipeTierServices, recipeTierSetups } from "./recipeTier.ts";
 import { gitDeliveryOf, type GitDelivery, type GitDeliveryFacts } from "./gitDelivery.ts";
 
@@ -74,24 +75,38 @@ export interface StageNotCreated {
   readonly jobId: string;
   /** HQ refused it: Zerops was never asked. */
   readonly refused: boolean;
-  /** HQ's words for it, where they say something (`creationReason`). */
+  /** Why, in words, where something says it. */
   readonly reason: string | undefined;
+  /**
+   * Nobody can build it as the setup files declare it: `same` while they stand as its creation read
+   * them, so adding it would be refused again, `changed` once they moved. Absent for any other end.
+   */
+  readonly setup?: "same" | "changed";
 }
 
-/**
- * What a Stage's creations left out: each service by the newest one that names it, and HQ's words
- * for the newest creation where they are tied to no service.
- */
-function stageCreationsOf(jobs: ReadonlyArray<HqJob>): {
-  readonly notCreated: ReadonlyArray<StageNotCreated>;
-  readonly note: string | undefined;
-} {
+/** What a Stage's creations left out: each service by the newest one that names it. */
+function stageNotCreatedOf(
+  jobs: ReadonlyArray<HqJob>,
+  recipeHead: string | undefined,
+): ReadonlyArray<StageNotCreated> {
   const deltas = jobs
     .filter((job) => job.kind === "delta" && job.state !== "skipped" && job.state !== "superseded")
     .toSorted((left, right) => Date.parse(right.at) - Date.parse(left.at));
   const seen = new Set<string>();
   const notCreated: Array<StageNotCreated> = [];
-  for (const job of deltas)
+  for (const job of deltas) {
+    const changed = job.recipe != null && recipeHead !== undefined && job.recipe !== recipeHead;
+    for (const left of job.unbuildable ?? []) {
+      if (seen.has(left.hostname)) continue;
+      seen.add(left.hostname);
+      notCreated.push({
+        service: left.hostname,
+        jobId: job.id,
+        refused: true,
+        reason: notBuildableWords(left),
+        setup: changed ? "changed" : "same",
+      });
+    }
     for (const service of job.services ?? []) {
       if (seen.has(service)) continue;
       seen.add(service);
@@ -103,12 +118,8 @@ function stageCreationsOf(jobs: ReadonlyArray<HqJob>): {
           reason: creationReason(job.reason),
         });
     }
-  const [newest] = deltas;
-  const untied =
-    newest !== undefined &&
-    !jobInFlight(newest) &&
-    (newest.state === "live" || (newest.services ?? []).length === 0);
-  return { notCreated, note: untied ? creationReason(newest.reason) : undefined };
+  }
+  return notCreated;
 }
 
 /**
@@ -178,8 +189,8 @@ export interface GroupEnvironmentRowInput {
   readonly releaseCreations?: ReadonlyArray<ReleaseCreation>;
   /** A Stage's services whose newest creation did not go through. */
   readonly stageNotCreated?: ReadonlyArray<StageNotCreated>;
-  /** HQ's words for what a Stage's newest creation left out, where it ties them to no service. */
-  readonly stageCreationNote?: string;
+  /** The commit the Stage's setup files stand at, where they are read. */
+  readonly recipeHead?: string;
   /** HQ bringing it up (`HqEnvironment.birth`). */
   readonly birth?: EnvironmentBirth | null | undefined;
   /** The services HQ stopped because its tier no longer declares them (`HqEnvironment.tierStops`). */
@@ -216,6 +227,8 @@ export interface AppRecipe {
   readonly productionSetups: ReadonlyMap<string, string>;
   /** The services each tier on `main` declares, by hostname, in its order. */
   readonly declared: ReadonlyMap<GroupEnvironmentTier, ReadonlyArray<string>>;
+  /** The commit the stage tier was read at, where the reader says it. */
+  readonly stageHead?: string | undefined;
 }
 
 /** `appdev` from `https://hq…/git/app-1/appdev.git`. */
@@ -229,6 +242,7 @@ function repositoryName(cloneUrl: string): string | undefined {
 export function appRecipeOf(files: {
   readonly stage: string | null;
   readonly production: string | null;
+  readonly stageHead?: string | undefined;
 }): AppRecipe {
   const tiers: Array<GroupEnvironmentTier> = [];
   const repositories = new Map<string, string>();
@@ -253,7 +267,15 @@ export function appRecipeOf(files: {
       productionSetups.set(hostname, setups.get(hostname) ?? hostname);
     }
   }
-  return { tiers, repositories, productionRepositories, productionSetups, declared };
+  const { stageHead } = files;
+  return {
+    tiers,
+    repositories,
+    productionRepositories,
+    productionSetups,
+    declared,
+    ...(stageHead === undefined ? {} : { stageHead }),
+  };
 }
 
 /**
@@ -281,6 +303,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
   readonly repositories?: ReadonlyMap<string, string> | undefined;
   /** The services each tier declares (`AppRecipe.declared`); none while the recipe is unread. */
   readonly declared?: AppRecipe["declared"] | undefined;
+  readonly stageHead?: AppRecipe["stageHead"];
   /** Whether HQ restarts the project's services after a value was saved (`service_restarts`). */
   readonly restarting?: ((projectId: ProjectId) => boolean) | undefined;
 }): ReadonlyArray<CanonicalGroupEnvironmentRowInput> {
@@ -400,8 +423,9 @@ export function canonicalEnvironmentRowInputsOf(input: {
                     },
                   ];
             });
-      const creations =
-        environment.tier === "stage" ? stageCreationsOf(environment.jobs) : undefined;
+      const recipeHead = environment.tier === "stage" ? input.stageHead : undefined;
+      const notCreated =
+        environment.tier === "stage" ? stageNotCreatedOf(environment.jobs, recipeHead) : [];
       const missing = environment.stage?.missing;
       const lacks =
         missing === undefined || environment.target.kind !== "zerops"
@@ -429,10 +453,8 @@ export function canonicalEnvironmentRowInputsOf(input: {
         ...(releaseFailures.length === 0 ? {} : { releaseFailures }),
         ...(creationFailures.length === 0 ? {} : { creationFailures }),
         ...(releaseCreations.length === 0 ? {} : { releaseCreations }),
-        ...(creations === undefined || creations.notCreated.length === 0
-          ? {}
-          : { stageNotCreated: creations.notCreated }),
-        ...(creations?.note === undefined ? {} : { stageCreationNote: creations.note }),
+        ...(notCreated.length === 0 ? {} : { stageNotCreated: notCreated }),
+        ...(recipeHead === undefined ? {} : { recipeHead }),
         ...(environment.tierStops === undefined ? {} : { tierStops: environment.tierStops }),
         ...(environment.stage === undefined ? {} : { stage: environment.stage }),
         ...(lacks === undefined ? {} : { lacks }),
@@ -500,6 +522,7 @@ export function canonicalGroupStopsOf(input: {
       activeVersions: hasZerops ? input.activeVersions : undefined,
       repositories: recipe?.repositories,
       declared: recipe?.declared,
+      stageHead: recipe?.stageHead,
       restarting: input.restarting,
     }),
   };

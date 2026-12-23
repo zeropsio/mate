@@ -100,7 +100,7 @@ export interface ServiceNotAdded {
  * its newest creation ended. None where neither says anything.
  */
 export function serviceNotAdded(input: {
-  readonly notCreated: Pick<StageNotCreated, "refused" | "reason"> | undefined;
+  readonly notCreated: Pick<StageNotCreated, "refused" | "reason" | "setup"> | undefined;
   readonly refused: { readonly reason: string; readonly code?: string | undefined } | undefined;
   /** Whether the person may add a service here: without it the row says why and offers nothing. */
   readonly mayAdd: boolean;
@@ -109,13 +109,25 @@ export function serviceNotAdded(input: {
 }): ServiceNotAdded | undefined {
   const { notCreated, refused, fixer } = input;
   if (notCreated === undefined && refused === undefined) return undefined;
-  const why = refused?.reason ?? notCreated?.reason ?? "HQ gave no reason.";
-  const presses = (): ServiceNotAdded["presses"] => {
-    if (!input.mayAdd) return [];
-    // The same press would be refused again until the setup files change.
-    if (fixer && refused?.code === "service_not_buildable") return ["ask"];
-    if (!fixer || notCreated === undefined) return ["add"];
-    return notCreated.refused ? ["ask", "add"] : ["add", "ask"];
-  };
-  return { line: `Not added. ${why}`, presses: presses() };
+  const may = (...presses: ServiceNotAdded["presses"]): ServiceNotAdded["presses"] =>
+    input.mayAdd ? presses.filter((press) => press === "add" || fixer) : [];
+  const why = refused?.reason ?? notCreated?.reason ?? "No reason was recorded.";
+  // Adding it would be refused again until the setup files change.
+  if (
+    refused?.code === "service_not_buildable" ||
+    (refused === undefined && notCreated?.setup === "same")
+  )
+    return { line: `Not added. ${why}`, presses: may("ask") };
+  if (notCreated?.setup === "changed" && refused === undefined)
+    return {
+      line: "Not added yet. The setup files changed since Mate last tried.",
+      presses: may("add"),
+    };
+  const presses =
+    notCreated === undefined
+      ? may("add")
+      : notCreated.refused
+        ? may("ask", "add")
+        : may("add", "ask");
+  return { line: `Not added. ${why}`, presses };
 }

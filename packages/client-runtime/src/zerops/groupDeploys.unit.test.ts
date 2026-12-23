@@ -145,7 +145,7 @@ const stageCreation = (over: Partial<HqNavigationJob>): HqNavigationJob => ({
   services: ["mailer"],
   ...over,
 });
-const stageRow = (jobs: ReadonlyArray<HqNavigationJob>) =>
+const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, stageHead?: string) =>
   canonicalEnvironmentRowInputsOf({
     environments: [
       {
@@ -165,6 +165,7 @@ const stageRow = (jobs: ReadonlyArray<HqNavigationJob>) =>
     projectNames: new Map(),
     services: [],
     versions: new Map(),
+    stageHead,
   })[0];
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |       if (seen.has(service)) continue; →       if (false) continue;
@@ -177,13 +178,27 @@ it("ZV-STAGENOTCREATED: A Stage's service is not created by its newest creation 
   expect(stageRow([refused, added])?.stageNotCreated).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts |     (newest.state === "live" || →     (newest.state === "failed" ||
-it("ZV-STAGECREATIONNOTE: A Stage's creation that went through without one service keeps HQ's words, tied to no service; breaks: the service is missing and nothing on the Stage says why", () => {
-  const row = stageRow([
-    stageCreation({ state: "live", services: ["api"], reason: "HQ cannot build mailer" }),
-  ]);
-  expect(row?.stageCreationNote).toBe("HQ cannot build mailer");
-  expect(row?.stageNotCreated).toBeUndefined();
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | job.recipe !== recipeHead → false
+it("ZV-STAGELEFTOUT: A service a creation left out says why on its own, also where the rest was made, until a newer creation names it, and whether the setup files moved since; breaks: a part-made Stage says nothing of the service it lacks", () => {
+  const part = stageCreation({
+    state: "live",
+    services: ["api"],
+    unbuildable: [
+      { hostname: "mailer", why: "foreign_build", address: "https://user:token@git.test/mailer" },
+    ],
+    recipe: "a",
+  });
+  const lacks = {
+    service: "mailer",
+    jobId: "1",
+    refused: true,
+    reason:
+      "Mate can't build mailer from git.test/mailer. The setup files need one of this project's repositories there.",
+  };
+  expect(stageRow([part], "a")?.stageNotCreated).toEqual([{ ...lacks, setup: "same" }]);
+  expect(stageRow([part], "b")?.stageNotCreated).toEqual([{ ...lacks, setup: "changed" }]);
+  const added = stageCreation({ id: "2", state: "live", at: "2026-12-23T11:00:00Z" });
+  expect(stageRow([part, added], "b")?.stageNotCreated).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |   return said.replace(/\/\/[^/@\s]+@/gu, "//"); →   return said;

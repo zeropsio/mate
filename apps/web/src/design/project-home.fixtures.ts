@@ -1175,10 +1175,13 @@ function fixtureStage(source: string, head: string): HqStage {
   };
 }
 
+const ALMANAC_HEAD = "c0ffee1".padEnd(40, "0");
+
 function almanac(
   variant: "stage" | "stages" | "stages-creating" | "mate" | "mates" | "first" | "first-many",
   demoJobs?: ReadonlyArray<HqNavigationJob>,
   roleCode: "OWNER" | "READ_ONLY" = "OWNER",
+  demoHeld = false,
 ): EvidenceFixture<HomeProps> {
   const id = "almanac";
   const name = "Almanac";
@@ -1186,7 +1189,7 @@ function almanac(
   const stage = "almanac-stage";
   const lark = "almanac-lark";
   const wren = "almanac-wren";
-  const head = "c0ffee1".padEnd(40, "0");
+  const head = ALMANAC_HEAD;
   const first = variant === "first" || variant === "first-many";
   const withStage = variant === "stage" || first;
   const withProduction = !first;
@@ -1310,7 +1313,12 @@ function almanac(
                 projectId === "almanac-demo" ? demoJobs : undefined,
               ),
               sources: [source],
-              stage: fixtureStage(source, head),
+              stage: {
+                ...fixtureStage(source, head),
+                ...(demoJobs === undefined || projectId !== "almanac-demo"
+                  ? {}
+                  : { held: demoHeld ? { change: 41 } : null }),
+              },
               environmentId: `env-${projectId}`,
               deleteProjectOnRemoval: true,
               ...(making(projectId) ? { birth: { ended: false } } : {}),
@@ -1521,26 +1529,32 @@ ${["app", "api"]
     type: nodejs@22
     buildFromGit: https://git.example.test/studio/mailer
 `;
-const MAILER_REASON =
-  "HQ cannot build mailer (https://git.example.test/studio/mailer); a runtime HQ deploys needs this application's repository and a setup";
+const MAILER_UNBUILDABLE = {
+  hostname: "mailer",
+  why: "foreign_build",
+  address: "https://git.example.test/studio/mailer",
+};
 
-/** Demo's newest creation as HQ carries it: refused whole, or made without `mailer`. */
-const creation = (state: "refused" | "live", service: string): HqNavigationJob => ({
+/** Demo's newest creation as HQ carries it: made without `mailer`, from the recipe at `recipe`. */
+const creation = (recipe: string): HqNavigationJob => ({
   id: "1023",
   kind: "delta",
   service: null,
   sha: null,
-  state,
+  state: "live",
   cause: "merge",
   ref: null,
-  reason: MAILER_REASON,
+  reason:
+    "HQ cannot build mailer (https://git.example.test/studio/mailer); a runtime HQ deploys needs this application's repository and a setup",
   appVersionId: null,
   processId: null,
   requestedBy: null,
   at: minutesAgo(12),
   endedAt: minutesAgo(11),
   supersededBy: null,
-  services: [service],
+  services: ["api"],
+  unbuildable: [MAILER_UNBUILDABLE],
+  recipe,
 });
 
 const DEMO_RUNS = ["app", "api"].map((hostname) => ({
@@ -1556,8 +1570,9 @@ const DEMO_RUNS = ["app", "api"].map((hostname) => ({
 const mailerRefused = (
   jobs: ReadonlyArray<HqNavigationJob>,
   roleCode?: "OWNER" | "READ_ONLY",
+  demoHeld?: boolean,
 ): EvidenceFixture<HomeProps> => {
-  const fixture = almanac("stages", jobs, roleCode);
+  const fixture = almanac("stages", jobs, roleCode, demoHeld);
   return {
     ...fixture,
     evidence: {
@@ -1567,7 +1582,11 @@ const mailerRefused = (
         stopServices: { "almanac-demo": { ...live, services: DEMO_RUNS } },
       },
       refusals: {
-        "add-service": { code: "conflict", reason: "service_not_buildable" },
+        "add-service": {
+          code: "conflict",
+          reason: "service_not_buildable",
+          services: [MAILER_UNBUILDABLE],
+        },
         "update-stage": {
           code: "conflict",
           reason: "change_half_merged",
@@ -1580,13 +1599,14 @@ const mailerRefused = (
 };
 
 /**
- * The two Stages while Demo cannot take something: `mailer` refused whole, made without it, or as a
- * reader sees it. Demo's Update waits on change #41, and Add mailer is refused.
+ * The two Stages while Demo cannot take something: made without `mailer` as the setup files stand,
+ * after they changed, and as a reader sees it; and its Update held by the half merged change #41.
  */
 export const projectHomeStageRefused = {
-  whole: mailerRefused([creation("refused", "mailer")]),
-  part: mailerRefused([creation("live", "api")]),
-  reader: mailerRefused([creation("refused", "mailer")], "READ_ONLY"),
+  same: mailerRefused([creation(ALMANAC_HEAD)]),
+  changed: mailerRefused([creation("beefed1".padEnd(40, "0"))]),
+  reader: mailerRefused([creation(ALMANAC_HEAD)], "READ_ONLY"),
+  held: mailerRefused([creation(ALMANAC_HEAD)], "OWNER", true),
 };
 
 /** The project page with two Stages, qa and demo (the `stages` proposal). */

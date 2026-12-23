@@ -8,6 +8,7 @@
  */
 import type { HqOperationStanding } from "@t3tools/client-runtime/data";
 import type { StageOfRow } from "@t3tools/client-runtime/zerops";
+import { halfMergedWords } from "@t3tools/client-runtime/zerops/hq";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { HqFollowSetting, HqFollowValue } from "@t3tools/shared/hqFollow";
 import {
@@ -43,6 +44,8 @@ export interface StageRowFacts {
   readonly behind: boolean;
   /** Whether the reader may press *Update* on it now: HQ offers it while it is behind. */
   readonly update: boolean;
+  /** The half merged change an Update would be refused on, and what lets it go in words. */
+  readonly held?: { readonly change: number; readonly words: string };
 }
 
 /** `every push`, `manually`; a value HQ adds later is said as HQ names it. */
@@ -53,11 +56,19 @@ export function stageRuleWord(value: HqFollowValue | string): string {
 export function stageRowOf(stage: HqStage | undefined): StageRowFacts | undefined {
   if (stage === undefined) return undefined;
   const behind = stage.selection.some((entry) => entry.behind);
+  const held =
+    stage.held == null
+      ? undefined
+      : {
+          change: stage.held.change,
+          words: halfMergedWords(stage.held.change),
+        };
   return {
     source: stageSourceName(stage.source),
     rule: stageRuleWord(stage.follow.afterMerge),
     behind,
-    update: behind && stage.may.includes("update"),
+    update: behind && held === undefined && stage.may.includes("update"),
+    ...(held === undefined ? {} : { held }),
   };
 }
 
