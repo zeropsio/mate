@@ -19,9 +19,8 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
-import { LinkLine } from "../code/LinkLine";
 import type { FileChange } from "../designSession";
 import {
   changeWords,
@@ -472,6 +471,7 @@ export function DefinitionSection({
   part,
   template,
   mayEdit,
+  link,
   onEdit,
   onCloseCard,
   onRenameProp,
@@ -479,6 +479,8 @@ export function DefinitionSection({
 }: {
   readonly part: DesignPart;
   readonly template: ScreenNode;
+  /** Where it stands against the app's file it is linked to. */
+  readonly link: ReactNode;
   readonly mayEdit: boolean;
   readonly onEdit: (edit: ScreenEdit) => void;
   readonly onCloseCard: (file: string) => void;
@@ -502,7 +504,7 @@ export function DefinitionSection({
       }
       title={partWords(part.name)}
     >
-      <LinkLine part={part.file} />
+      {link}
       {part.props.length === 0 ? (
         <Text variant="meta">No props: every instance draws it alike.</Text>
       ) : null}

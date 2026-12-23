@@ -10,6 +10,7 @@ import { readTokens } from "@t3tools/shared/design/tokens";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { useMemo } from "react";
 
+import { LinkLine } from "../code/LinkLine";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { ExportSection } from "../io/ExportSection";
 import { PressSection } from "../io/PressSection";
@@ -64,6 +65,7 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
   return (
     <DesignInspector
       {...(slot === undefined ? {} : { slot })}
+      partLink={(part) => <LinkLine part={part.file} />}
       assets={design.assets}
       exportSection={
         <>

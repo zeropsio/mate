@@ -75,6 +75,8 @@ export interface DesignInspectorProps {
   readonly slot?: InspectorSlot;
   /** The last sections, Prototype and Export: what a press does when played, what may leave the design. */
   readonly exportSection?: ReactNode;
+  /** A component's link to the app's file, drawn in its card's head. */
+  readonly partLink?: (part: DesignPart) => ReactNode;
 }
 
 export function DesignInspector(props: DesignInspectorProps) {
@@ -106,6 +108,7 @@ export function DesignInspector(props: DesignInspectorProps) {
                 : () => props.onBackFromCard?.(selection.part.file)
             }
             onEdit={props.onEdit}
+            link={props.partLink?.(selection.part)}
             part={selection.part}
             template={selection.template}
           />
