@@ -9,7 +9,12 @@ import type { ComposedScreen } from "@t3tools/shared/design/compose";
 import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
-import { SCREENS_GLIDE_MS, useDesignSessionStore, type FramePort } from "../designSession";
+import {
+  SCREENS_GLIDE_MS,
+  useDesignSessionStore,
+  type DesignSession,
+  type FramePort,
+} from "../designSession";
 import {
   frameEnvelope,
   readFrameMessage,
@@ -337,6 +342,27 @@ export const ScreenFrame = memo(function ScreenFrame({
       }
       state.setBoxes(screen, followed);
     });
+    // A picture a Mate is still making is no failure: while anybody draws, its missing file
+    // waits, and is said only if their turn ends without it.
+    const drawing = (state: DesignSession) =>
+      state.hands.length > 0 || state.waitingHands.length > 0;
+    const sayMissing = (name: string) => {
+      const say = () => {
+        const state = store.getState();
+        const came =
+          name !== "" &&
+          [...state.assets.keys()].some((file) => file === name || file.endsWith(`/${name}`));
+        if (!came) state.say(`${name || "A picture"} did not load in ${state.screenName(screen)}.`);
+      };
+      if (!drawing(store.getState())) return say();
+      const stop = store.subscribe((state) => {
+        if (drawing(state)) return;
+        stop();
+        say();
+      });
+      waitingMissing.push(stop);
+    };
+    const waitingMissing: Array<() => void> = [];
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow) return;
       const message = readFrameMessage(event.data);
@@ -389,8 +415,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           if (!failedUrls.has(message.url)) {
             failedUrls.add(message.url);
             const name = decodeURIComponent(message.url.split("?")[0]!.split("/").at(-1) ?? "");
-            const named = store.getState().screenName(screen);
-            store.getState().say(`${name || "A picture"} did not load in ${named}.`);
+            sayMissing(name);
           }
           break;
       }
@@ -398,6 +423,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     window.addEventListener("message", onMessage);
     return () => {
       window.removeEventListener("message", onMessage);
+      for (const stop of waitingMissing) stop();
       stopFollowing();
       store.getState().registerFrame(screen, null);
       for (const resolve of waiting.values())

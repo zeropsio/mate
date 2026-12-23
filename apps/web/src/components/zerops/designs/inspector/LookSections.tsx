@@ -57,6 +57,7 @@ import {
   tokenLabel,
   variableOf,
   addStrokeEdit,
+  isDrawn,
   removeStrokeEdit,
 } from "./inspector.logic";
 import {
@@ -74,7 +75,10 @@ import {
   type InspectorHands,
 } from "./InspectorParts";
 import { FontSelect } from "../fonts/FontSelect";
+import { useDesignSession } from "../designSession";
 import type { InspectedElement } from "./inspector.logic";
+import { drawnGradientEdits, drawnGradientOf } from "./drawnGradient.logic";
+import { GradientEditor } from "./GradientEditor";
 import { useSides } from "./GeometrySections";
 import { shapePoints } from "../canvas/geometry";
 import { WordsFollowPress, WordsFollowRow } from "./WordsFollow";
@@ -280,9 +284,14 @@ export function TypeSection({
         />
         <span />
       </InspectorRow>
-      <InspectorRow row="type.colour">
-        <ColorProp hands={hands} name="Text colour" property="color" />
-      </InspectorRow>
+      {
+        // Words in a drawing are painted by their fill, which the Fill says: no colour of their own.
+        elements.every((element) => isDrawn(element.node.tag)) ? null : (
+          <InspectorRow row="type.colour">
+            <ColorProp hands={hands} name="Text colour" property="color" />
+          </InspectorRow>
+        )
+      }
       {contrast === null || contrast.passes ? null : (
         <Text variant="note">
           {`${ratioWords(contrast.ratio)} on what stands behind it: text this size wants ${ratioWords(contrast.needs)} (WCAG AA).`}
@@ -323,6 +332,18 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
     const dashes = element.computed["stroke-dasharray"] ?? "none";
     return dashes !== "none" && dashes !== "";
   });
+  // A shape painted by one of the drawing's own gradients shows that gradient, and changes it.
+  const tree = useDesignSession((s) =>
+    s.selection.kind === "nodes" ? s.tree(s.selection.screen) : null,
+  );
+  const only = elements.length === 1 ? elements[0] : undefined;
+  const drawnGradient =
+    only === undefined || tree === null
+      ? null
+      : drawnGradientOf(
+          tree,
+          only.declared.fill ?? only.node.attributes.get("fill") ?? only.computed["fill"] ?? "",
+        );
   return (
     <>
       {shapes.length === elements.length ? <ShapeRows hands={hands} /> : null}
@@ -407,7 +428,16 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
         }
         title="Fill"
       >
-        {filled ? (
+        {drawnGradient !== null ? (
+          <GradientEditor
+            gradient={drawnGradient.gradient}
+            onSet={(next, final) => {
+              if (final && mayEdit) hands.edit(drawnGradientEdits(drawnGradient, next));
+            }}
+            swatches={hands.usedColors}
+            tokens={hands.tokens}
+          />
+        ) : filled ? (
           <InspectorRow>
             <ColorProp
               hands={hands}

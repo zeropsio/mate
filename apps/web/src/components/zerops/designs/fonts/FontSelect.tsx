@@ -54,6 +54,17 @@ export interface FontSelectProps {
   readonly onType?: () => void;
 }
 
+/**
+ * How many weights a family has, as its files say: a variable font's one file holds a range
+ * (`300–900`), never "1 weight" beside the nine a weight list offers.
+ */
+const weightsWords = (weights: ReadonlyArray<string>) => {
+  const range = weights
+    .map((weight) => weight.trim().split(/\s+/u))
+    .find((ends) => ends.length === 2);
+  return range === undefined ? countWords(weights.length, "weight") : `${range[0]}–${range[1]}`;
+};
+
 /** A family as a `font-family` value. */
 const valueOf = (family: string) => `"${family}"`;
 
@@ -168,7 +179,7 @@ function FontList({
                   >
                     {each.family}
                   </span>
-                  <Text variant="meta">{countWords(each.weights.length, "weight")}</Text>
+                  <Text variant="meta">{weightsWords(each.weights)}</Text>
                 </MenuItem>
               ))}
             </MenuGroup>

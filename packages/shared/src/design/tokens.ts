@@ -97,6 +97,18 @@ export const themeKeyOf = (chosen: Readonly<Record<string, string | null>>): str
 };
 
 /**
+ * What the base theme is called beside the other values of the `theme` axis: Light beside a dark
+ * one, Dark beside a light one (the pair a person knows), else Base. Every place that names it
+ * says this one word.
+ */
+export const baseThemeWords = (themes: ReadonlyArray<string>): string =>
+  themes.includes("dark") && !themes.includes("light")
+    ? "Light"
+    : themes.includes("light") && !themes.includes("dark")
+      ? "Dark"
+      : "Base";
+
+/**
  * The axes a theme file's keys name, `theme` (light and dark) first, each with its values in the
  * file's order. Keys where two axes meet name no axis of their own.
  */

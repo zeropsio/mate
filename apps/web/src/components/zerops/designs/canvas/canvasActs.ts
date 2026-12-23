@@ -18,7 +18,7 @@ import { THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { readTokens } from "@t3tools/shared/design/tokens";
-import { nodeSource } from "@t3tools/shared/design/tree";
+import { followNodes, nodeSource, readScreen } from "@t3tools/shared/design/tree";
 
 import {
   NOTHING_SELECTED,
@@ -612,6 +612,77 @@ async function duplicateNodes(store: DesignSessionStore) {
 }
 
 /**
+ * ⇧A on things that lie on a box selected with them, as Figma takes it: the box becomes the
+ * layout's ground. They go into it, in its flow, and it lays them out with the room they had
+ * from its edges as its padding, as large as they make it. False where no such box is chosen.
+ */
+function groundLayout(store: DesignSessionStore, screen: string, looks: ReadonlyArray<NodeLook>) {
+  const session = store.getState();
+  const tree = session.tree(screen);
+  const text = session.files.get(screen)?.text;
+  if (tree === null || text === undefined || looks.length < 2 || !looks.every(isFree)) return false;
+  const holds = (outer: Box, inner: Box) =>
+    inner.x >= outer.x - 0.5 &&
+    inner.y >= outer.y - 0.5 &&
+    inner.x + inner.width <= outer.x + outer.width + 0.5 &&
+    inner.y + inner.height <= outer.y + outer.height + 0.5;
+  const ground = looks.find((look) => {
+    const node = tree.nodes.get(look.node);
+    return (
+      node !== undefined &&
+      node.children.length === 0 &&
+      node.text === null &&
+      looks.every((other) => other === look || holds(look.box, other.box))
+    );
+  });
+  if (ground === undefined) return false;
+  const lying = looks.filter((look) => look !== ground);
+  const around = unionOf(lying.map((look) => look.box))!;
+  const lie = lieOf(lying.map((look) => look.box));
+  const along = lying.toSorted((a, b) =>
+    lie.direction === "row" ? a.box.x - b.box.x : a.box.y - b.box.y,
+  );
+  const theme = session.files.get(THEME_FILE)?.text ?? null;
+  const steps: ScreenEdit[] = [
+    {
+      kind: "style",
+      nodes: lying.map((look) => look.node),
+      set: { position: null, left: null, top: null, right: null, bottom: null },
+    },
+    { kind: "move", nodes: along.map((look) => look.node), parent: ground.node, index: 0 },
+  ];
+  // Where the ground stands once they are in it: its id in the text the move leaves.
+  let now = text;
+  for (const step of steps) {
+    const done = applyEdit(now, step, theme);
+    if (!done) return false;
+    now = done.text;
+  }
+  const followed = followNodes(tree, readScreen(now), [ground.node]).get(ground.node);
+  if (followed === undefined) return false;
+  const box = ground.box;
+  session.edit(screen, [
+    ...steps,
+    {
+      kind: "style",
+      nodes: [followed],
+      set: {
+        display: "flex",
+        "flex-direction": lie.direction,
+        gap: px(lie.gap),
+        "padding-left": px(around.x - box.x),
+        "padding-top": px(around.y - box.y),
+        "padding-right": px(box.x + box.width - (around.x + around.width)),
+        "padding-bottom": px(box.y + box.height - (around.y + around.height)),
+        width: null,
+        height: null,
+      },
+    },
+  ]);
+  return true;
+}
+
+/**
  * ⇧A: the selected things in one layout that keeps how they lie (`lieOf`): their direction, the
  * room between them, and its own width no wider than they need unless one of them fills its
  * parent. Things placed freely are wrapped where they stand: the layout takes their place and
@@ -655,6 +726,7 @@ async function addFlexLayout(store: DesignSessionStore) {
     return;
   }
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  if (groundLayout(store, nodes.screen, looks)) return;
   const boxes = looks.map((look) => look.box);
   const lie = lieOf(boxes);
   const parent = looks[0]?.parent?.box;

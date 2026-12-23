@@ -11,6 +11,7 @@ import {
   aliasOf,
   readTokens,
   sideOf,
+  baseThemeWords,
   themeAxes,
   themeKeyParts,
   type ThemeDifference,
@@ -138,6 +139,7 @@ export function VariablesPage({
   // A second axis (brand, density…) shows only once the theme names one: then one axis's values
   // are the columns at a time, and the blocks where two meet are an axis of their own.
   const axes = useMemo(() => themeAxes(themes), [themes]);
+  const base = baseThemeWords(axes.find((each) => each.axis === "theme")?.values ?? []);
   const meetings = themes.filter((key) => key.includes("+"));
   const manyAxes = axes.some((each) => each.axis !== "theme") || meetings.length > 0;
   const [axisChosen, setAxisChosen] = useState("theme");
@@ -297,7 +299,7 @@ export function VariablesPage({
                   : columns.map((theme) => (
                       <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
                         {axis === "theme" ? "A theme" : `A ${axis}`} from{" "}
-                        {theme === null ? "Base" : keyWords(theme)}
+                        {theme === null ? base : keyWords(theme)}
                       </MenuItem>
                     ))}
                 <MenuItem onClick={() => setAddingAxis(true)}>
@@ -348,7 +350,7 @@ export function VariablesPage({
                   />
                 }
               >
-                <span className="truncate">{theme === null ? "Base" : keyWords(theme)}</span>
+                <span className="truncate">{theme === null ? base : keyWords(theme)}</span>
               </TooltipTrigger>
               <TooltipPopup>Show the screens in this theme</TooltipPopup>
             </Tooltip>
@@ -386,7 +388,7 @@ export function VariablesPage({
                 setAddingTheme(false);
               }
             }}
-            placeholder={`A theme from ${addingTheme ?? "Base"}: its name`}
+            placeholder={`A theme from ${addingTheme ?? base}: its name`}
             size="field"
           />
         </div>
@@ -410,6 +412,7 @@ export function VariablesPage({
               {group.tokens.map((token) => (
                 <VariableRow
                   app={appDifferences.get(token.name) ?? NO_DIFFERENCES}
+                  base={base}
                   columns={columns}
                   failing={failing}
                   tokens={tokens}
@@ -499,6 +502,7 @@ const NO_DIFFERENCES: ReadonlyArray<ThemeDifference> = [];
 
 function VariableRow({
   app,
+  base,
   token,
   columns,
   failing,
@@ -515,6 +519,8 @@ function VariableRow({
   readonly app: ReadonlyArray<ThemeDifference>;
   readonly token: DesignToken;
   readonly tokens: ReadonlyArray<DesignToken>;
+  /** What the base theme is called (`baseThemeWords`). */
+  readonly base: string;
   readonly columns: ReadonlyArray<string | null>;
   readonly failing: ReadonlyMap<string | null, ReturnType<typeof contrastPairs>>;
   readonly mayEdit: boolean;
@@ -598,21 +604,24 @@ function VariableRow({
   return (
     <div className="group/row flex min-h-7 min-w-0 items-center gap-1">
       {renaming ? (
-        <Input
-          aria-label="Variable name"
-          autoFocus
-          defaultValue={variableWords(token.name)}
-          onBlur={(event) => onRename(event.currentTarget.value)}
-          onFocus={(event) => event.currentTarget.select()}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              onCancelRename();
-            }
-          }}
-          size="field"
-        />
+        // The name is typed in its own column: the values beside it stay where they stand.
+        <span className={`${NAME_COLUMN} flex`}>
+          <Input
+            aria-label="Variable name"
+            autoFocus
+            defaultValue={variableWords(token.name)}
+            onBlur={(event) => onRename(event.currentTarget.value)}
+            onFocus={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                onCancelRename();
+              }
+            }}
+            size="field"
+          />
+        </span>
       ) : (
         <span className={`${NAME_COLUMN} flex items-center gap-0.5`}>
           <TooltipWhole
@@ -626,7 +635,7 @@ function VariableRow({
           >
             {variableWords(token.name)}
           </TooltipWhole>
-          <AppSideMark differences={app} name={token.name} />
+          <AppSideMark base={base} differences={app} name={token.name} />
           {/* Its menu shows under the pointer, as a layer's eye does; under a finger from the
               start. It stands with the name, so every value ends on the column's own line, and
               takes no room at rest, so the name has its whole column. */}
@@ -1004,9 +1013,11 @@ function VariableCell({
  * side changed it and both values, as the contrast mark opens its grounds.
  */
 function AppSideMark({
+  base,
   name,
   differences,
 }: {
+  readonly base: string;
   readonly name: string;
   readonly differences: ReadonlyArray<ThemeDifference>;
 }) {
@@ -1028,7 +1039,7 @@ function AppSideMark({
         {differences
           .map(
             (each) =>
-              `${each.theme === null ? "Base" : keyWords(each.theme)}: ${each.design ?? "not in the design"} here, ${each.app} in the app`,
+              `${each.theme === null ? base : keyWords(each.theme)}: ${each.design ?? "not in the design"} here, ${each.app} in the app`,
           )
           .join(". ")}
       </PopoverPopup>

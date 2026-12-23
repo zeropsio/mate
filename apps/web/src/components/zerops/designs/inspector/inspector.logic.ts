@@ -200,6 +200,24 @@ export const partOf = (
 ): DesignPart | undefined =>
   isInstance(node) ? parts.find((part) => `x-${part.name}` === node.tag) : undefined;
 
+/** Tags only a drawing (`<svg>`) holds, and the drawing itself: what its fill and stroke colour. */
+const DRAWN = new Set([
+  "svg",
+  "path",
+  "circle",
+  "ellipse",
+  "rect",
+  "line",
+  "polyline",
+  "polygon",
+  "text",
+  "tspan",
+  "textpath",
+  "g",
+  "use",
+]);
+export const isDrawn = (tag: string) => DRAWN.has(tag);
+
 const isFlexOrGrid = (element: InspectedElement) =>
   /flex|grid/u.test(element.computed.display ?? "");
 
@@ -230,12 +248,19 @@ export function inspectorSections(
   const words = every((e) => e.node.text !== null || WORDS.has(e.node.tag) || isInstance(e.node));
   if (words && wordsFirst) sections.push("type");
   sections.push("position");
-  if (every((e) => isFlexOrGrid(e) || (!VOID.has(e.node.tag) && e.node.text === null))) {
+  // A drawing's shapes lay nothing out: their places are the drawing's coordinates.
+  const laysOut = (e: InspectedElement) =>
+    isFlexOrGrid(e) ||
+    (!VOID.has(e.node.tag) &&
+      e.node.text === null &&
+      (!isDrawn(e.node.tag) || e.node.tag === "svg"));
+  if (every(laysOut)) {
     sections.push("layout");
   }
   if (words && !wordsFirst) sections.push("type");
-  // A drawn path is coloured by its own stroke and fill, not a box's background and border.
-  if (every((e) => e.node.tag === "svg" || e.node.tag === "path")) {
+  // A drawing and every shape and word in it are coloured by their own stroke and fill, not a
+  // box's background and border: a circle's gradient and a word's white are its fill.
+  if (every((e) => isDrawn(e.node.tag))) {
     sections.push("path", "effects", "layer");
   } else {
     sections.push("fill", "stroke", "effects", "layer");
@@ -823,6 +848,22 @@ export function fontChoices(
 }
 
 /** A variable named for a person: `--color-brand` → `brand`, `--radius-lg` → `radius lg`. */
+/**
+ * A colour or a paint as the card draws it: each design variable it names (`var(--color-brand)`)
+ * as that variable's value, for the card stands outside the page that defines them.
+ */
+export function drawnColors(css: string, tokens: ReadonlyArray<DesignToken>): string {
+  return css.replace(
+    /var\((--[\w-]+)\s*(?:,[^)]*)?\)/gu,
+    (whole, name: string) => tokens.find((token) => token.name === name)?.value ?? whole,
+  );
+}
+
+/** The variables a paint names, as their labels: "brand to page". */
+export function colorNames(css: string): ReadonlyArray<string> {
+  return [...css.matchAll(/var\((--[\w-]+)/gu)].map((match) => tokenLabel(match[1]!));
+}
+
 export function tokenLabel(name: string): string {
   const bare = name.replace(/^--/u, "");
   const known = /^(color|font|text|spacing)-(.+)$/u.exec(bare);

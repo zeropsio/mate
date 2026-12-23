@@ -8,7 +8,7 @@ import {
   SHOWN,
   unbindingEdits,
 } from "@t3tools/shared/design/props";
-import { aliasOf } from "@t3tools/shared/design/tokens";
+import { aliasOf, baseThemeWords } from "@t3tools/shared/design/tokens";
 import type {
   DesignPart,
   NodeId,
@@ -171,7 +171,7 @@ export function ScreenSection({
       />
     );
   const themeChoices = [
-    { value: BASE_THEME, label: "Base" },
+    { value: BASE_THEME, label: baseThemeWords(themes) },
     ...themes.map((each) => ({ value: each, label: partWords(each) })),
   ];
   const setTheme = (next: string) =>

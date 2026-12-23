@@ -380,6 +380,13 @@ function StartDesign(props: {
 }) {
   const nameId = useId();
   const blocked = props.starting || !props.kept;
+  // Come from the list by its press, the name is the first thing typed: its field has the keys.
+  // A first design, which stands here by itself, leaves them where they are (the chat's box).
+  const nameField = useRef<HTMLInputElement>(null);
+  const cameByPress = props.back !== undefined;
+  useEffect(() => {
+    if (cameByPress) nameField.current?.focus({ preventScroll: true });
+  }, [cameByPress]);
   return (
     <StylePicker
       disabled={blocked}
@@ -428,6 +435,7 @@ function StartDesign(props: {
               id={nameId}
               onChange={(event) => props.onName(event.target.value)}
               placeholder="Untitled"
+              ref={nameField}
               value={props.name}
             />
           </div>

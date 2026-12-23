@@ -9,9 +9,10 @@ import { useRef, useState, type PointerEvent } from "react";
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { ScrubField } from "~/components/ui/scrub-field";
+import { Text } from "~/components/ui/text";
 
 import { GRADIENT_KINDS, writeGradient, type Gradient, type GradientStop } from "./css.logic";
-import { tokenLabel } from "./inspector.logic";
+import { colorNames, drawnColors, tokenLabel } from "./inspector.logic";
 import { Choices, IconPress } from "./InspectorParts";
 
 const KIND_NAMES = { linear: "Linear", radial: "Radial", conic: "Angular" } as const;
@@ -41,7 +42,11 @@ export function GradientEditor({
     if (box === undefined) return 0;
     return Math.round(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * 100);
   };
-  const along = writeGradient({ kind: "linear", angle: 90, stops: gradient.stops });
+  // Its variables are drawn by their values: the card stands outside the page that defines them.
+  const along = drawnColors(
+    writeGradient({ kind: "linear", angle: 90, stops: gradient.stops }),
+    tokens,
+  );
   return (
     <div className="flex w-60 flex-col gap-3">
       <div className="flex items-center gap-1.5">
@@ -108,7 +113,10 @@ export function GradientEditor({
             style={{ left: `${each.at}%` }}
             variant="bare"
           >
-            <ColorSwatch size={index === chosen ? "md" : "sm"} value={each.color} />
+            <ColorSwatch
+              size={index === chosen ? "md" : "sm"}
+              value={drawnColors(each.color, tokens)}
+            />
           </Button>
         ))}
       </div>
@@ -128,7 +136,9 @@ export function GradientEditor({
                 value={`${Math.round(stop.at)}%`}
               />
             </span>
-            <span className="flex-1" />
+            <span className="min-w-0 flex-1 truncate">
+              <Text variant="note">{colorNames(stop.color)[0] ?? ""}</Text>
+            </span>
             <IconPress
               disabled={gradient.stops.length <= 2}
               icon={<MinusIcon />}

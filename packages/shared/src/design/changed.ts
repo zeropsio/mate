@@ -261,6 +261,8 @@ export function changeWords(
   const list: string[] = [];
   let moves: ReadonlyArray<string> = [];
   let places = false;
+  /** Components that are new in this change. */
+  const made: string[] = [];
   for (const file of files) {
     const [was, now] = [before.get(file), after.get(file)];
     const kind = designFileKind(file);
@@ -274,12 +276,21 @@ export function changeWords(
       moves = movedIn(one, two);
       places = true;
     } else if (kind !== "screen" && kind !== "part") continue;
-    else if (was !== undefined && now !== undefined)
-      comparePages(readScreen(was), readScreen(now), changed);
+    else if (was !== undefined && now !== undefined) {
+      const [one, two] = [readScreen(was), readScreen(now)];
+      // A page renamed says its new name, which stays true as the list is walked past it.
+      if (one.head.title !== two.head.title && two.head.title !== "")
+        list.push(`renamed to “${short(two.head.title)}”`);
+      comparePages(one, two, changed);
+    } else if (now !== undefined && kind === "part") made.push(title(file, now));
     else if (now !== undefined) changed.added.push(title(file, now));
     else if (was !== undefined) changed.deleted.push(title(file, was));
   }
-  const { texts, added, deleted, looks, moved } = changed;
+  // A component made from what was selected takes its place: that is said, not what came and went.
+  const { texts, looks, moved } = changed;
+  const [added, deleted] = made.length > 0 ? [[], []] : [changed.added, changed.deleted];
+  if (made.length === 1) list.unshift(`component “${short(made[0]!)}” made`);
+  else if (made.length > 1) list.unshift(`${String(made.length)} components made`);
   const words = [
     ...(texts.length === 1 ? [`“${short(texts[0]!)}”`] : []),
     ...(texts.length > 1 ? [countWords(texts.length, "text")] : []),

@@ -6,7 +6,7 @@
  */
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
-import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
+import { baseThemeWords, readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -55,7 +55,9 @@ export function DesignLevel() {
           {rows.map((row) => (
             <div className="flex flex-col gap-1.5 pb-1" key={row.theme ?? ""}>
               {rows.length > 1 ? (
-                <Text variant="meta">{row.theme === null ? "Light" : themeWords(row.theme)}</Text>
+                <Text variant="meta">
+                  {row.theme === null ? baseThemeWords(themes) : themeWords(row.theme)}
+                </Text>
               ) : null}
               <div className="-ms-1 flex flex-wrap gap-0.5">
                 {row.colours.map((token) => (

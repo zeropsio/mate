@@ -79,6 +79,15 @@ export function ScrubField({
   useLayoutEffect(() => {
     if (focused) field.current?.select();
   }, [focused]);
+  // After an arrow's step the new number stands picked, as on arriving: what is typed next
+  // replaces it, never joins it ("371" then "300", never "371300").
+  const stepping = useRef(false);
+  useLayoutEffect(() => {
+    // The value stepped to is shown: Mixed has none to pick.
+    if (!stepping.current || value === null) return;
+    stepping.current = false;
+    if (document.activeElement === field.current) field.current?.select();
+  }, [value]);
   // Escape leaves without the typed value: the blur that follows sets nothing.
   const dropped = useRef(false);
   const scrub = useRef<{ x: number; last: string | null; moved: boolean } | null>(null);
@@ -221,7 +230,10 @@ export function ScrubField({
               from,
             );
             setDraft(null);
-            if (next !== value) onCommit(next);
+            if (next !== value) {
+              stepping.current = true;
+              onCommit(next);
+            }
           }
         }}
         placeholder={value === null ? "Mixed" : undefined}

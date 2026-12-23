@@ -74,7 +74,7 @@ export interface ColorSwatchGroup {
 }
 
 export interface ColorPickerProps {
-  /** Any CSS colour. One the picker cannot read starts it on black. */
+  /** Any CSS colour, or a swatch's variable. One the picker cannot read starts it on black. */
   readonly value: string;
   /** Each value while a thumb is dragged, in the format shown. */
   readonly onValueChange?: (value: string) => void;
@@ -122,16 +122,22 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
   // `seen` is the value last passed in, `said` the one the picker last gave out. A value from
   // outside (another element picked, an undo) moves the thumbs; the picker's own, passed back,
   // leaves them, so the hue stays where the person put it while the colour is grey.
+  // A variable's value is read as a swatch draws it: the picker stands outside its page.
+  const readOf = (color: string) =>
+    readHsva(
+      swatches?.flatMap((group) => group.colors).find((swatch) => swatch.value === color)?.drawn ??
+        color,
+    );
   const [held, setHeld] = useState(() => ({
     seen: value,
     said: value,
-    hsva: readHsva(value) ?? BLACK,
+    hsva: readOf(value) ?? BLACK,
   }));
   if (value !== held.seen) {
     setHeld({
       seen: value,
       said: held.said,
-      hsva: value === held.said ? held.hsva : (readHsva(value) ?? held.hsva),
+      hsva: value === held.said ? held.hsva : (readOf(value) ?? held.hsva),
     });
   }
   const { hsva } = held;

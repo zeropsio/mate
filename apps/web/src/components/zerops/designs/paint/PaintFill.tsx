@@ -52,7 +52,14 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { GradientEditor } from "../inspector/GradientEditor";
-import { attributeEdit, BLEND_MODES, sharedOf, styleEdit } from "../inspector/inspector.logic";
+import {
+  attributeEdit,
+  BLEND_MODES,
+  colorNames,
+  drawnColors,
+  sharedOf,
+  styleEdit,
+} from "../inspector/inspector.logic";
 import {
   Choices,
   ColorProp,
@@ -680,7 +687,9 @@ function FillRow({
   if (held) {
     return (
       <InspectorRow row="fill.layer">
-        <PlainValue label={<ColorSwatch value={fillSwatch(layer.fill)} />}>
+        <PlainValue
+          label={<ColorSwatch value={drawnColors(fillSwatch(layer.fill), hands.tokens)} />}
+        >
           {describe(layer.fill)}
           {opacity === null || opacity >= 1 ? "" : ` · ${String(Math.round(opacity * 100))}%`}
         </PlainValue>
@@ -710,7 +719,7 @@ function FillRow({
             disabled={held || layer.fill.kind === "other"}
             render={<FieldBarPress aria-label={label} />}
           >
-            <ColorSwatch value={fillSwatch(layer.fill)} />
+            <ColorSwatch value={drawnColors(fillSwatch(layer.fill), hands.tokens)} />
             <span className="truncate">{describe(layer.fill)}</span>
           </PopoverTrigger>
           <PopoverPopup align="end" side="left" sideOffset={12}>
@@ -793,8 +802,13 @@ const describe = (fill: Fill): string => {
   switch (fill.kind) {
     case "solid":
       return fill.color;
-    case "gradient":
-      return `${fill.gradient.stops.length} stops`;
+    case "gradient": {
+      // A gradient on the design's variables is told by them: "brand to page".
+      const names = fill.gradient.stops.map((stop) => colorNames(stop.color)[0]);
+      return names.every((name) => name !== undefined)
+        ? names.join(" to ")
+        : `${fill.gradient.stops.length} stops`;
+    }
     case "mesh":
       return `${fill.points.length} points`;
     case "picture":

@@ -1740,10 +1740,19 @@ export function createDesignSession(
       const rest = stack.filter((_, at) => at !== index);
       if (files.some((f) => f === null)) {
         set(from === "undo" ? { undo: rest } : { redo: rest });
+        // Said once: the step leaves the stack, so the next press goes on to the one before it.
+        // What stands on it is the newest later change to the same page, whoever made it.
+        const touched = new Set(change.files.map(({ file }) => file));
+        const on = state.undo.findLast(
+          (later) => later.at > change.at && later.files.some(({ file }) => touched.has(file)),
+        );
+        const page = [...touched].find((file) => designFileKind(file) === "screen");
+        const where = page === undefined ? "" : ` on ${get().screenName(page)}`;
+        const whose = on === undefined ? null : (on.was ?? on).by;
         say(
-          change.by && change.by !== "You"
-            ? `${change.by}'s change was built on since, so it was not taken back.`
-            : "That change was built on since, so it was not taken back.",
+          whose === null || whose === undefined
+            ? "That change was built on since, so it was not taken back."
+            : `Not taken back: ${whose === "You" ? "your" : `${whose}'s`} later change${where} stands on it.`,
         );
         return;
       }
@@ -1773,11 +1782,22 @@ export function createDesignSession(
     };
 
     /**
-     * The one rule for what is in view with the cards open: the room between the cards and the
-     * bars. `box` (world) comes into it moved no further than it must (`viewToSee`), or not at all.
+     * The one rule for what is in view with the cards open: whole on the stage beside the cards,
+     * nothing moves. Else `box` (world) comes into the room between the cards and the bars, moved
+     * no further than it must (`viewToSee`): that room's margins say where a glide brings it, and
+     * are no test, which a page fitted to the stage would fail by a few pixels.
      */
     const see = (box: Box) => {
       const { view, viewport, insetLeft, insetRight, insetBottom } = get();
+      const left = view.x + box.x * view.zoom;
+      const top = view.y + box.y * view.zoom;
+      if (
+        left >= insetLeft &&
+        top >= 0 &&
+        left + box.width * view.zoom <= viewport.width - insetRight &&
+        top + box.height * view.zoom <= viewport.height - insetBottom
+      )
+        return;
       const to = viewToSee(
         view,
         {
