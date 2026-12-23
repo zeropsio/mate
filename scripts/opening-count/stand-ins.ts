@@ -46,6 +46,29 @@ export interface Answer {
 export function standIns(recording: Recording, size: number) {
   const copies = Array.from({ length: size }, (_, index) => String(index).padStart(2, "0"));
   const answers = new Map(recording.answers.map((one) => [sameQuestion(one), one]));
+  /**
+   * A Zerops list by what it lists, however it is asked for: its rows are the same in another order
+   * of the question's words, under another limit, or read once instead of followed.
+   */
+  const listed = ({ path = "", ask }: Partial<Question>) =>
+    `${path} ${JSON.stringify((ask as { readonly search?: unknown } | undefined)?.search)}`;
+  const lists = new Map(
+    recording.answers
+      .filter(({ answer }) => (answer as { readonly items?: unknown } | null)?.items !== undefined)
+      .map((one) => [listed(one), one]),
+  );
+  const rows = recording.answers.flatMap(
+    ({ answer }) => (answer as { readonly items?: readonly Json[] } | null)?.items ?? [],
+  );
+  const zerops = (question: Question): { status: number; answer: unknown } | undefined => {
+    const { method, path, ask } = question;
+    // Following a list without its rows answers only that it is followed.
+    if ((ask as { readonly disableOutput?: boolean } | undefined)?.disableOutput === true)
+      return { status: 200, answer: { success: true } };
+    const id = method === "GET" ? /\/public\/[^/]+\/([^/?]+)$/u.exec(path)?.[1] : undefined;
+    const row = id === undefined ? undefined : rows.find((one) => one["id"] === id);
+    return lists.get(listed(question)) ?? (row && { status: 200, answer: row });
+  };
   const scopes = new Map(
     recording.scopes.map(({ scope, frames }) => [sameQuestion({ ask: scope }), frames]),
   );
@@ -55,13 +78,15 @@ export function standIns(recording: Recording, size: number) {
    */
   const ofProject = (path: string) => {
     const [, project, family] = /\/project\/([^/]+)\/([^/?]+)\?/u.exec(inFirst(own(path))) ?? [];
-    const whole = recording.answers.find(({ path: known }) =>
-      known.endsWith(`/public/${family}/search`),
-    );
+    // The same question is recorded twice: asked to follow it answers only that it is followed.
+    const whole = recording.answers
+      .filter(({ path: known }) => known.endsWith(`/public/${family}/search`))
+      .flatMap(({ answer }) => {
+        const { items } = answer as { readonly items?: readonly Json[] };
+        return items === undefined ? [] : [items];
+      })[0];
     if (whole === undefined) return undefined;
-    const items = (whole.answer as { readonly items: readonly Json[] }).items.filter(
-      (item) => item["projectId"] === project,
-    );
+    const items = whole.filter((item) => item["projectId"] === project);
     return { status: 200, answer: { items, totalHits: items.length, limit: 500, offset: 0 } };
   };
   const own = (text: string) => text.replaceAll(otherOrganisation, recording.organisation);
@@ -106,8 +131,10 @@ export function standIns(recording: Recording, size: number) {
           body: { session: `session-${orgId}`, expiresAt: laterThan(recording) },
         };
       }
+      const first = JSON.parse(inFirst(own(asked)), withoutRepeats) as Question;
       const one =
-        answers.get(sameQuestion(JSON.parse(inFirst(own(asked)), withoutRepeats) as Question)) ??
+        answers.get(sameQuestion(first)) ??
+        (to === "zerops" ? zerops(first) : undefined) ??
         ofProject(path);
       if (one === undefined) return null;
       const body = answered(one.answer, `${asked} ${to === "hq" ? organisation : ""}`);
