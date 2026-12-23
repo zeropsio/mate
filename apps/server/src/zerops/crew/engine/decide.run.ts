@@ -481,7 +481,7 @@ export const settleLead = (
 };
 
 /** Stops the running turns of `members`, every crewmate's by default. */
-const interruptCrew = (
+export const interruptCrew = (
   b: Builder,
   members: ReadonlyArray<MemberRecord> = membersInOrder(b.state),
 ): void => {

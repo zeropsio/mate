@@ -338,6 +338,11 @@ export interface TaskRecord {
   } | null;
   /** Lands once ready, as this principal: *Land now*, or *Land* on a task whose tree moved. */
   readonly landAs: Principal | null;
+  /**
+   * Taken out of the plan while its crewmate was at work: its turn is stopped, and it is discarded
+   * once its crewmate is free (`advanceMember`).
+   */
+  readonly leaving?: boolean;
   /** The attempt its run's one nudge went to. */
   readonly nudgedAttempt: number | null;
   /** The attempt whose app the crew ran, or asked its builder to run, for a reader's review. */

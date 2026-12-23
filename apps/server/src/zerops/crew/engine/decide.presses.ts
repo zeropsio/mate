@@ -70,6 +70,7 @@ import {
   stopRun,
   stopRunOfNobody,
   finishRun,
+  interruptCrew,
   holdWhileStarting,
   startAgain,
   continueLimited,
@@ -823,7 +824,10 @@ export const editTask = (
   });
 };
 
-/** Discards a task; an open one's work is kept aside and its copy reset first. */
+/**
+ * Discards a task; an open one's work is kept aside and its copy reset first. One its crewmate is
+ * working on has that turn stopped and leaves once the turn has ended.
+ */
 export const discard = (b: Builder, task: TaskRecord): void => {
   if (CREW_FINISHED_TASK_STATES.has(task.state)) {
     throw wrongState(`Piece ${task.number} is ${task.state}`);
@@ -833,9 +837,16 @@ export const discard = (b: Builder, task: TaskRecord): void => {
     return;
   }
   const member = b.member(task.owner);
-  if (isWorking(b.state, member.handle))
-    throw wrongState(`${member.displayName}'s turn is running`);
+  if (isWorking(b.state, member.handle)) {
+    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { leaving: true } });
+    // Only its own turn: one the crewmate runs for something else ends by itself.
+    if (member.active?.taskId === task.id) interruptCrew(b, [member]);
+    return;
+  }
   requireFreeCopy(b, member.handle);
+  // One try: a copy that could not be kept aside leaves the piece standing, with its reason said.
+  if (task.leaving === true)
+    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { leaving: false } });
   if (member.kind !== "writer") {
     stepOrRefuse(b, task, { type: "discard" });
     return;

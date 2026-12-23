@@ -38,7 +38,7 @@ import {
   rotateSession,
 } from "./decide.turns.ts";
 import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
-import { settleLead, pauseRun } from "./decide.run.ts";
+import { interruptCrew, settleLead, pauseRun } from "./decide.run.ts";
 import { deploy } from "./decide.host.ts";
 import { readClaim } from "./decide.claims.ts";
 
@@ -164,6 +164,9 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
           handle: member.handle,
           set: { active, lastEnd: null, lastNote: null },
         });
+        // Its piece was taken out while this turn was on its way.
+        if (active.taskId !== null && b.state.tasks[active.taskId]?.leaving === true)
+          interruptCrew(b, [b.state.members[member.handle]!]);
       };
     }
     case "EffectRequested": {
@@ -651,12 +654,14 @@ export const midwayEnding = (
 };
 
 /** A crew turn ended (after its WIP commit, for a writer): what its task does next. */
-export const turnEnded = (b: Builder, task: TaskRecord, ending: Ending): void => {
+export const turnEnded = (b: Builder, task: TaskRecord, ended: Ending): void => {
   if (task.checkpointing) {
     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { checkpointing: false } });
   }
   const current = b.task(task.id);
-  if (current.state === "merging") return mergeIn(b, current);
+  // However the turn of a piece on its way out ended, it only stopped: the piece leaves next.
+  const ending: Ending = current.leaving === true ? { kind: "stopped" } : ended;
+  if (current.state === "merging" && current.leaving !== true) return mergeIn(b, current);
   if (current.state !== "working") return;
   // A reader's answer to a person's message is its turn: answered once it ends, report or not, so
   // no later run carries it on as a piece.

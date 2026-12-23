@@ -4602,6 +4602,26 @@ it("CD136: The lead withdraws pieces it planned that have not landed, as the per
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.presses.ts |     if (member.active?.taskId === task.id) interruptCrew(b, [member]); → if (member.active?.taskId === task.id) return;
+it("CD-WITHDRAWWORKING: The lead withdraws a piece its builder is working on: that turn stops, its work is kept aside and the builder takes the next piece; breaks: the lead is told the builder's turn is running and tries again and again while the builder works on a piece nobody wants", () => {
+  const w = leadPlans({ title: "Stories" }, { title: "Catalogue" });
+  finish(w, "backend");
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  w.settle("crew.land", "backend", LANDED);
+  w.start("backend");
+  w.tool("lead", { tool: "withdraw", tasks: [2] });
+  const answered = [w.reply()?.isError, w.controls("backend").includes("Stop")];
+  stoppedTurnEnds(w);
+  w.settle("crew.lane.keep", "backend", { _tag: "kept" });
+  w.start("backend");
+  expect([...answered, w.task(2).state, w.task(3).state]).toEqual([
+    false,
+    true,
+    "discarded",
+    "working",
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |     if (waitsOn(b.state, on.id, task.id)) { →     if (on.id === task.id) {
 it("CD137: The lead changes what a piece it planned waits for until the piece starts, which changes the order its builder takes them in; a change that has two pieces wait on each other is refused, and a started piece is not changed; breaks: a piece starts before the piece it builds on exists, or two pieces wait on each other and neither ever starts", () => {
   const w = leadPlans({ title: "Fixtures" }, { title: "App" });

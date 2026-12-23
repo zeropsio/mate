@@ -164,6 +164,7 @@ import {
   crewOfConversation,
   DEFAULT_CREW_TIMING,
   isAtWork,
+  isOpenTask,
   mateAsksOf,
   membersInOrder,
   seatOf,
@@ -1196,6 +1197,8 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         const discardSettled = (taskId: string) =>
           Effect.gen(function* () {
             const keeping = (current: CrewState) =>
+              (current.tasks[taskId]?.leaving === true &&
+                isOpenTask(current.tasks[taskId].state)) ||
               Object.values(current.effects).some(
                 (effect) => effect.kind === "crew.lane.keep" && effect.taskId === taskId,
               );

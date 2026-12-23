@@ -31,6 +31,7 @@ import {
   shareLandings,
 } from "./decide.run.ts";
 import { claimTurn } from "./decide.claims.ts";
+import { discard } from "./decide.presses.ts";
 import { appReadyForReview } from "./decide.host.ts";
 import { copyAtHand, giveBackIdleCopies } from "./decide.copies.ts";
 
@@ -144,6 +145,9 @@ const carryOn = (b: Builder, member: MemberRecord, task: TaskRecord): void => {
 export const advanceMember = (b: Builder, handle: string): void => {
   const member = b.state.members[handle];
   if (member === undefined || !isFree(b.state, handle)) return;
+  // Its piece was taken out of the plan while it worked: it leaves now, whatever holds its login.
+  const leaves = openTaskOf(b.state, handle);
+  if (leaves?.leaving === true && !hostFrozen(b.state, member.host)) return discard(b, leaves);
   // A copy a redeploy may still replace is left alone until it ends; and while its login holds it
   // (`loginHold`), nothing goes on into that limit until the hold lifts.
   if (hostFrozen(b.state, member.host) || loginHold(b.state, member.login) !== null) return;

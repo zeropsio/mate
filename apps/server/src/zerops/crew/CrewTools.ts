@@ -276,7 +276,7 @@ const WithdrawInput = Schema.Struct({
 const withdraw: CrewToolDefinition<typeof WithdrawInput.Type> = {
   name: "crew_withdraw",
   description:
-    "Take pieces you planned out of the crew's plan before they land, when the goal no longer needs them. A piece in progress has its work kept aside and its owner's copy reset, once its owner's turn has ended. The answer names the pieces that wait on a withdrawn one: change them with crew_edit or withdraw them too.",
+    "Take pieces you planned out of the crew's plan before they land, when the goal no longer needs them. A piece in progress is stopped: its owner's turn ends, its work is kept aside and the owner's copy reset, and the owner takes the next piece. The answer names the pieces that wait on a withdrawn one: change them with crew_edit or withdraw them too.",
   input: WithdrawInput,
   run: (host, member, input) => host.withdraw(member, input.tasks),
 };
