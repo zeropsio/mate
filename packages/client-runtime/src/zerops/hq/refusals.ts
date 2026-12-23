@@ -23,6 +23,7 @@ import {
 import type { MERGE_REFUSALS } from "@t3tools/shared/hqChanges";
 import { CHAT_LINK_NOT_FOUND } from "@t3tools/shared/hqChatLinks";
 import { HQ_MERGERS_MAX } from "@t3tools/shared/hqMergers";
+import { ARTIFACT_TITLE_MAX, ARTIFACTS_PER_APP } from "@t3tools/shared/hqArtifacts";
 import { fileSize } from "../gitBrowse/blob.ts";
 import type { HqOfferState } from "@t3tools/shared/hqOffers";
 import type { HqGateReason } from "@t3tools/shared/hqWork";
@@ -818,6 +819,36 @@ export function chatLinkRefusalWords(refusal: {
   if (refusal.code === "invalid")
     return "This link is incomplete. Open the whole link Mate sent you.";
   return undefined;
+}
+
+/**
+ * The link service's own sentence on what it does not take (`invalid/artifact_refused`), as the
+ * page's link says it; without one, the reason's own words.
+ */
+export const artifactRefusedWords = (words: string | undefined): string => {
+  const said = words?.trim() ?? "";
+  return said === "" ? "The link can't hold this page." : `The link can't hold this page: ${said}`;
+};
+
+/**
+ * Why HQ took no page to a public link, or did not change one (`mate-hq spec/artifacts.md`), where its
+ * words are a link's own: a reason another route sends too (`too_many`, `title`, `too_large`) says
+ * the link's bound here. Every other refusal is said as `hqRefusalWords` says it.
+ */
+export function artifactRefusalWords(refusal: {
+  readonly code: string;
+  readonly reason: string | undefined;
+}): string | undefined {
+  switch (refusal.reason ?? refusal.code) {
+    case "too_many":
+      return `A project keeps at most ${String(ARTIFACTS_PER_APP)} public links. Turn one off first.`;
+    case "title":
+      return `A link's title has at most ${String(ARTIFACT_TITLE_MAX)} characters.`;
+    case "too_large":
+      return "A link holds at most 20 MB. This page is larger.";
+    default:
+      return undefined;
+  }
 }
 
 /** A Mate is already being made here: its own setup is the one to follow. */

@@ -19,6 +19,12 @@ import { HqGitOperationReceipt, type HqGitTargetIntent } from "@t3tools/shared/h
 import { HqAutoUpdatePolicy } from "@t3tools/shared/mateAutoUpdatePolicy";
 import { HqTierTags, type HqTierTagsRequest } from "@t3tools/shared/hqTierTags";
 import {
+  HqArtifactAnswer,
+  HqArtifactList,
+  type HqArtifact,
+  type HqArtifactUpload,
+} from "@t3tools/shared/hqArtifacts";
+import {
   followPath,
   HqFollow,
   type HqFollowLevel,
@@ -192,6 +198,7 @@ import { heldType } from "../gitBrowse/raw.ts";
 import type { FetchImplementation, ZeropsAccess, ZeropsAccessAsk } from "../api.ts";
 import type { CanonicalHqEnvironment } from "./environments.ts";
 import {
+  artifactRefusedWords,
   GIT_BOX_UNAVAILABLE,
   HQ_DEFECT,
   hqDisagreesOn,
@@ -1240,6 +1247,21 @@ export interface HqApi {
   /** Makes a signed webhook: its answer carries the secret, this once. */
   readonly makeWebhook: (appId: string, request: HqWebhookRequest) => Promise<HqWebhookView>;
   readonly deleteWebhook: (appId: string, webhookId: string) => Promise<void>;
+  /** An application's live public links, newest first (`GET /api/apps/:appId/artifacts`). */
+  readonly artifacts: (appId: string, signal?: AbortSignal) => Promise<ReadonlyArray<HqArtifact>>;
+  /** Publishes files at a new public link (`POST /api/apps/:appId/artifacts`): the link made. */
+  readonly publishArtifact: (appId: string, upload: HqArtifactUpload) => Promise<HqArtifact>;
+  /**
+   * Puts `upload`'s files at a link in place of all it holds, or with none makes it last 90 days
+   * from now (`PUT /api/apps/:appId/artifacts/:id`): the link as it stands.
+   */
+  readonly updateArtifact: (
+    appId: string,
+    artifactId: string,
+    upload: HqArtifactUpload,
+  ) => Promise<HqArtifact>;
+  /** Turns a link off (`DELETE /api/apps/:appId/artifacts/:id`): it no longer opens. */
+  readonly withdrawArtifact: (appId: string, artifactId: string) => Promise<void>;
   /** An application's schedules (`GET /api/apps/:appId/schedules`). */
   readonly schedules: (appId: string) => Promise<ReadonlyArray<HqScheduleView>>;
   readonly makeSchedule: (appId: string, request: HqScheduleRequest) => Promise<HqScheduleView>;
@@ -1649,6 +1671,9 @@ function said(text: string): { readonly refusal: HqRefusal | undefined; readonly
 /** HQ's code for a write refused because Zerops did not answer its roles: nothing was written. */
 const WROTE_NOTHING_ZEROPS = "zerops_unanswered";
 
+/** HQ's reason for an upload the link service did not take, beside its `words`. */
+const ARTIFACT_REFUSED = "artifact_refused";
+
 /** HQ's code for a defect of its own (`500 internal`); asking again does not mend it. */
 const HQ_INTERNAL = "internal";
 
@@ -1721,6 +1746,8 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
     refusal.message.trim().length > 0
       ? `GitHub refused: ${refusal.message.trim()}`
       : undefined;
+  // The link service said what it does not take: its sentence is the reason.
+  const linkSaid = reason === ARTIFACT_REFUSED ? artifactRefusedWords(refusal?.words) : undefined;
   // A merge HQ refused for a file above its limit: one sentence the person hands to their Mate.
   const tooLarge =
     merge && code === MERGE_TOO_LARGE
@@ -1735,6 +1762,7 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
     message:
       probeMessage ??
       githubSaid ??
+      linkSaid ??
       tooLarge ??
       hqSentence ??
       hqRefusalWords({
@@ -1783,7 +1811,10 @@ async function send(
   const signal = init.signal ?? AbortSignal.timeout(write ? WRITE_TIMEOUT_MS : CALL_TIMEOUT_MS);
   const headers = {
     Accept: "application/json",
-    ...(init.body === undefined ? {} : { "Content-Type": "application/json" }),
+    // A form names its own type with its boundary: the browser writes it.
+    ...(init.body === undefined || init.body instanceof FormData
+      ? {}
+      : { "Content-Type": "application/json" }),
     ...init.headers,
   };
   let response: Response;
@@ -1927,6 +1958,19 @@ const readWebhooks = decoded(
   "a project's webhooks",
 );
 const readSchedule = decoded(HqScheduleView, "a schedule");
+const readArtifacts = decoded(HqArtifactList, "a project's public links");
+const readArtifact = decoded(HqArtifactAnswer, "a public link");
+const artifactsPath = (appId: string) => `/api/apps/${encodeURIComponent(appId)}/artifacts`;
+
+/** An upload as HQ reads it: its words first, then each file under its path. */
+function artifactForm(upload: HqArtifactUpload): FormData {
+  const form = new FormData();
+  if (upload.title !== undefined) form.append("title", upload.title);
+  if (upload.source !== undefined) form.append("source", upload.source);
+  if (upload.version !== undefined) form.append("version", upload.version);
+  for (const file of upload.files) form.append("file", file.bytes, file.path);
+  return form;
+}
 const readSchedules = decoded(
   Schema.Struct({ schedules: Schema.Array(HqScheduleView) }),
   "a project's schedules",
@@ -3138,6 +3182,36 @@ export function makeHqApi(input: {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/webhooks/${encodeURIComponent(webhookId)}`,
         { method: "DELETE", body: JSON.stringify({}) },
+        true,
+      );
+    },
+    artifacts: async (appId, signal) =>
+      (await readArtifacts(await authorized(artifactsPath(appId), detailReadInit(signal))))
+        .artifacts,
+    publishArtifact: async (appId, upload) =>
+      (
+        await readArtifact(
+          await authorized(
+            artifactsPath(appId),
+            { method: "POST", body: artifactForm(upload) },
+            true,
+          ),
+        )
+      ).artifact,
+    updateArtifact: async (appId, artifactId, upload) =>
+      (
+        await readArtifact(
+          await authorized(
+            `${artifactsPath(appId)}/${encodeURIComponent(artifactId)}`,
+            { method: "PUT", body: artifactForm(upload) },
+            true,
+          ),
+        )
+      ).artifact,
+    withdrawArtifact: async (appId, artifactId) => {
+      await authorized(
+        `${artifactsPath(appId)}/${encodeURIComponent(artifactId)}`,
+        { method: "DELETE" },
         true,
       );
     },

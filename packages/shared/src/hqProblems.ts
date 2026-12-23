@@ -68,6 +68,8 @@ export const HqRefusal = Schema.Struct({
   box: added(Schema.String),
   /** A counterpart's own words (`git_probe_refused`, GitHub's refusal behind `github_unavailable`). */
   message: added(Schema.String),
+  /** The link service's own sentence on what it does not take (`artifact_refused`). */
+  words: added(Schema.String),
   problems: added(Schema.Array(HqProblem)),
   /** A merge's file limit in bytes and the largest file above it (`too_large`). */
   limit: added(Schema.Number),

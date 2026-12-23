@@ -607,6 +607,13 @@ export {
 } from "./adapters/hqSettingsReadHosts.ts";
 export { activityPage, type ActivityPageRead } from "./projections/hqActivity.ts";
 export { orgTierTags, type OrgTierTagsRead } from "./projections/hqTierTags.ts";
+export {
+  appLinks,
+  type AppLinksRead,
+  type LinkPressed,
+  type LinkVerb,
+} from "./projections/hqArtifacts.ts";
+export { linkSubject, type AppLinksKey } from "./families/hqArtifacts.ts";
 export { followSettings, type FollowRead } from "./projections/hqFollow.ts";
 export type { FollowKey } from "./families/hqFollow.ts";
 export { memberTakeOver, type MemberTakeOverRead } from "./projections/hqTakeOver.ts";

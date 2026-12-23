@@ -1,5 +1,6 @@
 import type { AccountStore } from "../store.ts";
 import { makeActivity } from "./hqActivity.ts";
+import { makeArtifacts } from "./hqArtifacts.ts";
 import { makeAutomationSettings } from "./hqAutomation.ts";
 import { makeGitCredentials } from "./hqGitCredentials.ts";
 import { makeNewProjectAccess } from "./hqNewProjectAccess.ts";
@@ -15,6 +16,7 @@ import { makeFollow } from "./hqFollow.ts";
 
 const factories = {
   activity: makeActivity,
+  artifacts: makeArtifacts,
   automation: makeAutomationSettings,
   gitCredentials: makeGitCredentials,
   newProjectAccess: makeNewProjectAccess,

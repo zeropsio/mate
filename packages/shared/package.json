@@ -147,6 +147,10 @@
       "types": "./src/hqStage.ts",
       "import": "./src/hqStage.ts"
     },
+    "./hqArtifacts": {
+      "types": "./src/hqArtifacts.ts",
+      "import": "./src/hqArtifacts.ts"
+    },
     "./hqTierTags": {
       "types": "./src/hqTierTags.ts",
       "import": "./src/hqTierTags.ts"

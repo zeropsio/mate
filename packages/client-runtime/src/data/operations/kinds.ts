@@ -41,6 +41,7 @@ import { setRepoCap } from "./hqRepoStorage.ts";
 import { setMergers } from "./hqMergers.ts";
 import { HQ_MODE_WRITE_KINDS } from "./hqModes.ts";
 import { setTierTags } from "./hqTierTags.ts";
+import { writeArtifact } from "./hqArtifacts.ts";
 import { setFollow } from "./hqFollow.ts";
 import { setOutsideProduction } from "./hqOutsideProduction.ts";
 import { FLOW_WRITE_KINDS } from "./flowWrites.ts";
@@ -107,6 +108,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   setMergers,
   ...HQ_MODE_WRITE_KINDS,
   setTierTags,
+  writeArtifact,
   setFollow,
   setOutsideProduction,
   vaultWrite,
