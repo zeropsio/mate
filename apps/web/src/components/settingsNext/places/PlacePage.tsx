@@ -61,6 +61,7 @@ import { PlaceFooterLine } from "./PlacesView";
 import { PlaceLine } from "~/components/zerops/system/PlaceLine";
 import { useStagesBeingRemoved } from "~/components/zerops/system/useStagesBeingRemoved";
 import type { OpeningPlace } from "@t3tools/client-runtime/zerops";
+import type { StageLacks } from "@t3tools/client-runtime/zerops/stageLacks";
 
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
 const NO_CONTAINERS = Atom.make(undefined);
@@ -311,9 +312,10 @@ export function PlacePageView({
   // Production's live release is said once, by its row in Releases; another place says what
   // runs and since when, in short parts each kept whole, so a wrapped line opens on a part.
   const production = row.kind === "production";
-  // Under way, its line at its head says where it stands: no version, nor why it stands so.
+  // Under way, its line at its head says where it stands: no version, nor why it stands so. One
+  // that waits for a value says no time, which would read as how long it has waited.
   const line =
-    production || work?.run !== undefined
+    production || work?.run !== undefined || row.lacks !== undefined
       ? []
       : [
           row.version === undefined ? undefined : <Version key="version">{row.version}</Version>,
@@ -390,6 +392,7 @@ export function PlacePageView({
           <PlaceAddressesSection
             addresses={addresses}
             groupId={groupId}
+            lacks={row.lacks}
             onReadAgain={onReadAddressesAgain}
             // Under way, a place takes no domain and its addresses come and go with it: no
             // Add a domain, and no "Couldn't read its addresses" while Zerops removes them (#1340).
@@ -446,6 +449,7 @@ function PlaceAddressesSection({
   addresses,
   groupId,
   place,
+  lacks,
   open,
   turnOn,
   onReadAgain,
@@ -453,6 +457,8 @@ function PlaceAddressesSection({
   when,
 }: {
   readonly addresses: PlaceAddresses;
+  /** The values it misses: a service that reads one is not marked running. */
+  readonly lacks: StageLacks | undefined;
   /** Being created or removed (`placeUnderWay`): a failed read of its addresses is not said. */
   readonly underWay: boolean;
   readonly groupId: string;
@@ -465,7 +471,7 @@ function PlaceAddressesSection({
   readonly onReadAgain: (() => void) | undefined;
   readonly when: (at: string | undefined) => string | undefined;
 }) {
-  const parts = placeParts(addresses);
+  const parts = placeParts(addresses, lacks);
   const failed = addresses.state === "failed" && !underWay;
   return (
     <Section

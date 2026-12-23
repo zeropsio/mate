@@ -119,14 +119,16 @@ function ValueRow({
           {words.said}
         </Text>
       ) : onSave === undefined ? null : (
-        // Its field, whether it is hidden, Generate and Save on one row.
+        // Its field, whether it is hidden, Generate and Save on one row; on a phone the field and
+        // its lock stand over the two presses.
         <div
-          className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-1.5"
+          className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 @sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]"
           data-zerops-surface="release-value"
         >
           <Input
             aria-label={`${step.key}'s value`}
             autoComplete="off"
+            className="@max-sm:col-span-2"
             disabled={saving}
             font="mono"
             onChange={(event) => setDraft(event.currentTarget.value)}
@@ -167,7 +169,13 @@ function ValueRow({
             <DicesIcon aria-hidden="true" />
             {RELEASE_VALUE_WORDS.generate}
           </Button>
-          <Button disabled={draft === "" || saving} onClick={save} size="sm" variant="secondary">
+          <Button
+            className="@max-sm:col-span-2 @max-sm:justify-self-end"
+            disabled={draft === "" || saving}
+            onClick={save}
+            size="sm"
+            variant="secondary"
+          >
             {saving ? <Spinner size="xs" /> : null}
             {words.save}
           </Button>

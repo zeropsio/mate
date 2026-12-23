@@ -75,7 +75,11 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
         ...place,
         addressLine: addressLine.slice(0, 1),
         tone: "warning",
-        pill: first === undefined ? undefined : { word: first, tone: "warning" },
+        // Where the line is narrow, "Missing" alone, and the value it names beside it.
+        pill:
+          first === undefined
+            ? undefined
+            : { word: first, tone: "warning", folds: first.slice(first.indexOf(" ")) },
         state: undefined,
         facts: rest,
       };

@@ -14,6 +14,7 @@ import {
 } from "@t3tools/client-runtime/zerops/changeSites";
 import { NOTHING_DEPLOYED, type StopTierStop } from "@t3tools/client-runtime/zerops/flow";
 import { becauseSaid } from "@t3tools/client-runtime/zerops/phaseWords";
+import { STAGE_RESTARTING, type StageLacks } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 
 import type { StatusTone } from "~/components/ui/status-mark";
@@ -289,6 +290,10 @@ function addressStanding(
   };
 }
 
+/** Zerops says a service serves once it runs, also while the value it reads is not there. */
+const missesValue = (lacks: StageLacks | undefined, service: string): boolean =>
+  lacks?.missing.some(({ readers }) => readers.includes(service)) === true;
+
 /**
  * A place's addresses by the part they reach, each part once and in the place's order (the front
  * door's first): how its service stands as its tile's mark and word, then every address it answers
@@ -297,6 +302,7 @@ function addressStanding(
  */
 export function placeParts(
   place: Pick<PlaceAddresses, "addresses" | "domains">,
+  lacks?: StageLacks | undefined,
 ): ReadonlyArray<PlacePart> {
   const parts = new Map<string, PlacePart & { lines: PlacePartLine[] }>();
   for (const address of place.addresses) {
@@ -304,7 +310,11 @@ export function placeParts(
     const part = held ?? {
       serviceId: address.serviceId,
       name: address.service,
-      ...PART_STANDING[address.answers],
+      ...(address.answers === "serves" && missesValue(lacks, address.service)
+        ? lacks?.restarting === true
+          ? { mark: "busy", words: STAGE_RESTARTING }
+          : { mark: "unknown", words: "Missing a value" }
+        : PART_STANDING[address.answers]),
       lines: [],
       off: address.state === "off",
     };

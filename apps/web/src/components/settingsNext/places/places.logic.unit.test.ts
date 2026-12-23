@@ -301,6 +301,42 @@ it("SNL-PARTS: A place's addresses stand by part, each part once with every addr
   ]);
 });
 
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | readers.includes(service) → readers.includes("")
+it("SNL-PARTSLACK: On a Stage that misses a value, a service that reads it is marked so, and restarting once it was given, while its other services keep their mark; breaks: a green dot stands beside a web that answers 503", () => {
+  const address = (service: string) => ({
+    service,
+    serviceId: `svc-${service}`,
+    port: 3000,
+    url: `https://${service}.zerops.app`,
+    host: `${service}.zerops.app`,
+    ownDomain: false,
+    state: "live" as const,
+    answers: "serves" as const,
+    open: true,
+  });
+  const marks = (restarting: boolean) =>
+    placeParts(
+      { addresses: [address("web"), address("docs")], domains: [] },
+      {
+        missing: [
+          {
+            id: "shared:SMTP_KEY",
+            key: "SMTP_KEY",
+            scope: "shared",
+            holder: null,
+            readers: ["web"],
+          },
+        ],
+        restarting,
+      },
+    ).map(({ mark, words }) => [mark, words]);
+  expect(marks(false)).toEqual([
+    ["unknown", "Missing a value"],
+    ["running", undefined],
+  ]);
+  expect(marks(true)[0]).toEqual(["busy", "Restarting"]);
+});
+
 // witness: apps/web/src/components/settingsNext/places/places.logic.ts | listed.has(stop.serviceId) → !listed.has(stop.serviceId)
 it("SNL-TIERSTOP: A service HQ stopped because the place's setup no longer has it is said on its own row of the place's services, with why and whether it may be deleted, and one the list holds no row for gets a row; breaks: the stopped service is listed twice, or one whose use was not read is never offered for deletion", () => {
   const row = (name: string): BandServiceRow => ({

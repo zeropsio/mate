@@ -11,7 +11,7 @@ const gap = (key: string, readers: ReadonlyArray<string>) => ({
 });
 
 // witness: packages/client-runtime/src/zerops/stageLacks.ts | keys.length > 2 → keys.length > 9
-it("STAGE-LACKS-WORDS: What a Stage lacks names each key and every service that reads it, once each; past two keys the first and how many more; none missing is nothing to say; breaks: a row's line runs past its place, or a Stage with every value reads as missing one", () => {
+it("ZV-LACKSWORDS: What a Stage lacks names each key and every service that reads it, once each; past two keys the first and how many more; none missing is nothing to say; breaks: a row's line runs past its place, or a Stage with every value reads as missing one", () => {
   expect(missingValues([gap("SMTP_KEY", ["web"])])).toBe("SMTP_KEY, read by web");
   expect(missingValues([gap("A", ["web"]), gap("B", ["web", "api"])])).toBe(
     "A and B, read by web and api",

@@ -107,7 +107,12 @@ export function PlaceLine({
     ) : (
       <>
         {view.pill === undefined ? null : (
-          <Badge className="shrink" data-zerops-place-pill="" tone={view.pill.tone}>
+          <Badge
+            // The value a place misses gives way before the word that it misses one.
+            className={view.pill.tone === "warning" ? "shrink-0" : "shrink"}
+            data-zerops-place-pill=""
+            tone={view.pill.tone}
+          >
             {view.pill.folds === undefined ? (
               <span className="truncate">{view.pill.word}</span>
             ) : (
@@ -117,6 +122,8 @@ export function PlaceLine({
                   className={cn(
                     "whitespace-pre",
                     density === "compact" && "@max-[21rem]/line:hidden",
+                    // A card's line at rest is measured by its box, as its doors are.
+                    density === "compact" && line.run === undefined && "@max-md/place:hidden",
                     density === "row" && "@max-md/place:hidden",
                   )}
                 >

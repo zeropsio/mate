@@ -38,6 +38,26 @@ it("MN479: A place's line says a fact once: a word its address's line already sa
   ]);
 });
 
+// witness: apps/web/src/components/zerops/system/PlaceLine.logic.ts | first.slice(first.indexOf(" ")) → undefined
+it("MN-LACKSFOLD: A Stage that misses a value says Missing alone on a narrow line, with the value beside it; breaks: a phone reads Missing a v…", () => {
+  expect(
+    placeLineView({
+      projectId: "stage",
+      kind: "stage",
+      name: "stage",
+      dot: "lacking",
+      words: ["Missing a value", "SMTP_KEY, read by web"],
+      trouble: false,
+      addresses: [],
+      addressVersion: undefined,
+    }),
+  ).toMatchObject({
+    tone: "warning",
+    pill: { word: "Missing a value", folds: " a value", tone: "warning" },
+    facts: ["SMTP_KEY, read by web"],
+  });
+});
+
 // witness: apps/web/src/components/zerops/system/PlaceLine.logic.ts | line.run !== undefined && first.endsWith(GOES_LIVE) ? GOES_LIVE : undefined → undefined
 it("MN-RELEASEFOLD: A release on its way with its meter folds what follows its version on a narrow line; breaks: the pill is cut inside the version", () => {
   const releasing: PlaceLine = {
