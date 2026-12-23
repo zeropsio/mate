@@ -524,6 +524,14 @@
       "types": "./src/design/naming.ts",
       "import": "./src/design/naming.ts"
     },
+    "./design/joined": {
+      "types": "./src/design/joined.ts",
+      "import": "./src/design/joined.ts"
+    },
+    "./design/joinedPath": {
+      "types": "./src/design/joinedPath.ts",
+      "import": "./src/design/joinedPath.ts"
+    },
     "./design/join": {
       "types": "./src/design/join.ts",
       "import": "./src/design/join.ts"
@@ -616,6 +624,7 @@
     "fflate": "0.8.3",
     "fzstd": "0.1.1",
     "parse5": "8.1.1",
+    "path-bool": "1.0.5",
     "tailwind-merge": "^3.6.0",
     "yaml": "catalog:"
   },

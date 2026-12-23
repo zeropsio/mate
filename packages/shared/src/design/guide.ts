@@ -95,6 +95,10 @@ Its attributes are the props: \`a | b\` lists choices, the first the default; \`
 5. Pictures: SVG you draw inline, coloured with the theme's variables; CSS; or files in \`assets/\`. With an image tool of your own, make it in the design's style at its element's size, into \`assets/\`. No pictures from the network.
 6. Several screens: one after another in the order the person named them, the front page first, each written by a call of its own. Screens that arrive together stand in file order, and the person sees none of them until the last is done.
 
+## Joined shapes
+
+\`<svg data-join="unite">\` (or \`subtract\`, \`intersect\`, \`exclude\`) is one shape made of the shapes in it: its first child \`<path data-joined>\` draws it, the others (\`rect\`, \`ellipse\`, \`polygon\`, \`path\`, with \`visibility="hidden"\`) are its parts. Change the parts, never the \`d\`: the screen you look at and the canvas draw it anew from them; look at the screen when done. Subtract takes every later part from the first.
+
 ## Libraries
 
 \`"library": "brand"\` in \`design.json\` makes the design beside it, \`design/brand/\`, its library: an \`<x-…>\` with no part here is the library's, and its theme comes first, this design's own variables winning. Change them in the library, never copy them. A design offering itself as one has \`"isLibrary": true\`.

@@ -508,8 +508,13 @@ const linkGroup = (element: Element): boolean => {
   return links > 1;
 };
 
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+/** In a drawing only its words are written in; a shape holds none, however empty. */
+const SVG_WORDS = new Set(["text", "tspan", "textpath"]);
+
 const typable = (element: Element): boolean =>
   !element.tagName.startsWith("x-") &&
+  (element.namespaceURI !== SVG_NAMESPACE || SVG_WORDS.has(element.tagName.toLowerCase())) &&
   // Words that follow a variable are the variable's: they are changed there, not typed here.
   !element.attrs.some((attribute) => attribute.name === "data-words") &&
   !VOID_ELEMENTS.has(element.tagName) &&

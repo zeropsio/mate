@@ -7,6 +7,7 @@
  * they apply on a screen of its width, and what it holds. Nothing is stored and nothing measured,
  * so a name is the same wherever it is asked for, before a screen has drawn too.
  */
+import { isJoinedOutline, JOIN_WORDS, joinKindOf } from "./joined.ts";
 import type {
   Layer,
   LayerFlow,
@@ -371,6 +372,8 @@ const kindIn = (node: ScreenNode, source: NamingSource): LayerKind => {
 const readKind = (node: ScreenNode, source: NamingSource): LayerKind => {
   if (isMask(node, source)) return "mask";
   if (isPart(node)) return "component";
+  // A joined shape is one shape, whatever it holds.
+  if (joinKindOf(node) !== null) return "shape";
   if (node.tag === "svg") {
     const size = sizeOf(node, source.width);
     return size !== null && size <= ICON_SIZE ? "icon" : "picture";
@@ -476,6 +479,10 @@ const namesItsParts = (svg: ScreenNode, source: NamingSource): boolean => {
  * drawing tool lists it. In a drawing with no names (an icon) every shape is its picture's.
  */
 const isDrawnPart = (node: ScreenNode, source: NamingSource): boolean => {
+  // A joined shape's outline is the shape itself: its parts are its rows.
+  if (isJoinedOutline(node)) return false;
+  const parent = node.parent === null ? undefined : source.node(node.parent);
+  if (joinKindOf(parent) !== null) return true;
   for (let at: ScreenNode | undefined = node; at !== undefined;) {
     if (at.tag === "svg") return namesItsParts(at, source);
     if (DEFINING.test(at.tag)) return false;
@@ -816,6 +823,8 @@ export const nameOf = (node: ScreenNode, source: NamingSource): string => {
   const label = said ? cutWords(said) : null;
   const words = propWords(source.words(node), source);
 
+  const join = joinKindOf(node);
+  if (join !== null) return label ?? JOIN_WORDS[join].name;
   if (node.tag === "svg") {
     return label ?? (kindIn(node, source) === "icon" ? "Icon" : "Drawing");
   }
