@@ -69,7 +69,7 @@ const INLINE_BY_ITSELF =
 
 /** Properties that never make a design: motion, the pointer's own, the browser's plumbing. */
 const DROPPED =
-  /^(transition|animation|will-change|pointer-events|user-select|cursor|caret|scroll|overscroll|touch-action|-webkit-|text-rendering|font-feature-settings|font-variation-settings|font-kerning|font-optical-sizing|tab-size|box-sizing|content-visibility|contain|text-size-adjust|appearance|accent-color|text-decoration-color|text-decoration-thickness|text-underline-offset|text-decoration-style|list-style-image|inset-block|inset-inline|margin-block|margin-inline|padding-block|padding-inline|border-block|border-inline|block-size|inline-size|min-block|min-inline|max-block|max-inline)/u;
+  /^(transition|animation|will-change|pointer-events|user-select|cursor|caret|scroll|overscroll|touch-action|-webkit-(?!font-smoothing)|text-rendering|font-feature-settings|font-variation-settings|font-kerning|font-optical-sizing|tab-size|box-sizing|content-visibility|contain|text-size-adjust|appearance|accent-color|text-decoration-color|text-decoration-thickness|text-underline-offset|text-decoration-style|list-style-image|inset-block|inset-inline|margin-block|margin-inline|padding-block|padding-inline|border-block|border-inline|block-size|inline-size|min-block|min-inline|max-block|max-inline)/u;
 
 const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -138,6 +138,17 @@ function compact(styles: Readonly<Record<string, string>>, root = false): Array<
     out.delete("border-width");
     out.delete("border-style");
     out.delete("border-color");
+  }
+  // An edge drawn by a picture (a gradient's fade) is its own; its settings without one say nothing.
+  if (!out.has("border-image-source") || out.get("border-image-source") === "none") {
+    for (const name of [
+      "border-image-source",
+      "border-image-slice",
+      "border-image-width",
+      "border-image-outset",
+      "border-image-repeat",
+    ])
+      out.delete(name);
   }
   // An outline the page draws at rest is part of its look; one it does not draw says nothing.
   if (!out.has("outline-style") || out.get("outline-style") === "none") {

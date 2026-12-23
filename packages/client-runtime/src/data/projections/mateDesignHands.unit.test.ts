@@ -184,6 +184,54 @@ it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's han
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (item.status === "running" || item.status === "waiting") runs.add(item.runId); → if (false) runs.add(item.runId);
+it("PJ-DESIGNBACKGROUND: A subagent whose work is open keeps its hand whichever run started it: after its turn ended, and beside the next turn the person started meanwhile; on the screen it writes, stoppable alone where its work says so; none for a subagent that ended, nor for a Mate whose turn is over; breaks: Claude's subagents fill the pages with no hand, plate or stop on the canvas", () => {
+  const raku = workItem("mine/r/1", 1, { work: "w-raku", title: "Raku", stoppable: true });
+  const ended: Row = {
+    family: "mateEngineRow",
+    id: engineFactId(ENV, "mine"),
+    value: {
+      ...engineRow(ENV, "mine", {
+        activeRunId: null,
+        latestRun: { id: RunId.make("mine/r/1"), end: { kind: "completed" }, endedAt: 20_000 },
+      } as never),
+      environmentId: ENV,
+    },
+    revision,
+  };
+  const state = held([
+    ended,
+    itemRow(raku),
+    itemRow(workItem("mine/r/1", 2, { work: "w-oribe", title: "Oribe" })),
+    itemRow(workItem("mine/r/1", 3, { work: "w-slip", title: "Slip", status: "completed" })),
+    callOf("mine/r/1", 4, "done", "/var/www/app/design/checkout/index.html"),
+    callOf("mine/r/1", 5, "running", "/var/www/app/design/checkout/raku.html", "w-raku"),
+    callOf("mine/r/1", 6, "running", "/var/www/app/design/checkout/oribe.html", "w-oribe"),
+    callOf("mine/r/1", 7, "done", "/var/www/app/design/checkout/slip.html", "w-slip"),
+  ]);
+  const hands = mateDesignHands.derive(readsOfState(state), key);
+  expect(hands.map(({ name, screen, by, alone }) => ({ name, screen, by, alone }))).toEqual([
+    { name: "Raku", screen: "raku.html", by: "subagent", alone: raku.id },
+    { name: "Oribe", screen: "oribe.html", by: "subagent", alone: null },
+  ]);
+  // The person writes again while they draw: the new turn's Mate comes, the subagents stay.
+  const next = held([
+    rowOf("mine", "mine/r/2"),
+    itemRow(raku),
+    itemRow(workItem("mine/r/1", 2, { work: "w-oribe", title: "Oribe" })),
+    callOf("mine/r/1", 5, "running", "/var/www/app/design/checkout/raku.html", "w-raku"),
+    callOf("mine/r/1", 6, "running", "/var/www/app/design/checkout/oribe.html", "w-oribe"),
+    callOf("mine/r/2", 1, "running", "/var/www/app/design/checkout/index.html"),
+  ]);
+  expect(
+    mateDesignHands.derive(readsOfState(next), key).map(({ name, screen }) => ({ name, screen })),
+  ).toEqual([
+    { name: "Your Mate", screen: "index.html" },
+    { name: "Raku", screen: "raku.html" },
+    { name: "Oribe", screen: "oribe.html" },
+  ]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | else if (item.stoppable === true) alone.set(item.work, item.id); → else alone.set(item.work, item.id);
 it("PJ-DESIGNALONE: A subagent's hand can be stopped alone only where its work says its agent can, by that work, and its Mate's own hand never; breaks: a press on one subagent is sent to an agent that would stop everything", () => {
   const farms = workItem("mine/r/1", 1, { work: "w-2", title: "Farms", stoppable: true });

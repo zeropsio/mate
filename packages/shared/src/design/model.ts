@@ -264,6 +264,11 @@ export interface ScreenNode {
    * `span`…), at any depth, and is no component's instance. Its words are then a `words` edit's.
    */
   readonly typable: boolean;
+  /**
+   * It holds words with things among them that are no words (an icon before a button's words, a
+   * picture, a component): the words are written, the things stay as written.
+   */
+  readonly mixed?: true;
   /** What every surface calls it (`naming.ts`): the name it was given, its words, or what it is. */
   readonly label: string;
   readonly layer: Layer;
@@ -344,7 +349,15 @@ export type ScreenEdit =
 export type WordRun =
   | string
   | { readonly break: true }
-  | { readonly node: NodeId; readonly runs: ReadonlyArray<WordRun> };
+  | {
+      readonly node: NodeId;
+      readonly runs: ReadonlyArray<WordRun>;
+      /**
+       * A thing that stood among the words and is no words (an icon, a picture, a component): it
+       * stays as written, whatever `runs` says.
+       */
+      readonly kept?: true;
+    };
 
 export interface AppliedEdit {
   readonly text: string;

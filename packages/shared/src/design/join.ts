@@ -49,6 +49,28 @@ const pointOf = (value: Json): Json | null =>
   "x" in value && "y" in value ? { x: value.x, y: value.y } : null;
 
 /**
+ * A list people only add to (a note's replies, its drawn lines): what either added stands, a
+ * conversation in the order it was said, and what either took away is gone. Never a choice.
+ */
+const mergeAdded = (
+  base: ReadonlyArray<unknown>,
+  ours: ReadonlyArray<unknown>,
+  theirs: ReadonlyArray<unknown>,
+): ReadonlyArray<unknown> => {
+  const known = (one: unknown) => JSON.stringify(isObject(one) ? [one.at, one.by, one.text] : one);
+  const [was, mine, saved] = [base, ours, theirs].map((list) => new Set(list.map(known)));
+  const list = [
+    ...theirs.filter((one) => mine!.has(known(one)) || !was!.has(known(one))),
+    ...ours.filter((one) => !was!.has(known(one)) && !saved!.has(known(one))),
+  ];
+  const at = (one: unknown) => (isObject(one) && typeof one.at === "string" ? one.at : "");
+  return list.toSorted((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
+};
+
+/** Where both changed one thing: its path, and the side that took it away while the other changed it. */
+type Meeting = (path: ReadonlyArray<string>, removal?: true) => void;
+
+/**
  * Three sides of one value: each key's own side, the saved one where both changed the same thing,
  * told by its path.
  */
@@ -56,13 +78,19 @@ const mergeValue = (
   base: unknown,
   ours: unknown,
   theirs: unknown,
-  met: (path: ReadonlyArray<string>) => void,
+  met: Meeting,
   path: ReadonlyArray<string> = [],
 ): unknown => {
   if (same(ours, theirs) || same(ours, base)) return theirs;
   if (same(theirs, base)) return ours;
-  // An edit against a removal keeps the edit.
-  if (ours === undefined || theirs === undefined) return ours ?? theirs;
+  // An edit against a removal keeps the edit; a note's is told, since somebody wrote it.
+  if (ours === undefined || theirs === undefined) {
+    if (ours === undefined && base !== undefined && path.length === 2 && path[0] === "notes")
+      met(path, true);
+    return ours ?? theirs;
+  }
+  if (path.length === 3 && path[0] === "notes" && Array.isArray(ours) && Array.isArray(theirs))
+    return mergeAdded(Array.isArray(base) ? base : [], ours, theirs);
   // A screen's row is one value too. Two servers each gave a new screen one: nobody put it there.
   if (path.length === 2 && path[0] === "rows") {
     if (base !== undefined) met(path);
@@ -103,7 +131,7 @@ const mergePages = (
   base: unknown,
   ours: unknown,
   theirs: unknown,
-  met: (path: ReadonlyArray<string>) => void,
+  met: Meeting,
 ): ReadonlyArray<DesignPage> => {
   const read = (pages: unknown) => readManifest(JSON.stringify({ pages })).pages;
   const [was, mine, saved] = [read(base), read(ours), read(theirs)];
@@ -132,10 +160,51 @@ const mergePages = (
 };
 
 /**
- * `design.json` both sides wrote: every place, page, note and live page by itself, so two people moving
- * two screens both keep their move. Null where a side is not a manifest that reads.
+ * The file with each note's drawn lines in it, in place of beside it, so a note is taken or left
+ * whole; a file without notes has none, and a last one deleted is one deleted.
  */
-export const mergeManifest = (base: string | null, ours: string, theirs: string): Joined | null => {
+const linesInNotes = (json: Json): Json => {
+  const { drawings, ...rest } = json;
+  const notes = json.notes === undefined ? [] : json.notes;
+  if (byId(notes) === null) return json;
+  const lines = isObject(drawings) ? drawings : {};
+  return {
+    ...rest,
+    notes: (notes as ReadonlyArray<Json>).map((note) => {
+      const drawn = lines[note.id as string];
+      return drawn === undefined ? note : { ...note, lines: drawn };
+    }),
+  };
+};
+/** And as the file holds them, with the notes that stay. */
+const linesBesideNotes = (json: Json, stays: (note: string) => boolean): Json => {
+  if (byId(json.notes) === null) return json;
+  const { notes, ...rest } = json;
+  const drawings: Record<string, unknown> = {};
+  const plain = (notes as ReadonlyArray<Json>).flatMap((note) => {
+    const { lines, ...said } = note;
+    if (!stays(note.id as string)) return [];
+    if (lines !== undefined) drawings[note.id as string] = lines;
+    return [said];
+  });
+  return {
+    ...rest,
+    ...(plain.length === 0 ? {} : { notes: plain }),
+    ...(Object.keys(drawings).length === 0 ? {} : { drawings }),
+  };
+};
+
+/**
+ * `design.json` both sides wrote: every place, page, note and live page by itself, so two people moving
+ * two screens both keep their move. `removals: "stand"`: a note the second side took away is gone,
+ * whatever the first did to it. Null where a side is not a manifest that reads.
+ */
+export const mergeManifest = (
+  base: string | null,
+  ours: string,
+  theirs: string,
+  removals: "yield" | "stand" = "yield",
+): Joined | null => {
   const read = (text: string | null): unknown => {
     if (text === null) return {};
     try {
@@ -144,16 +213,32 @@ export const mergeManifest = (base: string | null, ours: string, theirs: string)
       return null;
     }
   };
-  const [mine, saved] = [read(ours), read(theirs)];
-  if (!isObject(mine) || !isObject(saved)) return null;
+  const [ourSide, theirSide, before] = [read(ours), read(theirs), read(base)];
+  if (!isObject(ourSide) || !isObject(theirSide)) return null;
+  const [mine, saved] = [linesInNotes(ourSide), linesInNotes(theirSide)];
+  const was = isObject(before) ? linesInNotes(before) : before;
   const met: Array<DesignMet> = [];
-  const merged = mergeValue(read(base), mine, saved, ([part, name, field]) => {
+  const notesOf = (side: unknown) => (isObject(side) ? byId(side.notes) : null) ?? {};
+  const [had, has] = [notesOf(was), notesOf(saved)];
+  const stays = (note: string) => removals === "yield" || !(note in had) || note in has;
+  /** What a note says, as it stands or last stood. */
+  const said = (id: string) => {
+    const note = [has[id], notesOf(mine)[id], had[id]].find(isObject);
+    return typeof note?.text === "string" ? note.text : "";
+  };
+  const joined = mergeValue(was, mine, saved, ([part, name, field], removal) => {
     if ((part === "places" || part === "rows" || part === "pages") && name !== undefined)
       met.push({ file: name, of: "place", label: "" });
-    else if (part === "notes" && field !== undefined)
-      met.push({ file: MANIFEST_FILE, of: "note", label: "" });
+    else if (part === "notes" && name !== undefined && (field !== undefined || removal))
+      met.push({
+        file: MANIFEST_FILE,
+        of: "note",
+        label: said(name),
+        ...(removal ? { removal } : {}),
+      });
     else met.push({ file: MANIFEST_FILE, of: "settings", label: "" });
   });
+  const merged = isObject(joined) ? linesBesideNotes(joined, stays) : joined;
   // Dragged on one side and given another row on the other: where a person put it stands.
   if (isObject(merged) && isObject(merged.places) && isObject(merged.rows))
     for (const file of Object.keys(merged.places))
@@ -208,7 +293,7 @@ export const joinFile = (
   if (theirs === base) return { text: ours, met: [] };
   switch (designFileKind(file)) {
     case "manifest":
-      return mergeManifest(base, ours, theirs);
+      return mergeManifest(base, ours, theirs, removals);
     case "theme":
       return mergeTheme(base, ours, theirs, ours);
     case "screen":

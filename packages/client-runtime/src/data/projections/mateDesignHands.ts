@@ -182,7 +182,26 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
     const hands: Array<MateDesignHand> = [];
     for (const rowId of read.index("engineRowsOf", engineRowsKey(environmentId))) {
       const row = read.fact("mateEngineRow", rowId);
-      if (row.kind !== "known" || row.value.activeRunId === null) continue;
+      if (row.kind !== "known") continue;
+      // A hand is there while somebody draws: the running turn's Mate, and every subagent whose
+      // work is open, whichever run started it (a turn that ended left it at work in the background,
+      // the next turn may run beside it), each until its work ends.
+      const live = row.value.activeRunId !== null;
+      const all: Array<Item> = [];
+      for (const itemId of read.index(
+        "engineItemsIn",
+        engineFactId(environmentId, row.value.conversationId),
+      )) {
+        const item = read.fact("mateEngineItem", itemId);
+        if (item.kind === "known") all.push(item.value);
+      }
+      const runs = new Set<string>();
+      if (row.value.activeRunId !== null) runs.add(row.value.activeRunId);
+      for (const item of all) {
+        if (item.kind !== "work" || item.workKind !== "helper" || item.runId === null) continue;
+        if (item.status === "running" || item.status === "waiting") runs.add(item.runId);
+      }
+      if (runs.size === 0) continue;
       const profile = row.value.agent?.profile;
       const crewmate =
         profile?.kind === "crewmate"
@@ -194,12 +213,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           : (mate?.name ?? "Your Mate");
       const face = crewmate?.tint ?? mateFace;
       const by = profile?.kind === "crewmate" ? "crewmate" : "mate";
-      const run = engineFactId(environmentId, row.value.activeRunId);
-      const items: Array<Item> = [];
-      for (const itemId of read.index("engineItemsOfRun", run)) {
-        const item = read.fact("mateEngineItem", itemId);
-        if (item.kind === "known") items.push(item.value);
-      }
+      const items = all.filter((item) => item.runId !== null && runs.has(item.runId));
       // A subagent is named by what it was started for, and wears a tint the Mate does not.
       const tints = MATE_TINT_IDS.filter((tint) => tint !== face);
       const subagents = new Map<string, { readonly name: string | null; readonly face: string }>();
@@ -233,7 +247,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           own: boolean;
           look: boolean;
         }
-      >([["", { item: null, screen: null, own: true, look: false }]]);
+      >(live ? [["", { item: null, screen: null, own: true, look: false }]] : []);
       for (const item of items) {
         if (item.kind === "work" && item.workKind === "helper" && !ended.has(item.work)) {
           last.set(item.work, { item: null, screen: null, own: true, look: false });
@@ -243,6 +257,9 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         if (item.kind !== "call") continue;
         const writer = item.by.kind === "helper" ? item.by.helperId : "";
         if (writer !== "" && ended.has(writer)) continue;
+        // The Mate's own writer is the running turn's alone; what it left at work goes on apart.
+        if (writer === "" && item.runId !== row.value.activeRunId) continue;
+        if (!live && !last.has(writer)) continue;
         for (const changed of extractChangedFiles({ data: item.shows ?? null })) {
           const own = designScreenOf(changed, path, root);
           const screen = own ?? designScreenInCopy(changed, path);

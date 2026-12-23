@@ -549,6 +549,38 @@ const radius = (prefix: string, value: string, lengths: DesignLengths) => {
  * read and written at the design's own root and step. A size or a corner is the length typed; a
  * name (`text-sm`, `rounded-card`) comes only from its variable (`var(--text-sm)`).
  */
+/**
+ * A shadow as Tailwind reads one: each layer's colour last. A browser says it first
+ * (`rgb(0 0 0 / 0.3) 0px 4px 12px`), and Tailwind's `shadow-[…]` refuses a layer so written.
+ */
+const shadowColourLast = (value: string): string => {
+  const layers: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let at = 0; at <= value.length; at++) {
+    const char = value[at];
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if ((char === "," && depth === 0) || at === value.length) {
+      layers.push(value.slice(start, at).trim());
+      start = at + 1;
+    }
+  }
+  return layers
+    .map((layer) => {
+      const parts: ReadonlyArray<string> =
+        layer.match(/[\w#.-]+\([^()]*(?:\([^()]*\)[^()]*)*\)|\S+/gu) ?? [];
+      const colour = parts.findIndex(
+        (part) => part !== "inset" && !/^-?[\d.]+(?:px|em|rem|%)?$/u.test(part),
+      );
+      if (colour === -1) return layer;
+      const inset = parts.includes("inset") ? ["inset"] : [];
+      const rest = parts.filter((part, index) => index !== colour && part !== "inset");
+      return [...inset, ...rest, parts[colour]].join(" ");
+    })
+    .join(", ");
+};
+
 export const utilitiesFor = (
   property: string,
   rawValue: string,
@@ -681,6 +713,10 @@ export const utilitiesFor = (
     }
     case "font-style":
       return one(lower === "italic" ? "italic" : lower === "normal" ? "not-italic" : null);
+    case "-webkit-font-smoothing":
+      return one(
+        lower === "antialiased" ? "antialiased" : lower === "auto" ? "subpixel-antialiased" : null,
+      );
     case "line-height": {
       const named = lookup(LEADINGS, value);
       if (named) return [`leading-${named}`];
@@ -797,7 +833,7 @@ export const utilitiesFor = (
       return [`z-${arbitrary(value)}`];
     }
     case "box-shadow":
-      return [lower === "none" ? "shadow-none" : `shadow-${arbitrary(value)}`];
+      return [lower === "none" ? "shadow-none" : `shadow-${arbitrary(shadowColourLast(value))}`];
     case "filter":
     case "backdrop-filter": {
       const prefix = name === "filter" ? "" : "backdrop-";

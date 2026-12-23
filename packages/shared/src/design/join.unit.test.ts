@@ -30,6 +30,73 @@ it("DSG-JOINMANIFEST: Where two people moved two screens, answered a note and ad
   });
 });
 
+// witness: packages/shared/src/design/join.ts | if (path.length === 3 && path[0] === "notes" && Array.isArray(ours) && Array.isArray(theirs)) → if (path.length === 9 && path[0] === "notes" && Array.isArray(ours) && Array.isArray(theirs))
+it("DSG-JOINREPLIES: Two people's answers to one note both stand, in the order they were said, whichever was saved first, as do two new notes and two hands drawing on one; a reply or a line one took away is gone, and only a note's own words both rewrote are a choice, named by them; breaks: Ana's answer goes from under her eyes because Ben sent his in the same quarter of a minute", () => {
+  const reply = (at: string, text: string) => ({ by: "Ana", at, text });
+  const [asked, noon, prints] = [
+    reply("2026-12-23T12:50:00Z", "When?"),
+    reply("2026-12-23T12:51:06Z", "I will write noon."),
+    reply("2026-12-23T12:51:00Z", "And who prints them?"),
+  ];
+  const [one, two, three] = [
+    [0, 0, 4, 4],
+    [5, 5, 9, 9],
+    [2, 0, 2, 8],
+  ];
+  const file = (
+    replies: ReadonlyArray<object>,
+    lines: ReadonlyArray<ReadonlyArray<number>>,
+    notes: ReadonlyArray<object> = [],
+    text = "Hours?",
+  ) =>
+    JSON.stringify({
+      notes: [{ id: "n1", text, replies }, ...notes],
+      drawings: { n1: lines },
+    });
+  const both = (base: string, ours: string, theirs: string) => {
+    const joined = mergeManifest(base, ours, theirs)!;
+    return { ...JSON.parse(joined.text), met: joined.met };
+  };
+  const base = file([asked], [one]);
+  const [ana, ben] = [
+    file([asked, noon], [one, two], [{ id: "a", text: "Ana's" }]),
+    file([asked, prints], [one, three], [{ id: "b", text: "Ben's" }]),
+  ];
+  for (const { notes, drawings, met } of [both(base, ana, ben), both(base, ben, ana)]) {
+    assert.deepStrictEqual(notes[0].replies, [asked, prints, noon]);
+    assert.sameDeepMembers(drawings.n1, [one, two, three]);
+    assert.sameMembers(
+      notes.map(({ id }: { id: string }) => id),
+      ["n1", "a", "b"],
+    );
+    assert.deepStrictEqual(met, []);
+  }
+  assert.deepStrictEqual(both(base, file([], []), ben).notes[0].replies, [prints]);
+  assert.deepStrictEqual(
+    both(base, file([asked], [one], [], "Noon?"), file([asked], [one], [], "Six?")).met,
+    [{ file: "design.json", of: "note", label: "Six?" }],
+  );
+});
+
+// witness: packages/shared/src/design/join.ts | if (ours === undefined && base !== undefined && path.length === 2 && path[0] === "notes") → if (ours === undefined && base !== undefined && path.length === 1 && path[0] === "notes")
+it("DSG-JOINNOTEGONE: A note one person deleted while another answered it stands with the answer and its drawn lines, the one who deleted it is told by its words, and their removal can still be had; breaks: a drawn note is back without its drawing, or a question I closed is open again with no word", () => {
+  const note = { id: "n1", text: "Who prints them?", replies: [] };
+  const answered = { ...note, replies: [{ by: "Ben", at: "2026-12-23T12:51:00Z", text: "I do" }] };
+  const lines = { n1: [[0, 0, 4, 4]] };
+  const [base, gone, theirs] = [
+    { name: "Invite", notes: [note], drawings: lines },
+    { name: "Invite" },
+    { name: "Invite", notes: [answered], drawings: lines },
+  ].map((side) => JSON.stringify(side));
+  const stands = mergeManifest(base!, gone!, theirs!)!;
+  assert.deepStrictEqual(JSON.parse(stands.text), JSON.parse(theirs!));
+  assert.deepStrictEqual(stands.met, [
+    { file: "design.json", of: "note", label: "Who prints them?", removal: true },
+  ]);
+  const removed = joinFile("design.json", base!, theirs!, gone!, "stand")!;
+  assert.deepStrictEqual(JSON.parse(removed.text).notes ?? [], []);
+});
+
 // witness: packages/shared/src/design/join.ts | for (const file of Object.keys(merged.places)) → for (const file of Object.keys(merged.rows))
 it("DSG-JOINROWS: A screen one person dragged out of its row stands where they put it while the screens that arrived on the other side keep their row, and one two Mates each gave a row takes the saved one without a word; breaks: a dragged screen jumps back into its row, or the canvas tells two people they moved a screen neither touched", () => {
   const row = (at: number, n: number) => ({ at, n });

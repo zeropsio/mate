@@ -879,7 +879,7 @@ it("DSG-TEMPLATE-ATTRIBUTE: A first attribute on a component's template, its fir
   ]);
 });
 
-// witness: packages/shared/src/design/tree.ts |   if (node.typable) return true; →   return node.typable;
+// witness: packages/shared/src/design/tree.ts |   if (node.typable || node.mixed === true) return true; →   return node.typable || node.mixed === true;
 it("DSG-WORDS-USE: Words are written in a component in use whose own content is words (a button's), and in what a use changes of one line, with every mark in them kept as written; a use that holds elements of its own takes no words; breaks: the words on a button take no cursor, or a headline changed in one use can be written once and never again", () => {
   const page = (inside: string) =>
     `<!doctype html>\n<title>Home</title>\n<body>\n  ${inside}\n</body>\n`;
@@ -913,4 +913,23 @@ it("DSG-WORDS-USE: Words are written in a component in use whose own content is 
   );
   const card = page("<x-card><p>Fresh bread</p></x-card>");
   expect(applyEdit(card, { kind: "words", node: "n1", runs: ["Bread"] }, null)).toBeNull();
+});
+
+// witness: packages/shared/src/design/edit.ts |         run.kept === true || →         false ||
+it("DSG-WORDS-THINGS: In a line with a thing among its words (an icon before a button's words, a picture, a component) the words are written and the thing stays exactly as written; a box that holds other boxes is no such line; breaks: the words beside an icon take no cursor, or writing them empties the icon's drawing", () => {
+  const icon = '<svg class="size-4" viewBox="0 0 16 16"><path d="M3 8h10" /></svg>';
+  const page = (inside: string) =>
+    `<!doctype html>\n<title>Home</title>\n<body>\n  ${inside}\n</body>\n`;
+  const link = page(`<a class="inline-flex gap-2" href="#menu">${icon} See the menu</a>`);
+  const tree = readScreen(link);
+  expect([tree.nodes.get("n1")?.mixed, tree.nodes.get("n1")?.typable]).toEqual([true, false]);
+  expect(
+    applyEdit(
+      link,
+      { kind: "words", node: "n1", runs: [{ node: "n2", runs: [], kept: true }, " Today's menu"] },
+      null,
+    )?.text,
+  ).toBe(page(`<a class="inline-flex gap-2" href="#menu">${icon} Today's menu</a>`));
+  const box = readScreen(page("<div>Words <p>and a paragraph</p></div>"));
+  expect(box.nodes.get("n1")?.mixed).toBeUndefined();
 });

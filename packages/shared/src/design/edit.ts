@@ -1093,8 +1093,9 @@ const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): 
       flush(run.node);
       const child = tree.nodes.get(run.node)!;
       if (
-        child.endTag === null &&
-        (VOID_ELEMENTS.has(child.tag) || child.range[1] === child.startTag[1])
+        run.kept === true ||
+        (child.endTag === null &&
+          (VOID_ELEMENTS.has(child.tag) || child.range[1] === child.startTag[1]))
       ) {
         out += text.slice(child.range[0], child.range[1]);
       } else {

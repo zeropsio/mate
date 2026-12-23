@@ -159,6 +159,7 @@ export const readScreenSource = (text: string): ScreenSource => {
         attributes: attributesOf(child),
         text: wordsOf(child),
         typable: typable(child),
+        ...(mixedLine(child) ? { mixed: true as const } : {}),
         label: "",
         layer: BODY_LAYER,
         ...ranges,
@@ -437,6 +438,33 @@ export const INLINE_ELEMENTS = new Set([
   "sup",
 ]);
 
+/** Things that stand among words as one thing each: a drawing, a picture, a component in use. */
+const isThing = (element: Element) =>
+  element.tagName === "svg" ||
+  element.tagName === "img" ||
+  element.tagName === "picture" ||
+  (element.tagName.startsWith("x-") && element.tagName !== "x-set");
+
+/**
+ * A line of words with things among them: words of its own, and nothing else in it but marks,
+ * line breaks and things. Never a box that holds other boxes.
+ */
+const mixedLine = (element: Element): boolean => {
+  if (element.tagName.startsWith("x-") || VOID_ELEMENTS.has(element.tagName)) return false;
+  let words = false;
+  let things = false;
+  for (const child of element.childNodes) {
+    if (child.nodeName === "#text") {
+      words ||= (child as DefaultTreeAdapterTypes.TextNode).value.trim() !== "";
+    } else if (isElement(child)) {
+      if (isThing(child)) things = true;
+      else if (child.tagName !== "br" && !(INLINE_ELEMENTS.has(child.tagName) && typable(child)))
+        return false;
+    }
+  }
+  return words && things;
+};
+
 /**
  * Whether words can be written in an element: it holds only words and their marks (`typable`),
  * or it is a component in use, or what a use changes of one (`x-set`), whose own content is only
@@ -445,7 +473,7 @@ export const INLINE_ELEMENTS = new Set([
 export const writesWords = (tree: Pick<ScreenTree, "nodes">, id: NodeId): boolean => {
   const node = tree.nodes.get(id);
   if (!node) return false;
-  if (node.typable) return true;
+  if (node.typable || node.mixed === true) return true;
   return (
     node.tag.startsWith("x-") &&
     node.children.every((child) => {
