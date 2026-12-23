@@ -102,6 +102,52 @@ describe("a design two sides drew", () => {
     );
   });
 
+  // witness: apps/server/src/zerops/design/designMerge.ts | pages.slice(1).find((page) => page.screens.includes(screen))?.name; → pages.find((page) => page.screens.includes(screen))?.name;
+  it("DG-PAGES: Where two people sort a design's screens onto pages at once, every page either made stays with the screens put on it, a page one took away goes unless the other put a screen there, and only a screen both put on different pages is told, on the saved one; breaks: one person's pages vanish as the other's save comes in, or the canvas tells them they fought over screens neither moved", () => {
+    const pages = (named: Readonly<Record<string, string>>) =>
+      Object.entries(named).map(([name, screens]) => ({
+        name,
+        screens: screens === "" ? [] : screens.split(" "),
+      }));
+    const merge = (...sides: ReadonlyArray<Readonly<Record<string, string>> | null>) => {
+      const [base, ours, theirs] = sides.map((side) =>
+        JSON.stringify(side === null ? {} : { pages: pages(side) }),
+      );
+      const joined = mergeManifest(base!, ours!, theirs!)!;
+      return [JSON.parse(joined.text).pages, joined.met.map(({ file, of }) => [file, of])];
+    };
+    // The first page is made with the rest of the screens as each side had them.
+    assert.deepStrictEqual(
+      merge(
+        null,
+        { "Page 1": "home plans", Buying: "cart" },
+        { "Page 1": "cart plans", Way: "home" },
+      ),
+      [pages({ "Page 1": "plans", Way: "home", Buying: "cart" }), []],
+    );
+    const base = { "Page 1": "home plans", Buying: "cart", Old: "faq" };
+    assert.deepStrictEqual(
+      merge(
+        base,
+        { "Page 1": "home plans faq", Buying: "cart" },
+        { ...base, "Page 1": "home", Old: "faq plans" },
+      ),
+      [pages({ "Page 1": "home faq", Buying: "cart", Old: "plans" }), []],
+    );
+    assert.deepStrictEqual(
+      merge(base, { "Page 1": "home plans faq", Buying: "cart" }, { ...base, New: "" }),
+      [pages({ "Page 1": "home plans faq", Buying: "cart", New: "" }), []],
+    );
+    assert.deepStrictEqual(
+      merge(
+        base,
+        { ...base, "Page 1": "home", Buying: "cart plans" },
+        { ...base, "Page 1": "home", Old: "faq plans" },
+      ),
+      [pages({ "Page 1": "home", Buying: "cart", Old: "faq plans" }), [["plans", "place"]]],
+    );
+  });
+
   // witness: apps/server/src/zerops/design/designMerge.ts | if (variablesOf(text).get(key)?.value === wanted) continue; → if (variablesOf(text).get(key)?.value !== wanted) continue;
   it("DG-THEME: Where two people added two colours at the same place and changed two others, light and dark, theme.css keeps every one of these; breaks: the second save drops a colour screens already use", () => {
     const theme = (light: string, dark: string) =>

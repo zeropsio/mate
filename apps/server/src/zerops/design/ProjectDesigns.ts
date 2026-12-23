@@ -1652,7 +1652,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
         return {
           texts,
-          assets: files.flatMap(([file]) => (isDesignAssetFile(file) ? [file] : [])),
+          assets: files.flatMap(([file, content]) =>
+            isDesignAssetFile(file) ? [{ file, content }] : [],
+          ),
         };
       }),
     bringBack: (name: string, id: string, by: DesignBy | null, landed: Landed) =>

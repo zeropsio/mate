@@ -11,6 +11,7 @@ import type * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { revisionOf } from "./designFiles.ts";
@@ -187,6 +188,52 @@ it.effect(
       );
       const read = yield* designs.read("design/demo");
       assert.strictEqual(read.state.files.get("home.html")?.text, SCREEN);
+    }).pipe(run),
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts | yield* Deferred.await(turn.ended).pipe(Effect.timeoutOption(left)); → return Option.none();
+it.effect(
+  "DG-READTURN: Everybody who reads one design at the same moment is answered, each in turn, and while a read has run past its bound, as on a copy asleep, whoever asks hears at once that it did not answer and no read is started beside it; breaks: a design's history draws one picture of many, and its rows refuse to open",
+  () =>
+    Effect.gen(function* () {
+      const nodeFs = yield* FileSystem.FileSystem;
+      const asleep = yield* Deferred.make<void>();
+      const begun = yield* Deferred.make<void>();
+      let sleeps = false;
+      let reads = 0;
+      const copy = FileSystem.FileSystem.of({
+        ...nodeFs,
+        readFile: (file) =>
+          Effect.suspend(() => {
+            reads++;
+            return sleeps
+              ? Effect.andThen(Deferred.succeed(begun, undefined), Deferred.await(asleep)).pipe(
+                  Effect.andThen(nodeFs.readFile(file)),
+                )
+              : nodeFs.readFile(file);
+          }),
+      });
+      const { designs } = yield* workspace({ "home.html": SCREEN }).pipe(
+        Effect.provideService(FileSystem.FileSystem, copy),
+      );
+      const read = Effect.map(Effect.result(designs.read("design/demo")), ({ _tag }) => _tag);
+      const together = Array.from({ length: 5 }, () => read);
+      assert.deepStrictEqual(
+        yield* Effect.all(together, { concurrency: "unbounded" }),
+        together.map(() => "Success"),
+      );
+      sleeps = true;
+      const first = yield* Effect.forkScoped(read);
+      yield* Deferred.await(begun);
+      const second = yield* Effect.forkScoped(read);
+      yield* TestClock.adjust("5 seconds");
+      assert.deepStrictEqual(
+        [yield* Fiber.join(first), yield* Fiber.join(second)],
+        ["Failure", "Failure"],
+      );
+      const before = reads;
+      assert.strictEqual(yield* read, "Failure");
+      assert.strictEqual(reads, before);
     }).pipe(run),
 );
 

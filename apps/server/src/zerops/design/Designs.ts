@@ -39,6 +39,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -230,6 +231,12 @@ const readsAsJson = (text: string): boolean => {
   }
 };
 
+/** A folder's read under way: when it began, and its end. */
+interface ReadTurn {
+  readonly since: number;
+  readonly ended: Deferred.Deferred<void>;
+}
+
 const failure = (failure: DesignError["failure"], message: string) =>
   new DesignError({ failure, message });
 
@@ -303,27 +310,52 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   };
 
   /**
-   * A read bounded by `READ_BOUND`. One still running past it is left to finish on its own and no
-   * second is started beside it: none until it returns.
+   * A read bounded by `READ_BOUND`, one at a time in each folder: a reader waits, as long at most,
+   * for the read under way, which may have begun before what it came for, and then reads itself.
+   * One still running past its bound (a copy asleep) is left to finish on its own, no second is
+   * started beside it, and whoever asks meanwhile hears none at once.
    */
-  const running = new Set<string>();
-  const bounded = <A, E>(key: string, effect: Effect.Effect<A, E>) =>
-    Effect.suspend(() => {
-      if (running.has(key)) return Effect.succeed(Option.none<A>());
-      running.add(key);
-      return effect.pipe(
-        Effect.ensuring(Effect.sync(() => running.delete(key))),
-        Effect.forkIn(scope),
-        Effect.flatMap((fiber) => Fiber.join(fiber).pipe(Effect.timeoutOption(READ_BOUND))),
-        Effect.tap((read) =>
-          Option.isNone(read)
-            ? Effect.logWarning("A design's working copy did not answer in time", {
-                folder: path.relative(root, key),
-              })
-            : Effect.void,
-        ),
+  const running = new Map<string, ReadTurn>();
+  const bounded = <A, E>(
+    key: string,
+    effect: Effect.Effect<A, E>,
+  ): Effect.Effect<Option.Option<A>, E> => {
+    /** Starts the read, or answers the one under way. */
+    const begin = (since: number): Effect.Effect<Fiber.Fiber<A, E> | ReadTurn> =>
+      Effect.uninterruptible(
+        Effect.suspend((): Effect.Effect<Fiber.Fiber<A, E> | ReadTurn> => {
+          const ahead = running.get(key);
+          if (ahead !== undefined) return Effect.succeed(ahead);
+          const ended = Deferred.makeUnsafe<void>();
+          running.set(key, { since, ended });
+          const over = Effect.suspend(() => {
+            running.delete(key);
+            return Deferred.succeed(ended, undefined);
+          });
+          return effect.pipe(Effect.ensuring(over), Effect.forkIn(scope));
+        }),
       );
-    });
+    return Effect.gen(function* (): Effect.fn.Return<Option.Option<A>, E> {
+      const asked = yield* Clock.currentTimeMillis;
+      for (;;) {
+        const now = yield* Clock.currentTimeMillis;
+        const turn = yield* begin(now);
+        if (!("ended" in turn))
+          return yield* Fiber.join(turn).pipe(Effect.timeoutOption(READ_BOUND));
+        const left = Math.min(turn.since, asked) + Duration.toMillis(READ_BOUND) - now;
+        if (left <= 0) return Option.none();
+        yield* Deferred.await(turn.ended).pipe(Effect.timeoutOption(left));
+      }
+    }).pipe(
+      Effect.tap((read) =>
+        Option.isNone(read)
+          ? Effect.logWarning("A design's working copy did not answer in time", {
+              folder: path.relative(root, key),
+            })
+          : Effect.void,
+      ),
+    );
+  };
 
   /** The design a path names: its folder, canonical where it exists, and whether it does. */
   const locate = (designPath: string) =>
@@ -1250,8 +1282,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     pressed(designPath, (designs, name) =>
       Effect.gen(function* () {
         const { texts, assets } = yield* designs.stateAt(name, id);
-        const now = yield* read(designPath);
-        const held = new Set(assets);
+        // Its pictures are served from the folder: those deleted since have no address.
+        const { folder } = yield* locate(designPath);
+        const { prefix } = yield* addressOf(folder);
+        const standing = yield* Effect.filter(
+          assets,
+          ({ file }) =>
+            fs
+              .exists(path.join(folder, file))
+              .pipe(Effect.mapError(() => failure("unreadable", "The design could not be read"))),
+          { concurrency: 8 },
+        );
         return {
           files: texts
             .filter(({ bytes }) => bytes.length <= DESIGN_FILE_MAX_BYTES)
@@ -1260,7 +1301,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               revision: revisionOf(bytes),
               text: decoder.decode(bytes),
             })),
-          assets: assetsOf(now.state, now.prefix).filter(({ file }) => held.has(file)),
+          assets: standing.map(({ file, content }) => ({
+            file,
+            revision: content,
+            url: `${prefix}${encodeFile(file)}`,
+          })),
         };
       }),
     );

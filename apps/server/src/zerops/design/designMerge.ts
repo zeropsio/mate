@@ -5,7 +5,8 @@
  */
 
 import type { DesignClash } from "@t3tools/contracts";
-import { MANIFEST_FILE, THEME_FILE } from "@t3tools/shared/design/format";
+import { MANIFEST_FILE, readManifest, THEME_FILE } from "@t3tools/shared/design/format";
+import type { DesignPage } from "@t3tools/shared/design/model";
 import { readTokens, setToken } from "@t3tools/shared/design/tokens";
 
 /** A design's files by name, each named by its exact contents. */
@@ -134,6 +135,7 @@ const mergeValue = (
     if (base !== undefined) met(path);
     return theirs;
   }
+  if (path.length === 1 && path[0] === "pages") return mergePages(base, ours, theirs, met);
   const byKey = (before: Json, mine: Json, saved: Json, skip: ReadonlyArray<string>) => {
     const merged: Record<string, unknown> = {};
     for (const key of new Set([...Object.keys(saved), ...Object.keys(mine)])) {
@@ -160,7 +162,44 @@ const mergeValue = (
 };
 
 /**
- * `design.json` both sides wrote: every place, note and live page by itself, so two people moving
+ * Pages both sides changed, by the page each screen is on: two people sorting different screens
+ * keep both, and a page one of them made stays. The first page holds every screen no page names, so
+ * a screen on it was put nowhere. Two pages of one name are one: a page is known by its name.
+ */
+const mergePages = (
+  base: unknown,
+  ours: unknown,
+  theirs: unknown,
+  met: (path: ReadonlyArray<string>) => void,
+): ReadonlyArray<DesignPage> => {
+  const read = (pages: unknown) => readManifest(JSON.stringify({ pages })).pages;
+  const [was, mine, saved] = [read(base), read(ours), read(theirs)];
+  const pageOf = (pages: ReadonlyArray<DesignPage>, screen: string) =>
+    pages.slice(1).find((page) => page.screens.includes(screen))?.name;
+  const screens = [...new Set([...saved, ...mine].flatMap((page) => page.screens))];
+  const on = new Map(
+    screens.map((screen) => [
+      screen,
+      mergeValue(pageOf(was, screen), pageOf(mine, screen), pageOf(saved, screen), () =>
+        met(["pages", screen]),
+      ),
+    ]),
+  );
+  const holding = new Set(on.values());
+  const has = (pages: ReadonlyArray<DesignPage>, name: string) =>
+    pages.some((page) => page.name === name);
+  // Made by one side it stays, taken away by one it goes, unless a screen was put on it meanwhile.
+  const names = [
+    ...new Set([...saved, ...mine.slice(saved.length > 0 ? 1 : 0)].map((page) => page.name)),
+  ].filter((name) => holding.has(name) || (has(mine, name) && has(saved, name)) || !has(was, name));
+  return names.map((name) => ({
+    name,
+    screens: screens.filter((screen) => (on.get(screen) ?? names[0]) === name),
+  }));
+};
+
+/**
+ * `design.json` both sides wrote: every place, page, note and live page by itself, so two people moving
  * two screens both keep their move. Null where a side is not a manifest that reads.
  */
 export const mergeManifest = (base: string | null, ours: string, theirs: string): Joined | null => {
@@ -176,7 +215,7 @@ export const mergeManifest = (base: string | null, ours: string, theirs: string)
   if (!isObject(mine) || !isObject(saved)) return null;
   const met: Array<DesignMet> = [];
   const merged = mergeValue(read(base), mine, saved, ([part, name, field]) => {
-    if ((part === "places" || part === "rows") && name !== undefined)
+    if ((part === "places" || part === "rows" || part === "pages") && name !== undefined)
       met.push({ file: name, of: "place", label: "" });
     else if (part === "notes" && field !== undefined)
       met.push({ file: MANIFEST_FILE, of: "note", label: "" });

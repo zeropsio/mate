@@ -2,7 +2,7 @@
  * The project's designs as the side panel's Design tab shows them: still being read, the list with
  * the folder a new design goes in, or why it could not be read.
  */
-import type { DesignList, DesignSummary } from "@t3tools/contracts";
+import type { DesignBy, DesignList, DesignSummary } from "@t3tools/contracts";
 
 import type { FailureReason, Known } from "./knowledge/index.ts";
 
@@ -32,9 +32,18 @@ const failureMessage = (failure: FailureReason): string =>
       ? "You're offline."
       : "The Mate didn't answer.";
 
-export function designListView(read: Known<DesignList>): DesignListView {
+/** `named`: who drew, by the names the app goes by; a save keeps the ones of its time. */
+export function designListView(
+  read: Known<DesignList>,
+  named: (by: ReadonlyArray<DesignBy>) => ReadonlyArray<DesignBy> = (by) => by,
+): DesignListView {
   if (read.state === "known") {
-    const { designs, home, guide, pages } = read.value;
+    const { home, guide, pages } = read.value;
+    const designs = read.value.designs.map((design) =>
+      design.saved?._tag === "saved"
+        ? { ...design, saved: { ...design.saved, by: named(design.saved.by) } }
+        : design,
+    );
     return {
       state: "known",
       designs: designs.filter((design) => design.movable !== true),
