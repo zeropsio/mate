@@ -77,6 +77,25 @@ export const readSettled = Effect.fn("Designs.readSettled")(function* (file: str
   return Option.none<Uint8Array>();
 });
 
+/**
+ * A picture or font as it stands: the revision the design tells it by, and what its bytes are. None
+ * where it is not there or keeps changing.
+ */
+export const readAsset = Effect.fn("Designs.readAsset")(
+  function* (file: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const bytes = yield* readSettled(file);
+    if (Option.isNone(bytes)) return Option.none();
+    const info = yield* fs.stat(file);
+    return Option.some({
+      revision: assetRevisionOf(Number(info.size), mtimeOf(info)),
+      bytes: revisionOf(bytes.value),
+    });
+  },
+  optionOnNotFound,
+  Effect.map(Option.flatten),
+);
+
 const decoder = new TextDecoder();
 
 /**

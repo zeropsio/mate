@@ -112,6 +112,7 @@ import { ZEROPS_WORKSPACE_ROOT, ZeropsRepositorySource } from "../ZeropsReposito
 import {
   freeAssetName,
   freeCopyName,
+  isDesignAssetFile,
   isDesignFileName,
   contentId,
   isDesignTextFile,
@@ -134,6 +135,7 @@ import {
   type DesignState,
   diffDesign,
   EMPTY_DESIGN,
+  readAsset,
   readDesign as readDesignWith,
   readSettled,
 } from "./designRead.ts";
@@ -979,7 +981,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           _tag: "conflict",
           files: [
             ...standing.flatMap(([file, bytes]) =>
-              bytes === null
+              bytes === null || !isDesignTextFile(file)
                 ? []
                 : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
             ),
@@ -1011,6 +1013,22 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return name === null || by === null ? Effect.void : project!.designs.drew(name, by, files);
   };
 
+  /** A picture's or font's removal, told by size and change time, as the disk takes it: by its bytes. */
+  const onDisk = (folder: string, edits: ReadonlyArray<DesignFileEdit>) =>
+    Effect.forEach(edits, (edit) =>
+      isDesignTextFile(edit.file)
+        ? Effect.succeed(edit)
+        : readAsset(path.join(folder, edit.file)).pipe(
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.mapError(() => failure("unreadable", "A design file could not be read")),
+            Effect.map((asset) =>
+              Option.isSome(asset) && asset.value.revision === edit.base
+                ? { ...edit, base: asset.value.bytes }
+                : edit,
+            ),
+          ),
+    );
+
   const write = Effect.fn("Designs.write")(function* (
     input: DesignWriteInput,
     by: DesignBy | null,
@@ -1019,34 +1037,41 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     for (const edit of input.edits) {
       if (!isDesignFileName(edit.file))
         return yield* failure("outside_workspace", "Not a design file's name");
-      if (!isDesignTextFile(edit.file) || files.has(edit.file))
-        return yield* failure("not_a_design_file", "Only a design's text files are written");
+      const taken =
+        isDesignTextFile(edit.file) || (edit.text === null && isDesignAssetFile(edit.file));
+      if (!taken || files.has(edit.file))
+        return yield* failure(
+          "not_a_design_file",
+          "Only a design's text files are written, and its pictures and fonts removed",
+        );
       if (edit.text !== null && encoder.encode(edit.text).length > DESIGN_FILE_MAX_BYTES)
         return yield* failure("too_large", "The file is larger than a design file may be");
       files.add(edit.file);
     }
     const { folder } = yield* locate(input.path);
     const result = yield* lockOf(folder).withPermits(1)(
-      Effect.tap(applyEdits(folder, input.edits, "person"), (result) =>
-        result._tag === "written"
-          ? Effect.andThen(
-              drew(
-                input.path,
-                by,
-                new Map(
-                  input.edits.map((edit) => [
-                    edit.file,
-                    edit.text === null ? null : encoder.encode(edit.text),
-                  ]),
+      Effect.tap(
+        Effect.flatMap(onDisk(folder, input.edits), (edits) => applyEdits(folder, edits, "person")),
+        (result) =>
+          result._tag === "written"
+            ? Effect.andThen(
+                drew(
+                  input.path,
+                  by,
+                  new Map(
+                    input.edits.map((edit) => [
+                      edit.file,
+                      edit.text === null ? null : encoder.encode(edit.text),
+                    ]),
+                  ),
                 ),
-              ),
-              watched.get(folder)?.wrote(
-                result.files,
-                input.edits.flatMap((edit) => (edit.text === null ? [edit.file] : [])),
-                by,
-              ) ?? Effect.void,
-            )
-          : Effect.void,
+                watched.get(folder)?.wrote(
+                  result.files,
+                  input.edits.flatMap((edit) => (edit.text === null ? [edit.file] : [])),
+                  by,
+                ) ?? Effect.void,
+              )
+            : Effect.void,
       ),
     );
     if (result._tag === "written") {
@@ -1689,7 +1714,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       (_whole, index: string) => placed[Number(index)]?.name ?? "",
     );
     const name = pageName(page.title, address);
-    const text = pageScreenText(name, input.width, address, fonts.css, written);
+    const text = pageScreenText(name, input.width, address, fonts.css, written, page.ground);
     const stem =
       name
         .normalize("NFKD")

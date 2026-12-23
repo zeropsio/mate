@@ -69,7 +69,7 @@ const INLINE_BY_ITSELF =
 
 /** Properties that never make a design: motion, the pointer's own, the browser's plumbing. */
 const DROPPED =
-  /^(transition|animation|will-change|pointer-events|user-select|cursor|caret|scroll|overscroll|touch-action|-webkit-|text-rendering|font-feature-settings|font-variation-settings|font-kerning|font-optical-sizing|tab-size|box-sizing|content-visibility|contain|isolation|text-size-adjust|appearance|accent-color|text-decoration-color|text-decoration-thickness|text-underline-offset|text-decoration-style|list-style-image|inset-block|inset-inline|margin-block|margin-inline|padding-block|padding-inline|border-block|border-inline|block-size|inline-size|min-block|min-inline|max-block|max-inline)/u;
+  /^(transition|animation|will-change|pointer-events|user-select|cursor|caret|scroll|overscroll|touch-action|-webkit-|text-rendering|font-feature-settings|font-variation-settings|font-kerning|font-optical-sizing|tab-size|box-sizing|content-visibility|contain|text-size-adjust|appearance|accent-color|text-decoration-color|text-decoration-thickness|text-underline-offset|text-decoration-style|list-style-image|inset-block|inset-inline|margin-block|margin-inline|padding-block|padding-inline|border-block|border-inline|block-size|inline-size|min-block|min-inline|max-block|max-inline)/u;
 
 const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -79,6 +79,14 @@ const escapeAttribute = (text: string) => escapeText(text).replaceAll('"', "&quo
 function compact(styles: Readonly<Record<string, string>>, root = false): Array<[string, string]> {
   const out = new Map(Object.entries(styles));
   if (out.get("vertical-align") === "baseline") out.delete("vertical-align");
+  // A side that draws no edge says no style or colour, so the sides that draw keep theirs (a
+  // hairline under a bar in its own colour) and the rest do not stand between them.
+  for (const side of ["top", "right", "bottom", "left"]) {
+    const width = out.get(`border-${side}-width`);
+    if (width !== undefined && width !== "0px") continue;
+    out.delete(`border-${side}-style`);
+    out.delete(`border-${side}-color`);
+  }
   // A side the page leaves at nothing is nothing: two set sides still read as one shorthand.
   for (const box of ["padding", "margin"]) {
     const names = ["top", "right", "bottom", "left"].map((side) => `${box}-${side}`);
@@ -144,6 +152,22 @@ function compact(styles: Readonly<Record<string, string>>, root = false): Array<
   // A ground's picture settings without a picture, or a transform that moves nothing, say nothing.
   if (!out.has("background-image") || out.get("background-image") === "none") {
     for (const name of ["background-size", "background-position", "background-repeat"])
+      out.delete(name);
+  }
+  // A mask's settings say something only where a layer is not at its start, or with no mask.
+  const maskStarts: Record<string, string> = {
+    "mask-size": "auto",
+    "mask-repeat": "repeat",
+    "mask-position": "0% 0%",
+    "mask-composite": "add",
+    "mask-clip": "border-box",
+    "mask-origin": "border-box",
+    "mask-mode": "match-source",
+  };
+  const masked = out.has("mask-image") && out.get("mask-image") !== "none";
+  for (const [name, start] of Object.entries(maskStarts)) {
+    const value = out.get(name);
+    if (value !== undefined && (!masked || layersOf(value).every((layer) => layer === start)))
       out.delete(name);
   }
   if (out.get("transform") === "matrix(1, 0, 0, 1, 0, 0)") out.delete("transform");

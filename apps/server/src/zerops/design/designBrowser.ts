@@ -29,6 +29,7 @@ import {
   type ElementBox,
 } from "@t3tools/shared/design/io/elementBoxes";
 import { BROUGHT_ATTRIBUTE } from "@t3tools/shared/design/compose";
+import { broughtClassesFor } from "@t3tools/shared/design/io/brought";
 
 import * as ProcessRunner from "../../processRunner.ts";
 
@@ -141,6 +142,8 @@ export interface PageRead {
   /** The page had more than a snapshot takes. */
   readonly cut: boolean;
   readonly fonts: SnapshotFonts;
+  /** The whole page's ground, a plain colour; null for a part of it. */
+  readonly ground: string | null;
 }
 
 export type PageAnswer =
@@ -239,6 +242,10 @@ export function readPageAnswer(stdout: string): PageAnswer {
       snapshot,
       cut: read.truncated === true,
       fonts: decodeFonts(read.fonts),
+      ground:
+        typeof read.ground === "string" && /^rgba?\([\d.,\s%/]+\)$/u.test(read.ground)
+          ? read.ground
+          : null,
     },
   };
 }
@@ -517,6 +524,7 @@ export function pageScreenText(
   address: string,
   style: string,
   html: string,
+  ground: string | null,
 ): string {
   const escape = (text: string) =>
     text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -525,5 +533,8 @@ export function pageScreenText(
     .map((line) => (line === "" ? line : `  ${line}`))
     .join("\n");
   const fonts = style ? `<style>\n${style.replaceAll("</", "<\\/")}\n</style>\n` : "";
-  return `<!doctype html>\n<title>${escape(name || "Page")}</title>\n<meta name="viewport" content="width=${width}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n${fonts}<body ${BROUGHT_ATTRIBUTE}>\n${body}\n</body>\n`;
+  const groundClass = ground
+    ? ` class="${broughtClassesFor("background-color", ground).join(" ")}"`
+    : "";
+  return `<!doctype html>\n<title>${escape(name || "Page")}</title>\n<meta name="viewport" content="width=${width}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n${fonts}<body ${BROUGHT_ATTRIBUTE}${groundClass}>\n${body}\n</body>\n`;
 }

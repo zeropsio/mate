@@ -243,7 +243,7 @@ function snapshotPage(
   const SIZES = new Set(["width", "height", "min-width", "min-height", "max-width", "max-height"]);
   const LOOK = [
     ...INHERITED,
-    ..."display position top right bottom left z-index float clear flex-direction flex-wrap justify-content align-items align-content align-self justify-self flex-grow flex-shrink flex-basis order row-gap column-gap grid-template-columns grid-template-rows grid-template-areas grid-column-start grid-column-end grid-row-start grid-row-end width height min-width min-height max-width max-height aspect-ratio padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius background-color background-image background-size background-position background-repeat background-clip mask-image mask-size mask-position mask-repeat box-shadow outline-width outline-style outline-color outline-offset opacity overflow-x overflow-y object-fit object-position transform filter backdrop-filter mix-blend-mode text-decoration-line vertical-align".split(
+    ..."display position top right bottom left z-index float clear flex-direction flex-wrap justify-content align-items align-content align-self justify-self flex-grow flex-shrink flex-basis order row-gap column-gap grid-template-columns grid-template-rows grid-template-areas grid-column-start grid-column-end grid-row-start grid-row-end width height min-width min-height max-width max-height aspect-ratio padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius background-color background-image background-size background-position background-repeat background-clip mask-image mask-size mask-position mask-repeat mask-composite mask-clip mask-origin mask-mode box-shadow outline-width outline-style outline-color outline-offset opacity isolation overflow-x overflow-y object-fit object-position transform translate rotate scale filter backdrop-filter mix-blend-mode text-decoration-line vertical-align".split(
       " ",
     ),
   ];
@@ -595,9 +595,31 @@ function snapshotPage(
     const content = own.getPropertyValue("content");
     if (!content || content === "none" || content === "normal" || own.display === "none")
       return null;
-    // Its words: the strings it names (`"[" / ""` says "[", the rest is for a reader), joined.
-    const text = [...(content.split(/\s\/\s/u)[0] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/gu)]
-      .map((found) => found[1]!.replace(/\\(.)/gsu, "$1"))
+    // Its words: the strings it names (`"[" / ""` says "[", the rest is for a reader), the
+    // quote marks its `quotes` give (none, or a language's own where it says auto) and the
+    // attributes it reads, joined.
+    const unescaped = (text: string) => text.replace(/\\(.)/gsu, "$1");
+    const quotes = own.getPropertyValue("quotes");
+    const marks =
+      quotes === "none"
+        ? []
+        : [...quotes.matchAll(/"((?:[^"\\]|\\.)*)"/gu)].map((found) => unescaped(found[1]!));
+    const [open, close] =
+      quotes === "none" ? ["", ""] : [marks[0] ?? "\u201c", marks[1] ?? "\u201d"];
+    const text = [
+      ...(content.split(/\s\/\s/u)[0] ?? "").matchAll(
+        /"((?:[^"\\]|\\.)*)"|\b(open-quote|close-quote)\b|attr\(\s*([\w-]+)\s*\)/gu,
+      ),
+    ]
+      .map(([, words, mark, name]) =>
+        words !== undefined
+          ? unescaped(words)
+          : mark === "open-quote"
+            ? open
+            : mark
+              ? close
+              : (element.getAttribute(name!) ?? ""),
+      )
       .join("");
     const styles = lookOf(own, defaultOf("span"), style, false, null);
     for (const name of SIZES) if (styles[name] === "auto") delete styles[name];
@@ -858,6 +880,23 @@ function snapshotPage(
     };
   };
 
+  /**
+   * The whole page's ground, under its body's margin too: the body's, else the page's, else the
+   * browser's own canvas in the page's colour scheme (white, or dark on a dark page).
+   */
+  const groundOf = () => {
+    const set = [document.body, document.documentElement]
+      .map((each) => getComputedStyle(each).getPropertyValue("background-color"))
+      .find((colour) => colour !== "" && colour !== "rgba(0, 0, 0, 0)");
+    if (set) return set;
+    const canvas = document.createElement("div");
+    canvas.style.cssText = "background-color:Canvas";
+    document.documentElement.append(canvas);
+    const colour = getComputedStyle(canvas).getPropertyValue("background-color");
+    canvas.remove();
+    return colour;
+  };
+
   try {
     const root = selector ? document.querySelector(selector) : document.body;
     if (!root) return JSON.stringify({ error: "That element is not on the page." });
@@ -875,6 +914,7 @@ function snapshotPage(
       width: document.documentElement.clientWidth,
       truncated: count >= limit,
       snapshot: snap,
+      ground: root === document.body ? groundOf() : null,
       fonts: fontsOf(),
     });
   } finally {

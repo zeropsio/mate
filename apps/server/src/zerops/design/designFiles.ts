@@ -15,7 +15,7 @@ export const DESIGN_ROUTE_PREFIX = "/api/mate/design/";
  * is a picture: a screen loads it by its address, and a drawing edited on the canvas stands in the
  * screen's own HTML.
  */
-const TEXT_EXTENSIONS = new Set([".html", ".css", ".json", ".js", ".md", ".glsl"]);
+const TEXT_EXTENSIONS = new Set([".html", ".css", ".json", ".js", ".md", ".txt", ".glsl"]);
 
 /** How deep a design's own folders go (`parts/`, `assets/fonts/`); deeper is never read. */
 export const DESIGN_FOLDER_DEPTH = 3;

@@ -373,6 +373,49 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/design/Designs.ts |                 ? { ...edit, base: asset.value.bytes } →                 ? edit
+it.effect(
+  "DG-DELETEALL: A design is deleted by one write that names every file and picture it holds as it is shown, a font's licence among them, and a picture changed since keeps them all; breaks: a design with one picture in it can never be deleted, or a font's licence stays behind alone",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, root, designs } = yield* workspace({
+          "home.html": SCREEN,
+          "assets/mark.svg": '<svg viewBox="0 0 8 8"></svg>',
+          "assets/serif-OFL.txt": "SIL Open Font License",
+        });
+        const shown = yield* designs.subscribe("design/demo").pipe(
+          Stream.filter((event) => event._tag === "snapshot"),
+          Stream.runHead,
+          Effect.map(Option.getOrThrow),
+        );
+        const removals = [
+          ...shown.files.map(({ file, revision }) => ({ file, base: revision, text: null })),
+          ...shown.assets.map(({ file, revision }) => ({ file, base: revision, text: null })),
+        ];
+        const stale = yield* designs.write(
+          {
+            path: "design/demo",
+            edits: removals.map((edit) =>
+              edit.file === "assets/mark.svg" ? { ...edit, base: "another" } : edit,
+            ),
+          },
+          null,
+        );
+        assert.strictEqual(stale._tag, "conflict");
+        assert.isTrue(yield* fs.exists(`${root}/design/demo/home.html`));
+        const gone = yield* designs.write({ path: "design/demo", edits: removals }, null);
+        assert.strictEqual(gone._tag, "written");
+        assert.deepStrictEqual(
+          yield* Effect.forEach(["home.html", "assets/mark.svg", "assets/serif-OFL.txt"], (file) =>
+            fs.exists(`${root}/design/demo/${file}`),
+          ),
+          [false, false, false],
+        );
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/design/Designs.ts |       const licence = `assets/${font.id}-${fetched.licence.name}`; →       const licence = `licences/${font.id}-${fetched.licence.name}`;
 it.effect(
   "DG-OPENFONT-TAKE: An open font taken into a design stands in its assets, each file answered with the family and weight it names itself, and its licence's text stands beside them under the family's name; breaks: the font draws but its licence is nowhere in the person's repository, or the page has to guess a file's weight from its name",
