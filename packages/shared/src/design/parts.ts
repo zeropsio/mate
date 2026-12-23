@@ -5,7 +5,7 @@
  */
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
-import { PRESS_ATTRIBUTES } from "./io/play.ts";
+import { MOVE_ATTRIBUTE, PRESS_ATTRIBUTES } from "./io/play.ts";
 
 import { PARTS_FOLDER } from "./format.ts";
 import type { DesignPart, PartProp } from "./model.ts";
@@ -303,8 +303,9 @@ export const expandInstance = (
       const base = attribute(root, "style")?.trim().replace(/;?$/, ";");
       setAttribute(root, "style", base ? `${base} ${style}` : style);
     }
-    // What a press on the instance does in a prototype is the drawn root's to do.
-    for (const name of PRESS_ATTRIBUTES) {
+    // What a press on the instance does in a prototype is the drawn root's to do, and so is its
+    // moving to the next screen.
+    for (const name of [...PRESS_ATTRIBUTES, MOVE_ATTRIBUTE]) {
       const value = attribute(instance, name);
       if (value !== undefined && !props.has(name)) setAttribute(root, name, value);
     }
@@ -468,3 +469,135 @@ export const partTextOf = (
   const theirs = library?.get(file);
   return theirs === undefined ? undefined : { text: theirs, from: "library" };
 };
+
+/** What a part is, by its name, its props as its template writes them, and what its template holds. */
+interface PartSource {
+  readonly name: string;
+  readonly text: string;
+}
+
+/** A prop's value as a template writes it: its choices, or its default. */
+const propText = (prop: PartProp): string =>
+  prop.choices === null ? prop.fallback : prop.choices.join(" | ");
+
+const escapeAttribute = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+/** What an element's children are that a reader sees: its elements, and words that are not blank. */
+const significant = (parent: ParentNode): ReadonlyArray<ChildNode> =>
+  parent.childNodes.filter(
+    (child) =>
+      isElement(child) || (child.nodeName === "#text" && (child as TextNode).value.trim() !== ""),
+  );
+
+/** Two nodes drawn alike: one tag, the same attributes but their classes, the same words. */
+const alike = (a: ChildNode, b: ChildNode): boolean => {
+  if (isElement(a) !== isElement(b)) return false;
+  if (!isElement(a) || !isElement(b))
+    return (a as TextNode).value.trim() === (b as TextNode).value.trim();
+  if (a.tagName !== b.tagName) return false;
+  const own = (element: Element) =>
+    element.attrs
+      .filter((attribute) => attribute.name !== "class")
+      .map((attribute) => `${attribute.name}=${attribute.value}`)
+      .toSorted()
+      .join("\n");
+  return own(a) === own(b);
+};
+
+const classesOf = (element: Element): ReadonlyArray<string> =>
+  (element.attrs.find((attribute) => attribute.name === "class")?.value ?? "")
+    .split(/\s+/u)
+    .filter(Boolean);
+
+/**
+ * Several components as one whose `prop` chooses among them, each value one of them, in order:
+ * its props all of theirs (the first to name one decides it). Where they are drawn alike their
+ * elements are one, each class that differs written for its value alone (`data-[variant=ghost]:`,
+ * the element marked with `data-variant="{variant}"`); beneath an element whose content differs,
+ * each one's content stands for its value alone (hidden for the others). Null where even their
+ * outermost elements are not alike: an instance's class lands on one root, which they must share.
+ */
+export function combinedPart(
+  parts: ReadonlyArray<PartSource & { readonly value: string }>,
+  prop: string,
+): string | null {
+  if (parts.length < 2) return null;
+  const templates = parts.map((part) => templateOf(part.text));
+  const roots = templates.map((template) => significant(template.content));
+  if (roots.some((each) => each.length !== 1 || !isElement(each[0]!))) return null;
+  if (roots.some((each) => !alike(each[0]!, roots[0]![0]!))) return null;
+  const attribute = `data-${prop}`;
+  const values = parts.map((part) => part.value);
+  const mark = (element: Element) => {
+    if (!element.attrs.some((each) => each.name === attribute))
+      element.attrs.push({ name: attribute, value: `{${prop}}` });
+  };
+  const setClasses = (element: Element, classes: ReadonlyArray<string>) => {
+    const own = element.attrs.find((each) => each.name === "class");
+    if (classes.length === 0) element.attrs = element.attrs.filter((each) => each !== own);
+    else if (own) own.value = classes.join(" ");
+    else element.attrs.unshift({ name: "class", value: classes.join(" ") });
+  };
+  // The same element of each: one, its shared classes as they are, the others for their value.
+  const merge = (each: ReadonlyArray<Element>) => {
+    const base = each[0]!;
+    const classes = each.map(classesOf);
+    const shared = classes[0]!.filter((name) => classes.every((all) => all.includes(name)));
+    const apart = classes.flatMap((all, at) =>
+      all
+        .filter((name) => !shared.includes(name))
+        .map((name) => `data-[${prop}=${values[at]!}]:${name}`),
+    );
+    if (apart.length > 0) mark(base);
+    setClasses(base, [...shared, ...apart]);
+    const children = each.map(significant);
+    const same =
+      children.every((list) => list.length === children[0]!.length) &&
+      children[0]!.every((child, at) => children.every((list) => alike(list[at]!, child)));
+    if (same) {
+      children[0]!.forEach((child, at) => {
+        if (isElement(child)) merge(children.map((list) => list[at] as Element));
+      });
+      return;
+    }
+    // What each holds stands for its value alone.
+    const stacked: ChildNode[] = [];
+    children.forEach((list, at) => {
+      for (const child of list) {
+        // Words, and a place an instance fills (which leaves no element of its own), stand in a
+        // span that can be hidden.
+        const wrapped = !isElement(child) || child.tagName === "slot";
+        const element: Element = !wrapped
+          ? cloneNode(child as Element, base)
+          : {
+              nodeName: "span",
+              tagName: "span",
+              attrs: [],
+              namespaceURI: base.namespaceURI,
+              childNodes: [],
+              parentNode: base,
+            };
+        if (wrapped) element.childNodes = [cloneNode(child, element)];
+        mark(element);
+        setClasses(element, [...classesOf(element), `not-data-[${prop}=${values[at]!}]:hidden`]);
+        stacked.push({ nodeName: "#text", value: "\n", parentNode: base } as TextNode, element);
+      }
+    });
+    base.childNodes = [
+      ...stacked,
+      { nodeName: "#text", value: "\n", parentNode: base } as TextNode,
+    ];
+  };
+  merge(roots.map((each) => each[0] as Element));
+  const props = new Map<string, string>([[prop, values.join(" | ")]]);
+  for (const part of parts)
+    for (const each of readPart(partFileOf(part.name), part.text).props)
+      if (!props.has(each.name)) props.set(each.name, propText(each));
+  const head = [...props].map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`).join("");
+  const holder: DefaultTreeAdapterTypes.DocumentFragment = {
+    nodeName: "#document-fragment",
+    childNodes: templates[0]!.content.childNodes,
+  };
+  return `<template${head}>${serialize(holder).replace(/\s*$/u, "\n")}</template>\n`;
+}

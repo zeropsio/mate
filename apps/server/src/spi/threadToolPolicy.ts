@@ -197,20 +197,37 @@ export const threadProfileFor = (
       );
 
 /**
- * The conversation's own verbs a person's thread gets whatever policy is installed (the engine's
- * `queue_after_this`): served beside the policy's tools, under the thread's own approvals.
+ * The Mate's own verbs a person's thread gets whatever policy is installed (the engine's
+ * `queue_after_this`, the designs' `make_picture`): served beside the policy's tools, under the
+ * thread's own approvals.
  */
 export interface ThreadVerbs {
   readonly toolsFor: (thread: { readonly threadId: ThreadId }) => ReadonlyArray<ThreadTool>;
 }
 
+/** Entries that stand side by side, each for the life of its installer's scope. */
+export interface InstallSet<P> {
+  readonly install: (entry: P) => Effect.Effect<void, never, Scope.Scope>;
+  readonly current: Effect.Effect<ReadonlyArray<P>>;
+}
+
+export const makeInstallSet = <P>(): Effect.Effect<InstallSet<P>> =>
+  Effect.map(Ref.make<ReadonlyArray<P>>([]), (entries) => ({
+    install: (entry) =>
+      Effect.acquireRelease(
+        Ref.update(entries, (all) => [...all, entry]),
+        () => Ref.update(entries, (all) => all.filter((one) => one !== entry)),
+      ),
+    current: Ref.get(entries),
+  }));
+
 /**
  * An unprofiled thread's tools: the installed policy's, none when none is installed, and the
- * conversation's own verbs when the registry holds them.
+ * Mate's own verbs the registry holds.
  */
 export const threadToolsFor = (
   policies: Option.Option<
-    InstallSlot<ThreadToolPolicy> & { readonly verbs?: InstallSlot<ThreadVerbs> }
+    InstallSlot<ThreadToolPolicy> & { readonly verbs?: InstallSet<ThreadVerbs> }
   >,
   thread: Parameters<ThreadToolPolicy["toolsFor"]>[0],
 ): Effect.Effect<ReadonlyArray<ThreadTool>> =>
@@ -219,11 +236,8 @@ export const threadToolsFor = (
     : Effect.gen(function* () {
         const policy = yield* policies.value.current;
         const tools = Option.isNone(policy) ? [] : yield* policy.value.toolsFor(thread);
-        const verbs =
-          policies.value.verbs === undefined
-            ? Option.none<ThreadVerbs>()
-            : yield* policies.value.verbs.current;
-        return Option.isNone(verbs) ? tools : [...tools, ...verbs.value.toolsFor(thread)];
+        const verbs = policies.value.verbs === undefined ? [] : yield* policies.value.verbs.current;
+        return [...tools, ...verbs.flatMap((verb) => verb.toolsFor(thread))];
       });
 
 /** The most words a thread keeps waiting: a blind retry loop repeats itself, never news. */
@@ -259,10 +273,10 @@ const makeUnheardRefusals = Effect.map(
   }),
 );
 
-/** The installed policy, the conversation's own verbs, and the refusals its gate gave that a driver could not tell. */
+/** The installed policy, the Mate's own verbs, and the refusals its gate gave that a driver could not tell. */
 export interface ThreadToolPolicies extends InstallSlot<ThreadToolPolicy> {
   readonly unheard: UnheardRefusals;
-  readonly verbs: InstallSlot<ThreadVerbs>;
+  readonly verbs: InstallSet<ThreadVerbs>;
 }
 
 export const makeThreadToolPolicies: Effect.Effect<ThreadToolPolicies> = Effect.gen(function* () {
@@ -270,7 +284,7 @@ export const makeThreadToolPolicies: Effect.Effect<ThreadToolPolicies> = Effect.
   return {
     ...slot,
     unheard: yield* makeUnheardRefusals,
-    verbs: yield* makeInstallSlot<ThreadVerbs>(),
+    verbs: yield* makeInstallSet<ThreadVerbs>(),
   };
 });
 

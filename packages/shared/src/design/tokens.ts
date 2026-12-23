@@ -275,6 +275,8 @@ const kindOf = (name: string, value: string): TokenKind => {
   // namespace's kind: it is no font, and stands among the other values.
   if (name.includes("--", 2)) return "other";
   if (name.startsWith("--color-")) return "color";
+  // A shadow's layers are listed with commas, as a font's families are: its name says which it is.
+  if (/^--(?:shadow|inset-shadow|drop-shadow|text-shadow)(?:-|$)/.test(name)) return "other";
   if (name.startsWith("--font-weight-")) return "number";
   if (name.startsWith("--font-")) return "font";
   if (/^--(?:spacing|radius|text|container|breakpoint|tracking|blur)(?:-|$)/.test(name)) {
@@ -596,8 +598,54 @@ export const inlineToken = (text: string, name: string, value: string): string =
  * An app's own stylesheet read as a theme: its `@theme`, `:root` and `[data-theme]` blocks as the
  * design's are, and a theme by class (`.dark { … }`, as shadcn writes it) as `[data-theme="dark"]`.
  */
-export const readAppTokens = (css: string): ReturnType<typeof readTokens> =>
-  readTokens(css.replace(/(^|\})(\s*)\.([\w-]+)(\s*\{)/g, '$1$2[data-theme="$3"]$4'));
+export const readAppTokens = (css: string): ReturnType<typeof readTokens> => {
+  const read = readTokens(
+    unlayered(css).replace(/(^|\})(\s*)\.([\w-]+)(\s*\{)/g, '$1$2[data-theme="$3"]$4'),
+  );
+  return { ...read, tokens: read.tokens.map(withTripleColours) };
+};
+
+/** The rules inside `@layer … { }` as if they stood at the top: shadcn states its theme there. */
+const unlayered = (css: string): string => {
+  let out = css;
+  for (;;) {
+    const match = /@layer\s+[\w-]+\s*\{/u.exec(out);
+    if (match === null) return out;
+    let depth = 1;
+    let at = match.index + match[0].length;
+    while (at < out.length && depth > 0) {
+      if (out[at] === "{") depth++;
+      else if (out[at] === "}") depth--;
+      at++;
+    }
+    out = `${out.slice(0, match.index)}${out.slice(match.index + match[0].length, at - 1)}${out.slice(at)}`;
+  }
+};
+
+/**
+ * A colour as shadcn's older themes write it: the three numbers of `hsl()` alone (`222.2 84% 4.9%`,
+ * maybe `/ 0.5`), which the app wraps where it uses it (`hsl(var(--background))`).
+ */
+export const HSL_TRIPLE =
+  /^-?\d*\.?\d+(?:deg)?\s+\d*\.?\d+%\s+\d*\.?\d+%(?:\s*\/\s*\d*\.?\d+%?)?$/u;
+
+/**
+ * An app's variable whose values are such numbers, as the colour they make (`hsl(222.2 84% 4.9%)`):
+ * in the design it is a colour like any other, and alike to the app's where both say one colour.
+ */
+const withTripleColours = (token: DesignToken): DesignToken => {
+  const values = [token.value, ...Object.values(token.themes)].filter((value) => value !== "");
+  if (values.length === 0 || !values.every((value) => HSL_TRIPLE.test(value.trim()))) return token;
+  const wrap = (value: string) => (value === "" ? value : `hsl(${value.trim()})`);
+  return {
+    ...token,
+    kind: "color",
+    value: wrap(token.value),
+    themes: Object.fromEntries(
+      Object.entries(token.themes).map(([key, value]) => [key, wrap(value)]),
+    ),
+  };
+};
 
 /**
  * Which side moved a value since the design and the app last held it alike: `here` the design,

@@ -556,6 +556,10 @@
       "types": "./src/design/tokens.ts",
       "import": "./src/design/tokens.ts"
     },
+    "./design/system": {
+      "types": "./src/design/system.ts",
+      "import": "./src/design/system.ts"
+    },
     "./design/fonts": {
       "types": "./src/design/fonts.ts",
       "import": "./src/design/fonts.ts"

@@ -99,9 +99,13 @@ Its attributes are the props: \`a | b\` lists choices, the first the default; \`
 
 \`"library": "brand"\` in \`design.json\` makes the design beside it, \`design/brand/\`, its library: an \`<x-…>\` with no part here is the library's, and its theme comes first, this design's own variables winning. Change them in the library, never copy them. A design offering itself as one has \`"isLibrary": true\`.
 
+## Pages the canvas draws
+
+A screen whose head holds \`<meta name="canvas-drawn" …>\` is the canvas's own: a design system's Colours, Type, Spacing, Corners, Shadows and Components, and \`<name>-states.html\`, one component in its every state. The canvas draws them from \`theme.css\` and \`parts/\` and draws them again when those change, so never edit one: change the theme or the part. A state a class makes (hover, pressed, focus, disabled) it shows by \`data-force="hover"\` (\`active\`, \`focus\`, \`disabled\`) around the instance, so write those states as Tailwind's own \`hover:\`, \`active:\`, \`focus-visible:\` and \`disabled:\` classes; a state that needs data (loading, empty, error) is a choice of a prop, \`state="default | loading | empty | error"\`. The app's design system, where the project has one, is \`design/design-system/\`; a line "≠ app …" on its pages says where the app's own stylesheet states a value otherwise.
+
 ## Prototypes
 
-A press on \`data-go="checkout.html"\` goes to that screen, \`data-go="back"\` back; \`data-open="menu.html"\` opens a screen over this one (give it a height) and \`data-close\` closes it; \`data-motion="slide | fade | up"\` is how the next comes in. On an instance they land on the part's root.
+A press on \`data-go="checkout.html"\` goes to that screen, \`data-go="back"\` back; \`data-open="menu.html"\` opens a screen over this one (give it a height) and \`data-close\` closes it; \`data-motion\` is how the next comes in: \`slide\` from the right, \`slide-right\` from the left, \`up\` from below, \`down\` from above, \`fade\`, or \`smart\`, where what both screens hold under one layer name moves from its place to its new one (name the two alike with \`data-name\`); none is at once. On an instance they land on the part's root.
 
 ## Shaders and scripts
 

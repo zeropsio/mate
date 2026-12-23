@@ -8,6 +8,7 @@ import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import { partFileOf, partNameOf, readPart } from "../parts.ts";
 import { MASK_ATTRIBUTE } from "../naming.ts";
+import { MOTION_CSS, MOTION_ROOT, MOVE_ATTRIBUTE } from "./play.ts";
 import { applyEffects, effectsHolder } from "../shaders/effects.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -365,6 +366,41 @@ function styleRulesOf(parent: ParentNode): string {
 }
 
 /**
+ * How a screen's press moves to the next (its `data-motion`), as the design plays: the browser's
+ * own view transition, `motionCss` read off the page's root while it runs, and for `smart` what
+ * both screens hold under one `data-move` name moving to its new place. `show` puts the next
+ * screen on the page at once, as `flushSync(() => setScreen(next))`.
+ */
+const MOVE_TO = `
+/** How each motion looks: put it in the page's stylesheet. */
+export const motionCss = ${JSON.stringify(MOTION_CSS)};
+
+/** Moves to the next screen as a press's \`data-motion\` says; \`show\` puts it on the page at once (\`flushSync\`). */
+export function moveTo(motion: string | undefined, show: () => void, back = false): void {
+  const root = document.documentElement;
+  if (!motion || motion === "none" || !document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    show();
+    return;
+  }
+  const moving = () => [...document.querySelectorAll<HTMLElement>("[${MOVE_ATTRIBUTE}]")].filter((element) => getComputedStyle(element).display !== "inline");
+  const named = (on: boolean) => {
+    if (motion === "smart") for (const element of moving()) element.style.viewTransitionName = on ? element.getAttribute("${MOVE_ATTRIBUTE}")! : "";
+  };
+  root.setAttribute("${MOTION_ROOT.motion}", motion);
+  if (back) root.setAttribute("${MOTION_ROOT.back}", "");
+  named(true);
+  const transition = document.startViewTransition(() => {
+    show();
+    named(true);
+  });
+  void transition.finished.finally(() => {
+    named(false);
+    root.removeAttribute("${MOTION_ROOT.motion}");
+    root.removeAttribute("${MOTION_ROOT.back}");
+  });
+}`;
+
+/**
  * The module for a screen (its body) or an element (its markup): its components first, each once,
  * then the screen as the default export.
  */
@@ -437,9 +473,12 @@ ${painted ? ownIds(jsx) : jsx}
   );
 }`;
   const usesIds = painted || [...written.values()].some((text) => text.includes(PAINT_IDS));
+  // A screen whose presses move to another carries how: the same stylesheet and rule as Play.
+  const moves = /\sdata-motion=["']?(?!none\b)[a-z]/iu.test(input.markup);
   return [
     `import type React from "react";`,
     ...(usesIds ? [`import { useId } from "react";`] : []),
+    ...(moves ? [MOVE_TO] : []),
     ...(theme
       ? [
           `\n/** The design's variables, as CSS: put them in the page's stylesheet beside Tailwind. */\nexport const themeCss = ${JSON.stringify(theme)};`,

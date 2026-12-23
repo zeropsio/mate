@@ -2,8 +2,8 @@
  * A design handed on without the Mate: one folder (a zip) that works from disk, or at a public
  * link. Every screen is the page Play runs (`composeScreen`), the design's own scripts, shaders
  * and scripts by name in it, but for the press runtime: here a link or `data-go` goes to the
- * screen's page, back returns, `data-open` opens a screen over it, `data-close` closes it, and a
- * form sends nothing, as in Play. Its pictures are files under `assets/`, Tailwind's browser build
+ * screen's page, moving as its press says (`MOVES_IN`), back returns, `data-open` opens a screen
+ * over it, `data-close` closes it, and a form sends nothing, as in Play. Its pictures are files under `assets/`, Tailwind's browser build
  * one file beside them. `index.html` is the design whole, for somebody who was sent it: the design
  * tool's own canvas, looked at (the viewer the web client packs, `viewer/`, and this design as its
  * one data file, `design.js`: `HandedDesign`), every screen where it stands, where a press on a
@@ -24,6 +24,7 @@ import {
   VIEWER_SCRIPT,
   VIEWER_STYLE,
 } from "./handedOn.ts";
+import { MOTION_CSS, MOTION_ROOT, MOVE_ATTRIBUTE } from "./play.ts";
 
 /** Carries the canvas's view from a page's address to the page it goes to (`?at=`). */
 const VIEW_QUERY = "at";
@@ -146,11 +147,68 @@ addEventListener("click", (event) => {
     document.body.append(ground);
     return;
   }
-  if (go === "back") history.back();
+  // How the next page comes in goes with the step (\`designMoves\`); back, as this one came.
+  const motion = press.getAttribute("data-motion");
+  if (go === "back") {
+    designMoves.leave(null, designMoves.came(), true);
+    history.back();
+  }
   // On to another screen the canvas's view goes along, for the way back.
-  else if (go) location.href = screenOf(go) ? screenOf(go) + location.search : go;
+  else if (go) {
+    designMoves.leave(screenOf(go), motion, false);
+    location.href = screenOf(go) ? screenOf(go) + location.search : go;
+  }
 }, true);
 addEventListener("submit", (event) => event.preventDefault(), true);`;
+
+/**
+ * How a page goes to the next as the press says (`data-motion`), by the browser's own view
+ * transitions between two pages of one site (`MOTION_CSS`, `@view-transition`), in the head so
+ * it hears the page come in before it is drawn. The page left says how and from where; the next
+ * reads it as it comes in, and marks it on its root while it moves. Smart names what both pages
+ * hold under one name (`MOVES`, each page's moving elements), and nothing else. A page the
+ * browser's own back, a reload or the way at its foot brings, a browser that has no such
+ * transitions, less motion asked for, or a page whose classes are not yet built comes at once.
+ */
+const MOVES_IN = `const designMoves = (() => {
+  const KEY = "design-move";
+  const root = document.documentElement;
+  const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const moving = () => document.querySelectorAll("[${MOVE_ATTRIBUTE}]");
+  const name = (other) => {
+    const shared = new Set(MOVES[other] || []);
+    for (const element of moving()) {
+      const name = element.getAttribute("${MOVE_ATTRIBUTE}");
+      element.style.viewTransitionName = shared.has(name) && getComputedStyle(element).display !== "inline" ? name : "";
+    }
+  };
+  const unname = () => { for (const element of moving()) element.style.viewTransitionName = ""; };
+  const styled = () => [...document.querySelectorAll("style")].some((style) => style.type !== "text/tailwindcss" && /tailwindcss/.test(style.textContent));
+  addEventListener("pagereveal", (event) => {
+    unname();
+    let said = null;
+    try { said = JSON.parse(sessionStorage.getItem(KEY) || "null"); sessionStorage.removeItem(KEY); } catch {}
+    if (said && !said.back) { try { history.replaceState({ ...history.state, designMotion: said.motion, designFrom: said.from }, ""); } catch {} }
+    const transition = event.viewTransition;
+    if (!transition) return;
+    if (!said || !said.motion || said.motion === "none" || still() || !styled()) { transition.skipTransition(); return; }
+    root.setAttribute("${MOTION_ROOT.motion}", said.motion);
+    if (said.back) root.setAttribute("${MOTION_ROOT.back}", "");
+    if (said.motion === "smart") name(said.from);
+    transition.finished.finally(() => { root.removeAttribute("${MOTION_ROOT.motion}"); root.removeAttribute("${MOTION_ROOT.back}"); unname(); });
+  });
+  return {
+    leave(to, motion, back) {
+      try { sessionStorage.setItem(KEY, JSON.stringify({ motion, back, from: HERE })); } catch {}
+      if (motion === "smart" && !still()) name(back ? history.state?.designFrom : to);
+    },
+    came: () => history.state?.designMotion || "none",
+  };
+})();`;
+
+/** A page's moving elements by their names, as the page holds them. */
+const movesOf = (page: string): ReadonlyArray<string> =>
+  [...page.matchAll(new RegExp(` ${MOVE_ATTRIBUTE}="([^"]+)"`, "gu"))].map((found) => found[1]!);
 
 const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -174,7 +232,8 @@ const bytesOf = (base64: string) => {
 
 /**
  * The way every page carries, at its foot: to the pages together, the page before it and the one
- * after, with its own name between. It has room of its own. It stands in a closed shadow root, so
+ * after, with its own name between. It has room of its own, and stands still while a page moves
+ * to the next. It stands in a closed shadow root, so
  * a design's own script that walks every link or button never meets it and the page's styles do
  * not reach it; the page's foot is padded by its height; and where the page pins something to the
  * window's foot (a Reserve bar on a phone), it stands over that, never on it. Not in a page opened
@@ -187,7 +246,7 @@ const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
       : `<a href="${escapeAttribute(to.file)}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
   // One page has no page before or after it: its arrows would lead nowhere.
   const turns = screens.length > 1;
-  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;width:max-content;max-width:calc(100vw - 24px);transform:translateX(-50%) translateY(var(--away,0px));transition:bottom 150ms cubic-bezier(0.23,1,0.32,1),transform 220ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;box-sizing:border-box;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;flex:none;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}span:has(b){flex:0 1 auto;min-width:0}b{max-width:min(40vw,320px);overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design" onclick="${WAY_CARRIES}"><a href="index.html">All pages</a>${turns ? link(screens[index - 1], "The page before", "‹") : ""}<span><b>${escapeText(screens[index]!.title)}</b></span>${turns ? link(screens[index + 1], "The next page", "›") : ""}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
+  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;view-transition-name:design-way;width:max-content;max-width:calc(100vw - 24px);transform:translateX(-50%) translateY(var(--away,0px));transition:bottom 150ms cubic-bezier(0.23,1,0.32,1),transform 220ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;box-sizing:border-box;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;flex:none;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}span:has(b){flex:0 1 auto;min-width:0}b{max-width:min(40vw,320px);overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design" onclick="${WAY_CARRIES}"><a href="index.html">All pages</a>${turns ? link(screens[index - 1], "The page before", "‹") : ""}<span><b>${escapeText(screens[index]!.title)}</b></span>${turns ? link(screens[index + 1], "The next page", "›") : ""}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
 };
 
 /**
@@ -304,14 +363,23 @@ export function siteFiles(input: {
     screen.picture === null
       ? null
       : `previews/${screen.file.replace(/\.html$/u, "")}.${screen.picture.extension}`;
+  const moves = JSON.stringify(
+    Object.fromEntries(input.screens.map((screen) => [screen.file, movesOf(screen.page)])),
+  ).replaceAll("<", "\\u003c");
   input.screens.forEach((screen, index) => {
     const picture = pictureOf(screen);
     if (picture !== null && screen.picture !== null) files.set(picture, screen.picture.bytes);
-    // The page as Play runs it; the folder's press runtime and its way go in after its own scripts.
-    const page = local(screen.page).replace(
-      /<\/body>(?![\s\S]*<\/body>)/u,
-      `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\n${PRESSES}</script>${wayOf(input.screens, index)}</body>`,
-    );
+    // The page as Play runs it; how it moves to the next in its head, the folder's press runtime
+    // and its way after its own scripts.
+    const page = local(screen.page)
+      .replace(
+        /<\/head>/u,
+        `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>const HERE = ${JSON.stringify(screen.file).replaceAll("<", "\\u003c")};\nconst MOVES = ${moves};\n${MOVES_IN}</script></head>`,
+      )
+      .replace(
+        /<\/body>(?![\s\S]*<\/body>)/u,
+        `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\n${PRESSES}</script>${wayOf(input.screens, index)}</body>`,
+      );
     files.set(screen.file, encoder.encode(page));
   });
   // The design as the viewer's canvas reads it: its files by the allow-list, `design.json` written

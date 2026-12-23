@@ -2779,6 +2779,15 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     },
   },
   {
+    // The app's own theme before any design stands: the likeliest stylesheet of the conversation's
+    // code and its text. The way in to a new design draws "Your app's design system" from this
+    // one answer and writes the system's first files from it; no surface reads the app's files there.
+    concept: "the app's theme for its design system",
+    owner: [`${WEB}/zerops/designs/appSystem.ts`],
+    answer: ["useAppSystemOffer", "AppSystemOffer"],
+    derive: [],
+  },
+  {
     // A message's uploads: each picture's and file's state, what a failure says, and which failures
     // Send tries again before it goes. The composer and the send read these answers.
     concept: "attachment upload",

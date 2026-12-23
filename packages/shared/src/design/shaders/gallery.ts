@@ -1170,6 +1170,618 @@ void main() {
   fragColor = vec4(mix(ground.rgb, line.rgb, clamp(lines * (0.18 + 0.6 * ring) + nodes * (0.3 + 0.7 * ring), 0.0, 1.0)), 1.0);
 }
 `,
+  beams: `// @name Light beams
+// @feel light
+// @input speed number 0.3 0..2 Speed
+// @input angle number 0.25 -0.7..0.7 Angle
+// @input shafts number 7 2..16 Shafts
+// @input ground color var(--color-ink, #0c1420) Ground
+// @input light color var(--color-surface, #ffe9b8) Light
+void main() {
+  float t = u_time * speed;
+  vec2 p = vec2(uv.x * aspect(), uv.y);
+  // Every shaft leaves one source above the top edge, so they fan out as they fall.
+  vec2 from = p - vec2((0.5 - angle * 0.7) * aspect(), -0.45);
+  float turn = atan(from.x, from.y);
+  float far = length(from);
+  float sway = 0.3 * sin(t * 0.3);
+  float wide = noise(vec2(turn * shafts * 1.1 + sway, t * 0.05));
+  float fine = noise(vec2(turn * shafts * 3.3 - sway * 2.0, 3.7 + t * 0.08));
+  float shaft = smoothstep(0.38, 0.72, wide * 0.72 + fine * 0.4);
+  float fall = exp(-max(far - 0.45, 0.0) * 1.25) * (0.8 + 0.2 * fbm(p * 2.0 + vec2(t * 0.05, -t * 0.03)));
+  float haze = 0.22 * exp(-max(far - 0.45, 0.0) * 2.6);
+  // Dust: one soft mote in some cells of a slowly sinking grid, seen only where the light falls.
+  vec2 g = uv * u_size / 46.0 + vec2(t * 0.25, -t * 0.4);
+  vec2 id = floor(g);
+  vec2 at = 0.2 + 0.6 * hash2(id);
+  float mote = (1.0 - smoothstep(0.0, 0.05, length(fract(g) - at))) * step(0.55, hash(id + 9.1));
+  float amount = clamp(shaft * fall * 0.9 + haze, 0.0, 1.0);
+  vec3 col = mix(ground.rgb, light.rgb, amount);
+  col += light.rgb * mote * shaft * fall * 0.5;
+  fragColor = vec4(col, 1.0);
+}
+`,
+  carbon: `// @name Carbon
+// @feel material
+// @input speed number 0.3 0..2 Light speed
+// @input weave number 14 6..48 Weave size
+// @input sheen number 0.6 0..1 Sheen
+// @input base color var(--color-ink, #121417) Base
+// @input light color var(--color-muted, #8c97a8) Light
+void main() {
+  vec2 px = uv * u_size;
+  vec2 q = px / weave;
+  vec2 id = floor(q), f = fract(q);
+  // Two over, two under, each tow one step along from its neighbour: a 2 x 2 twill.
+  float k = mod(id.x + id.y, 4.0);
+  bool warp = k < 2.0;
+  float along = warp ? (k + f.y) * 0.5 : (k - 2.0 + f.x) * 0.5;
+  float across = warp ? f.x : f.y;
+  // The light: where the pointer is, else circling slowly.
+  float a = 0.7 + u_time * speed * 0.4;
+  vec2 l = pointed() ? normalize((u_pointer - uv) * vec2(aspect(), 1.0) + 1e-4) : vec2(cos(a), sin(a));
+  // Fibres shine when the light falls across them: one direction of tow lights up, the other
+  // stays dark, and the twill's diagonal shows. The shine slides along a tow as it rises and dips.
+  float facing = warp ? abs(l.x) : abs(l.y);
+  float tilt = cos(PI * along) * (warp ? l.y : l.x);
+  float gloss = pow(facing, 1.5) * (0.55 + 0.45 * tilt);
+  // The tow's own fibres, and the thin dark seams where it meets its neighbours and dives under.
+  float fibre = hash(vec2(floor(across * weave * 0.9) + (warp ? id.x : id.y) * 7.0, warp ? 0.0 : 91.0));
+  float seam = smoothstep(0.0, 0.1, across) * smoothstep(1.0, 0.9, across) * smoothstep(0.0, 0.05, along) * smoothstep(1.0, 0.95, along);
+  float sweep = exp(-pow(dot(centered(), l) * 1.6, 2.0));
+  vec3 col = base.rgb * (0.7 + 0.5 * fibre) * (0.45 + 0.55 * seam);
+  col += light.rgb * sheen * seam * gloss * (0.45 + 0.55 * fibre) * (0.35 + 0.65 * sweep);
+  fragColor = vec4(col, 1.0);
+}
+`,
+  "dot-wave": `// @name Dot wave
+// @feel technical
+// @input speed number 0.4 0..2 Speed
+// @input pitch number 0.22 0.1..0.8 Spacing
+// @input swell number 0.6 0..1 Swell
+// @input ground color var(--color-ink, #0b0f1a) Ground
+// @input dots color var(--color-brand, #7cf0c8) Dots
+float rise(vec2 w, float t) {
+  return 0.6 * sin(w.x * 0.7 + t) * sin(w.y * 0.45 - t * 0.7) + 0.4 * sin(w.x * 0.31 - w.y * 0.8 + t * 0.5);
+}
+void main() {
+  float t = u_time * speed;
+  vec2 p = centered();
+  float horizon = -0.3, eye = 0.5;
+  float below = p.y - horizon;
+  vec3 col = ground.rgb + dots.rgb * 0.07 * exp(-abs(below) * 9.0);
+  // A floor of dots seen from above it: a row's depth is the eye's height over its distance
+  // under the horizon. The swell lifts each dot, so a pixel asks the rows just before and behind
+  // the one it would see on a flat floor.
+  float row = floor(eye / max(below, 0.02) / pitch);
+  float amount = 0.0;
+  float soft = 1.0 / u_size.y;
+  for (int k = -2; k <= 2; k++) {
+    float z = (row + float(k) + 0.5) * pitch;
+    if (z < pitch * 0.4) continue;
+    float x = (floor(p.x * z / pitch) + 0.5) * pitch;
+    float high = rise(vec2(x, z) / pitch, t);
+    float lift = high * swell * 0.2 / (1.0 + 0.6 * z);
+    vec2 at = vec2(x / z, horizon + (eye - lift) / z);
+    float r = 0.1 * pitch / z;
+    float body = (1.0 - smoothstep(r - soft, r + soft, length(p - at))) * clamp(r / soft, 0.0, 1.0);
+    amount = max(amount, body * exp(-z * 0.3) * mix(1.0, 0.45 + 0.55 * (0.5 + 0.5 * high), swell));
+  }
+  fragColor = vec4(mix(col, dots.rgb, amount), 1.0);
+}
+`,
+  equaliser: `// @name Equaliser
+// @feel technical
+// @input speed number 0.6 0..2 Speed
+// @input bars number 24 6..64 Bars
+// @input gap number 0.3 0..0.8 Gap
+// @input ground color var(--color-ink, #0e1218) Ground
+// @input bar color var(--color-brand, #2fd3a3) Bars
+// @input peak color var(--color-paper, #f3f6fa) Peaks
+// How loud bar i is at time t, 0 to 1: a slow swell and a quicker beat, the low bars carrying more.
+float level(float i, float n, float t) {
+  float tilt = 1.0 - 0.45 * i / n;
+  float swell = noise(vec2(i * 0.31, t * 0.35));
+  float beat = noise(vec2(i * 1.7 + 9.0, t * 1.4));
+  return clamp(tilt * (0.16 + 0.55 * swell + 0.42 * beat * beat), 0.03, 1.0);
+}
+void main() {
+  float n = floor(bars + 0.5);
+  float t = u_time * speed;
+  vec2 edge = vec2(0.05, 0.1);
+  vec2 at = vec2((uv.x - edge.x) / (1.0 - 2.0 * edge.x), (1.0 - uv.y - edge.y) / (1.0 - 2.0 * edge.y));
+  vec3 col = ground.rgb;
+  if (at.x > 0.0 && at.x < 1.0) {
+    float i = floor(at.x * n);
+    float barWidth = u_size.x * (1.0 - 2.0 * edge.x) / n;
+    float inBar = smoothstep(-0.5, 0.5, (0.5 - 0.5 * gap - abs(fract(at.x * n) - 0.5)) * barWidth);
+    // Segments from the foot up; the top lit one fades in as the level rises through it.
+    float pitch = clamp(barWidth * 0.42, 5.0, 22.0);
+    float rows = floor(u_size.y * (1.0 - 2.0 * edge.y) / pitch);
+    float y = at.y * u_size.y * (1.0 - 2.0 * edge.y) / pitch;
+    float segment = floor(y);
+    float inSegment = smoothstep(-0.5, 0.5, (0.36 - abs(fract(y) - 0.5)) * pitch) * step(0.0, y) * step(y, rows);
+    float now = level(i, n, t) * rows;
+    // The cap stands where the bar last reached and falls from there.
+    float cap = now;
+    for (int k = 1; k < 4; k++) {
+      float back = float(k) * 0.25;
+      cap = max(cap, (level(i, n, t - back) - back * 0.5) * rows);
+    }
+    float lit = clamp(now - segment, 0.0, 1.0);
+    vec3 tone = mix(bar.rgb, peak.rgb, 0.3 * segment / rows);
+    col = mix(col, bar.rgb, 0.1 * inBar * inSegment);
+    col = mix(col, tone, inBar * inSegment * lit);
+    float capMark = 1.0 - smoothstep(-0.5, 0.5, (abs(y - cap - 1.0) - 0.36) * pitch);
+    col = mix(col, peak.rgb, inBar * capMark * step(y, rows + 1.0));
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  fluted: `// @name Fluted glass
+// @feel light
+// @input speed number 0.3 0..2 Speed
+// @input width number 28 8..120 Flute width
+// @input strength number 0.6 0..1 Refraction
+// @input first color var(--color-brand, #ff7a45) First
+// @input second color var(--color-paper, #f6ecff) Second
+// @input deep color var(--color-ink, #3a2a8c) Depth
+// What stands behind the glass: two broad lights drifting over a deep ground.
+vec3 behind(vec2 p, float t) {
+  float a = noise(p * 0.8 + vec2(t * 0.09, -t * 0.06));
+  float b = noise(p * 0.6 + vec2(-t * 0.05, t * 0.07) + 7.3);
+  vec3 col = mix(deep.rgb, first.rgb, smoothstep(0.25, 0.8, a));
+  return mix(col, second.rgb, smoothstep(0.4, 0.9, b));
+}
+void main() {
+  float t = u_time * speed;
+  float x = uv.x * u_size.x / width;
+  float i = floor(x), f = fract(x);
+  // Each flute is a lens: it shows a wider, mirrored slice of what is behind its own middle.
+  float lens = (f - 0.5) * (1.0 + strength * 5.0);
+  vec2 at = vec2((i + 0.5 - lens) * width / u_size.y, uv.y);
+  vec3 col = behind(at * 1.6, t);
+  float lit = pointed() ? u_pointer.x : 0.5 + 0.35 * sin(t * 0.5);
+  float side = 0.5 + 0.36 * clamp((lit - uv.x) * 2.5, -1.0, 1.0);
+  float edge = exp(-pow((f - side) / 0.05, 2.0));
+  float px = 1.0 / width;
+  float seam = smoothstep(0.0, 1.5 * px, min(f, 1.0 - f));
+  col *= mix(0.86, 1.0, sin(f * PI)) * mix(0.82, 1.0, seam);
+  col += edge * (0.05 + 0.12 * strength);
+  fragColor = vec4(col, 1.0);
+}
+`,
+  guilloche: `// @name Guilloche
+// @feel technical
+// @input speed number 0.2 0..2 Speed
+// @input petals number 12 3..32 Petals
+// @input rings number 6 2..16 Lines
+// @input ground color var(--color-paper, #eef0e6) Ground
+// @input line color var(--color-brand, #2f6b55) Lines
+void main() {
+  vec2 p = centered() * 2.0;
+  float r = length(p), th = atan(p.y, p.x);
+  float n = floor(petals + 0.5), lines = floor(rings + 0.5);
+  float t = u_time * speed * 0.25;
+  float pixel = 2.0 / u_size.y;
+  float halfLine = 0.55 * pixel;
+  // Bands of waves stand 0.3 apart; each is one wave drawn once per line, a step of its phase
+  // on, which braids it. Neighbouring bands turn against each other.
+  float apart = 0.3, swing = 0.19;
+  float nearest = floor(r / apart + 0.5);
+  // Each line takes three quarters of what is still bare, so crowded lines stay lines.
+  float bare = 1.0;
+  for (int db = -1; db <= 1; db++) {
+    float b = nearest + float(db);
+    if (b < 1.0) continue;
+    float waves = n * floor((b + 1.0) * 0.5);
+    float turn = (mod(b, 2.0) < 0.5 ? 1.0 : -1.0) * t;
+    for (int k = 0; k < 16; k++) {
+      if (float(k) >= lines) break;
+      float a = waves * th + TAU * float(k) / lines + turn;
+      float steep = swing * waves * cos(a) / max(r, 0.05);
+      float away = abs(r - b * apart - swing * sin(a)) / sqrt(1.0 + steep * steep);
+      bare *= 1.0 - 0.75 * (1.0 - smoothstep(halfLine - 0.5 * pixel, halfLine + 0.5 * pixel, away));
+    }
+  }
+  // The middle: a rose of the same lines.
+  if (nearest <= 1.0) {
+    // Where the rose's lines crowd under a pixel or two each, they thin out: a small one keeps a clear eye.
+    float room = 0.75 * smoothstep(0.0, 1.0, r / (lines * n * 0.5 * pixel));
+    for (int k = 0; k < 16; k++) {
+      if (float(k) >= lines) break;
+      float a = 0.5 * n * th + PI * float(k) / lines + t;
+      float reach = 0.17 * abs(sin(a));
+      float steep = 0.085 * n * cos(a) / max(r, 0.02);
+      float away = abs(r - reach) / sqrt(1.0 + steep * steep);
+      bare *= 1.0 - room * (1.0 - smoothstep(halfLine - 0.5 * pixel, halfLine + 0.5 * pixel, away));
+    }
+  }
+  fragColor = vec4(mix(line.rgb, ground.rgb, bare), 1.0);
+}
+`,
+  honeycomb: `// @name Honeycomb
+// @feel pattern
+// @input speed number 0.4 0..2 Speed
+// @input size number 44 14..160 Cell
+// @input wall number 0.08 0.02..0.3 Wall
+// @input ground color var(--color-ink, #1b1407) Walls
+// @input comb color var(--color-brand, #e9a21b) Cells
+// @input glow color var(--color-surface, #ffe9a6) Glow
+void main() {
+  float t = u_time * speed;
+  vec2 p = uv * u_size / size;
+  // Two offset square grids; the nearer centre of the two is the hexagon's.
+  vec2 s = vec2(1.0, 1.7320508), h = s * 0.5;
+  vec2 a = mod(p, s) - h, b = mod(p - h, s) - h;
+  vec2 g = dot(a, a) < dot(b, b) ? a : b;
+  // The cell's own number, whole: a centre a hair off zero would read another cell's.
+  vec2 id = floor((p - g) * vec2(2.0, 1.1547005) + 0.5);
+  vec2 q = abs(g);
+  float edge = 0.5 - max(q.x, dot(q, s * 0.5));
+  float px = 1.0 / size;
+  float inside = smoothstep(wall * 0.5 - px * 0.75, wall * 0.5 + px * 0.75, edge);
+  float lit = 0.5 + 0.5 * sin(dot(id, vec2(0.28, 0.27)) - t * 1.2 + hash(id) * 1.8);
+  lit = pow(lit, 4.0);
+  if (pointed()) lit = max(lit, exp(-length(p - g - u_pointer * u_size / size) * 0.55));
+  vec3 cellCol = mix(comb.rgb, glow.rgb, lit * 0.85) * (0.86 + 0.28 * smoothstep(0.0, 0.5, edge));
+  fragColor = vec4(mix(ground.rgb, cellCol, inside), 1.0);
+}
+`,
+  houndstooth: `// @name Houndstooth
+// @feel pattern
+// @input speed number 0.1 0..1 Drift
+// @input size number 56 16..240 Size
+// @input angle number 0 0..90 Angle
+// @input ground color var(--color-paper, #f1ece2) Ground
+// @input tooth color var(--color-ink, #1d1c1a) Tooth
+// 1 over the first half of every whole step of x, 0 over the second, about a pixel soft between.
+float firstHalf(float x) {
+  float d = abs(fract(x - 0.25) - 0.5) - 0.25;
+  float w = fwidth(x) * 0.7 + 1e-5;
+  return smoothstep(-w, w, d);
+}
+void main() {
+  vec2 px = rot(radians(angle)) * (uv - 0.5) * u_size + u_time * speed * size * 0.25;
+  // Four dark threads, four light, both ways, woven two over two under: where a dark thread
+  // crosses a light one the twill's diagonal decides which shows, and that draws the tooth.
+  float warp = firstHalf(px.x / size);
+  float weft = firstHalf(px.y / size);
+  float over = firstHalf((px.x + px.y) / size * 2.0);
+  fragColor = vec4(mix(ground.rgb, tooth.rgb, mix(weft, warp, over)), 1.0);
+}
+`,
+  kaleidoscope: `// @name Kaleidoscope
+// @feel playful
+// @input speed number 0.3 0..2 Speed
+// @input wedges number 8 3..16 Mirrors
+// @input zoom number 2.5 1..6 Zoom
+// @input first color var(--color-brand, #ff5a3c) First
+// @input second color var(--color-paper, #fff3d6) Second
+// @input third color var(--color-ink, #1d2a6b) Third
+void main() {
+  vec2 p = centered();
+  float t = u_time * speed;
+  float wedge = TAU / floor(wedges);
+  float a = atan(p.y, p.x) + t * 0.08;
+  a = abs(mod(a, wedge) - wedge * 0.5);
+  // The same slice of the picture in every mirror: flat glass shards, each picked from the three
+  // colours by a slow wash under them.
+  vec2 q = length(p) * vec2(cos(a), sin(a)) * zoom + vec2(t * 0.11, t * 0.07);
+  vec2 shard = cell(q * 1.5, t * 0.5);
+  float wash = noise(q * 0.7 - t * 0.05);
+  float pick = fract(wash * 2.2 + floor(shard.x * 4.0) * 0.37);
+  float px = zoom * 1.5 / u_size.y;
+  float lead = smoothstep(px, 0.015 + px * 3.0, shard.y - shard.x);
+  vec3 col = pick < 0.34 ? first.rgb : pick < 0.67 ? second.rgb : third.rgb;
+  col = mix(col, mix(first.rgb, second.rgb, wash), 0.18);
+  col *= mix(0.45, 1.0, lead) * (0.92 + 0.08 * shard.x);
+  fragColor = vec4(col, 1.0);
+}
+`,
+  knit: `// @name Knit
+// @feel material
+// @input stitch number 22 8..64 Stitch size
+// @input stripeEvery number 6 0..12 Stripe every
+// @input wool color var(--color-brand, #b5483a) Wool
+// @input stripe color var(--color-paper, #f1e7d6) Stripe
+void main() {
+  vec2 px = uv * u_size;
+  vec2 q = px / vec2(stitch, stitch * 0.72);
+  float side = fract(q.x) - 0.5;
+  float ax = abs(side);
+  // Each stitch is a V: its two legs run down to the middle of the column.
+  float along = q.y + ax * 1.5;
+  float row = floor(along);
+  float v = fract(along);
+  // The yarn is round: lit on its crown, dark where one row tucks under the next.
+  float crown = 1.0 - pow(abs(v - 0.5) * 2.0, 2.0);
+  float lit = 0.3 + 0.7 * pow(max(crown, 0.0), 0.6);
+  lit *= 0.72 + 0.28 * smoothstep(0.5, 0.36, ax);
+  lit *= 0.84 + 0.16 * smoothstep(0.0, 0.1, ax);
+  lit *= 1.0 + 0.07 * sign(side);
+  // Its plies, only where a stitch is large enough to show them.
+  float plies = 0.5 + 0.5 * sin((v * 2.0 - ax * 6.0) * TAU);
+  lit *= 1.0 - 0.1 * plies * smoothstep(12.0, 28.0, stitch);
+  // Fuzz and uneven dye.
+  lit += 0.1 * (noise(px * 0.7) - 0.5) + 0.07 * (noise(q * 0.4 + 7.0) - 0.5);
+  if (pointed()) {
+    vec2 d = (uv - u_pointer) * vec2(aspect(), 1.0);
+    lit *= 1.0 + 0.22 * exp(-dot(d, d) * 9.0);
+  }
+  float every = floor(stripeEvery + 0.5);
+  bool striped = every >= 1.0 && mod(row, every) < 0.5;
+  vec3 yarn = striped ? stripe.rgb : wool.rgb;
+  fragColor = vec4(yarn * mix(0.36, 1.1, clamp(lit, 0.0, 1.0)), 1.0);
+}
+`,
+  network: `// @name Network
+// @feel technical
+// @input speed number 0.4 0..2 Speed
+// @input density number 7 3..16 Density
+// @input reach number 1.1 0.7..1.6 Reach
+// @input ground color var(--color-ink, #0a1020) Ground
+// @input line color var(--color-brand, #5ea0ff) Lines
+// One point drifts in every cell of a grid, so a pixel only asks its nine nearest cells.
+vec2 point_(vec2 id, float t) {
+  vec2 h = hash2(id);
+  return id + 0.5 + 0.38 * sin(t * (0.4 + 0.6 * h.yx) + TAU * h);
+}
+float segment(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+void main() {
+  float t = u_time * speed;
+  float n = floor(density);
+  vec2 p = uv * vec2(aspect(), 1.0) * n;
+  float px = n / u_size.y;
+  vec2 id = floor(p);
+  vec2 pts[9];
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) pts[(y + 1) * 3 + x + 1] = point_(id + vec2(x, y), t);
+  vec2 near = pointed() ? u_pointer * vec2(aspect(), 1.0) * n : vec2(-99.0);
+  float lines = 0.0, dots = 0.0;
+  float dotR = max(1.6 * px, 0.022);
+  for (int i = 0; i < 9; i++) {
+    float lift = 1.0 + 2.0 * exp(-length(pts[i] - near) * 1.2);
+    float d = length(p - pts[i]);
+    dots = max(dots, (1.0 - smoothstep(dotR, dotR + 1.2 * px, d)) * min(lift, 1.6) / 1.6 + 0.25 * exp(-d * d / (px * px * 60.0)) * (lift - 1.0));
+    if (i == 4) continue;
+    float far = length(pts[4] - pts[i]);
+    float w = (1.0 - smoothstep(0.4 * px, 1.4 * px, segment(p, pts[4], pts[i]))) * smoothstep(reach, reach * 0.45, far);
+    lines = max(lines, w);
+  }
+  // The four lines that cross this cell between its side neighbours.
+  for (int i = 0; i < 4; i++) {
+    vec2 a = pts[i < 2 ? 1 : 7], b = pts[mod(float(i), 2.0) < 1.0 ? 3 : 5];
+    float w = (1.0 - smoothstep(0.4 * px, 1.4 * px, segment(p, a, b))) * smoothstep(reach, reach * 0.45, length(a - b));
+    lines = max(lines, w);
+  }
+  vec3 col = mix(ground.rgb, line.rgb, clamp(lines * 0.6 + dots, 0.0, 1.0));
+  fragColor = vec4(col, 1.0);
+}
+`,
+  petals: `// @name Petals
+// @feel weather
+// @input speed number 0.35 0..2 Speed
+// @input amount number 0.55 0..1 Amount
+// @input wind number 0.3 -1..1 Wind
+// @input ground color var(--color-paper, #f3ecec) Ground
+// @input petal color var(--color-brand, #f0a2b6) Petals
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0);
+  float t = u_time * speed;
+  vec3 col = mix(ground.rgb, petal.rgb, 0.05 + 0.1 * uv.y + 0.08 * (noise(p * 1.6 + 4.0) - 0.5));
+  // Four depths, far to near: the far ones small and sharp, the near ones large and out of focus.
+  for (int i = 3; i >= 0; i--) {
+    float depth = float(i) / 3.0;
+    float cells = 2.6 + depth * 7.5;
+    vec2 q = p * cells;
+    q.y -= t * cells * (0.34 - 0.2 * depth);
+    q.x -= t * wind * cells * 0.22 + 0.35 * sin(q.y * 0.7 + float(i) * 2.1);
+    vec2 id = floor(q), f = fract(q) - 0.5;
+    float r = hash(id + float(i) * 17.3);
+    if (r > amount) continue;
+    float own = hash(id + 2.7);
+    float turn = t * (0.6 + own * 1.3) + own * 40.0;
+    vec2 g = rot(0.7 * turn + own * 9.0) * (f - (hash2(id + 5.1) - 0.5) * 0.4);
+    g.y /= 0.3 + 0.7 * abs(cos(turn));
+    vec2 s = g / (0.13 + 0.08 * own);
+    // Round at one end with a small notch, narrow at the other.
+    float d = length(vec2(s.x, s.y * (1.5 + 0.5 * s.x))) - 1.0;
+    d = max(d, 0.24 - length(s + vec2(1.06, 0.0)));
+    float blur = mix(0.42, 0.07, depth);
+    float cover = 1.0 - smoothstep(-blur, blur, d);
+    vec3 tint = mix(petal.rgb, ground.rgb, 0.4 * hash(id + 8.3) + 0.12 * s.x);
+    col = mix(col, tint, cover * mix(0.78, 0.5, depth));
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  ridges: `// @name Ridgelines
+// @feel retro
+// @input speed number 0.3 0..2 Speed
+// @input count number 22 8..40 Lines
+// @input height number 0.5 0..1 Height
+// @input ground color var(--color-ink, #0c0c0e) Ground
+// @input line color var(--color-paper, #f2f0ea) Lines
+void main() {
+  float t = u_time * speed;
+  float n = floor(count);
+  float x = (uv.x - 0.5) * aspect();
+  float top = 0.2, gap = 0.68 / n;
+  float tall = height * 0.36;
+  // Tallest in the middle, flat at the sides, as a pulse seen many times over.
+  float middle = 0.12 + 0.88 * exp(-pow(x * 2.1, 2.0));
+  float w = 1.1 / u_size.y;
+  float amount = 0.0;
+  // From the front line back: the first whose crest stands above this pixel hides the rest.
+  for (int i = 39; i >= 0; i--) {
+    float f = float(i);
+    if (f >= n) continue;
+    float base = top + (f + 1.0) * gap;
+    if (base - tall > uv.y + w * 2.0) continue;
+    float crest = noise(vec2(x * 5.0 + f * 13.7, t * 0.35 + f * 0.37));
+    crest = (crest * crest * 1.6 + 0.25 * noise(vec2(x * 17.0 - f * 5.1, t * 0.5 + f))) / 1.85;
+    float d = uv.y - (base - crest * tall * middle);
+    amount = max(amount, 1.0 - smoothstep(w * 0.5, w * 1.6, abs(d)));
+    if (d > 0.0) break;
+  }
+  float edge = smoothstep(0.5, 0.42, abs(uv.x - 0.5) * (1.0 + 0.1 * aspect()));
+  fragColor = vec4(mix(ground.rgb, line.rgb, amount * (0.25 + 0.75 * edge)), 1.0);
+}
+`,
+  sand: `// @name Sand
+// @feel material
+// @input speed number 0.15 0..1 Creep
+// @input ripple number 44 14..160 Ripple size
+// @input lightAngle number 30 0..360 Light angle
+// @input sand color var(--color-paper, #e2c79a) Sand
+// @input shade color var(--color-muted, #8a6a45) Shade
+// How high the sand stands: ripples across the wind, a short steep face then a long gentle one.
+float height(vec2 p, float t) {
+  // Crests wander and crowd from place to place, so they fork and die out.
+  float bend = 2.8 * noise(p * vec2(0.08, 0.15) + 3.0) + 1.2 * noise(p * vec2(0.2, 0.33) + 21.0);
+  float s = fract(p.x + bend - t);
+  float face = s < 0.34 ? s / 0.34 : (1.0 - s) / 0.66;
+  face = face * face * (3.0 - 2.0 * face);
+  return face * smoothstep(0.12, 0.7, noise(p * 0.19 + 40.0));
+}
+void main() {
+  vec2 px = uv * u_size;
+  vec2 p = px / ripple;
+  float t = u_time * speed * 0.3;
+  float a = radians(lightAngle);
+  vec2 l = vec2(cos(a), -sin(a));
+  float here = height(p, t);
+  float slope = (height(p + l * 0.07, t) - here) / 0.07;
+  // A face that climbs toward the light turns away from it.
+  float lean = 0.5 * slope;
+  float lit = clamp(0.5 + 0.5 * (0.5 - lean) / sqrt(1.0 + lean * lean), 0.0, 1.0);
+  lit *= 0.86 + 0.28 * fbm(p * 0.13 + 9.0);
+  float grain = hash(floor(px));
+  lit += 0.07 * (grain - 0.5) + 0.16 * step(0.994, hash(floor(px) + 3.3)) * lit;
+  fragColor = vec4(mix(shade.rgb, sand.rgb, 0.18 + 0.82 * clamp(lit, 0.0, 1.0)), 1.0);
+}
+`,
+  scallops: `// @name Scallops
+// @feel pattern
+// @input speed number 0.3 0..2 Shimmer
+// @input size number 72 24..240 Size
+// @input rings number 4 2..8 Rings
+// @input ground color var(--color-paper, #f2ede3) Ground
+// @input line color var(--color-brand, #1f4e79) Lines
+void main() {
+  // One scale is 1 wide; rows stand a quarter apart, every other one half a scale along,
+  // and a lower row lies over the one above it.
+  vec2 p = uv * u_size / size;
+  float n = floor(rings + 0.5);
+  float lowest = floor((p.y + 0.5) / 0.25);
+  vec2 centre = vec2(0.0);
+  float d = 1.0;
+  for (int k = 0; k < 6; k++) {
+    float j = lowest - float(k);
+    float along = 0.5 * mod(j, 2.0);
+    vec2 c = vec2(floor(p.x - along + 0.5) + along, j * 0.25);
+    float dist = length(p - c) * 2.0;
+    if (dist < 1.0) { centre = c; d = dist; break; }
+  }
+  // Rings at even steps, the outermost whole inside its scale.
+  float halfLine = max(0.7, size * 0.011);
+  float radius = 0.5 * size;
+  float x = d / (1.0 - 1.3 * halfLine / radius) * n;
+  float nearest = max(1.0, floor(x + 0.5));
+  float away = abs(x - nearest) / n * radius;
+  float mark = 1.0 - smoothstep(halfLine - 0.6, halfLine + 0.6, away);
+  float glint = 0.5 + 0.5 * sin(TAU * (0.22 * centre.x + 0.5 * centre.y) - u_time * speed * 1.2);
+  float core = 1.0 - smoothstep(-0.6, 0.6, (x - 1.0) / n * radius);
+  vec3 col = mix(ground.rgb, line.rgb, 0.05 * (1.0 - d) + core * 0.3 * glint);
+  col = mix(col, line.rgb, mark * (0.55 + 0.45 * glint));
+  fragColor = vec4(col, 1.0);
+}
+`,
+  sunflower: `// @name Sunflower
+// @feel pattern
+// @input speed number 0.3 0..2 Turn
+// @input seeds number 900 100..2400 Seeds
+// @input seedSize number 0.8 0.3..1 Seed size
+// @input ground color var(--color-brand, #f2b632) Ground
+// @input seed color var(--color-ink, #2a2018) Seeds
+// Seed k stands at the golden angle times k, at a distance of the root of k.
+const float GOLDEN = 2.39996323;
+void main() {
+  float turn = u_time * speed * 0.05;
+  vec2 p = rot(turn) * centered();
+  float n = floor(seeds);
+  float rim = 0.5 * length(vec2(aspect(), 1.0));
+  float c = rim / sqrt(n);
+  float r = length(p), th = atan(p.y, p.x);
+  float k0 = r * r / (c * c);
+  // Seeds k + F stand beside seed k for the two Fibonacci numbers F near 2.4 roots of k; with
+  // them as steps, the seed nearest this pixel is one of a few around where the steps meet it.
+  float order = max(2.0, floor(log(2.37 * sqrt(max(k0, 1.0)) * 2.236068) / 0.4812118));
+  float fa = floor(pow(1.618034, order) / 2.236068 + 0.5);
+  float fb = floor(pow(1.618034, order + 1.0) / 2.236068 + 0.5);
+  float da = (fract(fa * GOLDEN / TAU + 0.5) - 0.5) * TAU;
+  float db = (fract(fb * GOLDEN / TAU + 0.5) - 0.5) * TAU;
+  float det = fa * db - fb * da;
+  float i0 = floor((k0 * db - fb * th) / det);
+  float j0 = floor((fa * th - k0 * da) / det);
+  float best = 9.0, bestK = 0.0;
+  for (int a = -1; a <= 2; a++) for (int b = -1; b <= 2; b++) {
+    float k = (i0 + float(a)) * fa + (j0 + float(b)) * fb;
+    if (k < 0.0 || k >= n) continue;
+    float away = length(p - c * sqrt(k) * vec2(cos(k * GOLDEN), sin(k * GOLDEN)));
+    if (away < best) { best = away; bestK = k; }
+  }
+  // Seeds grow toward the rim, and where the pointer is.
+  float grown = mix(0.45, 1.0, sqrt(bestK / n));
+  if (pointed()) {
+    vec2 d = p - rot(turn) * ((u_pointer - 0.5) * vec2(aspect(), 1.0));
+    grown = min(1.0, grown + 0.5 * exp(-dot(d, d) * 26.0));
+  }
+  float radius = 0.92 * c * seedSize * grown;
+  float pixel = 1.0 / u_size.y;
+  float mark = 1.0 - smoothstep(-0.75 * pixel, 0.75 * pixel, best - radius);
+  vec3 col = mix(ground.rgb, seed.rgb, 0.16 * (1.0 - smoothstep(0.0, rim, r)));
+  col = mix(col, seed.rgb, mark);
+  fragColor = vec4(col, 1.0);
+}
+`,
+  watercolour: `// @name Watercolour
+// @feel organic
+// @input speed number 0.1 0..1 Speed
+// @input scale number 1 0.4..3 Bloom size
+// @input edge number 0.6 0..1 Dried edge
+// @input paper color var(--color-paper, #f6f1e6) Paper
+// @input first color var(--color-brand, #2f6db0) First
+// @input second color var(--color-muted, #d76c7c) Second
+// How much pigment one wash left here: thin in its middle, gathered where its edge dried.
+float wash(float field, float level, float dried) {
+  float body = smoothstep(level - 0.03, level + 0.03, field);
+  float rim = body * (1.0 - smoothstep(level + 0.015, level + 0.09, field));
+  float pool = 0.3 + 0.3 * smoothstep(level, level + 0.3, field);
+  return body * pool + rim * dried * 0.6;
+}
+void main() {
+  vec2 px = uv * u_size;
+  vec2 p = px / (230.0 * scale);
+  float t = u_time * speed * 0.15;
+  vec2 bend = vec2(noise(p * 1.7 + 2.0), noise(p * 1.7 + 23.0)) - 0.5;
+  float a = fbm(p * 1.1 + bend * 0.7 + vec2(t, 0.0));
+  float b = fbm(p * 0.9 - bend * 0.6 + vec2(11.0, 5.0 - t));
+  // The paper's tooth: pigment settles into it.
+  float tooth = 0.6 * noise(px / 2.3) + 0.4 * noise(px / 6.0);
+  float one = clamp(wash(a, 0.52, edge) * (0.78 + 0.44 * tooth), 0.0, 1.0);
+  float two = clamp(wash(b, 0.56, edge) * (0.78 + 0.44 * tooth), 0.0, 1.0);
+  vec3 col = paper.rgb * (0.965 + 0.05 * tooth);
+  col = mix(col, first.rgb, one);
+  col = mix(col, second.rgb, two * (1.0 - 0.35 * one));
+  // Where the two lie over each other the paper shows through less.
+  col *= 1.0 - 0.14 * one * two;
+  fragColor = vec4(col, 1.0);
+}
+`,
 };
 
 export const SHADER_GALLERY: ReadonlyArray<GalleryShader> = Object.entries(SOURCES).map(

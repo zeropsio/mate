@@ -7,14 +7,30 @@
  * - `data-go="back"`: back to the screen before;
  * - `data-open="menu.html"`: opens that screen over this one (a menu, a dialog);
  * - `data-close`: closes the screen standing over the others;
- * - `data-motion="slide | fade | up | none"`: how the next screen comes in; none by default.
+ * - `data-motion`: how the next screen comes in: `slide` from the right, `slide-right` from the
+ *   left, `up` from below, `down` from above, `fade`, or `smart`: what both screens hold under one
+ *   name moves from its place on the one to its place on the other; at once by default, and at
+ *   once wherever less motion is asked for.
+ *
+ * Every way a design plays (Play, its folder, a public link, its React) moves by the browser's own
+ * view transitions and by the same rule: an element that moves is marked with its name
+ * (`MOVE_ATTRIBUTE`, `withMoves`), and how each motion looks is one stylesheet (`MOTION_CSS`) read
+ * off two attributes of the page's root while the transition runs.
  *
  * A screen is named by its file, relative to the design (`./checkout.html`, `checkout` too). An
  * address of anything else (another site, `#top`, `mailto:`) is no press of the prototype.
  */
 import type { NodeId, ScreenEdit, ScreenTree } from "../model.ts";
 
-export const PLAY_MOTIONS = ["none", "slide", "fade", "up"] as const;
+export const PLAY_MOTIONS = [
+  "none",
+  "fade",
+  "slide",
+  "slide-right",
+  "up",
+  "down",
+  "smart",
+] as const;
 export type PlayMotion = (typeof PLAY_MOTIONS)[number];
 
 /** What a press does in the prototype. */
@@ -184,3 +200,93 @@ export function playStep(state: PlayState, press: PlayPress): PlayState {
     }
   }
 }
+
+/**
+ * On an element that moves when the next screen comes in `smart`: its name as the browser's
+ * `view-transition-name` takes it. An element of the same name on the next screen is where it
+ * goes; one written by the Mate stands as written.
+ */
+export const MOVE_ATTRIBUTE = "data-move";
+
+/** The longest a moving element's name is in the page. */
+const MOVE_NAME_LENGTH = 48;
+
+/**
+ * Each element of a screen that may move to the next, by its name in the page: an element's name
+ * as every surface says it (`label`: given, its component, its words, what it is), where no other
+ * element of the screen has it, and where the Mate wrote none (`MOVE_ATTRIBUTE`). Two names that
+ * read the same in the page are no name. The screen's body never moves: it is the screen.
+ */
+export function moveNames(tree: ScreenTree): ReadonlyMap<NodeId, string> {
+  const byName = new Map<string, NodeId[]>();
+  for (const node of tree.nodes.values()) {
+    if (node.id === tree.body || node.attributes.has(MOVE_ATTRIBUTE)) continue;
+    const name = node.label
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/gu, "")
+      .slice(0, MOVE_NAME_LENGTH);
+    if (name === "") continue;
+    const ident = `m-${name}`;
+    byName.set(ident, [...(byName.get(ident) ?? []), node.id]);
+  }
+  const out = new Map<NodeId, string>();
+  for (const [name, nodes] of byName) if (nodes.length === 1) out.set(nodes[0]!, name);
+  return out;
+}
+
+/**
+ * The screen's file with each element that may move marked by its name (`moveNames`), the rest
+ * as written: what Play, the folder and React draw from.
+ */
+export function withMoves(text: string, tree: ScreenTree): string {
+  const marks = [...moveNames(tree)]
+    .map(([node, name]) => {
+      const start = tree.nodes.get(node)!.startTag;
+      // Before the start tag's end, and before the slash of a tag that closes itself.
+      const end = text[start[1] - 2] === "/" ? start[1] - 2 : start[1] - 1;
+      return { at: end, mark: ` ${MOVE_ATTRIBUTE}="${name}"` };
+    })
+    .sort((a, b) => b.at - a.at);
+  let out = text;
+  for (const { at, mark } of marks) out = out.slice(0, at) + mark + out.slice(at);
+  return out;
+}
+
+/** The page's root holds the motion under way by these, while its transition runs. */
+export const MOTION_ROOT = { motion: "data-design-motion", back: "data-design-back" } as const;
+
+/** How long a screen takes to come in, and how. */
+export const MOTION_MS = 260;
+export const MOTION_EASE = "cubic-bezier(0.2, 0, 0, 1)";
+
+/** Where a screen that slides comes in from: it goes back out the same way. */
+export const SLIDE_FROM = {
+  slide: "translateX(100%)",
+  "slide-right": "translateX(-100%)",
+  up: "translateY(100%)",
+  down: "translateY(-100%)",
+} as const satisfies Readonly<Record<Exclude<PlayMotion, "none" | "fade" | "smart">, string>>;
+
+/**
+ * How each motion looks, as the browser's view transitions draw it, for every page that plays:
+ * a sliding screen comes in over the one it replaces, and going back the one above leaves the way
+ * it came over the one beneath; fade crosses the two; smart crosses them too, while what both
+ * hold under one name moves from its place to its new one. A page's own transitions (none of
+ * this root's attributes) are left as they are.
+ */
+export const MOTION_CSS = [
+  `html[${MOTION_ROOT.motion}]::view-transition-group(*),html[${MOTION_ROOT.motion}]::view-transition-old(*),html[${MOTION_ROOT.motion}]::view-transition-new(*){animation-duration:${String(MOTION_MS)}ms;animation-timing-function:${MOTION_EASE}}`,
+  ...Object.entries(SLIDE_FROM).flatMap(([motion, from]) => {
+    const on = `html[${MOTION_ROOT.motion}="${motion}"]`;
+    return [
+      `@keyframes design-${motion}{from{transform:${from}}}`,
+      `${on}::view-transition-old(root),${on}::view-transition-new(root){mix-blend-mode:normal}`,
+      `${on}:not([${MOTION_ROOT.back}])::view-transition-old(root){animation:none}`,
+      `${on}:not([${MOTION_ROOT.back}])::view-transition-new(root){animation-name:design-${motion}}`,
+      `${on}[${MOTION_ROOT.back}]::view-transition-new(root){animation:none}`,
+      `${on}[${MOTION_ROOT.back}]::view-transition-old(root){z-index:1;animation-name:design-${motion};animation-direction:reverse;animation-fill-mode:forwards}`,
+    ];
+  }),
+].join("\n");

@@ -230,7 +230,7 @@ it("DIO-SITEWAY: Every page of a design handed on leads to the page before it, t
   );
 });
 
-// witness: packages/shared/src/design/io/site.ts | const page = local(screen.page).replace( → const page = local(screen.page.replace(/<script>[\s\S]*?<\/script>/gu, "")).replace(
+// witness: packages/shared/src/design/io/site.ts | const page = local(screen.page) → const page = local(screen.page.replace(/<script>[\s\S]*?<\/script>/gu, ""))
 it("DIO-SITERUNS: A screen in the folder runs what Play runs: the page Play loads goes out with the design's own script in it, before the folder's presses; breaks: a press that leads on once its form is complete works in Play and is dead in the folder and at a link", () => {
   const own = `document.querySelector("[data-review-button]").setAttribute("data-go", "thank-you");`;
   const { document } = composeScreen({
