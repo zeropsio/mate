@@ -23,7 +23,7 @@ export type ChangeDiscussionRead =
 /** Phases in which a stream says why it does not read, rather than that it is reading. */
 const FAILING: ReadonlySet<string> = new Set(["recovering", "refused"]);
 
-const NOT_ANSWERING = "HQ is not answering right now.";
+const NOT_ANSWERING = "No answer right now.";
 
 /**
  * A scope's failure in the words HQ's own answers say it with (`hqRefusalWords`). HQ's scope error
@@ -36,7 +36,7 @@ function words(fault: StreamFault): string {
   if (fault.outcome !== "definitive-refusal")
     return code === "zerops_unanswered" ? ZEROPS_UNANSWERED : NOT_ANSWERING;
   if (code === undefined) return fault.message;
-  const named = fault.message !== `HQ could not read this (${code}).`;
+  const named = fault.message !== `This could not be read (${code}).`;
   return hqRefusalWords({ code, reason: named ? fault.message : undefined });
 }
 

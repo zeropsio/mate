@@ -15,7 +15,7 @@ it("ZV187: A kept, asked or deleting project's code is said in one sentence that
       "Archive has no Mate. Its code is kept and billed as storage.",
     ],
     [{ kind: "kept", holds: "setup" }, "Archive has no Mate. Only its setup is kept."],
-    [{ kind: "asked" }, "Archive has no Mate. HQ asks whether to keep its code."],
+    [{ kind: "asked" }, "Archive has no Mate any more."],
     [{ kind: "deleting", placed: false, phase: "going" }, "Archive is being deleted."],
     [{ kind: "in-use", mate: true, leaving: false }, undefined],
     [{ kind: "unread" }, undefined],
@@ -136,7 +136,7 @@ it("ZV182: A project's standing has one set of words, and says which of them sta
   const rows: ReadonlyArray<
     readonly [CodeStanding, { words: string; notice: boolean } | undefined]
   > = [
-    [{ kind: "unread" }, { words: "Checking what HQ holds…", notice: false }],
+    [{ kind: "unread" }, { words: "Checking its code…", notice: false }],
     [
       { kind: "in-use", mate: true, leaving: true },
       { words: "Deletion is still in progress.", notice: true },

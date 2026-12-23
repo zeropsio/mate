@@ -98,7 +98,7 @@ export function makeArtifacts(options: {
         if (closed)
           return yield* Effect.fail({
             outcome: "uncertain-acceptance" as const,
-            message: "The account changed before HQ answered.",
+            message: "The account changed before the answer came.",
           });
         const listed = spec({ orgId, appId });
         const held = readsOfState(store.state()).fact("hqAppArtifacts", listed.id);

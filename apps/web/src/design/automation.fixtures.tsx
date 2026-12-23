@@ -28,7 +28,7 @@ const known = <T,>(held: T): SettingValue<T> => ({
   checking: false,
 });
 const READING = { state: "reading" } as const;
-const FAILED = { state: "failed", words: "HQ is not answering right now." } as const;
+const FAILED = { state: "failed", words: "No answer right now." } as const;
 
 function controls<
   F extends

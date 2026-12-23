@@ -89,7 +89,7 @@ export function StorageLimit({
       },
       (cause: unknown) => {
         setPending(false);
-        setError(failureWords(cause, "HQ did not take this change."));
+        setError(failureWords(cause, "The change wasn't saved."));
       },
     );
   };

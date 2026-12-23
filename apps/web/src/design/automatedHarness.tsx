@@ -326,7 +326,7 @@ function Harness() {
                 onSet={nothing}
                 onStop={nothing}
                 read={NONE}
-                reposFailure="HQ is not answering right now."
+                reposFailure="No answer right now."
                 reposRead={false}
               />
               <AppIntakeView

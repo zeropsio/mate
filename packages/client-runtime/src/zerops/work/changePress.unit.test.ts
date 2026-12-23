@@ -156,7 +156,7 @@ it("WSA-PRESSNOTSENT: A press answered in the tab because HQ was out of reach is
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |       if (act.unsent === true) return { kind: "not-sent" }; →       if (act.unsent === true) return { kind: "refused", reason: act.reason ?? undefined };
 it("WSA-MERGEUNSENT: A Merge whose attempt never reached HQ is not sent and may be pressed again, and one HQ refused is refused; breaks: a Merge HQ was not answering said as HQ refusing it", () => {
-  const notAnswering = "HQ is not answering right now.";
+  const notAnswering = "No answer right now.";
   expect([
     mergeAttemptOutcome({
       stage: "failed",

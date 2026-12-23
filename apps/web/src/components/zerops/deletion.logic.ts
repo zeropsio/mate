@@ -940,9 +940,9 @@ export function deletionReview(input: {
   const busy = mates.find((each) => each.adoption === "held");
   const missing =
     busy !== undefined
-      ? `HQ is setting up ${busy.name}. Delete opens once it is done.`
+      ? `${busy.name} is being set up. Delete opens once it is done.`
       : holdings === undefined
-        ? "Reading what HQ holds."
+        ? "Reading what the project holds."
         : actionGone.length === 0 && place !== "gone"
           ? "Nothing is set to go."
           : asked?.slide !== undefined
@@ -1217,17 +1217,17 @@ export function deletionPageWords(name: string) {
     title: `Delete ${name}`,
     line: "Nothing is deleted until you press Delete at the end.",
     running:
-      "You can leave this page. HQ finishes the deletion, and every device shows how far it got.",
+      "You can leave this page. The deletion goes on without it, and every device shows how far it got.",
     runningTitle: `Deleting ${name}`,
     nothing: "Nothing in Platform.",
-    reading: "Reading the project from HQ",
+    reading: "Reading the project",
     gone: "This project is gone.",
     cancel: "Cancel",
     again: "Delete again",
     waitingFor: "waiting for",
     goes: "Goes",
     stays: "Stays",
-    holdingsReading: "Reading what HQ holds",
+    holdingsReading: "Reading what the project holds",
   };
 }
 

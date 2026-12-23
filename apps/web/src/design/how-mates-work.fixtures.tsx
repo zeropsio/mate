@@ -236,11 +236,11 @@ export const howMatesWorkFixtures = {
   },
   failed: {
     organization: {
-      follow: follow({ kind: "failed", words: "HQ is not answering right now." }),
+      follow: follow({ kind: "failed", words: "No answer right now." }),
       personas: personas({
         state: "failed",
         templates: [],
-        failure: "HQ is not answering right now.",
+        failure: "No answer right now.",
       }),
       autoUpdate: autoUpdate({
         enabled: null,
@@ -248,7 +248,7 @@ export const howMatesWorkFixtures = {
         words: "Policy unavailable",
         retryRead: true,
       }),
-      tierTags: tierTags({ kind: "failed", words: "HQ is not answering right now." }),
+      tierTags: tierTags({ kind: "failed", words: "No answer right now." }),
       hq: hq({
         ...HQ_RUNNING,
         state: null,

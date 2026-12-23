@@ -493,9 +493,7 @@ it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its re
   expect(
     at({ review: { kind: "failed", reason: "Only Ada releases here.", refused: true } }),
   ).toEqual({ refused: "Only Ada releases here." });
-  expect(at({ review: { kind: "failed", reason: "HQ is not answering right now." } })).toBe(
-    "clear",
-  );
+  expect(at({ review: { kind: "failed", reason: "No answer right now." } })).toBe("clear");
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   input.start !== undefined && input.start.over === input.reviewing ? input.start : undefined; →   input.start;

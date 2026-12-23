@@ -178,7 +178,7 @@ export function useFlowVerbs(): FlowVerbs {
         progress.stage === "refused"
           ? progress.reason
           : progress.stage === "unsent"
-            ? (progress.reason ?? "HQ could not be reached.")
+            ? (progress.reason ?? "The connection failed.")
             : progress.stage === "uncertain"
               ? HQ_WRITE_UNCERTAIN
               : null;

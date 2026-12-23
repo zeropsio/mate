@@ -26,7 +26,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
  * already repaired once by the request) is the read's refusal, and only its transient faults retry.
  */
 export function credentialFailure(cause: unknown): StreamFault {
-  const message = failureWords(cause, "HQ could not read this repository.");
+  const message = failureWords(cause, "This repository couldn't be read.");
   if (cause instanceof ZeropsApiError) {
     const fault = zeropsFault(cause);
     return fault.outcome === "transient"
@@ -91,7 +91,7 @@ export function makeGitCredentialReads(store: AccountStore, api: Pick<HqApi, "gi
               scopes: [scope],
               repairSession: Effect.fail({
                 outcome: "definitive-refusal",
-                message: "Sign in to HQ again.",
+                message: "Sign in again.",
               } satisfies StreamFault),
               attempt: () =>
                 Effect.gen(function* () {

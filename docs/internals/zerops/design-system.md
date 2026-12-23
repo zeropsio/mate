@@ -101,7 +101,9 @@ One word for each thing:
 
 - **HQ** — the shared headquarters app, with one tenant per organization. Organizations do not create an HQ project.
   hq.zerops.io (billing, top-ups, tokens) is HQ too. Copy never says "Zerops" as a place: the
-  products are Platform (app.zerops.io), Box, Mate and HQ.
+  products are Platform (app.zerops.io), Box, Mate and HQ. Code, its repository pages, their dialogs and
+  the shared words for a failed read or press never name HQ: a person there does not know it, so they say
+  what happened ("Couldn't read this repository again.").
 - **project** — what the menu lists. Source words: environment (a server connection), application, an HQ application.
   A Zerops project beside an application is called by its name. A Zerops-level part of a project is Dev (a Mate's
   project), a Stage, Production, or a Zerops project running no Mate that is neither Stage nor Production, called by

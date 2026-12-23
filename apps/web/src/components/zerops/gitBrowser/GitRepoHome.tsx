@@ -45,7 +45,7 @@ function HomeAt({
             <Failure
               size="line"
               role="alert"
-              cause="HQ could not read this repository again. Showing the last read source."
+              cause="Couldn't read this repository again. Showing the last read source."
               action={
                 <Button variant="ghost" size="sm" disabled={top.busy} onClick={again}>
                   Read again

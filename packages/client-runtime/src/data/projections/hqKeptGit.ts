@@ -6,7 +6,7 @@ import { operationProgress } from "./operation.ts";
 
 /** A lost answer stays pending under its request: the person waits for HQ's record, never repeats it. */
 export const KEPT_GIT_UNCONFIRMED =
-  "HQ has not confirmed your answer. Do not answer again: the question closes when HQ records it. Reload to read HQ's record.";
+  "Your answer isn't confirmed yet. Don't answer again: the question closes once it is recorded. Reload to check.";
 
 export interface KeptGitQuestionView {
   readonly question: KeptGitQuestion;
@@ -38,11 +38,11 @@ export const hqKeptGitQuestions: Projection<string, ReadonlyArray<KeptGitQuestio
             progress === null
               ? null
               : retryable
-                ? (progress.reason ?? "HQ did not take this answer.")
+                ? (progress.reason ?? "Your answer wasn't taken.")
                 : progress.stage === "uncertain" || progress.stage === "unresolved"
                   ? KEPT_GIT_UNCONFIRMED
                   : progress.stage === "done"
-                    ? "Answer sent. Waiting for HQ to close this question."
+                    ? "Answer sent. This question closes in a moment."
                     : "Sending your answer…",
         },
       ];

@@ -34,9 +34,9 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 /** What a person is told when HQ already runs as many heavy reads as it takes, by the read. */
 const GIT_BROWSE_BUSY: Partial<Record<GitBrowseRead, string>> = {
-  grep: "HQ is busy with other searches. Read again in a moment.",
-  blame: "HQ is too busy to read this blame now. Read again in a moment.",
-  archive: "HQ is too busy to make this archive now. Read again in a moment.",
+  grep: "Too many searches are running. Read again in a moment.",
+  blame: "This blame can't be read right now. Read again in a moment.",
+  archive: "This archive can't be made right now. Read again in a moment.",
 };
 
 /**
@@ -46,7 +46,7 @@ const GIT_BROWSE_BUSY: Partial<Record<GitBrowseRead, string>> = {
 const gitBrowseFailure =
   (read: GitBrowseRead) =>
   (cause: unknown): StreamFault => {
-    const message = failureWords(cause, "HQ could not read this repository.");
+    const message = failureWords(cause, "This repository couldn't be read.");
     if (cause instanceof HqError) {
       if (cause.code === "busy")
         return { outcome: "transient", message: GIT_BROWSE_BUSY[read] ?? message };
@@ -145,7 +145,7 @@ export function makeGitBrowseReads(
               scopes: [scope],
               repairSession: Effect.fail({
                 outcome: "definitive-refusal",
-                message: "Sign in to HQ again.",
+                message: "Sign in again.",
               } satisfies StreamFault),
               attempt: () =>
                 Effect.gen(function* () {

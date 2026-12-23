@@ -1122,7 +1122,7 @@ export function hqNavigationLink(options: {
                   : message.disposition === "refused"
                     ? "definitive-refusal"
                     : "transient",
-                message: message.reason ?? `HQ could not read this (${message.code}).`,
+                message: message.reason ?? `This could not be read (${message.code}).`,
                 code: message.code,
               };
               if (message.disposition === "refused") {

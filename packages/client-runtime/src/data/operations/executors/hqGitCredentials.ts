@@ -31,13 +31,13 @@ export function makeGitCredentialExecutor(options: {
               : {
                   outcome: "uncertain-acceptance" as const,
                   message:
-                    "HQ may have taken the action. Read the password list before creating another password.",
+                    "This may have gone through. Read the password list before creating another password.",
                 },
         });
         if (!options.current())
           return yield* Effect.fail({
             outcome: "uncertain-acceptance",
-            message: "The account changed before HQ answered.",
+            message: "The account changed before the answer came.",
           } as const);
         if (credential !== null) options.revealed(requestId, credential);
         const result =

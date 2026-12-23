@@ -1646,7 +1646,7 @@ const HQ_TAKING_LONG = "Mate is taking long to answer.";
  * How long the door and every write wait for HQ's answer. HQ reads the org from Zerops for each,
  * which took tens of seconds on a slow Zerops (measured 2026-10-03): a door given up at 20 s threw
  * HQ's answer away, and the next caller minted another throwaway for a door queued behind the
- * first; a release given up at 20 s told the person "HQ could not be reached." of a release under
+ * first; a release given up at 20 s told the person "The connection failed." of a release under
  * way (F22).
  */
 const WRITE_TIMEOUT_MS = 45_000;
@@ -1664,7 +1664,7 @@ interface DoorAnswer {
  * without checking what HQ accepted.
  */
 export const HQ_WRITE_UNCERTAIN =
-  "HQ could not confirm whether this finished. Check the project before trying again.";
+  "It isn't confirmed whether this finished. Check the project before trying again.";
 
 const uncertain = () =>
   new HqError({ kind: "uncertain", code: "uncertain", message: HQ_WRITE_UNCERTAIN });
@@ -1681,7 +1681,7 @@ const lostAnswer = (write: boolean, cause: unknown): HqError => {
   return new HqError({
     kind: "unavailable",
     code: "network",
-    message: late ? HQ_TAKING_LONG : "HQ could not be reached.",
+    message: late ? HQ_TAKING_LONG : "The connection failed.",
   });
 };
 
@@ -1790,7 +1790,7 @@ async function errorOf(
               ? GIT_BOX_UNAVAILABLE
               : code === HQ_INTERNAL
                 ? HQ_DEFECT
-                : "HQ is not answering right now."),
+                : "No answer right now."),
     });
   }
   // A release 409's code beside HQ's sentence is what the web words. A code this build has no words

@@ -20,7 +20,7 @@ function Stale({ onAgain }: { readonly onAgain: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-body text-status-failed" role="alert">
-        HQ could not read this repository again. Showing the last read source.
+        Couldn't read this repository again. Showing the last read source.
       </p>
       <Button variant="ghost" size="sm" onClick={onAgain}>
         Read again

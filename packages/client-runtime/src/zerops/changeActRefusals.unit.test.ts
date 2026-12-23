@@ -255,9 +255,9 @@ it("ZV-ACT-RECIPEVALIDATIONUNAVAILABLE: A change press HQ refuses with conflict 
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | too_large: "It is too large for HQ to take.", → too_large_unsaid: "It is too large for HQ to take.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | too_large: "It is too large for Mate to take.", → too_large_unsaid: "It is too large for Mate to take.",
 it("ZV-ACT-TOOLARGE: A change press HQ refuses with too_large is said in its words; breaks: the card says HQ refused the request with HQ's bare code too_large", () => {
-  expect(said("too_large", undefined)).toBe("It is too large for HQ to take.");
+  expect(said("too_large", undefined)).toBe("It is too large for Mate to take.");
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | not_author_or_merger: "Only its author or a person who merges can do this.", → not_author_or_merger_unsaid: "Only its author or a person who merges can do this.",
@@ -334,9 +334,11 @@ it("ZV-ACT-SESSIONREQUIRED: A change press HQ refuses with session_required is s
   expect(said("session_required", undefined)).toBe("Your sign-in ran out. Sign in again.");
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | repo_unavailable: "HQ could not reach the repository. Try again.", → repo_unavailable_unsaid: "HQ could not reach the repository. Try again.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | repo_unavailable: "The repository couldn't be reached. Try again.", → repo_unavailable_unsaid: "The repository couldn't be reached. Try again.",
 it("ZV-ACT-REPOUNAVAILABLE: A change press HQ refuses with repo_unavailable is said in its words; breaks: the card says HQ refused the request with HQ's bare code repo_unavailable", () => {
-  expect(said("repo_unavailable", undefined)).toBe("HQ could not reach the repository. Try again.");
+  expect(said("repo_unavailable", undefined)).toBe(
+    "The repository couldn't be reached. Try again.",
+  );
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | changes_not_waiting: → changes_not_waiting_unsaid:
@@ -354,9 +356,9 @@ it("ZV-ACT-ASKNOTNEEDED: A change press HQ refuses with conflict (ask_not_needed
   );
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | invalid: "HQ could not read this request, so nothing was done.", → invalid_unsaid: "HQ could not read this request, so nothing was done.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | invalid: "This request couldn't be read, so nothing was done.", → invalid_unsaid: "This request couldn't be read, so nothing was done.",
 it("ZV-ACT-INVALID: A change press HQ refuses with invalid is said in its words; breaks: the card says HQ refused the request with HQ's bare code invalid", () => {
-  expect(said("invalid", undefined)).toBe("HQ could not read this request, so nothing was done.");
+  expect(said("invalid", undefined)).toBe("This request couldn't be read, so nothing was done.");
 });
 
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | app_not_found: "This project is gone, or you can no longer reach it.", → app_not_found_unsaid: "This project is gone, or you can no longer reach it.",
@@ -376,7 +378,7 @@ it("ZV-ACT-CHANGENOTFOUND: A change press HQ refuses with change_not_found is sa
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | return refusal.unworded ?? HQ_REFUSED_UNWORDED; → return refusal.unworded ?? `HQ refused this (${refusal.reason ?? refusal.code}).`;
 it("ZV-ACT-UNWORDED: A code or reason this build has no words for (a newer HQ's) is said as one sentence that names no code, or as the words its caller gives; breaks: the card says HQ refused this (acceptance_open)", () => {
   expect(said("conflict", "a_reason_from_a_newer_hq")).toBe(
-    "HQ refused this for a reason this version of Mate cannot name yet.",
+    "This was refused for a reason this version of Mate cannot name yet.",
   );
   expect(
     hqRefusalWords({ code: "conflict", reason: "a_newer_reason", unworded: "HQ said so." }),

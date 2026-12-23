@@ -897,7 +897,7 @@ const DISCONNECTED = sourceRows({
   slack: known({ channel: { appId: "plant-shop", channelId: "C042", channel: "shop-requests" } }),
   discord: known({ channel: null }),
   webhooks: known([]),
-  schedules: { state: "failed", words: "HQ is not answering right now." },
+  schedules: { state: "failed", words: "No answer right now." },
   slackConnected: false,
   discordConnected: false,
 });
@@ -1636,7 +1636,7 @@ const STATES: ReadonlyArray<{
           ...board([], "$7.94 of $50"),
           read: {
             state: "failed",
-            words: "Couldn’t read its tasks: HQ is not answering right now.",
+            words: "Couldn’t read its tasks: No answer right now.",
           },
         }}
       />
@@ -3379,7 +3379,7 @@ function NewTask({ state }: { readonly state: NewTaskState }) {
             state === "putting"
               ? { kind: "working", verb: "task-put" }
               : state === "refused"
-                ? { kind: "failed", words: "HQ is not answering right now." }
+                ? { kind: "failed", words: "No answer right now." }
                 : state === "picture-refused"
                   ? { kind: "failed", words: "Picture 2 is too large to keep: 20 MB at most." }
                   : { kind: "idle" }

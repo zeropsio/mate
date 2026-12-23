@@ -1938,8 +1938,8 @@ export const releaseReviewFixtures = {
   ),
   "rollback-uncompared": withSession(
     <Rollback
-      comingBack={{ state: "failed", reason: "HQ has no such commit." }}
-      leaving={{ state: "failed", reason: "HQ has no such commit." }}
+      comingBack={{ state: "failed", reason: "There is no such commit." }}
+      leaving={{ state: "failed", reason: "There is no such commit." }}
       untold={["web"]}
     />,
   ),

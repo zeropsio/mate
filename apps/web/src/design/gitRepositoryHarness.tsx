@@ -203,7 +203,7 @@ function Harness() {
       {stateName === "repository-source-failed" ? (
         <Failure
           size="line"
-          cause="HQ could not read this repository again. Showing the last read source."
+          cause="Couldn't read this repository again. Showing the last read source."
           action={
             <Button variant="ghost" size="sm">
               Read again

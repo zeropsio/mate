@@ -528,7 +528,7 @@ it("MN95: The project's deletion start carries the Zerops name the client holds 
   expect(sameDeletionStart(first, renamed)).toBe(true);
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | ? "Reading what HQ holds." → ? null
+// witness: apps/web/src/components/zerops/deletion.logic.ts | ? "Reading what the project holds." → ? null
 it("MN85: A project's Delete opens only once HQ has said its holdings, something is set to go and the project's name is typed; breaks: Delete opens with holdings unread, with nothing to delete, or without the project's name.", () => {
   const project = bakery({ environments: [stage("Z_STAGE"), production("live")] });
   const cases = [
@@ -537,7 +537,7 @@ it("MN85: A project's Delete opens only once HQ has said its holdings, something
       project,
       held: undefined,
       selected: choice(),
-      missing: "Reading what HQ holds.",
+      missing: "Reading what the project holds.",
       ready: false,
     },
     {
@@ -2461,7 +2461,7 @@ it("MN-ADOPTION-FIRST: An adoption under way goes in the project's one press and
   expect(offered.goes).toContain("Bran, but not the Zerops project it joined");
   const held = review(bakery({ births: [{ ...adopting, adoption: "held" }] }), MATE);
   expect([held.missing, held.start]).toEqual([
-    "HQ is setting up Bran. Delete opens once it is done.",
+    "Bran is being set up. Delete opens once it is done.",
     undefined,
   ]);
   expect(review(bakery({ births: [birth("Z_BORN")] }), MATE).missing).toBeNull();

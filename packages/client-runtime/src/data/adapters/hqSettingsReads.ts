@@ -161,7 +161,7 @@ export function makeSettingsReads(store: AccountStore) {
               scopes: [spec.scope],
               repairSession: Effect.fail({
                 outcome: "definitive-refusal",
-                message: "Sign in to HQ again.",
+                message: "Sign in again.",
               } satisfies StreamFault),
               attempt: () =>
                 Effect.gen(function* () {
@@ -400,7 +400,7 @@ export function settingWrite<A>(options: {
     if (options.closed())
       return yield* Effect.fail({
         outcome: "uncertain-acceptance" as const,
-        message: "The account changed before HQ answered.",
+        message: "The account changed before the answer came.",
       });
     options.answered(answer);
     return {

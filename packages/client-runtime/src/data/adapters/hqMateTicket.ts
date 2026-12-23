@@ -25,7 +25,7 @@ const PROJECT_REFUSALS = new Set([ZEROPS_READ_ONLY_DOOR_REASON, "not_in_list"]);
 
 function attemptErrorOf(cause: unknown): ConnectionAttemptError {
   if (!(cause instanceof HqError)) {
-    return new ConnectionTransientError({ reason: "network", detail: "HQ could not be reached." });
+    return new ConnectionTransientError({ reason: "network", detail: "The connection failed." });
   }
   if (cause.code === "forbidden" && cause.reason === "not_mate_opener") {
     return new ConnectionBlockedError({

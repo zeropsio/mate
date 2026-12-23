@@ -155,7 +155,7 @@ export function gitPageState(input: {
   const seen = apps.filter((app) => app.read === true);
   const reasons = input.failure === undefined ? [] : [input.failure];
   if (apps.some((app) => app.read !== false && app.failure?.kind === "failed")) {
-    reasons.push(couldntRead("repositories and changes from HQ"));
+    reasons.push(couldntRead("repositories and changes"));
   }
   const failure = reasons.length === 0 ? null : reasons.join(" ");
   const waiting = apps.some(

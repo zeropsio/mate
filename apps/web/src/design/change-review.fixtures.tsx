@@ -67,7 +67,7 @@ const comments = (state: ChangeDiscussion["state"]): ChangeDiscussion => ({ stat
 const MEMBERS = { "u-ada": "Ada", "u-wren": "Wren" };
 const TALKING = comments({ kind: "read", comments: TALK });
 const READING = { kind: "reading" } as const;
-const UNREAD = { kind: "failed", reason: "HQ is not answering right now." } as const;
+const UNREAD = { kind: "failed", reason: "No answer right now." } as const;
 
 /** The page's trail, as the app draws it over a change's title. */
 const TRAIL = (
@@ -559,7 +559,7 @@ export const changeReviewFixtures = {
   unread: {
     sheet: (
       <Change
-        conversation={comments({ kind: "failed", reason: "HQ is not answering right now." })}
+        conversation={comments({ kind: "failed", reason: "No answer right now." })}
         readout={UNREAD}
       />
     ),

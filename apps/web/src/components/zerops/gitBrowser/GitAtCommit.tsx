@@ -26,7 +26,7 @@ function GitReading({ busy, subject }: { readonly busy: boolean; readonly subjec
   if (busy) return <Loading count={3} label={subject} shape="lines" />;
   return (
     <Text render={<p />} variant="description" role="status">
-      Waiting for HQ…
+      Waiting for an answer…
     </Text>
   );
 }
@@ -120,7 +120,7 @@ export function GitHomeAgain({
     <Failure
       size="line"
       role="alert"
-      cause="HQ could not read this again. Showing the last read."
+      cause="Couldn't read this again. Showing the last read."
       action={
         <Button variant="ghost" size="sm" disabled={home.busy} onClick={onHomeAgain}>
           Read again

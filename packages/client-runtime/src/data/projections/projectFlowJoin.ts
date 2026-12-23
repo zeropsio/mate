@@ -250,7 +250,7 @@ export function groupChangesOf(
 }
 
 /** What the flow says while HQ has never told it any change, and does not answer. */
-export const HQ_CHANGES_UNANSWERED = "HQ is not answering right now.";
+export const HQ_CHANGES_UNANSWERED = "No answer right now.";
 
 /** What a release lists while HQ's repositories or the recipe are not read. */
 const NOTHING_TO_LIST: ReadonlyMap<string, string> = new Map();

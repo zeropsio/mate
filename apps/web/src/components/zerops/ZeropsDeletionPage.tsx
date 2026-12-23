@@ -651,7 +651,7 @@ export function ZeropsDeletionPageContainer({
         const application = await operations.untilApplied(requestId);
         if (!active.current) return;
         if (application === "unconfirmed") {
-          setError("HQ accepted the deletion. Its progress has not arrived.");
+          setError("The deletion has started. Its progress has not arrived.");
           return;
         }
         if (accepted.kind === "start-mate-deletion") {

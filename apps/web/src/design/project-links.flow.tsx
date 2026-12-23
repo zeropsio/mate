@@ -59,7 +59,7 @@ export default defineFlow<(typeof states.states)[number], LinksProps, LinksPageV
       reading: at({ kind: "reading" }),
       failed: at({
         kind: "failed",
-        words: "Couldn't read the project's links. HQ is not answering right now.",
+        words: "Couldn't read the project's links. No answer right now.",
       }),
     },
   },

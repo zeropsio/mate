@@ -465,7 +465,7 @@ export function GitEnvironmentForm({
         ) : null}
         {!offered.add ? (
           <Text render={<p />} variant="description">
-            {unavailableReason ?? "HQ has not said yet."}
+            {unavailableReason ?? "There is no answer yet."}
           </Text>
         ) : null}
       </DialogPanel>

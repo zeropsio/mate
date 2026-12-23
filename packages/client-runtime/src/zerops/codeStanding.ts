@@ -43,7 +43,7 @@ export function codeStandingSentence(name: string, standing: CodeStanding): stri
         ? `${name} has no Mate. Its code is kept and billed as storage.`
         : `${name} has no Mate. Only its setup is kept.`;
     case "asked":
-      return `${name} has no Mate. HQ asks whether to keep its code.`;
+      return `${name} has no Mate any more.`;
     case "deleting":
       return `${name} is being deleted.`;
     case "in-use":
@@ -84,7 +84,7 @@ export function codeStandingLine(
 ): { readonly words: string; readonly notice: boolean } | undefined {
   switch (standing.kind) {
     case "unread":
-      return { words: "Checking what HQ holds…", notice: false };
+      return { words: "Checking its code…", notice: false };
     case "in-use":
       if (standing.leaving) return { words: "Deletion is still in progress.", notice: true };
       return standing.mate ? undefined : { words: "No Mate yet", notice: false };

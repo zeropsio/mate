@@ -28,7 +28,7 @@ export function selectGitCredentials(snapshot: GitCredentialSnapshot) {
             words:
               shown.failure.kind === "refused"
                 ? shown.failure.words
-                : "HQ could not read the password list.",
+                : "Couldn't read the password list.",
           }
         : { state: shown.state };
   return { action: snapshot.action, credentials };

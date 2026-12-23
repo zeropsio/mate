@@ -401,7 +401,7 @@ export function makeTaskSourceExecutor(options: {
         if (!options.current())
           return yield* Effect.fail({
             outcome: "uncertain-acceptance",
-            message: "The account changed before HQ answered.",
+            message: "The account changed before the answer came.",
           } as const);
         return {
           requestId,

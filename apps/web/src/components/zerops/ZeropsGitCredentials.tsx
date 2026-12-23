@@ -94,9 +94,7 @@ function ZeropsGitCredentialsView({
             </Text>
           ) : null}
           {state.credentials.stale ? (
-            <p className="text-body text-status-failed">
-              HQ could not read the password list again.
-            </p>
+            <p className="text-body text-status-failed">Couldn't read the password list again.</p>
           ) : null}
           {state.credentials.records.length === 0 ? (
             <EmptyState size="line">No Git password yet.</EmptyState>
@@ -154,7 +152,7 @@ export function ZeropsGitCredentials({
   if (cloneUrl === undefined)
     return (
       <Text render={<p />} variant="description">
-        Waiting for HQ…
+        Waiting for an answer…
       </Text>
     );
   return (

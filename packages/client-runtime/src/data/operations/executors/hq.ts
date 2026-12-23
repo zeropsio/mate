@@ -546,7 +546,7 @@ export function makeHqExecutor(ports: {
       throw new HqError({
         kind: "uncertain",
         code: "unreadable",
-        message: "HQ did not confirm the original Git operation identity.",
+        message: "This Git operation couldn't be confirmed.",
       });
     return said;
   };
@@ -567,7 +567,7 @@ export function makeHqExecutor(ports: {
       const nav = read.derived(hqNavigation, intent.orgId);
       const app = read.fact("hqApp", intent.appId);
       if (app.kind !== "known")
-        return yield* Effect.fail(gitFault("HQ has not offered this Git operation."));
+        return yield* Effect.fail(gitFault("This Git operation isn't open to you yet."));
       const can =
         "environmentId" in intent
           ? read.derived(hqEnvironmentOffers, intent)
@@ -576,7 +576,7 @@ export function makeHqExecutor(ports: {
       if (offer.kind !== "allowed")
         return yield* Effect.fail(
           gitFault(
-            offer.kind === "refused" ? offer.reason : "HQ has not offered this Git operation.",
+            offer.kind === "refused" ? offer.reason : "This Git operation isn't open to you yet.",
           ),
         );
       const api = ports.apiOf(intent.orgId);
@@ -591,7 +591,7 @@ export function makeHqExecutor(ports: {
             throw new HqError({
               kind: "uncertain",
               code: "unreadable",
-              message: "HQ returned unsafe candidate evidence.",
+              message: "The answer to this Git operation couldn't be trusted.",
             });
           if (!gitCurrent(intent))
             throw new HqError({
@@ -608,7 +608,7 @@ export function makeHqExecutor(ports: {
             (token === undefined || containsCandidate(fault, token))
             ? {
                 outcome: fault.outcome,
-                message: "HQ did not return safe evidence for this Git operation.",
+                message: "The answer to this Git operation couldn't be trusted.",
               }
             : fault;
         },
@@ -1021,7 +1021,7 @@ export function makeHqExecutor(ports: {
     lookup: (requestId, intent) =>
       Effect.gen(function* () {
         if (!isHqGitTargetIntent(intent))
-          return yield* Effect.fail(gitFault("HQ keeps no request of this kind to check."));
+          return yield* Effect.fail(gitFault("There is no record of this request to check."));
         if (!gitCurrent(intent))
           return yield* Effect.fail(
             gitFault("Return to the original account to check this Git operation."),
@@ -1030,7 +1030,7 @@ export function makeHqExecutor(ports: {
         if (api === null)
           return yield* Effect.fail({
             outcome: "transient" as const,
-            message: "The original HQ must resolve this Git operation.",
+            message: "This Git operation can't be checked from here.",
           });
         const said = yield* Effect.tryPromise({
           try: () => api.gitTargetReceipt(requestId, intent),
@@ -1043,13 +1043,13 @@ export function makeHqExecutor(ports: {
         if (said === null)
           return yield* Effect.fail({
             outcome: "transient" as const,
-            message: "HQ has not resolved this Git operation.",
+            message: "This Git operation isn't confirmed yet.",
           });
         return yield* Effect.try({
           try: () => gitReceipt(requestId, said),
           catch: (): StreamFault => ({
             outcome: "transient",
-            message: "HQ did not confirm the original Git operation identity.",
+            message: "This Git operation couldn't be confirmed.",
           }),
         });
       }),

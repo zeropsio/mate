@@ -24,8 +24,7 @@ export function useRepoStorage(appId: string, repo: string) {
               { kind: "set-repo-cap", orgId, appId, repo, capGiB },
               {
                 orgId,
-                unobserved:
-                  "HQ isn't answering. Check the repository's storage limit when it returns.",
+                unobserved: "No answer. Check the repository's storage limit before trying again.",
               },
             );
             answered(storage);

@@ -107,13 +107,13 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   remote_taken:
     "This repository is already connected to another project. Disconnect it under Repositories on that project's page, or use another repository.",
   no_key:
-    "HQ cannot save this token yet. Ask your HQ administrator to configure its encryption key, then try again.",
+    "This token can't be saved yet. Ask whoever runs Mate for your organization to set its encryption key, then try again.",
   no_remote: "This repository has no connection. Connect it before continuing.",
   not_repo:
     "This repository is no longer in the application. Choose a repository from its current list.",
   not_structure_writer:
     "Your role cannot change repository connections. Ask an organization owner or admin to do this.",
-  held: "This organization is on hold in HQ, so HQ opens none of its saved tokens. Whoever runs this HQ lifts the hold.",
+  held: "This organization is on hold, so none of its saved tokens can be used. Whoever runs Mate for it lifts the hold.",
   credential_invalid:
     "The saved token was refused. Replace it with a token that can write to this repository.",
   disconnect_required:
@@ -131,7 +131,7 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
     "This repository address is not supported. Enter its HTTPS address without credentials or query parameters.",
   bad_repo: "This repository name is not valid. Choose a code repository with a valid name.",
   bad_branch: "This branch name is not valid. Enter a valid Git branch name.",
-  key_unavailable: "HQ cannot open the saved token. Replace it with a new token.",
+  key_unavailable: "The saved token can't be opened. Replace it with a new token.",
   app_not_installed:
     "No GitHub app in this organization is installed on this repository. Add the repository to an app's account on GitHub, then try again.",
   app_unavailable:
@@ -139,7 +139,7 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   needs_owner_seal:
     "This GitHub app needs an Owner or Admin to remake it before Mate uses it. They do it in Settings › Automation.",
   object_too_large:
-    "A file in this repository's history is larger than 100 MiB. HQ takes files up to 100 MiB, as GitHub does.",
+    "A file in this repository's history is larger than 100 MiB. Mate takes files up to 100 MiB, as GitHub does.",
   app_ambiguous:
     "More than one of the organization's GitHub apps reaches this repository. Pick the account to connect through, then try again.",
   name_taken: "That account already has a repository with this name. Pick another name.",

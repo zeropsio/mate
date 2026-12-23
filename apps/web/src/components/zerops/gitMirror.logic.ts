@@ -69,7 +69,7 @@ export function mirrorAuthorityLine(offer: HqOfferState): string | null {
         ? "Only an Owner or Admin of the organization can connect this project's code to GitHub."
         : hqRefusalWords({ code: "forbidden", reason: offer.reason });
     case "unknown":
-      return "HQ hasn't said yet whether you can connect this project's code to GitHub.";
+      return "It isn't known yet whether you can connect this project's code to GitHub.";
     case "unreadable":
       return `Couldn't read ${offer.source}.`;
   }

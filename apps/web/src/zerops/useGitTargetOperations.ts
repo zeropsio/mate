@@ -36,7 +36,7 @@ export function useGitTargetOperations(appId: string) {
   const scope = orgId === null || hqWritesOf(orgId) === null ? null : { orgId, appId };
   const options = {
     orgId: orgId ?? "",
-    unobserved: "HQ isn't answering. Check the original operation when it returns.",
+    unobserved: "No answer. This may have gone through, so check before trying again.",
   };
   return {
     orgId,

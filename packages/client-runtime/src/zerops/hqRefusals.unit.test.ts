@@ -15,7 +15,7 @@ it("ZV372: A write HQ refuses as a page's of an older version (client_outdated) 
     "This page is from an older version of Mate. Reload it, then try again.",
   );
   expect(hqRefusalWords({ code: "invalid", reason: undefined })).toBe(
-    "HQ could not read this request, so nothing was done.",
+    "This request couldn't be read, so nothing was done.",
   );
 });
 

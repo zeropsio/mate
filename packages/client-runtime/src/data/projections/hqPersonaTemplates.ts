@@ -38,9 +38,7 @@ const outageOf = (read: ProjectionReads, orgId: string): string | null => {
   const trouble = [read.stream(linkKeys.hq(orgId)), read.stream(scope)].find(
     (stream) => streamTrouble(stream) !== null,
   );
-  return trouble === undefined
-    ? null
-    : (trouble.fault?.message ?? "HQ is not answering right now.");
+  return trouble === undefined ? null : (trouble.fault?.message ?? "No answer right now.");
 };
 
 export const orgPersonaTemplates: Projection<string, OrgPersonaTemplates> = {
@@ -116,7 +114,7 @@ export const personaTemplateWrite: Projection<string, PersonaTemplateWrite> = {
       case "reflected":
         return { stage: "pending" };
       case "unsent":
-        return { stage: "failed", reason: progress.reason ?? "HQ could not be reached." };
+        return { stage: "failed", reason: progress.reason ?? "The connection failed." };
       case "refused": {
         if (progress.code !== PERSONA_TEMPLATE_CONFLICT)
           return { stage: "failed", reason: progress.reason };

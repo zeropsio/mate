@@ -188,10 +188,10 @@ export interface AccountOperations {
 }
 
 /** What an HQ write says where its effect can no longer be followed in HQ's navigation. */
-export const HQ_UNFOLLOWED = "HQ isn't answering. HQ may have taken it anyway.";
+export const HQ_UNFOLLOWED = "No answer. It may have gone through anyway.";
 
 /** What a wait on HQ's navigation says once HQ's link observes nothing more. */
-const HQ_UNOBSERVED = "HQ isn't answering.";
+const HQ_UNOBSERVED = "No answer.";
 
 export function accountOperations(
   store: AccountStore,

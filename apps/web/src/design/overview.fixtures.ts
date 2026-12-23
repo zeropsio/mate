@@ -655,7 +655,7 @@ function connectionLost(now: number): Commit {
     event: {
       kind: "fault",
       jitter: 0,
-      fault: { outcome: "transient", message: "HQ isn't answering." },
+      fault: { outcome: "transient", message: "No answer." },
     },
   };
 }

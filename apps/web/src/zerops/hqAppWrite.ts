@@ -17,16 +17,16 @@ export async function submitHqAppWrite(
     case "refused":
       throw new Error(progress.reason);
     case "unsent":
-      throw new Error(progress.reason ?? "HQ is not answering right now.");
+      throw new Error(progress.reason ?? "No answer right now.");
     case "uncertain":
       throw new Error(KEPT_GIT_UNCONFIRMED);
     case "unresolved":
-      throw new Error(progress.reason ?? progress.nextAction ?? "Check the project in HQ.");
+      throw new Error(progress.reason ?? progress.nextAction ?? "Check the project.");
     case "done":
       if (progress.outcome !== "succeeded")
-        throw new Error(progress.reason ?? evidence ?? "HQ could not do it.");
+        throw new Error(progress.reason ?? evidence ?? "It couldn't be done.");
       return;
     default:
-      throw new Error("HQ has not answered the write yet.");
+      throw new Error("There is no answer yet.");
   }
 }

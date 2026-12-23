@@ -27,7 +27,7 @@ const encodeRequest = Schema.encodeSync(Schema.fromJsonString(HqStreamRequest));
 
 /** The API renews rejected sessions before returning: its final refusal, or an outage. */
 export function classifyHqCall(cause: unknown): StreamFault {
-  const message = failureWords(cause, "HQ could not be reached.");
+  const message = failureWords(cause, "The connection failed.");
   if (!(cause instanceof HqError) || cause.kind !== "refused")
     return {
       outcome: "transient",
@@ -149,7 +149,10 @@ export function makeHqWire(
         yield* listenForWireWake(wakes, () => {
           Queue.failCauseUnsafe(
             messages,
-            Cause.fail({ outcome: "transient", message: "HQ's stream ended when the tab woke." }),
+            Cause.fail({
+              outcome: "transient",
+              message: "The connection ended when the tab woke.",
+            }),
           );
         });
         return {

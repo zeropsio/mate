@@ -270,7 +270,7 @@ export const projectNameHiddenHolder = (name: string): string =>
 export const CHIEF_ALREADY_REGISTERED = "You already have a Chief.";
 
 /** HQ could not read a repository: the same call may read it yet. */
-const REPO_UNREAD = "HQ could not read the repository. Try again.";
+const REPO_UNREAD = "The repository couldn't be read. Try again.";
 
 /** What a Create whose Zerops sign-in HQ did not take says. */
 const SIGN_IN_RAN_OUT = "Your Zerops sign-in ran out. Sign in again.";
@@ -367,7 +367,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   hq_project: "That is HQ's own project, which Mate doesn't change.",
   mate_record_missing: "HQ has no record of this Mate yet.",
   app_name_taken: `Another project in this organization already has this name. ${NAMES_UNIQUE}`,
-  app_not_found: "That project is gone from HQ.",
+  app_not_found: "That project is gone.",
   app_has_mate:
     "A Mate still works on this project. Delete it first, or try again in a minute if it was just deleted.",
   // A write HQ sent to a Zerops project is not answered yet: a birth's create, a deploy's submit.
@@ -412,7 +412,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   revision_conflict: "Someone else changed this template meanwhile.",
   too_many_templates: `An organization keeps at most ${ORG_PERSONA_TEMPLATES_MAX} templates. Delete one first.`,
   // A Mate's changes (`@t3tools/shared/hqChanges`), as a person meets them.
-  repo_not_found: "HQ has no such repository.",
+  repo_not_found: "There is no such repository.",
   // A repository HQ will not delete (`DELETE /api/apps/:appId/repos/:repo`).
   group_repository: "This is the project's main repository, so it can't be deleted.",
   "in_use:git_environment":
@@ -425,12 +425,12 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   cap_below_usage: "This repository already holds more than that. Choose a larger limit.",
   repo_not_moved:
     "This repository's Git isn't in storage of its own yet, so its limit can't be changed.",
-  change_not_found: "HQ has no such change.",
+  change_not_found: "There is no such change.",
   // A wake of a change's asleep previews (`POST /api/apps/:appId/changes/:n/wake`).
   mate_cannot_wake: "Its Mate can't wake previews yet.",
   task_not_taken_or_assigned: "This change has no active task to end.",
-  attachment_not_found: "HQ has no such picture.",
-  commit_not_found: "HQ has no such commit.",
+  attachment_not_found: "There is no such picture.",
+  commit_not_found: "There is no such commit.",
   // A Chief's Create on a project that already stands.
   chief_needs_new_project:
     "A Chief always gets a new Zerops project of its own. Choose Set up Chief to make one.",
@@ -509,7 +509,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   holds_other_work: "It holds work from other changes. Settle those first.",
   held_work_dropped: "It holds work from a change that was dropped.",
   held_by_combination: "Its work is held in a combined change. Accept that change instead.",
-  repo_unavailable: "HQ could not reach the repository. Try again.",
+  repo_unavailable: "The repository couldn't be reached. Try again.",
   not_author_or_admin: "Only its author or an admin can stop this.",
   build_not_found: "That Preview build is gone.",
   build_not_passed: "Its Preview build has not passed.",
@@ -520,7 +520,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   github_review_required: "GitHub needs an approving review.",
   recipe_validation_invalid: "The recipe did not pass its validation.",
   recipe_validation_unavailable: "The recipe could not be validated right now. Try again.",
-  too_large: "It is too large for HQ to take.",
+  too_large: "It is too large for Mate to take.",
   not_author_or_merger: "Only its author or a person who merges can do this.",
   automatic_merge_not_waiting: "It is no longer waiting to merge automatically.",
   not_your_mate: "Only the person who owns its Mate can do this.",
@@ -531,10 +531,10 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   mate_unavailable: "Its Mate is not available right now. Try again later.",
   notice_kept: "Its Mate has been asked already.",
   draft_not_ready: "The Draft is not ready yet.",
-  invalid: "HQ could not read this request, so nothing was done.",
+  invalid: "This request couldn't be read, so nothing was done.",
   session_required: "Your sign-in ran out. Sign in again.",
   organisation_required: "You belong to more than one organization. Choose one to continue.",
-  zerops_person_required: "HQ refused your sign-in. Sign in again.",
+  zerops_person_required: "Your sign-in was refused. Sign in again.",
   app_not_found: "This project is gone, or you can no longer reach it.",
   change_not_found: "This change is gone, or you can no longer reach it.",
   branch_protected:
@@ -545,7 +545,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
 };
 
 /** What a refusal says when this build has no words for HQ's code or reason: never the bare code. */
-const HQ_REFUSED_UNWORDED = "HQ refused this for a reason this version of Mate cannot name yet.";
+const HQ_REFUSED_UNWORDED = "This was refused for a reason this version of Mate cannot name yet.";
 
 /**
  * Why HQ refused a setting of automated Mates' sources — an intake, the organization's Slack app or
@@ -556,7 +556,7 @@ const HQ_REFUSED_UNWORDED = "HQ refused this for a reason this version of Mate c
  */
 const AUTOMATION_WORDS = {
   // An intake (GitHub).
-  repo_not_connected: "Connect this repository to the project in HQ first.",
+  repo_not_connected: "Connect this repository to the project first.",
   repo: "That is no GitHub repository. Name it as owner/name.",
   label: "A label has 1 to 50 characters.",
   repository_changed:
@@ -612,7 +612,7 @@ const AUTOMATION_WORDS = {
     "That is not a key: a key is up to 1,024 characters with no spaces. Copy it again from the provider.",
   unknown_provider: "HQ keeps no keys for that provider.",
   // A held organization: HQ opens none of its saved keys or tokens.
-  held: "This organization is on hold in HQ, so HQ opens none of its saved keys or tokens. Whoever runs this HQ lifts the hold.",
+  held: "This organization is on hold, so none of its saved keys or tokens can be used. Whoever runs Mate for it lifts the hold.",
 } as const;
 
 const isAutomationRefusal = (reason: string): reason is keyof typeof AUTOMATION_WORDS =>
@@ -622,7 +622,7 @@ const isAutomationRefusal = (reason: string): reason is keyof typeof AUTOMATION_
  * What a write HQ refused says when Zerops did not answer the roles it is decided over
  * (`503 zerops_unanswered`): nothing was done, and pressing again may go through.
  */
-export const ZEROPS_UNANSWERED = "Zerops is not answering, so HQ did nothing. Try again.";
+export const ZEROPS_UNANSWERED = "Zerops is not answering, so nothing was done. Try again.";
 
 export const GIT_BOX_UNAVAILABLE = "The Git box is not available right now. Try again later.";
 
@@ -630,7 +630,8 @@ export const GIT_BOX_UNAVAILABLE = "The Git box is not available right now. Try 
  * What a call says where HQ failed on a defect of its own (`500 internal`): HQ answered, and the
  * same ask fails the same way until HQ is fixed, so the words never invite another try.
  */
-export const HQ_DEFECT = "HQ failed on its side, so asking again will fail the same way.";
+export const HQ_DEFECT =
+  "Something is broken on Mate's side, so asking again will fail the same way.";
 
 /**
  * What a call says where HQ holds no credential that reads what it needs of the project
@@ -638,10 +639,10 @@ export const HQ_DEFECT = "HQ failed on its side, so asking again will fail the s
  * or Mate key covers it, so HQ decided nothing. Trying again changes nothing until one does.
  */
 export const ZEROPS_NO_CREDENTIAL =
-  "HQ has no access key for this project in Platform, so it did nothing. Open the project's Mate, or renew its deploy token, then try again.";
+  "Mate has no access key for this project in Platform, so nothing was done. Open the project's Mate, or renew its deploy token, then try again.";
 
 /** What anything asked of the organization's HQ says where its official HQ is not open here. */
-export const HQ_NOT_OPEN = "This organization's HQ is not open here.";
+export const HQ_NOT_OPEN = "This organization is not open here.";
 
 /**
  * The Board's release gate closed (`HqGateReason`), in words: a release offer's gate, a release
@@ -1002,7 +1003,7 @@ export function hqOfferWords(state: HqOfferState): string | undefined {
     case "refused":
       return hqRefusalWords({ code: "forbidden", reason: state.reason });
     case "unknown":
-      return "HQ has not said yet.";
+      return "There is no answer yet.";
     case "unreadable":
       return `Couldn't read ${state.source}.`;
   }

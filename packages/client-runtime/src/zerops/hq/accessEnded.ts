@@ -26,7 +26,7 @@ export const APP_DENIED_WORDS =
 
 /** What a person is told once HQ has refused the session the client just renewed. */
 export const SESSION_REFUSED_WORDS =
-  "HQ refused the renewed session. Try again, or sign in to Zerops again.";
+  "The renewed session was refused. Try again, or sign in to Zerops again.";
 
 const refused = (answer: HqAnswer): boolean =>
   "kind" in answer
