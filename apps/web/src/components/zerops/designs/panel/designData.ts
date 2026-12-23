@@ -2,6 +2,7 @@
  * Where the panel reads a Mate's designs and writes a new one: the Mate's data layer
  * (`useDesigns`, `useDesign`, `useDesignHands`), in the shapes the panel and the canvas take.
  */
+import { useMateRestarting } from "~/zerops/useMateMoments";
 import { useAtomValue } from "@effect/atom-react";
 import { mateDesignsAtom } from "@t3tools/client-runtime/data";
 import { designListView, type DesignListView } from "@t3tools/client-runtime/zerops/designList";
@@ -392,6 +393,10 @@ export function useCopyDesignFiles(
     [environmentId, host, writer],
   );
 }
+
+/** Whether the design's Mate restarts just now: what needs it waits, and says so. */
+export const useDesignMateRestarting = (environmentId: EnvironmentId | null): boolean =>
+  useMateRestarting(environmentId);
 
 /** One design's files as they stand, read while `path` is given. */
 export function useDesignFilesOf(

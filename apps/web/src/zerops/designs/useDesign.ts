@@ -471,6 +471,23 @@ export function useDesign(
     [assets, host],
   );
   const named = useDrawnBy(environmentId);
+  // Whose save a file came in with, called as the app calls them; the same object while both stand.
+  const calling = useMemo(() => {
+    const called = new WeakMap<DesignText, DesignText>();
+    return (file: DesignText): DesignText => {
+      if (file.who === undefined) return file;
+      const known = called.get(file) ?? { ...file, who: named(file.who) };
+      called.set(file, known);
+      return known;
+    };
+  }, [named]);
+  const files = useMemo(
+    () =>
+      [...read.files.values()].some(({ who }) => who !== undefined)
+        ? new Map([...read.files].map(([name, file]) => [name, calling(file)]))
+        : read.files,
+    [calling, read.files],
+  );
   const clashes = useMemo(
     () =>
       read.clashes === null
@@ -488,7 +505,7 @@ export function useDesign(
   return useMemo(
     () => ({
       state: read.state,
-      files: read.files,
+      files,
       assets,
       clashes,
       write,
@@ -516,10 +533,10 @@ export function useDesign(
       copyFrom,
       pages,
       putAsset,
+      files,
       putFont,
       findFonts,
       takeFont,
-      read.files,
       read.state,
       vectorise,
       write,

@@ -36,6 +36,10 @@ export interface Drawn {
   readonly plain: string | null;
   /** Asked for SVG: the element as shapes and words a drawing tool opens (Figma, Illustrator). */
   readonly vector: string | null;
+  /** What that SVG leaves out, as a person names it: `effects`, `masks`; empty when nothing. */
+  readonly vectorLacks: ReadonlyArray<string>;
+  /** What moves on the page and stands still in a picture or a PDF: `shaders`, `effects`. */
+  readonly moving: ReadonlyArray<string>;
   readonly css: string;
   /** The theme the page shows (`dark`); null for the base one. */
   readonly theme: string | null;
@@ -152,7 +156,9 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       (style) => style.type !== "text/tailwindcss",
     );
     let css = (
-      await Promise.all(styles.map((style) => expandImports(style.textContent, location.href, 0)))
+      await Promise.all(
+        styles.map((style) => expandImports(style.textContent, document.baseURI, 0)),
+      )
     ).join("\n");
     const loaded = new Set(
       [...document.fonts]
@@ -195,16 +201,26 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   /** Only the font faces of the page's CSS, their files inside: a drawing's words keep their font. */
   const facesOf = (css: string) => (css.match(/@font-face\s*\{[^}]*\}/gu) ?? []).join("\n");
 
+  /**
+   * An address as the page resolves it. The frame is a srcdoc page, whose own address
+   * (about:srcdoc) resolves nothing: its base is its host's. One that still makes no address stays
+   * as written, and is then a picture that cannot be put in.
+   */
+  const whole = (address: string) => {
+    try {
+      return new URL(address, document.baseURI).href;
+    } catch {
+      return address;
+    }
+  };
+
   /** Each picture of an element, its address to its bytes as data. */
   const picturesOf = async (root: Element) => {
     const out = new Map<string, string>();
     const jobs: Array<Promise<void>> = [];
     for (const image of root.querySelectorAll("img")) {
       const source = image.currentSrc;
-      if (source)
-        jobs.push(
-          inline(new URL(source, location.href).href).then((data) => void out.set(source, data)),
-        );
+      if (source) jobs.push(inline(whole(source)).then((data) => void out.set(source, data)));
     }
     // A ground's picture (an icon drawn as a background) too.
     for (const element of [root, ...root.querySelectorAll("*")]) {
@@ -213,9 +229,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       )) {
         const source = match[1]!;
         if (!out.has(source) && !source.startsWith("data:"))
-          jobs.push(
-            inline(new URL(source, location.href).href).then((data) => void out.set(source, data)),
-          );
+          jobs.push(inline(whole(source)).then((data) => void out.set(source, data)));
       }
     }
     await Promise.all(jobs);
@@ -231,7 +245,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       image.removeAttribute("loading");
       if (!source) continue;
       jobs.push(
-        inline(new URL(source, location.href).href).then((data) => {
+        inline(whole(source)).then((data) => {
           if (data) image.setAttribute("src", data);
         }),
       );
@@ -240,7 +254,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const source = image.getAttribute("href") ?? image.getAttribute("xlink:href") ?? "";
       if (!source || source.startsWith("data:")) continue;
       jobs.push(
-        inline(new URL(source, location.href).href).then((data) => {
+        inline(whole(source)).then((data) => {
           if (data) image.setAttribute("href", data);
         }),
       );
@@ -249,7 +263,9 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const style = element.getAttribute("style") ?? "";
       jobs.push(
         replaceAsync(style, URL_IN_CSS, async (match) => {
-          const data = await inline(new URL(match[2]!, location.href).href);
+          // A reference into the page itself (an effect's filter, a mask) stays as it is.
+          if (match[2]!.startsWith("#")) return match[0];
+          const data = await inline(whole(match[2]!));
           return data ? `url("${data}")` : match[0];
         }).then((next) => element.setAttribute("style", next)),
       );
@@ -907,6 +923,34 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   };
 
   /** `nodes`: the elements drawn together, their union's box; null: the whole screen. */
+  /** What of `shown` moves on the page: a shader, an effect whose filter moves (SMIL in it). */
+  const movingOf = (shown: ReadonlyArray<Element>) => {
+    let shaders = false;
+    let effects = false;
+    for (const each of shown.flatMap((element) => [element, ...element.querySelectorAll("*")])) {
+      if (each.hasAttribute("data-shader")) shaders = true;
+      for (const match of getComputedStyle(each).filter.matchAll(/url\("?#([^")]+)"?\)/gu)) {
+        if (document.getElementById(match[1]!)?.querySelector("animate")) effects = true;
+      }
+    }
+    return [...(shaders ? ["shaders"] : []), ...(effects ? ["effects"] : [])];
+  };
+
+  /**
+   * What a drawing tool's SVG cannot carry of `shown`: the effects (SVG filters on what an element
+   * shows) and masks (a shape's, a picture's or a text's outline), which only a browser draws.
+   */
+  const lacksOf = (shown: ReadonlyArray<Element>) => {
+    let effects = false;
+    let masks = false;
+    for (const each of shown.flatMap((element) => [element, ...element.querySelectorAll("*")])) {
+      const look = getComputedStyle(each);
+      if (/url\(/u.test(look.filter)) effects = true;
+      if (look.maskImage !== "none" || look.clipPath !== "none") masks = true;
+    }
+    return [...(effects ? ["effects"] : []), ...(masks ? ["masks"] : [])];
+  };
+
   const draw = async (nodes: ReadonlyArray<string> | null, plain: boolean, vector: boolean) => {
     missing = new Set<string>();
     const node = nodes !== null && nodes.length > 0 ? nodes : null;
@@ -936,6 +980,14 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
 
     const css = await pageCss();
     const clone = page.cloneNode(true) as HTMLElement;
+    // What the page draws unseen (a mask's own shape, a hidden layer) stays unseen when one element
+    // is drawn alone, though everything in it is then shown: marked before the copy grows.
+    const originals = [...page.querySelectorAll("*")];
+    const copies = [...clone.querySelectorAll("*")];
+    originals.forEach((original, index) => {
+      if (getComputedStyle(original).visibility === "hidden")
+        copies[index]?.setAttribute("data-export-unseen", "");
+    });
     withPaint(page, clone);
     for (const element of clone.querySelectorAll("script, style, link, meta, title"))
       element.remove();
@@ -957,7 +1009,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     if (node) {
       for (const each of cloneTargets) each?.setAttribute("data-export-target", "");
       only =
-        "html,body{background:transparent!important}body *{visibility:hidden!important}[data-export-target],[data-export-target] *{visibility:visible!important}";
+        "html,body{background:transparent!important}body *{visibility:hidden!important}[data-export-target],[data-export-target] *{visibility:visible!important}[data-export-unseen]{visibility:hidden!important}";
     }
     for (const element of marked) element.removeAttribute(nodeAttribute);
     await inlinePictures(clone);
@@ -1003,6 +1055,8 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       words,
       html,
       plain: plain ? shown.map(plainHtml).join("\n") : null,
+      vectorLacks: vector ? lacksOf(shown) : [],
+      moving: movingOf(shown),
       vector: vector
         ? vectorSvg(
             shown,

@@ -42,6 +42,7 @@ import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
+import { agoWords } from "@t3tools/shared/timeWords";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
@@ -49,7 +50,7 @@ import { innerEdits } from "./canvas/instanceSets";
 import { revertChange } from "./canvas/textPatch";
 import { screenNameIn } from "./screenName";
 import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
-import { madeMeanwhileLine } from "./people/clashLines";
+import { madeMeanwhileLine, names } from "./people/clashLines";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLastSave, DesignLibrary, DesignSource } from "./source";
@@ -630,6 +631,8 @@ const READABLE_ZOOM = 0.12;
 export const SCREENS_GLIDE_MS = 260;
 /** A view that follows arriving screens moves quicker than one the person asked for. */
 const REFIT_GLIDE_MS = 250;
+/** How long after opening the view still fits screens as they measure their sizes. */
+const OPENING_SETTLES_MS = 4000;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
@@ -723,6 +726,8 @@ export function createDesignSession(
   const turnScreens: string[] = [];
   /** A turn drew while the view was the canvas's own: once it ends, nothing moves by itself. */
   let watched = false;
+  /** When the view opened: its screens settle their sizes a moment after, and it fits them. */
+  let openedAt = 0;
   const placeHands = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<PlacedHand> => {
     for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
     const placed = hands.flatMap((hand) => {
@@ -1460,7 +1465,8 @@ export function createDesignSession(
             if (writer.screen !== file)
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
-          byFile.set(file, writer?.name ?? null);
+          const saved = text?.who ?? [];
+          byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
         }
         pending = pending.filter((op) => {
           const how = landed.get(op.file);
@@ -1481,6 +1487,13 @@ export function createDesignSession(
           appWrites: next.appWrites ?? null,
         });
         for (const words of dropped) say(words);
+        const brought = changes
+          .map(({ file }) => next.files.get(file))
+          .find((file) => file?.back !== undefined);
+        if (!first && brought?.back !== undefined)
+          say(
+            `${names(brought.who ?? [])} brought the design back as it was ${agoWords(brought.back, Date.now(), { style: "sentence" })}. What stood until now is in its history.`,
+          );
         // Back: what was drawn meanwhile goes now, through the one write path.
         if (back) void flush();
         // The first files are where the session starts, not a change.
@@ -1764,6 +1777,7 @@ export function createDesignSession(
         const view = openingView(get(), true);
         stopGlide();
         if (view) set({ view, fitting: true });
+        openedAt = performance.now();
       },
       refit: () => {
         const state = get();
@@ -1777,6 +1791,9 @@ export function createDesignSession(
         // While a turn draws the view only ever goes out, to hold a page that would stand outside
         // it; it never comes in again until the turn ends.
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
+        // Past the opening, only a turn drawing moves the view by itself: somebody else's change,
+        // or one's own making a screen taller, never does.
+        if (!drawing && performance.now() - openedAt > OPENING_SETTLES_MS) return;
         const moved = drawing ? holdAt(state, now.zoom) : fit;
         if (!moved) return;
         const view = drawing && fit.zoom <= now.zoom ? fit : moved;

@@ -22,7 +22,7 @@ import { type ReactNode, useState } from "react";
 
 import type { FileChange } from "../designSession";
 import {
-  changeWords,
+  instanceChangeWords,
   instanceChanges,
   pushedIntoComponent,
   takeBackAllEdits,
@@ -406,15 +406,15 @@ export function ComponentSection({
         <div className="flex flex-col gap-1 pt-1">
           <Text variant="label">Changed here</Text>
           {changes.map((change) => (
-            <div className="flex min-h-7 items-center gap-1.5" key={changeWords(change)}>
+            <div className="flex min-h-7 items-center gap-1.5" key={instanceChangeWords(change)}>
               <Dot size="sm" tone="info" />
               <Text className="min-w-0 flex-1" truncate variant="meta">
-                {changeWords(change)}
+                {instanceChangeWords(change)}
               </Text>
               <IconPress
                 disabled={!mayEdit}
                 icon={<Undo2Icon />}
-                name={`Take back ${changeWords(change)}`}
+                name={`Take back ${instanceChangeWords(change)}`}
                 onPress={() => hands.edit(takeBackEdit(single.node, change))}
               />
             </div>

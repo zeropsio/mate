@@ -3,7 +3,7 @@ import { readScreen } from "@t3tools/shared/design/tree";
 import { expect, it } from "vite-plus/test";
 
 import { partsKeyOf, renamedComponent, renamedProp, slotSuggestions } from "./components.logic";
-import { changeWords, instanceChanges, pushedIntoComponent } from "./instance.logic";
+import { instanceChangeWords, instanceChanges, pushedIntoComponent } from "./instance.logic";
 
 const CARD = `<!-- a product > its price -->
 <template name="Plant" tone="moss | clay">
@@ -50,7 +50,7 @@ it("SYS-INSTANCE: An instance's own changes are its props set off their default 
   );
   const instance = screen.nodes.get("n1")!;
   const changes = instanceChanges(instance, part, null);
-  expect(changes.map(changeWords)).toEqual(["Variant: ghost", "Corners"]);
+  expect(changes.map(instanceChangeWords)).toEqual(["Variant: ghost", "Corners"]);
   const pushed = pushedIntoComponent({ node: instance, part, changes, theme: null });
   expect(pushed.file.apply(BUTTON)).toBe(
     BUTTON.replace('variant="solid | ghost"', 'variant="ghost | solid"').replace(

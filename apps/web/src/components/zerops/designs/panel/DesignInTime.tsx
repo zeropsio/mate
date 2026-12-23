@@ -51,6 +51,10 @@ interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "sign" | "height
     readonly shown: string | null;
     readonly onLook: (state: PastState | null) => void;
   }) => ReactNode;
+  /** Whose work went in after a state, by name: bringing it back takes that along. */
+  readonly since?: ((id: string) => ReadonlyArray<string>) | undefined;
+  /** The Mate's container restarts: an earlier state asked for waits for it. */
+  readonly restarting?: boolean | undefined;
   /** Makes the design again what it was; answers why it could not, null once it is. */
   readonly onBringBack: (id: string) => Promise<string | null>;
 }
@@ -62,6 +66,8 @@ export function DesignLookedAt({
   onStands,
   now,
   sign,
+  restarting = false,
+  since,
   onBringBack,
   ...drawn
 }: LookedAtProps & {
@@ -85,6 +91,12 @@ export function DesignLookedAt({
         onBringBack={source.mayEdit ? () => onBringBack(said.state.id) : undefined}
         onNow={() => onLook(null)}
         reading={looking.next !== null && wanted !== "now"}
+        since={since?.(said.state.id)}
+        waitsFor={
+          restarting || source.state === "away"
+            ? `${drawn.mate ?? "The Mate"} is ${restarting ? "restarting" : "away"}`
+            : undefined
+        }
       />
     );
   // Nothing is drawn on the design as it is under a line that says it is being read as it was.

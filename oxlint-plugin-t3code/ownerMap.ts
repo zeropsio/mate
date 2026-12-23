@@ -260,6 +260,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesignFiles",
       "usePointedDesign",
       "useDesignFilesOf",
+      "useDesignMateRestarting",
+      "drewSince",
       "useCopyDesignFiles",
       "useDesignMentions",
       "useMentionedDesigns",

@@ -499,6 +499,8 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
         );
         if (kept.size === 0) own.delete(file);
         else own.set(file, { text: now, words: kept });
+        // An earlier state brought back is said as that, once for the whole design.
+        if (state.files.get(file)?.back !== undefined) continue;
         const who = changedBy(state, file) ?? lastAt.current.get(file) ?? null;
         const line = wordsTakenLine(who, taken);
         if (!line) continue;

@@ -15,6 +15,7 @@ import {
   type SiteScreen,
 } from "@t3tools/shared/design/io/site";
 import type { NodeId } from "@t3tools/shared/design/model";
+import { MASK_ATTRIBUTE } from "@t3tools/shared/design/naming";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -23,6 +24,7 @@ import { writeItemsToClipboard, writeTextToClipboard } from "~/hooks/useCopyToCl
 
 import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession, DesignSessionStore } from "../designSession";
+import { askDrawn } from "../paint/usePaintFrame";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { drawScreen, pictureScale, rasterize, type PictureType } from "./exportFrame";
 import { slidesOf } from "./playing";
@@ -165,6 +167,10 @@ export async function exportSelection(
   const exported = only ?? exportedOf(session);
   if (exported.length === 0 || settings.length === 0) return;
   const missing = new Set<string>();
+  /** What an SVG for a drawing tool could not carry: effects, masks. */
+  const leftOut = new Set<string>();
+  /** What moves on the page and stands still in a picture or a PDF: shaders, effects. */
+  const stilled = new Set<string>();
   /** Screens too long for a browser canvas at the scale asked, drawn smaller. */
   const finer = new Set<string>();
   /** Files handed to the browser's downloads, by name. */
@@ -184,6 +190,7 @@ export async function exportSelection(
       const suffix =
         isPictureFormat(setting.format) && setting.scale !== 1 ? `@${setting.scale}x` : "";
       if (setting.format === "pdf") {
+        for (const drawn of drawings) for (const each of drawn.moving) stilled.add(each);
         const pages = await Promise.all(
           drawings.map((drawn) => pdfPage(drawn, Math.max(2, setting.scale))),
         );
@@ -201,6 +208,8 @@ export async function exportSelection(
           const svg = svgToHand(drawn, item.name, pictured);
           download(new Blob([svg], { type: "image/svg+xml" }), `${stem}.svg`);
           saved.push(`${stem}.svg`);
+          // A drawing tool's SVG carries no filter or mask; one picture of the page keeps them.
+          if (svg === drawn.vector) for (const left of drawn.vectorLacks) leftOut.add(left);
         } else if (setting.format === "html") {
           download(
             new Blob(
@@ -221,6 +230,7 @@ export async function exportSelection(
           saved.push(`${stem}.html`);
         } else {
           const picture = await rasterize(drawn, setting.scale, PICTURE_TYPES[setting.format]);
+          for (const each of drawn.moving) stilled.add(each);
           const drawnAt = pictureScale(drawn, setting.scale);
           // Drawn smaller than asked (too long for a browser's picture): its name says the scale it is.
           const at = Math.round(drawnAt * 100) / 100;
@@ -240,21 +250,25 @@ export async function exportSelection(
       ...(finer.size > 0
         ? [`Too long to draw at that scale, so drawn smaller: ${listWords([...finer])}.`]
         : []),
+      ...(leftOut.size > 0 ? [leftOutWords([...leftOut])] : []),
       ...(pictured.size > 0
         ? [
             `${listWords([...pictured])} came as one picture in the SVG: its shapes could not be written for a drawing tool.`,
           ]
         : []),
+      ...(stilled.size > 0
+        ? [
+            `The ${listWords([...stilled])} stand still at one moment in a picture or a PDF; they move in the page and the folder.`,
+          ]
+        : []),
+      // What could not be put in, in the same line: an export says what it cannot show.
+      ...(missing.size > 0
+        ? [
+            `${listWords([...missing])} could not be put in: the export lacks ${oneOrMany(missing.size, "it", "them")}.`,
+          ]
+        : []),
     ];
     if (notes.length > 0) store.getState().say(notes.join("\n"));
-    if (missing.size > 0) {
-      const names = [...missing];
-      store
-        .getState()
-        .say(
-          `${listWords(names)} could not be put in: the export lacks ${oneOrMany(names.length, "it", "them")}.`,
-        );
-    }
   } catch (error) {
     store.getState().say(failureWords(error, "The export did not finish."));
   }
@@ -322,22 +336,39 @@ export function tailwindOf(session: DesignSession): string | null {
 
 /**
  * The selection as a React module: its markup as the file writes it, its components as
- * components, the theme as CSS variables (`toReact`).
+ * components, the theme as CSS variables (`toReact`), and the masks the page drew for its text and
+ * drawing masks, asked of the screen's page.
  */
-export function reactOf(session: DesignSession): string | null {
+export async function reactOf(session: DesignSession): Promise<string | null> {
   const selection = session.selection;
   const parts = new Map<string, string>();
   for (const [file, entry] of session.files) {
     if (designFileKind(file) === "part") parts.set(file, entry.text);
   }
   const theme = session.files.get(THEME_FILE)?.text ?? null;
+  /** The drawn `<mask>` of every outline mask group under `roots`, in reading order. */
+  const masksUnder = (screen: string, roots: ReadonlyArray<string>) => {
+    const tree = session.tree(screen);
+    if (!tree) return Promise.resolve([]);
+    const groups: string[] = [];
+    const visit = (id: string) => {
+      const node = tree.nodes.get(id);
+      if (!node) return;
+      const first = tree.nodes.get(node.children[0] ?? "");
+      if (first?.attributes.has(MASK_ATTRIBUTE)) groups.push(node.id);
+      for (const child of node.children) visit(child);
+    };
+    for (const root of roots) visit(root);
+    return Promise.all(groups.map((group) => askDrawn(screen, group)));
+  };
   if (selection.kind === "nodes") {
     const text = session.files.get(selection.screen)?.text;
     const tree = session.tree(selection.screen);
     if (!text || !tree) return null;
     const markup = selection.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
     const first = tree.nodes.get(selection.nodes[0]!);
-    return toReact({ name: first?.label ?? "Element", markup, parts, theme });
+    const masks = await masksUnder(selection.screen, selection.nodes);
+    return toReact({ name: first?.label ?? "Element", markup, parts, theme, masks });
   }
   if (selection.kind === "screens" && selection.screens.length === 1) {
     const screen = selection.screens[0]!;
@@ -346,11 +377,14 @@ export function reactOf(session: DesignSession): string | null {
     // A component's own card copies as the component, used once.
     const name =
       designFileKind(screen) === "part" ? screen.slice("parts/".length, -".html".length) : null;
+    const tree = session.tree(screen);
+    const masks = name === null && tree ? await masksUnder(screen, [tree.body]) : [];
     return toReact({
       name: session.screenName(screen),
       markup: name === null ? text : `<x-${name}></x-${name}>`,
       parts,
       theme,
+      masks,
     });
   }
   return null;
@@ -367,8 +401,11 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
   if (!canCopy(session)) return;
   const say = (text: string) => store.getState().say(text);
   if (format === "react") {
-    const source = reactOf(session);
-    if (source !== null) void writeTextToClipboard(source).then(() => say("Copied as React."));
+    void reactOf(session).then((source) =>
+      source === null
+        ? undefined
+        : writeTextToClipboard(source).then(() => say("Copied as React.")),
+    );
     return;
   }
   if (format === "tailwind") {
@@ -400,15 +437,39 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
   if (format === "png") {
     const png = drawing.then((drawings) => rasterize(drawings[0]!, 2, "image/png"));
     writeItemsToClipboard({ "image/png": png }, "a picture").then(
-      () => say("Copied as a picture."),
+      () =>
+        void drawing.then((drawings) => {
+          const moving = drawings[0]?.moving ?? [];
+          say(
+            moving.length === 0
+              ? "Copied as a picture."
+              : `Copied as a picture. The ${listWords(moving)} stand still at one moment in it.`,
+          );
+        }),
       failed,
     );
     return;
   }
   if (format === "svg") {
-    const svg = drawing.then((drawings) => svgToHand(drawings[0]!, "The selection", new Set()));
-    writeItemsToClipboard({ "text/plain": blob(svg, "text/plain") }, "a drawing").then(
-      () => say("Copied as SVG."),
+    const handed = drawing.then((drawings) => {
+      const drawn = drawings[0]!;
+      const svg = svgToHand(drawn, "The selection", new Set());
+      // A drawing tool's SVG carries no filter or mask; one picture of the page keeps them.
+      return { svg, lacks: svg === drawn.vector ? drawn.vectorLacks : [] };
+    });
+    writeItemsToClipboard(
+      {
+        "text/plain": blob(
+          handed.then((each) => each.svg),
+          "text/plain",
+        ),
+      },
+      "a drawing",
+    ).then(
+      () =>
+        void handed.then(({ lacks }) =>
+          say(lacks.length === 0 ? "Copied as SVG." : `Copied as SVG. ${leftOutWords(lacks)}`),
+        ),
       failed,
     );
     return;
@@ -421,6 +482,10 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
     "HTML",
   ).then(() => say("Copied as HTML."), failed);
 }
+
+/** What an SVG for a drawing tool left out, said once: they draw only in a browser. */
+const leftOutWords = (left: ReadonlyArray<string>) =>
+  `The SVG leaves out the ${listWords(left)}: a drawing tool cannot draw ${oneOrMany(left.length, "it", "them")}; PNG and PDF keep ${oneOrMany(left.length, "it", "them")}.`;
 
 /** A data address's bytes and their kind of picture; null for any other address. */
 function pictureOfData(

@@ -145,7 +145,7 @@ export function instanceChanges(
 }
 
 /** The words a change is listed with: `Tone: clay`, `Corners`. */
-export const changeWords = (change: InstanceChange): string => {
+export const instanceChangeWords = (change: InstanceChange): string => {
   if (change.kind === "look") return change.word;
   if (change.kind === "inside")
     return change.words === null || change.words.trim() === ""

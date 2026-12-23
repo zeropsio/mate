@@ -93,6 +93,10 @@ const awaySaidAtom = Atom.family((key: TargetKey) =>
 export const useMateUpdating = (environmentId: EnvironmentId | null): boolean =>
   useAtomValue(mateLinkAtom(environmentId), (link) => link.updating);
 
+/** Whether the Mate's link says its container is restarting. */
+export const useMateRestarting = (environmentId: EnvironmentId | null): boolean =>
+  useAtomValue(mateLinkAtom(environmentId), (link) => link.restarting);
+
 /** Whether a Mate's row and card say it is restarting or updating (`mateAwaySaid`). */
 export const useMateAwaySaid = (key: TargetKey): MateAwayWord | undefined =>
   useAtomValue(awaySaidAtom(key));

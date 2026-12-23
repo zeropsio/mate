@@ -22,7 +22,7 @@ import { Button } from "./button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "./menu";
 import { PLACE_GROUND, PLACE_RAISED } from "./place-switch";
 import { ScrollArea } from "./scroll-area";
-import { hiddenTabsLabel, tabsCompact, tabsOutOfView } from "./tabStrip.logic";
+import { hiddenTabsLabel, tabsAlone, tabsCompact, tabsOutOfView } from "./tabStrip.logic";
 
 /** A tab as the overflow menu lists it once the strip's edges cut it off. */
 interface TabStripItem {
@@ -47,6 +47,9 @@ interface TabStripProps {
 
 /** Whether the strip folds the tabs other than the open one to their icons (`tabsCompact`). */
 const TabStripCompactContext = createContext(false);
+
+/** Whether the strip shows the open tab alone, every other in its "N more" menu (`tabsAlone`). */
+const TabStripOpenOnlyContext = createContext(false);
 
 /** Whether this tab shows only its icon: the strip folds, and it is not the open one. */
 const TabFoldedContext = createContext(false);
@@ -102,7 +105,9 @@ function TabRow({ className, render, ...props }: useRender.ComponentProps<"div">
  * A row of tabs that scrolls sideways when there are more than its room holds. Once every name no
  * longer fits, the tabs other than the open one fold to their icons, their names in tooltips.
  * With `onSelect`, remaining hidden tabs are listed in a "N more" menu. The menu and action stand
- * outside the scroll. The open tab stays in view when it changes or the strip's room changes.
+ * outside the scroll. The open tab stays in view when it changes or the strip's room changes, and
+ * its name comes first: once it no longer stands whole beside the others, they all go into the
+ * menu, which folds to its chevron, and the open tab takes the room, cut at its end if it must be.
  */
 function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: TabStripProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -110,6 +115,11 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
   const actionRef = useRef<HTMLSpanElement | null>(null);
   const [hiddenIds, setHiddenIds] = useState<readonly string[]>([]);
   const [compact, setCompact] = useState(false);
+  const [openOnly, setOpenOnly] = useState(false);
+  /** The "N more" menu's width with its words, as last measured: the room it needs back. */
+  const moreWords = useRef(MORE_WORDS_GUESS);
+  /** The open tab's most width while it stands alone, so a cut name is not taken for its whole. */
+  const openRoom = useRef(Number.POSITIVE_INFINITY);
   const hasOverflowMenu = onSelect !== undefined;
   const revealActive = useEffectEvent(() => revealTab(listRef.current, activeId));
   /** Each tab's width as last measured with its name shown: a folded tab keeps its named width. */
@@ -141,12 +151,38 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
     const foldTabs = () => {
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"));
       for (const tab of tabs) {
-        if (tab.dataset.tabCompact !== "true") {
-          namedWidths.current.set(tab.dataset.tabId ?? "", tab.getBoundingClientRect().width);
+        const width = tab.getBoundingClientRect().width;
+        // A folded or hidden tab, or the open one cut to the room, does not show its whole name.
+        if (tab.dataset.tabCompact === "true" || width === 0 || width >= openRoom.current - 1) {
+          continue;
         }
+        namedWidths.current.set(tab.dataset.tabId ?? "", width);
       }
       const widths = tabs.map((tab) => namedWidths.current.get(tab.dataset.tabId ?? "") ?? 0);
-      setCompact(tabsCompact({ room: roomFor(tabs.length), widths }));
+      const folds = tabsCompact({ room: roomFor(tabs.length), widths });
+      setCompact(folds);
+      if (!hasOverflowMenu || activeId === null || tabs.length < 2) {
+        openRoom.current = Number.POSITIVE_INFINITY;
+        setOpenOnly(false);
+        return;
+      }
+      const more = rootRef.current?.querySelector<HTMLElement>("[data-slot='tab-strip-more']");
+      if (more?.dataset.words === "true") moreWords.current = more.getBoundingClientRect().width;
+      const beside = roomFor(1) + TAB_GAP * 2;
+      const alone = tabsAlone({
+        folds,
+        open: namedWidths.current.get(activeId) ?? 0,
+        room: beside - moreWords.current - TAB_STRIP_GAP - TAB_GAP * 2,
+        fades: SCROLL_FADE * 2,
+      });
+      openRoom.current = alone
+        ? beside - MORE_FOLDED - TAB_STRIP_GAP - TAB_GAP * 2
+        : Number.POSITIVE_INFINITY;
+      rootRef.current?.style.setProperty(
+        "--tab-room",
+        alone ? `${String(openRoom.current)}px` : "",
+      );
+      setOpenOnly(alone);
     };
     const measure = () => {
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"), (tab) => {
@@ -155,10 +191,12 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
       });
       // "N more" takes room of its own: once every tab would fit without it, it goes.
       const wide = tabs.reduce((sum, tab) => sum + tab.right - tab.left, 0);
-      const next =
-        wide <= roomFor(tabs.length) + 1
+      // Alone, the open tab hides every other; it is never listed itself, cut or not.
+      const next = tabs.some((tab) => tab.right === tab.left)
+        ? tabs.filter((tab) => tab.id !== activeId).map((tab) => tab.id)
+        : wide <= roomFor(tabs.length) + 1
           ? []
-          : tabsOutOfView(viewport.getBoundingClientRect(), tabs);
+          : tabsOutOfView(viewport.getBoundingClientRect(), tabs).filter((id) => id !== activeId);
       setHiddenIds((current) =>
         current.length === next.length && current.every((id, index) => id === next[index])
           ? current
@@ -186,74 +224,86 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
   const alone = items.length < 2;
   return (
     <TabStripCompactContext.Provider value={compact && !alone}>
-      <div className="flex min-w-0 flex-1 items-center gap-1" data-slot="tab-strip" ref={rootRef}>
-        <div className={cn("flex min-w-0", !alone && PLACE_GROUND)} data-slot="tab-strip-ground">
-          <ScrollArea
-            className={cn("w-auto min-w-0", dragRegion && DRAG_REGION_CLASS_NAME)}
-            data-slot="tab-strip-list"
-            hideScrollbars
-            radius="none"
-            ref={listRef}
-            scrollFade
-          >
-            {/* The room around them scrolls with them, so the raised tab's shadow is never cut. An
+      <TabStripOpenOnlyContext value={openOnly && !alone}>
+        <div className="flex min-w-0 flex-1 items-center gap-1" data-slot="tab-strip" ref={rootRef}>
+          <div className={cn("flex min-w-0", !alone && PLACE_GROUND)} data-slot="tab-strip-ground">
+            <ScrollArea
+              className={cn("w-auto min-w-0", dragRegion && DRAG_REGION_CLASS_NAME)}
+              data-slot="tab-strip-list"
+              hideScrollbars
+              radius="none"
+              ref={listRef}
+              scrollFade
+            >
+              {/* The room around them scrolls with them, so the raised tab's shadow is never cut. An
             only tab never scrolls: its row is the room, and a long name is cut at its edge. */}
-            <div
-              className={cn(
-                "flex h-full items-center gap-0.75",
-                alone ? "w-full" : "w-max min-w-full p-0.75",
-              )}
-            >
-              <TabAloneContext value={alone}>{children}</TabAloneContext>
-            </div>
-          </ScrollArea>
-        </div>
-        <div
-          className={cn(
-            "flex flex-auto shrink-0 items-center gap-1",
-            dragRegion && DRAG_REGION_CLASS_NAME,
-          )}
-          data-slot="tab-strip-end"
-        >
-          {action === undefined || action === null ? null : (
-            <span
-              className="flex shrink-0 items-center"
-              data-slot="tab-strip-action"
-              ref={actionRef}
-            >
-              {action}
-            </span>
-          )}
-          {onSelect !== undefined && hidden.length > 0 && !alone ? (
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    aria-label={hiddenTabsLabel(hidden.length)}
-                    data-slot="tab-strip-more"
-                    size="sm"
-                    variant="ghost"
-                  />
-                }
+              <div
+                className={cn(
+                  "flex h-full items-center gap-0.75",
+                  alone ? "w-full" : "w-max min-w-full p-0.75",
+                )}
               >
-                {`${hidden.length} more`}
-                <ChevronDownIcon aria-hidden="true" />
-              </MenuTrigger>
-              <MenuPopup align="end" side="bottom" sideOffset={6}>
-                {hidden.map((item) => (
-                  <MenuItem key={item.id} onClick={() => onSelect(item.id)}>
-                    {item.icon}
-                    {item.label}
-                  </MenuItem>
-                ))}
-              </MenuPopup>
-            </Menu>
-          ) : null}
+                <TabAloneContext value={alone}>{children}</TabAloneContext>
+              </div>
+            </ScrollArea>
+          </div>
+          <div
+            className={cn(
+              "flex flex-auto shrink-0 items-center gap-1",
+              dragRegion && DRAG_REGION_CLASS_NAME,
+            )}
+            data-slot="tab-strip-end"
+          >
+            {action === undefined || action === null ? null : (
+              <span
+                className="flex shrink-0 items-center"
+                data-slot="tab-strip-action"
+                ref={actionRef}
+              >
+                {action}
+              </span>
+            )}
+            {onSelect !== undefined && hidden.length > 0 && !alone ? (
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      aria-label={hiddenTabsLabel(hidden.length)}
+                      data-slot="tab-strip-more"
+                      data-words={openOnly ? "false" : "true"}
+                      size={openOnly ? "icon-sm" : "sm"}
+                      variant="ghost"
+                    />
+                  }
+                >
+                  {openOnly ? null : `${hidden.length} more`}
+                  <ChevronDownIcon aria-hidden="true" />
+                </MenuTrigger>
+                <MenuPopup align="end" side="bottom" sideOffset={6}>
+                  {hidden.map((item) => (
+                    <MenuItem key={item.id} onClick={() => onSelect(item.id)}>
+                      {item.icon}
+                      {item.label}
+                    </MenuItem>
+                  ))}
+                </MenuPopup>
+              </Menu>
+            ) : null}
+          </div>
         </div>
-      </div>
+      </TabStripOpenOnlyContext>
     </TabStripCompactContext.Provider>
   );
 }
+
+/** The "N more" menu's width with its words before it is measured: "3 more" and its chevron. */
+const MORE_WORDS_GUESS = 80;
+
+/** The "N more" menu folded to its chevron (`icon-sm`). */
+const MORE_FOLDED = 28;
+
+/** The strip's faded edges, each (`ScrollArea`'s `--fade-size`, its scroll padding). */
+const SCROLL_FADE = 24;
 
 /** The room between the strip's list and its action (`gap-1`). */
 const TAB_STRIP_GAP = 4;
@@ -272,7 +322,7 @@ const tabVariants = cva(
        */
       stands: {
         place:
-          "h-7 max-w-52 gap-1.5 rounded-mark px-2 text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
+          "h-7 max-w-[min(--spacing(52),var(--tab-room,--spacing(52)))] gap-1.5 rounded-mark px-2 text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
         alone:
           "h-7 min-w-0 shrink gap-1.5 rounded-mark text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
         stacked:
@@ -297,6 +347,7 @@ interface TabProps extends useRender.ComponentProps<"div"> {
  */
 function Tab({ className, render, tabId, active, stacked = false, children, ...props }: TabProps) {
   const folded = useContext(TabStripCompactContext) && !active;
+  const away = useContext(TabStripOpenOnlyContext) && !active && !stacked;
   const alone = useTabAlone();
   const defaultProps = {
     className: cn(
@@ -323,6 +374,8 @@ function Tab({ className, render, tabId, active, stacked = false, children, ...p
     ),
     "data-slot": "tab",
     "data-tab-id": tabId,
+    // In the "N more" menu while the open tab stands alone.
+    hidden: away || undefined,
     "data-active-tab": active ? "true" : "false",
     "data-tab-compact": folded ? "true" : "false",
     children: (

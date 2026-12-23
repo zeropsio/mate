@@ -45,6 +45,7 @@ import { variableOfColour } from "../paint/eyedropper.logic";
 import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
 import { startCrop } from "../paint/pictureActs";
 import { openVectorise } from "../pictures/Vectorise";
+import { noteSpot, putNote } from "./putNote";
 import { takeable, takeInComponent } from "../libraries/takeIn";
 import {
   openNotesAsk,
@@ -312,6 +313,11 @@ export function walk(store: DesignSessionStore, step: 1 | -1) {
 
 export function goIn(store: DesignSessionStore) {
   const session = store.getState();
+  // With the note tool, Enter puts the note down where the keys stand: no pointer needed.
+  if (session.tool === "note" && session.mayEdit) {
+    putNote(store, noteSpot(session));
+    return;
+  }
   const selection = session.selection;
   // With nothing in hand the keys start at the first screen.
   if (selection.kind === "none") {

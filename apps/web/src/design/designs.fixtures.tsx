@@ -143,7 +143,17 @@ const leftBy = (path: string, id: string): DesignSource => {
     ([file]) =>
       left === undefined || file.includes("/") || !file.endsWith(".html") || left.includes(file),
   );
-  return { ...now, files: new Map(files), mayEdit: false };
+  // Before the newest sitting Home said another thing, and before Juno's the theme was plainer.
+  const then = files.map(([file, each]) => {
+    const text =
+      file === "home.html" && !id.startsWith("a")
+        ? each.text.replace(/(<h1[^>]*>)[^<]*/u, "$1Everything for your balcony")
+        : file === "theme.css" && id.startsWith("e")
+          ? each.text.replace(/(--color-[\w-]+:\s*)[^;]+/gu, "$1black")
+          : each.text;
+    return [file, { ...each, text }] as const;
+  });
+  return { ...now, files: new Map(then), mayEdit: false };
 };
 /** As long as a Mate takes to read one, so the wait can be looked at. */
 const readPast = (id: string) =>
@@ -262,6 +272,7 @@ const canvasOf = (
   onPoint: ignore,
   onShown: ignore,
   readPast: past,
+  since: () => ["Juno"],
   screenFile: { openFile: ignore, copyLink: ignore },
   sign: (look) => (
     <DesignSign

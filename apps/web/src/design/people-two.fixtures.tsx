@@ -122,7 +122,12 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         }
         const next = new Map(side.files);
         if (text === null) next.delete(file);
-        else next.set(file, { ...textOf(file, text), by: "project", who: [{ name: who }] });
+        else
+          next.set(file, {
+            ...textOf(file, text),
+            by: "project",
+            who: [{ kind: "person", id: who.toLowerCase(), name: who }],
+          });
         side.files = next;
         side.session?.getState().sync(sourceOf(to));
       }, lateMs());

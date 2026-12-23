@@ -37,3 +37,21 @@ export function tabsCompact(input: {
   // A pixel of rounding is not an overflow: layout boxes land on fractions.
   return named > input.room + 1;
 }
+
+/**
+ * Whether the strip shows the open tab alone, the others all in its "N more" menu: once they are
+ * folded and the open tab's whole name, with the strip's faded edges on both sides, no longer fits
+ * beside the menu. Weighed with the menu's words, so standing alone never unsettles it.
+ */
+export function tabsAlone(input: {
+  /** The others are folded to their icons already (`tabsCompact`). */
+  readonly folds: boolean;
+  /** The open tab's width with its whole name. */
+  readonly open: number;
+  /** The width the tabs have beside the strip's action and the menu with its words. */
+  readonly room: number;
+  /** What the strip's faded edges take, both together. */
+  readonly fades: number;
+}): boolean {
+  return input.folds && input.open + input.fades > input.room + 1;
+}

@@ -18,6 +18,7 @@ import {
 
 import { useDesignDrawers, useDesignsRead } from "~/zerops/designs/useDesign";
 import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerops/designList";
+import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
 import { useNowMs } from "~/zerops/useNowMs";
 import { copyName } from "@t3tools/shared/design/naming";
 import { create } from "zustand";
@@ -41,6 +42,7 @@ import {
   useReadPast,
   useScreenFileActs,
   useWriteDesign,
+  useDesignMateRestarting,
 } from "./designData";
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
@@ -535,6 +537,7 @@ export function DesignPanel(props: DesignPanelProps) {
     });
     return stop;
   }, [awayFrom, awayTold, canvas, history, path, personId]);
+  const restarting = useDesignMateRestarting(environmentId);
   const readPast = useReadPast(environmentId, path);
   const bringBack = useBringBack(environmentId, threadRef.threadId);
   const takeFurther = async (at: string, step: DesignStep): Promise<string | null> => {
@@ -624,6 +627,12 @@ export function DesignPanel(props: DesignPanelProps) {
                     onStopHand={stopHand}
                     onAsk={askFromCanvas}
                     onBack={() => showWayIn("list")}
+                    restarting={restarting}
+                    since={(id) =>
+                      history.state === "known"
+                        ? drewSince(history.sittings, id, personId ?? null)
+                        : []
+                    }
                     onBringBack={async (id) => {
                       try {
                         await bringBack(source.path, id);

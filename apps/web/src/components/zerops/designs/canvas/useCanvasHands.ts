@@ -36,8 +36,8 @@ import {
 } from "./incoming";
 import { componentFieldOf } from "./componentField";
 import { innerElement } from "./instanceSets";
-import { noteAnchorAt } from "./noteAnchor";
 import { pressTargets } from "./presses";
+import { putNote } from "./putNote";
 import {
   copyScreens,
   newScreenAt,
@@ -1997,50 +1997,7 @@ export function useCanvasHands(
       });
     };
 
-    const placeNote = (world: Point) => {
-      const id = `note-${Date.now().toString(36)}`;
-      // A note put on a screen is pinned to it, and to the element under it: it moves with them, and
-      // says what it is about.
-      const on = screenAt(world);
-      const local = {
-        x: Math.round(world.x - (on?.box.x ?? 0)),
-        y: Math.round(world.y - (on?.box.y ?? 0)),
-      };
-      const personId = s().personId;
-      s().setTool("move");
-      s().setWriteNote(id);
-      s().setOpenNote(id);
-      void (on === null ? Promise.resolve(null) : noteAnchorAt(store, on.file, local)).then(
-        (anchor) =>
-          // Applied again over the saved file when it lands: a note there already is not added twice.
-          s().changeManifest((manifest) =>
-            manifest.notes.some((note) => note.id === id)
-              ? manifest
-              : {
-                  ...manifest,
-                  notes: [
-                    ...manifest.notes,
-                    {
-                      id,
-                      text: "",
-                      by: s().person ?? "Someone",
-                      ...(personId === null
-                        ? {}
-                        : { who: { kind: "person" as const, id: personId } }),
-                      ...(anchor === null ? {} : { anchor }),
-                      at: new Date().toISOString(),
-                      screen: on?.file ?? null,
-                      ...local,
-                      done: false,
-                      color: null,
-                      picture: null,
-                      replies: [],
-                    },
-                  ],
-                },
-          ),
-      );
-    };
+    const placeNote = (world: Point) => putNote(store, world);
 
     // ── Wheel and pinch ──────────────────────────────────────────────────────────────────────
     const onWheel = (event: WheelEvent) => {

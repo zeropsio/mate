@@ -140,11 +140,11 @@ const MASKS_SCREEN = `<!doctype html>
   <section data-name="Masks" class="grid grid-cols-2 gap-12 p-16">
     <div class="relative">
       <h2 data-name="Glow" data-mask class="invisible font-display text-[180px] leading-none font-semibold tracking-tight">Glow</h2>
-      <img src="assets/brass.png" alt="Brass, turned" class="absolute inset-0 size-full object-cover" />
+      <div data-name="Ember" class="absolute inset-0 bg-linear-to-br from-brand via-ink to-brand"></div>
     </div>
     <div class="relative h-72">
       <svg data-mask class="invisible absolute inset-0 size-full" viewBox="0 0 400 300"><path d="M60 150 C60 40 200 20 260 70 C330 130 380 120 360 210 C340 290 200 280 140 250 C80 220 60 200 60 150 Z" /></svg>
-      <img src="assets/brass.png" alt="Brass, turned" class="absolute inset-0 size-full object-cover" />
+      <div data-shader="shaders/aurora.glsl" class="absolute inset-0"></div>
     </div>
     <div class="relative h-72 [clip-path:inset(20px_40px_20px_40px_round_48px)]">
       <div class="invisible absolute inset-[20px_40px] rounded-[48px] bg-ink"></div>
