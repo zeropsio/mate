@@ -154,14 +154,6 @@ export function catalogsOf(
   };
 }
 
-/**
- * The catalogs after a `later` snapshot go behind the conversation the page opens on the same
- * socket (`ConversationOpenings.settled`): it is asked at once and drawn within a few hundred
- * milliseconds (web-trace: first chunk median 155 ms, complete 281). A socket that opens none
- * within this long gets them then.
- */
-const CATALOGS_WITHOUT_CONVERSATION = Duration.seconds(1);
-
 const PROVIDER_STATUS_DEBOUNCE_MS = 200;
 
 interface ServerConfigFeedDeps {
@@ -417,15 +409,15 @@ export const makeServerConfigFeed = ({
           input.catalogsLater === true,
           input.workspacesLater === true,
         );
+        // They go behind the conversation the page opens on this socket. They are pulled only once
+        // the client acknowledged the snapshot, and the page asks for its conversation in the same
+        // breath as for its config, so that conversation is already counted here.
         // From the same read as the snapshot: with it, the client holds exactly the config its
         // revision names, and the live changes after it are measured against that config.
         const catalogs: Stream.Stream<ServerConfigWireEvent> =
           opening.type === "snapshot" && opening.later === true
             ? Stream.fromEffect(
-                Effect.as(
-                  openings.settled(CATALOGS_WITHOUT_CONVERSATION),
-                  catalogsOf(config, input.workspacesLater === true),
-                ),
+                Effect.as(openings.settled, catalogsOf(config, input.workspacesLater === true)),
               )
             : Stream.empty;
 

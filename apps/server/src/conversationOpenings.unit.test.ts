@@ -9,65 +9,38 @@ import { makeConversationOpenings } from "./conversationOpenings.ts";
 
 const synchronizes = (frame: string) => frame === "synchronized";
 
-// witness: apps/server/src/conversationOpenings.ts | s.begun && s.opening === 0 → s.opening === 0
+// witness: apps/server/src/conversationOpenings.ts | Stream.filter((count) => count === 0) → Stream.filter(() => true)
 it.effect(
-  "AW-OPENED: What waits for a socket's conversations goes once the one it opened has synchronized, without waiting out the time it gives a socket that opens none",
+  "AW-OPENED: What waits for a socket's conversations goes once the one it opens has synchronized or ended, and at once on a socket that opens none; breaks: the catalogs hold back the words of a conversation, or a guessed second holds back the catalogs",
   () =>
     Effect.gen(function* () {
       const openings = yield* makeConversationOpenings;
-      const frames = yield* Queue.unbounded<string>();
-      let settledAt: string | undefined;
-      const settled = yield* Effect.forkChild(
-        openings
-          .settled("1 second")
-          .pipe(Effect.tap(() => Effect.sync(() => (settledAt = "settled")))),
-      );
-      const subscription = yield* Effect.forkChild(
-        Stream.runDrain(openings.track(Stream.fromQueue(frames), synchronizes)),
-      );
-      yield* TestClock.adjust("100 millis");
-      yield* Queue.offer(frames, "snapshot");
-      yield* TestClock.adjust("100 millis");
-      expect(settledAt).toBeUndefined();
+      yield* openings.settled;
 
-      yield* Queue.offer(frames, "synchronized");
-      yield* TestClock.adjust("10 millis");
-      expect(settledAt).toBe("settled");
-      yield* Fiber.join(settled);
-      yield* Fiber.interrupt(subscription);
-    }),
-);
-
-// witness: apps/server/src/conversationOpenings.ts | Effect.sleep(none) → Effect.void
-it.effect(
-  "AW-UNOPENED: A socket that opens no conversation waits the time given, and one still opening after it holds what waits until it synchronizes or ends",
-  () =>
-    Effect.gen(function* () {
-      const alone = yield* makeConversationOpenings;
-      let aloneAt = false;
-      yield* Effect.forkChild(
-        alone.settled("1 second").pipe(Effect.tap(() => Effect.sync(() => (aloneAt = true)))),
-      );
-      yield* TestClock.adjust("999 millis");
-      expect(aloneAt).toBe(false);
-      yield* TestClock.adjust("1 millis");
-      expect(aloneAt).toBe(true);
-
-      const late = yield* makeConversationOpenings;
-      let lateAt = false;
-      yield* Effect.forkChild(
-        late.settled("1 second").pipe(Effect.tap(() => Effect.sync(() => (lateAt = true)))),
-      );
-      const frames = yield* Queue.unbounded<string>();
-      yield* TestClock.adjust("800 millis");
-      const subscription = yield* Effect.forkChild(
-        Stream.runDrain(late.track(Stream.fromQueue(frames), synchronizes)),
-      );
-      yield* TestClock.adjust("5 seconds");
-      expect(lateAt).toBe(false);
-      // Ended without `synchronized` (a refusal, a closed socket): it opens nothing any more.
-      yield* Fiber.interrupt(subscription);
-      yield* TestClock.adjust("1 millis");
-      expect(lateAt).toBe(true);
+      const opened = (end: "synchronized" | "closed") =>
+        Effect.gen(function* () {
+          const frames = yield* Queue.unbounded<string>();
+          const subscription = yield* Effect.forkChild(
+            Stream.runDrain(openings.track(Stream.fromQueue(frames), synchronizes)),
+          );
+          yield* TestClock.adjust("1 millis");
+          let gone = false;
+          yield* Effect.forkChild(
+            Effect.andThen(
+              openings.settled,
+              Effect.sync(() => (gone = true)),
+            ),
+          );
+          yield* Queue.offer(frames, "snapshot");
+          yield* TestClock.adjust("5 seconds");
+          const before = gone;
+          if (end === "synchronized") yield* Queue.offer(frames, end);
+          else yield* Fiber.interrupt(subscription);
+          yield* TestClock.adjust("1 millis");
+          yield* Fiber.interrupt(subscription);
+          return { before, after: gone };
+        });
+      expect(yield* opened("synchronized")).toEqual({ before: false, after: true });
+      expect(yield* opened("closed")).toEqual({ before: false, after: true });
     }),
 );
