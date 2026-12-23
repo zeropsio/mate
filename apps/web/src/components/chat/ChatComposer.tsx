@@ -3180,7 +3180,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerRef,
     () => ({
       focusAtEnd: () => {
-        composerEditorRef.current?.focusAtEnd();
+        const editor = composerEditorRef.current;
+        // Focusing reports what the editor holds. Words put in by this same press reach it with
+        // the next render: the caret waits for them, or the old words would be saved over them.
+        if (editor?.readSnapshot().value === promptRef.current) editor.focusAtEnd();
+        else window.requestAnimationFrame(() => composerEditorRef.current?.focusAtEnd());
       },
       focusAt: (cursor: number) => {
         composerEditorRef.current?.focusAt(cursor);
