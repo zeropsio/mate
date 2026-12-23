@@ -38,6 +38,7 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   onChange: ignore,
   onBackFromCard: null,
   themeText: null,
+  slotSuggestions: () => [],
   onDetach: ignore,
 });
 

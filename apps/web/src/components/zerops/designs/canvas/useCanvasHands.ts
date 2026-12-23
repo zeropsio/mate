@@ -7,6 +7,7 @@ import { useEffect } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
 import { followNodes, nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -21,6 +22,7 @@ import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
 import { actById, actForKey, goIn, goOut, nudge } from "./canvasActs";
 import { offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
+import { pressTargets } from "./presses";
 import {
   boxBetween,
   contains,
@@ -43,6 +45,9 @@ import {
 
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
+/** The closest two fingers zoom, as far as a press of the tools goes. */
+const MAX_ZOOM_TOUCH = 64;
+
 /** How soon a second press counts as a double one. */
 const DOUBLE_PRESS_MS = 400;
 /** How close an edge snaps, in the stage's pixels. */
@@ -167,8 +172,19 @@ type Gesture =
       candidates: ReadonlyArray<{ id: string; box: Box }>;
     }
   | { kind: "draw"; from: Point; tool: CanvasTool }
+  /** One finger down: a tap selects where it lifts; a drag moves the view. */
+  | { kind: "finger"; from: Point; view: { x: number; y: number }; moved: boolean }
+  /** Two fingers: they pan and zoom the view together. */
+  | {
+      kind: "pinch";
+      from: Point;
+      start: readonly [Point, Point];
+      view: { x: number; y: number; zoom: number };
+    }
   /** A pen point or handle held: a new point's drag pulls its curve out. */
-  | { kind: "pen"; from: Point; index: number; part: "new" | "point" | "in" | "out" };
+  | { kind: "pen"; from: Point; index: number; part: "new" | "point" | "in" | "out" }
+  /** An element's link handle pulled: dropped on a screen it leads there, on the ground nowhere. */
+  | { kind: "link"; from: Point; screen: string; node: NodeId };
 
 /** A length as written into a file: whole pixels, as a designer sets them. */
 const px = (value: number) => `${Math.round(value)}px`;
@@ -215,6 +231,35 @@ export function useCanvasHands(
       return box ? { x: world.x - box.x, y: world.y - box.y } : world;
     };
     const treeOf = (file: string): ScreenTree | null => s().tree(file);
+    /** The screen a link pulled from `screen` would lead to at a world point; null for none. */
+    const linkTarget = (screen: string, world: Point): string | null => {
+      const file = screenAt(world)?.file ?? null;
+      return file !== null && file !== screen && pressTargets(s().screens).includes(file)
+        ? file
+        : null;
+    };
+    /**
+     * A link let go on another screen leads there, keeping how it opens and its motion; let go on
+     * the ground it leads nowhere; on its own screen or a component's card nothing changes.
+     */
+    const finishLink = (done: Extract<Gesture, { kind: "link" }>, world: Point) => {
+      const node = treeOf(done.screen)?.nodes.get(done.node);
+      if (!node) return;
+      const target = linkTarget(done.screen, world);
+      if (target === null && screenAt(world)) return;
+      const before = pressOf(node.tag, node.attributes, pressTargets(s().screens));
+      const edits = pressEdits(
+        node,
+        target === null
+          ? null
+          : {
+              kind: before?.kind === "open" ? "open" : "go",
+              screen: target,
+              motion: before?.motion ?? "none",
+            },
+      );
+      if (edits.length > 0) s().edit(done.screen, edits);
+    };
     const tool = () => s().heldTool ?? s().tool;
     const selectedNodes = (): { screen: string; nodes: ReadonlyArray<NodeId> } | null => {
       const selection = s().selection;
@@ -544,15 +589,145 @@ export function useCanvasHands(
     };
 
     // ── Pointer ──────────────────────────────────────────────────────────────────────────────
+    /** The selected component instances of a screen, whose empty places stand shown. */
+    const selectedInstances = (screen: string): ReadonlyArray<NodeId> => {
+      const selection = s().selection;
+      if (selection.kind !== "nodes" || selection.screen !== screen) return [];
+      const tree = treeOf(screen);
+      return selection.nodes.filter((node) => tree?.nodes.get(node)?.tag.startsWith("x-"));
+    };
+    const shownFor = new Map<string, string>();
+    const unshowPlaces = store.subscribe((state, previous) => {
+      if (state.selection === previous.selection && state.files === previous.files) return;
+      for (const screen of new Set([...shownFor.keys(), ...state.screens])) {
+        const nodes = selectedInstances(screen);
+        const key = nodes.join(",");
+        if ((shownFor.get(screen) ?? "") === key) continue;
+        state.frame(screen)?.post({ kind: "places", all: placesShown, nodes });
+        if (key === "") shownFor.delete(screen);
+        else shownFor.set(screen, key);
+      }
+    });
+
+    // ── Fingers ──────────────────────────────────────────────────────────────────────────────
+    // Under a finger the canvas is looked at and pointed at: one finger moves the view and a tap
+    // selects, as a press would, where it lifts; two fingers pan and zoom; nothing is drawn.
+    const fingers = new Map<number, Point>();
+    const fingerDown = (event: PointerEvent) => {
+      const local = localOf(event);
+      fingers.set(event.pointerId, local);
+      try {
+        stage.setPointerCapture(event.pointerId);
+      } catch {
+        // A finger already lifted holds no capture.
+      }
+      const view = s().view;
+      if (fingers.size === 2) {
+        // A second finger takes over: what the first began goes.
+        if (gesture?.kind === "move") {
+          s().preview(gesture.screen, null);
+          s().frame(gesture.screen)?.post({ kind: "arrange", moves: {} });
+        }
+        s().setDrag(null);
+        const [a, b] = [...fingers.values()] as [Point, Point];
+        gesture = { kind: "pinch", from: local, start: [a, b], view: { ...view } };
+        return;
+      }
+      if (fingers.size === 1) {
+        gesture = { kind: "finger", from: local, view: { x: view.x, y: view.y }, moved: false };
+      }
+    };
+    const fingerMove = (event: PointerEvent) => {
+      if (!fingers.has(event.pointerId)) return;
+      const local = localOf(event);
+      fingers.set(event.pointerId, local);
+      if (gesture?.kind === "finger") {
+        if (
+          !gesture.moved &&
+          Math.hypot(local.x - gesture.from.x, local.y - gesture.from.y) < DRAG_START * 2
+        ) {
+          return;
+        }
+        gesture.moved = true;
+        s().setView({
+          ...s().view,
+          x: gesture.view.x + local.x - gesture.from.x,
+          y: gesture.view.y + local.y - gesture.from.y,
+        });
+        return;
+      }
+      if (gesture?.kind === "pinch" && fingers.size === 2) {
+        const [a, b] = [...fingers.values()] as [Point, Point];
+        const [a0, b0] = gesture.start;
+        const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const middle0 = { x: (a0.x + b0.x) / 2, y: (a0.y + b0.y) / 2 };
+        const spread = Math.hypot(a.x - b.x, a.y - b.y);
+        const spread0 = Math.max(1, Math.hypot(a0.x - b0.x, a0.y - b0.y));
+        const zoom = Math.min(
+          MAX_ZOOM_TOUCH,
+          Math.max(0.02, gesture.view.zoom * (spread / spread0)),
+        );
+        const k = zoom / gesture.view.zoom;
+        // The world point under the fingers' middle stays under it as they move and spread.
+        s().setView({
+          zoom,
+          x: middle.x - (middle0.x - gesture.view.x) * k,
+          y: middle.y - (middle0.y - gesture.view.y) * k,
+        });
+      }
+    };
+    const fingerUp = (event: PointerEvent) => {
+      if (!fingers.has(event.pointerId)) return;
+      const local = localOf(event);
+      fingers.delete(event.pointerId);
+      const done = gesture;
+      if (done?.kind === "pinch") {
+        // The finger left holds nothing: the view stays as the two left it.
+        gesture = null;
+        return;
+      }
+      gesture = null;
+      if (done?.kind !== "finger" || done.moved) return;
+      tap(event, local);
+    };
+    /** A tap is a press and its release at once, with no keys held. */
+    const tap = (event: PointerEvent, local: Point) => {
+      const tool = s().heldTool ?? s().tool;
+      if (tool !== "move" && tool !== "hand") s().setTool("move");
+      const rect = stage.getBoundingClientRect();
+      const pressed = {
+        button: 0,
+        pointerId: event.pointerId,
+        pointerType: "mouse",
+        target: event.target,
+        clientX: rect.left + local.x,
+        clientY: rect.top + local.y,
+        metaKey: false,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+      } as unknown as PointerEvent;
+      onPointerDown(pressed);
+      onPointerUp(pressed);
+    };
+
     const onPointerDown = (event: PointerEvent) => {
       if ((event.target as Element).closest("[data-canvas-chrome]")) return;
+      if (event.pointerType === "touch") {
+        fingerDown(event);
+        return;
+      }
       if (event.button !== 0 && event.button !== 1) return;
       stage.focus({ preventScroll: true });
       const local = localOf(event);
       const world = worldOf(local);
       const state = s();
       const token = ++pressToken;
-      stage.setPointerCapture(event.pointerId);
+      try {
+        stage.setPointerCapture(event.pointerId);
+      } catch {
+        // A tap's press comes after its finger lifted: there is nothing to hold.
+      }
       if (state.editingText) {
         s().setEditingText(null);
       }
@@ -568,10 +743,20 @@ export function useCanvasHands(
         s().zoomAt(local, event.altKey ? 0.5 : 2);
         return;
       }
+      const picked = selectedNodes();
+      if (
+        (event.target as Element).closest("[data-link-handle]") &&
+        picked?.nodes.length === 1 &&
+        state.mayEdit
+      ) {
+        const node = picked.nodes[0]!;
+        gesture = { kind: "link", from: local, screen: picked.screen, node };
+        s().setDrag({ kind: "link", screen: picked.screen, node, to: world, over: null });
+        return;
+      }
       const handle = (event.target as Element)
         .closest("[data-handle]")
         ?.getAttribute("data-handle");
-      const picked = selectedNodes();
       if (handle && picked && state.mayEdit) {
         const port = s().frame(picked.screen);
         if (!port) return;
@@ -741,6 +926,10 @@ export function useCanvasHands(
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        fingerMove(event);
+        return;
+      }
       const local = localOf(event);
       const pen = s().drag;
       if (pen?.kind === "pen") {
@@ -882,6 +1071,18 @@ export function useCanvasHands(
           });
           return;
         }
+        case "link": {
+          const to = worldOf(local);
+          s().setHover(null);
+          s().setDrag({
+            kind: "link",
+            screen: gesture.screen,
+            node: gesture.node,
+            to,
+            over: linkTarget(gesture.screen, to),
+          });
+          return;
+        }
         case "resize": {
           const keepRatio = keys.shiftKey || gesture.scale;
           const sized = resizeBox(
@@ -926,6 +1127,10 @@ export function useCanvasHands(
     };
 
     const onPointerUp = (event: PointerEvent) => {
+      if (event.pointerType === "touch") {
+        fingerUp(event);
+        return;
+      }
       if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
       keepKeys();
       const local = localOf(event);
@@ -953,6 +1158,9 @@ export function useCanvasHands(
           return;
         case "move":
           finishMove(done, drag);
+          return;
+        case "link":
+          finishLink(done, world);
           return;
         case "resize":
           if (drag?.kind === "resize") {
@@ -1531,7 +1739,13 @@ export function useCanvasHands(
         );
         return;
       }
-      const id = actForKey({ code, meta, shift: event.shiftKey, alt: event.altKey });
+      const id = actForKey({
+        code,
+        meta,
+        ctrl: event.ctrlKey,
+        shift: event.shiftKey,
+        alt: event.altKey,
+      });
       const act = id ? actById(id) : undefined;
       if (!act) return;
       stop();
@@ -1669,6 +1883,26 @@ export function useCanvasHands(
         }
         const point = inScreen(at.file, world);
         const chain = await port.hit(point);
+        // Over a component's empty place: the drop goes into its instance, in that place.
+        const spot = chain.at(-1);
+        if (spot?.place !== undefined) {
+          s().setDrag({
+            kind: "move",
+            screen: at.file,
+            nodes: [],
+            by: { x: 0, y: 0 },
+            drop: {
+              screen: at.file,
+              parent: spot.node,
+              index: tree.nodes.get(spot.node)?.children.length ?? 0,
+              line: null,
+              outline: spot.box,
+              place: spot.place,
+            },
+            guides: [],
+          });
+          return;
+        }
         const parent =
           chain.toReversed().find((entry) => {
             const node = tree.nodes.get(entry.node);
@@ -1737,11 +1971,22 @@ export function useCanvasHands(
       };
     };
 
+    /** While a component is dragged over the canvas, every frame shows its empty places. */
+    let placesShown = false;
+    const showPlaces = (all: boolean) => {
+      if (placesShown === all) return;
+      placesShown = all;
+      for (const screen of s().screens)
+        s()
+          .frame(screen)
+          ?.post({ kind: "places", all, nodes: selectedInstances(screen) });
+    };
     const onDragOver = (event: DragEvent) => {
       if (!s().mayEdit || !carriesSomething(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
       if (carriesComponent(event)) {
+        showPlaces(true);
         componentAt = { local: localOf(event) };
         void seekComponentPlace();
       }
@@ -1751,6 +1996,7 @@ export function useCanvasHands(
       if (event.relatedTarget instanceof Node && stage.contains(event.relatedTarget)) return;
       componentAt = null;
       componentPlaces.clear();
+      showPlaces(false);
       const shown = s().drag;
       if (shown?.kind === "move" && shown.nodes.length === 0) s().setDrag(null);
     };
@@ -1766,18 +2012,21 @@ export function useCanvasHands(
         const shown = s().drag;
         componentAt = null;
         componentPlaces.clear();
+        showPlaces(false);
         s().setDrag(null);
         const drop = shown?.kind === "move" && shown.nodes.length === 0 ? shown.drop : null;
         if (!drop || !/^x-[a-z][\w-]*$/u.test(tag)) {
           s().say("Drop the component on a screen.");
           return;
         }
+        // Into an instance's empty place: the place named; the default place needs no name.
+        const named = drop.place ? ` slot="${drop.place.replace(/"/gu, "")}"` : "";
         if (
           !s().edit(drop.screen, {
             kind: "insert",
             parent: drop.parent,
             index: drop.index,
-            html: `<${tag}></${tag}>`,
+            html: `<${tag}${named}></${tag}>`,
           })
         ) {
           s().say("The component cannot go there.");
@@ -1912,6 +2161,7 @@ export function useCanvasHands(
     };
     stage.addEventListener("pointerleave", onLeave);
     return () => {
+      unshowPlaces();
       stage.removeEventListener("contextmenu", onContextMenu);
       stage.removeEventListener("dragover", onDragOver);
       stage.removeEventListener("dragleave", onDragLeave);

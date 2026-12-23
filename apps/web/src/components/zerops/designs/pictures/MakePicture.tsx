@@ -26,7 +26,7 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
   const session = store.getState();
   const acts = PICTURE_ACT_IDS.flatMap((id) => {
     const act = actById(id);
-    return act && (act.offered?.(host) ?? true) && act.can(session) ? [act] : [];
+    return act && (act.offered?.(host, session) ?? true) && act.can(session) ? [act] : [];
   });
   if (acts.length === 0) return null;
   return (

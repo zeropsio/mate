@@ -195,7 +195,7 @@ export function useSettingsRestore(onRestored?: () => void) {
         ? ["Look for newer coding agents"]
         : []),
       ...(settings.adobeExpressPanel ? ["Adobe Express"] : []),
-      ...(settings.designCanvas ? ["Design"] : []),
+      ...(settings.designCanvas ? [] : ["Design"]),
       ...(isBackgroundActivityDirty ? ["Check in the background"] : []),
     ],
     [
@@ -250,7 +250,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     }
     updateSettings({
       adobeExpressPanel: false,
-      designCanvas: false,
+      designCanvas: true,
       appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
       diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,

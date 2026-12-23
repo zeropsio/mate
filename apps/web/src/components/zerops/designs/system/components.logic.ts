@@ -362,3 +362,46 @@ export function renamedProp(input: {
   }
   return changes;
 }
+
+/** Words a place for content is often named by, and the components that usually go there. */
+const PLACE_WORDS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  actions: ["button", "link"],
+  action: ["button", "link"],
+  icon: ["icon"],
+  media: ["image", "picture", "avatar"],
+  avatar: ["avatar"],
+  badge: ["badge", "tag"],
+  footer: ["button", "link"],
+};
+
+/**
+ * The components that fit a place an instance fills: what other instances of the same component
+ * put there across the design, most often first, then components named like the place.
+ */
+export function slotSuggestions(input: {
+  readonly part: DesignPart;
+  readonly slot: string;
+  readonly parts: ReadonlyArray<DesignPart>;
+  readonly files: ReadonlyMap<string, { readonly text: string }>;
+}): ReadonlyArray<DesignPart> {
+  const { part, slot, parts } = input;
+  const counts = new Map<string, number>();
+  for (const [, { text }] of input.files) {
+    const tree = readScreen(text);
+    for (const node of tree.nodes.values()) {
+      if (node.tag !== `${INSTANCE_PREFIX}${part.name}`) continue;
+      for (const id of node.children) {
+        const child = tree.nodes.get(id);
+        if (child === undefined || (child.attributes.get("slot") ?? "") !== slot) continue;
+        if (child.tag.startsWith(INSTANCE_PREFIX))
+          counts.set(child.tag, (counts.get(child.tag) ?? 0) + 1);
+      }
+    }
+  }
+  const used = [...counts]
+    .toSorted((a, b) => b[1] - a[1])
+    .flatMap(([tag]) => parts.filter((each) => `${INSTANCE_PREFIX}${each.name}` === tag));
+  const words = PLACE_WORDS[slot.toLowerCase()] ?? (slot === "" ? [] : [slot.toLowerCase()]);
+  const named = parts.filter((each) => words.some((word) => each.name.includes(word)));
+  return [...new Set([...used, ...named])].filter((each) => each.name !== part.name).slice(0, 3);
+}

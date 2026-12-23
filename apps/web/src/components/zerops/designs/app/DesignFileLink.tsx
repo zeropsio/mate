@@ -1,17 +1,20 @@
 /**
- * A file of one of the Mate's designs where a run card or a list names a file: the screen's or the
- * component's name with the design's sign, which opens it on the canvas; the folder opens the
- * design. Any other file, or Design off, stays as the host draws it.
+ * A file of one of the Mate's designs where a run card, a reply's words or a list names a file: the
+ * screen's or the component's name with the design's sign, which opens it on the canvas; the folder
+ * opens the design. Where the words before it end on that name, the sign alone. Any other file, or
+ * Design off, stays as the host draws it.
  */
+import { designFileKind } from "@t3tools/shared/design/format";
 import { ShapesIcon } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 
-import { useDesignList } from "../panel/designData";
+import { useDesignFiles, useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
 import { useDesignOn } from "../panel/useDesignOn";
-import { designFileNamed } from "./turnDesigns.logic";
+import { useGivenDesigns } from "./TurnDesigns";
+import { designFileNamed, endsOnName, screenTitleOf } from "./turnDesigns.logic";
 import { useTurnThread, type TurnThread } from "./turnThread";
 
 export function DesignFileLink(props: {
@@ -19,6 +22,8 @@ export function DesignFileLink(props: {
   readonly path: string;
   /** What stands for any other file. */
   readonly children: ReactNode;
+  /** The words it follows in its sentence: where they end on its name, it is the sign alone. */
+  readonly saidBefore?: string;
 }) {
   const thread = useTurnThread();
   if (!useDesignOn() || thread === null || !/(?:^|\/)design\//u.test(props.path)) {
@@ -31,15 +36,30 @@ function NamedDesignFile(props: {
   readonly thread: TurnThread;
   readonly path: string;
   readonly children: ReactNode;
+  readonly saidBefore?: string;
 }) {
+  const given = useGivenDesigns();
   const list = useDesignList(props.thread.environmentId);
+  const known = given?.designs ?? (list.state === "known" ? list.designs : null);
   const named = useMemo(
-    () => (list.state === "known" ? designFileNamed(list.designs, props.path) : null),
-    [list, props.path],
+    () => (known === null ? null : designFileNamed(known, props.path)),
+    [known, props.path],
   );
+  // A screen says its own title, as the design's row and the canvas do.
+  const read = useDesignFiles(
+    props.thread.environmentId,
+    given === null ? (named?.design ?? null) : null,
+  );
+  const files = (named === null ? undefined : given?.files[named.design]) ?? read;
   if (named === null) return props.children;
+  const name =
+    named.file !== null && designFileKind(named.file) === "screen"
+      ? screenTitleOf(files, named.file)
+      : named.name;
+  const said = props.saidBefore !== undefined && endsOnName(props.saidBefore, name);
   return (
     <InlineButton
+      {...(said ? { "aria-label": `Show ${name} on the canvas` } : {})}
       onClick={(event) => {
         event.stopPropagation();
         useDesignReveal.getState().show({ design: named.design, file: named.file, lines: null });
@@ -47,12 +67,12 @@ function NamedDesignFile(props: {
       title={
         named.file === null
           ? `Open ${named.designName} in the Design tab`
-          : `${named.name} in ${named.designName}: show it on the canvas`
+          : `${name} in ${named.designName}: show it on the canvas`
       }
       tone="token"
     >
       <ShapesIcon aria-hidden="true" />
-      {named.name}
+      {said ? null : name}
     </InlineButton>
   );
 }

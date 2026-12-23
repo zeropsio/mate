@@ -1,5 +1,6 @@
 const working = "Working on a design";
 const standing = "How the design stands";
+const real = "A page as a style draws it";
 
 export default {
   title: "Design canvas",
@@ -14,5 +15,7 @@ export default {
     { id: "gone", group: standing, label: "The design is gone" },
     { id: "look-only", group: standing, label: "Look only" },
     { id: "slow", group: standing, label: "A busy Mate: late answers, writes meanwhile" },
+    { id: "ledger", group: real, label: "A long page: a ledger with tables" },
+    { id: "sixty-long", group: real, label: "Sixty long screens" },
   ],
 } as const;

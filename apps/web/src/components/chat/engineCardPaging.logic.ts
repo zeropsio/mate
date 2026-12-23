@@ -69,8 +69,11 @@ function effortOfCounts(counts: EngineCardCounts): OutcomeActivity[] {
   for (const [name, count] of Object.entries(counts.tools)) {
     generic -= count;
     const kind = toolKind(name);
-    if (kind !== null) add(kind, count);
+    // A look at the Mate's own design is no page of the app checked: its screens are said apart.
+    if (kind !== null)
+      add(kind, kind === "browser" ? count - (counts.designLooks?.calls ?? 0) : count);
   }
+  add("design", counts.designLooks?.screens ?? 0);
   // Calls the summary named no tool for (its budget kept only the most).
   add("tool", generic);
   return ACTIVITY_ORDER.flatMap((kind) => {

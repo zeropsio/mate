@@ -118,8 +118,11 @@ export const CanvasToolbar = memo(function CanvasToolbar({
       {SELECT_TOOLS.map(toolButton)}
       {mayEdit ? (
         <>
-          <Separator className="mx-1 h-4" orientation="vertical" />
-          {MAKE_TOOLS.map(toolButton)}
+          {/* Under a finger the canvas is looked at, pointed at and typed in: no drawing tools. */}
+          <span className="contents pointer-coarse:hidden">
+            <Separator className="mx-1 h-4" orientation="vertical" />
+            {MAKE_TOOLS.map(toolButton)}
+          </span>
           {pageTool}
           {/* A narrow canvas lets go of what has a key first: undo and the recent changes, then the
               zoom. The tools and Ask stay to the last. */}

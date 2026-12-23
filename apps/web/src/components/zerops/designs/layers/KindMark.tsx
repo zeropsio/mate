@@ -14,12 +14,12 @@ import {
 import type { ScreenNode } from "@t3tools/shared/design/model";
 import { partNameOf } from "@t3tools/shared/design/parts";
 
-export type LayerKind = "screen" | "component" | "picture" | "text" | "frame" | "shape";
+export type MarkKind = "screen" | "component" | "picture" | "text" | "frame" | "shape";
 
 const PICTURES = new Set(["img", "picture", "svg", "video", "canvas"]);
 
 /** null: the screen itself. */
-export function layerKindOf(node: ScreenNode | null): LayerKind {
+export function layerKindOf(node: ScreenNode | null): MarkKind {
   if (node === null) return "screen";
   if (partNameOf(node.tag) !== null) return "component";
   if (PICTURES.has(node.tag)) return "picture";
@@ -40,7 +40,7 @@ const ICONS = {
 } as const;
 
 /** A component's mark wears the canvas's blue, as its instances do everywhere a design tool lists them. */
-export function KindMark({ kind }: { readonly kind: LayerKind }) {
+export function KindMark({ kind }: { readonly kind: MarkKind }) {
   const Icon = ICONS[kind];
   return (
     <Icon

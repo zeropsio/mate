@@ -667,7 +667,7 @@ export function EffectsSection({ hands }: { readonly hands: InspectorHands }) {
 }
 
 /** A shadow's swatch and offsets; its press opens all of it: offsets, blur, spread, colour. */
-function ShadowProp({
+export function ShadowProp({
   hands,
   shadow,
   disabled,

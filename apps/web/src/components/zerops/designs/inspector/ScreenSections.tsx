@@ -1,5 +1,6 @@
 /** A screen's own head (name, size, theme), and a component instance's props and slots. */
 import { partWords } from "@t3tools/shared/design/parts";
+import { aliasOf } from "@t3tools/shared/design/tokens";
 import type {
   DesignPart,
   NodeId,
@@ -11,6 +12,7 @@ import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
   CornerDownRightIcon,
+  DiamondIcon,
   EllipsisIcon,
   PlusIcon,
   Undo2Icon,
@@ -19,6 +21,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { LinkLine } from "../code/LinkLine";
 import type { FileChange } from "../designSession";
 import {
   changeWords,
@@ -27,6 +30,7 @@ import {
   takeBackAllEdits,
   takeBackEdit,
 } from "../system/instance.logic";
+import { variableWords } from "../system/variables.logic";
 
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
@@ -214,6 +218,35 @@ const BASE_THEME = " base";
 const fitsTrack = (choices: ReadonlyArray<string>) =>
   choices.length <= 3 && choices.every((choice) => choice.length <= 7);
 
+/** An empty place for content: the components that fit it, each a press that puts one in. */
+function EmptyPlace({
+  suggestions,
+  disabled,
+  onPut,
+}: {
+  readonly suggestions: ReadonlyArray<DesignPart>;
+  readonly disabled: boolean;
+  readonly onPut: (part: DesignPart) => void;
+}) {
+  if (suggestions.length === 0) return <Text variant="meta">Empty</Text>;
+  return (
+    <span className="flex min-w-0 flex-wrap gap-1">
+      {suggestions.map((fit) => (
+        <Button
+          disabled={disabled}
+          key={fit.file}
+          onClick={() => onPut(fit)}
+          size="xs"
+          variant="secondary"
+        >
+          <PlusIcon />
+          {partWords(fit.name)}
+        </Button>
+      ))}
+    </span>
+  );
+}
+
 export function ComponentSection({
   hands,
   part,
@@ -223,6 +256,7 @@ export function ComponentSection({
   onDetach,
   theme,
   onChange,
+  suggest,
 }: {
   readonly hands: InspectorHands;
   readonly part: DesignPart;
@@ -234,6 +268,8 @@ export function ComponentSection({
   readonly theme: string | null;
   /** Several edits, and other files' changes, as one change: take back all, push into the component. */
   readonly onChange: (edits: ReadonlyArray<ScreenEdit>, files?: ReadonlyArray<FileChange>) => void;
+  /** The components that fit one of the component's places for content. */
+  readonly suggest: (part: DesignPart, slot: string) => ReadonlyArray<DesignPart>;
 }) {
   const { elements, mayEdit } = hands;
   const single = elements.length === 1 ? elements[0] : undefined;
@@ -246,6 +282,48 @@ export function ComponentSection({
         );
         const set = (next: string) =>
           hands.edit(propEdit(elements, prop.name, next, prop.fallback));
+        const followed = value === null ? null : aliasOf(value);
+        const words = hands.tokens.filter((token) => token.kind === "word");
+        if (followed !== null) {
+          // Bound to a variable: it follows the theme; a press gives it a choice of its own again.
+          return (
+            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+              <Text className="min-w-0 flex-1" truncate variant="meta">
+                Follows {variableWords(followed)}
+              </Text>
+              <IconPress
+                disabled={!mayEdit}
+                icon={<UnlinkIcon />}
+                name="Give it a value of its own"
+                onPress={() => set(prop.fallback)}
+              />
+            </InspectorRow>
+          );
+        }
+        const follow =
+          prop.choices === null || words.length === 0 ? null : (
+            <Menu>
+              <MenuTrigger
+                disabled={!mayEdit}
+                render={
+                  <Button
+                    aria-label={`${partWords(prop.name)}: follow a variable`}
+                    size="icon-xs"
+                    variant="ghost"
+                  />
+                }
+              >
+                <DiamondIcon />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                {words.map((token) => (
+                  <MenuItem key={token.name} onClick={() => set(`var(${token.name})`)}>
+                    Follow {variableWords(token.name)}
+                  </MenuItem>
+                ))}
+              </MenuPopup>
+            </Menu>
+          );
         return (
           <InspectorRow key={prop.name} label={partWords(prop.name)}>
             {prop.choices === null ? (
@@ -273,6 +351,7 @@ export function ComponentSection({
                 value={value}
               />
             )}
+            {follow}
           </InspectorRow>
         );
       })}
@@ -281,7 +360,21 @@ export function ComponentSection({
         : slotFillers(single.node, nodes, part.slots).map(({ slot, children }) => (
             <InspectorRow key={slot} label={partWords(slot === "" ? "content" : slot)}>
               {children.length === 0 ? (
-                <Text variant="meta">Empty</Text>
+                <EmptyPlace
+                  disabled={!mayEdit}
+                  onPut={(fit) =>
+                    hands.edit({
+                      kind: "insert",
+                      parent: single.node.id,
+                      index: single.node.children.length,
+                      html:
+                        slot === ""
+                          ? `<x-${fit.name}></x-${fit.name}>`
+                          : `<x-${fit.name} slot="${slot}"></x-${fit.name}>`,
+                    })
+                  }
+                  suggestions={suggest(part, slot)}
+                />
               ) : (
                 <SelectButton
                   icon={null}
@@ -409,6 +502,7 @@ export function DefinitionSection({
       }
       title={partWords(part.name)}
     >
+      <LinkLine part={part.file} />
       {part.props.length === 0 ? (
         <Text variant="meta">No props: every instance draws it alike.</Text>
       ) : null}

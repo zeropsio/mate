@@ -82,12 +82,12 @@ function pointedLabel(pointed: PointedDesign): string {
   if (pointed.note !== undefined) {
     const on = pointed.at[0];
     if (on === undefined) return "Note";
-    return `Note on ${on.kind === "screen" ? on.title : on.label}`;
+    return `Note on ${on.kind === "element" ? on.label : on.title}`;
   }
   const [first, ...rest] = pointed.at;
   if (first === undefined) return pointed.name ?? designFolderName(pointed.design);
   if (rest.length === 0) {
-    return first.kind === "screen" ? first.title : `${first.label} in ${first.title}`;
+    return first.kind === "element" ? `${first.label} in ${first.title}` : first.title;
   }
   const screens = new Set(pointed.at.map((entry) => entry.file));
   const count = pointed.at.length;
@@ -111,13 +111,14 @@ function pointedToken(pointed: PointedDesign): string {
   const [only, ...rest] = pointed.at;
   if (pointed.note !== undefined) return `${name}/design.json`;
   if (only === undefined || rest.length > 0) return name;
-  if (only.kind === "screen") return `${name}/${only.file}`;
+  if (only.kind !== "element") return `${name}/${only.file}`;
   const [first, last] = only.lines;
   return `${name}/${only.file}:${String(first)}${first === last ? "" : `-${String(last)}`}`;
 }
 
 function pointedLines(entry: Pointed): string[] {
   if (entry.kind === "screen") return [`Screen "${entry.title}": ${entry.file}`];
+  if (entry.kind === "component") return [`Component "${entry.title}": ${entry.file}`];
   return [
     `"${entry.label}" in ${entry.file}, ${linesWords(entry.lines)}:`,
     ...entry.source.split("\n").map((line) => `  ${line}`),
@@ -169,7 +170,7 @@ export interface PointedPlace {
   readonly lines: readonly [number, number] | null;
 }
 
-const SCREEN_LINE = /^Screen ".*": (.+)$/;
+const SCREEN_LINE = /^(?:Screen|Component) ".*": (.+)$/;
 const ELEMENT_LINE = /^".*" in (.+), lines? (\d+)(?:-(\d+))?:$/;
 
 /** Reads a sent design chip's block back; null for a block this did not write. */

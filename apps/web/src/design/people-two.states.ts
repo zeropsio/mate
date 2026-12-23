@@ -1,0 +1,11 @@
+const together = "Two people at once";
+
+export default {
+  title: "Two people on one design",
+  area: "Panels",
+  states: [
+    { id: "both", group: together, label: "Ada and Mira, each through her own Mate" },
+    { id: "typing", group: together, label: "Mira is typing in Home's headline" },
+    { id: "late", group: together, label: "Changes reach the other Mate seconds late" },
+  ],
+} as const;

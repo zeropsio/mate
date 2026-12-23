@@ -1,13 +1,18 @@
 /**
- * The Design tab beside a made-up Mate's conversation, for `designs.flow.tsx`: no design yet, the
- * styles, several designs, one open, what the canvas points at as a chip in the composer, and that
+ * The Design tab beside a made-up Mate's conversation, for `designs.flow.tsx`: no design yet,
+ * several designs, a new one, one open, what the canvas points at as a chip in the composer, and that
  * chip in the sent message. The designs are literal files (`designs.screens.fixtures.ts`).
  */
+import type { DesignStanding } from "@t3tools/client-runtime/zerops/designStanding";
 import type { DesignBy, DesignSummary } from "@t3tools/contracts";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import type { ComponentProps } from "react";
 
+import {
+  ComposerCommandMenu,
+  type ComposerCommandItem,
+} from "~/components/chat/ComposerCommandMenu";
 import { ConversationTranscript } from "~/components/chat/ConversationTranscript";
 import { ComposerPromptEditor } from "~/components/ComposerPromptEditor";
 import { RightPanelPage } from "~/components/RightPanelPage";
@@ -15,6 +20,7 @@ import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { DesignDrawers } from "~/components/zerops/designs/panel/DesignDrawers";
 import { DesignPicture } from "~/components/zerops/designs/panel/DesignPicture";
+import { DesignSign } from "~/components/zerops/designs/panel/DesignSign";
 import {
   DesignPanelView,
   type DesignListView,
@@ -159,10 +165,14 @@ export interface DesignsScene {
   readonly wayIn: DesignWayIn;
   /** The design open in the tab. */
   readonly open: string | null;
+  /** Where the open design stands, as its corner says it. */
+  readonly standing: DesignStanding;
   readonly pointed: PointedDesign | null;
   /** The composer holds the chip of what is pointed at. */
   readonly chip: boolean;
   readonly messages: ReadonlyArray<ChatMessage>;
+  /** What is typed after an `@` in the composer, its menu open over it. */
+  readonly at?: string;
 }
 
 /** The menu's room, the conversation, and the Design tab beside it, at the owner's size. */
@@ -178,7 +188,8 @@ export function DesignsSceneView(scene: DesignsScene) {
       <div className="flex min-w-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col px-3 pt-3 pb-4 sm:px-5 sm:pt-4">
           <Transcript {...transcriptOf(scene.messages)} />
-          <Composer chip={scene.chip} />
+          {scene.at === undefined ? null : <AtMenu />}
+          <Composer chip={scene.chip} {...(scene.at === undefined ? {} : { at: scene.at })} />
         </div>
         <RightPanelTabs
           activeSurfaceId={surfaces[0]!.id}
@@ -186,7 +197,14 @@ export function DesignsSceneView(scene: DesignsScene) {
           availability={AVAILABILITY}
           defaultWidth={540}
           liveAgentCount={0}
-          maximized={open !== null}
+          // As the product's panel: an open design and the wall a new one starts from take the room.
+          maximized={
+            open !== null ||
+            scene.wayIn === "start" ||
+            (scene.list.state === "known" &&
+              scene.list.designs.length === 0 &&
+              scene.list.elsewhere.length === 0)
+          }
           mode="inline"
           onActivate={ignore}
           onAdd={ignore}
@@ -212,6 +230,13 @@ export function DesignsSceneView(scene: DesignsScene) {
                     onBack={ignore}
                     onPoint={ignore}
                     onShown={ignore}
+                    sign={
+                      <DesignSign
+                        name="Checkout"
+                        onStep={async () => "HQ did not answer: try again in a moment"}
+                        standing={scene.standing}
+                      />
+                    }
                     source={open}
                   />
                 )
@@ -239,8 +264,8 @@ export function DesignsSceneView(scene: DesignsScene) {
   );
 }
 
-function Composer(props: { readonly chip: boolean }) {
-  const value = props.chip ? ASK : "";
+function Composer(props: { readonly chip: boolean; readonly at?: string }) {
+  const value = props.at === undefined ? (props.chip ? ASK : "") : `Make the @${props.at}`;
   return (
     <ComposerFrame>
       <div className="min-w-0 flex-1 px-4 py-3">
@@ -258,6 +283,87 @@ function Composer(props: { readonly chip: boolean }) {
         />
       </div>
     </ComposerFrame>
+  );
+}
+
+const CHECKOUT = PANEL_DESIGN_FILES[CHECKOUT_PATH] ?? new Map<string, DesignText>();
+const CHECKOUT_PARTS = new Map([
+  ["parts/button.html", CHECKOUT.get("parts/button.html")?.text ?? ""],
+]);
+const CHECKOUT_THEME = CHECKOUT.get("theme.css")?.text ?? null;
+
+/** What `@b` offers of the Mate's designs, as `designMentions` answers it, then a file. */
+const AT_ITEMS: ReadonlyArray<ComposerCommandItem> = [
+  {
+    id: `design:${CHECKOUT_PATH}:cart.html`,
+    type: "design",
+    mention: {
+      id: `design:${CHECKOUT_PATH}:cart.html`,
+      kind: "screen",
+      design: CHECKOUT_PATH,
+      designName: "Checkout",
+      file: "cart.html",
+      name: "Bag",
+      picture: {
+        text: CHECKOUT.get("cart.html")?.text ?? "",
+        parts: CHECKOUT_PARTS,
+        theme: CHECKOUT_THEME,
+      },
+    },
+    label: "Bag",
+    description: "Screen in Checkout",
+  },
+  {
+    id: `design:${CHECKOUT_PATH}:parts/button.html`,
+    type: "design",
+    mention: {
+      id: `design:${CHECKOUT_PATH}:parts/button.html`,
+      kind: "component",
+      design: CHECKOUT_PATH,
+      designName: "Checkout",
+      file: "parts/button.html",
+      name: "Button",
+      picture: {
+        text: [
+          "<!doctype html>",
+          "<title>button</title>",
+          '<meta name="viewport" content="width=360, height=200" />',
+          '<body class="flex min-h-screen flex-wrap content-center items-center justify-center gap-3 overflow-hidden p-4">',
+          '  <x-button variant="solid"></x-button>',
+          '  <x-button variant="ghost"></x-button>',
+          "</body>",
+        ].join("\n"),
+        parts: CHECKOUT_PARTS,
+        theme: CHECKOUT_THEME,
+      },
+    },
+    label: "Button",
+    description: "Component in Checkout",
+  },
+  {
+    id: "path:app/src/bag.ts",
+    type: "path",
+    path: "app/src/bag.ts",
+    pathKind: "file",
+    searchTarget: { environmentId, cwd: "/var/www", query: "b" },
+    label: "bag.ts",
+    description: "app/src",
+  },
+];
+
+/** The composer's `@` menu as it stands over the composer. */
+function AtMenu() {
+  return (
+    <ComposerCommandMenu
+      activeItemId={AT_ITEMS[0]?.id ?? null}
+      isLoading={false}
+      items={[...AT_ITEMS]}
+      listId="designs-at"
+      onHighlightedItemChange={ignore}
+      onSelect={ignore}
+      resolvedTheme="light"
+      triggerKind="path"
+    />
   );
 }
 
@@ -351,6 +457,13 @@ const base: DesignsScene = {
   list: KNOWN,
   wayIn: "list",
   open: null,
+  standing: {
+    word: "Not merged yet",
+    line: "Merging adds it to the merged code, beside the setup.",
+    step: { does: "merge", label: "Merge" },
+    moving: false,
+    held: false,
+  },
   pointed: null,
   chip: false,
   messages: [],
@@ -358,13 +471,25 @@ const base: DesignsScene = {
 
 export const designsScenes = {
   empty: scene({ ...base, list: NONE }),
-  styles: scene({ ...base, list: NONE, wayIn: "styles" }),
   several: scene(base),
+  new: scene({ ...base, wayIn: "start" }),
   elsewhere: scene({
     ...base,
     list: { ...KNOWN, designs: DESIGNS.slice(0, 2), elsewhere: [LEFT_BEHIND] },
   }),
   "one-open": scene({ ...base, open: CHECKOUT_PATH }),
+  "newer-than-draft": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    standing: {
+      word: "Newer than Draft #12",
+      line: "Adding it sends the Draft back to review.",
+      step: { does: "add-to-draft", label: "Add to Draft #12" },
+      moving: false,
+      held: false,
+    },
+  }),
   chip: scene({ ...base, open: CHECKOUT_PATH, pointed: HERO, chip: true }),
   sent: scene({ ...base, open: CHECKOUT_PATH, messages: [sentMessage] }),
+  at: scene({ ...base, open: CHECKOUT_PATH, at: "b" }),
 };

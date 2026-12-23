@@ -3,7 +3,7 @@
  * the room it is given. The same page the canvas and the agent's picture draw, so the picture is the
  * screen. A wide screen fills the width from its top; a narrow one (a phone) stands whole.
  */
-import { composeScreen } from "@t3tools/shared/design/compose";
+import { composeScreen, type ComposeLibrary } from "@t3tools/shared/design/compose";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { useLayoutEffect, useMemo, useState } from "react";
 
@@ -23,6 +23,8 @@ export interface ScreenPictureProps {
   readonly text: string;
   readonly theme: string | null;
   readonly parts: ReadonlyMap<string, string>;
+  /** Its design's library, whose components draw what its own parts lack. */
+  readonly library?: ComposeLibrary | null | undefined;
   readonly assetUrl: (file: string) => string | null;
   /** Its name, for a screen reader. */
   readonly title: string;
@@ -32,19 +34,20 @@ export interface ScreenPictureProps {
 }
 
 export function ScreenPicture(props: ScreenPictureProps) {
-  const { text, theme, parts, assetUrl } = props;
+  const { text, theme, parts, assetUrl, library } = props;
   const page = useMemo(() => {
     const head = readScreen(text).head;
     const document = composeScreen({
       text,
       theme,
       parts,
+      library: library ?? null,
       assetUrl,
       tailwindUrl: designTailwindUrl(),
       marked: false,
     }).document;
     return { document, width: head.width, height: head.height };
-  }, [assetUrl, parts, text, theme]);
+  }, [assetUrl, library, parts, text, theme]);
   // Drawn only once near the view: a list of designs or styles pays for the pictures it shows.
   const { ref: box, near } = useNearViewport<HTMLDivElement>();
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);

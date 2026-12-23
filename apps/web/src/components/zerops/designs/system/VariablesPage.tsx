@@ -6,9 +6,9 @@
  */
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken, TokenKind } from "@t3tools/shared/design/model";
-import { readTokens } from "@t3tools/shared/design/tokens";
+import { aliasOf, readTokens } from "@t3tools/shared/design/tokens";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
-import { EllipsisIcon, PlusIcon } from "lucide-react";
+import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -18,6 +18,7 @@ import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrubField } from "~/components/ui/scrub-field";
+import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
 
@@ -27,13 +28,17 @@ import {
   type DesignSessionStore,
   type FileChange,
 } from "../designSession";
+import { libraryStanding } from "../libraries/library.logic";
+import { IconPress } from "../inspector/InspectorParts";
 import { AppTheme } from "./AppTheme";
 import {
   deleteChanges,
   groupedTokens,
   KIND_ORDER,
+  NEW_WORDS,
   newVariable,
   renameChanges,
+  takenInVariable,
   themeFrom,
   themeName,
   valueChange,
@@ -42,17 +47,41 @@ import {
   variableWords,
 } from "./variables.logic";
 
-/** Shows a value on every screen while it is dragged: set on each body, everything under it takes it. */
-const previewVariable = (store: DesignSessionStore, name: string, value: string | null) => {
+/**
+ * Shows a value on every screen standing in that theme while it is dragged: set on each such
+ * screen's body, everything under it takes it. A screen's own theme, else the canvas's, decides.
+ */
+const previewVariable = (
+  store: DesignSessionStore,
+  name: string,
+  theme: string | null,
+  value: string | null,
+) => {
   const state = store.getState();
   for (const screen of state.screens) {
     const tree = state.tree(screen);
     if (tree === null) continue;
+    const shown = tree.nodes.get(tree.body)?.attributes.get("data-theme") ?? state.screenTheme;
+    if (value !== null && shown !== theme) continue;
     state.preview(
       screen,
       value === null ? null : { kind: "style", nodes: [tree.body], set: { [name]: value } },
     );
   }
+};
+
+/** A variable's value in a theme, a chain of variables followed to the end. */
+const resolved = (
+  tokens: ReadonlyArray<DesignToken>,
+  token: DesignToken,
+  theme: string | null,
+  seen: ReadonlySet<string> = new Set(),
+): string => {
+  const value = (theme === null ? null : token.themes[theme]) ?? token.value;
+  const target = aliasOf(value);
+  const next =
+    target === null || seen.has(target) ? undefined : tokens.find((each) => each.name === target);
+  return next === undefined ? value : resolved(tokens, next, theme, new Set(seen).add(token.name));
 };
 
 export function VariablesPage() {
@@ -61,6 +90,19 @@ export function VariablesPage() {
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const shown = useDesignSession((s) => s.screenTheme);
   const { tokens, themes } = useMemo(() => readTokens(themeText ?? ""), [themeText]);
+  const library = useDesignSession((s) => s.library);
+  // Its library said by its own name, as the library press says it: "Fernwood brand", not "brand".
+  const libraryName = useDesignSession((s) => {
+    const standing = libraryStanding(s);
+    return standing.kind === "none" ? null : standing.name;
+  });
+  const libraryText = library?.files.get(THEME_FILE)?.text ?? null;
+  // The library's variables the design does not set itself: its own of the same name wins.
+  const fromLibrary = useMemo(() => {
+    if (libraryText === null) return [];
+    const own = new Set(readTokens(themeText ?? "").tokens.map((token) => token.name));
+    return readTokens(libraryText).tokens.filter((token) => !own.has(token.name));
+  }, [libraryText, themeText]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [addingTheme, setAddingTheme] = useState<string | null | false>(false);
   const columns: ReadonlyArray<string | null> = [null, ...themes];
@@ -144,7 +186,7 @@ export function VariablesPage() {
           <MenuPopup align="end">
             {KIND_ORDER.filter((each) => each.kind !== "other").map((each) => (
               <MenuItem key={each.kind} onClick={() => add(each.kind)}>
-                A {each.kind === "color" ? "colour" : each.kind === "length" ? "size" : each.kind}
+                {NEW_WORDS[each.kind]}
               </MenuItem>
             ))}
             {columns.map((theme) => (
@@ -187,6 +229,7 @@ export function VariablesPage() {
               {group.tokens.map((token) => (
                 <VariableRow
                   columns={columns}
+                  tokens={tokens}
                   key={token.name}
                   mayEdit={mayEdit}
                   onCancelRename={() => setRenaming(null)}
@@ -200,11 +243,78 @@ export function VariablesPage() {
               ))}
             </section>
           ))}
+          {library === null || fromLibrary.length === 0 ? null : (
+            <section
+              aria-label={`From ${libraryName ?? library.name}`}
+              className="flex flex-col gap-1"
+            >
+              <Text variant="label">From {libraryName ?? library.name}</Text>
+              {fromLibrary.map((token) => (
+                <LibraryVariableRow
+                  columns={columns}
+                  key={token.name}
+                  mayEdit={mayEdit}
+                  onTakeIn={() => change(takenInVariable(token, columns))}
+                  token={token}
+                  tokens={[...tokens, ...fromLibrary]}
+                />
+              ))}
+            </section>
+          )}
         </div>
       )}
       <div className="shrink-0 border-t border-border p-3">
         <AppTheme />
       </div>
+    </div>
+  );
+}
+
+/** A library's variable as it stands there: its values, and a press that makes it the design's own. */
+function LibraryVariableRow({
+  token,
+  tokens,
+  columns,
+  mayEdit,
+  onTakeIn,
+}: {
+  readonly token: DesignToken;
+  readonly tokens: ReadonlyArray<DesignToken>;
+  readonly columns: ReadonlyArray<string | null>;
+  readonly mayEdit: boolean;
+  readonly onTakeIn: () => void;
+}) {
+  return (
+    <div className="flex min-h-7 min-w-0 items-center gap-1">
+      <TooltipWhole
+        render={<Text className="min-w-0 flex-1" truncate variant="note" />}
+        whole={variableWords(token.name)}
+      >
+        {variableWords(token.name)}
+      </TooltipWhole>
+      {columns.map((theme) => {
+        const value = resolved(tokens, token, theme);
+        return (
+          <span className="flex w-16 shrink-0 items-center gap-1 px-1" key={theme ?? ""}>
+            {token.kind === "color" ? (
+              <ColorSwatch value={value === "" ? "transparent" : value} />
+            ) : (
+              <TooltipWhole
+                render={<Text className="min-w-0" truncate variant="note" />}
+                whole={value}
+              >
+                {value}
+              </TooltipWhole>
+            )}
+          </span>
+        );
+      })}
+      <IconPress
+        disabled={!mayEdit}
+        icon={<CopyPlusIcon />}
+        name="Make it your own"
+        onPress={onTakeIn}
+      />
     </div>
   );
 }
@@ -219,8 +329,10 @@ function VariableRow({
   onRename,
   onCancelRename,
   onRemove,
+  tokens,
 }: {
   readonly token: DesignToken;
+  readonly tokens: ReadonlyArray<DesignToken>;
   readonly columns: ReadonlyArray<string | null>;
   readonly mayEdit: boolean;
   readonly renaming: boolean;
@@ -265,7 +377,13 @@ function VariableRow({
       )}
       {columns.map((theme) => (
         <span className="w-16 shrink-0" key={theme ?? ""}>
-          <VariableCell mayEdit={mayEdit} store={store} theme={theme} token={token} />
+          <VariableCell
+            mayEdit={mayEdit}
+            store={store}
+            theme={theme}
+            token={token}
+            tokens={tokens}
+          />
         </span>
       ))}
       <Menu>
@@ -297,11 +415,13 @@ function VariableRow({
 /** One variable's value in one theme; a theme that sets none shows the base value, quietly. */
 function VariableCell({
   token,
+  tokens,
   theme,
   mayEdit,
   store,
 }: {
   readonly token: DesignToken;
+  readonly tokens: ReadonlyArray<DesignToken>;
   readonly theme: string | null;
   readonly mayEdit: boolean;
   readonly store: DesignSessionStore;
@@ -311,13 +431,46 @@ function VariableCell({
   const set = (next: string | null) =>
     store.getState().changeDesign({ files: [valueChange(token.name, theme, next)] });
   const name = `${variableWords(token.name)}, ${theme ?? "base"}`;
+  const preview = (next: string | null) => previewVariable(store, token.name, theme, next);
   const [open, setOpen] = useState(false);
+  const target = aliasOf(value);
+  const others = tokens.filter((each) => each.kind === token.kind && each.name !== token.name);
+  const shown = resolved(tokens, token, theme);
+  if (target !== null) {
+    // Pointing at another: its name, a press to point elsewhere or to take a value of its own.
+    return (
+      <Menu>
+        <TooltipWhole
+          render={
+            <MenuTrigger
+              disabled={!mayEdit}
+              render={
+                <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="ghost" />
+              }
+            />
+          }
+          whole={`${variableWords(target)}: ${shown}`}
+        >
+          {token.kind === "color" ? <ColorSwatch value={shown} /> : <DiamondIcon />}
+          <span className="truncate">{variableWords(target)}</span>
+        </TooltipWhole>
+        <MenuPopup align="start">
+          {others.map((each) => (
+            <MenuItem key={each.name} onClick={() => set(`var(${each.name})`)}>
+              {variableWords(each.name)}
+            </MenuItem>
+          ))}
+          <MenuItem onClick={() => set(shown)}>Its own value, {shown}</MenuItem>
+        </MenuPopup>
+      </Menu>
+    );
+  }
   if (token.kind === "color") {
     return (
       <Popover
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) previewVariable(store, token.name, null);
+          if (!next) preview(null);
         }}
         open={open}
       >
@@ -329,11 +482,21 @@ function VariableCell({
         </PopoverTrigger>
         <PopoverPopup align="start" side="right" sideOffset={12}>
           <ColorPicker
-            onValueChange={(next) => previewVariable(store, token.name, next)}
+            onValueChange={(next) => preview(next)}
             onValueCommit={(next) => {
               set(next);
-              previewVariable(store, token.name, null);
+              preview(null);
             }}
+            swatches={[
+              {
+                label: "Point at another",
+                colors: others.map((each) => ({
+                  value: `var(${each.name})`,
+                  drawn: resolved(tokens, each, theme),
+                  name: variableWords(each.name),
+                })),
+              },
+            ]}
             value={value === "" ? "#000000" : value}
           />
         </PopoverPopup>
@@ -347,26 +510,58 @@ function VariableCell({
         label={null}
         name={name}
         onCommit={set}
-        onPreview={(next) => previewVariable(store, token.name, next)}
+        onPreview={preview}
         unit={token.kind === "number" ? "" : "px"}
         value={value}
       />
     );
   }
+  if (token.kind === "switch") {
+    return (
+      <Switch
+        aria-label={name}
+        checked={value.trim() === "1"}
+        disabled={!mayEdit}
+        onCheckedChange={(on) => set(on ? "1" : "0")}
+      />
+    );
+  }
+  // A word, a font or any other value: on one line, whole under the pointer, typed in its popover.
+  const words = token.kind === "word" ? value.replace(/^(["'])(.*)\1$/su, "$2") : value;
   return (
-    <Input
-      aria-label={name}
-      defaultValue={own ?? ""}
-      disabled={!mayEdit}
-      key={value}
-      onBlur={(event) => {
-        if (event.currentTarget.value !== (own ?? "")) set(event.currentTarget.value);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") event.currentTarget.blur();
-      }}
-      placeholder={token.value}
-      size="field"
-    />
+    <Popover onOpenChange={setOpen} open={open}>
+      <TooltipWhole
+        render={
+          <PopoverTrigger
+            disabled={!mayEdit}
+            render={
+              <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="ghost" />
+            }
+          />
+        }
+        whole={words}
+      >
+        <span className={own === null ? "truncate text-muted-foreground" : "truncate"}>
+          {words}
+        </span>
+      </TooltipWhole>
+      <PopoverPopup align="start" side="right" sideOffset={12}>
+        <Input
+          aria-label={name}
+          autoFocus
+          defaultValue={words}
+          onBlur={(event) => {
+            const typed = event.currentTarget.value;
+            const next = token.kind === "word" ? JSON.stringify(typed) : typed;
+            if (typed !== words) set(next);
+            setOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          size="field"
+        />
+      </PopoverPopup>
+    </Popover>
   );
 }

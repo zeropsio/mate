@@ -674,7 +674,10 @@ function Report({
     [outcome.checks],
   );
   const designs =
-    designOn && designThread !== null && part !== "work" && touchesDesigns(wrote, looked);
+    designOn &&
+    designThread !== null &&
+    part !== "work" &&
+    touchesDesigns(wrote, looked, outcome.drew);
   const pictures = useMemo(() => {
     if (wordsShowPictures || part === "work") return [];
     const all = resultPictures(outcome).filter(
@@ -765,7 +768,12 @@ function Report({
             ))}
             {designs && designThread !== null ? (
               <div className="pt-1">
-                <TurnDesigns looked={looked} threadRef={designThread} wrote={wrote} />
+                <TurnDesigns
+                  looked={looked}
+                  threadRef={designThread}
+                  wrote={wrote}
+                  {...(outcome.drew === undefined ? {} : { drew: outcome.drew })}
+                />
               </div>
             ) : null}
             {/* A picture with no box to carry it stands under the lines, on the words' edge. */}

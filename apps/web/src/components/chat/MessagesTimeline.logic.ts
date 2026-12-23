@@ -99,6 +99,7 @@ import {
   type BrowserStripModel,
   type ConversationTurn,
   type CrewCard,
+  type DesignDrawn,
   type IncidentModel,
   type MessageEntry,
   type OutcomeActivity,
@@ -549,6 +550,8 @@ type MessagesTimelineRowBody =
       now: TurnHeaderActivity | null;
       /** Its answer streams under the card: nothing of its own is on its way into the chat. */
       answering: boolean;
+      /** What its runs drew in the Mate's designs so far (`EngineRunCard.drew`); absent: none. */
+      drew?: ReadonlyArray<DesignDrawn>;
       /**
        * Who worked and for how long, on the chat's last line beside the
        * Mate's face — on the run's last record only; null on a card the
@@ -3007,6 +3010,13 @@ function recordReads(input: {
  */
 const IDLE_SEAM_MS = 60 * 60 * 1000;
 
+const NO_DREW: ReadonlyArray<DesignDrawn> = [];
+
+/** Whether two cards drew the same files of the Mate's designs. */
+const sameDrawn = (a: ReadonlyArray<DesignDrawn>, b: ReadonlyArray<DesignDrawn>): boolean =>
+  a.length === b.length &&
+  a.every((drawn, index) => drawn.design === b[index]!.design && drawn.file === b[index]!.file);
+
 /** Finish the structural card once, before browser occupancy, folds and motion. */
 export function assembleRecordCard(input: {
   items: ReadonlyArray<RecordItem>;
@@ -4191,6 +4201,7 @@ export function deriveMessagesTimelineRows(input: {
           stoodBy,
           cards: placement.cards.get(turn.key),
           ...(unheld ? { unheld } : {}),
+          ...(engineCard?.drew === undefined ? {} : { drew: engineCard.drew }),
         });
     // What the result draws under the line: an outcome of what its calls came
     // to alone is said on the line (`outcomeDraws`).
@@ -4393,6 +4404,7 @@ export function deriveMessagesTimelineRows(input: {
                   ? liveActivity(last, turn.writing, tracked, batch, engineCard?.liveCalls)
                   : { kind: "starting" as const, on: starting }
                 : null;
+        const drew = engineCard?.drew ?? NO_DREW;
         const source = {
           kind: "record" as const,
           id: `record:${first.key}`,
@@ -4404,6 +4416,7 @@ export function deriveMessagesTimelineRows(input: {
           items,
           now,
           answering: answer !== null,
+          ...(drew.length === 0 ? {} : { drew }),
           status,
           outcome,
           ...(named === undefined || named.length === 0 ? {} : { drafts: named }),
@@ -5292,6 +5305,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         // Its now line's clock and its worked line's effort.
         sameValue(a.status, br.status) &&
         sameValue(a.outcome, br.outcome) &&
+        sameDrawn(a.drew ?? NO_DREW, br.drew ?? NO_DREW) &&
         a.items.length === br.items.length &&
         a.items.every((item, index) => sameRecordItem(item, br.items[index]!))
       );

@@ -2,7 +2,9 @@
  * The running app's pages on the canvas, as `design.json`'s `live` names them: each a frame of the
  * copy this conversation works in, at the width it is tried at, under the screen it was built from.
  * A frame is a look, never a place to click through: its head reloads it, tries another width,
- * opens it in the browser tab, compares it with its screen or asks for it to be drawn.
+ * opens it in the browser tab, compares it with its screen or asks for it to be drawn. Those tools
+ * show only while the pointer is over the page or after a press on it, above the screens beside it;
+ * otherwise the page wears its name alone, as a screen does.
  */
 import type { LiveScreen } from "@t3tools/shared/design/model";
 import {
@@ -16,7 +18,7 @@ import {
   TabletIcon,
   XIcon,
 } from "lucide-react";
-import { memo, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
@@ -52,6 +54,34 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   const [revision, setRevision] = useState(0);
   const [by, setBy] = useState<{ x: number; y: number } | null>(null);
   const dragged = useRef<{ x: number; y: number; zoom: number } | null>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [picked, setPicked] = useState(false);
+  // The page's frame takes no pointer (the canvas's own hands pass over it), so the page reads
+  // where the pointer is from the window: over the page or its head, and where it was pressed.
+  useEffect(() => {
+    const over = (event: globalThis.PointerEvent) =>
+      [shell.current, head.current].some((element) => {
+        const rect = element?.getBoundingClientRect();
+        return (
+          rect !== undefined &&
+          event.clientX >= rect.left &&
+          event.clientX <= rect.right &&
+          event.clientY >= rect.top &&
+          event.clientY <= rect.bottom
+        );
+      });
+    const onMove = (event: globalThis.PointerEvent) => setNear(over(event));
+    const onDown = (event: globalThis.PointerEvent) => setPicked(over(event));
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onDown, { capture: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown, { capture: true });
+    };
+  }, []);
+  const active = near || picked || by !== null;
   const placed = livePageBox(page, screen === null ? new Map() : new Map([[page.screen!, screen]]));
   const box = by === null ? placed : { ...placed, x: placed.x + by.x, y: placed.y + by.y };
   const at = liveAt(app.addresses, app.from, page.service, page.path);
@@ -88,21 +118,24 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
 
   return (
     <div
-      className="absolute top-0 left-0"
+      className={`absolute top-0 left-0 ${active ? "z-10" : ""}`}
       data-canvas-chrome
       data-live-page={page.id}
+      ref={shell}
       style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.width }}
     >
       {/* The head keeps its size at every zoom, as a screen's name does. */}
       <div
-        className="absolute bottom-full left-0 flex origin-bottom-left items-center gap-1 pb-1.5 text-muted-foreground"
+        className={`absolute bottom-full left-0 flex h-8.5 origin-bottom-left items-center gap-1 pb-1.5 text-muted-foreground ${active ? "w-max" : ""}`}
         onPointerCancel={onPointerUp}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
+        ref={head}
         style={{
           transform: "scale(calc(1 / var(--vz, 1)))",
-          width: `calc(${String(box.width)}px * var(--vz, 1))`,
+          // Its name keeps to the page's width; its tools, when they show, may stand wider.
+          [active ? "minWidth" : "width"]: `calc(${String(box.width)}px * var(--vz, 1))`,
           cursor: movable ? "grab" : undefined,
         }}
       >
@@ -111,7 +144,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
           {name}
           {at.kind === "open" ? <span className="opacity-70">{` · ${at.address.tab}`}</span> : null}
         </span>
-        {mayEdit ? (
+        {active && mayEdit ? (
           <ToggleGroup
             aria-label="Width"
             onValueChange={([value]) => {
@@ -135,7 +168,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             })}
           </ToggleGroup>
         ) : null}
-        {url === null ? null : (
+        {!active || url === null ? null : (
           <Button
             aria-label="Reload"
             onClick={() => setRevision((count) => count + 1)}
@@ -146,7 +179,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             <RotateCwIcon />
           </Button>
         )}
-        {page.screen === null ? (
+        {!active ? null : page.screen === null ? (
           <Button
             onClick={() => app.drawAsScreen(page)}
             size="2xs"
@@ -162,7 +195,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             Compare
           </Button>
         )}
-        {url === null ? null : (
+        {!active || url === null ? null : (
           <Button
             aria-label="Open in the browser tab"
             onClick={() => app.openSite(url)}
@@ -173,7 +206,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             <ArrowUpRightIcon />
           </Button>
         )}
-        {mayEdit ? (
+        {active && mayEdit ? (
           <Button
             aria-label="Take it off the canvas"
             onClick={() =>
@@ -191,7 +224,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         ) : null}
       </div>
       <div
-        className="pointer-events-none flex flex-col overflow-hidden bg-background shadow-md ring-1 ring-rule"
+        className="pointer-events-none flex flex-col overflow-hidden bg-background ring-1 ring-foreground/10"
         style={{ height: box.height }}
       >
         {at.kind === "open" ? (

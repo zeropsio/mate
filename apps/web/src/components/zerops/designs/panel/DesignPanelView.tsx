@@ -6,14 +6,7 @@
 import type { DesignListView } from "@t3tools/client-runtime/zerops/designList";
 import { countWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
-import {
-  ChevronLeftIcon,
-  MessageSquareTextIcon,
-  PaletteIcon,
-  PlusIcon,
-  ShapesIcon,
-  SquareDashedIcon,
-} from "lucide-react";
+import { ChevronLeftIcon, MessageSquareTextIcon, PlusIcon, SquareDashedIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -43,8 +36,8 @@ export type DesignStart = {
   | { readonly kind: "empty" }
 );
 
-/** The way in's own pages: where to start, and the styles. */
-export type DesignWayIn = "list" | "start" | "styles";
+/** The way in's own pages: the Mate's designs, and a new one (its name and the wall it starts from). */
+export type DesignWayIn = "list" | "start";
 
 type ListedDesign = Extract<DesignListView, { readonly state: "known" }>["designs"][number];
 
@@ -189,7 +182,7 @@ function StyleGrowing(props: {
     >
       <div className="absolute inset-0 bg-muted" ref={ground} />
       <div
-        className="absolute origin-top-left overflow-hidden shadow-lg/8 ring-1 ring-foreground/10"
+        className="absolute origin-top-left overflow-hidden ring-1 ring-foreground/10"
         ref={picture}
         style={{ left, top, width, height }}
       >
@@ -248,39 +241,22 @@ function WayIn(
   const none = list.designs.length === 0 && list.elsewhere.length === 0;
   const page = none && props.wayIn === "list" ? "start" : props.wayIn;
   const back = none ? undefined : () => props.onWayIn("list");
-  if (page === "styles") {
-    return (
-      <>
-        <PageHead back={() => props.onWayIn("start")} backLabel="Start" title="Pick a style" />
-        {said}
-        <StylePicker
-          disabled={starting || list.home === null}
-          onPick={(picked) => {
-            props.onGrow(picked);
-            start({ kind: "style", style: picked.id });
-          }}
-        />
-      </>
-    );
-  }
   if (page === "start") {
     return (
-      <>
-        {back === undefined ? null : (
-          <PageHead back={back} backLabel="Designs" title="New design" />
-        )}
-        <StartDesign
-          first={none}
-          kept={list.home !== null}
-          mate={props.mate}
-          name={name}
-          onName={setName}
-          onStart={start}
-          onStyles={() => props.onWayIn("styles")}
-          said={said}
-          starting={starting}
-        />
-      </>
+      <StartDesign
+        back={back}
+        kept={list.home !== null}
+        mate={props.mate}
+        name={name}
+        onName={setName}
+        onPick={(picked) => {
+          props.onGrow(picked);
+          start({ kind: "style", style: picked.id });
+        }}
+        onStart={start}
+        said={said}
+        starting={starting}
+      />
     );
   }
   return (
@@ -330,60 +306,56 @@ function WayIn(
   );
 }
 
-function PageHead(props: {
-  readonly back: () => void;
-  readonly backLabel: string;
-  readonly title: string;
-}) {
-  return (
-    <header className="-ml-2 flex items-center gap-2">
-      <Button onClick={props.back} size="sm" variant="ghost">
-        <ChevronLeftIcon aria-hidden="true" />
-        {props.backLabel}
-      </Button>
-      <Text render={<h2 />} variant="heading">
-        {props.title}
-      </Text>
-    </header>
-  );
-}
-
+/**
+ * A new design, one page: its name, then the wall it starts from. From words and Empty are the
+ * wall's first two cards, the styles follow; the feels narrow the styles.
+ */
 function StartDesign(props: {
   readonly mate: string;
-  readonly first: boolean;
+  /** Back to the Mate's designs; none while there is no design to go back to. */
+  readonly back: (() => void) | undefined;
   readonly name: string;
   readonly onName: (name: string) => void;
   /** The Mate's server keeps designs in the project; an older one has nowhere for a new one. */
   readonly kept: boolean;
   readonly onStart: (begin: { readonly kind: "words" | "empty" }) => void;
-  readonly onStyles: () => void;
+  readonly onPick: (picked: PickedStyle) => void;
   readonly starting: boolean;
   readonly said: ReactNode;
 }) {
   const nameId = useId();
   const blocked = props.starting || !props.kept;
   return (
-    <Card size="md" variant="well">
-      <div className="flex flex-col gap-5 py-1">
-        {props.first ? (
-          <header className="flex items-center gap-3">
-            <LogoTile>
-              <ShapesIcon />
-            </LogoTile>
-            <div className="flex min-w-0 flex-col">
-              <Text render={<h2 />} variant="headline">
-                {`Draw screens with ${props.mate}`}
-              </Text>
-              <Text render={<p />} variant="description">
-                {props.kept
-                  ? "They are the project's: every Mate in it sees them."
-                  : `Update ${props.mate} to draw here.`}
-              </Text>
-            </div>
-          </header>
-        ) : null}
-        <div className="flex gap-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+    <StylePicker
+      disabled={blocked}
+      first={
+        // One place of the wall for the two ways that are no style, so its first row shows styles.
+        <div className="grid grid-rows-2 gap-4">
+          <StartCard
+            disabled={blocked}
+            icon={<MessageSquareTextIcon />}
+            line={`${props.mate} draws it`}
+            onClick={() => props.onStart({ kind: "words" })}
+            title="From words"
+          />
+          <StartCard
+            disabled={blocked}
+            icon={<SquareDashedIcon />}
+            line="One blank screen"
+            onClick={() => props.onStart({ kind: "empty" })}
+            title="Empty"
+          />
+        </div>
+      }
+      lead={
+        <>
+          {props.back === undefined ? null : (
+            <Button onClick={props.back} size="sm" variant="ghost">
+              <ChevronLeftIcon aria-hidden="true" />
+              Designs
+            </Button>
+          )}
+          <div className="flex w-72 max-w-full min-w-0 flex-col gap-1.5">
             <Text render={<label htmlFor={nameId} />} variant="label">
               Name
             </Text>
@@ -394,37 +366,16 @@ function StartDesign(props: {
               value={props.name}
             />
           </div>
-        </div>
-        <div className="grid grid-cols-1 gap-2 @lg:grid-cols-3">
-          <StartTile
-            disabled={blocked}
-            icon={<PaletteIcon />}
-            line="See each one live."
-            onClick={props.onStyles}
-            title="From a style"
-          />
-          <StartTile
-            disabled={blocked}
-            icon={<MessageSquareTextIcon />}
-            line={`Say what it shows; ${props.mate} draws it.`}
-            onClick={() => props.onStart({ kind: "words" })}
-            title="From words"
-          />
-          <StartTile
-            disabled={blocked}
-            icon={<SquareDashedIcon />}
-            line="One blank screen."
-            onClick={() => props.onStart({ kind: "empty" })}
-            title="Empty"
-          />
-        </div>
-        {props.said}
-      </div>
-    </Card>
+        </>
+      }
+      onPick={props.onPick}
+      said={props.kept ? props.said : <Failure cause={`Update ${props.mate} to draw here.`} />}
+    />
   );
 }
 
-function StartTile(props: {
+/** A way to start that is no style, as a card of the wall: its sign, its name, what comes of it. */
+function StartCard(props: {
   readonly icon: ReactNode;
   readonly title: string;
   readonly line: string;
@@ -432,17 +383,14 @@ function StartTile(props: {
   readonly onClick: () => void;
 }) {
   return (
-    <Card>
-      <Row
-        className="@lg:flex-col"
-        lead={<LogoTile>{props.icon}</LogoTile>}
-        line={props.line}
-        lineWraps
-        onClick={props.onClick}
-        pressable
-        render={<button disabled={props.disabled} type="button" />}
-        title={props.title}
-      />
+    <Card
+      onClick={props.onClick}
+      pressable
+      render={<button disabled={props.disabled} type="button" />}
+    >
+      <span className="flex flex-1 items-center px-2">
+        <Row lead={<LogoTile>{props.icon}</LogoTile>} line={props.line} title={props.title} />
+      </span>
     </Card>
   );
 }

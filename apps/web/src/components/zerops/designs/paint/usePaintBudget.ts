@@ -1,0 +1,136 @@
+/**
+ * Which screens' shaders move: a browser keeps only so many WebGL contexts at once, so at most
+ * `LIVE_SCREENS` pages move, the ones largest on screen; every other page shows its still. Each
+ * page is also told how many device pixels a CSS pixel takes as shown, so a far-out view draws few,
+ * and a page out of view draws its still small. The page under the pointer is told where it is.
+ */
+import type { ToPaint } from "@t3tools/shared/design/shaders/runtime";
+import { useEffect } from "react";
+
+import { screenBox, type DesignSessionStore } from "../designSession";
+
+/** The most pages whose shaders move at once. */
+const LIVE_SCREENS = 12;
+/** Device pixels per CSS pixel a page out of view draws its still at. */
+const OUT_OF_VIEW_SCALE = 1 / 8;
+
+export function usePaintBudget(store: DesignSessionStore) {
+  useEffect(() => {
+    const sent = new WeakMap<HTMLIFrameElement, string>();
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const state = store.getState();
+      const { view, viewport } = state;
+      const shown: Array<{ readonly screen: string; readonly area: number }> = [];
+      for (const screen of state.screens) {
+        if (!(state.files.get(screen)?.text ?? "").includes("data-shader")) continue;
+        const box = screenBox(state, screen);
+        if (!box) continue;
+        const left = Math.max(0, box.x * view.zoom + view.x);
+        const top = Math.max(0, box.y * view.zoom + view.y);
+        const right = Math.min(viewport.width, (box.x + box.width) * view.zoom + view.x);
+        const bottom = Math.min(viewport.height, (box.y + box.height) * view.zoom + view.y);
+        shown.push({ screen, area: Math.max(0, right - left) * Math.max(0, bottom - top) });
+      }
+      const live = new Set(
+        shown
+          .filter((each) => each.area > 0)
+          .toSorted((a, b) => b.area - a.area)
+          .slice(0, LIVE_SCREENS)
+          .map((each) => each.screen),
+      );
+      // In half-octave steps, so a zoom glide does not draw every still again at each frame.
+      const scale = 2 ** (Math.round(Math.log2(view.zoom * window.devicePixelRatio) * 2) / 2);
+      for (const { screen, area } of shown) {
+        const frame = document.querySelector<HTMLIFrameElement>(
+          `iframe[data-screen="${CSS.escape(screen)}"]`,
+        );
+        if (!frame?.contentWindow) continue;
+        // A page out of view keeps a small still: what it draws costs memory only once it shows.
+        const message: ToPaint = {
+          paint: "budget",
+          live: live.has(screen),
+          scale: area > 0 ? scale : OUT_OF_VIEW_SCALE,
+        };
+        const key = `${message.live}|${scale}`;
+        if (sent.get(frame) === key) continue;
+        sent.set(frame, key);
+        frame.contentWindow.postMessage(message, "*");
+      }
+    };
+    const queue = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(update);
+    };
+    // A frame that (re)loaded starts still: its "ready" asks for its budget again.
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { message?: { kind?: unknown } } | null;
+      if (data?.message?.kind !== "ready") return;
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe[data-screen]")) {
+        if (frame.contentWindow === event.source) sent.delete(frame);
+      }
+      queue();
+    };
+    window.addEventListener("message", onMessage);
+    // The pointer, for a shader that follows it: told to the page under it, in its own pixels.
+    let pointed: HTMLIFrameElement | null = null;
+    let pointer: { x: number; y: number } | null = null;
+    let pointerQueued = false;
+    const tellPointer = () => {
+      pointerQueued = false;
+      let under: HTMLIFrameElement | null = null;
+      let at: { x: number; y: number } | null = null;
+      if (pointer !== null) {
+        for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe[data-screen]")) {
+          const box = frame.getBoundingClientRect();
+          if (
+            pointer.x < box.left ||
+            pointer.x > box.right ||
+            pointer.y < box.top ||
+            pointer.y > box.bottom
+          )
+            continue;
+          const scale = frame.offsetWidth / Math.max(1, box.width);
+          under = frame;
+          at = { x: (pointer.x - box.left) * scale, y: (pointer.y - box.top) * scale };
+          break;
+        }
+      }
+      if (pointed !== null && pointed !== under) {
+        const away: ToPaint = { paint: "pointer", x: null, y: null };
+        pointed.contentWindow?.postMessage(away, "*");
+      }
+      pointed = under;
+      if (under !== null && at !== null) {
+        const message: ToPaint = { paint: "pointer", x: at.x, y: at.y };
+        under.contentWindow?.postMessage(message, "*");
+      }
+    };
+    const onPointer = (event: PointerEvent) => {
+      pointer = { x: event.clientX, y: event.clientY };
+      if (pointerQueued) return;
+      pointerQueued = true;
+      requestAnimationFrame(tellPointer);
+    };
+    window.addEventListener("pointermove", onPointer, { passive: true });
+    queue();
+    const stop = store.subscribe((state, previous) => {
+      if (
+        state.view !== previous.view ||
+        state.places !== previous.places ||
+        state.viewport !== previous.viewport ||
+        state.files !== previous.files ||
+        state.screens !== previous.screens
+      ) {
+        queue();
+      }
+    });
+    return () => {
+      stop();
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("pointermove", onPointer);
+    };
+  }, [store]);
+}

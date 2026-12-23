@@ -12,6 +12,7 @@ import { Dot } from "~/components/ui/dot";
 
 import { useDesignSession, useScreenBox, type CanvasGuide } from "../designSession";
 import { useOverlaySlot } from "./OnCanvas";
+import { PressLines } from "./PressLines";
 import {
   worldBox,
   worldPoint,
@@ -61,8 +62,10 @@ export const CanvasOverlay = memo(function CanvasOverlay() {
       <ScreenTitles />
       <HoverMark />
       <SelectionMark />
+      <PixelGrid />
       <DragMarks />
       <PenMarks />
+      <PressLines />
       {/* Other parts' marks and handles (`OnCanvas`): a gradient's stops, a picture's crop. */}
       <div className="contents" ref={slot} />
     </div>
@@ -400,6 +403,32 @@ function Guides({ guides }: { readonly guides: ReadonlyArray<CanvasGuide> }) {
         );
       })}
     </>
+  );
+}
+
+// ── Pixels ─────────────────────────────────────────────────────────────────────────────────────
+
+/** From this zoom on, each pixel's edges show, as in Figma. */
+const PIXEL_GRID_ZOOM = 8;
+
+/**
+ * The pixel grid when close: a hairline at every whole pixel of the world, following the view
+ * through its variables, so a pan or zoom renders nothing.
+ */
+function PixelGrid() {
+  const shown = useDesignSession((s) => s.view.zoom >= PIXEL_GRID_ZOOM);
+  if (!shown) return null;
+  const line = "color-mix(in oklab, var(--color-foreground) 8%, transparent)";
+  return (
+    <div
+      aria-hidden
+      className="absolute inset-0"
+      style={{
+        backgroundImage: `linear-gradient(to right, ${line} 1px, transparent 1px), linear-gradient(to bottom, ${line} 1px, transparent 1px)`,
+        backgroundSize: "calc(var(--vz) * 1px) calc(var(--vz) * 1px)",
+        backgroundPosition: "calc(var(--vx) * 1px) calc(var(--vy) * 1px)",
+      }}
+    />
   );
 }
 

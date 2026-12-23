@@ -11,6 +11,7 @@
  * the step its words and is never a row or a status bar of its own — on one
  * forty-minute run, all 27 "background tasks" were commands the Mate waited on.
  */
+import { designLookOf, designLookWords } from "@t3tools/client-runtime/zerops/designLooks";
 import { listWords } from "@t3tools/shared/listWords";
 import { mateMessageAskedLine, workflowActionWords } from "@t3tools/client-runtime/zerops/model";
 
@@ -821,6 +822,22 @@ function ownCallWords(entry: WorkLogEntry, running: boolean): string | undefined
     ? workflowActionWords(entry.toolInput)
     : undefined;
   if (action !== undefined) return running ? action.running : action.done;
+  // A call to its subagents (Codex's) says what its driver's words say it does with them, never
+  // the call's kind; Claude's Agent and Task launches have words of their own (`toolCallWords`).
+  if (entry.itemType === "collab_agent_tool_call" && named !== "Agent" && named !== "Task") {
+    const words = /\bsubagents?\b/u.test(entry.label) ? entry.label : "Working with its subagents";
+    return running ? words : pastWords(words);
+  }
+  // A look in the browser no card shows: at one of the Mate's own designs, by its screen.
+  if (named === "zerops_browser") {
+    const url = entry.callInput?.url ?? entry.toolInput?.url;
+    const look = typeof url === "string" ? designLookOf(url) : null;
+    if (look !== null) {
+      const words = designLookWords(look);
+      return running ? `Looking at ${words}` : `Looked at ${words}`;
+    }
+    return running ? "Checking in the browser" : "Checked in the browser";
+  }
   const zerops =
     ZEROPS_WORDS[named ?? ""] ?? ZEROPS_WORDS[entry.label] ?? ZEROPS_WORDS[entry.toolTitle ?? ""];
   return zerops === undefined ? undefined : running ? zerops[0] : zerops[1];
@@ -839,6 +856,9 @@ const DONE_VERBS: Readonly<Record<string, string>> = {
   Updating: "Updated",
   Finishing: "Finished",
   Waiting: "Waited",
+  Stopping: "Stopped",
+  Closing: "Closed",
+  Working: "Worked",
   Scheduling: "Scheduled",
   Cancelling: "Cancelled",
   Checking: "Checked",

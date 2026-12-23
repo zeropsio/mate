@@ -1,0 +1,86 @@
+/**
+ * Whether the design is being played, and where: a prototype (`play`) goes where its presses lead,
+ * a deck (`present`) steps through the slides with the keys. One canvas plays at a time; the
+ * player (`Player.tsx`) shows it over the canvas, and Escape leaves it.
+ */
+import { useSyncExternalStore } from "react";
+
+import { designFileKind } from "@t3tools/shared/design/format";
+import { startPlay, type PlayState } from "@t3tools/shared/design/io/play";
+
+import type { CanvasAct } from "../canvas/canvasActs";
+import type { DesignSession } from "../designSession";
+
+export type Playing =
+  | { readonly kind: "play"; readonly state: PlayState }
+  | { readonly kind: "present"; readonly slides: ReadonlyArray<string>; readonly index: number };
+
+let playing: Playing | null = null;
+const listeners = new Set<() => void>();
+
+export const readPlaying = () => playing;
+
+export function setPlaying(next: Playing | null) {
+  playing = next;
+  for (const listener of listeners) listener();
+}
+
+const watch = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
+export const usePlaying = () => useSyncExternalStore(watch, readPlaying);
+
+/** The screen a play starts on: the one selected, the one an element is selected in, else the first. */
+export function playFrom(session: DesignSession): string | null {
+  const selection = session.selection;
+  if (selection.kind === "nodes") return selection.screen;
+  const screens = session.screens.filter((screen) => designFileKind(screen) === "screen");
+  if (selection.kind === "screens") {
+    const first = selection.screens.find((screen) => screens.includes(screen));
+    if (first) return first;
+  }
+  return screens[0] ?? null;
+}
+
+/** The deck: `design.json`'s slides, else every screen in the canvas's order. */
+export function slidesOf(session: DesignSession): ReadonlyArray<string> {
+  const screens = session.screens.filter((screen) => designFileKind(screen) === "screen");
+  const slides = session.manifest.slides.filter((screen) => screens.includes(screen));
+  return slides.length > 0 ? slides : screens;
+}
+
+export function play(session: DesignSession) {
+  const screen = playFrom(session);
+  if (screen !== null) setPlaying({ kind: "play", state: startPlay(screen) });
+}
+
+export function present(session: DesignSession) {
+  const slides = slidesOf(session);
+  if (slides.length === 0) return;
+  const selected = session.selection.kind === "screens" ? session.selection.screens[0] : undefined;
+  setPlaying({ kind: "present", slides, index: Math.max(0, slides.indexOf(selected ?? "")) });
+}
+
+/** Play and Present as acts of the canvas: ⌘P, the right press on a screen, their keys. */
+export const PLAY_ACTS: ReadonlyArray<CanvasAct> = [
+  {
+    id: "play",
+    name: "Play",
+    group: "View",
+    keys: "⌥⌘↵",
+    can: (session) => playFrom(session) !== null,
+    run: (store) => play(store.getState()),
+  },
+  {
+    id: "present",
+    name: "Present",
+    group: "View",
+    keys: null,
+    can: (session) => slidesOf(session).length > 0,
+    run: (store) => present(store.getState()),
+  },
+];

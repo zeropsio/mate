@@ -5580,6 +5580,7 @@ function ConversationView(props: ChatViewProps) {
                 // room and keeps the conversation beside it.
                 return designOn ? (
                   <LazyDesignPanel
+                    codeFolder={gitCwd ?? null}
                     composer={composerRef}
                     driver={selectedProvider}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}

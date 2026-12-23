@@ -1,0 +1,488 @@
+/**
+ * The design played over the canvas: its screens are the real pages, so they scroll, hover, press
+ * and take words; a press that leads to another screen goes there, with the motion its link names
+ * (`play.ts`), and a screen opened over another stands over it with the page dimmed beneath. A
+ * deck (Present) steps through the slides with the arrows. Escape closes what stands over, then
+ * leaves; the corner bar goes back, starts again, fills the screen and closes.
+ */
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MaximizeIcon,
+  RotateCcwIcon,
+  XIcon,
+} from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { composeScreen } from "@t3tools/shared/design/compose";
+import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
+import {
+  playedScreen,
+  playStep,
+  pressOf,
+  startPlay,
+  type PlayMotion,
+} from "@t3tools/shared/design/io/play";
+
+import { Button } from "~/components/ui/button";
+import { PictureFrame } from "~/components/ui/picture-frame";
+import { Text } from "~/components/ui/text";
+import { Toolbar } from "~/components/ui/toolbar";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
+
+import { Tip } from "../canvas/CanvasToolbar";
+import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { composeLibraryOf } from "../panel/designFiles";
+import { designTailwindUrl } from "../panel/designTailwind";
+import { PLAY_RUNTIME, readPlayed } from "./playRuntime";
+import { setPlaying, usePlaying, type Playing } from "./playing";
+
+/** How long a screen takes to come in. */
+const MOTION_MS = 260;
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+/** Room around a played screen. */
+const MARGIN = 32;
+/** A screen opened over another names its height; one that does not stands this tall. */
+const OVER_HEIGHT = 480;
+
+export const Player = memo(function Player() {
+  const playing = usePlaying();
+  return playing === null ? null : <PlayerView playing={playing} />;
+});
+
+/** A screen's page as the player loads it. */
+function usePlayedPage() {
+  const store = useDesignSessionStore();
+  const files = useDesignSession((s) => s.files);
+  const theme = useDesignSession((s) => s.screenTheme);
+  return useCallback(
+    (screen: string) => {
+      const text = files.get(screen)?.text;
+      if (text === undefined) return null;
+      const parts = new Map<string, string>();
+      for (const [file, entry] of files)
+        if (designFileKind(file) === "part") parts.set(file, entry.text);
+      return composeScreen({
+        text,
+        theme: files.get(THEME_FILE)?.text ?? null,
+        parts,
+        library: composeLibraryOf(store.getState().library),
+        assetUrl: store.getState().assetUrl,
+        tailwindUrl: designTailwindUrl(),
+        marked: false,
+        showTheme: theme,
+        script: PLAY_RUNTIME,
+      }).document;
+    },
+    [files, store, theme],
+  );
+}
+
+interface Layer {
+  readonly id: number;
+  readonly screen: string;
+  /** How it came in, and whether by going back (then the one above it leaves instead). */
+  readonly motion: PlayMotion;
+  readonly back: boolean;
+  readonly ready: boolean;
+}
+
+/** Where an entering screen starts, or a leaving one ends, for its motion. */
+const away = (motion: PlayMotion): Keyframe => {
+  switch (motion) {
+    case "slide":
+      return { transform: "translateX(100%)" };
+    case "up":
+      return { transform: "translateY(100%)" };
+    case "fade":
+      return { opacity: 0 };
+    case "none":
+      return {};
+  }
+};
+
+function PlayerView({ playing }: { readonly playing: Playing }) {
+  const store = useDesignSessionStore();
+  const pageOf = usePlayedPage();
+  const screens = useDesignSession((s) => s.screens);
+  const root = useRef<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState({ width: 0, height: 0 });
+
+  const base =
+    playing.kind === "play" ? playedScreen(playing.state) : (playing.slides[playing.index] ?? null);
+  const step =
+    playing.kind === "play"
+      ? { motion: playing.state.motion, back: playing.state.back }
+      : { motion: "slide" as PlayMotion, back: false };
+  const over = playing.kind === "play" ? playing.state.over : [];
+
+  // The base screens drawn: the one shown, and the one it replaces while it comes in.
+  const next = useRef(0);
+  const [layers, setLayers] = useState<ReadonlyArray<Layer>>([]);
+  useEffect(() => {
+    if (base === null) return;
+    setLayers((now) => {
+      if (now.at(-1)?.screen === base && now.length === 1) return now;
+      const kept = now.filter((layer) => layer.ready).slice(-1);
+      return [
+        ...kept,
+        { id: ++next.current, screen: base, motion: step.motion, back: step.back, ready: false },
+      ];
+    });
+    // A new step is told by the screen shown: its motion goes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, playing]);
+
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() =>
+      setRoom({ width: element.clientWidth, height: element.clientHeight }),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  /** Once a step has come in, only its screen stays drawn. */
+  const settle = useCallback(() => setLayers((now) => (now.length > 1 ? now.slice(-1) : now)), []);
+
+  const close = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    setPlaying(null);
+  }, []);
+
+  const back = useCallback(() => {
+    if (playing.kind === "play") {
+      setPlaying({ ...playing, state: playStep(playing.state, { kind: "back", motion: "none" }) });
+    } else if (playing.index > 0) setPlaying({ ...playing, index: playing.index - 1 });
+  }, [playing]);
+  const forward = useCallback(() => {
+    if (playing.kind === "present" && playing.index < playing.slides.length - 1) {
+      setPlaying({ ...playing, index: playing.index + 1 });
+    }
+  }, [playing]);
+
+  const onKey = useCallback(
+    (key: string) => {
+      if (key === "Escape") {
+        if (playing.kind === "play" && playing.state.over.length > 0) back();
+        else close();
+      } else if (playing.kind === "present") {
+        if (key === "ArrowLeft" || key === "PageUp") back();
+        else forward();
+      }
+    },
+    [back, close, forward, playing],
+  );
+
+  // A frame's message: drawn, pressed, or a key it does not keep for itself.
+  const frames = useRef(new Map<Window, number>());
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      const source = event.source as Window | null;
+      const id = source ? frames.current.get(source) : undefined;
+      if (id === undefined) return;
+      const message = readPlayed(event.data);
+      if (message === null) return;
+      if (message.kind === "ready") {
+        setLayers((now) =>
+          now.map((layer) => (layer.id === id ? { ...layer, ready: true } : layer)),
+        );
+      } else if (message.kind === "key") onKey(message.key);
+      else if (playing.kind === "play") {
+        const press = pressOf(message.tag, new Map(Object.entries(message.attributes)), screens);
+        if (press !== null) setPlaying({ ...playing, state: playStep(playing.state, press) });
+      }
+    };
+    const onWindowKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (/^(Escape|ArrowLeft|ArrowRight| |PageDown|PageUp)$/u.test(event.key)) {
+        event.preventDefault();
+        event.stopPropagation();
+        onKey(event.key);
+      }
+    };
+    window.addEventListener("message", onMessage);
+    window.addEventListener("keydown", onWindowKey, true);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      window.removeEventListener("keydown", onWindowKey, true);
+    };
+  }, [onKey, playing, screens]);
+
+  const tree = useDesignSession((s) => (base === null ? null : s.tree(base)));
+  const head = tree?.head;
+  const width = head?.width ?? 1440;
+  // A screen that names its height (a phone's, a slide's) is shown whole at it; one without
+  // fills the room and scrolls.
+  const fitHeight = head?.height ?? (playing.kind === "present" ? (width * 9) / 16 : null);
+  const scale =
+    room.width === 0
+      ? 1
+      : Math.min(
+          1,
+          (room.width - MARGIN * 2) / width,
+          fitHeight === null ? 1 : (room.height - MARGIN * 2) / fitHeight,
+        );
+  const shownHeight = fitHeight ?? Math.max(1, (room.height - MARGIN * 2) / Math.max(scale, 0.01));
+
+  const register = (id: number) => (element: HTMLIFrameElement | null) => {
+    const window_ = element?.contentWindow;
+    if (window_) frames.current.set(window_, id);
+  };
+
+  const name = head?.title || base || "";
+  const atStart =
+    playing.kind === "play"
+      ? playing.state.path.length <= 1 && playing.state.over.length === 0
+      : playing.index === 0;
+
+  return (
+    <div
+      aria-label={playing.kind === "play" ? "Playing the design" : "Presenting the design"}
+      className="absolute inset-0 z-50 flex flex-col bg-muted"
+      data-canvas-chrome
+      ref={root}
+      role="dialog"
+    >
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div
+          className="absolute top-1/2 left-1/2"
+          style={{
+            width: width * scale,
+            height: shownHeight * scale,
+            transform: "translate(-50%, -50%)",
+          }}
+        >
+          <PictureFrame className="size-full" render={<div />}>
+            {layers.map((layer, index) => {
+              const page = pageOf(layer.screen);
+              return page === null ? null : (
+                <PlayedLayer
+                  height={shownHeight}
+                  key={layer.id}
+                  layer={layer}
+                  leaving={index < layers.length - 1}
+                  onDone={settle}
+                  page={page}
+                  register={register(layer.id)}
+                  scale={scale}
+                  top={layers.at(-1)?.id === layer.id}
+                  width={width}
+                  incoming={layers.at(-1)!}
+                />
+              );
+            })}
+          </PictureFrame>
+        </div>
+        {over.map((entry, index) => (
+          <OverScreen
+            key={`${index}:${entry.screen}`}
+            motion={entry.motion}
+            onClose={() => back()}
+            page={pageOf(entry.screen)}
+            register={(element) => {
+              const window_ = element?.contentWindow;
+              if (window_) frames.current.set(window_, -1 - index);
+            }}
+            room={room}
+            size={store.getState().tree(entry.screen)?.head ?? null}
+          />
+        ))}
+      </div>
+      <div className="absolute top-3 left-3">
+        <Toolbar aria-label="Player" size="stage">
+          <Tip label={playing.kind === "play" ? "Back" : "Previous slide"} side="bottom">
+            <Button
+              aria-disabled={atStart || undefined}
+              aria-label={playing.kind === "play" ? "Back" : "Previous slide"}
+              onClick={atStart ? undefined : back}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <ChevronLeftIcon aria-hidden />
+            </Button>
+          </Tip>
+          {playing.kind === "present" ? (
+            <Tip label="Next slide" side="bottom">
+              <Button
+                aria-disabled={playing.index >= playing.slides.length - 1 || undefined}
+                aria-label="Next slide"
+                onClick={forward}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <ChevronRightIcon aria-hidden />
+              </Button>
+            </Tip>
+          ) : null}
+          <span className="px-2">
+            <Text truncate variant="meta">
+              {playing.kind === "present"
+                ? `${playing.index + 1} / ${playing.slides.length} · ${name}`
+                : name}
+            </Text>
+          </span>
+          {playing.kind === "play" ? (
+            <Tip label="Start again" side="bottom">
+              <Button
+                aria-label="Start again"
+                onClick={() =>
+                  setPlaying({ kind: "play", state: startPlay(playing.state.path[0]!.screen) })
+                }
+                size="icon-sm"
+                variant="ghost"
+              >
+                <RotateCcwIcon aria-hidden />
+              </Button>
+            </Tip>
+          ) : null}
+          <Tip label="Full screen" side="bottom">
+            <Button
+              aria-label="Full screen"
+              onClick={() => void root.current?.requestFullscreen?.()}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <MaximizeIcon aria-hidden />
+            </Button>
+          </Tip>
+          <Tip keys="Esc" label="Close" side="bottom">
+            <Button aria-label="Close" onClick={close} size="icon-sm" variant="ghost">
+              <XIcon aria-hidden />
+            </Button>
+          </Tip>
+        </Toolbar>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One base screen. The newest comes in once it has drawn, by its motion; going back, the one it
+ * replaces leaves the same way instead, and the newest stands beneath it.
+ */
+function PlayedLayer(props: {
+  readonly layer: Layer;
+  readonly incoming: Layer;
+  readonly page: string;
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+  readonly top: boolean;
+  readonly leaving: boolean;
+  readonly register: (element: HTMLIFrameElement | null) => void;
+  readonly onDone: () => void;
+}) {
+  const { layer, incoming, top, leaving, onDone } = props;
+  const element = useRef<HTMLDivElement | null>(null);
+  // The page loads once: later changes of the design play on the next step.
+  const [page] = useState(props.page);
+  useEffect(() => {
+    if (!top || !layer.ready || !element.current) return;
+    const quiet = layer.motion === "none" || prefersReducedMotion();
+    if (quiet || layer.back) {
+      if (quiet) onDone();
+      return;
+    }
+    const animation = element.current.animate(
+      [away(layer.motion), { transform: "none", opacity: 1 }],
+      {
+        duration: MOTION_MS,
+        easing: EASE,
+      },
+    );
+    void animation.finished.then(onDone, onDone);
+    return () => animation.cancel();
+  }, [layer, top, onDone]);
+  // Going back: the screen above leaves once the one beneath has drawn.
+  useEffect(() => {
+    if (!leaving || !incoming.back || !incoming.ready || !element.current) return;
+    if (incoming.motion === "none" || prefersReducedMotion()) return;
+    const animation = element.current.animate(
+      [{ transform: "none", opacity: 1 }, away(incoming.motion)],
+      {
+        duration: MOTION_MS,
+        easing: EASE,
+        fill: "forwards",
+      },
+    );
+    void animation.finished.then(onDone, onDone);
+    return () => animation.cancel();
+  }, [incoming, leaving, onDone]);
+  return (
+    <div
+      className="absolute inset-0"
+      ref={element}
+      style={{
+        visibility: layer.ready || leaving ? "visible" : "hidden",
+        zIndex: incoming.back ? (leaving ? 1 : 0) : top ? 1 : 0,
+      }}
+    >
+      <iframe
+        className="block origin-top-left border-0"
+        ref={props.register}
+        sandbox="allow-scripts"
+        srcDoc={page}
+        style={{ width: props.width, height: props.height, transform: `scale(${props.scale})` }}
+        title={layer.screen}
+      />
+    </div>
+  );
+}
+
+/** A screen opened over the others: centred at its own size, the rest dimmed; a press beside it closes it. */
+function OverScreen(props: {
+  readonly page: string | null;
+  readonly motion: PlayMotion;
+  readonly size: { readonly width: number; readonly height: number | null } | null;
+  readonly room: { readonly width: number; readonly height: number };
+  readonly register: (element: HTMLIFrameElement | null) => void;
+  readonly onClose: () => void;
+}) {
+  const panel = useRef<HTMLDivElement | null>(null);
+  const [page] = useState(props.page);
+  const width = props.size?.width ?? 480;
+  const height = props.size?.height ?? OVER_HEIGHT;
+  const scale = Math.min(
+    1,
+    (props.room.width - MARGIN * 2) / width,
+    (props.room.height - MARGIN * 2) / height,
+  );
+  const motion = props.motion;
+  useEffect(() => {
+    if (!panel.current || motion === "none" || prefersReducedMotion()) return;
+    const animation = panel.current.animate([away(motion), { transform: "none", opacity: 1 }], {
+      duration: MOTION_MS,
+      easing: EASE,
+    });
+    return () => animation.cancel();
+  }, [motion]);
+  if (page === null) return null;
+  return (
+    <div className="absolute inset-0 grid place-items-center">
+      <Button
+        aria-label="Close"
+        className="absolute inset-0"
+        onClick={props.onClose}
+        variant="scrim"
+      />
+      <div
+        className="relative"
+        ref={panel}
+        style={{ width: width * scale, height: height * scale }}
+      >
+        <PictureFrame className="size-full" render={<div />}>
+          <iframe
+            className="block origin-top-left border-0"
+            ref={props.register}
+            sandbox="allow-scripts"
+            srcDoc={page}
+            style={{ width, height, transform: `scale(${scale})` }}
+            title="Opened over"
+          />
+        </PictureFrame>
+      </div>
+    </div>
+  );
+}

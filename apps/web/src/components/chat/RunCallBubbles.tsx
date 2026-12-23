@@ -1,6 +1,4 @@
 import { DesignFileLink } from "../zerops/designs/app/DesignFileLink";
-import { useTurnThread } from "../zerops/designs/app/turnThread";
-import { TurnDesigns } from "../zerops/designs/app/TurnDesigns";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   FilePenLineIcon,
@@ -252,7 +250,6 @@ export function StepBubble({
   readonly undone?: boolean;
 }) {
   const inSlot = use(InSlotContext);
-  const slotThread = useTurnThread();
   const stepPaths = useMemo(
     () => step.entries.flatMap((entry) => entry.changedFiles ?? []),
     [step.entries],
@@ -337,12 +334,6 @@ export function StepBubble({
       ) : (
         <div>{headline}</div>
       )}
-      {/* Writing a screen of the Mate's design, it shows the screen as it fills in. */}
-      {inSlot && step.kind === "edit" && slotThread !== null ? (
-        <div className="pt-2">
-          <TurnDesigns looked={NO_PATHS} threadRef={slotThread} wrote={stepPaths} />
-        </div>
-      ) : null}
       {inSlot && running && waitsOnPlatform(step.entries[0]?.toolName) ? (
         <StepRunsNow since={step.startedAt} />
       ) : null}

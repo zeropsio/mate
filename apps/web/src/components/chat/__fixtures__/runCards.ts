@@ -1,6 +1,7 @@
 // The engine's records of a timeline's turns, for tests that draw a conversation from its
 // entries: every Mate turn is one run the engine recorded, as a conversation's runs reach the web.
 import { engineRun } from "@t3tools/client-runtime/data/fixtures";
+import type { EngineLiveCall } from "@t3tools/client-runtime/data";
 import type { RunRecord, TurnId } from "@t3tools/contracts";
 
 import type { TimelineEntry, WorkLogEntry } from "../../../session-logic";
@@ -12,7 +13,7 @@ import { timelineEntryTurnId, ZEROPS_TOOL_KIND } from "../conversation.logic";
 interface FixtureCard {
   readonly runs: ReadonlyArray<RunRecord>;
   readonly limitWaits: ReadonlyArray<never>;
-  readonly liveCalls: ReadonlyArray<never>;
+  readonly liveCalls: ReadonlyArray<EngineLiveCall>;
   readonly atWork?: true;
   readonly openerMessageId?: string;
   readonly agent?: string;
@@ -102,6 +103,10 @@ export interface HarnessTimeline {
     readonly state: string;
     readonly startedAt: string | null;
   } | null;
+  /** Its running turn's calls still in progress are live, as the engine says them while they run. */
+  readonly liveCalls?: boolean;
+  /** What its latest turn's agent drew in the Mate's designs, as the server observed it. */
+  readonly drew?: RunRecord["summary"]["drew"];
 }
 
 /**
@@ -111,6 +116,23 @@ export interface HarnessTimeline {
  * words.
  */
 export function harnessRunCards(timeline: HarnessTimeline): RunCards {
+  const cards = cardsOf(timeline);
+  const latest = Object.keys(cards).at(-1);
+  const card = latest === undefined ? undefined : cards[latest];
+  if (timeline.drew === undefined || card === undefined) return cards;
+  const drew = timeline.drew;
+  return {
+    ...cards,
+    [latest!]: {
+      ...card,
+      runs: card.runs.map((run, index) =>
+        index === card.runs.length - 1 ? { ...run, summary: { ...run.summary, drew } } : run,
+      ),
+    },
+  };
+}
+
+function cardsOf(timeline: HarnessTimeline): Record<string, FixtureCard> {
   const entries = timeline.timelineEntries;
   const latest = timeline.latestTurn ?? null;
   const cards = withEffort(turnRunCards(entries), entries);
@@ -155,11 +177,31 @@ export function harnessRunCards(timeline: HarnessTimeline): RunCards {
       }),
     ],
     limitWaits: [],
-    liveCalls: [],
+    liveCalls: timeline.liveCalls === true ? callsInProgress(entries, running) : [],
     atWork: true,
     ...(opener?.kind === "message" ? { openerMessageId: opener.message.id } : {}),
   };
   return cards;
+}
+
+/** The calls of a turn still in progress, as the engine names its live calls. */
+function callsInProgress(
+  entries: ReadonlyArray<TimelineEntry>,
+  turnId: string,
+): ReadonlyArray<EngineLiveCall> {
+  return entries.flatMap((entry) => {
+    if (entry.kind !== "work" || timelineEntryTurnId(entry) !== turnId) return [];
+    const call = entry.entry;
+    if (call.toolLifecycleStatus !== "inProgress" || call.toolCallId === undefined) return [];
+    return [
+      {
+        id: call.toolCallId,
+        startedAt: call.startedAt ?? entry.createdAt,
+        words: null,
+        toolName: call.toolName ?? namedToolCall(call) ?? "tool",
+      },
+    ];
+  });
 }
 
 /** A call the runtime names, by what the server's summary counts it as. */

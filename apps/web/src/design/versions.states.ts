@@ -1,6 +1,8 @@
 const versions = "Versions of a screen";
 const talking = "Talking on the canvas";
 const pictures = "Pictures by the Mate";
+const libraries = "Libraries";
+const code = "Design and code";
 
 export default {
   title: "Design versions and notes",
@@ -13,5 +15,8 @@ export default {
     { id: "notes", group: talking, label: "Notes: one answered by Juno, one done" },
     { id: "picture", group: pictures, label: "An empty box selected, on Codex" },
     { id: "picture-claude", group: pictures, label: "An empty box selected, on Claude" },
+    { id: "library", group: libraries, label: "Home uses the brand library's badge" },
+    { id: "library-gone", group: libraries, label: "Its library is gone" },
+    { id: "code", group: code, label: "Components linked to the app's files" },
   ],
 } as const;

@@ -9,7 +9,7 @@ const AT_DEFAULTS = {
   timestampFormat: "locale",
   diffIgnoreWhitespace: true,
   adobeExpressPanel: false,
-  designCanvas: false,
+  designCanvas: true,
 } as const satisfies ClientSettingsPatch;
 
 const page = (clientSettings: ClientSettingsPatch): EvidenceFixture<Record<string, never>> => ({
@@ -27,5 +27,5 @@ export const generalChanged = page({
   timestampFormat: "24-hour",
   diffIgnoreWhitespace: false,
   adobeExpressPanel: true,
-  designCanvas: true,
+  designCanvas: false,
 });

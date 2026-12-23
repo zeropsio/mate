@@ -151,8 +151,8 @@ function wakeTime(detail: string | undefined, clock: WakeClock = {}): string | n
 
 /**
  * What a named tool call is doing, in words: "Reading package.json",
- * "Reading a web page", "Using some new tool" — a file by its name, never
- * the rest of the arguments.
+ * "Reading a web page", "Using a tool" — a file by its name, never
+ * the rest of the arguments, and never a tool's name.
  */
 export function toolCallWords(name: string, detail?: string, clock?: WakeClock): string {
   const verb = FILE_TOOL_VERB[name];
@@ -163,14 +163,8 @@ export function toolCallWords(name: string, detail?: string, clock?: WakeClock):
     const time = wakeTime(detail, clock);
     if (time !== null) return `${known} for ${time}`;
   }
-  if (known !== undefined) return known;
-  const words = name
-    .replace(/^mcp__[^_]+__/, "")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .trim()
-    .toLowerCase();
-  return words.length > 0 ? `Using ${words}` : "Using a tool";
+  // A tool Mate has no words for: its name is the agent's, never a person's.
+  return known ?? "Using a tool";
 }
 
 /** The tool an agent asks the person a question with, by whichever name its driver gives it. */

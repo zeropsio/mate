@@ -6,9 +6,11 @@ export interface PointedDesign {
   readonly note?: { readonly id: string; readonly by: string; readonly text: string };
   /** Its design.json name, where the whole design is pointed at; its folder's when none. */
   readonly name?: string;
-  /** Screens or elements, in the order they were selected; none: the whole design. */
+  /** Screens, elements or a component, in the order they were selected; none: the whole design. */
   readonly at: ReadonlyArray<
     | { readonly kind: "screen"; readonly file: string; readonly title: string }
+    /** A component (`parts/button.html`), by its name; `title` says it as the canvas names it. */
+    | { readonly kind: "component"; readonly file: string; readonly title: string }
     | {
         readonly kind: "element";
         readonly file: string;

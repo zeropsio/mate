@@ -1118,6 +1118,8 @@ type ActivityAction =
 /** What a run's calls did, by kind: the effort its worked line counts. */
 export type ActivityKind =
   | Exclude<ActivityAction, "other">
+  /** Looks in the browser at the Mate's own designs, by the screens they showed. */
+  | "design"
   | "browser"
   | "workflow"
   | "guides"
@@ -1127,6 +1129,8 @@ export type ActivityKind =
 /** One fixed order, so the effort's words never reorder. */
 export const ACTIVITY_ORDER: ReadonlyArray<ActivityKind> = [
   "edit",
+  // What it looked at of what it drew stands by what it drew.
+  "design",
   // What the Mate checked in the browser is how it knows its work shows: said before its commands.
   "browser",
   "command",
@@ -2082,6 +2086,17 @@ export interface OutcomeModel {
    * screens among them stand under its words (`TurnDesigns`). Absent where it wrote none.
    */
   readonly wrote?: ReadonlyArray<string>;
+  /**
+   * The files of the Mate's designs its agent changed while it worked, however it wrote them (a
+   * command, a subagent), as the server observed them (`EngineRunCard.drew`). Absent where it drew none.
+   */
+  readonly drew?: ReadonlyArray<DesignDrawn>;
+}
+
+/** A file of the Mate's designs a run's agent changed (`RunSummary.drew`): its design's folder name, the file. */
+export interface DesignDrawn {
+  readonly design: string;
+  readonly file: string;
 }
 
 function failureWords(operation: ZeropsOperation): string {
@@ -2604,6 +2619,8 @@ export function deriveOutcome(input: {
    * counted elsewhere (`withPagedEffort`), so it has an outcome however little is held.
    */
   readonly unheld?: boolean;
+  /** What its runs drew in the Mate's designs (`EngineRunCard.drew`). */
+  readonly drew?: ReadonlyArray<DesignDrawn>;
 }): OutcomeModel | null {
   const { turn } = input;
   // A run the limit refused before it did anything has no outcome; one whose work is not held
@@ -2825,6 +2842,7 @@ export function deriveOutcome(input: {
     ...(input.cards === undefined || input.cards.length === 0 ? {} : { cards: input.cards }),
     ...asksOf(settled),
     ...wroteOf(turn),
+    ...(input.drew === undefined || input.drew.length === 0 ? {} : { drew: input.drew }),
   };
   return outcome.activity.length === 0 && !outcomeDraws(outcome) && input.unheld !== true
     ? null
@@ -2873,7 +2891,7 @@ export function outcomeDraws(outcome: OutcomeModel): boolean {
     outcome.crewTask !== null ||
     (outcome.asks?.length ?? 0) > 0 ||
     // Screens of the Mate's designs it drew stand under its words (`TurnDesigns`).
-    touchesDesigns(outcome.wrote ?? [], [])
+    touchesDesigns(outcome.wrote ?? [], [], outcome.drew)
   );
 }
 

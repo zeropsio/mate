@@ -104,6 +104,31 @@ export async function writeTextToClipboard(value: string, target = "text") {
   }
 }
 
+/**
+ * Several kinds of one thing at once (a picture, HTML and its words), each as soon as it is made:
+ * the clipboard is asked inside the press, as Safari needs, and given the bytes when they are
+ * ready. No plain HTTP fallback: only a secure page holds anything but words.
+ */
+export async function writeItemsToClipboard(
+  items: Readonly<Record<string, Promise<Blob>>>,
+  target = "item",
+) {
+  if (
+    typeof window === "undefined" ||
+    typeof navigator === "undefined" ||
+    !navigator.clipboard?.write ||
+    typeof ClipboardItem === "undefined"
+  ) {
+    throw new ClipboardApiUnavailableError({ target });
+  }
+  try {
+    await navigator.clipboard.write([new ClipboardItem(items)]);
+    return true;
+  } catch (cause) {
+    throw new ClipboardWriteError({ target, cause });
+  }
+}
+
 export async function readTextFromClipboard(target = "text"): Promise<string> {
   if (
     typeof window === "undefined" ||

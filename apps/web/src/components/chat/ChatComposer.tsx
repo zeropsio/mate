@@ -171,7 +171,10 @@ import {
   replaceMentionWithInlineContextPlaceholder,
   removeInlineTerminalContextPlaceholder,
 } from "../../lib/terminalContext";
-import { designChipChange } from "../zerops/designs/panel/designPointing";
+import { designChipChange, pointingContext } from "../zerops/designs/panel/designPointing";
+import { useDesignMentions } from "../zerops/designs/panel/designData";
+import { mentionPointed, type DesignMention } from "../zerops/designs/panel/designMentions";
+import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import { useComposerPathSearch } from "../../lib/composerPathSearchState";
 import {
   type DataMentionEntry,
@@ -1253,6 +1256,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     environmentId,
     isPathTrigger ? pathTriggerQuery : null,
   );
+  // The Mate's designs, screens and components, for a person who draws designs.
+  const designOn = useDesignOn();
+  const designMention = useDesignMentions(
+    environmentId,
+    isPathTrigger && designOn ? pathTriggerQuery : null,
+  );
   const dataCatalogEntries = useDatabaseCatalog(environmentId).entries;
   const readDataMention = useDatabaseMentionRead(environmentId);
   // `/compact` is offered where the command is all the draft says: read of the words only while
@@ -1365,6 +1374,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     mentionMates,
     workspaceEntries,
     dataMentions,
+    designMentions: designMention.mentions,
     mcpCommandOffered,
     boardCommandOffered: boardOffered,
     selectedProviderSkills,
@@ -2135,6 +2145,50 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   );
 
   /**
+   * The typed `@words` between `rangeStart` and `rangeEnd` become a context's chip where they
+   * stand, the caret after it: a data mention's and a design's alike.
+   */
+  const placeMentionContext = useCallback(
+    (selection: TerminalContextSelection, rangeStart: number, rangeEnd: number) => {
+      if (!activeThread) return;
+      const insertion = replaceMentionWithInlineContextPlaceholder(
+        promptRef.current,
+        rangeStart,
+        rangeEnd,
+      );
+      const inserted = insertComposerDraftTerminalContext(
+        composerDraftTarget,
+        insertion.prompt,
+        {
+          id: randomUUID(),
+          threadId: activeThread.id,
+          createdAt: new Date().toISOString(),
+          ...selection,
+        },
+        insertion.contextIndex,
+      );
+      if (!inserted) return;
+      promptRef.current = insertion.prompt;
+      const nextCollapsedCursor = collapseExpandedComposerCursor(
+        insertion.prompt,
+        insertion.cursor,
+      );
+      setComposerCursor(nextCollapsedCursor);
+      setComposerTrigger(null);
+      window.requestAnimationFrame(() => {
+        composerEditorRef.current?.focusAt(nextCollapsedCursor);
+      });
+    },
+    [
+      activeThread,
+      composerDraftTarget,
+      insertComposerDraftTerminalContext,
+      promptRef,
+      setComposerCursor,
+    ],
+  );
+
+  /**
    * Resolves a picked mention's schema, then swaps the typed `@db` text for
    * its chip in ONE mutation over `promptRef` — never by reading the editor
    * back after a separate removal, which races the editor and leaves the
@@ -2156,18 +2210,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       // The user may have kept typing while the schema was in flight; only
       // replace the range if it still holds exactly what they picked from.
       if (promptRef.current.slice(rangeStart, rangeEnd) !== typedText) return;
-      const insertion = replaceMentionWithInlineContextPlaceholder(
-        promptRef.current,
-        rangeStart,
-        rangeEnd,
-      );
-      const inserted = insertComposerDraftTerminalContext(
-        composerDraftTarget,
-        insertion.prompt,
+      placeMentionContext(
         {
-          id: randomUUID(),
-          threadId: activeThread.id,
-          createdAt: new Date().toISOString(),
           kind: "data",
           token: entry.token,
           terminalId: `data:${described.label}`,
@@ -2176,30 +2220,51 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           lineEnd: described.text.split("\n").length,
           text: described.text,
         },
-        insertion.contextIndex,
+        rangeStart,
+        rangeEnd,
       );
-      if (!inserted) return;
-      promptRef.current = insertion.prompt;
-      const nextCollapsedCursor = collapseExpandedComposerCursor(
-        insertion.prompt,
-        insertion.cursor,
-      );
-      setComposerCursor(nextCollapsedCursor);
-      setComposerTrigger(null);
-      window.requestAnimationFrame(() => {
-        composerEditorRef.current?.focusAt(nextCollapsedCursor);
-      });
     },
     [
       activeThread,
       readDataMention,
-      composerDraftTarget,
       dataCatalogEntries,
       environmentId,
-      insertComposerDraftTerminalContext,
       isChoiceOnlyPendingQuestion,
+      placeMentionContext,
       promptRef,
-      setComposerCursor,
+    ],
+  );
+
+  /**
+   * A design, screen or component picked from `@` is the composer's one design chip, the same as
+   * pointing at it on the canvas: the typed `@words` become it where they stand, or, with a design
+   * chip standing, they go and that chip says the pick.
+   */
+  const { guide: designGuide } = designMention;
+  const attachDesignMention = useCallback(
+    (mention: DesignMention, rangeStart: number, rangeEnd: number, typedText: string) => {
+      if (!activeThread || isChoiceOnlyPendingQuestion) return;
+      if (promptRef.current.slice(rangeStart, rangeEnd) !== typedText) return;
+      const selection = pointingContext(mentionPointed(mention), designGuide);
+      // One design chip a draft: a pick with one standing changes that chip.
+      if (composerTerminalContextsRef.current.some((context) => context.kind === "design")) {
+        const applied = applyPromptReplacement(rangeStart, rangeEnd, "", {
+          expectedText: typedText,
+        });
+        if (applied) pointDesign(selection, { focus: true });
+        return;
+      }
+      placeMentionContext(selection, rangeStart, rangeEnd);
+    },
+    [
+      activeThread,
+      applyPromptReplacement,
+      composerTerminalContextsRef,
+      designGuide,
+      isChoiceOnlyPendingQuestion,
+      placeMentionContext,
+      pointDesign,
+      promptRef,
     ],
   );
 
@@ -2261,6 +2326,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (applied) {
           setComposerHighlightedItemId(null);
         }
+        return;
+      }
+      if (item.type === "design") {
+        setComposerHighlightedItemId(null);
+        attachDesignMention(
+          item.mention,
+          trigger.rangeStart,
+          trigger.rangeEnd,
+          snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
+        );
         return;
       }
       if (item.type === "data") {
@@ -2357,6 +2432,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [
       applyPromptReplacement,
       attachDataMentionContext,
+      attachDesignMention,
       environmentId,
       gitCwd,
       onUsageLimitsCommand,

@@ -11,9 +11,18 @@ export type DesignWriteAnswer = Awaited<ReturnType<DesignRead["write"]>>;
 /** One file's new text and the revision it was made from. */
 export type DesignEdit = Parameters<DesignRead["write"]>[0][number];
 
+/** The design another one uses as its library, read as it stands: never written through here. */
+export interface DesignLibrary extends Pick<DesignRead, "state" | "files" | "assets"> {
+  /** Its folder's name beside the design that uses it: `brand`. */
+  readonly name: string;
+  readonly path: string;
+}
+
 export interface DesignSource extends DesignRead {
   /** The design's folder: `app/design/checkout`. */
   readonly path: string;
+  /** The library its design.json names; absent or null for none. */
+  readonly library?: DesignLibrary | null;
   /** False for a person who may only look. */
   readonly mayEdit: boolean;
   readonly hands: ReadonlyArray<DesignHand>;

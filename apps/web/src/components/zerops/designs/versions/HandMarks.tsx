@@ -1,12 +1,22 @@
 /**
  * Who is drawing, on the canvas, each said once: a ring in the writer's tint around the screen
- * being written, outside it so nothing is covered, and the writer's face and name where it
- * writes (at the screen's corner until its first write lands), a press that follows it. In the
- * canvas's corner stand only the faces of those whose screen is out of view: the way to them.
+ * being written, outside it so nothing is covered, and one pointer per writer with its face and
+ * name, which walks each of its writes as the frame draws it in and rests where it ended (over the
+ * screen's corner until its first write lands); its chip follows it. In the canvas's corner stand
+ * only the faces of those whose screen is out of view: the way to them.
  */
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import type { Box } from "@t3tools/shared/design/model";
-import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { countWords } from "@t3tools/shared/listWords";
 import { SquareIcon } from "lucide-react";
@@ -24,6 +34,7 @@ import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { worldBox } from "../canvas/geometry";
 import {
@@ -32,30 +43,65 @@ import {
   useDesignSessionStore,
   useScreenBox,
   type DesignSessionStore,
+  type FrameWalk,
+  type PlacedHand,
 } from "../designSession";
-import type { DesignHand } from "../source";
-import { whereWritten } from "./whereWritten";
+import { Pointer, type PointerMotion } from "../people/Pointer";
+import type { DesignRoom, RoomPoint } from "../people/room";
+import {
+  RoomFaces,
+  RoomMarks,
+  useFollowPerson,
+  useRoomPeople,
+  useSayHere,
+  useWordsKept,
+  type HandRests,
+} from "../people/RoomMarks";
+import { walkBounds, walkEnd, walkPath } from "../people/walkPath";
 
 /** How far the ring stands outside its screen, in the stage's pixels. */
 const RING_ROOM = 1;
 
-const tintOf = (hand: DesignHand) => readMateFace(hand.face)?.tint ?? "sky";
+const tintOf = (hand: PlacedHand) => readMateFace(hand.face)?.tint ?? "sky";
 
 /** Who a hand is, in words: a subagent says whose. */
-export function handWho(hand: DesignHand): string {
+export function handWho(hand: PlacedHand): string {
   if (hand.by === "subagent" && hand.of !== null) return `${hand.of}'s subagent ${hand.name}`;
   return hand.name;
 }
 
 export const HandMarks = memo(function HandMarks({
   onStop,
+  room,
 }: {
   /** Stops a hand's turn, its subagents with it; what it wrote stays. Absent: no stop here. */
-  readonly onStop?: ((hand: DesignHand) => void) | undefined;
+  readonly onStop?: ((hand: PlacedHand) => void) | undefined;
+  /** Everyone else who has the design open; absent: nobody is met here. */
+  readonly room?: DesignRoom | undefined;
 }) {
   const hands = useDesignSession((s) => s.hands);
+  const store = useDesignSessionStore();
+  const walkers = useWalksToHands(store);
+  const recent = useRecentlyWalked(store);
+  // What the room hears of this canvas, and whom it shows.
+  const anchor = useRef<HTMLSpanElement>(null);
+  const rests = useRef<HandRests>(new Map()).current;
+  const [restsChanged, setRestsChanged] = useState(0);
+  const onRest = useCallback(
+    (hand: string, point: RoomPoint) => {
+      const was = rests.get(hand);
+      if (was && was.s === point.s && was.x === point.x && was.y === point.y) return;
+      rests.set(hand, point);
+      setRestsChanged((count) => count + 1);
+    },
+    [rests],
+  );
+  useSayHere(room, anchor, hands, rests, restsChanged);
+  const people = useRoomPeople(room);
+  const [followingPerson, followPerson] = useFollowPerson(people, anchor);
+  useWordsKept(people);
   const byScreen = useMemo(() => {
-    const map = new Map<string, DesignHand[]>();
+    const map = new Map<string, PlacedHand[]>();
     for (const hand of hands) {
       if (!/\.html?$/iu.test(hand.screen) || hand.screen.includes("/")) continue;
       map.set(hand.screen, [...(map.get(hand.screen) ?? []), hand]);
@@ -65,15 +111,31 @@ export const HandMarks = memo(function HandMarks({
   return (
     <>
       {[...byScreen].flatMap(([screen, here]) => {
-        const writing = here.filter((hand) => hand.writing);
+        // Writing: a call that names the screen runs, or its file just changed under the turn.
+        const writing = here.filter(
+          (hand) =>
+            hand.writing || (recent.has(screen) && store.getState().writerOf(screen) === hand.id),
+        );
         return writing.length === 0
           ? []
           : [<WritingRing hands={writing} key={screen} screen={screen} />];
       })}
-      {[...byScreen].map(([screen, here]) => (
-        <HandCursor hand={here[0]!} key={`cursor-${screen}`} screen={screen} />
-      ))}
-      <DrawingNow hands={hands} onStop={onStop} />
+      {hands.map((hand) =>
+        hand.copy || !/\.html?$/iu.test(hand.screen) || hand.screen.includes("/") ? null : (
+          <HandPointer hand={hand} key={hand.id} onRest={onRest} walkers={walkers} />
+        ),
+      )}
+      <span hidden ref={anchor} />
+      <RoomMarks people={people} />
+      <DrawingNow
+        hands={hands}
+        onStop={onStop}
+        people={
+          people.length === 0 ? null : (
+            <RoomFaces following={followingPerson} onFollow={followPerson} people={people} />
+          )
+        }
+      />
     </>
   );
 });
@@ -83,7 +145,7 @@ function WritingRing({
   hands,
 }: {
   readonly screen: string;
-  readonly hands: ReadonlyArray<DesignHand>;
+  readonly hands: ReadonlyArray<PlacedHand>;
 }) {
   const box = useScreenBox(screen);
   if (!box) return null;
@@ -107,61 +169,136 @@ function WritingRing({
   );
 }
 
+type WalkTo = (screen: string, walk: FrameWalk) => void;
+
+/** The stage's pixels a writer's chip needs to the right of its pointer. */
+const CHIP_ROOM = 180;
+
+/** How long a screen counts as being written after its last walked change. */
+const WRITTEN_LINGER_MS = 2400;
+
 /**
- * Where a hand last wrote on its screen: its face and name at the bottom of the element the write
- * landed in, gliding there from where it wrote before.
+ * Screens whose file changed under a turn a moment ago: a writer whose calls do not name the file
+ * (a shell write) is writing there all the same.
  */
-function HandCursor({ screen, hand }: { readonly screen: string; readonly hand: DesignHand }) {
-  const store = useDesignSessionStore();
-  const place = useScreenBox(screen);
-  const [at, setAt] = useState<Box | null>(null);
+function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
+  const [recent, setRecent] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
-    let before = store.getState().files.get(screen)?.text ?? null;
-    let asked = 0;
-    return store.subscribe((state) => {
-      const text = state.files.get(screen)?.text ?? null;
-      if (text === null || text === before) return;
-      const tree = state.tree(screen);
-      const node = tree === null ? null : whereWritten(before, text, tree);
-      before = text;
-      if (node === null) return;
-      const token = ++asked;
-      // The frame draws the new text first; its box is asked for after.
-      setTimeout(() => {
-        void state
-          .frame(screen)
-          ?.looks([node])
-          .then((looks) => {
-            const box = looks[0]?.box;
-            if (token !== asked || !box) return;
-            setAt(box);
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const off = store.getState().onWalk((screen) => {
+      if (store.getState().writerOf(screen) === null) return;
+      clearTimeout(timers.get(screen));
+      setRecent((was) => (was.has(screen) ? was : new Set(was).add(screen)));
+      timers.set(
+        screen,
+        setTimeout(() => {
+          timers.delete(screen);
+          setRecent((was) => {
+            const next = new Set(was);
+            next.delete(screen);
+            return next;
           });
-      }, 160);
+        }, WRITTEN_LINGER_MS),
+      );
     });
-  }, [screen, store]);
-  // Followed, the view keeps where it writes in sight, after any glide to its screen.
+    return () => {
+      off();
+      for (const timer of timers.values()) clearTimeout(timer);
+    };
+  }, [store]);
+  return recent;
+}
+
+/**
+ * Every walked change goes to the pointer of whoever wrote it (`writerOf`); a change nobody's turn
+ * made (a person's) walks no pointer. Nothing is kept: a walk is a moment, the file is the record.
+ */
+function useWalksToHands(store: DesignSessionStore) {
+  const walkers = useRef(new Map<string, WalkTo>());
+  useEffect(
+    () =>
+      store.getState().onWalk((screen, walk) => {
+        const hand = store.getState().writerOf(screen);
+        if (hand) walkers.current.get(hand)?.(screen, walk);
+      }),
+    [store],
+  );
+  return walkers.current;
+}
+
+/**
+ * A writer's pointer: it waits over its screen's far corner until its first write lands, then
+ * walks each write as the frame draws it (new elements in reading order, colours, typed words)
+ * and rests where the write ended. Its chip is the press that follows it.
+ */
+function HandPointer({
+  hand,
+  walkers,
+  onRest,
+}: {
+  readonly hand: PlacedHand;
+  readonly walkers: Map<string, WalkTo>;
+  /** Where it now rests on its screen, for the others in the room. */
+  readonly onRest: (hand: string, point: RoomPoint) => void;
+}) {
+  const store = useDesignSessionStore();
+  const pointer = useRef<PointerMotion>(null);
+  const place = useScreenBox(hand.screen);
   const followed = useDesignSession((s) => s.following === hand.id);
+  // Where it rests, on which screen and from that screen's corner: a screen moved carries it.
+  const rest = useRef<{ screen: string; x: number; y: number } | null>(null);
+
   useEffect(() => {
-    if (!followed || !at) return;
-    const timer = setTimeout(() => keepInView(store, hand.id, screen, at), 460);
-    return () => clearTimeout(timer);
-  }, [at, followed, hand.id, screen, store]);
-  if (!place) return null;
+    const walkTo: WalkTo = (screen, walk) => {
+      const motion = pointer.current;
+      const path = walkPath(walk.steps, { x: 0, y: 0, width: 0, height: 0 });
+      const end = walkEnd(path);
+      if (!motion || !end) return;
+      rest.current = { screen, ...end };
+      onRest(hand.id, { s: screen, x: Math.round(end.x), y: Math.round(end.y) });
+      const origin = () => store.getState().places.get(screen) ?? { x: 0, y: 0 };
+      if (walk.animated && !prefersReducedMotion()) motion.walk(path, origin);
+      else motion.set(origin().x + end.x, origin().y + end.y);
+      // Followed, the view glides once to hold the whole walk, never step by step.
+      const bounds = walkBounds(path);
+      if (bounds && store.getState().following === hand.id)
+        keepInView(store, hand.id, screen, bounds);
+    };
+    walkers.set(hand.id, walkTo);
+    return () => {
+      walkers.delete(hand.id);
+    };
+  }, [hand.id, onRest, store, walkers]);
+
+  // Until a write lands on its screen, it waits over the screen's far corner.
+  useEffect(() => {
+    const motion = pointer.current;
+    if (!motion || !place) return;
+    const resting = rest.current;
+    if (resting && resting.screen === hand.screen) {
+      motion.set(place.x + resting.x, place.y + resting.y);
+      return;
+    }
+    rest.current = null;
+    onRest(hand.id, { s: hand.screen, x: Math.round(place.width), y: 0 });
+    const corner = { x: place.x + place.width, y: place.y };
+    if (motion.at() === null) motion.set(corner.x, corner.y);
+    else motion.glide(corner.x, corner.y);
+  }, [hand.id, hand.screen, onRest, place]);
+
   const face = readMateFace(hand.face);
-  // Until its first write lands it waits over the screen's far corner, where a name is looked for.
-  const x = at ? place.x + at.x : place.x + place.width;
-  const y = at ? place.y + at.y + at.height : place.y;
+  const roomRight = (x: number) => {
+    const { view, viewport, insetRight } = store.getState();
+    return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
+  };
   return (
-    <div
-      className="pointer-events-none absolute top-0 left-0 transition-[translate] duration-300 ease-out motion-reduce:transition-none"
-      style={{
-        translate: `calc(var(--vx) * 1px + ${x}px * var(--vz)) calc(var(--vy) * 1px + ${y}px * var(--vz))`,
-      }}
+    <Pointer
+      colour={`var(--zerops-mate-tint-${tintOf(hand)})`}
+      label={handWho(hand)}
+      ref={pointer}
+      roomRight={roomRight}
     >
-      <div
-        className={`pointer-events-auto w-fit ${at ? "mt-1" : "-translate-x-full -translate-y-full pb-1"}`}
-        data-canvas-chrome
-      >
+      <div className="pointer-events-auto w-fit" data-canvas-chrome>
         <Toolbar aria-label={handWho(hand)}>
           <Tooltip>
             <TooltipTrigger
@@ -170,7 +307,7 @@ function HandCursor({ screen, hand }: { readonly screen: string; readonly hand: 
                   aria-pressed={followed}
                   data-pressed={followed || undefined}
                   onClick={() => store.getState().follow(followed ? null : hand.id)}
-                  size="xs"
+                  size="2xs"
                   variant="ghost"
                 />
               }
@@ -184,24 +321,28 @@ function HandCursor({ screen, hand }: { readonly screen: string; readonly hand: 
           </Tooltip>
         </Toolbar>
       </div>
-    </div>
+    </Pointer>
   );
 }
 
-/** While a hand is followed, the view glides calmly to keep where it writes in sight. */
+/** While a hand is followed, the view glides calmly to hold where it writes. */
 function keepInView(store: DesignSessionStore, hand: string, screen: string, box: Box) {
   const state = store.getState();
   const place = state.places.get(screen);
   if (state.following !== hand || !place) return;
   const { view, viewport } = state;
-  const y = view.y + (place.y + box.y + box.height) * view.zoom;
-  const x = view.x + (place.x + box.x) * view.zoom;
+  const top = view.y + (place.y + box.y) * view.zoom;
+  const bottom = view.y + (place.y + box.y + box.height) * view.zoom;
+  const left = view.x + (place.x + box.x) * view.zoom;
   const width = viewport.width - state.insetRight;
-  if (y > 80 && y < viewport.height - 120 && x > 0 && x < width) return;
+  if (top > 80 && bottom < viewport.height - 120 && left > state.insetLeft && left < width - 160) {
+    return;
+  }
+  // The walk's middle comes to the stage's middle, at the zoom the person chose.
   state.glideView({
     zoom: view.zoom,
-    x: view.x,
-    y: viewport.height * 0.6 - (place.y + box.y + box.height) * view.zoom,
+    x: (state.insetLeft + width) / 2 - (place.x + box.x + box.width / 2) * view.zoom,
+    y: viewport.height / 2 - (place.y + box.y + box.height / 2) * view.zoom,
   });
 }
 
@@ -214,10 +355,10 @@ function StopMenu({
   hands,
   onStop,
 }: {
-  readonly hands: ReadonlyArray<DesignHand>;
-  readonly onStop: (hand: DesignHand) => void;
+  readonly hands: ReadonlyArray<PlacedHand>;
+  readonly onStop: (hand: PlacedHand) => void;
 }) {
-  const turns = new Map<string, { lead: DesignHand; subagents: number }>();
+  const turns = new Map<string, { lead: PlacedHand; subagents: number }>();
   for (const hand of hands) {
     const turn = turns.get(hand.conversation);
     if (!turn)
@@ -227,7 +368,7 @@ function StopMenu({
       if (hand.by === "subagent") turn.subagents += 1;
     }
   }
-  const whose = (lead: DesignHand) => (lead.by === "subagent" ? (lead.of ?? lead.name) : lead.name);
+  const whose = (lead: PlacedHand) => (lead.by === "subagent" ? (lead.of ?? lead.name) : lead.name);
   return (
     <Menu>
       <MenuTrigger render={<Button aria-label="Stop drawing" size="icon-sm" variant="ghost" />}>
@@ -262,9 +403,12 @@ function StopMenu({
 function DrawingNow({
   hands,
   onStop,
+  people,
 }: {
-  readonly hands: ReadonlyArray<DesignHand>;
-  readonly onStop: ((hand: DesignHand) => void) | undefined;
+  readonly hands: ReadonlyArray<PlacedHand>;
+  readonly onStop: ((hand: PlacedHand) => void) | undefined;
+  /** The people here, before the Mates: always shown, the way to each of them. */
+  readonly people: ReactNode;
 }) {
   const following = useDesignSession((s) => s.following);
   const follow = useDesignSession((s) => s.follow);
@@ -289,9 +433,9 @@ function DrawingNow({
     return out.join("\n");
   });
   // One face per who, at the first screen they write that is out of view.
-  const people = useMemo(() => {
+  const writers = useMemo(() => {
     const screens = new Set(away === "" ? [] : away.split("\n"));
-    const seen = new Map<string, DesignHand>();
+    const seen = new Map<string, PlacedHand>();
     for (const hand of hands) {
       if (!screens.has(hand.screen)) continue;
       const key = `${hand.by}\u0000${hand.of ?? ""}\u0000${hand.name}`;
@@ -299,15 +443,16 @@ function DrawingNow({
     }
     return [...seen.values()];
   }, [hands, away]);
-  if (people.length === 0) return null;
+  if (writers.length === 0 && people === null) return null;
   return (
     <div
       className="pointer-events-auto absolute top-3"
       data-canvas-chrome
       style={{ right: 12 + inset }}
     >
-      <Toolbar aria-label="Drawing out of view" size="stage">
-        {people.map((hand) => {
+      <Toolbar aria-label="Here and drawing" size="stage">
+        {people}
+        {writers.map((hand) => {
           const face = readMateFace(hand.face);
           const on = following === hand.id;
           const where = titleOf(hand.screen)?.head.title ?? hand.screen;
@@ -338,7 +483,7 @@ function DrawingNow({
             </Tooltip>
           );
         })}
-        {onStop ? <StopMenu hands={hands} onStop={onStop} /> : null}
+        {onStop && hands.length > 0 ? <StopMenu hands={hands} onStop={onStop} /> : null}
       </Toolbar>
     </div>
   );

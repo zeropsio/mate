@@ -1,0 +1,493 @@
+/**
+ * The others on the canvas, through the design's room (`DesignRoom`): each person's pointer with
+ * their name, what they selected (a thin outline in their colour), the text they type in ("Mira is
+ * typing here", on the element, before anyone's words are at stake), and their own Mates' hands.
+ * It says the person's own the same way: the pointer while it moves over a screen, the selection,
+ * the text being typed and their Mate's hands where they rest. Never oneself; nothing is kept.
+ */
+import type { Box, NodeId } from "@t3tools/shared/design/model";
+import { readScreen } from "@t3tools/shared/design/tree";
+import { readMateFace } from "@t3tools/shared/mateFaces";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
+
+import { Button } from "~/components/ui/button";
+import { Text } from "~/components/ui/text";
+import { Toolbar } from "~/components/ui/toolbar";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
+import { personMark } from "~/components/zerops/primitives/person.logic";
+
+import { toWorld, worldBox, worldPoint } from "../canvas/geometry";
+import {
+  screenBox,
+  useDesignSession,
+  useDesignSessionStore,
+  type DesignSessionStore,
+  type PlacedHand,
+} from "../designSession";
+import { Pointer, type PointerMotion } from "./Pointer";
+import { wordsSet, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
+import {
+  hereChanges,
+  type DesignRoom,
+  type RoomHand,
+  type RoomHere,
+  type RoomPerson,
+  type RoomPoint,
+} from "./room";
+
+/** The least time between two of the person's own words to the room: about 20 a second. */
+const SAY_EVERY_MS = 50;
+/** A person's pointer follows their moves this closely: each word eases in over this. */
+const PERSON_GLIDE_MS = 110;
+/** When a change's moved elements stand where they go (the frame eases them 240 ms). */
+const SETTLED_MS = 320;
+/** The stage's pixels a chip needs to the right of its pointer. */
+const CHIP_ROOM = 180;
+
+/** Where a writer's pointer rests, by hand, as its canvas placed it: what the room hears of it. */
+export type HandRests = Map<string, RoomPoint>;
+
+/** The people in the room, as it last said. */
+export function useRoomPeople(room: DesignRoom | undefined): ReadonlyArray<RoomPerson> {
+  const [people, setPeople] = useState<ReadonlyArray<RoomPerson>>([]);
+  useEffect(() => (room ? room.hear(setPeople) : undefined), [room]);
+  return room ? people : [];
+}
+
+export const personHue = (person: RoomPerson) => personMark(person).hue;
+
+/** The screen under a world point, and the point in its own pixels. */
+function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | null {
+  const state = store.getState();
+  for (const screen of state.screens) {
+    const box = screenBox(state, screen);
+    if (!box) continue;
+    if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) {
+      return { s: screen, x: Math.round(x - box.x), y: Math.round(y - box.y) };
+    }
+  }
+  return null;
+}
+
+/**
+ * Says the person's own here to the room: what changed only, at most every `SAY_EVERY_MS`, the
+ * pointer only while it moves.
+ */
+export function useSayHere(
+  room: DesignRoom | undefined,
+  stage: RefObject<HTMLElement | null>,
+  hands: ReadonlyArray<PlacedHand>,
+  rests: HandRests,
+  restsChanged: number,
+) {
+  const store = useDesignSessionStore();
+  const tell = useMemo(() => (room === undefined ? null : tellerOf(room)), [room]);
+  useEffect(() => (tell ? () => tell.stop() : undefined), [tell]);
+
+  // The pointer, in the screen's own pixels, while it moves over one.
+  useEffect(() => {
+    const element = stage.current?.parentElement;
+    if (!tell || !element) return;
+    const move = (event: PointerEvent) => {
+      const rect = element.getBoundingClientRect();
+      const world = toWorld(store.getState().view, {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      });
+      tell.want({ p: onScreen(store, world.x, world.y) });
+    };
+    const leave = () => tell.want({ p: null });
+    element.addEventListener("pointermove", move);
+    element.addEventListener("pointerleave", leave);
+    return () => {
+      element.removeEventListener("pointermove", move);
+      element.removeEventListener("pointerleave", leave);
+    };
+  }, [tell, stage, store]);
+
+  // What is selected and what is typed in.
+  useEffect(() => {
+    if (!tell) return;
+    const say = () => {
+      const { selection, editingText } = store.getState();
+      tell.want({
+        sel:
+          selection.kind === "nodes"
+            ? { s: selection.screen, n: selection.nodes.slice(0, 24) }
+            : null,
+        typing: editingText ? { s: editingText.screen, n: [editingText.node] } : null,
+      });
+    };
+    say();
+    let was = store.getState();
+    return store.subscribe((state) => {
+      if (state.selection === was.selection && state.editingText === was.editingText) return;
+      was = state;
+      say();
+    });
+  }, [tell, store]);
+
+  // The person's own Mate's hands, where they rest.
+  useEffect(() => {
+    if (!tell) return;
+    const said: RoomHand[] = hands.slice(0, 6).flatMap((hand) => {
+      const at = rests.get(hand.id);
+      return at
+        ? [{ id: hand.id, name: hand.name, face: hand.face, by: hand.by, of: hand.of, at }]
+        : [];
+    });
+    tell.want({ hands: said.length === 0 ? null : said });
+  }, [hands, rests, restsChanged, tell]);
+}
+
+/** What the person says to one room: only what changed since it last spoke, at most every tick. */
+function tellerOf(room: DesignRoom) {
+  let said: RoomHere = {};
+  let wanted: RoomHere = {};
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let last = 0;
+  const flush = () => {
+    timer = null;
+    const changes = hereChanges(said, wanted);
+    if (!changes) return;
+    said = wanted;
+    last = performance.now();
+    room.say(changes);
+  };
+  return {
+    want: (here: RoomHere) => {
+      wanted = { ...wanted, ...here };
+      if (timer !== null) return;
+      timer = setTimeout(flush, Math.max(0, SAY_EVERY_MS - (performance.now() - last)));
+    },
+    stop: () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    },
+  };
+}
+
+const roomRightOf = (store: DesignSessionStore) => (x: number) => {
+  const { view, viewport, insetRight } = store.getState();
+  return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
+};
+
+/** The world point of a point on a screen, or null while that screen is not on the canvas. */
+const worldOf = (store: DesignSessionStore, point: RoomPoint) => {
+  const place = store.getState().places.get(point.s);
+  return place ? { x: place.x + point.x, y: place.y + point.y } : null;
+};
+
+/** A person's pointer: it eases to each place they say, and leaves when they leave the screens. */
+const PersonPointer = memo(function PersonPointer({ person }: { readonly person: RoomPerson }) {
+  const store = useDesignSessionStore();
+  const pointer = useRef<PointerMotion>(null);
+  const at = person.here.p ?? null;
+  const shown = at !== null && store.getState().places.has(at.s);
+  useEffect(() => {
+    const motion = pointer.current;
+    if (!motion || !at) return;
+    const world = worldOf(store, at);
+    if (!world) return;
+    if (motion.at() === null) motion.set(world.x, world.y);
+    else motion.glide(world.x, world.y);
+  }, [at, store]);
+  if (!shown) return null;
+  return (
+    <Pointer
+      glideMs={PERSON_GLIDE_MS}
+      hue={personHue(person)}
+      label={person.name}
+      ref={pointer}
+      roomRight={roomRightOf(store)}
+    >
+      <Toolbar aria-label={person.name}>
+        <span className="flex items-center gap-1 px-1">
+          <PersonAvatar name={person.name} picture={person.picture} size={16} />
+          <Text variant="meta">{person.name}</Text>
+        </span>
+      </Toolbar>
+    </Pointer>
+  );
+});
+
+/** Boxes of elements on a screen, as this canvas's frame draws them, asked again as it changes. */
+function useBoxes(screen: string | null, nodes: ReadonlyArray<NodeId>): ReadonlyArray<Box> {
+  const store = useDesignSessionStore();
+  const drawn = useDesignSession((s) => (screen === null ? 0 : (s.drawn.get(screen) ?? 0)));
+  const key = nodes.join("\n");
+  const [boxes, setBoxes] = useState<ReadonlyArray<Box>>([]);
+  useEffect(() => {
+    if (screen === null || key === "") {
+      setBoxes([]);
+      return;
+    }
+    let live = true;
+    const ask = () =>
+      void store
+        .getState()
+        .frame(screen)
+        ?.looks(key.split("\n"))
+        .then((looks) => {
+          if (live) setBoxes(looks.map((look) => look.box));
+        });
+    ask();
+    // Moved elements ease to their place: asked again once they stand there.
+    const settled = setTimeout(ask, SETTLED_MS);
+    return () => {
+      live = false;
+      clearTimeout(settled);
+    };
+  }, [drawn, key, screen, store]);
+  return boxes;
+}
+
+/** What a person selected, a thin outline in their colour; the text they type, named on it. */
+const PersonElements = memo(function PersonElements({ person }: { readonly person: RoomPerson }) {
+  const place = useDesignSession((s) => {
+    const screen = person.here.typing?.s ?? person.here.sel?.s;
+    return screen === undefined ? undefined : s.places.get(screen);
+  });
+  const typing = person.here.typing ?? null;
+  const selected = useBoxes(person.here.sel?.s ?? null, person.here.sel?.n ?? []);
+  const typed = useBoxes(typing?.s ?? null, typing?.n ?? []);
+  const selPlace = useDesignSession((s) =>
+    person.here.sel ? s.places.get(person.here.sel.s) : undefined,
+  );
+  const hue = { "--person-hue": personHue(person) } as CSSProperties;
+  return (
+    <>
+      {selPlace
+        ? selected.map((box, index) => (
+            <div
+              className="pointer-events-none absolute top-0 left-0 ring-1 ring-person-to"
+              key={`sel-${index}`}
+              style={{
+                ...worldBox({ ...box, x: selPlace.x + box.x, y: selPlace.y + box.y }),
+                ...hue,
+              }}
+            />
+          ))
+        : null}
+      {place && typed[0] ? (
+        <div
+          className="pointer-events-none absolute top-0 left-0"
+          style={{ ...worldPoint(place.x + typed[0].x, place.y + typed[0].y), ...hue }}
+        >
+          <div className="-translate-y-full pb-1">
+            <Toolbar aria-label={`${person.name} is typing here`}>
+              <span className="flex items-center gap-1 px-1">
+                <PersonAvatar name={person.name} picture={person.picture} size={16} />
+                <Text variant="meta">{person.name} is typing here</Text>
+              </span>
+            </Toolbar>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+});
+
+/** A hand of someone else's Mate, where their canvas says it rests. */
+const TheirHand = memo(function TheirHand({
+  hand,
+  person,
+}: {
+  readonly hand: RoomHand;
+  readonly person: RoomPerson;
+}) {
+  const store = useDesignSessionStore();
+  const pointer = useRef<PointerMotion>(null);
+  const shown = useDesignSession((s) => s.places.has(hand.at.s));
+  useEffect(() => {
+    const motion = pointer.current;
+    const world = worldOf(store, hand.at);
+    if (!motion || !world) return;
+    if (motion.at() === null) motion.set(world.x, world.y);
+    else motion.glide(world.x, world.y);
+  }, [hand.at, store, shown]);
+  if (!shown) return null;
+  const face = readMateFace(hand.face);
+  const who = `${person.name}'s ${hand.name}`;
+  return (
+    <Pointer
+      colour={`var(--zerops-mate-tint-${face?.tint ?? "sky"})`}
+      label={who}
+      ref={pointer}
+      roomRight={roomRightOf(store)}
+    >
+      <Toolbar aria-label={who}>
+        <span className="flex items-center gap-1 px-1">
+          <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
+          <Text variant="meta">{hand.name}</Text>
+        </span>
+      </Toolbar>
+    </Pointer>
+  );
+});
+
+export const RoomMarks = memo(function RoomMarks({
+  people,
+}: {
+  readonly people: ReadonlyArray<RoomPerson>;
+}) {
+  return (
+    <>
+      {people.map((person) => (
+        <PersonElements key={`elements-${person.id}`} person={person} />
+      ))}
+      {people.flatMap((person) =>
+        (person.here.hands ?? []).map((hand) => (
+          <TheirHand hand={hand} key={`hand-${person.id}-${hand.id}`} person={person} />
+        )),
+      )}
+      {people.map((person) => (
+        <PersonPointer key={`pointer-${person.id}`} person={person} />
+      ))}
+    </>
+  );
+});
+
+/**
+ * The people here, in the canvas's corner beside the Mates drawing: each a press that follows
+ * them, the view gliding to where they point whenever they leave it.
+ */
+export function RoomFaces({
+  people,
+  following,
+  onFollow,
+}: {
+  readonly people: ReadonlyArray<RoomPerson>;
+  readonly following: string | null;
+  readonly onFollow: (person: string | null) => void;
+}) {
+  return people.map((person) => {
+    const on = following === person.id;
+    return (
+      <Tooltip key={person.id}>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={on ? `Stop following ${person.name}` : `Follow ${person.name}`}
+              aria-pressed={on}
+              data-pressed={on || undefined}
+              onClick={() => onFollow(on ? null : person.id)}
+              size="icon-sm"
+              variant="ghost"
+            />
+          }
+        >
+          <PersonAvatar name={person.name} picture={person.picture} size={20} />
+        </TooltipTrigger>
+        <TooltipPopup side="bottom">{on ? `Following ${person.name}` : person.name}</TooltipPopup>
+      </Tooltip>
+    );
+  });
+}
+
+/**
+ * Following a person: the view glides to their pointer (or what they selected) when it leaves the
+ * stage; the person's own pan or press lets go.
+ */
+export function useFollowPerson(
+  people: ReadonlyArray<RoomPerson>,
+  stage: RefObject<HTMLElement | null>,
+): readonly [string | null, (person: string | null) => void] {
+  const store = useDesignSessionStore();
+  const [following, setFollowing] = useState<string | null>(null);
+  const person = people.find((one) => one.id === following) ?? null;
+  const at = person?.here.p ?? null;
+  useEffect(() => {
+    if (following !== null && person === null) setFollowing(null);
+  }, [following, person]);
+  useEffect(() => {
+    if (!at) return;
+    const world = worldOf(store, at);
+    if (!world) return;
+    const { view, viewport, insetLeft, insetRight } = store.getState();
+    const x = view.x + world.x * view.zoom;
+    const y = view.y + world.y * view.zoom;
+    const inside =
+      x > insetLeft + 60 &&
+      x < viewport.width - insetRight - 60 &&
+      y > 60 &&
+      y < viewport.height - 100;
+    if (inside) return;
+    store.getState().glideView({
+      zoom: view.zoom,
+      x: (insetLeft + viewport.width - insetRight) / 2 - world.x * view.zoom,
+      y: viewport.height / 2 - world.y * view.zoom,
+    });
+  }, [at, store]);
+  useEffect(() => {
+    const element = stage.current?.parentElement;
+    if (following === null || !element) return;
+    const letGo = () => setFollowing(null);
+    element.addEventListener("wheel", letGo, { passive: true });
+    element.addEventListener("pointerdown", letGo);
+    return () => {
+      element.removeEventListener("wheel", letGo);
+      element.removeEventListener("pointerdown", letGo);
+    };
+  }, [following, stage]);
+  return [following, setFollowing] as const;
+}
+
+/**
+ * Says once when someone else's change takes over or away words the person typed here
+ * (`wordsTakenOver`), naming who where the room or a writer says it.
+ */
+export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
+  const store = useDesignSessionStore();
+  // Who was last at each screen (pointing, selecting, typing): a change comes after they let go.
+  const lastAt = useRef(new Map<string, string>());
+  useEffect(() => {
+    for (const person of people) {
+      for (const screen of [person.here.typing?.s, person.here.sel?.s, person.here.p?.s]) {
+        if (screen !== undefined) lastAt.current.set(screen, person.name);
+      }
+    }
+  }, [people]);
+  useEffect(() => {
+    const own = new Map<string, { text: string; words: OwnWords }>();
+    let was = store.getState();
+    return store.subscribe((state) => {
+      const before = was;
+      was = state;
+      if (state.files === before.files && state.ownTexts === before.ownTexts) return;
+      for (const [file, text] of state.ownTexts) {
+        if (before.ownTexts.get(file) === text) continue;
+        const prior = before.files.get(file)?.text;
+        const words = wordsSet(prior === undefined ? null : readScreen(prior), readScreen(text));
+        // A later own change of the same screen adds to what is remembered of it.
+        const kept = own.get(file)?.words ?? new Map();
+        own.set(file, { text, words: new Map([...kept, ...words]) });
+      }
+      for (const [file, mine] of own) {
+        const now = state.files.get(file)?.text;
+        if (now === undefined || now === mine.text || now === state.ownTexts.get(file)) continue;
+        const { taken, kept } = wordsTakenOver(readScreen(mine.text), mine.words, readScreen(now));
+        if (kept.size === 0) own.delete(file);
+        else own.set(file, { text: now, words: kept });
+        // The Mate's own hand for a change found on disk; else whoever was there last.
+        const writer = state.writerOf(file);
+        const who =
+          (state.files.get(file)?.by === undefined
+            ? state.hands.find((hand) => hand.id === writer)?.name
+            : lastAt.current.get(file)) ?? null;
+        const line = wordsTakenLine(who, taken);
+        if (line) state.say(line);
+      }
+    });
+  }, [store]);
+}

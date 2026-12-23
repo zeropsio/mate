@@ -7,7 +7,7 @@ import { countWords } from "@t3tools/shared/listWords";
 import { TooltipWhole } from "~/components/ui/tooltip";
 
 import { useDesignSession } from "../designSession";
-import { KindMark, layerKindOf, type LayerKind } from "./KindMark";
+import { KindMark, layerKindOf, type MarkKind } from "./KindMark";
 
 export function SelectionName() {
   const named = useDesignSession((s): string | null => {
@@ -30,7 +30,7 @@ export function SelectionName() {
     return null;
   });
   if (named === null) return <span className="min-w-0 flex-1" />;
-  const [kind, name] = named.split("\u0000") as [LayerKind | "several", string];
+  const [kind, name] = named.split("\u0000") as [MarkKind | "several", string];
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       {kind === "several" ? null : <KindMark kind={kind} />}

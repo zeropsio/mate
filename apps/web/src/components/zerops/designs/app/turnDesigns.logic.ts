@@ -4,12 +4,31 @@
  */
 import { designLookOf, screenWords } from "@t3tools/client-runtime/zerops/designLooks";
 import { designFileKind } from "@t3tools/shared/design/format";
+import type { DesignText } from "@t3tools/shared/design/model";
+import { readScreen } from "@t3tools/shared/design/tree";
+
+/** A screen's name: its `<title>`, else its file said as words; the one name every surface says. */
+export function screenTitleOf(files: ReadonlyMap<string, DesignText>, screen: string): string {
+  const text = files.get(screen)?.text;
+  return (text === undefined ? null : readScreen(text).head.title) ?? screenWords(screen);
+}
+
+/** A file of a design the server saw a run's agent change: the design's folder name and the file. */
+export interface DrawnFile {
+  readonly design: string;
+  readonly file: string;
+}
+
+/** A design's folder's own name: `app/design/checkout` is `checkout`. */
+const folderName = (path: string): string => path.replace(/\/+$/u, "").split("/").at(-1) ?? path;
 
 /** A design's screens a turn touched, in the order it first touched them. */
 export interface TurnDesign {
   readonly path: string;
   readonly name: string;
   readonly screens: ReadonlyArray<string>;
+  /** Those of them a call is writing this moment. */
+  readonly writing: ReadonlyArray<string>;
 }
 
 /** The screen of `design` a written path names, or null: a path as a call wrote it, either root. */
@@ -30,6 +49,10 @@ export function turnDesigns(input: {
   readonly wrote: ReadonlyArray<string>;
   /** The addresses its browser checks looked at. */
   readonly looked: ReadonlyArray<string>;
+  /** The paths a call is writing this moment, among `wrote`. */
+  readonly writing?: ReadonlyArray<string>;
+  /** What the server saw its agent draw however it wrote it (`OutcomeModel.drew`), after `wrote`. */
+  readonly drew?: ReadonlyArray<DrawnFile>;
 }): ReadonlyArray<TurnDesign> {
   const found = new Map<string, string[]>();
   const add = (path: string, screen: string) => {
@@ -43,6 +66,11 @@ export function turnDesigns(input: {
       if (screen !== null) add(design.path, screen);
     }
   }
+  for (const drawn of input.drew ?? []) {
+    if (designFileKind(drawn.file) !== "screen") continue;
+    for (const design of input.designs)
+      if (folderName(design.path) === drawn.design) add(design.path, drawn.file);
+  }
   for (const address of input.looked) {
     const look = designLookOf(address);
     if (look?.screen == null) continue;
@@ -50,8 +78,37 @@ export function turnDesigns(input: {
   }
   return input.designs.flatMap((design) => {
     const screens = found.get(design.path);
-    return screens === undefined ? [] : [{ path: design.path, name: design.name, screens }];
+    if (screens === undefined) return [];
+    const writing = (input.writing ?? []).flatMap((path) => screenIn(path, design.path) ?? []);
+    return [{ path: design.path, name: design.name, screens, writing }];
   });
+}
+
+/** A step of a turn's work as the working card holds it: its state, and the files its calls write. */
+interface WritingStep {
+  readonly state: string;
+  readonly entries: ReadonlyArray<{ readonly changedFiles?: ReadonlyArray<string> }>;
+}
+
+/**
+ * What a turn at work has written so far, each path once in the order it was first written, and
+ * the paths its running calls write this moment: the working card's one row of screens.
+ */
+export function writtenSoFar(steps: ReadonlyArray<WritingStep>): {
+  readonly wrote: ReadonlyArray<string>;
+  readonly writing: ReadonlyArray<string>;
+} {
+  const wrote: string[] = [];
+  const writing: string[] = [];
+  for (const step of steps) {
+    for (const entry of step.entries) {
+      for (const path of entry.changedFiles ?? []) {
+        if (!wrote.includes(path)) wrote.push(path);
+        if (step.state === "running" && !writing.includes(path)) writing.push(path);
+      }
+    }
+  }
+  return { wrote, writing };
 }
 
 /** Whether a page a check took is one of the Mate's own designs: its picture is the design row's. */
@@ -68,8 +125,10 @@ const DESIGN_SCREEN_PATH = /(?:^|\/)design\/[^/]+\/[^/]+\.html?$/u;
 export const touchesDesigns = (
   wrote: ReadonlyArray<string>,
   looked: ReadonlyArray<string>,
+  drew: ReadonlyArray<DrawnFile> = [],
 ): boolean =>
   wrote.some((path) => DESIGN_SCREEN_PATH.test(path)) ||
+  drew.some((drawn) => designFileKind(drawn.file) === "screen") ||
   looked.some((address) => designLookOf(address) !== null);
 
 /** A file of one of the Mate's designs, as a person names it. */
@@ -109,4 +168,16 @@ export function designFileNamed(
     }
   }
   return null;
+}
+
+/**
+ * Whether the words before a file's name in a sentence end on it already ("Home · Parcel First"
+ * before `home.v2.html`), whatever case and the punctuation that leads into the file.
+ */
+export function endsOnName(words: string, name: string): boolean {
+  const said = words
+    .replace(/[\s:(,—–-]+$/u, "")
+    .trim()
+    .toLowerCase();
+  return name.length > 0 && said.endsWith(name.toLowerCase());
 }

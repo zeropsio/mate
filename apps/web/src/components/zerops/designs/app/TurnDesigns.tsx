@@ -5,28 +5,41 @@
  */
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
 import { ShapesIcon } from "lucide-react";
-import { createContext, use, useMemo, type ReactNode } from "react";
+import { createContext, memo, use, useMemo, useState, type ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { ScrollArea } from "~/components/ui/scroll-area";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useDesignList, useDesignSource } from "../panel/designData";
-import { assetUrlOf, designScreens } from "../panel/designFiles";
+import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFiles";
+import type { DesignLibrary } from "../source";
 import { useDesignReveal } from "../panel/designReveal";
 import { useDesignOn } from "../panel/useDesignOn";
 import { ScreenPicture } from "../panel/ScreenPicture";
-import { turnDesigns, type TurnDesign } from "./turnDesigns.logic";
-import type { TurnThread } from "./turnThread";
+import {
+  screenTitleOf,
+  touchesDesigns,
+  turnDesigns,
+  writtenSoFar,
+  type DrawnFile,
+  type TurnDesign,
+} from "./turnDesigns.logic";
+import { useTurnThread, type TurnThread } from "./turnThread";
 
 /** At most this many screens stand in a row; then how many more. */
 const ROW_SCREENS = 4;
-/** A screen's tile: the reply's main thing, a desktop's up to 256 wide, a phone's in its own shape. */
+/**
+ * A screen's tile: the reply's main thing, a desktop's up to 256 wide and never wider than the row's
+ * room (its container's width, `cqw`), a phone's in its own shape.
+ */
 const TILE_HEIGHT = 160;
-const TILE_WIDE = 256;
+const TILE_WIDE = "min(256px, 100cqw)";
+const TILE_PHONE = Math.round((TILE_HEIGHT * 9) / 19);
 
 /**
  * The Mate's designs and their files as a flow gives them, where they are not read from the Mate
@@ -37,6 +50,9 @@ export interface GivenDesigns {
   readonly files: Readonly<Record<string, ReadonlyMap<string, DesignText>>>;
 }
 const GivenDesignsContext = createContext<GivenDesigns | null>(null);
+
+/** The Mate's designs as a flow gives them, else null: read them from the Mate. */
+export const useGivenDesigns = () => use(GivenDesignsContext);
 
 export function GivenDesignsProvider(props: {
   readonly value: GivenDesigns;
@@ -49,15 +65,60 @@ export function TurnDesigns(props: {
   readonly threadRef: TurnThread;
   readonly wrote: ReadonlyArray<string>;
   readonly looked: ReadonlyArray<string>;
+  /** The paths a call is writing this moment: their screens are marked as being written. */
+  readonly writing?: ReadonlyArray<string>;
+  /** What the server saw the turn's agent draw, however it wrote it (`OutcomeModel.drew`). */
+  readonly drew?: ReadonlyArray<DrawnFile>;
 }) {
-  if (!useDesignOn() || (props.wrote.length === 0 && props.looked.length === 0)) return null;
+  if (!useDesignOn() || !touchesDesigns(props.wrote, props.looked, props.drew)) return null;
   return <TurnDesignRows {...props} />;
 }
+
+/** A step of the working card, as `writtenSoFar` reads it. */
+type WorkingStep = Parameters<typeof writtenSoFar>[0][number];
+
+/**
+ * The working card's one row of screens: every screen the turn has written so far, each once in
+ * the order first written, the one being written now marked. It stands at the card's foot, where
+ * the reply's row takes its place as the turn ends; a write adds a tile to it, never a row.
+ */
+export const WorkingDesigns = memo(function WorkingDesigns(props: {
+  readonly steps: ReadonlyArray<WorkingStep>;
+  /** What the server saw the run's agent draw so far, however it wrote it. */
+  readonly drew?: ReadonlyArray<DrawnFile>;
+}) {
+  const thread = useTurnThread();
+  const on = useDesignOn();
+  // Its steps are built anew on every event of the run: the row draws again only when what it
+  // shows changed.
+  const so = writtenSoFar(props.steps);
+  const [shown, setShown] = useState(so);
+  if (!samePaths(shown.wrote, so.wrote) || !samePaths(shown.writing, so.writing)) setShown(so);
+  if (!on || thread === null || !touchesDesigns(shown.wrote, NO_PATHS, props.drew)) return null;
+  return (
+    <div className="flex-none pt-3 pb-1 empty:hidden" data-working-designs="">
+      <TurnDesigns
+        looked={NO_PATHS}
+        threadRef={thread}
+        writing={shown.writing}
+        wrote={shown.wrote}
+        {...(props.drew === undefined ? {} : { drew: props.drew })}
+      />
+    </div>
+  );
+});
+
+const NO_PATHS: ReadonlyArray<string> = [];
+
+const samePaths = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
+  left.length === right.length && left.every((path, index) => path === right[index]);
 
 function TurnDesignRows(props: {
   readonly threadRef: TurnThread;
   readonly wrote: ReadonlyArray<string>;
   readonly looked: ReadonlyArray<string>;
+  readonly writing?: ReadonlyArray<string>;
+  readonly drew?: ReadonlyArray<DrawnFile>;
 }) {
   const given = use(GivenDesignsContext);
   const list = useDesignList(props.threadRef.environmentId);
@@ -66,8 +127,14 @@ function TurnDesignRows(props: {
     () =>
       known === null
         ? []
-        : turnDesigns({ designs: known, wrote: props.wrote, looked: props.looked }),
-    [known, props.looked, props.wrote],
+        : turnDesigns({
+            designs: known,
+            wrote: props.wrote,
+            looked: props.looked,
+            ...(props.writing === undefined ? {} : { writing: props.writing }),
+            ...(props.drew === undefined ? {} : { drew: props.drew }),
+          }),
+    [known, props.looked, props.wrote, props.writing, props.drew],
   );
   if (designs.length === 0) return null;
   return (
@@ -92,12 +159,14 @@ function DesignRow({
     <TurnDesignRow
       assets={source?.assets ?? NO_ASSETS}
       files={given?.files[design.path] ?? source?.files ?? NO_FILES}
+      library={source?.library}
       name={design.name}
       onOpen={(screen) => {
         useRightPanelStore.getState().openDesign(threadRef, design.path, design.name);
         useDesignReveal.getState().show({ design: design.path, file: screen, lines: null });
       }}
       screens={design.screens}
+      writing={design.writing}
     />
   );
 }
@@ -112,22 +181,27 @@ const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
 export function TurnDesignRow(props: {
   readonly name: string;
   readonly screens: ReadonlyArray<string>;
+  /** Those of them being written this moment: a spinner before the name says so. */
+  readonly writing?: ReadonlyArray<string>;
   /** The design's files as they stand; empty while they are read. */
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, { readonly url: string }>;
+  /** Its library, whose components its screens may use. */
+  readonly library?: DesignLibrary | null | undefined;
   /** Opens the design with this screen in view; the design's own name opens it on the first. */
   readonly onOpen: (screen: string) => void;
 }) {
   const { files } = props;
   const inputs = useMemo(() => designScreens(files), [files]);
   const assetUrl = useMemo(() => assetUrlOf(props.assets), [props.assets]);
+  const library = useMemo(() => composeLibraryOf(props.library), [props.library]);
   // While the design is read, every screen holds its tile: the row never changes height.
   const shown = props.screens.filter((screen) => files.size === 0 || files.has(screen));
   const tiles = shown.slice(0, ROW_SCREENS);
   const more = shown.length - tiles.length;
   if (shown.length === 0) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    <div className="@container flex min-w-0 flex-col gap-2">
       <InlineButton
         className="self-start"
         onClick={() => props.onOpen(shown[0]!)}
@@ -137,56 +211,66 @@ export function TurnDesignRow(props: {
         <ShapesIcon aria-hidden="true" />
         {props.name}
       </InlineButton>
-      <div className="-mx-1 flex min-w-0 gap-3 overflow-x-auto px-1 pb-1">
-        {tiles.map((screen) => {
-          const text = files.get(screen)?.text;
-          const head = text === undefined ? null : readScreen(text).head;
-          const phone = (head?.width ?? 1440) < 900;
-          const width = phone ? Math.round((TILE_HEIGHT * 9) / 19) : TILE_WIDE;
-          const title = head?.title ?? screenWords(screen);
-          return (
+      {/* Past its room the row scrolls sideways, a tile at its edge dissolving there. */}
+      <ScrollArea scrollFade>
+        <div className="flex w-max gap-3 pb-1">
+          {tiles.map((screen) => {
+            const text = files.get(screen)?.text;
+            const head = text === undefined ? null : readScreen(text).head;
+            const phone = (head?.width ?? 1440) < 900;
+            const width = phone ? TILE_PHONE : TILE_WIDE;
+            const title = screenTitleOf(files, screen);
+            const writing = props.writing?.includes(screen) === true;
+            return (
+              <Button
+                aria-label={`${title}${writing ? ", being written" : ""}: show it on the canvas`}
+                className="flex-none"
+                key={screen}
+                onClick={() => props.onOpen(screen)}
+                variant="bare"
+              >
+                <span className="flex flex-col items-start gap-1.5" style={{ width }}>
+                  <PictureFrame size="control" style={{ height: TILE_HEIGHT, width }}>
+                    {text === undefined ? null : (
+                      <ScreenPicture
+                        assetUrl={assetUrl}
+                        className="size-full"
+                        library={library}
+                        parts={inputs.parts}
+                        text={text}
+                        theme={inputs.theme}
+                        title={title}
+                      />
+                    )}
+                  </PictureFrame>
+                  <span className="flex max-w-full min-w-0 items-center gap-1">
+                    {writing ? (
+                      <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
+                    ) : null}
+                    <Text className="min-w-0" truncate variant="meta">
+                      {title}
+                    </Text>
+                  </span>
+                </span>
+              </Button>
+            );
+          })}
+          {more > 0 ? (
             <Button
-              aria-label={`${title}: show it on the canvas`}
+              aria-label={`${props.name}: ${String(more)} more screens`}
               className="flex-none"
-              key={screen}
-              onClick={() => props.onOpen(screen)}
+              onClick={() => props.onOpen(shown[ROW_SCREENS]!)}
               variant="bare"
             >
-              <span className="flex flex-col items-start gap-1.5" style={{ width }}>
-                <PictureFrame size="control" style={{ height: TILE_HEIGHT, width }}>
-                  {text === undefined ? null : (
-                    <ScreenPicture
-                      assetUrl={assetUrl}
-                      className="size-full"
-                      parts={inputs.parts}
-                      text={text}
-                      theme={inputs.theme}
-                      title={title}
-                    />
-                  )}
-                </PictureFrame>
-                <Text className="max-w-full" truncate variant="meta">
-                  {title}
-                </Text>
-              </span>
+              <PictureFrame size="control" style={{ height: TILE_HEIGHT, width: 72 }}>
+                <span className="flex size-full items-center justify-center text-body font-medium tabular-nums text-muted-foreground">
+                  +{more}
+                </span>
+              </PictureFrame>
             </Button>
-          );
-        })}
-        {more > 0 ? (
-          <Button
-            aria-label={`${props.name}: ${String(more)} more screens`}
-            className="flex-none"
-            onClick={() => props.onOpen(shown[ROW_SCREENS]!)}
-            variant="bare"
-          >
-            <PictureFrame size="control" style={{ height: TILE_HEIGHT, width: 72 }}>
-              <span className="flex size-full items-center justify-center text-body font-medium tabular-nums text-muted-foreground">
-                +{more}
-              </span>
-            </PictureFrame>
-          </Button>
-        ) : null}
-      </div>
+          ) : null}
+        </div>
+      </ScrollArea>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useImageIntent } from "~/assets/MateImages";
 import { useMateImageSize } from "~/assets/mateImageSize";
 import { AssetImage } from "~/assets/AssetImage";
+import { DesignFileLink } from "./zerops/designs/app/DesignFileLink";
 import { ServiceBrowserLink, useLinkDestination } from "./ServiceBrowserLink";
 import { renderBareChangeNumbers } from "./zerops/BareChangeNumber";
 import { ChangeToken } from "./zerops/ChangeToken";
@@ -2594,6 +2595,17 @@ function useChatMarkdownState({
   return { componentState, handleCopy };
 }
 
+/** The words a chip at `offset` of the source follows in its line, as a person reads them. */
+function wordsBefore(text: string, offset: number | undefined): string {
+  if (offset === undefined) return "";
+  const line =
+    text
+      .slice(Math.max(0, offset - 120), offset)
+      .split("\n")
+      .at(-1) ?? "";
+  return line.replace(/[*_`[\]]/gu, "");
+}
+
 /** Who wrote the markdown: a person's message draws a Mate's fences as the code they are. */
 const ChatMarkdownVariantContext = React.createContext<ChatMarkdownVariant>("log");
 const ChatMarkdownChangeNumbersContext = React.createContext(false);
@@ -2898,24 +2910,43 @@ const CHAT_MARKDOWN_COMPONENTS = {
       source.startsWith("[") && source.includes("](")
         ? source
         : `[${(label || fileLinkMeta.basename).replace(/[\\[\]]/g, "\\$&")}](${normalizedHref})`;
-    const chip = fileLinkChip(fileLinkMeta, copyMarkdown, props.className);
-    return isMarkdownFileLinkLabel(label, fileLinkMeta) ? (
-      chip
-    ) : (
+    const labelled = !isMarkdownFileLinkLabel(label, fileLinkMeta);
+    // A file of the Mate's design is its screen's name with the design's sign, which the words
+    // before it may say already.
+    const chip = (
+      <DesignFileLink
+        path={fileLinkMeta.filePath}
+        saidBefore={labelled ? label : wordsBefore(text, start)}
+      >
+        {fileLinkChip(fileLinkMeta, copyMarkdown, props.className)}
+      </DesignFileLink>
+    );
+    return labelled ? (
       <span data-markdown-copy={copyMarkdown}>
         {children} {chip}
       </span>
+    ) : (
+      chip
     );
   },
   code: function MarkdownCode({ node, children, className, ...props }) {
-    const { cwd, fileLinkChip, inlineCodeFileLinkMetaByText } = use(ChatMarkdownRendererContext);
+    const { cwd, fileLinkChip, inlineCodeFileLinkMetaByText, text } = use(
+      ChatMarkdownRendererContext,
+    );
     if (node?.properties?.dataInlineCode != null) {
       const codeText = nodeToPlainText(children);
       const fileLinkMeta =
         inlineCodeFileLinkMetaByText.get(codeText.trim()) ??
         resolveInlineCodeFileLinkMeta(codeText, cwd);
       if (fileLinkMeta) {
-        return fileLinkChip(fileLinkMeta, `\`${codeText}\``);
+        return (
+          <DesignFileLink
+            path={fileLinkMeta.filePath}
+            saidBefore={wordsBefore(text, node.position?.start.offset)}
+          >
+            {fileLinkChip(fileLinkMeta, `\`${codeText}\``)}
+          </DesignFileLink>
+        );
       }
       return (
         <code {...props} className={className} onDoubleClick={selectInlineCode}>

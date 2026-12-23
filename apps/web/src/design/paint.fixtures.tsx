@@ -1,0 +1,193 @@
+/**
+ * The design canvas over a design that paints: a lamp maker's site with a shader hero, glass over
+ * it, layered gradient fills with grain and a chart a script draws, its inspector carrying paint's
+ * sections. The forty-screen state is the one frames are counted on: forty screens, each with a
+ * shader, of which only the twelve largest in view may move.
+ */
+import type { DesignText } from "@t3tools/shared/design/model";
+
+import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
+import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
+import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
+import { paintSlot } from "~/components/zerops/designs/paint/paintSlot";
+import type { DesignSource } from "~/components/zerops/designs/source";
+
+import { memoryFiles, memoryWrite, noAssets } from "./canvas.fixtures";
+import { FIXTURE_SCRIPTS, FIXTURE_SHADERS } from "./paint.code.fixtures";
+
+export type PaintSceneKind = "hero" | "layers" | "chart" | "forty";
+
+const THEME = `@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap");
+@theme {
+  --color-*: initial;
+  --color-paper: oklch(0.975 0.012 80);
+  --color-surface: oklch(0.93 0.025 75);
+  --color-ink: oklch(0.22 0.02 50);
+  --color-muted: oklch(0.52 0.02 60);
+  --color-line: oklch(0.86 0.02 70);
+  --color-brand: oklch(0.64 0.17 45);
+  --color-brand-ink: oklch(0.98 0.01 80);
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Inter", system-ui, sans-serif;
+}
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+[data-theme="dark"] {
+  --color-paper: oklch(0.19 0.015 50);
+  --color-surface: oklch(0.24 0.02 50);
+  --color-ink: oklch(0.94 0.012 80);
+  --color-muted: oklch(0.7 0.02 70);
+  --color-line: oklch(0.34 0.02 50);
+  --color-brand: oklch(0.74 0.15 50);
+}
+`;
+
+const shader = (id: string) => FIXTURE_SHADERS[id] ?? "";
+const script = (id: string) => FIXTURE_SCRIPTS[id] ?? "";
+const SHADER_IDS = Object.keys(FIXTURE_SHADERS);
+
+const HOME = `<!doctype html>
+<title>Home</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-paper font-body text-ink antialiased">
+  <section data-name="Hero" data-shader="shaders/glow-mesh.glsl" class="flex min-h-[640px] flex-col items-start justify-end gap-8 px-20 pb-20">
+    <p class="text-sm font-medium uppercase tracking-[0.18em] text-muted">Lantern Works · Spring 2027</p>
+    <h1 class="max-w-3xl font-display text-7xl leading-[1.02] font-semibold">Light that keeps the evening slow.</h1>
+    <div data-name="Glass card" class="flex items-center gap-6 rounded-2xl px-6 py-4 backdrop-blur-[16px] [backdrop-filter:blur(16px)_saturate(1.8)] bg-[rgb(255_255_255/0.35)] shadow-[inset_0_1px_0_0_rgb(255_255_255/0.5)]">
+      <span class="text-lg font-semibold">Hand-blown, made to order</span>
+      <a class="rounded-full bg-ink px-5 py-2.5 text-sm font-medium text-paper">See the lamps</a>
+    </div>
+  </section>
+  <section data-name="Makers" class="grid grid-cols-3 gap-6 px-20 py-20">
+    <article data-name="Glass" data-grain="0.18" class="flex min-h-[260px] flex-col justify-end gap-2 rounded-3xl p-8 text-brand-ink bg-[image:radial-gradient(at_20%_20%,_oklch(0.75_0.15_60)_0%,_transparent_60%),_radial-gradient(at_80%_30%,_oklch(0.6_0.18_25)_0%,_transparent_55%),_radial-gradient(at_60%_90%,_oklch(0.45_0.12_300)_0%,_transparent_60%)] bg-ink">
+      <h2 class="font-display text-3xl">The glass</h2>
+      <p class="text-sm opacity-80">Blown at 1,100 °C by two people, one breath each.</p>
+    </article>
+    <article data-name="Brass" class="flex min-h-[260px] flex-col justify-end gap-2 rounded-3xl p-8 bg-[linear-gradient(135deg,_oklch(0.82_0.09_85)_0%,_oklch(0.6_0.1_70)_100%)]">
+      <h2 class="font-display text-3xl">The brass</h2>
+      <p class="text-sm text-ink/70">Turned, brushed, never lacquered: it darkens with you.</p>
+    </article>
+    <article data-name="Linen" data-shader="shaders/paper.glsl" class="flex min-h-[260px] flex-col justify-end gap-2 rounded-3xl p-8">
+      <h2 class="font-display text-3xl">The linen</h2>
+      <p class="text-sm text-muted">Shades woven in Kortrijk, undyed.</p>
+    </article>
+  </section>
+  <section data-name="Orders" class="flex items-end gap-16 px-20 pb-24">
+    <div class="flex flex-col gap-3">
+      <h2 class="font-display text-4xl">Orders this week</h2>
+      <p class="max-w-sm text-muted">Every lamp is made after it is ordered. This is how busy the workshop is.</p>
+    </div>
+    <div data-name="Chart" data-script="scripts/bars.js" data-values="14, 22, 9, 28, 19, 31, 24" class="h-56 flex-1"></div>
+  </section>
+</body>
+`;
+
+const STUDIO = `<!doctype html>
+<title>Studio</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ink font-body text-paper antialiased">
+  <section data-name="Night" data-shader="shaders/aurora.glsl" class="flex min-h-[560px] flex-col justify-center gap-6 px-20">
+    <h1 class="max-w-2xl font-display text-6xl leading-tight">Open studio, every first Thursday after dark.</h1>
+    <p class="max-w-lg text-lg text-paper/70">Come and watch the furnace. Bring nothing; take a lamp home.</p>
+  </section>
+  <section data-name="Dates" class="grid grid-cols-[1fr_360px] gap-16 px-20 py-20">
+    <div class="flex flex-col gap-4">
+      <h2 class="font-display text-3xl">Next evenings</h2>
+      <p class="text-paper/70">Doors at seven. The last blowing is at nine.</p>
+    </div>
+    <div data-name="Calendar" data-script="scripts/calendar.js" data-month="4" data-marked="1, 15, 29" data-ink="var(--color-paper)" class="rounded-2xl bg-[rgb(255_255_255/0.06)] p-6"></div>
+  </section>
+</body>
+`;
+
+const FILES: Readonly<Record<string, string>> = {
+  "design.json": `${JSON.stringify({ name: "Lantern Works", places: { "home.html": { x: 0, y: 0 }, "studio.html": { x: 1560, y: 0 } } }, null, 2)}\n`,
+  "theme.css": THEME,
+  "home.html": HOME,
+  "studio.html": STUDIO,
+  "shaders/glow-mesh.glsl": shader("glow-mesh"),
+  "shaders/paper.glsl": shader("paper"),
+  "shaders/aurora.glsl": shader("aurora"),
+  "scripts/bars.js": script("bars"),
+  "scripts/calendar.js": script("calendar"),
+};
+
+/** Forty screens in rows of eight, each a hero with one of the design's shaders. */
+function fortyFiles(): Record<string, string> {
+  const out: Record<string, string> = { "theme.css": THEME };
+  const places: Record<string, { x: number; y: number }> = {};
+  for (let index = 0; index < 40; index += 1) {
+    const id = SHADER_IDS[index % SHADER_IDS.length]!;
+    const picked = { id, name: /@name (.+)/u.exec(shader(id))?.[1] ?? id, text: shader(id) };
+    const file = `screen-${index + 1}.html`;
+    out[`shaders/${picked.id}.glsl`] = picked.text;
+    out[file] = `<!doctype html>
+<title>${picked.name} ${index + 1}</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-paper font-body text-ink">
+  <section data-name="Hero" data-shader="shaders/${picked.id}.glsl" class="flex min-h-[700px] items-end px-20 pb-20">
+    <h1 class="max-w-3xl font-display text-7xl font-semibold">${picked.name}, screen ${index + 1}</h1>
+  </section>
+  <section class="grid grid-cols-3 gap-6 p-20">
+    <div class="h-40 rounded-2xl bg-surface"></div><div class="h-40 rounded-2xl bg-surface"></div><div class="h-40 rounded-2xl bg-surface"></div>
+  </section>
+</body>
+`;
+    places[file] = { x: (index % 8) * 1560, y: Math.floor(index / 8) * 1200 };
+  }
+  out["design.json"] = `${JSON.stringify({ name: "Forty", places }, null, 2)}\n`;
+  return out;
+}
+
+const SELECTED: Readonly<Record<PaintSceneKind, { screen: string; name: string } | null>> = {
+  hero: { screen: "home.html", name: "Hero" },
+  layers: { screen: "home.html", name: "Glass" },
+  chart: { screen: "home.html", name: "Chart" },
+  forty: null,
+};
+
+export function mount(kind: PaintSceneKind): DesignCanvasProps {
+  let files: ReadonlyMap<string, DesignText> = memoryFiles(kind === "forty" ? fortyFiles() : FILES);
+  let session: DesignSessionStore | null = null;
+  const sourceNow = (): DesignSource => ({
+    path: "app/design/lantern",
+    state: "live",
+    files,
+    assets: noAssets,
+    mayEdit: true,
+    write,
+    putAsset: async (file) => `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`,
+    hands: [],
+  });
+  const write = memoryWrite(
+    () => files,
+    (next) => {
+      files = next;
+      session?.getState().sync(sourceNow());
+    },
+  );
+  const select = (store: DesignSessionStore) => {
+    const wanted = SELECTED[kind];
+    if (wanted === null) return;
+    const unsubscribe = store.subscribe((state) => {
+      if (!state.screens.every((screen) => state.heights.has(screen))) return;
+      unsubscribe();
+      const node = [...(state.tree(wanted.screen)?.nodes.values() ?? [])].find(
+        (each) => each.attributes.get("data-name") === wanted.name,
+      );
+      if (!node) return;
+      setTimeout(() => {
+        store.getState().select({ kind: "nodes", screen: wanted.screen, nodes: [node.id] });
+        store.getState().fitSelection();
+      }, 300);
+    });
+  };
+  return {
+    source: sourceNow(),
+    inspector: <SessionInspector slot={paintSlot} />,
+    onSession: (store) => {
+      if (session === store) return;
+      session = store;
+      select(store);
+    },
+  };
+}

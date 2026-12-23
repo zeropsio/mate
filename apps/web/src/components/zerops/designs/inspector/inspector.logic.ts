@@ -51,6 +51,9 @@ export const INSPECTED_PROPERTIES = [
   "background-color",
   "background-image",
   "background-size",
+  "background-position",
+  "background-repeat",
+  "background-blend-mode",
   "object-fit",
   "border-top-width",
   "border-right-width",
@@ -67,6 +70,8 @@ export const INSPECTED_PROPERTIES = [
   "backdrop-filter",
   "opacity",
   "mix-blend-mode",
+  "clip-path",
+  "mask-image",
 ] as const;
 
 export type InspectedProperty = (typeof INSPECTED_PROPERTIES)[number];
@@ -236,8 +241,9 @@ export function lengthOf(element: InspectedElement, property: InspectedProperty)
   if (declared !== null) {
     const number = Number(declared[1]);
     const unit = declared[2] ?? "";
-    // px and rem can be checked against the measure (rem at the page's 16 px); em and % keep their words.
-    const inPixels = unit === "px" || unit === "" ? number : unit === "rem" ? number * 16 : null;
+    // px and rem can be checked against the measure (rem at the page's 16 px); em, % and a bare
+    // number (a line height's multiple of the font size) keep their words.
+    const inPixels = unit === "px" ? number : unit === "rem" ? number * 16 : null;
     if (inPixels === null || !Number.isFinite(measured) || Math.abs(inPixels - measured) < 0.5) {
       return `${declared[1]}${unit}`;
     }

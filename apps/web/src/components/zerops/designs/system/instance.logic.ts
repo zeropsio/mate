@@ -140,8 +140,14 @@ export function instanceChanges(
 }
 
 /** The words a change is listed with: `Tone: clay`, `Corners`. */
-export const changeWords = (change: InstanceChange): string =>
-  change.kind === "prop" ? `${partWords(change.name)}: ${change.value}` : change.word;
+export const changeWords = (change: InstanceChange): string => {
+  if (change.kind === "look") return change.word;
+  // A prop bound to a variable follows it: said by the variable's name, never its code.
+  const followed = /^var\(\s*--([\w-]+)\s*\)$/u.exec(change.value)?.[1];
+  return followed === undefined
+    ? `${partWords(change.name)}: ${change.value}`
+    : `${partWords(change.name)} follows ${followed.replaceAll("-", " ")}`;
+};
 
 /** One change taken back: a prop to its default, a look to the component's own. */
 export function takeBackEdit(node: ScreenNode, change: InstanceChange): ScreenEdit {

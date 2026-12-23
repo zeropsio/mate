@@ -10,6 +10,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
+import { LEDGER_PAGE, LEDGER_THEME } from "./canvas.ledger.fixtures";
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
 import type {
   DesignEdit,
@@ -120,7 +121,7 @@ const HOME = `<!doctype html>
         <h1 class="font-display text-6xl leading-[1.05] text-ink">Plants that settle in and stay.</h1>
         <p class="max-w-md text-lg leading-8 text-muted">Grown slowly in our greenhouse, potted in clay and sent with a care card written for your room.</p>
         <div class="flex gap-3">
-          <x-button>Shop the season</x-button>
+          <x-button data-go="product.html">Shop the season</x-button>
           <x-button variant="ghost">Find your plant</x-button>
         </div>
       </div>
@@ -169,7 +170,7 @@ const PRODUCT = `<!doctype html>
           <span class="rounded-full border border-line px-4 py-2 text-sm text-muted">No pot</span>
         </div>
       </div>
-      <x-button class="w-full">Add to cart</x-button>
+      <x-button class="w-full" data-go="cart.html">Add to cart</x-button>
       <ul class="flex flex-col gap-2 border-t border-line pt-6 text-sm text-muted">
         <li>Bright, indirect light</li>
         <li>Water when the top 3 cm are dry</li>
@@ -211,7 +212,7 @@ ${line("Snake plant", "Stone pot · 60 cm", "32", "sand")}
       <div class="flex justify-between text-sm"><span class="text-muted">Subtotal</span><span>€96</span></div>
       <div class="flex justify-between text-sm"><span class="text-muted">Delivery</span><span>Free</span></div>
       <div class="flex justify-between border-t border-line pt-4 font-medium"><span>Total</span><span>€96</span></div>
-      <x-button>Go to checkout</x-button>
+      <x-button data-go="checkout.html" data-motion="slide">Go to checkout</x-button>
     </aside>
   </main>
 </body>
@@ -366,11 +367,13 @@ ${ACCOUNT_PARTS.slice(0, count).join("\n")}
 }
 export const ACCOUNT_STEPS = ACCOUNT_PARTS.length;
 
-export const AGENT: DesignHand = {
+export const AGENT: DesignHand & { readonly screen: string } = {
   id: "juno",
   name: "Juno",
   face: "sky",
   screen: "account.html",
+  looking: false,
+  words: null,
   by: "mate",
   of: null,
   copy: false,
@@ -450,7 +453,25 @@ export type CanvasSceneKind =
   | "away"
   | "gone"
   | "look-only"
-  | "slow";
+  | "slow"
+  | "ledger"
+  | "sixty-long";
+
+/** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
+function ledgerFiles(count: number): Record<string, string> {
+  const files: Record<string, string> = { "theme.css": LEDGER_THEME };
+  const places: Record<string, { x: number; y: number }> = {};
+  for (let at = 0; at < count; at += 1) {
+    const file = at === 0 ? "home.html" : `home-${at + 1}.html`;
+    files[file] =
+      at === 0
+        ? LEDGER_PAGE
+        : LEDGER_PAGE.replace(/<title>([^<]*)<\/title>/u, `<title>$1 ${at + 1}</title>`);
+    places[file] = { x: (at % 10) * 1560, y: Math.floor(at / 10) * 5200 };
+  }
+  files["design.json"] = `${JSON.stringify({ name: "Hearth Mutual", places }, null, 2)}\n`;
+  return files;
+}
 
 /** Sixty screens: the six, ten times over, in rows. */
 function manyFiles(): Record<string, string> {
@@ -484,6 +505,10 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return {};
     case "many":
       return manyFiles();
+    case "ledger":
+      return ledgerFiles(1);
+    case "sixty-long":
+      return ledgerFiles(60);
     default:
       return { ...DESIGN_FILES };
   }

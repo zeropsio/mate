@@ -20,7 +20,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { KindMark, layerKindOf, type LayerKind } from "./KindMark";
+import { KindMark, layerKindOf, type MarkKind } from "./KindMark";
 
 const ROW = 28;
 const INDENT = 12;
@@ -33,7 +33,7 @@ interface LayerRow {
   readonly node: NodeId | null;
   readonly depth: number;
   readonly label: string;
-  readonly kind: LayerKind;
+  readonly kind: MarkKind;
   readonly open: boolean;
   readonly hasChildren: boolean;
   readonly hidden: boolean;

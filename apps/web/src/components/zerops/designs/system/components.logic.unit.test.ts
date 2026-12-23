@@ -2,7 +2,7 @@ import { readPart } from "@t3tools/shared/design/parts";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { expect, it } from "vite-plus/test";
 
-import { renamedProp } from "./components.logic";
+import { renamedProp, slotSuggestions } from "./components.logic";
 import { changeWords, instanceChanges, pushedIntoComponent } from "./instance.logic";
 
 const CARD = `<!-- a product > its price -->
@@ -91,4 +91,27 @@ it("SYS-INSTANCE: An instance's own changes are its props set off their default 
       ),
     },
   ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/system/components.logic.ts | return [...new Set([...used, ...named])].filter((each) => each.name !== part.name).slice(0, 3); → return [...new Set([...named, ...used])].filter((each) => each.name !== part.name).slice(0, 3);
+it("SYS-SLOT-FIT: An empty place in an instance suggests what other instances of its component put there, most often first, then components named like the place, never the component itself; breaks: a nav's actions suggest a link before the button every other nav holds", () => {
+  const nav = readPart(
+    "parts/nav.html",
+    `<template><nav><slot name="actions"></slot></nav></template>`,
+  );
+  const button = readPart("parts/button.html", `<template><button></button></template>`);
+  const link = readPart("parts/link-action.html", `<template><a></a></template>`);
+  const files = new Map([
+    [
+      "home.html",
+      {
+        text: `<body><x-nav><x-button slot="actions"></x-button></x-nav><x-nav><x-button slot="actions"></x-button></x-nav></body>`,
+      },
+    ],
+  ]);
+  const parts = [nav, link, button];
+  expect(
+    slotSuggestions({ part: nav, slot: "actions", parts, files }).map((each) => each.name),
+  ).toEqual(["button", "link-action"]);
+  expect(slotSuggestions({ part: nav, slot: "nav", parts, files })).toEqual([]);
 });

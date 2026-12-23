@@ -50,6 +50,24 @@ export function useDesigns(environmentId: EnvironmentId | null): MateFeedReading
   return useAtomValue(environmentId === null ? NO_LIST : designLists(environmentId));
 }
 
+const designsRead = Atom.family((id: string) => {
+  const [environmentId, paths] = JSON.parse(id) as [string, ReadonlyArray<string>];
+  return Atom.make((get) =>
+    paths.map((path) => ({ path, files: get(mateDesignAtom({ environmentId, path })).files })),
+  );
+});
+
+/**
+ * Several of the Mate's designs' files at once (the composer's `@`), each held while observed, as
+ * `useDesign` holds one; empty while a design is read.
+ */
+export function useDesignsFiles(
+  environmentId: EnvironmentId,
+  paths: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly path: string; readonly files: ReadonlyMap<string, DesignText> }> {
+  return useAtomValue(designsRead(JSON.stringify([environmentId, paths])));
+}
+
 /** A picture or font as the canvas loads it: its revision, and its address on the Mate. */
 export interface DesignAssetEntry {
   readonly revision: string;
@@ -155,7 +173,17 @@ export function useDesignDrawers(
   );
 }
 
-export function useDesign(environmentId: EnvironmentId | null, path: string | null): DesignRead {
+/**
+ * One design as it stands. `thread`: the conversation whose canvas shows it, whose open Draft takes
+ * the design along. `codeFolder`: the folder that conversation's code is in (absolute), the app its
+ * `appFiles` and `appFile` read; without it, a design inside a service's code reads that service's.
+ */
+export function useDesign(
+  environmentId: EnvironmentId | null,
+  path: string | null,
+  thread?: ThreadId,
+  codeFolder: string | null = null,
+): DesignRead {
   const key = useMemo(
     () => (environmentId === null || path === null ? null : { environmentId, path }),
     [environmentId, path],
@@ -180,8 +208,8 @@ export function useDesign(environmentId: EnvironmentId | null, path: string | nu
     (edits: ReadonlyArray<DesignFileEdit>) =>
       host === null || key === null
         ? Promise.resolve(NOT_CONNECTED)
-        : host.write(key, edits, writer),
-    [host, key, writer],
+        : host.write(key, edits, writer, thread),
+    [host, key, thread, writer],
   );
   const putAsset = useCallback(
     (file: File) =>
@@ -194,13 +222,18 @@ export function useDesign(environmentId: EnvironmentId | null, path: string | nu
           ),
     [host, key, writer],
   );
-  // The app is the folder the design stands in: `app/design/checkout` belongs to `app/`.
+  // The app is the conversation's code folder; without one, the folder a design stands in
+  // (`app/design/checkout` belongs to `app/`). A project's designs stand together in their own
+  // folder (`app-designs/`), which holds no app.
+  const designsFolder = path === null ? null : path.slice(0, path.lastIndexOf("design/"));
   const appFolder =
-    path === null
+    path === null || root === null
       ? null
-      : path.includes("/design/")
-        ? path.slice(0, path.indexOf("/design/") + 1)
-        : "";
+      : codeFolder !== null && (codeFolder === root || codeFolder.startsWith(`${root}/`))
+        ? codeFolder === root
+          ? ""
+          : `${codeFolder.slice(root.length + 1).replace(/\/+$/u, "")}/`
+        : (designsFolder ?? "");
   const appFiles = useCallback(
     async (query: string): Promise<ReadonlyArray<string>> => {
       if (workspace === null || environmentId === null || root === null || appFolder === null)
@@ -213,9 +246,11 @@ export function useDesign(environmentId: EnvironmentId | null, path: string | nu
       return answer.value.entries
         .filter((entry) => entry.kind === "file")
         .map((entry) => entry.path)
-        .filter((file) => file.startsWith(appFolder) && !file.startsWith(`${path}/`));
+        .filter(
+          (file) => file.startsWith(appFolder) && !file.startsWith(`${designsFolder ?? ""}design/`),
+        );
     },
-    [appFolder, environmentId, path, root, workspace],
+    [appFolder, designsFolder, environmentId, root, workspace],
   );
   const appFile = useCallback(
     async (file: string): Promise<string | null> => {

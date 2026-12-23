@@ -1,7 +1,7 @@
 /**
- * A screen and the page built from it, compared at the same width and scale: side by side, laid
- * over each other with a slider between them, or as their difference, where what matches goes black
- * and what differs shows. Its press asks the Mate to fix the differences, pointing at the screen.
+ * A screen and the page built from it, compared at the same width and scale on the canvas's own
+ * ground: side by side, laid over each other with a slider between them, or as their difference,
+ * where what matches goes black and what differs shows. Its press asks the Mate to fix the differences, pointing at the screen.
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
 import type { DesignText, LiveScreen } from "@t3tools/shared/design/model";
@@ -17,7 +17,8 @@ import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
 import { FramedPage } from "../../mateBrowser/FramedPage";
-import { assetUrlOf, designScreens } from "../panel/designFiles";
+import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFiles";
+import type { DesignLibrary } from "../source";
 import { designTailwindUrl } from "../panel/designTailwind";
 import { useDesignApp } from "./DesignApp";
 import { liveAt } from "./livePage.logic";
@@ -37,6 +38,8 @@ export function CompareView(props: {
   readonly page: LiveScreen;
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, { readonly url: string }>;
+  /** Its design's library, whose components its screen may use. */
+  readonly library?: DesignLibrary | null | undefined;
   readonly mode?: CompareMode;
   readonly onClose: () => void;
   /** Asks the Mate to change the page until it matches its screen. */
@@ -72,12 +75,13 @@ export function CompareView(props: {
         text: screenText,
         theme: design.theme,
         parts: design.parts,
+        library: composeLibraryOf(props.library),
         assetUrl: assetUrlOf(props.assets),
         tailwindUrl: designTailwindUrl(),
         marked: false,
       }).document,
     };
-  }, [props.assets, props.files, screenText]);
+  }, [props.assets, props.files, props.library, screenText]);
   const at = app === null ? null : liveAt(app.addresses, app.from, page.service, page.path);
 
   // Both stand at the page's width, scaled alike to the room: halves of it side by side.
@@ -118,7 +122,7 @@ export function CompareView(props: {
   return (
     <section
       aria-label="Compare"
-      className="absolute inset-0 z-10 flex flex-col bg-background"
+      className="absolute inset-0 z-10 flex flex-col bg-muted"
       data-canvas-chrome
     >
       <PanelBar>
@@ -152,19 +156,22 @@ export function CompareView(props: {
               { label: "Design", child: screenFrame },
               { label: "App", child: pageFrame },
             ].map(({ label, child }) => (
-              <div className="flex flex-col gap-1.5" key={label}>
-                <Text variant="meta">{label}</Text>
-                <div className="relative ring-1 ring-rule" style={box}>
+              <div className="flex flex-col gap-2" key={label}>
+                <span className="flex h-7 items-center">
+                  <Text variant="label">{label}</Text>
+                </span>
+                <div className="relative ring-1 ring-foreground/10" style={box}>
                   {frame(child)}
                 </div>
               </div>
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
+            {/* The line over the picture keeps its height in every mode: switching moves nothing. */}
             {mode === "slider" ? (
-              <div className="flex items-center gap-3" style={{ width: box.width }}>
-                <Text variant="meta">Design</Text>
+              <div className="flex h-7 items-center gap-3" style={{ width: box.width }}>
+                <Text variant="label">Design</Text>
                 <Slider
                   aria-label="Where the design gives way to the app"
                   className="flex-1"
@@ -173,12 +180,14 @@ export function CompareView(props: {
                   onValueChange={(value) => setSplit(Array.isArray(value) ? value[0]! : value)}
                   value={split}
                 />
-                <Text variant="meta">App</Text>
+                <Text variant="label">App</Text>
               </div>
             ) : (
-              <Text variant="meta">Black where they match; what differs shows.</Text>
+              <span className="flex h-7 items-center">
+                <Text variant="label">What differs</Text>
+              </span>
             )}
-            <div className="relative isolate ring-1 ring-rule" style={box}>
+            <div className="relative isolate ring-1 ring-foreground/10" style={box}>
               {frame(pageFrame)}
               {frame(
                 screenFrame,

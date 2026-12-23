@@ -1,17 +1,16 @@
 /**
- * The styles a design starts from, as a wall of live pictures: each a style's own sample screen,
- * its name and its feel under it, and over the wall the feels to narrow it by. A style's own file
+ * The wall a design starts from: live pictures, each a style's own sample screen with its name and
+ * its feel under it, and on the line over the wall the feels to narrow it by, one at a time. A style's own file
  * (its theme and sample) loads only once its card comes into view, so the wall costs only names.
  */
 import { DESIGN_STYLES, loadDesignStyle, type DesignStyle } from "@t3tools/shared/design/styles";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useNearViewport } from "~/hooks/useNearViewport";
 
 import { Card } from "~/components/ui/card";
-import { EmptyState } from "~/components/ui/empty";
 import { Row } from "~/components/ui/row";
-import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 
 import { ScreenPicture } from "./ScreenPicture";
 import { feelsOf, STYLE_FEELS, type StyleFeel } from "./styleFeels";
@@ -34,57 +33,58 @@ export function StylePicker(props: {
   readonly onPick: (picked: PickedStyle) => void;
   /** While a design is being written, or there is nowhere to put one. */
   readonly disabled: boolean;
+  /** What stands before the feels on the wall's one line: the new design's name. */
+  readonly lead?: ReactNode;
+  /** Said between that line and the wall: why a start did not go. */
+  readonly said?: ReactNode;
+  /** The wall's first cards, before the styles: the ways to start that are no style. */
+  readonly first?: ReactNode;
 }) {
-  const [feels, setFeels] = useState<ReadonlyArray<StyleFeel>>([]);
+  const [feel, setFeel] = useState<StyleFeel | null>(null);
   const styles = useMemo(
     () => DESIGN_STYLES.map((style) => ({ ...style, feels: feelsOf(style.tags) })),
     [],
   );
-  // Only the feels some style has: a filter that would empty the wall is not offered.
-  const offered = STYLE_FEELS.filter((feel) => styles.some((style) => style.feels.includes(feel)));
-  const shown =
-    feels.length === 0
-      ? styles
-      : styles.filter((style) => feels.some((feel) => style.feels.includes(feel)));
+  // Only the feels some style has: a feel that would empty the wall is not offered.
+  const offered = STYLE_FEELS.filter((each) => styles.some((style) => style.feels.includes(each)));
+  const shown = feel === null ? styles : styles.filter((style) => style.feels.includes(feel));
   return (
-    <div className="flex flex-col gap-4">
-      <ToggleGroup
-        aria-label="Feel"
-        className="flex-wrap"
-        multiple
-        onValueChange={(value) => {
-          // Every lets go of each feel; the last feel let go of gives Every back.
-          const all = feels.length > 0 && value.includes(EVERY);
-          setFeels(all ? [] : STYLE_FEELS.filter((feel) => value.includes(feel)));
-        }}
-        value={feels.length === 0 ? [EVERY] : [...feels]}
-        variant="pill"
-      >
-        <Toggle value={EVERY}>All {styles.length}</Toggle>
-        {offered.map((feel) => (
-          <Toggle key={feel} value={feel}>
-            {feel}
-          </Toggle>
-        ))}
-      </ToggleGroup>
-      {shown.length === 0 ? (
-        <Card>
-          <EmptyState size="row">No style feels like all of these.</EmptyState>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @4xl:grid-cols-3">
-          {shown.map((style) => (
-            <StyleCard
-              disabled={props.disabled}
-              feel={style.feels[0] ?? null}
-              id={style.id}
-              key={style.id}
-              name={style.name}
-              onPick={props.onPick}
-            />
-          ))}
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-4">
+        {props.lead}
+        <div className="ms-auto max-w-full overflow-x-auto">
+          <ToggleGroup
+            aria-label="Feel"
+            onValueChange={(values: ReadonlyArray<unknown>) => {
+              const picked = values[0];
+              if (picked === EVERY) setFeel(null);
+              else setFeel(STYLE_FEELS.find((each) => each === picked) ?? feel);
+            }}
+            value={[feel ?? EVERY]}
+          >
+            <ToggleGroupItem value={EVERY}>All</ToggleGroupItem>
+            {offered.map((each) => (
+              <ToggleGroupItem key={each} value={each}>
+                {each}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
         </div>
-      )}
+      </div>
+      {props.said}
+      <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3 @7xl:grid-cols-4">
+        {feel === null ? props.first : null}
+        {shown.map((style) => (
+          <StyleCard
+            disabled={props.disabled}
+            feel={style.feels[0] ?? null}
+            id={style.id}
+            key={style.id}
+            name={style.name}
+            onPick={props.onPick}
+          />
+        ))}
+      </div>
     </div>
   );
 }

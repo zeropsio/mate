@@ -1,0 +1,13 @@
+import { defineFlow } from "./mount";
+import { TwoPeople, twoPeople } from "./people-two.fixtures";
+import states from "./people-two.states";
+
+export default defineFlow(states, {
+  view: TwoPeople,
+  frame: "page",
+  states: {
+    both: twoPeople("both"),
+    typing: twoPeople("typing"),
+    late: twoPeople("late"),
+  },
+});

@@ -3,6 +3,7 @@ import type {
   ComposerPathSearchState,
   ComposerPathSearchTarget,
 } from "@t3tools/client-runtime/state/threads";
+import type { DesignMention } from "../zerops/designs/panel/designMentions";
 import type { DataMentionEntry } from "@t3tools/client-runtime/zerops/dataConsole";
 import { providerCommandOffered } from "@t3tools/client-runtime/zerops/composer/commandOffers";
 import {
@@ -37,6 +38,7 @@ export function useComposerMenuItems({
   mentionMates,
   workspaceEntries,
   dataMentions,
+  designMentions,
   mcpCommandOffered,
   boardCommandOffered,
   selectedProviderSkills,
@@ -50,6 +52,8 @@ export function useComposerMenuItems({
   mentionMates: ReadonlyArray<MentionableMate> | undefined;
   workspaceEntries: ComposerPathSearchState & { readonly searchedTarget: ComposerPathSearchTarget };
   dataMentions: ReadonlyArray<DataMentionEntry>;
+  /** The Mate's designs, screens and components `@` offers (`useDesignMentions`). */
+  designMentions: ReadonlyArray<DesignMention>;
   mcpCommandOffered: boolean;
   /** `/board`: the conversation's Mate may put work on its application's Board. */
   boardCommandOffered: boolean;
@@ -109,9 +113,22 @@ export function useComposerMenuItems({
         [item.entry.token, ...item.entry.aliases].some((candidate) =>
           candidate.toLowerCase().startsWith(query),
         );
+      // A design, screen or component of the Mate's stands before the files: typed, it is what the
+      // person names; with nothing typed, only the designs themselves stand there.
+      const designItems = designMentions.map((mention) => ({
+        id: mention.id,
+        type: "design" as const,
+        mention,
+        label: mention.name,
+        description:
+          mention.kind === "design"
+            ? "Design"
+            : `${mention.kind === "screen" ? "Screen" : "Component"} in ${mention.designName}`,
+      }));
       return [
         ...crewmateItems,
         ...mateItems,
+        ...designItems,
         ...dataItems.filter((item) => named(item)),
         ...fileItems,
         ...dataItems.filter((item) => !named(item)),
@@ -208,6 +225,7 @@ export function useComposerMenuItems({
     compactSlashCommandAvailable,
     composerTrigger,
     dataMentions,
+    designMentions,
     mcpCommandOffered,
     mentionCrewmates,
     mentionMates,

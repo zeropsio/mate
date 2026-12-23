@@ -45,6 +45,7 @@ export function buildAsk(input: {
     `Use the app's own components and its variables, not the design's classes copied over.`,
     `When it serves, add it to the live pages in ${input.design}/design.json as`,
     `{"id": "built-${screen.file.replace(/\.html$/u, "")}", "service": "<service>", "path": "<path>", "screen": "${screen.file}", "width": ${String(screen.width)}},`,
+    `and link each of the design's components you build as one of the app's in its "links": "parts/<name>.html": {"app": "<its file>"};`,
     `then take a picture of the page with zerops_browser and one of the screen, compare them and fix the differences.${readFirst(input.guide)}`,
   ].join(" ");
 }

@@ -1114,6 +1114,7 @@ const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string | nu
   "code-search": (count) => oneOrMany(count, "1 code search", `${count} code searches`),
   search: (count) => oneOrMany(count, "1 web search", `${count} web searches`),
   fetch: (count) => oneOrMany(count, "1 page fetched", `${count} pages fetched`),
+  design: (count) => oneOrMany(count, "1 screen looked at", `${count} screens looked at`),
   browser: (count) =>
     oneOrMany(count, "1 page checked in the browser", `${count} pages checked in the browser`),
   workflow: () => null,

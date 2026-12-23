@@ -31,6 +31,8 @@ import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateFace } from "../zerops/primitives";
 import { PierreEntryIcon } from "./PierreEntryIcon";
+import { DesignMentionPicture } from "../zerops/designs/panel/DesignMentionPicture";
+import type { DesignMention } from "../zerops/designs/panel/designMentions";
 import { workspaceMenuNote, type WorkspaceMenuScan } from "./workspaceSnapshotRefresh.logic";
 
 export type ComposerCommandItem =
@@ -48,6 +50,14 @@ export type ComposerCommandItem =
       id: string;
       type: "data";
       entry: DataMentionEntry;
+      label: string;
+      description: string;
+    }
+  | {
+      /** One of the Mate's designs, a screen or a component of one: a pick is its design chip. */
+      id: string;
+      type: "design";
+      mention: DesignMention;
       label: string;
       description: string;
     }
@@ -269,6 +279,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
       {props.item.type === "data" ? (
         <DatabaseIcon aria-hidden="true" className="size-4 shrink-0 text-secondary-label" />
       ) : null}
+      {props.item.type === "design" ? <DesignMentionPicture mention={props.item.mention} /> : null}
       {props.item.type === "crewmate" ? (
         <MateFace size={16} state="idle" tint={props.item.tint} />
       ) : null}

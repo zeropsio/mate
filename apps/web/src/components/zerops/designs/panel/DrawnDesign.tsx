@@ -2,6 +2,7 @@
  * One design on the canvas in the side panel. The canvas owns the selection; this tells the panel
  * what it points at, and shows on it the place a sent chip asks for.
  */
+import { designFileKind } from "@t3tools/shared/design/format";
 import { nodeLines } from "@t3tools/shared/design/tree";
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -10,6 +11,7 @@ import { DesignCanvas } from "../canvas/DesignCanvas";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
+import { paintSlot } from "../paint/paintSlot";
 import type { PictureAct } from "../pictures/pictures.logic";
 import type { PointedDesign } from "../pointed";
 import type { DesignHand, DesignSource } from "../source";
@@ -30,6 +32,8 @@ export interface DrawnDesignProps {
   readonly person?: string | null | undefined;
   readonly onBack: () => void;
   readonly pageTool?: ReactNode;
+  /** The design's name and where it stands, in the corner bar. */
+  readonly sign?: ReactNode;
   readonly acts?: ReactNode;
   /**
    * What is selected now; null for nothing. `picked` is false when the person selected nothing
@@ -74,6 +78,17 @@ export function DrawnDesign(props: DrawnDesignProps) {
   useEffect(() => {
     if (session === null || asked === null || !read) return;
     const state = session.getState();
+    // A component asked for (Go to component from a design using this one) opens as its card.
+    if (
+      asked.file !== null &&
+      designFileKind(asked.file) === "part" &&
+      state.files.has(asked.file)
+    ) {
+      state.openPart(asked.file);
+      point(pointedIn(session.getState()), false);
+      shown();
+      return;
+    }
     const found = placeOnCanvas(state, asked);
     if (found !== null) {
       state.select(found);
@@ -87,13 +102,14 @@ export function DrawnDesign(props: DrawnDesignProps) {
   return (
     <DesignCanvas
       beside={<LivePages />}
-      inspector={<SessionInspector />}
+      inspector={<SessionInspector slot={paintSlot} />}
       mate={props.mate}
       person={props.person}
       pictures={props.pictures}
       onStopHand={props.onStopHand}
       acts={props.acts}
       pageTool={props.pageTool}
+      sign={props.sign}
       onAsk={props.onAsk}
       onBack={props.onBack}
       onSession={setSession}

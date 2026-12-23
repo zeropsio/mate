@@ -30,6 +30,8 @@ export type ToFrame =
        * False when the person made the change, or asked for less motion: it lands at once.
        */
       readonly animate: boolean;
+      /** Somebody else made the change: the frame says where it landed (`walk`). */
+      readonly marked: boolean;
       /** Which text this page is: the frame says it back with every answer. */
       readonly version: number;
     }
@@ -65,6 +67,11 @@ export type ToFrame =
    * `node` null the editor leaves: `text` given stays as the words, none puts the old ones back.
    */
   | { readonly kind: "text-edit"; readonly node: NodeId | null; readonly text?: string }
+  /**
+   * Show components' empty places as spots: every one (`all`, while a component is dragged over
+   * the canvas) and those of these instances (the one selected).
+   */
+  | { readonly kind: "places"; readonly all: boolean; readonly nodes: ReadonlyArray<NodeId> }
   /** Out of view: animations stop and changes wait; the page stays drawn. */
   | { readonly kind: "sleep"; readonly asleep: boolean };
 
@@ -72,6 +79,8 @@ export type ToFrame =
 export interface HitNode {
   readonly node: NodeId;
   readonly box: Box;
+  /** Under the point stands this instance's empty place for content, by its name (`""`: the default). */
+  readonly place?: string;
 }
 
 /** The parts of an element's computed look the canvas and the inspector read. */
@@ -98,6 +107,24 @@ export interface NodeLook {
     readonly position: string;
   } | null;
 }
+
+/**
+ * One stop of a walk: where somebody else's change landed, in reading order. `at` is when the
+ * pointer reaches it, `span` how long its act there lasts (words typed), both in ms after the
+ * walk's message; a still walk (less motion) has both 0. Boxes are the page's, as they stand once
+ * drawn.
+ */
+export interface WalkStep {
+  /** Drawn in, changed (a colour: `colour`), words typed, or taken away. */
+  readonly kind: "add" | "change" | "colour" | "type" | "remove";
+  readonly at: number;
+  readonly span: number;
+  readonly box: Box;
+  /** The lines typed words fill, in order. */
+  readonly lines?: ReadonlyArray<Box>;
+}
+
+const WALK_KINDS = new Set(["add", "change", "colour", "type", "remove"]);
 
 /** What a frame tells the canvas. */
 export type FromFrame =
@@ -126,6 +153,16 @@ export type FromFrame =
       readonly id: number;
       readonly version: number;
       readonly looks: ReadonlyArray<NodeLook>;
+    }
+  /**
+   * Somebody else's change, walked: the frame draws each step in as `at` comes, so the writer's
+   * pointer on the canvas can travel the same steps as one motion.
+   */
+  | {
+      readonly kind: "walk";
+      readonly version: number;
+      readonly animated: boolean;
+      readonly steps: ReadonlyArray<WalkStep>;
     }
   /** A picture, font or stylesheet the page could not load. */
   | { readonly kind: "asset-error"; readonly url: string };
@@ -183,7 +220,11 @@ export function readFrameMessage(data: unknown): FromFrame | null {
       const chain: HitNode[] = [];
       for (const entry of message.chain) {
         if (!isRecord(entry) || typeof entry.node !== "string" || !isBox(entry.box)) return null;
-        chain.push({ node: entry.node, box: entry.box });
+        chain.push(
+          typeof entry.place === "string"
+            ? { node: entry.node, box: entry.box, place: entry.place }
+            : { node: entry.node, box: entry.box },
+        );
       }
       return { kind: "hit", id: message.id, version: versionOf(message), chain };
     }
@@ -247,6 +288,31 @@ export function readFrameMessage(data: unknown): FromFrame | null {
         });
       }
       return { kind: "styles", id: message.id, version: versionOf(message), looks };
+    }
+    case "walk": {
+      if (!Array.isArray(message.steps) || typeof message.animated !== "boolean") return null;
+      const steps: WalkStep[] = [];
+      for (const step of message.steps.slice(0, 120)) {
+        if (
+          !isRecord(step) ||
+          typeof step.kind !== "string" ||
+          !WALK_KINDS.has(step.kind) ||
+          !isNumber(step.at) ||
+          !isNumber(step.span) ||
+          !isBox(step.box)
+        ) {
+          return null;
+        }
+        const lines = Array.isArray(step.lines) ? step.lines.filter(isBox).slice(0, 12) : [];
+        steps.push({
+          kind: step.kind as WalkStep["kind"],
+          at: Math.min(Math.max(0, step.at), 2000),
+          span: Math.min(Math.max(0, step.span), 2000),
+          box: step.box,
+          ...(lines.length > 0 ? { lines } : {}),
+        });
+      }
+      return { kind: "walk", version: versionOf(message), animated: message.animated, steps };
     }
     case "asset-error":
       return typeof message.url === "string" ? { kind: "asset-error", url: message.url } : null;

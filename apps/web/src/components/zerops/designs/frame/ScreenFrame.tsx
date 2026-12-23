@@ -30,6 +30,8 @@ export interface ScreenFrameProps {
   readonly theme: string | null;
   /** The person's own edit lands at once; somebody else's draws in. */
   readonly animate: boolean;
+  /** Somebody else made the change: the frame walks it (`walk`), drawn in or, with less motion, still. */
+  readonly marked: boolean;
   readonly place: Box;
   readonly height: number;
 }
@@ -41,6 +43,7 @@ export const ScreenFrame = memo(function ScreenFrame({
   composed,
   theme,
   animate,
+  marked,
   place,
   height,
 }: ScreenFrameProps) {
@@ -117,6 +120,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     const translated = (message: ToFrame): ToFrame => {
       switch (message.kind) {
         case "watch":
+        case "places":
           return { ...message, nodes: toFrame(message.nodes) };
         case "preview":
           return { ...message, nodes: toFrame(message.nodes) };
@@ -138,37 +142,35 @@ export const ScreenFrame = memo(function ScreenFrame({
           return message;
       }
     };
-    const port: FramePort = {
-      post: (message) => post(translated(message)),
-      hit: async (point: Point) => {
-        const answer = await ask<{ chain: ReadonlyArray<HitNode>; version: number }>(
-          (id) => ({ kind: "hit", id, x: point.x, y: point.y }),
-          { chain: [], version: posted.current },
-        );
-        const map = toNow(
-          answer.version,
-          answer.chain.map((entry) => entry.node),
-        );
-        return answer.chain.flatMap((entry) => {
-          const node = map.get(entry.node);
-          return node ? [{ ...entry, node }] : [];
-        });
-      },
-      looks: async (nodes: ReadonlyArray<NodeId>) => {
-        const answer = await ask<{ looks: ReadonlyArray<NodeLook>; version: number }>(
-          (id) => ({ kind: "styles", id, nodes: toFrame(nodes) }),
-          { looks: [], version: posted.current },
-        );
-        const map = toNow(
-          answer.version,
-          answer.looks.map((look) => look.node),
-        );
-        return answer.looks.flatMap((look) => {
-          const node = map.get(look.node);
-          return node ? [{ ...look, node }] : [];
-        });
-      },
+    const hit = async (point: Point) => {
+      const answer = await ask<{ chain: ReadonlyArray<HitNode>; version: number }>(
+        (id) => ({ kind: "hit", id, x: point.x, y: point.y }),
+        { chain: [], version: posted.current },
+      );
+      const map = toNow(
+        answer.version,
+        answer.chain.map((entry) => entry.node),
+      );
+      return answer.chain.flatMap((entry) => {
+        const node = map.get(entry.node);
+        return node ? [{ ...entry, node }] : [];
+      });
     };
+    const looks = async (nodes: ReadonlyArray<NodeId>) => {
+      const answer = await ask<{ looks: ReadonlyArray<NodeLook>; version: number }>(
+        (id) => ({ kind: "styles", id, nodes: toFrame(nodes) }),
+        { looks: [], version: posted.current },
+      );
+      const map = toNow(
+        answer.version,
+        answer.looks.map((look) => look.node),
+      );
+      return answer.looks.flatMap((look) => {
+        const node = map.get(look.node);
+        return node ? [{ ...look, node }] : [];
+      });
+    };
+    const port: FramePort = { post: (message) => post(translated(message)), hit, looks };
     const session = store.getState();
     session.registerFrame(screen, port);
     const onMessage = (event: MessageEvent) => {
@@ -208,6 +210,9 @@ export const ScreenFrame = memo(function ScreenFrame({
           waiting.get(message.id)?.({ looks: message.looks, version: message.version });
           waiting.delete(message.id);
           break;
+        case "walk":
+          store.getState().walked(screen, { animated: message.animated, steps: message.steps });
+          break;
         case "asset-error":
           if (!failedUrls.has(message.url)) {
             failedUrls.add(message.url);
@@ -244,13 +249,13 @@ export const ScreenFrame = memo(function ScreenFrame({
     versions.current.set(version, text);
     // A frame answers at most a few changes behind.
     versions.current.delete(version - 12);
-    port.post({ kind: "morph", ...composed.live, theme, animate, version });
-  }, [composed, theme, animate, screen, store, text]);
+    port.post({ kind: "morph", ...composed.live, theme, animate, marked, version });
+  }, [composed, theme, animate, marked, screen, store, text]);
 
   return (
     <iframe
       ref={frameRef}
-      className="pointer-events-none absolute top-0 left-0 block border-0 shadow-lg/8"
+      className="pointer-events-none absolute top-0 left-0 block border-0"
       data-screen={screen}
       sandbox="allow-scripts"
       srcDoc={document}

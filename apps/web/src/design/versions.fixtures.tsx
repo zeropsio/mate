@@ -9,7 +9,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
-import type { DesignHand, DesignSource } from "~/components/zerops/designs/source";
+import type { DesignHand, DesignLibrary, DesignSource } from "~/components/zerops/designs/source";
 
 import {
   DESIGN_FILES,
@@ -123,6 +123,8 @@ const SUBAGENTS: ReadonlyArray<DesignHand> = [
   name: name!,
   face: face!,
   screen: screen!,
+  looking: false,
+  words: name!,
   by: "subagent",
   of: "Juno",
   copy: false,
@@ -189,6 +191,68 @@ const notesFiles = (): Record<string, string> => ({
   "cart.html": DESIGN_FILES["cart.html"]!,
 });
 
+/** The plant shop's brand: a library of one badge and a darker green, beside the checkout. */
+const BRAND: DesignLibrary = {
+  name: "brand",
+  path: "app/design/brand",
+  state: "live",
+  assets: noAssets,
+  files: memoryFiles({
+    "design.json": `{ "name": "Fernwood brand", "isLibrary": true }\n`,
+    "theme.css": "@theme { --color-badge: #1f4d3a; --color-brand: #9a3412; }\n",
+    "parts/badge.html": `<template label="New">
+  <span class="inline-flex items-center gap-1.5 self-start rounded-full bg-badge px-3 py-1 text-xs font-medium text-white">
+    <span class="size-1.5 rounded-full bg-white"></span><slot>{label}</slot>
+  </span>
+</template>
+`,
+  }),
+};
+
+/** The app's code beside the checkout: three components, one of them gone since it was linked. */
+const APP_FILES: Readonly<Record<string, string>> = {
+  "appdev/src/components/Button.tsx":
+    'export function Button() { return <button className="rounded-full" />; }\n',
+  "appdev/src/components/Nav.tsx": "export function Nav() { return <nav />; }\n",
+  "appdev/src/components/ui/Badge.tsx": "export function Badge() { return <span />; }\n",
+  "appdev/src/components/ProductCard.vue": "<template><article /></template>\n",
+  "appdev/src/components/Button.test.tsx": "test('button', () => {});\n",
+};
+const APP_CODE: Pick<DesignSource, "appFiles" | "appFile"> = {
+  appFiles: async () => Object.keys(APP_FILES),
+  appFile: async (path) => APP_FILES[path] ?? null,
+};
+
+/** The checkout with components linked to the app: one changed on both sides, one just linked, one gone. */
+function linkedFiles(): Readonly<Record<string, string>> {
+  const manifest = JSON.parse(DESIGN_FILES["design.json"]!) as Record<string, unknown>;
+  const links = {
+    "parts/button.html": {
+      app: "appdev/src/components/Button.tsx",
+      at: { part: "00000000", app: "00000000" },
+    },
+    "parts/nav.html": { app: "appdev/src/components/Nav.tsx" },
+    "parts/price.html": { app: "appdev/src/components/Price.tsx" },
+  };
+  return {
+    ...DESIGN_FILES,
+    "design.json": `${JSON.stringify({ ...manifest, links }, null, 2)}\n`,
+  };
+}
+
+/** The checkout using the brand as its library: the hero's line is the library's badge. */
+function libraryUserFiles(): Readonly<Record<string, string>> {
+  const manifest = JSON.parse(DESIGN_FILES["design.json"]!) as Record<string, unknown>;
+  return {
+    ...DESIGN_FILES,
+    "design.json": `${JSON.stringify({ ...manifest, library: "brand" }, null, 2)}\n`,
+    "home.html": DESIGN_FILES["home.html"]!.replace(
+      /<p class="text-sm font-medium tracking-wide text-brand uppercase">Spring arrivals<\/p>/u,
+      "<x-badge>Spring arrivals</x-badge>",
+    ),
+  };
+}
+
 export type VersionsSceneKind =
   | "ask"
   | "drawing"
@@ -196,7 +260,10 @@ export type VersionsSceneKind =
   | "several"
   | "notes"
   | "picture"
-  | "picture-claude";
+  | "picture-claude"
+  | "library"
+  | "library-gone"
+  | "code";
 
 /** How long a subagent takes between two steps of its version; each starts a moment apart. */
 const STEP_MS = 900;
@@ -207,7 +274,11 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       ? allDrawn()
       : kind === "notes"
         ? notesFiles()
-        : DESIGN_FILES,
+        : kind === "library" || kind === "library-gone"
+          ? libraryUserFiles()
+          : kind === "code"
+            ? linkedFiles()
+            : DESIGN_FILES,
   );
   let hands: ReadonlyArray<DesignHand> = [];
   let session: DesignSessionStore | null = null;
@@ -217,6 +288,13 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
     state: "live",
     files,
     assets: noAssets,
+    library:
+      kind === "library"
+        ? BRAND
+        : kind === "library-gone"
+          ? { ...BRAND, state: "gone", files: new Map() }
+          : null,
+    ...(kind === "code" ? APP_CODE : {}),
     mayEdit: true,
     write,
     putAsset: async (file) => `assets/${file.name}`,
@@ -275,15 +353,17 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       }, 300);
     });
   };
-  // The hero's empty box, as a picture asked of it finds it.
-  const selectBox = (store: DesignSessionStore) => {
+  // The hero's empty box, as a picture asked of it finds it; the library's badge, for its acts.
+  const selectBox = (store: DesignSessionStore, tag = "div") => {
     const unsubscribe = store.subscribe((state) => {
       if (!state.heights.has("home.html")) return;
       unsubscribe();
       setTimeout(() => {
         const tree = store.getState().tree("home.html");
         const box = [...(tree?.nodes.values() ?? [])].find(
-          (node) => node.tag === "div" && node.children.length === 0 && node.text === null,
+          (node) =>
+            node.tag === tag &&
+            (tag !== "div" || (node.children.length === 0 && node.text === null)),
         );
         if (box) store.getState().select({ kind: "nodes", screen: "home.html", nodes: [box.id] });
       }, 300);
@@ -317,6 +397,11 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       if (kind === "drawn") select(store, ["home.v3.html"]);
       if (kind === "several") select(store, ["home.v2.html", "home.v4.html"]);
       if (kind === "picture" || kind === "picture-claude") selectBox(store);
+      if (kind === "code") store.getState().setColumnPage("components");
+      if (kind === "library") {
+        store.getState().setColumnPage("components");
+        selectBox(store, "x-badge");
+      }
     },
   };
 }

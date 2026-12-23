@@ -69,8 +69,12 @@ export interface DesignInspectorProps {
   readonly onBackFromCard: ((file: string) => void) | null;
   /** The design's `theme.css`, whose names say which classes set what. */
   readonly themeText: string | null;
+  /** The components that fit one of a component's places for content: an empty one offers them. */
+  readonly slotSuggestions: (part: DesignPart, slot: string) => ReadonlyArray<DesignPart>;
   readonly onDetach: (nodes: ReadonlyArray<NodeId>) => void;
   readonly slot?: InspectorSlot;
+  /** The last sections, Prototype and Export: what a press does when played, what may leave the design. */
+  readonly exportSection?: ReactNode;
 }
 
 export function DesignInspector(props: DesignInspectorProps) {
@@ -128,6 +132,7 @@ export function DesignInspector(props: DesignInspectorProps) {
             onGoToComponent={props.onGoToComponent}
             onChange={props.onChange}
             onSelect={props.onSelect}
+            suggest={props.slotSuggestions}
             theme={props.themeText}
             part={part}
           />
@@ -175,7 +180,10 @@ export function DesignInspector(props: DesignInspectorProps) {
         </div>
       ) : (
         <ScrollArea className="min-h-0 flex-1" key={key}>
-          <List>{sections.map(section)}</List>
+          <List>
+            {sections.map(section)}
+            {props.exportSection}
+          </List>
         </ScrollArea>
       )}
     </aside>

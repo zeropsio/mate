@@ -11,7 +11,10 @@ import { nodeSource } from "@t3tools/shared/design/tree";
 import { useMemo } from "react";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { renamedProp } from "../system/components.logic";
+import { ExportSection } from "../io/ExportSection";
+import { PressSection } from "../io/PressSection";
+import { goToComponent } from "../libraries/goToComponent";
+import { renamedProp, slotSuggestions } from "../system/components.logic";
 import { DesignInspector, type InspectorSlot } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
@@ -62,6 +65,12 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
     <DesignInspector
       {...(slot === undefined ? {} : { slot })}
       assets={design.assets}
+      exportSection={
+        <>
+          <PressSection />
+          <ExportSection />
+        </>
+      }
       mayEdit={mayEdit}
       onDetach={(nodes: ReadonlyArray<NodeId>) => {
         if (tree === null || text === undefined) return;
@@ -107,7 +116,7 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
         }
         state.changeDesign({ files: changes });
       }}
-      onGoToComponent={(file) => store.getState().openPart(file)}
+      onGoToComponent={(file) => goToComponent(store, file)}
       onPreview={(preview) => {
         if (screen !== null) store.getState().preview(screen, preview);
       }}
@@ -115,6 +124,7 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
         if (screen !== null) store.getState().select({ kind: "nodes", screen, nodes });
       }}
       parts={design.parts}
+      slotSuggestions={(part, slot) => slotSuggestions({ part, slot, parts: design.parts, files })}
       themeText={files.get(THEME_FILE)?.text ?? null}
       selection={selectionFromCanvas({
         tree,

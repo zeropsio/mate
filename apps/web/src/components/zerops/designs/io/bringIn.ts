@@ -1,0 +1,287 @@
+/**
+ * What comes onto the canvas from elsewhere, pasted or dropped (`canvas/incoming.ts` offers it):
+ * a drawing (SVG) becomes an editable `<svg>`, a page's address an ask of the Mate to draw it, a
+ * picture's address a picture shown from there. On the canvas's ground, with no place in a screen,
+ * a drawing, a picture or markup becomes a screen of its own.
+ */
+import { useEffect } from "react";
+
+import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
+import { failureWords } from "@t3tools/shared/failureWords";
+
+import type { DesignSessionStore } from "../designSession";
+import {
+  takeIncoming,
+  type Incoming as IncomingOffer,
+  type IncomingTaker,
+  type IncomingTransfer,
+} from "../canvas/incoming";
+
+/** Where a paste or a drop goes in: a parent element and a gap among its children. */
+type BringInPlace = IncomingOffer["place"];
+
+type Incoming =
+  | { readonly kind: "svg"; readonly text: string; readonly name: string | null }
+  | { readonly kind: "svg-file"; readonly file: File }
+  | { readonly kind: "picture"; readonly file: File }
+  | { readonly kind: "picture-url"; readonly url: string }
+  | { readonly kind: "page"; readonly url: string }
+  | { readonly kind: "html"; readonly html: string };
+
+export interface BringInHost {
+  /** Puts words in the composer for the person to send: an ask of the Mate. */
+  readonly ask?: ((words: string) => void) | undefined;
+}
+
+const PICTURE_ADDRESS = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/iu;
+
+const stemOf = (name: string) =>
+  name
+    .replace(/\.[^.]+$/u, "")
+    .replace(/[-_]+/gu, " ")
+    .trim();
+
+/**
+ * What a paste or a drop carries, the richest reading first: drawings (files or SVG text), pictures,
+ * an address, then markup and words.
+ */
+export function readIncoming(transfer: IncomingTransfer): Incoming[] {
+  const files = transfer.files.flatMap((file): Incoming[] => {
+    if (file.type === "image/svg+xml" || /\.svg$/iu.test(file.name)) {
+      return [{ kind: "svg-file", file }];
+    }
+    return file.type.startsWith("image/") ? [{ kind: "picture", file }] : [];
+  });
+  if (files.length > 0) return files;
+  const html = transfer.words["text/html"] ?? "";
+  const text = (transfer.words["text/plain"] ?? transfer.words["text/uri-list"] ?? "").trim();
+  if (isSvgText(text)) return [{ kind: "svg", text, name: null }];
+  if (/^https?:\/\/\S+$/u.test(text) && !/<(?!img|a\b|meta)\w/iu.test(html)) {
+    return [
+      { kind: PICTURE_ADDRESS.test(new URL(text).pathname) ? "picture-url" : "page", url: text },
+    ];
+  }
+  if (html.trim() !== "") return [{ kind: "html", html: cleanCopiedHtml(html) }];
+  if (text.startsWith("<")) return [{ kind: "html", html: text }];
+  return [];
+}
+
+/**
+ * The canvas's reader of drawings, addresses, and pictures or markup dropped on its ground: what
+ * the canvas would put in as it is (a picture or markup into an element) it leaves to the canvas.
+ */
+export function incomingTaker(host: BringInHost): IncomingTaker {
+  return (store, incoming) => {
+    const place = incoming.place;
+    const mine = readIncoming(incoming.transfer).filter(
+      (entry) =>
+        entry.kind === "svg" ||
+        entry.kind === "svg-file" ||
+        entry.kind === "page" ||
+        entry.kind === "picture-url" ||
+        place === null,
+    );
+    if (mine.length === 0 || !store.getState().mayEdit) return false;
+    void bringIn(store, place, mine, host);
+    return true;
+  };
+}
+
+/** Copied markup without a document's wrapping or the copying browser's own marks. */
+function cleanCopiedHtml(html: string): string {
+  const body = /<body[^>]*>([\s\S]*)<\/body>/iu.exec(html)?.[1] ?? html;
+  return body
+    .replace(/<!--StartFragment-->|<!--EndFragment-->/gu, "")
+    .replace(/<meta[^>]*>/giu, "")
+    .replace(/<script[\s\S]*?<\/script>/giu, "")
+    .trim();
+}
+
+const escapeText = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const escapeAttribute = (text: string) => escapeText(text).replaceAll('"', "&quot;");
+
+/** An id prefix no id of the screen starts with: `d1-`, `d2-`… */
+function freePrefix(text: string): string {
+  for (let index = 1; ; index++) {
+    const prefix = `d${index}-`;
+    if (!text.includes(`id="${prefix}`)) return prefix;
+  }
+}
+
+/** A screen file the design does not have yet, named after what it holds. */
+function freeScreenFile(name: string, taken: (file: string) => boolean): string {
+  const stem =
+    name
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, "-")
+      .replace(/^-+|-+$/gu, "")
+      .slice(0, 40) || "pasted";
+  for (let index = 1; ; index++) {
+    const file = `${index === 1 ? stem : `${stem}-${index}`}.html`;
+    if (!taken(file)) return file;
+  }
+}
+
+/** A new screen's whole file: a title, a width and what it holds. */
+export function screenFile(input: {
+  readonly title: string;
+  readonly width: number;
+  readonly height?: number | null;
+  readonly body: string;
+  readonly bodyClass?: string;
+}): string {
+  const size = `width=${Math.max(1, Math.ceil(input.width))}${
+    input.height ? `, height=${Math.ceil(input.height)}` : ""
+  }`;
+  const inner = input.body
+    .split("\n")
+    .map((line) => (line === "" ? line : `  ${line}`))
+    .join("\n");
+  return `<!doctype html>
+<title>${escapeText(input.title)}</title>
+<meta name="viewport" content="${size}" />
+<body${input.bodyClass ? ` class="${input.bodyClass}"` : ""}>
+${inner}
+</body>
+`;
+}
+
+/** A picture's own size, as the browser decodes it. */
+async function pictureSize(file: Blob): Promise<{ width: number; height: number } | null> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the canvas's pastes and drops while the canvas stands. */
+export function useBringIn(host: BringInHost) {
+  const { ask } = host;
+  useEffect(() => takeIncoming(incomingTaker({ ask })), [ask]);
+}
+
+/**
+ * Brings what came in into the design: at `place`, or as new screens when there is none. Answers
+ * whether anything was taken.
+ */
+async function bringIn(
+  store: DesignSessionStore,
+  place: BringInPlace | null,
+  incoming: ReadonlyArray<Incoming>,
+  host: BringInHost,
+): Promise<boolean> {
+  const session = store.getState();
+  if (!session.mayEdit || incoming.length === 0) return false;
+  let taken = false;
+  for (const entry of incoming) {
+    try {
+      taken = (await bringOne(store, place, entry, host)) || taken;
+    } catch (error) {
+      store.getState().say(failureWords(error, "That could not be brought in."));
+    }
+  }
+  return taken;
+}
+
+async function bringOne(
+  store: DesignSessionStore,
+  place: BringInPlace | null,
+  entry: Incoming,
+  host: BringInHost,
+): Promise<boolean> {
+  const s = () => store.getState();
+  const insert = (html: string) => {
+    if (!place) return false;
+    const done = s().edit(place.screen, {
+      kind: "insert",
+      parent: place.parent,
+      index: place.index,
+      html,
+    });
+    if (!done) s().say("That cannot go in here.");
+    return done !== null;
+  };
+  const newScreen = (name: string, text: string) => {
+    const file = freeScreenFile(name, (candidate) => s().files.has(candidate));
+    s().createFile(file, text);
+    s().select({ kind: "screens", screens: [file] });
+    // Shown where it stands: a new screen goes after the others, often out of view.
+    s().fitSelection();
+    return true;
+  };
+
+  switch (entry.kind) {
+    case "svg-file":
+      return bringOne(
+        store,
+        place,
+        { kind: "svg", text: await entry.file.text(), name: stemOf(entry.file.name) || null },
+        host,
+      );
+    case "svg": {
+      const screenText = place ? (s().files.get(place.screen)?.text ?? "") : "";
+      const width = place ? (s().tree(place.screen)?.head.width ?? undefined) : undefined;
+      const drawing = svgIn(entry.text, {
+        idPrefix: freePrefix(screenText),
+        name: entry.name,
+        ...(width === undefined ? {} : { maxWidth: width }),
+      });
+      if (!drawing) {
+        s().say("That drawing could not be read.");
+        return false;
+      }
+      if (place) return insert(drawing.markup);
+      const title = drawing.name ?? "Drawing";
+      return newScreen(
+        title,
+        screenFile({ title, width: drawing.width, height: drawing.height, body: drawing.markup }),
+      );
+    }
+    case "picture":
+      return bringPicture(store, place, entry.file, insert, newScreen);
+    case "picture-url": {
+      // The screen shows it from its own address: the design keeps no copy of it.
+      const tag = `<img src="${escapeAttribute(entry.url)}" alt="" class="block max-w-full" />`;
+      if (place) return insert(tag);
+      return newScreen("Picture", screenFile({ title: "Picture", width: 800, body: tag }));
+    }
+    case "page":
+      if (host.ask) {
+        host.ask(`Draw ${entry.url} as a screen of this design.`);
+        return true;
+      }
+      return insert(`<a href="${escapeAttribute(entry.url)}">${escapeText(entry.url)}</a>`);
+    case "html":
+      if (place) return insert(entry.html);
+      return newScreen("Pasted", screenFile({ title: "Pasted", width: 1440, body: entry.html }));
+  }
+}
+
+async function bringPicture(
+  store: DesignSessionStore,
+  place: BringInPlace | null,
+  file: File,
+  insert: (html: string) => boolean,
+  newScreen: (name: string, text: string) => boolean,
+): Promise<boolean> {
+  const [asset, size] = await Promise.all([store.getState().putAsset(file), pictureSize(file)]);
+  const name = stemOf(file.name) || "Picture";
+  const alt = escapeAttribute(name === "image" ? "" : name);
+  if (place) return insert(`<img src="${asset}" alt="${alt}" class="block max-w-full" />`);
+  const width = size?.width ?? 800;
+  return newScreen(
+    name,
+    screenFile({
+      title: name,
+      width,
+      height: size?.height ?? null,
+      body: `<img src="${asset}" alt="${alt}" class="block w-full" />`,
+    }),
+  );
+}

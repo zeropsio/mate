@@ -10,80 +10,92 @@
  */
 import { FRAME_PROTOCOL } from "./protocol";
 
-/** Computed properties the inspector and the canvas read. */
-const LOOK_PROPERTIES = [
-  "display",
-  "position",
-  "flex-direction",
-  "flex-wrap",
-  "justify-content",
-  "align-items",
-  "align-self",
-  "gap",
-  "row-gap",
-  "column-gap",
-  "grid-template-columns",
-  "grid-template-rows",
-  "padding-top",
-  "padding-right",
-  "padding-bottom",
-  "padding-left",
-  "margin-top",
-  "margin-right",
-  "margin-bottom",
-  "margin-left",
-  "width",
-  "height",
-  "min-width",
-  "max-width",
-  "min-height",
-  "max-height",
-  "flex-grow",
-  "flex-shrink",
-  "flex-basis",
-  "left",
-  "top",
-  "right",
-  "bottom",
-  "z-index",
-  "overflow",
-  "font-family",
-  "font-size",
-  "font-weight",
-  "font-style",
-  "line-height",
-  "letter-spacing",
-  "text-align",
-  "text-transform",
-  "text-decoration-line",
-  "color",
-  "background-color",
-  "background-image",
-  "background-size",
-  "background-position",
-  "border-top-width",
-  "border-right-width",
-  "border-bottom-width",
-  "border-left-width",
-  "border-top-color",
-  "border-top-style",
-  "border-top-left-radius",
-  "border-top-right-radius",
-  "border-bottom-right-radius",
-  "border-bottom-left-radius",
-  "box-shadow",
-  "filter",
-  "backdrop-filter",
-  "opacity",
-  "mix-blend-mode",
-  "visibility",
-  "rotate",
-  "scale",
-  "transform",
-  "object-fit",
-  "white-space",
-  "justify-items",
-];
+/** Computed properties the inspector and the canvas read, by what they say of an element. */
+const LOOK_PROPERTIES = Object.values({
+  layout: [
+    "display",
+    "position",
+    "flex-direction",
+    "flex-wrap",
+    "justify-content",
+    "align-items",
+    "align-self",
+    "justify-items",
+    "gap",
+    "row-gap",
+    "column-gap",
+    "grid-template-columns",
+    "grid-template-rows",
+    "flex-grow",
+    "flex-shrink",
+    "flex-basis",
+    "overflow",
+    "z-index",
+    "visibility",
+    "white-space",
+  ],
+  box: [
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left",
+    "margin-top",
+    "margin-right",
+    "margin-bottom",
+    "margin-left",
+    "width",
+    "height",
+    "min-width",
+    "max-width",
+    "min-height",
+    "max-height",
+    "left",
+    "top",
+    "right",
+    "bottom",
+    "rotate",
+    "scale",
+    "transform",
+    "object-fit",
+  ],
+  type: [
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "line-height",
+    "letter-spacing",
+    "text-align",
+    "text-transform",
+    "text-decoration-line",
+    "color",
+  ],
+  paint: [
+    "background-color",
+    "background-image",
+    "background-size",
+    "background-position",
+    "background-repeat",
+    "background-blend-mode",
+    "border-top-width",
+    "border-right-width",
+    "border-bottom-width",
+    "border-left-width",
+    "border-top-color",
+    "border-top-style",
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-bottom-right-radius",
+    "border-bottom-left-radius",
+    "box-shadow",
+    "filter",
+    "backdrop-filter",
+    "opacity",
+    "mix-blend-mode",
+    "clip-path",
+    "mask-image",
+  ],
+}).flat();
 
 function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const own = document.currentScript;
@@ -115,7 +127,11 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     "[data-mate-missing]{display:flex!important;align-items:center;justify-content:center;min-width:120px;min-height:40px;padding:8px 12px;border:1px dashed #e5267a;border-radius:6px;background:rgb(229 38 122/0.06);color:#c21d66;font:500 12px/16px ui-sans-serif,system-ui,sans-serif}" +
     "[data-mate-missing]>*{display:none!important}" +
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +
-    "[data-mate-typing],[data-mate-typing] *{color:transparent!important;-webkit-text-fill-color:transparent!important}";
+    "[data-mate-typing],[data-mate-typing] *{color:transparent!important;-webkit-text-fill-color:transparent!important}" +
+    // A component's empty places, shown as spots while one is dragged or its instance selected.
+    // Tailwind's base hides `[hidden]` with a layered `!important` no rule here outranks: a shown
+    // spot loses its `hidden` instead (`showPlaces`).
+    "[data-mate-place-shown]{display:inline-block;min-width:32px;min-height:24px;outline:1px dashed #0077cc;outline-offset:-1px;border-radius:4px;background:rgb(0 119 204/0.06);vertical-align:middle}";
   document.head.append(hitStyle);
 
   let asleep = false;
@@ -138,6 +154,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     body: string;
     theme: string | null;
     animate: boolean;
+    marked?: boolean;
     version: number;
   }
 
@@ -228,6 +245,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   interface MorphLog {
     added: Element[];
     changed: Array<{ element: Element; before: Eased }>;
+    /** Words changed in place: typed in at the walk's pointer. */
+    typed: Array<{ text: Text; before: string }>;
+    /** Elements taken away, for where they stood. */
+    gone: Element[];
   }
 
   const easedOf = (element: Element): Eased => {
@@ -266,11 +287,28 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 
   const morphNode = (from: Node, to: Node, log: MorphLog | null) => {
     if (from.nodeType === Node.TEXT_NODE || from.nodeType === Node.COMMENT_NODE) {
-      if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue;
+      if (from.nodeValue !== to.nodeValue) {
+        if (
+          log &&
+          from.nodeType === Node.TEXT_NODE &&
+          log.typed.length < 40 &&
+          (to.nodeValue ?? "").trim() !== ""
+        ) {
+          log.typed.push({ text: from as Text, before: from.nodeValue ?? "" });
+        }
+        from.nodeValue = to.nodeValue;
+      }
       return;
     }
     morphAttributes(from as Element, to as Element, log);
     morphChildren(from, to, log);
+  };
+
+  const drop = (parent: Node, gone: Node, log: MorphLog | null) => {
+    if (log && gone instanceof Element && gone.hasAttribute("data-node") && log.gone.length < 40) {
+      log.gone.push(gone);
+    }
+    parent.removeChild(gone);
   };
 
   const morphChildren = (fromParent: Node, toParent: Node, log: MorphLog | null) => {
@@ -304,7 +342,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         while (cursor && cursor !== exact) {
           const gone = cursor;
           cursor = skip(cursor.nextSibling);
-          if (gone !== own && gone !== hitStyle) fromParent.removeChild(gone);
+          if (gone !== own && gone !== hitStyle) drop(fromParent, gone, log);
         }
         morphNode(exact, next, log);
         cursor = skip(exact.nextSibling);
@@ -326,7 +364,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     while (cursor) {
       const gone = cursor;
       cursor = skip(cursor.nextSibling);
-      if (gone !== own && gone !== hitStyle) fromParent.removeChild(gone);
+      if (gone !== own && gone !== hitStyle) drop(fromParent, gone, log);
     }
   };
 
@@ -351,6 +389,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     clearArranged();
     const body = document.body;
     const animate = message.animate;
+    // Somebody else's change: the walk says where it landed, drawn in or (less motion) still.
+    const marked = message.marked === true;
+    finishTyping();
     const html = document.documentElement;
     if (message.theme) html.setAttribute("data-theme", message.theme);
     else html.removeAttribute("data-theme");
@@ -385,28 +426,34 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     template.innerHTML = message.body;
     // Where every element stood, to ease the ones that move.
     const before = new Map<Element, DOMRect>();
-    if (animate) {
+    if (marked) {
       const all = body.querySelectorAll("[data-node]");
       for (let i = 0; i < all.length && i < 1500; i += 1) {
         before.set(all[i]!, all[i]!.getBoundingClientRect());
       }
     }
-    const log: MorphLog | null = animate ? { added: [], changed: [] } : null;
+    const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
     morphChildren(body, template.content, log);
     markMissing();
     if (editing && !editing.element.isConnected) editing = null;
+    showPlaces();
     queueMeasure();
     // Tailwind writes its rules for new classes in this task's microtasks: the next frame's
     // callback sees the new look before it is painted, so nothing shows unstyled or jumps.
     requestAnimationFrame(() => {
-      if (log) settle(log, before);
-      followFor(animate ? 700 : 0);
+      if (log && animate) settle(log, before);
+      followFor(animate ? WALK_MS + 300 : 0);
     });
     // Tailwind built the new classes' rules in the change's own task: looks read now are true. A
     // frame out of view gets no animation frames, so this goes on a timer.
     setTimeout(() => {
       groundPage();
       post({ kind: "drawn" });
+      // Less motion, or asleep: the walk is said still, where the change ends.
+      if (log && !animate) {
+        const steps = stepsOf(walkPlan(log, before), false);
+        if (steps.length > 0) post({ kind: "walk", animated: false, steps });
+      }
     }, 0);
   };
 
@@ -418,39 +465,277 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     document.documentElement.style.backgroundColor = clear ? "" : ground;
   };
 
-  const settle = (log: MorphLog, before: Map<Element, DOMRect>) => {
-    // New elements draw in, outermost only, in reading order.
+  // ── The walk ───────────────────────────────────────────────────────────────────────────────
+  // Somebody else's change is walked by its writer's pointer on the canvas: the elements it added
+  // or changed, in reading order, each drawing in as the pointer reaches it, changed words typed
+  // at its tip. This runtime owns the schedule, so the two are one motion; the canvas's pointer
+  // travels the steps it is told. A walk ends within about WALK_MS whatever its size.
+
+  /** When the pointer reaches the first step: its travel from where it rested. */
+  const WALK_FIRST_MS = 240;
+  /** The rest of the walk's arrivals and typing, spread over the steps. */
+  const WALK_SPAN_MS = 860;
+  const WALK_MS = WALK_FIRST_MS + WALK_SPAN_MS;
+  /** The longest pause between two steps: a short walk is calm, not slow. */
+  const WALK_STEP_MAX_MS = 180;
+  const WALK_STEPS_MAX = 120;
+
+  type WalkKind = "add" | "change" | "colour" | "type" | "remove";
+  interface WalkPlan {
+    kind: WalkKind;
+    element: Element | null;
+    /** Drawn in with the first of its children, which the pointer visits instead. */
+    quiet?: boolean;
+    box: { x: number; y: number; width: number; height: number };
+    /** Typed words: the text node, its words before and after, and the lines the new ones fill. */
+    typing?: {
+      text: Text;
+      prefix: string;
+      middle: string;
+      suffix: string;
+      /** The words it replaces: they stand until the pointer gets there. */
+      was: string;
+      lines: object[];
+    };
+    weight: number;
+    at: number;
+    span: number;
+  }
+
+  const pageBox = (rect: DOMRect) => ({
+    x: rect.left + window.scrollX,
+    y: rect.top + window.scrollY,
+    width: rect.width,
+    height: rect.height,
+  });
+
+  /** Words typed in now, by the walk: each is finished at once when the page changes again. */
+  let typing: Array<{
+    text: Text;
+    prefix: string;
+    middle: string;
+    suffix: string;
+    start: number;
+    span: number;
+  }> = [];
+  let typingFrame = 0;
+  const finishTyping = () => {
+    for (const one of typing) {
+      if (one.text.isConnected) one.text.nodeValue = one.prefix + one.middle + one.suffix;
+    }
+    typing = [];
+    if (typingFrame) cancelAnimationFrame(typingFrame);
+    typingFrame = 0;
+  };
+  const typeOn = () => {
+    typingFrame = 0;
+    const now = performance.now();
+    typing = typing.filter((one) => {
+      if (!one.text.isConnected) return false;
+      if (now < one.start) return true;
+      const share = Math.min(1, (now - one.start) / one.span);
+      const shown = one.middle.slice(0, Math.round(one.middle.length * share));
+      const value = one.prefix + shown + one.suffix;
+      if (one.text.nodeValue !== value) one.text.nodeValue = value;
+      return share < 1;
+    });
+    if (typing.length > 0) typingFrame = requestAnimationFrame(typeOn);
+  };
+
+  /** What changed, in reading order, measured as it now stands, with when the pointer gets there. */
+  const walkPlan = (log: MorphLog, before: Map<Element, DOMRect>): WalkPlan[] => {
     const added = new Set(log.added);
-    let order = 0;
-    for (const element of log.added) {
+    const inAdded = (element: Element) => {
       let parent = element.parentElement;
-      let nested = false;
       while (parent) {
-        if (added.has(parent)) {
-          nested = true;
-          break;
-        }
+        if (added.has(parent)) return true;
         parent = parent.parentElement;
       }
-      if (nested || !(element instanceof HTMLElement || element instanceof SVGElement)) continue;
-      const still = getComputedStyle(element).translate === "none";
-      element.animate(
-        still
-          ? [
-              { opacity: 0, translate: "0 6px" },
-              { opacity: 1, translate: "0 0" },
-            ]
-          : [{ opacity: 0 }, { opacity: 1 }],
-        {
-          duration: 280,
-          delay: Math.min(order * 28, 560),
-          easing: EASE,
-          fill: "backwards",
-        },
-      );
-      order += 1;
+      return false;
+    };
+    const plans: WalkPlan[] = [];
+    for (const element of log.added) {
+      if (inAdded(element) || !(element instanceof HTMLElement || element instanceof SVGElement)) {
+        continue;
+      }
+      const box = boxOf([element]);
+      if (box) plans.push({ kind: "add", element, box, weight: 1, at: 0, span: 0 });
     }
-    // A changed look eases from the old values.
+    // A new block of a few parts is drawn part by part, as a hand would: the pointer visits its
+    // children in order, the block itself comes with the first.
+    for (let depth = 0; depth < 2; depth += 1) {
+      for (let index = 0; index < plans.length; index += 1) {
+        const plan = plans[index]!;
+        if (plan.kind !== "add" || plan.quiet || !plan.element) continue;
+        const parts = Array.from(plan.element.children).flatMap((child) => {
+          const box = boxOf([child]);
+          return box && box.width > 0 && box.height > 0 ? [{ child, box }] : [];
+        });
+        const stops = plans.filter((one) => !one.quiet).length;
+        if (parts.length < 2 || parts.length > 6 || stops + parts.length - 1 > 12) continue;
+        plan.quiet = true;
+        plans.splice(
+          index + 1,
+          0,
+          ...parts.map(({ child, box }) => ({
+            kind: "add" as const,
+            element: child,
+            box,
+            weight: 1,
+            at: 0,
+            span: 0,
+          })),
+        );
+        index += parts.length;
+      }
+    }
+    for (const { element, before: was } of log.changed) {
+      if (!element.isConnected || inAdded(element)) continue;
+      const now = easedOf(element);
+      const colour = EASED_PROPERTIES.some((property) => was[property] !== now[property]);
+      const box = boxOf([element]);
+      if (box) {
+        plans.push({ kind: colour ? "colour" : "change", element, box, weight: 1, at: 0, span: 0 });
+      }
+    }
+    for (const { text, before: was } of log.typed) {
+      const element = text.parentElement;
+      const now = text.nodeValue ?? "";
+      if (!element || !text.isConnected || inAdded(element)) continue;
+      if (editing && editing.element.contains(text)) continue;
+      let start = 0;
+      while (start < was.length && start < now.length && was[start] === now[start]) start += 1;
+      let end = 0;
+      while (
+        end < was.length - start &&
+        end < now.length - start &&
+        was[was.length - 1 - end] === now[now.length - 1 - end]
+      ) {
+        end += 1;
+      }
+      const middle = now.slice(start, now.length - end);
+      const box = boxOf([element]);
+      if (!box) continue;
+      if (middle.trim() === "") {
+        plans.push({ kind: "change", element, box, weight: 1, at: 0, span: 0 });
+        continue;
+      }
+      // The lines the new words fill, as they will stand once typed.
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + middle.length);
+      const lines: Array<{ x: number; y: number; width: number; height: number }> = [];
+      for (const rect of Array.from(range.getClientRects())) {
+        if (rect.width < 1) continue;
+        const last = lines.at(-1);
+        const box = pageBox(rect);
+        if (last && Math.abs(last.y - box.y) < 2) {
+          const right = Math.max(last.x + last.width, box.x + box.width);
+          last.x = Math.min(last.x, box.x);
+          last.width = right - last.x;
+        } else lines.push(box);
+      }
+      plans.push({
+        kind: "type",
+        element,
+        box,
+        typing: {
+          text,
+          prefix: now.slice(0, start),
+          middle,
+          suffix: now.slice(now.length - end),
+          was: was.slice(start, was.length - end),
+          lines: lines.slice(0, 12),
+        },
+        weight: Math.min(5, Math.max(1, middle.length / 10)),
+        at: 0,
+        span: 0,
+      });
+    }
+    plans.sort((a, b) =>
+      a.element && b.element && a.element !== b.element
+        ? a.element.compareDocumentPosition(b.element) & Node.DOCUMENT_POSITION_FOLLOWING
+          ? -1
+          : 1
+        : 0,
+    );
+    // A change that only takes away: the pointer goes where it stood.
+    if (plans.length === 0) {
+      for (const element of log.gone) {
+        const rect = before.get(element);
+        if (rect)
+          plans.push({
+            kind: "remove",
+            element: null,
+            box: pageBox(rect),
+            weight: 1,
+            at: 0,
+            span: 0,
+          });
+      }
+      plans.sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+    }
+    const kept = plans.slice(0, WALK_STEPS_MAX);
+    const weights = kept.reduce((sum, plan) => sum + (plan.quiet ? 0 : plan.weight), 0);
+    const unit = weights === 0 ? 0 : Math.min(WALK_STEP_MAX_MS, WALK_SPAN_MS / weights);
+    let at = WALK_FIRST_MS;
+    for (const plan of kept) {
+      plan.at = Math.round(at);
+      if (plan.quiet) continue;
+      plan.span = Math.round(plan.weight * unit);
+      at += plan.weight * unit;
+    }
+    return kept;
+  };
+
+  /** The walk as the canvas reads it (`WalkStep`); a still one has no times. */
+  const stepsOf = (plans: WalkPlan[], animated: boolean) =>
+    plans
+      .filter((plan) => !plan.quiet)
+      .map((plan) => ({
+        kind: plan.kind,
+        at: animated ? plan.at : 0,
+        span: animated ? plan.span : 0,
+        box: plan.box,
+        ...(plan.typing ? { lines: plan.typing.lines } : {}),
+      }));
+
+  const settle = (log: MorphLog, before: Map<Element, DOMRect>) => {
+    const added = new Set(log.added);
+    const plans = walkPlan(log, before);
+    const planned = new Set(plans.map((plan) => plan.element));
+    const start = performance.now();
+    for (const plan of plans) {
+      const element = plan.element;
+      if (!element) continue;
+      if (plan.kind === "add") {
+        // A new element draws in as the pointer reaches it.
+        const still = getComputedStyle(element).translate === "none";
+        element.animate(
+          still
+            ? [
+                { opacity: 0, translate: "0 6px" },
+                { opacity: 1, translate: "0 0" },
+              ]
+            : [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 280, delay: plan.at, easing: EASE, fill: "backwards" },
+        );
+      } else if (plan.typing) {
+        const { text, prefix, middle, suffix, was } = plan.typing;
+        text.nodeValue = prefix + was + suffix;
+        typing.push({
+          text,
+          prefix,
+          middle,
+          suffix,
+          start: start + plan.at,
+          span: Math.max(80, plan.span),
+        });
+      }
+    }
+    if (typing.length > 0 && !typingFrame) typingFrame = requestAnimationFrame(typeOn);
+    // A changed look eases from the old values, when the pointer gets there.
+    const when = new Map(plans.map((plan) => [plan.element, plan.at]));
     for (const { element, before: was } of log.changed) {
       if (!element.isConnected) continue;
       const now = easedOf(element);
@@ -463,9 +748,15 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         }
       }
       if (Object.keys(from).length > 0) {
-        element.animate([from, to], { duration: 220, easing: EASE });
+        element.animate([from, to], {
+          duration: 220,
+          delay: planned.has(element) ? (when.get(element) ?? 0) : 0,
+          easing: EASE,
+          fill: "backwards",
+        });
       }
     }
+    if (plans.length > 0) post({ kind: "walk", animated: true, steps: stepsOf(plans, true) });
     // Moved elements ease to their place; inside a moved one, only that one moves.
     const moved = new Map<Element, { dx: number; dy: number }>();
     let count = 0;
@@ -582,6 +873,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     }
     const element = elementsOf(node)[0];
     if (!(element instanceof HTMLElement)) return;
+    // Words a walk is typing in stand whole before the person types.
+    finishTyping();
     if (!editing || editing.element !== element) {
       editText(null, undefined);
       editing = { element, html: element.innerHTML, typed: false };
@@ -594,10 +887,21 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     queueMeasure();
   };
 
+  // Which empty places stand as spots: every one while a component is dragged over the page, and
+  // the selected instances'. A morph draws them hidden again, so it shows them again after.
+  let places = { all: false, nodes: new Set<string>() };
+  const showPlaces = () => {
+    for (const spot of Array.from(document.querySelectorAll("[data-empty-place]"))) {
+      const shown = places.all || places.nodes.has(spot.getAttribute("data-node") ?? "");
+      spot.toggleAttribute("hidden", !shown);
+      spot.toggleAttribute("data-mate-place-shown", shown);
+    }
+  };
+
   // ── Questions ──────────────────────────────────────────────────────────────────────────────
 
   const hit = (x: number, y: number) => {
-    const chain: Array<{ node: string; box: object }> = [];
+    const chain: Array<{ node: string; box: object; place?: string }> = [];
     // What a hand drags travels under the pointer: the question is what lies beneath it.
     const dragged = [...previewed.keys()];
     const top = document
@@ -608,6 +912,14 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
           !dragged.some((carried) => carried.contains(element)),
       );
     let current = top ? top.closest("[data-node]") : null;
+    // An empty place shown as a spot answers for its instance, with its own name and box.
+    const place = top?.getAttribute("data-empty-place");
+    if (top && place !== null && place !== undefined && current === top) {
+      const node = top.getAttribute("data-node")!;
+      const box = boxOf([top]);
+      if (box) chain.unshift({ node, box, place });
+      current = top.parentElement ? top.parentElement.closest("[data-node]") : null;
+    }
     while (current && current !== document.body) {
       const node = current.getAttribute("data-node")!;
       if (chain[0]?.node !== node) {
@@ -807,6 +1119,11 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         break;
       case "arrange":
         arrange(message.moves as Record<string, readonly [number, number]>);
+        break;
+      case "places":
+        places = { all: message.all === true, nodes: new Set(message.nodes as string[]) };
+        showPlaces();
+        queueMeasure();
         break;
       case "text-edit":
         editText(message.node as string | null, message.text as string | undefined);

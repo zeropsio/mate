@@ -1,7 +1,7 @@
 /**
  * The canvas's two menus over one list of acts (`canvasActs.ts`): the command list ⌘P opens, every
  * act with its key, found by its name; and the menu a right press opens where it was pressed, the
- * acts on what is selected and Copy as HTML.
+ * acts on what is selected, Copy as first.
  */
 import { memo, useMemo, useState } from "react";
 
@@ -18,18 +18,20 @@ import {
   CommandPanel,
   CommandShortcut,
 } from "~/components/ui/command";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuShortcut } from "~/components/ui/menu";
-
-import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuShortcut,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+} from "~/components/ui/menu";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import {
-  actById,
-  CANVAS_ACTS,
-  selectedSource,
-  type CanvasAct,
-  type CanvasActHost,
-} from "./canvasActs";
+import { COPY_ACT_IDS } from "../io/exportActs";
+import { actById, CANVAS_ACTS, type CanvasAct, type CanvasActHost } from "./canvasActs";
 
 export const CanvasMenus = memo(function CanvasMenus({
   host,
@@ -72,7 +74,8 @@ function CommandList_({
     const words = query.trim().toLowerCase();
     const found = CANVAS_ACTS.filter(
       (act) =>
-        (act.offered?.(host) ?? true) && (words === "" || act.name.toLowerCase().includes(words)),
+        (act.offered?.(host, session) ?? true) &&
+        (words === "" || act.name.toLowerCase().includes(words)),
     );
     const byGroup = new Map<string, CanvasAct[]>();
     for (const act of found) byGroup.set(act.group, [...(byGroup.get(act.group) ?? []), act]);
@@ -129,19 +132,21 @@ function CommandList_({
 
 // ── A right press ──────────────────────────────────────────────────────────────────────────────
 
-/** The acts under a right press, in sections; Copy as HTML stands first. */
+/** The acts under a right press, in sections; Copy as stands first. */
 const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["duplicate", "delete"],
   ["group", "ungroup", "frame-selection", "make-component", "flex-layout"],
-  ["front", "forward", "backward", "back"],
+  ["front", "forward", "backward", "back", "place-freely"],
   ["flip-x", "flip-y"],
   ["picture-picture", "picture-drawing", "picture-another", "picture-cutout"],
+  ["library-take-in"],
   ["zoom-selection", "ask"],
 ];
 const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["delete"],
   ["align-left", "align-center", "align-right", "align-top", "align-middle", "align-bottom"],
   ["distribute-x", "distribute-y", "tidy"],
+  ["play", "present"],
   ["zoom-selection", "ask"],
 ];
 
@@ -169,11 +174,14 @@ function ContextMenu({
     .map((ids) =>
       ids.flatMap((id) => {
         const act = actById(id);
-        return act && (act.offered?.(host) ?? true) && act.can(session) ? [act] : [];
+        return act && (act.offered?.(host, session) ?? true) && act.can(session) ? [act] : [];
       }),
     )
     .filter((acts) => acts.length > 0);
-  const source = selectedSource(session);
+  const copies = COPY_ACT_IDS.flatMap((id) => {
+    const act = actById(id);
+    return act && act.can(session) ? [act] : [];
+  });
   // The menu stands where the press was, as a point on the screen.
   const anchor = useMemo(
     () => ({
@@ -197,20 +205,22 @@ function ContextMenu({
       open
     >
       <MenuPopup align="start" anchor={anchor} side="bottom" sideOffset={2}>
-        {source !== null ? (
-          <MenuItem
-            onClick={() => {
-              store.getState().setMenu(null);
-              void writeTextToClipboard(source);
-            }}
-          >
-            Copy as HTML
-          </MenuItem>
+        {copies.length > 0 ? (
+          <MenuSub>
+            <MenuSubTrigger>Copy as</MenuSubTrigger>
+            <MenuSubPopup>
+              {copies.map((act) => (
+                <MenuItem key={act.id} onClick={() => run(act)}>
+                  {act.name.replace(/^Copy as /u, "")}
+                </MenuItem>
+              ))}
+            </MenuSubPopup>
+          </MenuSub>
         ) : null}
         {sections.map((acts, index) => (
           <MenuGroupRows
             acts={acts}
-            first={index === 0 && source === null}
+            first={index === 0 && copies.length === 0}
             key={acts[0]!.id}
             onRun={run}
           />

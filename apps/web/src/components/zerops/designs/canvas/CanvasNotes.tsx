@@ -68,9 +68,6 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   const person = useDesignSession((s) => s.person);
   /** A writer as this person reads it: their own notes say You. */
   const whoWrote = (by: string) => (by === "" ? "Someone" : by === person ? "You" : by);
-  const pinnedTitle = useDesignSession((s) =>
-    note.screen === null ? null : (s.tree(note.screen)?.head.title ?? note.screen),
-  );
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const changeManifest = useDesignSession((s) => s.changeManifest);
   const store = useDesignSessionStore();
@@ -222,8 +219,9 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           }
           onPointerDown={drag}
         >
-          <Text truncate variant="meta">
-            {pinnedTitle === null ? whoWrote(note.by) : `${whoWrote(note.by)} · on ${pinnedTitle}`}
+          {/* Where it is pinned shows by where it stands; the head says only who wrote it. */}
+          <Text truncate variant="label">
+            {whoWrote(note.by)}
           </Text>
           {mayEdit ? (
             <NoteMenu
@@ -260,28 +258,31 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
             <Text variant="remark">{one.text}</Text>
           </div>
         ))}
-        {mayEdit && note.text !== "" ? (
-          <Input
-            aria-label="Reply"
-            onBlur={answer}
-            onChange={(event) => setReply(event.target.value)}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Enter") answer();
-              if (event.key === "Escape") event.currentTarget.blur();
-            }}
-            placeholder="Reply"
-            size="sm"
-            value={reply}
-          />
-        ) : null}
-        {onAsk && mate && (text || note.text) ? (
-          <span>
-            <Button onClick={() => void ask()} size="sm" variant="secondary">
-              Ask {mate}
-            </Button>
-          </span>
-        ) : null}
+        {/* One line at its foot: an answer among people, and the press that hands it to the Mate. */}
+        <div className="flex items-center gap-2 empty:hidden">
+          {mayEdit && note.text !== "" ? (
+            <Input
+              aria-label="Reply"
+              onBlur={answer}
+              onChange={(event) => setReply(event.target.value)}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === "Enter") answer();
+                if (event.key === "Escape") event.currentTarget.blur();
+              }}
+              placeholder="Reply"
+              size="sm"
+              value={reply}
+            />
+          ) : null}
+          {onAsk && mate && (text || note.text) ? (
+            <span className="shrink-0">
+              <Button onClick={() => void ask()} size="sm" variant="secondary">
+                Ask {mate}
+              </Button>
+            </span>
+          ) : null}
+        </div>
       </Card>
     </div>
   );

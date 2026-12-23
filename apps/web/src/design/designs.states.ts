@@ -5,12 +5,14 @@ export default {
   title: "Designs",
   area: "Conversation",
   states: [
-    { id: "empty", group: wayIn, label: "No design yet" },
-    { id: "styles", group: wayIn, label: "Picking a style" },
+    { id: "empty", group: wayIn, label: "No design yet: the name and the wall to start from" },
     { id: "several", group: wayIn, label: "Three designs" },
+    { id: "new", group: wayIn, label: "A new design beside three: its name and the wall" },
     { id: "elsewhere", group: wayIn, label: "One not in the project" },
     { id: "one-open", group: open, label: "Checkout open, the conversation beside it" },
+    { id: "newer-than-draft", group: open, label: "Drawn on since its Draft went to review" },
     { id: "chip", group: open, label: "The Hero pointed at: a chip in the composer" },
     { id: "sent", group: open, label: "The message sent with its chip" },
+    { id: "at", group: open, label: "@b in the composer: the Bag, the Button, then files" },
   ],
 } as const;

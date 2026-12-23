@@ -1,0 +1,94 @@
+/**
+ * Export, the inspector's last section, as in Figma: a row per file to make (its format, its scale
+ * for a picture), + adds one, and one press makes them all for what is selected. The rows stay as
+ * the person left them from one selection to the next (`exportRows`).
+ */
+import { DownloadIcon, MinusIcon, PlusIcon } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+
+import { Button } from "~/components/ui/button";
+import { Spinner } from "~/components/ui/spinner";
+
+import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { ChoiceSelect, IconPress, InspectorSection } from "../inspector/InspectorParts";
+import {
+  EXPORT_FORMATS,
+  exportedWords,
+  exportSelection,
+  FORMAT_NAMES,
+  isPictureFormat,
+  readExportRows,
+  setExportRows,
+  watchExportRows,
+  type ExportFormat,
+  type ExportSetting,
+} from "./exportActs";
+
+const SCALES = ["1", "2", "3"] as const;
+
+export function ExportSection() {
+  const store = useDesignSessionStore();
+  const settings = useSyncExternalStore(watchExportRows, readExportRows);
+  const words = useDesignSession(exportedWords);
+  const [busy, setBusy] = useState(false);
+  const change = (index: number, next: Partial<ExportSetting>) =>
+    setExportRows(settings.map((row, at) => (at === index ? { ...row, ...next } : row)));
+  return (
+    <InspectorSection
+      actions={
+        <IconPress
+          icon={<PlusIcon />}
+          name="Add an export"
+          onPress={() => setExportRows([...settings, { format: "png", scale: 1 }])}
+        />
+      }
+      title="Export"
+    >
+      {settings.map((row, index) => (
+        <div className="flex items-center gap-1.5" key={index}>
+          <div className="w-16 shrink-0">
+            {isPictureFormat(row.format) ? (
+              <ChoiceSelect
+                choices={SCALES.map((scale) => ({ value: scale, label: `${scale}×` }))}
+                name="Scale"
+                onChoose={(scale) => change(index, { scale: Number(scale) })}
+                value={String(row.scale) as (typeof SCALES)[number]}
+              />
+            ) : null}
+          </div>
+          <div className="min-w-0 flex-1">
+            <ChoiceSelect<ExportFormat>
+              choices={EXPORT_FORMATS.map((format) => ({
+                value: format,
+                label: FORMAT_NAMES[format],
+              }))}
+              name="Format"
+              onChoose={(format) => change(index, { format })}
+              value={row.format}
+            />
+          </div>
+          <IconPress
+            icon={<MinusIcon />}
+            name="Remove this export"
+            onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
+          />
+        </div>
+      ))}
+      {settings.length > 0 ? (
+        <Button
+          aria-busy={busy || undefined}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void exportSelection(store, settings).finally(() => setBusy(false));
+          }}
+          size="sm"
+          variant="secondary"
+        >
+          {busy ? <Spinner /> : <DownloadIcon />}
+          Export {words}
+        </Button>
+      ) : null}
+    </InspectorSection>
+  );
+}

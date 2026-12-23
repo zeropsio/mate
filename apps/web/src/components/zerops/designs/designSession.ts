@@ -42,8 +42,9 @@ import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { revertChange } from "./canvas/textPatch";
-import type { NodeLook, ToFrame } from "./frame/protocol";
-import type { DesignEdit, DesignHand, DesignSource } from "./source";
+import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
+import { whoWrote } from "./people/whoWrote";
+import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,8 @@ export type CanvasDrag =
         readonly index: number;
         readonly line: Box | null;
         readonly outline: Box | null;
+        /** Dropped on a component's empty place: that place's name (`""`: the default). */
+        readonly place?: string;
       } | null;
       /** Snapping and distance guides, in the screen's own pixels. */
       readonly guides: ReadonlyArray<CanvasGuide>;
@@ -142,6 +145,17 @@ export type CanvasDrag =
       /** Where the next point would go, for the line to it. */
       readonly hover: Point | null;
       readonly editing: NodeId | null;
+    }
+  /**
+   * A prototype link pulled from an element to another screen: the pointer's place in the world,
+   * and the screen it would lead to, if a drop there makes one.
+   */
+  | {
+      readonly kind: "link";
+      readonly screen: string;
+      readonly node: NodeId;
+      readonly to: Point;
+      readonly over: string | null;
     };
 
 /** A point of a pen path with its curve handles, absolute in the screen's pixels. */
@@ -178,9 +192,19 @@ export interface DesignNotice {
 }
 
 /** A frame as the session talks to it; the canvas registers each screen's. */
+/** A hand on the screen it works on now. */
+export type PlacedHand = DesignHand & { readonly screen: string };
+
+/** Somebody else's change to a screen, walked by the frame: where it landed and when. */
+export interface FrameWalk {
+  /** False with less motion: one still mark where the change ends. */
+  readonly animated: boolean;
+  readonly steps: ReadonlyArray<WalkStep>;
+}
+
 export interface FramePort {
   readonly post: (message: ToFrame) => void;
-  readonly hit: (point: Point) => Promise<ReadonlyArray<{ node: NodeId; box: Box }>>;
+  readonly hit: (point: Point) => Promise<ReadonlyArray<HitNode>>;
   readonly looks: (nodes: ReadonlyArray<NodeId>) => Promise<ReadonlyArray<NodeLook>>;
 }
 
@@ -188,7 +212,13 @@ export interface DesignSessionState {
   readonly path: string;
   readonly sourceState: DesignSource["state"];
   readonly mayEdit: boolean;
-  readonly hands: ReadonlyArray<DesignHand>;
+  /**
+   * Who is drawing, each on the screen it works on now: where its calls said, or the screen whose
+   * file changed under its turn (`whoWrote`). A turn that touched no screen yet is not here.
+   */
+  readonly hands: ReadonlyArray<PlacedHand>;
+  /** The design it uses as its library, as it stands; null for none. Never written through here. */
+  readonly library: DesignLibrary | null;
   /** Every file as shown: the source's, with unconfirmed edits laid over. */
   readonly files: ReadonlyMap<string, DesignText>;
   /** Screen files in their order on the canvas. */
@@ -307,6 +337,8 @@ export interface DesignSessionActions {
   readonly removeFiles: (files: ReadonlyArray<string>) => void;
   /** Puts a picture or font into the design; answers its file name. */
   readonly putAsset: (file: File) => Promise<string>;
+  /** A picture's or font's address as a page loads it now (`composeScreen`'s `assetUrl`). */
+  readonly assetUrl: (file: string) => string | null;
   /** The app's own files beside the design whose paths match; none where the source has no app. */
   readonly appFiles: (query: string) => Promise<ReadonlyArray<string>>;
   /** One of the app's files, whole; null when it cannot be read. */
@@ -334,8 +366,14 @@ export interface DesignSessionActions {
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
   /** Moves screens on the canvas: their places go into `design.json`. */
   readonly placeScreens: (moves: ReadonlyMap<string, Point>) => void;
-  /** Changes `design.json` through the same queue as every write. */
-  readonly changeManifest: (change: (manifest: DesignManifest) => DesignManifest) => void;
+  /**
+   * Changes `design.json` through the same queue as every write. `history: false` for the canvas's
+   * own record (a link seen in step): no step the person's undo takes back.
+   */
+  readonly changeManifest: (
+    change: (manifest: DesignManifest) => DesignManifest,
+    options?: { readonly history?: boolean },
+  ) => void;
   /** Writes a whole new file (a pasted screen, a new part); base null. */
   readonly createFile: (file: string, text: string) => void;
   /** ⌘Z: takes back the person's own newest change; somebody else's never. */
@@ -348,6 +386,12 @@ export interface DesignSessionActions {
   /** The tree of a screen as shown; cached by text. */
   readonly tree: (screen: string) => ScreenTree | null;
   readonly registerFrame: (screen: string, port: FramePort | null) => void;
+  /** A frame walked somebody else's change: told to everyone who hears walks. */
+  readonly walked: (screen: string, walk: FrameWalk) => void;
+  /** Hears every screen's walks; the answer stops hearing. Nothing is kept. */
+  readonly onWalk: (listener: (screen: string, walk: FrameWalk) => void) => () => void;
+  /** The hand that made a screen's last change no person on this canvas made, if one did. */
+  readonly writerOf: (screen: string) => string | null;
   readonly frame: (screen: string) => FramePort | null;
 }
 
@@ -379,13 +423,14 @@ type PendingOp = {
 
 /** How long the view takes to glide to a place it is asked to show. */
 const GLIDE_MS = 420;
+/** A view that follows arriving screens moves quicker than one the person asked for. */
+const REFIT_GLIDE_MS = 250;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** How long changes by the same hand to the same file count as one for undo. */
 const ONE_CHANGE_MS = 2500;
 const HISTORY_HELD = 200;
 /** The least zoom at which a whole design is still worth showing on opening. */
-const READABLE_ZOOM = 0.12;
 const TREES_HELD = 64;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -423,6 +468,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
   let noticeId = 0;
   const ownRevisions = new Set<string>();
   const frames = new Map<string, FramePort>();
+  const walkers = new Set<(screen: string, walk: FrameWalk) => void>();
   const trees = new Map<string, ScreenTree>();
   /** A zoom to the selection asked before its elements were measured, with its options. */
   let fitWaiting: { readonly upTo?: number } | null = null;
@@ -430,6 +476,21 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
   const heldHeights = new Map<string, number>();
   /** The screen the followed hand was last seen on. */
   let followedScreen: string | null = null;
+  /**
+   * Screens a hand's turn changed though its calls named none: the hand stands there until its
+   * calls name another (`over` is what they named when the change came).
+   */
+  const claims = new Map<string, { screen: string; over: string | null }>();
+  /** Who made each screen's last change that no person here made. */
+  const lastWriter = new Map<string, string>();
+  const placeHands = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<PlacedHand> => {
+    for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
+    return hands.flatMap((hand) => {
+      const claim = claims.get(hand.id);
+      const screen = claim && claim.over === hand.screen ? claim.screen : hand.screen;
+      return screen === null ? [] : [{ ...hand, screen }];
+    });
+  };
   /** Places already shown, so a new screen never moves another. */
   const held = new Map<string, Point>();
 
@@ -474,29 +535,15 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
     ];
 
     /**
-     * The first view of a design, and the view that follows it: the screens being drawn, if any;
-     * else the whole design, down to about 12 %; a bigger one shows as many whole screens as fit
-     * from the first, in reading order. A first view never passes 100 %.
+     * The first view of a design, and the view that follows it while the person has not moved it:
+     * the whole design, however small it must stand, never past 100 %.
      */
     const openingView = (state: DesignSessionState): CanvasView | null => {
-      const boxes = wholeDesign(state);
-      const all = unionBox(boxes);
-      if (!all) return null;
-      const drawn = unionBox(state.hands.flatMap((hand) => screenBox(state, hand.screen) ?? []));
-      if (drawn) return viewToFit(drawn, 1);
-      const whole = viewToFit(all, 1);
-      if (whole.zoom >= READABLE_ZOOM) return whole;
-      const inOrder = boxes.toSorted((a, b) => a.y - b.y || a.x - b.x);
-      let shown = inOrder[0]!;
-      for (const box of inOrder.slice(1)) {
-        const wider = unionBox([shown, box])!;
-        if (viewToFit(wider, 1).zoom < READABLE_ZOOM) break;
-        shown = wider;
-      }
-      return viewToFit(shown, 1);
+      const all = unionBox(wholeDesign(state));
+      return all ? viewToFit(all, 1) : null;
     };
 
-    const glideView = (to: CanvasView) => {
+    const glideView = (to: CanvasView, ms = GLIDE_MS) => {
       stopGlide();
       const from = get().view;
       if (prefersReducedMotion() || typeof requestAnimationFrame === "undefined") {
@@ -514,7 +561,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       const a = centre(from);
       const b = centre(to);
       const step = (now: number) => {
-        const t = easeOut(Math.min(1, (now - start) / GLIDE_MS));
+        const t = easeOut(Math.min(1, (now - start) / ms));
         const zoom = t === 1 ? to.zoom : from.zoom * (to.zoom / from.zoom) ** t;
         const x = a.x + (b.x - a.x) * t;
         const y = a.y + (b.y - a.y) * t;
@@ -830,8 +877,9 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
     return {
       path: source.path,
       sourceState: source.state,
+      library: source.library ?? null,
       mayEdit: source.mayEdit && source.state === "live",
-      hands: source.hands,
+      hands: placeHands(source.hands),
       files: new Map(),
       screens: [],
       manifest: readManifest(null),
@@ -884,7 +932,17 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
           }
           if (!ownRevisions.has(text.revision) && was?.text !== text.text) {
             changes.push({ file, before: was?.text ?? null, after: text.text });
-            byFile.set(file, next.hands.find((hand) => hand.screen === file)?.name ?? null);
+            // The file on disk is the truth of a write, whatever wrote it: a running turn's hand,
+            // unless the server says a person, another Mate or the server itself made it.
+            const writer =
+              confirmed.size === 0 || text.by !== undefined ? null : whoWrote(next.hands, file);
+            if (!writer) lastWriter.delete(file);
+            else {
+              lastWriter.set(file, writer.id);
+              if (writer.screen !== file)
+                claims.set(writer.id, { screen: file, over: writer.screen });
+            }
+            byFile.set(file, writer?.name ?? null);
           }
         }
         for (const file of confirmed.keys()) {
@@ -904,7 +962,8 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
           sourceState: next.state,
           // While the Mate is away a write cannot land: the files are for looking.
           mayEdit: next.mayEdit && next.state === "live",
-          hands: next.hands,
+          hands: placeHands(next.hands),
+          library: next.library ?? null,
         });
         for (const words of dropped) say(words);
         // The first files are where the session starts, not a change.
@@ -914,7 +973,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         }
         const { following } = get();
         if (following) {
-          const hand = next.hands.find((h) => h.id === following);
+          const hand = get().hands.find((h) => h.id === following);
           if (!hand) set({ following: null });
           else if (hand.screen !== followedScreen) {
             // The view moves when the hand goes to another screen, not with each of its writes.
@@ -1101,8 +1160,10 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         if (view) set({ view, fitting: true });
       },
       refit: () => {
-        if (!get().fitting) return;
-        const view = openingView(get());
+        const state = get();
+        // Never under a hand at work: the view follows once the words or the drag are let go.
+        if (!state.fitting || state.drag !== null || state.editingText !== null) return;
+        const view = openingView(state);
         if (!view) return;
         const now = get().view;
         if (
@@ -1112,9 +1173,10 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         ) {
           return;
         }
-        glideView(view);
+        glideView(view, REFIT_GLIDE_MS);
       },
       putAsset: (file) => latest.putAsset(file),
+      assetUrl: (file) => latest.assets.get(file.replace(/^\.\//u, ""))?.url ?? null,
       appFiles: (query) => latest.appFiles?.(query) ?? Promise.resolve([]),
       appFile: (path) => latest.appFile?.(path) ?? Promise.resolve(null),
       removeFiles: (gone) => {
@@ -1237,15 +1299,18 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
           places: { ...manifest.places, ...Object.fromEntries(moves) },
         }));
       },
-      changeManifest: (change) => {
+      changeManifest: (change, options) => {
         const before = get().files.get("design.json")?.text ?? null;
         const after = writeManifest(before, change(readManifest(before)));
         if (after === before) return;
-        const entry = record({ by: "You", files: [{ file: "design.json", before, after }] });
+        const entry =
+          options?.history === false
+            ? undefined
+            : record({ by: "You", files: [{ file: "design.json", before, after }] });
         queue([
           {
             id: ++opId,
-            change: entry,
+            ...(entry === undefined ? {} : { change: entry }),
             kind: "transform",
             file: "design.json",
             refused: "The design's places could not be saved.",
@@ -1283,6 +1348,16 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         else frames.delete(screen);
       },
       frame: (screen) => frames.get(screen) ?? null,
+      walked: (screen, walk) => {
+        for (const listener of walkers) listener(screen, walk);
+      },
+      writerOf: (screen) => lastWriter.get(screen) ?? null,
+      onWalk: (listener) => {
+        walkers.add(listener);
+        return () => {
+          walkers.delete(listener);
+        };
+      },
     };
   });
   store.getState().sync(source);

@@ -22,8 +22,11 @@ import {
   type PictureAct,
   type PictureTarget,
 } from "../pictures/pictures.logic";
+import { libraryPartSelected } from "../libraries/library.logic";
 import { openNotesAsk } from "../versions/notesAsk";
 import { screensSplitAsk, versionsOfAsk } from "../versions/versions.logic";
+import { EXPORT_ACTS } from "../io/exportActs";
+import { PLAY_ACTS } from "../io/playing";
 import { unionOf } from "./geometry";
 
 /** What the canvas's host does for an act it cannot do itself. */
@@ -43,7 +46,8 @@ export type CanvasActGroup =
   | "Arrange"
   | "Align"
   | "Screens"
-  | "View";
+  | "View"
+  | "Export";
 
 export interface CanvasAct {
   readonly id: string;
@@ -53,15 +57,21 @@ export interface CanvasAct {
   readonly keys: string | null;
   /** Whether it can act on what is selected now; an act that cannot stays listed, disabled. */
   readonly can: (session: DesignSession) => boolean;
-  /** Whether it is offered at all here (the agent behind the composer can do it); absent: always. */
-  readonly offered?: (host: CanvasActHost) => boolean;
+  /**
+   * Whether it is offered at all here: the agent behind the composer can do it, it fits this
+   * design (its opposite is offered instead). Absent: always.
+   */
+  readonly offered?: (host: CanvasActHost, session: DesignSession) => boolean;
   readonly run: (store: DesignSessionStore, host: CanvasActHost) => void;
 }
 
 /** A key as the keys table matches it. */
 export interface CanvasKey {
   readonly code: string;
+  /** ⌘ or ⌃. */
   readonly meta: boolean;
+  /** ⌃ itself: the Figma keys that take it (tidy up, spread) are told from their ⌘ siblings. */
+  readonly ctrl?: boolean;
   readonly shift: boolean;
   readonly alt: boolean;
 }
@@ -73,6 +83,8 @@ const picked = (session: DesignSession) =>
 const anyPicked = (session: DesignSession) => picked(session) !== null;
 const editsPicked = (session: DesignSession) => session.mayEdit && anyPicked(session);
 const always = () => true;
+const nodesPicked = (session: DesignSession, least: number) =>
+  session.mayEdit && (picked(session)?.nodes.length ?? 0) >= least;
 const screensPicked = (session: DesignSession, least: number) =>
   session.mayEdit &&
   session.selection.kind === "screens" &&
@@ -113,6 +125,20 @@ async function askPicture(store: DesignSessionStore, host: CanvasActHost, act: P
   const [look] = await looksOf(store, nodes.screen, nodes.nodes);
   if (!look) return;
   host.ask?.(pictureAsk({ act, target, width: look.box.width, height: look.box.height }));
+}
+
+/** The library's component selected becomes the design's own file: same tag, so nothing else changes. */
+function takeInComponent(store: DesignSessionStore) {
+  const session = store.getState();
+  const file = libraryPartSelected(session);
+  const text = file === null ? undefined : session.library?.files.get(file)?.text;
+  if (file === null || text === undefined) return;
+  session.createFile(file, text);
+}
+
+/** Whether the project's other designs are offered this one's components and variables. */
+function setOffered(store: DesignSessionStore, isLibrary: boolean) {
+  store.getState().changeManifest((manifest) => ({ ...manifest, isLibrary }));
 }
 
 const pictureAct = (act: PictureAct, name: string): CanvasAct => ({
@@ -373,6 +399,101 @@ async function pickColour(store: DesignSessionStore) {
   });
 }
 
+/** Equal gaps between three or more elements (free ones) or screens along one axis. */
+async function distribute(store: DesignSessionStore, axis: "x" | "y") {
+  const session = store.getState();
+  if (session.selection.kind === "screens") {
+    distributeScreens(store, axis);
+    return;
+  }
+  const nodes = picked(session);
+  if (!nodes || nodes.nodes.length < 3) return;
+  const looks = (await looksOf(store, nodes.screen, nodes.nodes)).toSorted(
+    (a, b) => a.box[axis] - b.box[axis],
+  );
+  if (!looks.every(isFree)) {
+    store
+      .getState()
+      .say("Spreading evenly moves free elements; these stand in their parent's flow.");
+    return;
+  }
+  const size = axis === "x" ? "width" : "height";
+  const first = looks[0]!.box;
+  const last = looks.at(-1)!.box;
+  const used = looks.reduce((sum, look) => sum + look.box[size], 0);
+  const gap = (last[axis] + last[size] - first[axis] - used) / (looks.length - 1);
+  let cursor = first[axis];
+  const edits: ScreenEdit[] = looks.map((look) => {
+    const parent = look.parent?.box ?? { x: 0, y: 0 };
+    const at = cursor;
+    cursor += look.box[size] + gap;
+    return {
+      kind: "style",
+      nodes: [look.node],
+      set: axis === "x" ? { left: px(at - parent.x) } : { top: px(at - parent.y) },
+    };
+  });
+  store.getState().edit(nodes.screen, edits);
+}
+
+/**
+ * An element out of its parent's flow (Figma's absolute position): it stays where it shows, its
+ * siblings close up, and a parent that places nothing freely yet becomes the one it is placed in.
+ */
+async function placeFreely(store: DesignSessionStore) {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  if (looks.length === 0) return;
+  const tree = store.getState().tree(nodes.screen);
+  const edits: ScreenEdit[] = [];
+  const parents = new Set<NodeId>();
+  for (const look of looks) {
+    const parent = tree?.nodes.get(look.node)?.parent;
+    if (parent && parent !== tree?.body && look.parent?.position === "static") parents.add(parent);
+    const origin = look.parent?.box ?? { x: 0, y: 0 };
+    edits.push({
+      kind: "style",
+      nodes: [look.node],
+      set: {
+        position: "absolute",
+        left: px(look.box.x - origin.x),
+        top: px(look.box.y - origin.y),
+        width: px(look.box.width),
+      },
+    });
+  }
+  if (parents.size > 0)
+    edits.unshift({ kind: "style", nodes: [...parents], set: { position: "relative" } });
+  store.getState().edit(nodes.screen, edits);
+}
+
+/** A style copied (⌥⌘C): the element's classes and its own style, as the file writes them. */
+let copiedStyle: { readonly className: string | null; readonly style: string | null } | null = null;
+
+function copyStyle(store: DesignSessionStore) {
+  const session = store.getState();
+  const nodes = picked(session);
+  const node = nodes ? session.tree(nodes.screen)?.nodes.get(nodes.nodes[0]!) : undefined;
+  if (!node) return;
+  copiedStyle = {
+    className: node.attributes.get("class") ?? null,
+    style: node.attributes.get("style") ?? null,
+  };
+  session.say("Style copied: ⌥⌘V puts it on what you select.");
+}
+
+/** ⌥⌘V: the copied style on every selected element, its own look replaced. */
+function pasteStyle(store: DesignSessionStore) {
+  const session = store.getState();
+  const nodes = picked(session);
+  if (!nodes || !copiedStyle) return;
+  session.edit(nodes.screen, [
+    { kind: "attribute", nodes: nodes.nodes, name: "class", value: copiedStyle.className },
+    { kind: "attribute", nodes: nodes.nodes, name: "style", value: copiedStyle.style },
+  ]);
+}
+
 // ── Acts on screens ────────────────────────────────────────────────────────────────────────────
 
 const pickedScreens = (session: DesignSession): Array<{ file: string; box: Box }> =>
@@ -567,6 +688,30 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => void addFlexLayout(store),
   },
   {
+    id: "place-freely",
+    name: "Place freely in its parent",
+    group: "Arrange",
+    keys: null,
+    can: editsPicked,
+    run: (store) => void placeFreely(store),
+  },
+  {
+    id: "back-in-flow",
+    name: "Put back in its parent's flow",
+    group: "Arrange",
+    keys: null,
+    can: editsPicked,
+    run: (store) => {
+      const nodes = picked(store.getState());
+      if (!nodes) return;
+      store.getState().edit(nodes.screen, {
+        kind: "style",
+        nodes: nodes.nodes,
+        set: { position: null, left: null, top: null },
+      });
+    },
+  },
+  {
     id: "flip-x",
     name: "Flip horizontally",
     group: "Arrange",
@@ -622,19 +767,35 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   alignAct("bottom", "Align bottom", "⌥S"),
   {
     id: "distribute-x",
-    name: "Distribute screens horizontally",
-    group: "Screens",
-    keys: null,
-    can: (session) => screensPicked(session, 3),
-    run: (store) => distributeScreens(store, "x"),
+    name: "Spread evenly across",
+    group: "Align",
+    keys: "⌃⌥H",
+    can: (session) => screensPicked(session, 3) || nodesPicked(session, 3),
+    run: (store) => void distribute(store, "x"),
   },
   {
     id: "distribute-y",
-    name: "Distribute screens vertically",
-    group: "Screens",
-    keys: null,
-    can: (session) => screensPicked(session, 3),
-    run: (store) => distributeScreens(store, "y"),
+    name: "Spread evenly down",
+    group: "Align",
+    keys: "⌃⌥V",
+    can: (session) => screensPicked(session, 3) || nodesPicked(session, 3),
+    run: (store) => void distribute(store, "y"),
+  },
+  {
+    id: "copy-style",
+    name: "Copy style",
+    group: "Edit",
+    keys: "⌥⌘C",
+    can: (session) => picked(session)?.nodes.length === 1,
+    run: (store) => copyStyle(store),
+  },
+  {
+    id: "paste-style",
+    name: "Paste style",
+    group: "Edit",
+    keys: "⌥⌘V",
+    can: (session) => editsPicked(session) && copiedStyle !== null,
+    run: (store) => pasteStyle(store),
   },
   {
     id: "tidy",
@@ -683,6 +844,60 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: null,
     can: (session) => session.mayEdit && session.manifest.notes.some((note) => !note.done),
     run: (store, host) => host.ask?.(openNotesAsk(store.getState().manifest.notes)),
+  },
+  {
+    id: "library-use",
+    name: "Use a library…",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (_host, session) => session.manifest.library === null,
+    run: (store) => store.getState().setColumnPage("components"),
+  },
+  {
+    id: "code-bring-in",
+    name: "Bring in components from the app…",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (host) => host.ask !== undefined,
+    run: (store) => store.getState().setColumnPage("components"),
+  },
+  {
+    id: "library-stop",
+    name: "Stop using its library",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (_host, session) => session.manifest.library !== null,
+    run: (store) => store.getState().changeManifest((manifest) => ({ ...manifest, library: null })),
+  },
+  {
+    id: "library-take-in",
+    name: "Take this component in as its own",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit && libraryPartSelected(session) !== null,
+    offered: (_host, session) => session.manifest.library !== null,
+    run: (store) => takeInComponent(store),
+  },
+  {
+    id: "library-make",
+    name: "Make this design a library",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (_host, session) => !session.manifest.isLibrary,
+    run: (store) => setOffered(store, true),
+  },
+  {
+    id: "library-unmake",
+    name: "Stop offering it as a library",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (_host, session) => session.manifest.isLibrary,
+    run: (store) => setOffered(store, false),
   },
   pictureAct("picture", "Make a picture…"),
   pictureAct("drawing", "Draw an icon or illustration…"),
@@ -744,6 +959,8 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: always,
     run: (store) => store.getState().setLayersOpen(!store.getState().layersOpen),
   },
+  ...PLAY_ACTS,
+  ...EXPORT_ACTS,
 ];
 
 export const actById = (id: string): CanvasAct | undefined =>
@@ -777,12 +994,20 @@ const ALIGN_CODES: Readonly<Record<string, Side>> = {
  * The act a key stands for, by its physical key (⌥ changes the letter a Mac types). `meta` is ⌘
  * or ⌃: tidy up's ⌃⌥T arrives there.
  */
-export function actForKey({ code, meta, shift, alt }: CanvasKey): string | null {
+export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): string | null {
+  if (ctrl && alt) {
+    if (code === "KeyT") return "tidy";
+    if (code === "KeyH") return "distribute-x";
+    if (code === "KeyV") return "distribute-y";
+  }
   if (meta) {
     if (code === "KeyZ") return shift ? "redo" : "undo";
+    if (code === "KeyE" && shift) return "export";
+    if (code === "Enter" && alt) return "play";
     if (code === "KeyY") return "redo";
-    if (code === "KeyT" && alt) return "tidy";
+    if (code === "KeyC" && alt) return "copy-style";
     if (code === "KeyK") return alt ? "make-component" : "ask";
+    if (code === "KeyV" && alt) return "paste-style";
     if (code === "KeyF") return "find";
     if (code === "KeyA") return "select-all";
     if (code === "KeyD") return "duplicate";

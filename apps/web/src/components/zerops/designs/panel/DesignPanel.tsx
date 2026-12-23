@@ -4,6 +4,7 @@
  * takes the room while a design is open, the conversation kept beside it.
  */
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
+import { designStanding, type DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
 import { failureWords } from "@t3tools/shared/failureWords";
 import {
   useEffect,
@@ -19,12 +20,21 @@ import { useDesignDrawers } from "~/zerops/designs/useDesign";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useRightPanelStore } from "~/rightPanelStore";
 
+import { libraryChoices } from "../libraries/library.logic";
+import { DesignLibrariesContext } from "../libraries/LibraryPress";
 import { pictureActsOf } from "../pictures/pictures.logic";
 import type { PointedDesign } from "../pointed";
-import { useDesignList, useDesignSource, useMoveDesign, useWriteDesign } from "./designData";
+import {
+  useCarryDesign,
+  useDesignList,
+  useDesignSource,
+  useMoveDesign,
+  useWriteDesign,
+} from "./designData";
 import { DesignDrawers } from "./DesignDrawers";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
 import { DesignPicture } from "./DesignPicture";
+import { DesignSign } from "./DesignSign";
 import { pointingContext, pointingKey } from "./designPointing";
 import { useDesignReveal } from "./designReveal";
 import { useDesignTabs } from "./useDesignTabs";
@@ -61,6 +71,8 @@ export interface DesignPanelProps {
   /** The coding agent the composer sends to (`codex`): which picture asks it can answer. */
   readonly driver: string | null;
   readonly composer: RefObject<DesignComposer | null>;
+  /** The folder this conversation's code is in: the app a design brings components in from. */
+  readonly codeFolder: string | null;
   /** The running app as this conversation's browser tab shows it. */
   readonly app: Pick<DesignApp, "addresses" | "from" | "groupId">;
   /** True while a design is open: the panel takes the room, the conversation stays beside it. */
@@ -76,22 +88,29 @@ export function DesignPanel(props: DesignPanelProps) {
   // A hand's Stop is its conversation's: its turn and the subagents it started; what is drawn stays.
   const stopHand = useStopDesignHand(environmentId);
   const list = useDesignList(environmentId);
-  const source = useDesignSource(environmentId, path);
-  const write = useWriteDesign(environmentId);
+  const source = useDesignSource(environmentId, path, threadRef.threadId, props.codeFolder);
+  const write = useWriteDesign(environmentId, threadRef.threadId);
   const moveDesign = useMoveDesign(environmentId);
+  const carryDesign = useCarryDesign(environmentId);
   const drawersOf = useDesignDrawers(environmentId);
   // The guide's address, as the Mate's server gives it, goes in every design chip as it is.
   const guide = list.state === "known" ? list.guide : null;
   const now = useNowMs(path === null);
   const pictures = useMemo(() => pictureActsOf(props.driver), [props.driver]);
+  const libraries = useMemo(
+    () => (list.state !== "known" || path === null ? [] : libraryChoices(list.designs, path)),
+    [list, path],
+  );
   const [wayIn, setWayIn] = useState<DesignWayIn>("list");
 
   // A design is called by its design.json name wherever it is said: its tab, its chip.
-  const nameOf = (at: string) =>
+  const listed = (at: string) =>
     list.state === "known"
-      ? [...list.designs, ...list.elsewhere].find((design) => design.path === at)?.name
+      ? [...list.designs, ...list.elsewhere].find((design) => design.path === at)
       : undefined;
-  const name = path === null ? undefined : nameOf(path);
+  const nameOf = (at: string) => listed(at)?.name;
+  const shown = path === null ? undefined : listed(path);
+  const name = shown?.name;
   useEffect(() => {
     if (path !== null && name !== undefined) {
       useRightPanelStore.getState().nameDesign(threadRef, path, name);
@@ -122,13 +141,18 @@ export function DesignPanel(props: DesignPanelProps) {
     }
   }, [only, onlyTabOpen, path, threadRef, wayIn]);
 
-  // Drawing, the panel takes the room; it gives it back when the design closes.
+  // Drawing, the panel takes the room; it gives it back when the design closes. The wall a new
+  // design starts from takes it too: its pictures are what a person picks by.
+  const wall =
+    path === null &&
+    list.state === "known" &&
+    (wayIn === "start" || (list.designs.length === 0 && list.elsewhere.length === 0));
   const drawing = useEffectEvent((value: boolean) => props.onDrawingChange(value));
   useEffect(() => {
-    if (path === null) return;
+    if (path === null && !wall) return;
     drawing(true);
     return () => drawing(false);
-  }, [path]);
+  }, [path, wall]);
 
   // What the canvas points at goes to the composer as one chip, only when it changes: a chip taken
   // off stays off until the person points at something else.
@@ -234,6 +258,19 @@ export function DesignPanel(props: DesignPanelProps) {
       { design: path, at: [{ kind: "screen", file, title: tree.head.title }] },
     );
   };
+  // Where the open design stands, and the press that takes it further. Moved, it opens where it is now.
+  const standing =
+    shown === undefined || source === null ? null : designStanding(shown, mate, source.mayEdit);
+  const takeFurther = async (at: string, step: DesignStep): Promise<string | null> => {
+    try {
+      if (step === "move") openDesign(await moveDesign(at), name);
+      else if (step === "merge") await carryDesign.merge(at);
+      else await carryDesign.addToDraft(at);
+      return null;
+    } catch (error) {
+      return failureWords(error, "It could not be done.");
+    }
+  };
   const app: DesignApp = {
     ...props.app,
     openSite: (url) => useRightPanelStore.getState().openSite(threadRef, url),
@@ -257,63 +294,75 @@ export function DesignPanel(props: DesignPanelProps) {
 
   return (
     <DesignAppProvider value={app}>
-      <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
-        <DesignPanelView
-          canvas={
-            source === null ? null : (
-              <div className="relative flex min-h-0 flex-1 flex-col">
-                <DrawnDesign
-                  asked={asked}
-                  onSession={(store) => {
-                    session.current = store;
-                  }}
-                  key={source.path}
-                  acts={<BuildThis onBuild={build} screen={buildable} />}
-                  mate={mate}
-                  person={person}
-                  pictures={pictures}
-                  onStopHand={stopHand}
-                  onAsk={askFromCanvas}
-                  onBack={() => showWayIn("list")}
-                  onPoint={point}
-                  onShown={() => {
-                    if (asked !== null) useDesignReveal.getState().settle(asked.at);
-                  }}
-                  pageTool={<AddLivePage session={() => session.current} />}
-                  source={source}
-                />
-                {comparing === null ? null : (
-                  <CompareView
-                    assets={source.assets}
-                    files={source.files}
-                    onClose={() => setComparing(null)}
-                    onFix={fix}
-                    page={comparing}
+      <DesignLibrariesContext value={libraries}>
+        <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
+          <DesignPanelView
+            canvas={
+              source === null ? null : (
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                  <DrawnDesign
+                    asked={asked}
+                    onSession={(store) => {
+                      session.current = store;
+                    }}
+                    key={source.path}
+                    acts={<BuildThis onBuild={build} screen={buildable} />}
+                    mate={mate}
+                    person={person}
+                    pictures={pictures}
+                    onStopHand={stopHand}
+                    onAsk={askFromCanvas}
+                    onBack={() => showWayIn("list")}
+                    onPoint={point}
+                    onShown={() => {
+                      if (asked !== null) useDesignReveal.getState().settle(asked.at);
+                    }}
+                    sign={
+                      shown === undefined || standing === null ? undefined : (
+                        <DesignSign
+                          name={shown.name}
+                          onStep={(step) => takeFurther(shown.path, step)}
+                          standing={standing}
+                        />
+                      )
+                    }
+                    pageTool={<AddLivePage session={() => session.current} />}
+                    source={source}
                   />
-                )}
-              </div>
-            )
-          }
-          list={list}
-          mate={mate}
-          now={now}
-          drawers={(design) => <DesignDrawers by={drawersOf(design)} />}
-          onMove={async (from) => {
-            try {
-              await moveDesign(from);
-              return null;
-            } catch (error) {
-              return failureWords(error, "It could not be moved.");
+                  {comparing === null ? null : (
+                    <CompareView
+                      assets={source.assets}
+                      files={source.files}
+                      library={source.library}
+                      onClose={() => setComparing(null)}
+                      onFix={fix}
+                      page={comparing}
+                    />
+                  )}
+                </div>
+              )
             }
-          }}
-          onOpen={openDesign}
-          onStart={start}
-          onWayIn={showWayIn}
-          open={source}
-          picture={(at) => <LiveDesignPicture environmentId={environmentId} path={at} />}
-          wayIn={wayIn}
-        />
-      </div>
+            list={list}
+            mate={mate}
+            now={now}
+            drawers={(design) => <DesignDrawers by={drawersOf(design)} />}
+            onMove={async (from) => {
+              try {
+                await moveDesign(from);
+                return null;
+              } catch (error) {
+                return failureWords(error, "It could not be moved.");
+              }
+            }}
+            onOpen={openDesign}
+            onStart={start}
+            onWayIn={showWayIn}
+            open={source}
+            picture={(at) => <LiveDesignPicture environmentId={environmentId} path={at} />}
+            wayIn={wayIn}
+          />
+        </div>
+      </DesignLibrariesContext>
     </DesignAppProvider>
   );
 }
@@ -325,5 +374,5 @@ function LiveDesignPicture(props: {
 }) {
   const source = useDesignSource(props.environmentId, props.path);
   if (source === null || source.files.size === 0) return null;
-  return <DesignPicture assets={source.assets} files={source.files} />;
+  return <DesignPicture assets={source.assets} files={source.files} library={source.library} />;
 }

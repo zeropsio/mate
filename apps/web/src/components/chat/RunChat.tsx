@@ -57,6 +57,7 @@ import { QuickCallsBubble } from "./RunCallBubbles";
 import { ItemRows, itemLine } from "./RunItemLine";
 import { Separator } from "../ui/separator";
 import { LiveSlot } from "./RunLiveSlot";
+import { WorkingDesigns } from "../zerops/designs/app/TurnDesigns";
 import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
 import { bubbleHeights, cardHeightOf, rowByKey, rowTops } from "./runSlotGeometry";
@@ -362,6 +363,18 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
           : [item.key],
       ),
     [model.record],
+  );
+  // Every step of the run, the live ones last: the calls that wrote its screens.
+  const designSteps = useMemo(
+    () =>
+      [...row.items, ...model.live].flatMap((item) =>
+        item.kind !== "step"
+          ? []
+          : item.parts === undefined
+            ? [item.step]
+            : item.parts.map((part) => part.step),
+      ),
+    [row.items, model.live],
   );
   const slotRef = useRef<HTMLDivElement>(null);
   // What goes live enters the slot one after another (`usePace`).
@@ -831,6 +844,14 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
               status={row.status}
               undone={undone}
               motionRef={motionRef}
+            />
+          )}
+          {/* The screens of the Mate's designs the run has written so far, one row at the card's
+              foot: where the reply's row takes its place as the run ends. */}
+          {row.status === null || settled ? null : (
+            <WorkingDesigns
+              steps={designSteps}
+              {...(row.drew === undefined ? {} : { drew: row.drew })}
             />
           )}
           {/* A run come back to: the log 14 px under its head, in its own box, so the height it

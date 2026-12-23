@@ -15,11 +15,24 @@ import {
 
 import type { FileChange } from "../designSession";
 
+/** How the Add menu says each kind: "A colour", "An on/off". */
+export const NEW_WORDS: Readonly<Record<TokenKind, string>> = {
+  color: "A colour",
+  length: "A size",
+  font: "A font",
+  number: "A number",
+  word: "A word",
+  switch: "An on/off",
+  other: "Another value",
+};
+
 export const KIND_ORDER: ReadonlyArray<{ readonly kind: TokenKind; readonly label: string }> = [
   { kind: "color", label: "Colours" },
   { kind: "length", label: "Sizes" },
   { kind: "font", label: "Fonts" },
   { kind: "number", label: "Numbers" },
+  { kind: "word", label: "Words" },
+  { kind: "switch", label: "On or off" },
   { kind: "other", label: "Other" },
 ];
 
@@ -31,6 +44,8 @@ const NEW_VARIABLE: Readonly<
   length: { prefix: "--spacing-new", value: "16px" },
   font: { prefix: "--font-new", value: "Inter, sans-serif" },
   number: { prefix: "--number-new", value: "1" },
+  word: { prefix: "--word-new", value: '"Word"' },
+  switch: { prefix: "--show-new", value: "1" },
   other: { prefix: "--new", value: "none" },
 };
 
@@ -177,3 +192,24 @@ export const themeName = (typed: string): string | null => {
     .replace(/^-+|-+$/gu, "");
   return slug === "" ? null : slug;
 };
+
+/**
+ * A library's variable made the design's own: its values, in the base and each theme the design
+ * shows, written into the design's `theme.css`, whose own value wins from then on.
+ */
+export function takenInVariable(
+  token: DesignToken,
+  columns: ReadonlyArray<string | null>,
+): ReadonlyArray<FileChange> {
+  return [
+    themeChange((text) => {
+      let out = text;
+      for (const theme of columns) {
+        const value = theme === null ? token.value : token.themes[theme];
+        if (value !== undefined && value !== "")
+          out = setToken(out, { name: token.name, theme, value });
+      }
+      return out;
+    }, "The theme could not be saved."),
+  ];
+}

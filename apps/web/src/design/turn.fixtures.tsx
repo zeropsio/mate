@@ -64,6 +64,7 @@ function wrote(id: string, when: string, file: string, done = true): TimelineEnt
     label: "File change",
     tone: "tool",
     itemType: "file_change",
+    toolName: "Write",
     changedFiles: [path],
     callInput: { filePath: path },
     toolLifecycleStatus: done ? "completed" : "inProgress",
@@ -71,49 +72,137 @@ function wrote(id: string, when: string, file: string, done = true): TimelineEnt
   return { kind: "work", id, createdAt: when, entry };
 }
 
+const ASK = "Draw the checkout: home, the bag and paying on a phone.";
+const ANSWER = [
+  "The checkout has three screens, sharing the button component and the theme's warm paper and brick:",
+  "",
+  "- Bag [cart.html](/var/www/app/design/checkout/cart.html) sums up with free shipping over €30.",
+  "- Pay is a phone's single step, in `app/design/checkout/pay-phone.html`.",
+  "",
+  "Home leads with this season's three coffees.",
+].join("\n");
+
+/** The turn's ten writes, in order: Home seven times, the Bag twice, Pay once. */
+const TURN_WRITES = [
+  "home.html",
+  "cart.html",
+  "home.html",
+  "home.html",
+  "pay-phone.html",
+  "home.html",
+  "cart.html",
+  "home.html",
+  "home.html",
+  "home.html",
+] as const;
+
+/** The turn's writes up to `count`, the last of them still being written while it works. */
+function writes(count: number, working: boolean): TimelineEntry[] {
+  return TURN_WRITES.slice(0, count).map((file, index) =>
+    wrote(`w${String(index + 1)}`, at(8 - index * 0.4), file, !working || index < count - 1),
+  );
+}
+
 const ENTRIES: TimelineEntry[] = [
-  message("ask", "user", at(9), "Draw the checkout: home, the bag and paying on a phone."),
-  wrote("home", at(8), "home.html"),
-  wrote("cart", at(6), "cart.html"),
-  wrote("pay", at(5), "pay-phone.html"),
-  message(
-    "answer",
-    "assistant",
-    at(4),
-    "The checkout has three screens: Home leads with this season's three coffees, the Bag sums up with free shipping over €30, and Pay is a phone's single step. They share the button component and the theme's warm paper and brick.",
-  ),
+  message("ask", "user", at(9), ASK),
+  ...writes(TURN_WRITES.length, false),
+  message("answer", "assistant", at(4), ANSWER),
 ];
 
-/** The same turn while the Mate draws the Bag: Home stands, the Bag is being written. */
-const DRAWING: TimelineEntry[] = [
-  message("ask", "user", at(9), "Draw the checkout: home, the bag and paying on a phone."),
-  wrote("home", at(8), "home.html"),
-  wrote("cart", at(1), "cart.html", false),
+/** The same turn at work, at its `count`th write, which is being written. */
+const drawingEntries = (count: number): TimelineEntry[] => [
+  message("ask", "user", at(9), ASK),
+  ...writes(count, true),
 ];
 
-const Transcript = withRunCards(ConversationTranscript, (props) => props.timeline.timeline);
+const Transcript = withRunCards(ConversationTranscript, (props) => ({
+  ...props.timeline.timeline,
+  liveCalls: true,
+}));
 
-const transcriptOf = (drawing: boolean): ComponentProps<typeof ConversationTranscript> => ({
+/**
+ * The same turn on Codex: its subagents wrote the screens with commands, which name no file; what
+ * it drew is the server's word on its run (`RunSummary.drew`).
+ */
+const DREW = [
+  { design: "checkout", file: "home.html" },
+  { design: "checkout", file: "cart.html" },
+  { design: "checkout", file: "pay-phone.html" },
+];
+const ByCommandTranscript = withRunCards(ConversationTranscript, (props) => ({
+  ...props.timeline.timeline,
+  liveCalls: true,
+  drew: props.timeline.timeline.isWorking ? DREW.slice(0, 2) : DREW,
+}));
+
+function ran(id: string, when: string, command: string, done = true): TimelineEntry {
+  const entry: WorkLogEntry = {
+    id,
+    createdAt: when,
+    startedAt: when,
+    turnId,
+    toolCallId: `call-${id}`,
+    label: "Ran command",
+    tone: "tool",
+    itemType: "command_execution",
+    command,
+    toolLifecycleStatus: done ? "completed" : "inProgress",
+  };
+  return { kind: "work", id, createdAt: when, entry };
+}
+
+function waited(id: string, when: string, done = true): TimelineEntry {
+  const entry: WorkLogEntry = {
+    id,
+    createdAt: when,
+    startedAt: when,
+    turnId,
+    toolCallId: `call-${id}`,
+    label: "Waiting for 3 subagents",
+    tone: "tool",
+    itemType: "collab_agent_tool_call",
+    toolLifecycleStatus: done ? "completed" : "inProgress",
+  };
+  return { kind: "work", id, createdAt: when, entry };
+}
+
+/** The Codex turn: a look at the folder, then waiting on its three subagents, who wrote by command. */
+const byCommandEntries = (working: boolean): TimelineEntry[] => [
+  message("ask", "user", at(9), ASK),
+  ran("ls", at(8.5), "ls app/design/checkout"),
+  waited("wait", at(8), !working),
+  ...(working ? [] : [message("answer", "assistant", at(4), ANSWER)]),
+];
+
+const transcriptOf = (
+  drawing: number | null,
+  byCommand = false,
+): ComponentProps<typeof ConversationTranscript> => ({
   timeline: {
     open: `${environmentId}:${threadId}`,
     crewTimeline: null,
     timeline: {
       listRef: { current: null },
-      timelineEntries: drawing ? DRAWING : ENTRIES,
+      timelineEntries: byCommand
+        ? byCommandEntries(drawing !== null)
+        : drawing === null
+          ? ENTRIES
+          : drawingEntries(drawing),
       routeThreadKey: `${environmentId}:${threadId}`,
       activeThreadEnvironmentId: environmentId,
       asker: "Avery",
-      isWorking: drawing,
-      activeTurnStartedAt: drawing ? at(9) : null,
-      latestTurn: drawing
-        ? { turnId, state: "running", startedAt: at(9), completedAt: null }
-        : { turnId, state: "completed", startedAt: at(9), completedAt: at(4) },
-      runningTurnId: drawing ? turnId : null,
+      isWorking: drawing !== null,
+      activeTurnStartedAt: drawing === null ? null : at(9),
+      latestTurn:
+        drawing === null
+          ? { turnId, state: "completed", startedAt: at(9), completedAt: at(4) }
+          : { turnId, state: "running", startedAt: at(9), completedAt: null },
+      runningTurnId: drawing === null ? null : turnId,
       onImageExpand: ignore,
-      markdownCwd: undefined,
+      markdownCwd: "/var/www",
       resolvedTheme: "light",
       timestampFormat: "locale",
-      workspaceRoot: undefined,
+      workspaceRoot: "/var/www",
       anchorMessageId: null,
       onAnchorReady: ignore,
       contentInsetEndAdjustment: 0,
@@ -142,8 +231,10 @@ const canvasSource: DesignSource = {
 export interface TurnScene {
   /** The design open beside the conversation, which then stands 416 wide. */
   readonly beside: boolean;
-  /** The turn still at work, a screen being written. */
-  readonly drawing?: boolean;
+  /** The turn still at work at this write of `TURN_WRITES` (from 1), which is being written. */
+  readonly drawing?: number;
+  /** The turn on Codex, whose subagents wrote by command: what it drew is the server's word. */
+  readonly byCommand?: boolean;
 }
 
 /** The conversation at the owner's size; beside an open design, the chat as wide as it stands there. */
@@ -155,7 +246,11 @@ export function TurnSceneView(scene: TurnScene) {
         <div
           className={`flex min-w-0 flex-col px-3 pt-3 sm:px-5 sm:pt-4 ${scene.beside ? "w-104 flex-none" : "flex-1"}`}
         >
-          <Transcript {...transcriptOf(scene.drawing === true)} />
+          {scene.byCommand === true ? (
+            <ByCommandTranscript {...transcriptOf(scene.drawing ?? null, true)} />
+          ) : (
+            <Transcript {...transcriptOf(scene.drawing ?? null)} />
+          )}
         </div>
         {scene.beside ? (
           <div className="flex min-w-0 flex-1 flex-col border-s border-border">
@@ -203,5 +298,17 @@ const scene = (props: TurnScene): EvidenceFixture<TurnScene> => ({
 export const turnScenes = {
   reply: scene({ beside: false }),
   "reply-beside": scene({ beside: true }),
-  drawing: scene({ beside: false, drawing: true }),
+  "drawing-beside": scene({ beside: true, drawing: 2 }),
+  "by-command": scene({ beside: false, byCommand: true }),
+  "by-command-working": scene({ beside: false, byCommand: true, drawing: 1 }),
+  "write-1": scene({ beside: false, drawing: 1 }),
+  "write-2": scene({ beside: false, drawing: 2 }),
+  "write-3": scene({ beside: false, drawing: 3 }),
+  "write-4": scene({ beside: false, drawing: 4 }),
+  "write-5": scene({ beside: false, drawing: 5 }),
+  "write-6": scene({ beside: false, drawing: 6 }),
+  "write-7": scene({ beside: false, drawing: 7 }),
+  "write-8": scene({ beside: false, drawing: 8 }),
+  "write-9": scene({ beside: false, drawing: 9 }),
+  "write-10": scene({ beside: false, drawing: 10 }),
 };

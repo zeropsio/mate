@@ -1,0 +1,96 @@
+/**
+ * The script inside a played screen (`PLAY_RUNTIME`): the page is itself, scrolling, hovering and
+ * taking words, and a press that leads beyond it (a link, `data-go`, `data-open`, `data-close`)
+ * is told to the player instead of followed: the player knows the design's screens. Keys the player
+ * answers (Escape, arrows) are told too, unless words are being typed. It says when it has drawn.
+ *
+ * `playRuntime` is sent as its own source text: it must reference nothing outside itself.
+ */
+
+export const PLAY_PROTOCOL = "mate-design-play/1";
+
+/** What a played screen tells the player. */
+export type FromPlayed =
+  | { readonly kind: "ready" }
+  | {
+      readonly kind: "press";
+      readonly tag: string;
+      readonly attributes: Readonly<Record<string, string>>;
+    }
+  | { readonly kind: "key"; readonly key: string };
+
+function playRuntime(protocol: string) {
+  const post = (message: unknown) => parent.postMessage({ protocol, message }, "*");
+  const PRESSES = "a[href], [data-go], [data-open], [data-close]";
+  const NAMES = ["href", "data-go", "data-open", "data-close", "data-motion"];
+
+  addEventListener(
+    "click",
+    (event) => {
+      const target = event.target instanceof Element ? event.target.closest(PRESSES) : null;
+      if (!target) return;
+      // Followed, a link would load another page into this frame: the player goes instead.
+      event.preventDefault();
+      const attributes: Record<string, string> = {};
+      for (const name of NAMES) {
+        const value = target.getAttribute(name);
+        if (value !== null) attributes[name] = value;
+      }
+      post({ kind: "press", tag: target.localName, attributes });
+    },
+    true,
+  );
+  addEventListener("submit", (event) => event.preventDefault(), true);
+  addEventListener("keydown", (event) => {
+    const typing =
+      event.target instanceof HTMLElement &&
+      (event.target.isContentEditable || /^(input|textarea|select)$/u.test(event.target.localName));
+    if (
+      event.key === "Escape" ||
+      (!typing && /^(ArrowLeft|ArrowRight| |PageDown|PageUp)$/u.test(event.key))
+    ) {
+      post({ kind: "key", key: event.key });
+    }
+  });
+
+  const compiled = () =>
+    [...document.querySelectorAll("style")].some(
+      (style) => style.type !== "text/tailwindcss" && /tailwindcss/u.test(style.textContent),
+    );
+  const began = Date.now();
+  const tell = () => {
+    if (compiled() || Date.now() - began > 4000) {
+      void document.fonts.ready.then(() => post({ kind: "ready" }));
+      return;
+    }
+    setTimeout(tell, 30);
+  };
+  tell();
+}
+
+/** The runtime as a page's script. */
+export const PLAY_RUNTIME = `(${playRuntime.toString()})(${JSON.stringify(PLAY_PROTOCOL)});`;
+
+/** A played screen's message, or null when it is not one. */
+export function readPlayed(data: unknown): FromPlayed | null {
+  if (typeof data !== "object" || data === null) return null;
+  const { protocol, message } = data as { protocol?: unknown; message?: unknown };
+  if (protocol !== PLAY_PROTOCOL || typeof message !== "object" || message === null) return null;
+  const record = message as Record<string, unknown>;
+  if (record.kind === "ready") return { kind: "ready" };
+  if (record.kind === "key" && typeof record.key === "string")
+    return { kind: "key", key: record.key };
+  if (
+    record.kind === "press" &&
+    typeof record.tag === "string" &&
+    typeof record.attributes === "object" &&
+    record.attributes !== null
+  ) {
+    const attributes: Record<string, string> = {};
+    for (const [name, value] of Object.entries(record.attributes)) {
+      if (typeof value === "string") attributes[name] = value;
+    }
+    return { kind: "press", tag: record.tag, attributes };
+  }
+  return null;
+}

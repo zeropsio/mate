@@ -1,0 +1,351 @@
+/**
+ * The selection's effects: drop and inner shadows (as many as it has), a layer blur, a background
+ * blur or glass, grain, a fade and a clip by shape. Each a row with its own amount and a minus.
+ */
+import { GRAIN_ATTRIBUTE } from "@t3tools/shared/design/shaders/code";
+import { MinusIcon, PlusIcon } from "lucide-react";
+
+import { Button } from "~/components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { ScrubField } from "~/components/ui/scrub-field";
+import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+
+import {
+  readBlur,
+  readShadows,
+  writeBlur,
+  writeShadows,
+  type Shadow,
+} from "../inspector/css.logic";
+import { attributeEdit, hasStroke, sharedOf, styleEdit } from "../inspector/inspector.logic";
+import {
+  ChoiceSelect,
+  IconPress,
+  InspectorRow,
+  InspectorSection,
+  type InspectorHands,
+} from "../inspector/InspectorParts";
+import { ShadowProp } from "../inspector/LookSections";
+import {
+  CLIP_SHAPES,
+  FADE_SIDES,
+  GLASS_EDGE,
+  GLASS_TINT,
+  readClip,
+  readFade,
+  readGlass,
+  writeFade,
+  writeGlass,
+  type FadeSide,
+} from "./effects.logic";
+
+const SHADOW = "rgb(0 0 0 / 15%)";
+
+const SIDE_NAMES: Readonly<Record<FadeSide, string>> = {
+  bottom: "Bottom",
+  top: "Top",
+  left: "Left",
+  right: "Right",
+  edges: "Edges",
+};
+
+export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
+  const { elements, mayEdit } = hands;
+  const first = elements[0];
+  const same = sharedOf(elements, (element) =>
+    [
+      element.computed["box-shadow"],
+      element.computed.filter,
+      element.computed["backdrop-filter"],
+      element.computed["mask-image"],
+      element.computed["clip-path"],
+      element.node.attributes.get(GRAIN_ATTRIBUTE) ?? "",
+    ].join("|"),
+  );
+  if (first === undefined) return null;
+  const shadows = readShadows(first.computed["box-shadow"] ?? "none");
+  const filter = first.computed.filter ?? "none";
+  const backdrop = first.computed["backdrop-filter"] ?? "none";
+  const blur = readBlur(filter);
+  const glass = readGlass(backdrop);
+  const backdropBlur = glass === null ? readBlur(backdrop) : null;
+  const grain = Number.parseFloat(first.node.attributes.get(GRAIN_ATTRIBUTE) ?? "");
+  const fade = readFade(first.computed["mask-image"] ?? "none");
+  const clip = readClip(first.computed["clip-path"] ?? "none");
+
+  const setShadows = (next: ReadonlyArray<Shadow>) =>
+    styleEdit(elements, { "box-shadow": writeShadows(next) });
+  const setBlur = (amount: number | null) =>
+    styleEdit(elements, { filter: writeBlur(filter, amount) });
+  const setBackdrop = (amount: number | null) =>
+    styleEdit(elements, { "backdrop-filter": writeBlur(backdrop, amount) });
+  const newShadow = (inset: boolean): Shadow => ({
+    inset,
+    x: 0,
+    y: inset ? 2 : 4,
+    blur: inset ? 4 : 12,
+    spread: 0,
+    color: SHADOW,
+  });
+  const addGlass = () => {
+    const tinted = elements.every(
+      (element) =>
+        !/^(transparent|rgba\(0, 0, 0, 0\))$/u.test(
+          element.computed["background-color"] ?? "transparent",
+        ),
+    );
+    hands.edit(
+      styleEdit(elements, {
+        "backdrop-filter": writeGlass(16),
+        ...(tinted ? {} : { "background-color": GLASS_TINT }),
+        ...(shadows.some((shadow) => shadow.inset)
+          ? {}
+          : {
+              "box-shadow": `${GLASS_EDGE}${shadows.length > 0 ? `, ${writeShadows(shadows)}` : ""}`,
+            }),
+        ...(elements.every(hasStroke) ? {} : { border: "1px solid rgb(255 255 255 / 0.22)" }),
+      }),
+    );
+  };
+  const amount = (
+    key: string,
+    label: string,
+    value: string,
+    onCommit: (value: number) => void,
+    onPreview: ((value: number | null) => void) | null,
+    onRemove: () => void,
+    options: { readonly max?: number; readonly unit?: string } = {},
+  ) => (
+    <InspectorRow key={key} label={label}>
+      <ScrubField
+        disabled={!mayEdit}
+        label={null}
+        min={0}
+        name={label}
+        onCommit={(next) => onCommit(Number.parseFloat(next))}
+        {...(onPreview === null
+          ? {}
+          : {
+              onPreview: (next: string | null) =>
+                onPreview(next === null ? null : Number.parseFloat(next)),
+            })}
+        value={value}
+        {...(options.max === undefined ? {} : { max: options.max })}
+        {...(options.unit === undefined ? {} : { unit: options.unit })}
+      />
+      <IconPress
+        disabled={!mayEdit}
+        icon={<MinusIcon />}
+        name={`Remove the ${label.toLowerCase()}`}
+        onPress={onRemove}
+      />
+    </InspectorRow>
+  );
+
+  return (
+    <InspectorSection
+      actions={
+        mayEdit ? (
+          <Menu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <MenuTrigger
+                    render={<Button aria-label="Add an effect" size="icon-xs" variant="ghost" />}
+                  />
+                }
+              >
+                <PlusIcon />
+              </TooltipTrigger>
+              <TooltipPopup>Add an effect</TooltipPopup>
+            </Tooltip>
+            <MenuPopup align="end">
+              <MenuItem onClick={() => hands.edit(setShadows([...shadows, newShadow(false)]))}>
+                Drop shadow
+              </MenuItem>
+              <MenuItem onClick={() => hands.edit(setShadows([...shadows, newShadow(true)]))}>
+                Inner shadow
+              </MenuItem>
+              <MenuItem disabled={blur !== null} onClick={() => hands.edit(setBlur(4))}>
+                Layer blur
+              </MenuItem>
+              <MenuItem
+                disabled={backdropBlur !== null || glass !== null}
+                onClick={() => hands.edit(setBackdrop(12))}
+              >
+                Background blur
+              </MenuItem>
+              <MenuItem disabled={glass !== null} onClick={addGlass}>
+                Glass
+              </MenuItem>
+              <MenuItem
+                disabled={Number.isFinite(grain)}
+                onClick={() => hands.edit(attributeEdit(elements, GRAIN_ATTRIBUTE, "0.15"))}
+              >
+                Grain
+              </MenuItem>
+              <MenuItem
+                disabled={fade !== null}
+                onClick={() =>
+                  hands.edit(
+                    styleEdit(elements, { "mask-image": writeFade({ side: "bottom", from: 60 }) }),
+                  )
+                }
+              >
+                Fade
+              </MenuItem>
+              <MenuItem
+                disabled={clip !== null}
+                onClick={() => hands.edit(styleEdit(elements, { "clip-path": CLIP_SHAPES[0].css }))}
+              >
+                Clip to a shape
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        ) : undefined
+      }
+      title="Effects"
+    >
+      {same === null ? <Text variant="meta">Mixed: each has its own effects</Text> : null}
+      {same === null
+        ? null
+        : shadows.map((shadow, index) => (
+            <InspectorRow key={`shadow-${index}`} label={shadow.inset ? "Inner" : "Shadow"}>
+              <ShadowProp
+                disabled={!mayEdit}
+                hands={hands}
+                onSet={(next, final) => {
+                  const all = shadows.map((each, at) => (at === index ? next : each));
+                  if (final) hands.edit(setShadows(all));
+                  else hands.preview(setShadows(all));
+                }}
+                shadow={shadow}
+              />
+              <IconPress
+                disabled={!mayEdit}
+                icon={<MinusIcon />}
+                name={`Remove the ${shadow.inset ? "inner shadow" : "shadow"}`}
+                onPress={() => hands.edit(setShadows(shadows.filter((_, at) => at !== index)))}
+              />
+            </InspectorRow>
+          ))}
+      {same === null || blur === null
+        ? null
+        : amount(
+            "blur",
+            "Blur",
+            `${blur}px`,
+            (value) => hands.edit(setBlur(value)),
+            (value) => hands.preview(value === null ? null : setBlur(value)),
+            () => hands.edit(setBlur(null)),
+          )}
+      {same === null || backdropBlur === null
+        ? null
+        : amount(
+            "backdrop",
+            "Backdrop",
+            `${backdropBlur}px`,
+            (value) => hands.edit(setBackdrop(value)),
+            (value) => hands.preview(value === null ? null : setBackdrop(value)),
+            () => hands.edit(setBackdrop(null)),
+          )}
+      {same === null || glass === null
+        ? null
+        : amount(
+            "glass",
+            "Glass",
+            `${glass}px`,
+            (value) => hands.edit(styleEdit(elements, { "backdrop-filter": writeGlass(value) })),
+            (value) =>
+              hands.preview(
+                value === null
+                  ? null
+                  : styleEdit(elements, { "backdrop-filter": writeGlass(value) }),
+              ),
+            () => hands.edit(styleEdit(elements, { "backdrop-filter": null })),
+          )}
+      {same === null || !Number.isFinite(grain)
+        ? null
+        : amount(
+            "grain",
+            "Grain",
+            `${Math.round(grain * 100)}%`,
+            (value) =>
+              hands.edit(attributeEdit(elements, GRAIN_ATTRIBUTE, String(Math.round(value) / 100))),
+            null,
+            () => hands.edit(attributeEdit(elements, GRAIN_ATTRIBUTE, null)),
+            { max: 100, unit: "%" },
+          )}
+      {same === null || fade === null ? null : (
+        <InspectorRow label="Fade">
+          <ChoiceSelect
+            choices={FADE_SIDES.map((side) => ({ value: side, label: SIDE_NAMES[side] }))}
+            disabled={!mayEdit}
+            name="Fade toward"
+            onChoose={(side) =>
+              hands.edit(styleEdit(elements, { "mask-image": writeFade({ ...fade, side }) }))
+            }
+            value={fade.side}
+          />
+          <span className="w-14 shrink-0">
+            <ScrubField
+              disabled={!mayEdit}
+              label={null}
+              max={99}
+              min={0}
+              name="Fade begins at"
+              onCommit={(value) =>
+                hands.edit(
+                  styleEdit(elements, {
+                    "mask-image": writeFade({ ...fade, from: Number.parseFloat(value) }),
+                  }),
+                )
+              }
+              onPreview={(value) =>
+                hands.preview(
+                  value === null
+                    ? null
+                    : styleEdit(elements, {
+                        "mask-image": writeFade({ ...fade, from: Number.parseFloat(value) }),
+                      }),
+                )
+              }
+              unit="%"
+              value={`${Math.round(fade.from)}%`}
+            />
+          </span>
+          <IconPress
+            disabled={!mayEdit}
+            icon={<MinusIcon />}
+            name="Remove the fade"
+            onPress={() => hands.edit(styleEdit(elements, { "mask-image": null }))}
+          />
+        </InspectorRow>
+      )}
+      {same === null || clip === null ? null : (
+        <InspectorRow label="Clip">
+          <ChoiceSelect
+            choices={[
+              ...CLIP_SHAPES.map((shape) => ({ value: shape.value, label: shape.label })),
+              ...(clip === "custom" ? [{ value: "custom" as const, label: "As written" }] : []),
+            ]}
+            disabled={!mayEdit}
+            name="Clip shape"
+            onChoose={(value) => {
+              const shape = CLIP_SHAPES.find((each) => each.value === value);
+              if (shape) hands.edit(styleEdit(elements, { "clip-path": shape.css }));
+            }}
+            value={clip}
+          />
+          <IconPress
+            disabled={!mayEdit}
+            icon={<MinusIcon />}
+            name="Remove the clip"
+            onPress={() => hands.edit(styleEdit(elements, { "clip-path": null }))}
+          />
+        </InspectorRow>
+      )}
+    </InspectorSection>
+  );
+}
