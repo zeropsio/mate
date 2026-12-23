@@ -11,7 +11,7 @@ import type {
   Layer,
   LayerFlow,
   LayerKind,
-  LeftOut,
+  Folded,
   NodeId,
   ScreenNode,
   ScreenTree,
@@ -308,7 +308,7 @@ const ICON_SIZE = 48;
 
 /** Asked of an element once per reading: a container's name asks for the kinds of all it holds. */
 const kinds = new WeakMap<ScreenNode, LayerKind>();
-const leftOuts = new WeakMap<ScreenNode, LeftOut>();
+const foldedOnes = new WeakMap<ScreenNode, Folded>();
 
 const kindIn = (node: ScreenNode, source: NamingSource): LayerKind => {
   let kind = kinds.get(node);
@@ -401,15 +401,15 @@ const isInside = (node: ScreenNode, source: NamingSource) => {
   return parent !== undefined && parent.id !== source.body && isWords(parent, source);
 };
 
-const leftOutIn = (node: ScreenNode, source: NamingSource): LeftOut => {
-  let out = leftOuts.get(node);
+const foldedIn = (node: ScreenNode, source: NamingSource): Folded => {
+  let out = foldedOnes.get(node);
   if (out === undefined) {
     out = isInside(node, source)
       ? "inside"
       : foldsIntoChild(node, source) || foldsIntoParent(node, source)
         ? "wrapper"
         : null;
-    leftOuts.set(node, out);
+    foldedOnes.set(node, out);
   }
   return out;
 };
@@ -421,7 +421,7 @@ const shownUnder = (node: ScreenNode, source: NamingSource): ReadonlyArray<Scree
     shown = node.children.flatMap((id) => {
       const child = source.node(id);
       if (child === undefined) return [];
-      const out = leftOutIn(child, source);
+      const out = foldedIn(child, source);
       return out === null ? [child] : out === "wrapper" ? shownUnder(child, source) : [];
     });
     shownChildren.set(node, shown);
@@ -451,9 +451,9 @@ export const layerChildren = (
     parent.children.flatMap((id) => {
       const child = tree.nodes.get(id);
       if (child === undefined) return [];
-      if (listing.kept.has(id) || child.layer.leftOut === null) return [id];
+      if (listing.kept.has(id) || child.layer.folded === null) return [id];
       // A kept element inside a text or a picture still shows, under the row that holds it.
-      return child.layer.leftOut === "wrapper" || listing.kept.size > 0 ? under(child) : [];
+      return child.layer.folded === "wrapper" || listing.kept.size > 0 ? under(child) : [];
     });
   return under(found);
 };
@@ -468,7 +468,7 @@ export const layerParent = (
   while (at !== null && at !== tree.body) {
     const found = tree.nodes.get(at);
     if (found === undefined) return null;
-    if (listing.everything || listing.kept.has(at) || found.layer.leftOut === null) return at;
+    if (listing.everything || listing.kept.has(at) || found.layer.folded === null) return at;
     at = found.parent;
   }
   return null;
@@ -479,7 +479,7 @@ const faceLayout = (node: ScreenNode, source: NamingSource): LayerFlow | null =>
   const own = layoutOf(node, source.width).flow;
   if (own !== null || node.children.length !== 1) return own;
   const only = source.node(node.children[0]!);
-  return only !== undefined && leftOutIn(only, source) === "wrapper" && only.children.length > 1
+  return only !== undefined && foldedIn(only, source) === "wrapper" && only.children.length > 1
     ? faceLayout(only, source)
     : null;
 };
@@ -750,9 +750,9 @@ export const layerOf = (node: ScreenNode, source: NamingSource): Layer => {
     kind: kindIn(node, source),
     absolute: layout.absolute,
     undrawn: layout.undrawn,
-    leftOut: leftOutIn(node, source),
+    folded: foldedIn(node, source),
   };
 };
 
 /** The body's own: it is the screen, never a row. */
-export const BODY_LAYER: Layer = { kind: "group", absolute: false, undrawn: false, leftOut: null };
+export const BODY_LAYER: Layer = { kind: "group", absolute: false, undrawn: false, folded: null };

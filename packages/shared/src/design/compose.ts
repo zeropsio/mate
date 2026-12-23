@@ -101,6 +101,8 @@ const TAILWIND_IMPORT = /@import\s+(?:url\(\s*)?["']tailwindcss(?:\/[^"']*)?["']
 /** An `@import` statement, quoted or `url(…)`, with its media and layers. */
 const CSS_IMPORT = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;/g;
 const DARK_VARIANT = /@custom-variant\s+dark\b/;
+/** A theme variable namespace's reset: `--color-*: initial;`, `--*: initial;`. */
+const NAMESPACE_RESET = /--[a-z0-9-]*\*\s*:\s*initial\s*;?/giu;
 
 export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const source = readScreenSource(input.text);
@@ -294,7 +296,10 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const codeFiles = codeFilesIn(drawn);
   const asWritten = (css: string) =>
     codeFiles.length > 0 ? css.replace(/@theme\s*\{/g, "@theme static {") : css;
-  const theme = asWritten(takeImports(input.theme ?? ""));
+  // Under a library the design's own resets (`--color-*: initial`, which every style starts with)
+  // would wipe the library's variables: the library's theme sets the baseline then.
+  const ownTheme = takeImports(input.theme ?? "");
+  const theme = asWritten(library === null ? ownTheme : ownTheme.replace(NAMESPACE_RESET, ""));
   // The library's variables come first, so the design's own value of the same one wins; Tailwind
   // and the dark variant are said once, for both.
   const libraryTheme = asWritten(takeImports(library?.theme ?? ""));
@@ -453,12 +458,20 @@ const resolveSrcset = (value: string, resolve: (reference: string) => string) =>
     })
     .join(",");
 
-/** A picture an arbitrary class names (`bg-[url(assets/hero.png)]`), as the page can load it. */
+/**
+ * A picture an arbitrary class names (`bg-[url(assets/hero.png)]`), as the page can load it. In a
+ * class Tailwind reads `_` as a space, so the address's own underscores (a signature's) are escaped.
+ */
 const resolveClassUrls = (classes: string, resolve: (reference: string) => string) =>
-  classes.replace(/\burl\((["']?)([^"')\]\s]*)\1\)/g, (whole, quote: string, reference: string) => {
-    const resolved = resolve(reference);
-    return resolved === reference ? whole : `url(${quote}${resolved}${quote})`;
-  });
+  classes.replace(
+    /(?<![a-zA-Z0-9-])url\((["']?)([^"')\]\s]*)\1\)/g,
+    (whole, quote: string, reference: string) => {
+      const resolved = resolve(reference);
+      return resolved === reference
+        ? whole
+        : `url(${quote}${resolved.replaceAll("_", "\\_")}${quote})`;
+    },
+  );
 
 const resolveCss = (css: string, resolve: (reference: string) => string) =>
   css.replace(/url\(\s*(["']?)([^"')]*)\1\s*\)/g, (whole, quote: string, reference: string) => {

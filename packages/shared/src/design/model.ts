@@ -134,7 +134,7 @@ export type LayerKind =
  * Why a list of the page leaves an element out, or null when it is a row: `wrapper` stands around
  * something and has nothing of its own, `inside` is a piece of a text or of a picture.
  */
-export type LeftOut = "wrapper" | "inside" | null;
+export type Folded = "wrapper" | "inside" | null;
 
 /** What a list of the page shows of an element beside its name; read from the file alone. */
 export interface Layer {
@@ -143,7 +143,7 @@ export interface Layer {
   readonly absolute: boolean;
   /** Not drawn on a screen this wide by the file's own classes. */
   readonly undrawn: boolean;
-  readonly leftOut: LeftOut;
+  readonly folded: Folded;
 }
 
 export interface ScreenNode {

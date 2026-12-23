@@ -516,6 +516,10 @@
       "types": "./src/design/tree.ts",
       "import": "./src/design/tree.ts"
     },
+    "./design/naming": {
+      "types": "./src/design/naming.ts",
+      "import": "./src/design/naming.ts"
+    },
     "./design/edit": {
       "types": "./src/design/edit.ts",
       "import": "./src/design/edit.ts"
@@ -577,6 +581,8 @@
     "@noble/hashes": "catalog:",
     "@t3tools/contracts": "workspace:*",
     "effect": "catalog:",
+    "fflate": "0.8.3",
+    "fzstd": "0.1.1",
     "parse5": "8.1.1",
     "tailwind-merge": "^3.6.0",
     "yaml": "catalog:"

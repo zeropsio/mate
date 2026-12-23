@@ -156,3 +156,18 @@ it("DSG-FRAME-THEME: A frame set to a theme chooses the variants bound to it of 
     "ghost",
   ]);
 });
+
+// witness: packages/shared/src/design/compose.ts | `url(${quote}${resolved.replaceAll("_", "\\_")}${quote})` → `url(${quote}${resolved}${quote})`
+it("DSG-CLASSPICTURE: A picture a class names loads through its address, every layer of it, the address's underscores kept as underscores for Tailwind", () => {
+  const out = composeScreen({
+    text: `<body><div class="p-4 bg-[image:linear-gradient(red,_red),_url(assets/a_b.png)] [mask-image:url('assets/m.svg')]"></div></body>`,
+    theme: null,
+    parts: new Map(),
+    assetUrl: (file) => `https://files.test/${file}?sig=x_y`,
+    tailwindUrl: "/tailwind.js",
+    marked: false,
+  });
+  expect(out.live.body).toContain(
+    `class="p-4 bg-[image:linear-gradient(red,_red),_url(https://files.test/assets/a\\_b.png?sig=x\\_y)] [mask-image:url('https://files.test/assets/m.svg?sig=x\\_y')]"`,
+  );
+});
