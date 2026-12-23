@@ -51,6 +51,13 @@ export function isImageAttachment(attachment: ChatAttachment): attachment is Cha
   return attachment.type === "image";
 }
 
+/** A picture's size in pixels, by the target the text that shows it names. */
+export interface ShownPictureSize {
+  readonly target: string;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly attachments?: ReadonlyArray<ChatAttachment> | undefined;
   /** On an engine conversation, the crew's typed card this message opens its run with. */
@@ -81,6 +88,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly mateAnswerTo?: MateMessageFrom | undefined;
   /** With `mateAnswerTo`: the note went as a later follow-up to that answer ("followed up Fen"). */
   readonly mateFollowUp?: true | undefined;
+  /** The sizes of the pictures its words show, by the target they name. */
+  readonly pictures?: ReadonlyArray<ShownPictureSize> | undefined;
   /**
    * Sent by a press on a page for the person (a request a panel wrote, another Mate's proposal they
    * approved): drawn as that request, never as the person's own words.

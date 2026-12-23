@@ -17,6 +17,7 @@ import {
   type CallResult,
   type CallResultPicture,
   type ImageOccurrence,
+  type NotePicture,
   type PageOccurrence,
   type SpiToolCallImage,
   type ThreadId,
@@ -55,8 +56,11 @@ export interface CallPictures {
     key: string,
     file: string,
   ) => Effect.Effect<{ readonly asset: PageOccurrence; readonly bytes: number } | null>;
-  /** The zcp pictures an answer shows (`![x](shot-3)`), kept with its conversation. */
-  readonly answer: (conversation: ThreadId, text: string) => Effect.Effect<void>;
+  /** The pictures an answer shows (`![x](shot-3)`), kept with its conversation; their sizes. */
+  readonly answer: (
+    conversation: ThreadId,
+    text: string,
+  ) => Effect.Effect<ReadonlyArray<NotePicture>>;
 }
 
 /** The tool a Mate's agent publishes a page with (zcp's `zerops_publish_page`). */

@@ -834,6 +834,15 @@ export const personBodyWithFrom = (body: Record<string, unknown>): Record<string
   return { ...kept, from };
 };
 
+/** A picture an answer shows, with its size in pixels: its room stands before its bytes come. */
+const NotePicture = Schema.Struct({
+  /** As the text names it: zcp's id (`shot-3`) or an absolute path. */
+  target: Schema.String,
+  width: Schema.Int,
+  height: Schema.Int,
+});
+export type NotePicture = typeof NotePicture.Type;
+
 const itemBodyFields = {
   person: {
     text: Schema.String,
@@ -875,6 +884,8 @@ const itemBodyFields = {
     answer: Schema.Boolean,
     /** The crew's card, on a note the crew sent as a turn. */
     card: Schema.optionalKey(CrewCard),
+    /** The pictures its text shows that were kept with it, each by the target the text names. */
+    pictures: Schema.optionalKey(Schema.Array(NotePicture)),
   },
   thought: { preview: Schema.String, length: Schema.Int, streaming: Schema.Boolean },
   call: {

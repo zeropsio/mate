@@ -122,6 +122,19 @@ it.effect(
         run,
       );
       expect(JSON.stringify(before).length).toBeLessThan(ENGINE_WIRE_BUDGETS.snapshotBytes);
+
+      yield* forget;
+      yield* world.within(
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) => sql`
+            CREATE TRIGGER disk_full BEFORE INSERT ON engine_run_sent
+            BEGIN SELECT RAISE(ABORT, 'disk full'); END
+          `,
+        ),
+      );
+      const unkept = yield* opens;
+      expect(unkept.items, "nothing can be kept").toEqual(before.items);
     }),
 );
 

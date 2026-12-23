@@ -55,6 +55,7 @@ const turnWith = (item: Record<string, unknown>) =>
       answer: (conversation, text) =>
         Effect.sync(() => {
           stored.push(`answer of ${conversation}: ${text}`);
+          return [];
         }),
       results: (_thread, key, images) =>
         Effect.sync(() => {
@@ -274,7 +275,7 @@ it.effect(
 
 // witness: apps/server/src/engine/pump/SessionHost.ts | signal.detail ?? signal.body.text, → signal.body.text,
 it.effect(
-  "PU-LONG-ANSWER: An answer longer than its record's text is kept whole for its pictures; breaks: a picture past the record's first 16 KiB vanishes when zcp prunes its store",
+  "PU-LONG-ANSWER: An answer longer than its record's text is kept whole for its pictures, and its record carries their sizes; breaks: a picture past the record's first 16 KiB vanishes when zcp prunes its store",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -286,12 +287,13 @@ it.effect(
           answer: (_conversation, text) =>
             Effect.sync(() => {
               kept.push(text);
+              return [{ target: "shot-3", width: 1280, height: 720 }];
             }),
           results: keep,
           looked: keep,
           page: keep,
         };
-        const { host } = yield* sending({ pictures });
+        const { host, told } = yield* sending({ pictures });
         yield* host.record({ kind: "sent", turn: H1, nativeTurn: "T1" });
         yield* host.offer(hostEvent("turn.started", { turnId: "T1" }));
         const answer = `${"a".repeat(ITEM_TEXT_LIMIT)} ![home](shot-3)`;
@@ -316,6 +318,11 @@ it.effect(
         );
         yield* host.settled;
         assert.deepStrictEqual(kept, [answer]);
+        const closed = told.flat().find((signal) => signal.kind === "item-closed");
+        assert.deepInclude(closed?.kind === "item-closed" ? closed.body : {}, {
+          kind: "note",
+          pictures: [{ target: "shot-3", width: 1280, height: 720 }],
+        });
       }),
     ),
 );

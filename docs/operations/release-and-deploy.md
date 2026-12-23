@@ -149,9 +149,9 @@ How mate reaches users. Each step names the file that owns its detail.
   gives its zcp floor). What brings each container to the loader, and what its person sees, is in
   `zeropsio/zcp:docs/mate-contract.md` (Crossing, group by group).
   The server cutter, bundle verification and manual hosted web releases look for the source's
-  `ci.yml` run on `main` in the latest 300 runs of the repository. The newest matching run must have completed with every
-  required job green (`checkJobIds` in `scripts/ci-blame.ts`, the checks Release Smoke's verdict
-  demands). Informative jobs (tests, smokes) do not affect this verdict. The lockfile
+  `ci.yml` run on `main` in the latest 300 runs of the repository. The newest matching run must have completed with its
+  Release Smoke green, which demands every required job that run's own workflow had (`checkJobIds` in
+  `scripts/ci-blame.ts`). Informative jobs (tests, smokes) do not affect this verdict. The lockfile
   policy check is part of `Check`.
   A source that changed no server artifact input since the last release (the sources the published
   artifact's sourcemaps name, plus the build tooling in `scripts/lib/server-artifact-inputs.ts`)

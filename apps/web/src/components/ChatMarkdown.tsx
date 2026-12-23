@@ -1,5 +1,6 @@
 import { useImageIntent } from "~/assets/MateImages";
 import { useMateImageSize } from "~/assets/mateImageSize";
+import type { ShownPictureSize } from "../types";
 import { AssetImage } from "~/assets/AssetImage";
 import { DesignFileLink } from "./zerops/designs/app/DesignFileLink";
 import { foldSaid } from "./zerops/designs/app/saidFold";
@@ -1520,6 +1521,14 @@ export const MarkdownPictureContext = React.createContext<
   ((picture: MarkdownPicture) => ReactNode) | null
 >(null);
 
+/**
+ * The sizes of a text's pictures as its record tells them, by the target the text names: each holds
+ * its room from its first frame with nothing asked. One not among them asks for its size.
+ */
+export const MarkdownPictureSizesContext = React.createContext<
+  ReadonlyArray<ShownPictureSize> | undefined
+>(undefined);
+
 /** A file a text names, drawn as a link by a host that can open it ({@link MarkdownFileContext}). */
 export interface MarkdownFileElsewhere {
   /** Its path in the workspace the text's `cwd` names. */
@@ -1643,15 +1652,24 @@ interface MarkdownWorkspaceFile {
 
 /** Locally authored pictures demand their bytes through the account image projection. */
 function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly path: string }) {
-  const { reading, url } = props;
-  const size = useMateImageSize(url);
-  const room = useImageRoom(props.path, true, undefined, size.kind === "known" ? size : undefined);
+  const { reading, source, url } = props;
+  const told = use(MarkdownPictureSizesContext)?.find(({ target }) => target === source);
+  const size = useMateImageSize(told === undefined ? url : undefined);
+  const room = useImageRoom(
+    props.path,
+    true,
+    undefined,
+    told ?? (size.kind === "known" ? size : undefined),
+  );
   // Drawn before its Mate has told its size, it would take its shape under the reader once shown:
   // the conversation is placed out of sight until it has (`useTimelineRowReading`). A row drawn
   // far from the view reads its size too, so it holds the conversation only for that read.
   const placeRef = useRef<HTMLElement>(null);
   const [place] = useState(() => () => placeRef.current);
-  useTimelineRowReading(room.width === undefined && (size.kind === "reading" || reading), place);
+  useTimelineRowReading(
+    told === undefined && room.width === undefined && (size.kind === "reading" || reading),
+    place,
+  );
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page

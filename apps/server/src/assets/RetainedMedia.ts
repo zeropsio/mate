@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
-import type { AssetResource, ThreadId } from "@t3tools/contracts";
+import type { AssetResource, NotePicture, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -15,6 +15,7 @@ import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
 import { answerPictureIds, keptPictureFile } from "../zerops/zcpPictures.ts";
 import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+import { HEADER_IMAGE_EXTENSIONS, readImageDimensionsFromHeader } from "./imageHeader.ts";
 import { openMediaFile, streamMediaFile } from "./MediaFile.ts";
 
 /** Tests can distinguish disposable screenshots from workspace fixtures on the same temp volume. */
@@ -124,51 +125,58 @@ export const retainMedia = Effect.fn("retainMedia")(function* (input: {
 const ANSWER_PATH_PICTURE =
   /!\[[^\]]*\]\(\s*(?:<(\/[^>]+)>|(\/[^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
 
+/** The most pictures of one answer whose sizes its record carries. */
+const PICTURE_SIZES = 32;
+
 /**
  * The pictures zcp keeps that an answer shows, kept with the answer's conversation as it is
  * recorded: zcp prunes its store after a week, the conversation keeps its copy as long as retained
  * media is kept. The chat's ask for the id finds it by the same thread and zcp file. One zcp no
  * longer holds is skipped: the chat shows it unavailable.
+ *
+ * Returns each kept picture's size, read from the copy the chat will be served, by the target the
+ * text names: the chat then holds its room without asking.
  */
 export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
   threadId: ThreadId,
   text: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const { cwd } = yield* ServerConfig;
-  for (const id of answerPictureIds(text)) {
-    const file = keptPictureFile(cwd, id);
-    if (file === null) continue;
-    const canonicalFile = yield* fs.realPath(file).pipe(Effect.orElseSucceed(() => null));
-    if (canonicalFile === null) continue;
-    yield* retainMedia({
-      resource: { _tag: "workspace-file", threadId, path: id },
-      sourcePath: file,
+  const sizes: Array<NotePicture> = [];
+  const keep = Effect.fnUntraced(function* (target: string, sourcePath: string) {
+    const canonicalFile = yield* fs.realPath(sourcePath).pipe(Effect.orElseSucceed(() => null));
+    if (canonicalFile === null) return;
+    const kept = yield* retainMedia({
+      resource: { _tag: "workspace-file", threadId, path: target },
+      sourcePath,
       canonicalFile,
     }).pipe(
       Effect.catchCause((cause) =>
-        Effect.logWarning("An answer's picture could not be kept.", { id, cause }),
+        Effect.logWarning("An answer's picture could not be kept.", { target, cause }).pipe(
+          Effect.as(null),
+        ),
       ),
     );
+    if (kept === null || sizes.length >= PICTURE_SIZES) return;
+    if (!HEADER_IMAGE_EXTENSIONS.has(path.extname(kept).toLowerCase())) return;
+    const size = yield* readImageDimensionsFromHeader(
+      path.join(yield* retainedMediaDirectory, kept),
+    );
+    if (size !== null) sizes.push({ target, width: size.width, height: size.height });
+  });
+  for (const id of answerPictureIds(text)) {
+    const file = keptPictureFile(cwd, id);
+    if (file !== null) yield* keep(id, file);
   }
   // A picture it shows by its path is kept too, wherever it lies, as the chat asks for it: whoever
   // can read the answer can open its pictures, also once a temporary file is gone.
-  const path = yield* Path.Path;
   const targets = new Set(
     Array.from(text.matchAll(ANSWER_PATH_PICTURE), (match) => match[1] ?? match[2] ?? ""),
   );
-  for (const target of targets) {
-    if (mediaMimeTypeFromExtension(path.extname(target))?.startsWith("image/") !== true) continue;
-    const canonicalFile = yield* fs.realPath(target).pipe(Effect.orElseSucceed(() => null));
-    if (canonicalFile === null) continue;
-    yield* retainMedia({
-      resource: { _tag: "workspace-file", threadId, path: target },
-      sourcePath: target,
-      canonicalFile,
-    }).pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning("An answer's picture could not be kept.", { target, cause }),
-      ),
-    );
-  }
+  for (const target of targets)
+    if (mediaMimeTypeFromExtension(path.extname(target))?.startsWith("image/") === true)
+      yield* keep(target, target);
+  return sizes;
 });

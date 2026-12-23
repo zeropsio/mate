@@ -257,13 +257,15 @@ export const makeSessionHost = Effect.fnUntraced(function* (
     Effect.gen(function* () {
       // An answer's zcp pictures are kept with its conversation before its record names them.
       if (signal.kind === "item-closed" && signal.body.kind === "note") {
-        if (deps.pictures !== undefined)
-          yield* deps.pictures.answer(
-            ThreadId.make(input.conversationId),
-            // A long answer's record holds its start; its detail holds all of it.
-            signal.detail ?? signal.body.text,
-          );
-        return signal;
+        if (deps.pictures === undefined) return signal;
+        const shown = yield* deps.pictures.answer(
+          ThreadId.make(input.conversationId),
+          // A long answer's record holds its start; its detail holds all of it.
+          signal.detail ?? signal.body.text,
+        );
+        return shown.length === 0
+          ? signal
+          : { ...signal, body: { ...signal.body, pictures: shown } };
       }
       if (signal.kind !== "item-closed" || signal.body.kind !== "call") return signal;
       let body = signal.body;

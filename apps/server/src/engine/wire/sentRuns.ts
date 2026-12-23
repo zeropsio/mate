@@ -199,7 +199,16 @@ export const makeSentRuns = (records: Records) =>
         }
         const ended = yield* records.endedOf(runIds.filter((id) => !runs.has(id)));
         if (ended.length > 0)
-          for (const run of yield* make(conversation, ended)) runs.set(run.id, run);
+          // A Mate whose disk is full keeps nothing, and still reads its conversation: a run not made
+          // here is sent as one still going is.
+          for (const run of yield* make(conversation, ended).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("engine wire: finished runs were not kept", cause).pipe(
+                Effect.as([]),
+              ),
+            ),
+          ))
+            runs.set(run.id, run);
 
         /** The tools a call failed with in a run's card, read once a group. */
         const failedIn = new Map<ReadonlyArray<string>, ReadonlyArray<unknown>>();
