@@ -3,6 +3,7 @@
  * name, the screen's title, or how many. It heads the inspector.
  */
 import { ownVersionName, versionOfFile } from "@t3tools/shared/design/format";
+import type { DrawnMark } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
 
 import { TooltipWhole } from "~/components/ui/tooltip";
@@ -35,7 +36,9 @@ export function SelectionName() {
       }
       const node = s.tree(selection.screen)?.nodes.get(only);
       // A text whose words are a variable's is called by the words it shows.
-      if (node !== undefined) return `${node.layer.kind}\u0000${wordsShown(s, node) ?? node.label}`;
+      if (node !== undefined) {
+        return `${node.layer.kind}\u0000${wordsShown(s, node) ?? node.label}\u0000${node.layer.drawn ?? ""}`;
+      }
       // An element inside an instance is called as its component calls it.
       const inner = innerElement(s, selection.screen, only);
       const own = inner === null ? undefined : s.tree(inner.part)?.nodes.get(inner.partNode);
@@ -44,10 +47,14 @@ export function SelectionName() {
     return null;
   });
   if (named === null) return <span className="min-w-0 flex-1" />;
-  const [kind, name] = named.split("\u0000") as [MarkKind | "several", string];
+  const [kind, name, drawn = ""] = named.split("\u0000") as [
+    MarkKind | "several",
+    string,
+    DrawnMark | "" | undefined,
+  ];
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
-      {kind === "several" ? null : <KindMark kind={kind} />}
+      {kind === "several" ? null : <KindMark drawn={drawn === "" ? null : drawn} kind={kind} />}
       <TooltipWhole
         render={
           <span

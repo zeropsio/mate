@@ -7,9 +7,16 @@ import { composeScreen } from "@t3tools/shared/design/compose";
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import { htmlFile, stylesAsClasses } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
-import { withMoves } from "@t3tools/shared/design/io/play";
+import { screenOf, withMoves } from "@t3tools/shared/design/io/play";
 import { toReact } from "@t3tools/shared/design/io/react";
-import { siteFiles, TAILWIND_FILE, zipSite, type SiteScreen } from "@t3tools/shared/design/io/site";
+import {
+  siteFiles,
+  siteScreens,
+  TAILWIND_FILE,
+  waysNamed,
+  zipSite,
+  type SiteScreen,
+} from "@t3tools/shared/design/io/site";
 import type { NodeId } from "@t3tools/shared/design/model";
 import { MASK_ATTRIBUTE } from "@t3tools/shared/design/naming";
 import { nodeSource } from "@t3tools/shared/design/tree";
@@ -234,7 +241,11 @@ export async function exportSelection(
   const pictured = new Set<string>();
   const designStem = fileStem(designNameOf(session));
   /** The folder's own words: how many pages, with its front page; the live pages left out. */
-  let folder: { readonly screens: number; readonly live: number } | null = null;
+  let folder: {
+    readonly screens: number;
+    readonly left: number;
+    readonly live: number;
+  } | null = null;
   try {
     const drawings: Drawn[] = [];
     if (settings.some((setting) => setting.format !== "react" && setting.format !== "folder")) {
@@ -262,7 +273,11 @@ export async function exportSelection(
         const site = await siteOf(store);
         if (site === null) continue;
         for (const file of site.missing) missing.add(file);
-        folder = { screens: slidesOf(session).length, live: session.manifest.live.length };
+        folder = {
+          screens: site.screens,
+          left: site.left,
+          live: session.manifest.live.length,
+        };
         // Alone, the zip is the folder; beside other files, it is a folder in it.
         const alone = settings.length === 1;
         for (const [file, bytes] of site.files)
@@ -347,7 +362,7 @@ export async function exportSelection(
     // What was saved, by its name: a download is otherwise silent.
     const notes = [
       folder !== null && settings.length === 1
-        ? `Downloaded ${saved}: ${countWords(folder.screens, "screen")} as pages, with a front page.`
+        ? `Downloaded ${saved}: ${countWords(folder.screens, "screen")} as pages, with a front page${folder.left > 0 ? `; ${String(folder.left)} that nothing leads to stayed out` : ""}.`
         : `Downloaded ${saved}${saved.endsWith(".zip") ? `: ${countWords(made.size, "file")}` : ""}.`,
       ...(finer.size > 0
         ? [`Too long to draw at that scale, so drawn smaller: ${listWords([...finer])}.`]
@@ -626,12 +641,42 @@ const leftOutWords = (left: ReadonlyArray<string>) =>
  * come. Null for a design with no screen. A zip of it is the export; a public link takes it as it
  * is (`siteForLink`).
  */
+/**
+ * The screens the folder and a link hold (`siteScreens`): the slides and what their presses lead
+ * to, each page read with its components drawn in; every screen where no slides are listed.
+ */
+function siteScreensOf(session: DesignSession) {
+  const screens = screensInOrder(session);
+  const design = pageFilesOf(session.files);
+  const library = composeLibraryOf(session.library);
+  const leadsTo = (screen: string) => {
+    const text = session.files.get(screen)?.text;
+    if (text === undefined) return [];
+    const page = composeScreen({
+      text,
+      design,
+      library,
+      assetUrl: session.assetUrl,
+      tailwindUrl: "",
+      marked: false,
+    }).document;
+    return waysNamed(page).flatMap((way) => {
+      const to = screenOf(way, screens);
+      return to === null ? [] : [to];
+    });
+  };
+  return siteScreens({ slides: session.manifest.slides, screens, leadsTo });
+}
+
 export async function siteOf(store: DesignSessionStore): Promise<{
   readonly files: ReadonlyMap<string, Uint8Array>;
   readonly missing: ReadonlyArray<string>;
+  /** How many screens it holds, and how many nothing leads to stayed out. */
+  readonly screens: number;
+  readonly left: number;
 } | null> {
   const session = store.getState();
-  const screens = slidesOf(session);
+  const { held: screens, left } = siteScreensOf(session);
   if (screens.length === 0) return null;
   const name = designNameOf(session);
   const missing = new Set<string>();
@@ -705,6 +750,8 @@ export async function siteOf(store: DesignSessionStore): Promise<{
       },
     }),
     missing: [...missing],
+    screens: screens.length,
+    left,
   };
 }
 

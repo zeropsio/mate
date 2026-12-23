@@ -3,7 +3,7 @@
  * and hands edits and previews back to it. The one place that knows the session; the inspector
  * itself stays on plain values, so its flow draws it with no canvas.
  */
-import { partPlaceEdits, refitJoinsOf } from "../paint/joins";
+import { partPreview, partValueEdits, touchesParts } from "../paint/joins";
 import { designFileKind, THEME_FILE, versionOfFile } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import {
@@ -17,7 +17,7 @@ import { propBindingsOf } from "@t3tools/shared/design/props";
 import { drawnFrom } from "@t3tools/shared/design/system";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { LinkLine } from "../code/LinkLine";
 import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
@@ -94,12 +94,19 @@ export function SessionInspector() {
     };
   }, [files, assets]);
 
+  // The newest value pulled in a field: a part's preview answered late for an older one is dropped.
+  const previewsAsked = useRef(0);
   const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
     if (screen === null) return;
-    const given: ReadonlyArray<ScreenEdit> = Array.isArray(one) ? one : [one as ScreenEdit];
-    // A joined shape's part takes a place or a size as its own numbers.
-    const edits = tree === null ? given : partPlaceEdits(tree, given);
-    // On a card drawing one variant, its looks are written for that variant alone.
+    const edits: ReadonlyArray<ScreenEdit> = Array.isArray(one) ? one : [one as ScreenEdit];
+    // A joined shape's part takes a value as its own numbers, and its shape the box its outline
+    // covers then: one change, written once the shape's box on the page is known.
+    if (tree !== null && touchesParts(tree, edits)) {
+      void partValueEdits(store, screen, edits).then((placed) => {
+        if (placed !== null) store.getState().edit(screen, placed);
+      });
+      return;
+    }
     store
       .getState()
       .edit(
@@ -108,8 +115,6 @@ export function SessionInspector() {
           ? edits
           : editsForVariant(edits, tree, text, shownVariant),
       );
-    // Its joined shape then takes the box its outline covers.
-    void refitJoinsOf(store, screen, given);
     // A screen's or a component's own property (its name, a prop) leaves the screen selected.
     if (selected === null) store.getState().select({ kind: "screens", screens: [screen] });
   };
@@ -196,7 +201,20 @@ export function SessionInspector() {
       onGoToComponent={(file) => goToComponent(store, file)}
       onEveryState={(name) => showEveryState(store, name)}
       onPreview={(preview) => {
-        if (screen !== null) store.getState().preview(screen, preview);
+        if (screen === null) return;
+        const asked = ++previewsAsked.current;
+        // A part of a joined shape shows its value by its own numbers and the outline they make.
+        if (preview !== null && tree !== null && touchesParts(tree, [preview])) {
+          void partPreview(store, screen, preview).then((attributes) => {
+            if (attributes === null || asked !== previewsAsked.current) return;
+            store
+              .getState()
+              .frame(screen)
+              ?.post({ kind: "preview", nodes: [], set: {}, attributes });
+          });
+          return;
+        }
+        store.getState().preview(screen, preview);
       }}
       onSelect={(nodes) => {
         if (screen !== null) store.getState().select({ kind: "nodes", screen, nodes });

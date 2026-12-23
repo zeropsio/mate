@@ -471,11 +471,9 @@ export function useCanvasHands(
         node,
         target === null
           ? null
-          : {
-              kind: before?.kind === "open" ? "open" : "go",
-              screen: target,
-              motion: before?.motion ?? "none",
-            },
+          : before?.kind === "open"
+            ? { ...before, screen: target }
+            : { kind: "go", screen: target, motion: before?.motion ?? "none" },
       );
       if (edits.length > 0) s().edit(done.screen, edits);
     };

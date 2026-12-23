@@ -5,6 +5,7 @@
  */
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
+import { CONDITION_ATTRIBUTES } from "./io/conditions.ts";
 import { MOVE_ATTRIBUTE, PRESS_ATTRIBUTES } from "./io/play.ts";
 
 import { PARTS_FOLDER } from "./format.ts";
@@ -304,8 +305,8 @@ export const expandInstance = (
       setAttribute(root, "style", base ? `${base} ${style}` : style);
     }
     // What a press on the instance does in a prototype is the drawn root's to do, and so is its
-    // moving to the next screen.
-    for (const name of [...PRESS_ATTRIBUTES, MOVE_ATTRIBUTE]) {
+    // moving to the next screen, and when it goes on or shows.
+    for (const name of [...PRESS_ATTRIBUTES, ...CONDITION_ATTRIBUTES, MOVE_ATTRIBUTE]) {
       const value = attribute(instance, name);
       if (value !== undefined && !props.has(name)) setAttribute(root, name, value);
     }

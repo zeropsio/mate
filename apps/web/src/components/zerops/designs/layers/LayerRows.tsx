@@ -10,6 +10,7 @@ import {
   LockIcon,
   LockOpenIcon,
   PinIcon,
+  SplitIcon,
 } from "lucide-react";
 import { memo, useState } from "react";
 
@@ -83,6 +84,7 @@ function sameRow<Props extends RowProps>(before: Props, now: Props): boolean {
       a.faint === b.faint &&
       a.locked === b.locked &&
       a.absolute === b.absolute &&
+      a.shownIf === b.shownIf &&
       a.within === b.within &&
       a.node === b.node)
   );
@@ -207,7 +209,7 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
         className={`flex min-w-0 flex-1 items-center gap-1.5 ${row.faint || props.dragged ? "opacity-45" : ""}`}
       >
         <Chevron acts={acts} row={row} />
-        <KindMark kind={row.kind} />
+        <KindMark drawn={row.drawn} kind={row.kind} />
         {renaming ? (
           <NameField acts={acts} row={row} />
         ) : (
@@ -223,6 +225,9 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
             </span>
           ) : null}
           {row.absolute ? <PinIcon aria-label="Placed by itself" className="size-3" /> : null}
+          {row.shownIf ? (
+            <SplitIcon aria-label="Shown only if, as it plays" className="ms-1 size-3" />
+          ) : null}
           {mayEdit ? (
             <>
               {row.locked || inHand ? (

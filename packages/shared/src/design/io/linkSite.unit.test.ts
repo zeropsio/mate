@@ -27,12 +27,12 @@ it("DIO-LINKBEHIND: A design's link says before the press only what is sure to s
     '<img src="assets/hero.png">',
   ]);
   expect(forms).toBe(1);
-  expect(linkBehind({ live: 2, forms, missing: null })).toEqual([
+  expect(linkBehind({ live: 2, forms, missing: null, left: null })).toEqual([
     "the live pages stay out, being the app's own",
     "a form sends nothing, as in Play",
   ]);
-  expect(linkBehind({ live: 0, forms: 0, missing: [] })).toEqual([]);
-  expect(linkBehind({ live: 0, forms: 0, missing: ["hero.png"] })).toEqual([
+  expect(linkBehind({ live: 0, forms: 0, missing: [], left: 0 })).toEqual([]);
+  expect(linkBehind({ live: 0, forms: 0, missing: ["hero.png"], left: null })).toEqual([
     "the export could not put in hero.png, so the link lacks it",
   ]);
 });

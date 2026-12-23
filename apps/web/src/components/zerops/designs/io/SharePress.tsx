@@ -78,6 +78,7 @@ export function SharePress({
   const refused = tooLarge?.version === version ? tooLarge.words : null;
   // What the export could not pack in when it last made the link's files: its own answer.
   const [missing, setMissing] = useState<ReadonlyArray<string> | null>(null);
+  const [left, setLeft] = useState<number | null>(null);
   const link = useDesignLink({
     environmentId,
     design: { path, name, version },
@@ -88,6 +89,7 @@ export function SharePress({
         const site = await siteOf(store);
         if (site === null) return null;
         setMissing(site.missing);
+        setLeft(site.left);
         // A font's licence travels with it where the design holds it (`assets/<font>-OFL.txt`).
         const licences = await licencesOf(assets);
         const fitted = siteForLink(new Map([...site.files, ...licences]));
@@ -110,8 +112,8 @@ export function SharePress({
   });
   // What stays behind, read only while the popover is open: it reads every text for a form.
   const leaves = useMemo(
-    () => (open ? leavesWords(files, live, missing, refused) : null),
-    [open, files, live, missing, refused],
+    () => (open ? leavesWords(files, live, missing, left, refused) : null),
+    [open, files, live, missing, left, refused],
   );
   const view =
     !mayMake && (link.view.kind === "none" || link.view.kind === "made")
@@ -194,6 +196,7 @@ function leavesWords(
   files: ReadonlyMap<string, { readonly text: string }>,
   live: number,
   missing: ReadonlyArray<string> | null,
+  left: number | null,
   refused: string | null,
 ): { readonly words: string; readonly blocks: boolean } | null {
   if (refused !== null) return { words: `Too large for a link. ${refused}`, blocks: true };
@@ -201,6 +204,7 @@ function leavesWords(
     live,
     forms: screensWithForms([...files.values()].map((each) => each.text)),
     missing,
+    left,
   });
   if (said.length === 0) return null;
   const words = `${listWords(said)}.`;

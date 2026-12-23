@@ -1,6 +1,8 @@
 /**
  * The prototype's ways over the canvas: for what is selected, a line from each element that leads
- * somewhere to the screen it leads to (dashed for a screen opened over this one), and on one
+ * somewhere to the screen it leads to (dashed for a screen opened over this one, dotted for a
+ * press that waits on a condition and for where it goes otherwise, in the ink of what is wrong
+ * when its condition names what the design no longer has), and on one
  * selected element a handle that pulls a new way out: let go on a screen it leads there, on the
  * ground it leads nowhere (`useCanvasHands`). Lines are drawn in the world, so a pan renders
  * nothing.
@@ -103,9 +105,10 @@ export function PressLines() {
     return from && target
       ? [
           {
-            key: `${way.screen}:${way.node}`,
+            key: `${way.screen}:${way.node}:${way.kind}`,
             line: lineTo(from, target),
-            open: way.kind === "open",
+            dash: way.when !== "always" ? "1 3" : way.kind === "open" ? "4 3" : undefined,
+            gone: way.when === "gone",
           },
         ]
       : [];
@@ -128,13 +131,17 @@ export function PressLines() {
               transform: "translate(calc(var(--vx) * 1px), calc(var(--vy) * 1px)) scale(var(--vz))",
             }}
           >
-            {lines.map(({ key, line, open }) => (
+            {lines.map(({ key, line, dash, gone }) => (
               // Where a screen leads is a quiet fact: the selection's colour stays the selection's.
               <path
-                className="fill-none stroke-muted-foreground/60"
+                className={
+                  gone
+                    ? "fill-none stroke-status-failed-text"
+                    : "fill-none stroke-muted-foreground/60"
+                }
                 d={curveOf(line)}
                 key={key}
-                strokeDasharray={open ? "4 3" : undefined}
+                strokeDasharray={dash}
                 strokeWidth={1}
                 vectorEffect="non-scaling-stroke"
               />

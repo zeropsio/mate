@@ -521,7 +521,18 @@ export function ShapeSection({ hands }: { readonly hands: InspectorHands }) {
 /** A joined shape's rectangle: its corners, one radius for all four, as SVG rounds them. */
 function RectCorners({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
-  const radius = sharedOf(elements, (element) => element.node.attributes.get("rx") ?? "0");
+  // Said and written in the page's pixels, whatever the joined shape was resized to.
+  const scaleOf = (element: InspectedElement) => {
+    const own = Number.parseFloat(element.node.attributes.get("width") ?? "");
+    return own > 0 && element.box.width > 0 ? element.box.width / own : 1;
+  };
+  const radius = sharedOf(elements, (element) =>
+    String(
+      Math.round(
+        Number.parseFloat(element.node.attributes.get("rx") ?? "0") * scaleOf(element) * 100,
+      ) / 100,
+    ),
+  );
   return (
     <InspectorSection title="Shape">
       <InspectorRow>
@@ -530,12 +541,33 @@ function RectCorners({ hands }: { readonly hands: InspectorHands }) {
           label={<SquareRoundCornerIcon />}
           min={0}
           name="Corner radius"
+          onPreview={(value) => {
+            if (value === null) {
+              hands.preview(null);
+              return;
+            }
+            const next = Math.max(0, Number.parseFloat(value) || 0);
+            const [first] = elements;
+            if (first === undefined) return;
+            hands.preview(
+              attributeEdit(
+                elements,
+                "rx",
+                String(Math.round((next / scaleOf(first)) * 100) / 100),
+              ),
+            );
+          }}
           onCommit={(value) => {
             const next = Math.max(0, Number.parseFloat(value) || 0);
-            hands.edit([
-              attributeEdit(elements, "rx", next === 0 ? null : String(next)),
-              attributeEdit(elements, "ry", null),
-            ]);
+            hands.edit(
+              elements.flatMap((element) => {
+                const own = Math.round((next / scaleOf(element)) * 100) / 100;
+                return [
+                  attributeEdit([element], "rx", own === 0 ? null : String(own)),
+                  attributeEdit([element], "ry", null),
+                ];
+              }),
+            );
           }}
           unit=""
           value={radius}

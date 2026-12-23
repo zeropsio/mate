@@ -5,7 +5,10 @@
  *
  * - `<a href="checkout.html">`, or `data-go="checkout.html"` on any element: goes to that screen;
  * - `data-go="back"`: back to the screen before;
- * - `data-open="menu.html"`: opens that screen over this one (a menu, a dialog);
+ * - `data-open="menu.html"`: opens that screen over this one (a menu, a dialog), in the middle,
+ *   or where `data-place` says: `left` or `right` as a sheet the screen's height, `top` or
+ *   `bottom` as one its width, `by` beside the pressed element as a popover, undimmed; a press
+ *   outside closes it unless `data-keep` is on the press, and Escape always does;
  * - `data-close`: closes the screen standing over the others;
  * - `data-motion`: how the next screen comes in: `slide` from the right, `slide-right` from the
  *   left, `up` from below, `down` from above, `fade`, or `smart`: what both screens hold under one
@@ -20,7 +23,8 @@
  * A screen is named by its file, relative to the design (`./checkout.html`, `checkout` too). An
  * address of anything else (another site, `#top`, `mailto:`) is no press of the prototype.
  */
-import type { NodeId, ScreenEdit, ScreenTree } from "../model.ts";
+import type { Box, NodeId, ScreenEdit, ScreenTree } from "../model.ts";
+import { CONDITION_ATTRIBUTES, type PlayMemory } from "./conditions.ts";
 
 export const PLAY_MOTIONS = [
   "none",
@@ -33,10 +37,21 @@ export const PLAY_MOTIONS = [
 ] as const;
 export type PlayMotion = (typeof PLAY_MOTIONS)[number];
 
+/** Where a screen opened over another stands. */
+export const OVER_PLACES = ["center", "left", "right", "top", "bottom", "by"] as const;
+export type OverPlace = (typeof OVER_PLACES)[number];
+
 /** What a press does in the prototype. */
 export type PlayPress =
   | { readonly kind: "go"; readonly screen: string; readonly motion: PlayMotion }
-  | { readonly kind: "open"; readonly screen: string; readonly motion: PlayMotion }
+  | {
+      readonly kind: "open";
+      readonly screen: string;
+      readonly motion: PlayMotion;
+      readonly place: OverPlace;
+      /** A press outside does not close it: its own `data-close` and Escape do. */
+      readonly keep: boolean;
+    }
   | { readonly kind: "back"; readonly motion: PlayMotion }
   | { readonly kind: "close"; readonly motion: PlayMotion };
 
@@ -74,7 +89,11 @@ export function pressOf(
   const opened = attributes.get("data-open");
   if (opened !== undefined) {
     const screen = screenOf(opened, screens);
-    return screen === null ? null : { kind: "open", screen, motion };
+    const said = attributes.get("data-place")?.trim().toLowerCase();
+    const place = OVER_PLACES.find((each) => each === said) ?? "center";
+    return screen === null
+      ? null
+      : { kind: "open", screen, motion, place, keep: attributes.has("data-keep") };
   }
   const address = attributes.get("data-go") ?? (tag === "a" ? attributes.get("href") : undefined);
   if (address === undefined) return null;
@@ -97,12 +116,20 @@ export function pressesOf(
 }
 
 /** The attributes that say what a press does, beside a link's `href`. */
-export const PRESS_ATTRIBUTES = ["data-go", "data-open", "data-close", "data-motion"] as const;
+export const PRESS_ATTRIBUTES = [
+  "data-go",
+  "data-open",
+  "data-close",
+  "data-motion",
+  "data-place",
+  "data-keep",
+] as const;
 
 /**
  * The edits that make a press do `press` (null: nothing): a link keeps its `href` as the way, any
  * other element takes `data-go`; every attribute of the old press that the new one does not use
- * goes, and no motion is written for none.
+ * goes, and no motion is written for none. A press taken away takes its condition with it
+ * (`conditions.ts`): on an element that is no press, a condition says when it shows.
  */
 export function pressEdits(
   node: {
@@ -114,12 +141,20 @@ export function pressEdits(
 ): ReadonlyArray<ScreenEdit> {
   const wanted = new Map<string, string | null>();
   for (const name of PRESS_ATTRIBUTES) wanted.set(name, null);
+  if (press === null) for (const name of CONDITION_ATTRIBUTES) wanted.set(name, null);
   const isLink = node.tag === "a";
   if (press !== null) {
     if (press.motion !== "none") wanted.set("data-motion", press.motion);
     if (press.kind === "close") wanted.set("data-close", "");
-    else if (press.kind === "open") wanted.set("data-open", press.screen);
-    else {
+    else if (press.kind === "open") {
+      wanted.set("data-open", press.screen);
+      if (press.place !== "center") {
+        wanted.set("data-place", press.place);
+        // A screen at a place comes in from it: a motion of its own is never written.
+        wanted.set("data-motion", null);
+      }
+      if (press.keep) wanted.set("data-keep", "");
+    } else {
       const address = press.kind === "back" ? "back" : press.screen;
       if (isLink && press.kind === "go") wanted.set("href", address);
       else wanted.set("data-go", address);
@@ -145,13 +180,64 @@ export interface PlayedScreen {
   readonly motion: PlayMotion;
 }
 
+/** A screen open over the others: where it stands, whether a press outside closes it. */
+export interface OpenedScreen extends PlayedScreen {
+  readonly place: OverPlace;
+  readonly keep: boolean;
+  /** Where the element that opened it stands in its page, for one that stands by it. */
+  readonly by: Box | null;
+}
+
+/**
+ * How a screen opened over another comes in: one in the middle as its press says, one at a side,
+ * the top or the bottom slides in from there, one by its press fades.
+ */
+export const overMotion = (place: OverPlace, motion: PlayMotion): PlayMotion =>
+  place === "center"
+    ? motion
+    : ({ left: "slide-right", right: "slide", top: "down", bottom: "up", by: "fade" } as const)[
+        place
+      ];
+
+/**
+ * Where a screen opened by an element stands beside it, as the kit's popovers stand: under it
+ * and centred on it, above it where there is no room under it and more over it, and moved along
+ * to stay `edge` inside the window; `gap` and `edge` are the kit's own (`sideOffset`, Base UI's
+ * collision padding). Written to stand alone: the folder runs it as it is.
+ */
+export function besidePress(
+  anchor: {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  },
+  size: { readonly width: number; readonly height: number },
+  room: { readonly width: number; readonly height: number },
+  gap = 4,
+  edge = 5,
+): { readonly x: number; readonly y: number } {
+  const under = anchor.y + anchor.height + gap;
+  const fitsUnder = under + size.height <= room.height - edge;
+  const roomOver = anchor.y - gap - edge;
+  const roomUnder = room.height - edge - under;
+  const y = fitsUnder || roomUnder >= roomOver ? under : anchor.y - gap - size.height;
+  const clamp = (value: number, most: number) => Math.max(edge, Math.min(value, most));
+  return {
+    x: clamp(anchor.x + anchor.width / 2 - size.width / 2, room.width - edge - size.width),
+    y: clamp(y, room.height - edge - size.height),
+  };
+}
+
 /** Where a prototype stands: the screens gone through, the ones open over the last. */
 export interface PlayState {
   readonly path: ReadonlyArray<PlayedScreen>;
-  readonly over: ReadonlyArray<PlayedScreen>;
+  readonly over: ReadonlyArray<OpenedScreen>;
   /** How the last step moved: the motion it came in by, played backwards when it went back. */
   readonly motion: PlayMotion;
   readonly back: boolean;
+  /** What its pages remembered (`conditions.ts`): forgotten when the play ends. */
+  readonly memory: PlayMemory;
 }
 
 export const startPlay = (screen: string): PlayState => ({
@@ -159,6 +245,7 @@ export const startPlay = (screen: string): PlayState => ({
   over: [],
   motion: "none",
   back: false,
+  memory: {},
 });
 
 /** The screen shown under any open over it. */
@@ -177,12 +264,22 @@ export function playStep(state: PlayState, press: PlayPress): PlayState {
         over: [],
         motion: press.motion,
         back: false,
+        memory: state.memory,
       };
     case "open":
       return {
         ...state,
-        over: [...state.over, { screen: press.screen, motion: press.motion }],
-        motion: press.motion,
+        over: [
+          ...state.over,
+          {
+            screen: press.screen,
+            motion: overMotion(press.place, press.motion),
+            place: press.place,
+            keep: press.keep,
+            by: null,
+          },
+        ],
+        motion: overMotion(press.place, press.motion),
         back: false,
       };
     case "close":
@@ -196,6 +293,7 @@ export function playStep(state: PlayState, press: PlayPress): PlayState {
         over: [],
         motion: state.path.at(-1)!.motion,
         back: true,
+        memory: state.memory,
       };
     }
   }

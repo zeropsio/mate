@@ -9,6 +9,7 @@
  */
 import { isJoinedOutline, JOIN_WORDS, joinKindOf } from "./joined.ts";
 import type {
+  DrawnMark,
   Layer,
   LayerFlow,
   LayerKind,
@@ -868,10 +869,39 @@ export const nameOf = (node: ScreenNode, source: NamingSource): string => {
 // ── A row ──────────────────────────────────────────────────────────────────────────────────────
 
 /** What a list of the page shows of an element beside its name. */
+/** A drawn thing's own mark: how a joined shape joins, what shape a shape is. */
+const drawnMarkOf = (node: ScreenNode, kind: LayerKind, source: NamingSource): DrawnMark | null => {
+  const join = joinKindOf(node);
+  if (join !== null) return join;
+  const shape = node.attributes.get("data-shape");
+  if (shape === "star" || shape === "polygon") return shape;
+  switch (node.tag) {
+    case "rect":
+      return "rectangle";
+    case "circle":
+    case "ellipse":
+      return "ellipse";
+    case "polygon":
+      return "polygon";
+    case "path":
+      return isJoinedOutline(node) ? null : "path";
+    case "svg": {
+      // A drawing of one pen path is a path.
+      const only = node.children.length === 1 ? source.node(node.children[0]!) : undefined;
+      return only?.tag === "path" ? "path" : null;
+    }
+  }
+  if (kind !== "shape") return null;
+  return shapeOf(node, source.width) === "Ellipse" ? "ellipse" : "rectangle";
+};
+
 export const layerOf = (node: ScreenNode, source: NamingSource): Layer => {
   const layout = layoutOf(node, source.width);
+  const kind = kindIn(node, source);
+  const drawn = drawnMarkOf(node, kind, source);
   return {
-    kind: kindIn(node, source),
+    ...(drawn === null ? {} : { drawn }),
+    kind,
     absolute: layout.absolute,
     undrawn: layout.undrawn,
     folded: foldedIn(node, source),

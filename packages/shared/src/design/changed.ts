@@ -134,7 +134,10 @@ function lookOf(was: ReadonlyMap<string, string>, now: ReadonlyMap<string, strin
       }
     } else if (name === "hidden") kinds.add(two === undefined ? "shown" : "hidden");
     else if (name === "src" || name === "srcset") kinds.add("picture");
-    else if (name === "href" || name.startsWith("data-press") || name.startsWith("data-go"))
+    else if (
+      name === "href" ||
+      /^data-(?:press|go|open|close|motion|if|else|place|keep)/u.test(name)
+    )
       kinds.add("press");
     else kinds.add(null);
   }

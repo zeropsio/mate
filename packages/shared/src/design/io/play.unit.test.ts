@@ -2,7 +2,16 @@ import { expect, it } from "vite-plus/test";
 
 import { composeScreen, designPageFiles } from "../compose.ts";
 import { readScreen } from "../tree.ts";
-import { playStep, pressEdits, pressesOf, pressOf, startPlay, type PlayPress } from "./play.ts";
+import {
+  besidePress,
+  overMotion,
+  playStep,
+  pressEdits,
+  pressesOf,
+  pressOf,
+  startPlay,
+  type PlayPress,
+} from "./play.ts";
 
 const SCREENS = ["home.html", "checkout.html", "menu.html", "order placed.html"];
 const attributes = (record: Record<string, string>) => new Map(Object.entries(record));
@@ -31,6 +40,8 @@ it("DIO-PLAYPRESS: A press leads to a screen of the design by its file, written 
     kind: "open",
     screen: "menu.html",
     motion: "none",
+    place: "center",
+    keep: false,
   });
   expect(pressOf("button", attributes({ "data-close": "" }), SCREENS)?.kind).toBe("close");
   for (const href of [
@@ -89,7 +100,13 @@ it("DIO-PLAYSTEP: A prototype goes on to a screen, opens one over it and closes 
   let state = startPlay("home.html");
   expect(playStep(state, back)).toBe(state);
   state = playStep(state, go("checkout.html", "slide"));
-  state = playStep(state, { kind: "open", screen: "menu.html", motion: "up" });
+  state = playStep(state, {
+    kind: "open",
+    screen: "menu.html",
+    motion: "up",
+    place: "center",
+    keep: false,
+  });
   expect([state.path.map((p) => p.screen), state.over.map((p) => p.screen)]).toEqual([
     ["home.html", "checkout.html"],
     ["menu.html"],
@@ -128,4 +145,52 @@ it("DIO-PLAYPART: A press written on a component's instance is its drawn root's 
   expect(page.live.body).toContain(
     '<button class="rounded" data-go="checkout.html" data-motion="slide">Buy</button>',
   );
+});
+
+// witness: packages/shared/src/design/io/play.ts | const place = OVER_PLACES.find((each) => each === said) ?? "center"; → const place = OVER_PLACES.find((each) => each === said) ?? "by";
+it("DIO-PLAYPLACE: A screen opened over another stands in the middle unless its press names a side, the top, the bottom or the pressed element, a press outside closing it unless kept; one at a place comes in from that place, whatever motion is written", () => {
+  const opened = (record: Record<string, string>) =>
+    pressOf("button", attributes({ "data-open": "menu.html", ...record }), SCREENS);
+  expect(opened({})).toMatchObject({ place: "center", keep: false });
+  expect(opened({ "data-place": "Right", "data-keep": "" })).toMatchObject({
+    place: "right",
+    keep: true,
+  });
+  expect(opened({ "data-place": "aside" })).toMatchObject({ place: "center" });
+  expect(overMotion("center", "fade")).toBe("fade");
+  expect(overMotion("right", "fade")).toBe("slide");
+  expect(overMotion("left", "none")).toBe("slide-right");
+  expect(overMotion("bottom", "none")).toBe("up");
+  expect(overMotion("by", "slide")).toBe("fade");
+  const button = { id: "n1", tag: "button", attributes: attributes({ "data-motion": "fade" }) };
+  expect(
+    pressEdits(button, {
+      kind: "open",
+      screen: "menu.html",
+      motion: "fade",
+      place: "bottom",
+      keep: true,
+    }),
+  ).toEqual([
+    { kind: "attribute", nodes: ["n1"], name: "data-open", value: "menu.html" },
+    { kind: "attribute", nodes: ["n1"], name: "data-motion", value: null },
+    { kind: "attribute", nodes: ["n1"], name: "data-place", value: "bottom" },
+    { kind: "attribute", nodes: ["n1"], name: "data-keep", value: "" },
+  ]);
+});
+
+// witness: packages/shared/src/design/io/play.ts | const y = fitsUnder || roomUnder >= roomOver ? under : anchor.y - gap - size.height; → const y = under;
+it("DIO-PLAYBESIDE: A screen opened by an element stands under it and centred on it, above it where there is no room under it and more over it, and moved along to stay inside the window", () => {
+  const room = { width: 390, height: 844 };
+  const size = { width: 200, height: 160 };
+  expect(besidePress({ x: 100, y: 100, width: 80, height: 40 }, size, room)).toEqual({
+    x: 40,
+    y: 144,
+  });
+  expect(besidePress({ x: 100, y: 760, width: 80, height: 40 }, size, room)).toEqual({
+    x: 40,
+    y: 596,
+  });
+  expect(besidePress({ x: 340, y: 100, width: 40, height: 40 }, size, room).x).toBe(185);
+  expect(besidePress({ x: 0, y: 100, width: 20, height: 40 }, size, room).x).toBe(5);
 });

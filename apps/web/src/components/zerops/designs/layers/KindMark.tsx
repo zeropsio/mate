@@ -21,10 +21,19 @@ import {
   TableIcon,
   TextCursorInputIcon,
   TypeIcon,
+  CircleIcon,
+  HexagonIcon,
+  RectangleHorizontalIcon,
+  SplineIcon,
+  SquaresExcludeIcon,
+  SquaresIntersectIcon,
+  SquaresSubtractIcon,
+  SquaresUniteIcon,
+  StarIcon,
   type LucideIcon,
 } from "lucide-react";
 
-import type { LayerKind } from "@t3tools/shared/design/model";
+import type { DrawnMark, LayerKind } from "@t3tools/shared/design/model";
 
 export type MarkKind = LayerKind | "screen";
 
@@ -49,9 +58,28 @@ const ICONS: Readonly<Record<MarkKind, LucideIcon>> = {
   mask: ContrastIcon,
 };
 
+/** A drawn thing's own: a joined shape by the way it joins (as Join shows it), a shape by its own. */
+const DRAWN_ICONS: Readonly<Record<DrawnMark, LucideIcon>> = {
+  unite: SquaresUniteIcon,
+  subtract: SquaresSubtractIcon,
+  intersect: SquaresIntersectIcon,
+  exclude: SquaresExcludeIcon,
+  rectangle: RectangleHorizontalIcon,
+  ellipse: CircleIcon,
+  polygon: HexagonIcon,
+  star: StarIcon,
+  path: SplineIcon,
+};
+
 /** A component's mark wears its own violet, as its name does: an instance is no plain frame. */
-export function KindMark({ kind }: { readonly kind: MarkKind }) {
-  const Icon = ICONS[kind];
+export function KindMark({
+  kind,
+  drawn = null,
+}: {
+  readonly kind: MarkKind;
+  readonly drawn?: DrawnMark | null;
+}) {
+  const Icon = drawn === null ? ICONS[kind] : DRAWN_ICONS[drawn];
   return (
     <Icon
       aria-hidden

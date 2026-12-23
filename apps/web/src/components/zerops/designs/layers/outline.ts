@@ -9,6 +9,7 @@
  */
 import { withCompanions } from "@t3tools/shared/design/format";
 import type {
+  DrawnMark,
   LayerKind,
   NodeId,
   RowSpot,
@@ -167,6 +168,8 @@ export interface LayerRow {
   /** An instance that changes something inside it (its `x-set`s): marked quietly, the sets unlisted. */
   readonly changed: boolean;
   readonly kind: LayerKind | "screen";
+  /** A drawn thing's own shape, for its mark; null for anything else. */
+  readonly drawn: DrawnMark | null;
   readonly open: boolean;
   readonly hasChildren: boolean;
   /** Hidden by the person, which the eye takes back. */
@@ -175,6 +178,8 @@ export interface LayerRow {
   readonly faint: boolean;
   readonly locked: boolean;
   readonly absolute: boolean;
+  /** Shown only when its condition holds as the design plays (`data-if` on an element that is no press). */
+  readonly shownIf: boolean;
   /** Inside an element that is selected. */
   readonly within: boolean;
   /** A screen that is a version of the one above it. */
@@ -332,6 +337,12 @@ export interface OutlineInput {
 
 const isHidden = (node: ScreenNode) => node.attributes.has("hidden");
 
+/** An element that is no press, shown only when its condition holds as the design plays. */
+const isShownIf = (node: ScreenNode) =>
+  (node.attributes.has("data-if") || node.attributes.has("data-if-not")) &&
+  !(node.tag === "a" && node.attributes.has("href")) &&
+  !["data-go", "data-open", "data-close"].some((name) => node.attributes.has(name));
+
 /** An instance's changes inside it are no layers of their own: the instance stands for them. */
 const isSet = (tree: ScreenTree, id: NodeId) => tree.nodes.get(id)?.tag === SET_TAG;
 const setsOf = (tree: ScreenTree, node: ScreenNode) =>
@@ -375,10 +386,12 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       words: null,
       changed: false,
       kind: "screen",
+      drawn: null,
       hidden: false,
       faint: false,
       locked: false,
       absolute: false,
+      shownIf: false,
       within: false,
       version: listed.version,
       height: SCREEN_ROW,
@@ -417,12 +430,14 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
           words: wordsBeside(node),
           changed: setsOf(tree, node).length > 0,
           kind: node.layer.kind,
+          drawn: node.layer.drawn ?? null,
           open: false,
           hasChildren: false,
           hidden: isHidden(node),
           faint: isHidden(node) || node.layer.undrawn,
           locked: node.attributes.has("data-locked"),
           absolute: node.layer.absolute,
+          shownIf: isShownIf(node),
           within: false,
           version: false,
           height: elementRow,
@@ -457,12 +472,14 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         words: wordsBeside(node),
         changed: setsOf(tree, node).length > 0,
         kind: node.layer.kind,
+        drawn: node.layer.drawn ?? null,
         open: rowOpen,
         hasChildren: children.length > 0 || (part !== null && insideRoot(part).length > 0),
         hidden: isHidden(node),
         faint: dim,
         locked: node.attributes.has("data-locked"),
         absolute: node.layer.absolute,
+        shownIf: isShownIf(node),
         within,
         version: false,
         height: elementRow,
@@ -506,12 +523,14 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         words: null,
         changed: false,
         kind: node.layer.kind,
+        drawn: node.layer.drawn ?? null,
         open: rowOpen,
         hasChildren: node.children.length > 0,
         hidden,
         faint: dim,
         locked: set?.attributes.has("data-locked") ?? false,
         absolute: node.layer.absolute,
+        shownIf: isShownIf(node),
         within: false,
         version: false,
         height: elementRow,

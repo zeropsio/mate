@@ -822,7 +822,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
             >
               <Toolbar aria-label="In hand" size="stage">
                 <span className="flex min-w-0 items-center gap-1.5 px-1.5">
-                  <KindMark kind={drag.inHand.row.kind} />
+                  <KindMark drawn={drag.inHand.row.drawn} kind={drag.inHand.row.kind} />
                   <span className="min-w-0 truncate text-caption">{drag.inHand.row.label}</span>
                   {drag.inHand.count > 1 ? (
                     <Text variant="meta">+{drag.inHand.count - 1}</Text>

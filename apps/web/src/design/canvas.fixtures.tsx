@@ -32,7 +32,13 @@ export const DESIGN_PATH = "app/design/checkout";
 /** The design opened played from one screen: the first step of its way, nothing over it. */
 const playedFrom = (screen: string): DesignCanvasProps["playing"] => ({
   kind: "play",
-  state: { path: [{ screen, motion: "none" }], over: [], motion: "none", back: false },
+  state: {
+    path: [{ screen, motion: "none" }],
+    over: [],
+    motion: "none",
+    back: false,
+    memory: {},
+  },
 });
 export const PLAYED_HOME = playedFrom("home.html");
 export const PLAYED_HOME_PHONE = playedFrom("home-phone.html");

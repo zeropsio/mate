@@ -16,6 +16,12 @@
  *
  * `playRuntime` is sent as its own source text: it must reference nothing outside itself.
  */
+import type { PlayMemory } from "@t3tools/shared/design/io/conditions";
+import {
+  CONDITIONS_RUNTIME,
+  PRESS_SELECTOR,
+  type ConditionsRuntime,
+} from "@t3tools/shared/design/io/conditionsRuntime";
 import {
   MOTION_CSS,
   MOTION_ROOT,
@@ -31,26 +37,52 @@ export type FromPlayed =
   | {
       readonly kind: "press";
       readonly tag: string;
+      /** The press that happens: its own, or its otherwise when its condition does not hold. */
       readonly attributes: Readonly<Record<string, string>>;
+      readonly memory: PlayMemory;
+      /** Where the pressed element stands in the page, what a screen opened by it stands by. */
+      readonly box: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+      };
     }
+  /** A press whose condition did not hold stayed: said by the browser itself, or not. */
+  | {
+      readonly kind: "stay";
+      readonly attributes: Readonly<Record<string, string>>;
+      readonly explained: boolean;
+      readonly memory: PlayMemory;
+    }
+  /** What the page remembers now: a field changed, a named button pressed. */
+  | { readonly kind: "remember"; readonly memory: PlayMemory }
   | { readonly kind: "key"; readonly key: string }
   /** Two fingers spread (`nearer`) or closed on the page. */
   | { readonly kind: "pinch"; readonly nearer: boolean }
   | { readonly kind: "moved" };
 
-/** What the player asks of a played screen: to move to the next page, as the step says. */
-export interface ToPlayed {
-  readonly kind: "move";
-  readonly page: string;
-  readonly motion: PlayMotion;
-  readonly back: boolean;
-}
+/**
+ * What the player asks of a played screen: to move to the next page, as the step says, the next
+ * page's fields filled in from what is remembered; or to hear what another page remembered.
+ */
+export type ToPlayed =
+  | {
+      readonly kind: "move";
+      readonly page: string;
+      readonly motion: PlayMotion;
+      readonly back: boolean;
+      readonly memory: PlayMemory;
+    }
+  | { readonly kind: "memory"; readonly memory: PlayMemory };
 
 function playRuntime(
   protocol: string,
   motionCss: string,
   root: { readonly motion: string; readonly back: string },
   moveAttribute: string,
+  presses: string,
+  conditions: ConditionsRuntime,
 ) {
   const post = (message: unknown) => parent.postMessage({ protocol, message }, "*");
 
@@ -58,7 +90,7 @@ function playRuntime(
   motionStyle.textContent = motionCss;
   document.head.append(motionStyle);
   const moving = (where: ParentNode) => [...where.querySelectorAll(`[${moveAttribute}]`)];
-  const move = (asked: { page: string; motion: string; back: boolean }) => {
+  const move = (asked: { page: string; motion: string; back: boolean; memory: PlayMemory }) => {
     const moved = () => post({ kind: "moved" });
     if (asked.motion === "none" || typeof document.startViewTransition !== "function") {
       moved();
@@ -95,6 +127,8 @@ function playRuntime(
       const body = document.importNode(next.body, true);
       for (const script of body.querySelectorAll("script")) script.remove();
       document.body.replaceWith(body);
+      // What the next page shows by what is remembered, as it will stand.
+      conditions.arrive(asked.memory);
       scrollTo(0, 0);
       for (const element of moving(document)) {
         const name = element.getAttribute(moveAttribute)!;
@@ -113,17 +147,36 @@ function playRuntime(
   addEventListener("message", (event) => {
     if (event.source !== parent) return;
     const data = event.data as { protocol?: unknown; message?: { kind?: unknown } } | null;
-    if (data?.protocol !== protocol || data.message?.kind !== "move") return;
-    move(data.message as { page: string; motion: string; back: boolean });
+    if (data?.protocol !== protocol) return;
+    if (data.message?.kind === "memory")
+      conditions.hear((data.message as unknown as { memory: PlayMemory }).memory);
+    if (data.message?.kind !== "move") return;
+    move(data.message as { page: string; motion: string; back: boolean; memory: PlayMemory });
   });
-  const PRESSES = "a[href], [data-go], [data-open], [data-close]";
-  const NAMES = ["href", "data-go", "data-open", "data-close", "data-motion"];
+  const NAMES = [
+    "href",
+    "data-go",
+    "data-open",
+    "data-close",
+    "data-motion",
+    "data-if",
+    "data-if-not",
+    "data-else",
+    "data-place",
+    "data-keep",
+  ];
+  const NAMED_BUTTON = "button[name], input[type=submit][name], input[type=button][name]";
 
   addEventListener(
     "click",
     (event) => {
-      const target = event.target instanceof Element ? event.target.closest(PRESSES) : null;
-      if (!target) return;
+      const target = event.target instanceof Element ? event.target.closest(presses) : null;
+      if (!target) {
+        // A named button that leads nowhere is remembered as pressed (Add to cart).
+        const named = event.target instanceof Element ? event.target.closest(NAMED_BUTTON) : null;
+        if (named) post({ kind: "remember", memory: conditions.remember(named) });
+        return;
+      }
       // Followed, a link would load another page into this frame: the player goes instead.
       event.preventDefault();
       // A place on this page (`#cakes`): the page scrolls to it, as a browser would.
@@ -145,11 +198,36 @@ function playRuntime(
         const value = target.getAttribute(name);
         if (value !== null) attributes[name] = value;
       }
-      post({ kind: "press", tag: target.localName, attributes });
+      const { taken, explained, memory } = conditions.press(target, attributes);
+      if (taken === null) {
+        post({ kind: "stay", attributes, explained, memory });
+        return;
+      }
+      const box = target.getBoundingClientRect();
+      post({
+        kind: "press",
+        tag: target.localName,
+        attributes: taken,
+        memory,
+        box: { x: box.x, y: box.y, width: box.width, height: box.height },
+      });
     },
     true,
   );
-  addEventListener("submit", (event) => event.preventDefault(), true);
+  addEventListener("change", () => post({ kind: "remember", memory: conditions.remember(null) }));
+  // A form sends nothing. Enter in a field of a form whose way is no submit button presses its
+  // way, as the submit button would be pressed.
+  addEventListener(
+    "submit",
+    (event) => {
+      event.preventDefault();
+      if ((event as SubmitEvent).submitter) return;
+      const way =
+        event.target instanceof HTMLFormElement ? event.target.querySelector(presses) : null;
+      if (way instanceof HTMLElement) way.click();
+    },
+    true,
+  );
   // A pinch is the player's (the page at its actual size, or fitted again); a finger still
   // scrolls the page.
   document.documentElement.style.touchAction = "pan-x pan-y";
@@ -194,6 +272,7 @@ function playRuntime(
     }
     const y = scrollY;
     document.body.innerHTML = page.body;
+    conditions.again();
     scrollTo({ top: y });
   });
   addEventListener("keydown", (event) => {
@@ -223,15 +302,19 @@ function playRuntime(
   tell();
 }
 
-/** The runtime as a page's script. */
-export const PLAY_RUNTIME = `(${playRuntime.toString()})(${[
+const PLAY_RUNTIME = `${CONDITIONS_RUNTIME}\n(${playRuntime.toString()})(${[
   PLAY_PROTOCOL,
   MOTION_CSS,
   MOTION_ROOT,
   MOVE_ATTRIBUTE,
+  PRESS_SELECTOR,
 ]
   .map((value) => JSON.stringify(value))
-  .join(", ")});`;
+  .join(", ")}, designConditions);`;
+
+/** The runtime as a page's script, the page coming in with what the play remembers. */
+export const playScript = (memory: PlayMemory) =>
+  `${PLAY_RUNTIME}\ndesignConditions.arrive(${JSON.stringify(memory)});`;
 
 /** The player's ask of a played screen, as the screen hears it. */
 export const toPlayed = (message: ToPlayed) => ({ protocol: PLAY_PROTOCOL, message });
@@ -248,17 +331,37 @@ export function readPlayed(data: unknown): FromPlayed | null {
     return { kind: "key", key: record.key };
   if (record.kind === "pinch" && typeof record.nearer === "boolean")
     return { kind: "pinch", nearer: record.nearer };
-  if (
-    record.kind === "press" &&
-    typeof record.tag === "string" &&
-    typeof record.attributes === "object" &&
-    record.attributes !== null
-  ) {
-    const attributes: Record<string, string> = {};
-    for (const [name, value] of Object.entries(record.attributes)) {
-      if (typeof value === "string") attributes[name] = value;
-    }
-    return { kind: "press", tag: record.tag, attributes };
+  const memory = memoryOf(record.memory);
+  if (record.kind === "remember") return { kind: "remember", memory };
+  const attributes = stringsOf(record.attributes);
+  if (record.kind === "stay")
+    return { kind: "stay", attributes, explained: record.explained === true, memory };
+  if (record.kind === "press" && typeof record.tag === "string") {
+    const box = (record.box ?? {}) as Record<string, unknown>;
+    const at = (key: string) => (typeof box[key] === "number" ? box[key] : 0);
+    return {
+      kind: "press",
+      tag: record.tag,
+      attributes,
+      memory,
+      box: { x: at("x"), y: at("y"), width: at("width"), height: at("height") },
+    };
   }
   return null;
 }
+
+const stringsOf = (value: unknown): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (typeof value !== "object" || value === null) return out;
+  for (const [name, each] of Object.entries(value)) if (typeof each === "string") out[name] = each;
+  return out;
+};
+
+const memoryOf = (value: unknown): PlayMemory => {
+  const out: Record<string, ReadonlyArray<string>> = {};
+  if (typeof value !== "object" || value === null) return out;
+  for (const [name, values] of Object.entries(value)) {
+    if (Array.isArray(values)) out[name] = values.filter((each) => typeof each === "string");
+  }
+  return out;
+};

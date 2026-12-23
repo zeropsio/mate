@@ -20,8 +20,10 @@ import {
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
 import { composeScreen, type ComposedScreen } from "@t3tools/shared/design/compose";
+import { conditionOf, type PlayMemory } from "@t3tools/shared/design/io/conditions";
 import { desktopOf } from "@t3tools/shared/design/format";
 import {
+  besidePress,
   MOTION_EASE,
   MOTION_MS,
   playedScreen,
@@ -30,8 +32,11 @@ import {
   SLIDE_FROM,
   startPlay,
   withMoves,
+  type OverPlace,
   type PlayMotion,
+  type PlayState,
 } from "@t3tools/shared/design/io/play";
+import type { Box } from "@t3tools/shared/design/model";
 import { screenNotes } from "@t3tools/shared/design/io/slides";
 
 import { Button } from "~/components/ui/button";
@@ -57,7 +62,8 @@ import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import { designTailwindUrl } from "../panel/designTailwind";
 import { onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
-import { PLAY_PROTOCOL, PLAY_RUNTIME, readPlayed, toPlayed } from "./playRuntime";
+import { designFields, stayedWords } from "./conditionFields";
+import { PLAY_PROTOCOL, playScript, readPlayed, toPlayed } from "./playRuntime";
 import { screensInOrder, setPlaying, usePlaying, type Playing } from "./playing";
 import { SlideSorter } from "./SlideSorter";
 
@@ -75,6 +81,11 @@ const DEVICE_BODY = {
   tablet: { edge: 14, corner: 18 },
   phone: { edge: 10, corner: 40 },
 } as const;
+const NOTHING_REMEMBERED: PlayMemory = {};
+
+const sameMemory = (one: PlayMemory, two: PlayMemory) =>
+  JSON.stringify(one) === JSON.stringify(two);
+
 /** A screen opened over another names its height; one that does not stands this tall. */
 const OVER_HEIGHT = 480;
 
@@ -90,13 +101,16 @@ export const Player = memo(function Player({ ask }: { readonly ask?: PlayerAsk |
   return playing.kind === "slides" ? <SlideSorter /> : <PlayerView ask={ask} playing={playing} />;
 });
 
-/** A screen's page as the player loads it, and the parts a page already open takes in place. */
+/**
+ * A screen's page as the player loads it, coming in with what the play remembers, and the parts a
+ * page already open takes in place.
+ */
 function usePlayedPage() {
   const store = useDesignSessionStore();
   const files = useDesignSession((s) => s.files);
   const theme = useDesignSession((s) => s.screenTheme);
   return useCallback(
-    (screen: string) => {
+    (screen: string, memory: PlayMemory) => {
       const text = files.get(screen)?.text;
       if (text === undefined) return null;
       const tree = store.getState().tree(screen);
@@ -111,7 +125,7 @@ function usePlayedPage() {
         tailwindUrl: designTailwindUrl(),
         marked: false,
         showTheme: theme,
-        script: PLAY_RUNTIME,
+        script: playScript(memory),
       });
     },
     [files, store, theme],
@@ -192,6 +206,7 @@ function PlayerView({
       ? { motion: playing.state.motion, back: playing.state.back }
       : { motion: "slide" as PlayMotion, back: false };
   const over = playing.kind === "play" ? playing.state.over : [];
+  const memory: PlayMemory = playing.kind === "play" ? playing.state.memory : NOTHING_REMEMBERED;
   // A screen opened over the others that closes stays drawn while it leaves.
   const [closing, setClosing] = useState<{
     readonly entry: (typeof over)[number];
@@ -257,13 +272,13 @@ function PlayerView({
     if (moving === null) return;
     const shown = layers.findLast((layer) => layer.shown);
     const from = shown === undefined ? undefined : windows.current.get(shown.id);
-    const page = pageOf(moving.screen)?.document ?? null;
+    const page = pageOf(moving.screen, memory)?.document ?? null;
     if (from === undefined || page === null || prefersReducedMotion()) {
       settle(moving.id);
       return;
     }
     from.postMessage(
-      toPlayed({ kind: "move", page, motion: moving.motion, back: moving.back }),
+      toPlayed({ kind: "move", page, motion: moving.motion, back: moving.back, memory }),
       "*",
     );
     const bound = setTimeout(() => settle(moving.id), MOVED_WAIT_MS);
@@ -302,6 +317,11 @@ function PlayerView({
     [back, close, forward, playing],
   );
 
+  // Why the last press stayed, while the play stands where it stayed.
+  const [stayed, setStayed] = useState<{
+    readonly state: PlayState;
+    readonly words: string;
+  } | null>(null);
   // A frame's message: drawn, pressed, or a key it does not keep for itself.
   const frames = useRef(new Map<Window, number>());
   useEffect(() => {
@@ -322,7 +342,20 @@ function PlayerView({
         );
       } else if (message.kind === "key") onKey(message.key);
       else if (message.kind === "pinch") setActual(message.nearer);
-      else if (playing.kind === "play") {
+      else if (playing.kind !== "play") return;
+      else if (message.kind === "remember") {
+        if (sameMemory(message.memory, playing.state.memory)) return;
+        setPlaying({ ...playing, state: { ...playing.state, memory: message.memory } });
+      } else if (message.kind === "stay") {
+        const state = { ...playing.state, memory: message.memory };
+        setPlaying({ ...playing, state });
+        // What the browser itself says nothing about, the player says: quietly, in its bar.
+        const condition = conditionOf(new Map(Object.entries(message.attributes)));
+        if (!message.explained && condition !== null) {
+          const fields = designFields(store.getState(), playedScreen(state));
+          setStayed({ state, words: stayedWords(fields, condition) });
+        }
+      } else {
         const press = pressOf(message.tag, new Map(Object.entries(message.attributes)), screens);
         if (press === null) return;
         // A press goes on on the device being played: a phone page's to the next phone page.
@@ -331,7 +364,16 @@ function PlayerView({
           press.kind === "go" || press.kind === "open"
             ? { ...press, screen: onPlayedDevice(from, press.screen, screens) }
             : press;
-        setPlaying({ ...playing, state: playStep(playing.state, onDevice) });
+        const next = playStep({ ...playing.state, memory: message.memory }, onDevice);
+        // A screen opened by an element of the screen beneath stands by it where it asks to.
+        const opened = onDevice.kind === "open" && id >= 0 ? next.over.at(-1) : undefined;
+        setPlaying({
+          ...playing,
+          state:
+            opened === undefined
+              ? next
+              : { ...next, over: [...next.over.slice(0, -1), { ...opened, by: message.box }] },
+        });
       }
     };
     const onWindowKey = (event: KeyboardEvent) => {
@@ -352,7 +394,13 @@ function PlayerView({
       window.removeEventListener("message", onMessage);
       window.removeEventListener("keydown", onWindowKey, true);
     };
-  }, [onKey, playing, screens]);
+  }, [onKey, playing, screens, store]);
+  // What one page remembers, every page open hears: a page beneath shows what one over it chose.
+  useEffect(() => {
+    for (const window_ of frames.current.keys()) {
+      window_.postMessage(toPlayed({ kind: "memory", memory }), "*");
+    }
+  }, [memory]);
 
   const tree = useDesignSession((s) => (base === null ? null : s.tree(base)));
   const head = tree?.head;
@@ -381,6 +429,18 @@ function PlayerView({
   const shownHeight =
     fitHeight ?? Math.max(1, (room.height - HEAD_ROOM * 2) / Math.max(scale, 0.01));
 
+  // Where the screen beneath stands in the stage, and at what scale: a sheet or a popover opened
+  // over it stands inside it, as in its own window.
+  const outerWidth = (width + body.edge * 2) * scale;
+  const outerHeight = (shownHeight + body.edge * 2) * scale;
+  const screenFrame = {
+    x: Math.max(0, (room.width - outerWidth) / 2) + body.edge * scale,
+    y: (actual ? HEAD_ROOM : (room.height - outerHeight) / 2) + body.edge * scale,
+    width: width * scale,
+    height: shownHeight * scale,
+    scale,
+  };
+
   const register = (id: number) => (element: HTMLIFrameElement | null) => {
     const window_ = element?.contentWindow;
     if (window_) {
@@ -390,7 +450,7 @@ function PlayerView({
   };
 
   const layersDrawn = layers.map((layer) => {
-    const page = pageOf(layer.screen);
+    const page = pageOf(layer.screen, memory);
     return page === null ? null : (
       <PlayedLayer
         height={shownHeight}
@@ -456,12 +516,16 @@ function PlayerView({
         {[...over, ...(closing && closing.index === over.length ? [closing.entry] : [])].map(
           (entry, index) => (
             <OverScreen
+              by={entry.by}
+              frame={screenFrame}
+              keep={entry.keep}
               key={`${index}:${entry.screen}`}
               leaving={index >= over.length}
               motion={entry.motion}
               onClose={() => back()}
+              place={entry.place}
               onGone={closed}
-              page={pageOf(entry.screen)?.document ?? null}
+              page={pageOf(entry.screen, memory)?.document ?? null}
               register={(element) => {
                 const window_ = element?.contentWindow;
                 if (window_) frames.current.set(window_, -1 - index);
@@ -481,6 +545,7 @@ function PlayerView({
           onFullScreen={() => void root.current?.requestFullscreen?.()}
           playing={playing}
           screen={base}
+          stayed={playing.kind === "play" && stayed?.state === playing.state ? stayed.words : null}
         />
         {/* Asking keeps the seat it has on the canvas, in the stage's quiet ink: what is seen
             while it plays is said about the screen it is seen on. */}
@@ -529,6 +594,8 @@ function PlayerHead(props: {
   readonly back: () => void;
   readonly forward: () => void;
   readonly close: () => void;
+  /** Why the last press stayed, where the page itself cannot say it. */
+  readonly stayed: string | null;
 }) {
   const { playing, screen, fitted, actual } = props;
   const store = useDesignSessionStore();
@@ -647,7 +714,9 @@ function PlayerHead(props: {
           </Button>
         </Tip>
       ) : null}
-      <span className="flex-1" />
+      <span aria-live="polite" className="min-w-0 flex-1 truncate px-2 opacity-62">
+        {props.stayed}
+      </span>
       {/* The same page as each device it is drawn for shows it. */}
       {playing.kind === "play" && siblings.length > 1 ? (
         <span
@@ -678,6 +747,7 @@ function PlayerHead(props: {
                         over: [],
                         motion: "fade",
                         back: false,
+                        memory: state.memory,
                       },
                     });
                   }}
@@ -791,10 +861,21 @@ function PlayedLayer(props: {
   );
 }
 
-/** A screen opened over the others: centred at its own size, the rest dimmed; a press beside it closes it. */
+/**
+ * A screen opened over the others: centred at its own size, the rest dimmed; or inside the screen
+ * beneath where its press places it, a sheet at a side, the top or the bottom (dimmed), or by the
+ * element that opened it (undimmed, as a popover stands). A press beside it closes it, unless the
+ * press that opened it keeps it.
+ */
 function OverScreen(props: {
   readonly page: string | null;
   readonly motion: PlayMotion;
+  readonly place: OverPlace;
+  readonly keep: boolean;
+  /** Where the element that opened it stands in its page. */
+  readonly by: Box | null;
+  /** The screen beneath in the stage, and its scale. */
+  readonly frame: Box & { readonly scale: number };
   /** It is closing: it leaves the way it came, the ground lightening, then is gone. */
   readonly leaving: boolean;
   readonly onGone: () => void;
@@ -808,19 +889,50 @@ function OverScreen(props: {
   const [page] = useState(props.page);
   const width = props.size?.width ?? 480;
   const height = props.size?.height ?? OVER_HEIGHT;
-  const scale = Math.min(
-    1,
-    (props.room.width - MARGIN_NARROW * 2) / width,
-    (props.room.height - HEAD_ROOM * 2) / height,
-  );
+  // One by its press that came from no element of the screen beneath stands in the middle.
+  const place = props.place === "by" && props.by === null ? "center" : props.place;
+  const { frame } = props;
+  const layout = (() => {
+    if (place === "center") {
+      const scale = Math.min(
+        1,
+        (props.room.width - MARGIN_NARROW * 2) / width,
+        (props.room.height - HEAD_ROOM * 2) / height,
+      );
+      return { scale, pageWidth: width, pageHeight: height, at: null };
+    }
+    const scale = frame.scale;
+    // A sheet leaves room beside it to press, as the folder's does.
+    const most = { width: (frame.width / scale) * 0.9, height: (frame.height / scale) * 0.9 };
+    if (place === "left" || place === "right") {
+      const pageWidth = Math.min(width, most.width);
+      const x = place === "left" ? 0 : frame.width - pageWidth * scale;
+      return { scale, pageWidth, pageHeight: frame.height / scale, at: { x, y: 0 } };
+    }
+    if (place === "top" || place === "bottom") {
+      const pageHeight = Math.min(height, most.height);
+      const y = place === "top" ? 0 : frame.height - pageHeight * scale;
+      return { scale, pageWidth: frame.width / scale, pageHeight, at: { x: 0, y } };
+    }
+    const pageWidth = Math.min(width, most.width);
+    const pageHeight = Math.min(height, most.height);
+    const by = props.by!;
+    const at = besidePress(
+      { x: by.x * scale, y: by.y * scale, width: by.width * scale, height: by.height * scale },
+      { width: pageWidth * scale, height: pageHeight * scale },
+      frame,
+    );
+    return { scale, pageWidth, pageHeight, at };
+  })();
+  const dimmed = place !== "by";
   const motion = props.motion;
   const { leaving, onGone } = props;
   // It comes in by its motion over a ground that darkens with it; none still fades the ground.
   useEffect(() => {
-    if (!panel.current || !ground.current || prefersReducedMotion()) return;
+    if (!panel.current || prefersReducedMotion()) return;
     const timing = { duration: MOTION_MS, easing: MOTION_EASE };
     const animations = [
-      ground.current.animate([{ opacity: 0 }, { opacity: 1 }], timing),
+      ...(ground.current ? [ground.current.animate([{ opacity: 0 }, { opacity: 1 }], timing)] : []),
       ...(motion === "none"
         ? []
         : [panel.current.animate([away(motion), { transform: "none", opacity: 1 }], timing)]),
@@ -832,7 +944,7 @@ function OverScreen(props: {
   // Closing, it leaves the way it came, faster, and the ground lightens with it.
   useEffect(() => {
     if (!leaving) return;
-    if (!panel.current || !ground.current || prefersReducedMotion()) {
+    if (!panel.current || prefersReducedMotion()) {
       onGone();
       return;
     }
@@ -841,34 +953,60 @@ function OverScreen(props: {
       [{ transform: "none", opacity: 1 }, motion === "none" ? { opacity: 0 } : away(motion)],
       timing,
     );
-    ground.current.animate([{ opacity: 1 }, { opacity: 0 }], timing);
+    ground.current?.animate([{ opacity: 1 }, { opacity: 0 }], timing);
     void out.finished.then(onGone, onGone);
   }, [leaving, motion, onGone]);
   if (page === null) return null;
-  return (
-    <div className="absolute inset-0 grid place-items-center">
-      <div aria-hidden className="dialog-backdrop-plain absolute inset-0" ref={ground} />
-      <Button
-        aria-label="Close"
-        className="absolute inset-0"
-        onClick={props.onClose}
-        variant="scrim"
+  const drawn = (
+    <PictureFrame className="size-full" render={<div />}>
+      <iframe
+        className="block origin-top-left border-0"
+        ref={props.register}
+        sandbox="allow-scripts"
+        srcDoc={page}
+        style={{
+          width: layout.pageWidth,
+          height: layout.pageHeight,
+          transform: `scale(${layout.scale})`,
+        }}
+        title="Opened over"
       />
+    </PictureFrame>
+  );
+  // The page beneath, under its ground: a press on it closes this one, unless it is kept;
+  // Escape is the keys' way out.
+  const beside = (
+    <div
+      aria-hidden
+      className={cn("absolute inset-0", dimmed && "dialog-backdrop-plain")}
+      onClick={props.keep ? undefined : props.onClose}
+      ref={dimmed ? ground : undefined}
+    />
+  );
+  const size = {
+    width: layout.pageWidth * layout.scale,
+    height: layout.pageHeight * layout.scale,
+  };
+  return layout.at === null ? (
+    <div className="absolute inset-0 grid place-items-center">
+      {beside}
+      <div className="relative" ref={panel} style={size}>
+        {drawn}
+      </div>
+    </div>
+  ) : (
+    // Inside the screen beneath, which clips a sheet sliding in from its edge.
+    <div
+      className="absolute overflow-hidden"
+      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
+    >
+      {beside}
       <div
-        className="relative"
+        className="absolute"
         ref={panel}
-        style={{ width: width * scale, height: height * scale }}
+        style={{ ...size, left: layout.at.x, top: layout.at.y }}
       >
-        <PictureFrame className="size-full" render={<div />}>
-          <iframe
-            className="block origin-top-left border-0"
-            ref={props.register}
-            sandbox="allow-scripts"
-            srcDoc={page}
-            style={{ width, height, transform: `scale(${scale})` }}
-            title="Opened over"
-          />
-        </PictureFrame>
+        {drawn}
       </div>
     </div>
   );

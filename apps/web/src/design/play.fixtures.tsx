@@ -2,11 +2,16 @@
  * The design player over a small shop's prototype, for `play.flow.tsx`: Home leads to Product by a
  * slide, and by its fig's card smartly (the fig and its name move to their places on Product), and
  * opens a menu over itself from below, Product goes on to Checkout with a fade and back,
- * a phone screen plays at its own width, and the three desktop screens are the slides.
+ * a phone screen plays at its own width, and the three desktop screens are the slides. Its
+ * Menu opens as a sheet at the right, Care by its press. Its
+ * presses wait on what a person did: Cart opens Checkout once Add to cart was pressed, else the
+ * empty cart; Buy now skips Sign in once an email was given; Place order goes on only with the
+ * form filled in, and Thank you greets by the name typed.
  */
 import type { DesignText } from "@t3tools/shared/design/model";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
+import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
 import type { Playing } from "~/components/zerops/designs/io/playing";
 
 import { memoryFiles, memoryWrite, noAssets } from "./canvas.fixtures";
@@ -25,7 +30,10 @@ const noted = (text: string, notes: string) =>
 
 const NAV = `  <header class="flex items-center justify-between border-b border-stone-200 px-10 py-5">
     <a href="home.html" class="font-serif text-xl">Fernwood</a>
-    <button data-open="menu.html" data-motion="up" class="rounded-full border border-stone-300 px-4 py-1.5 text-sm hover:bg-stone-100">Menu</button>
+    <div class="flex items-center gap-2">
+      <button data-go="checkout.html" data-if="cart" data-else="empty-cart.html" class="rounded-full border border-stone-300 px-4 py-1.5 text-sm hover:bg-stone-100">Cart</button>
+      <button data-open="menu.html" data-place="right" class="rounded-full border border-stone-300 px-4 py-1.5 text-sm hover:bg-stone-100">Menu</button>
+    </div>
   </header>`;
 
 const FILES: Readonly<Record<string, string>> = {
@@ -61,8 +69,15 @@ const FILES: Readonly<Record<string, string>> = {
     <div class="flex flex-col gap-5">
       <a data-go="back" class="text-sm text-stone-500 hover:underline">← Back</a>
       <h1 class="font-serif text-5xl">Fiddle leaf fig</h1>
-      <p class="text-2xl">€64</p>
-      <button data-go="checkout.html" data-motion="fade" class="self-start rounded-full bg-emerald-800 px-6 py-3 text-white hover:bg-emerald-700">Add to cart</button>
+      <div class="flex items-center gap-3">
+        <p class="text-2xl">€64</p>
+        <button data-open="care.html" data-place="by" class="rounded-full border border-stone-300 px-3 py-1 text-sm hover:bg-stone-100">Care</button>
+      </div>
+      <div class="flex gap-3">
+        <button name="cart" value="fig" class="rounded-full border border-emerald-800 px-6 py-3 text-emerald-900 hover:bg-emerald-50">Add to cart</button>
+        <button data-go="checkout.html" data-motion="fade" data-if="email" data-else="sign-in.html" class="rounded-full bg-emerald-800 px-6 py-3 text-white hover:bg-emerald-700">Buy now</button>
+      </div>
+      <p data-if="cart" class="text-sm text-emerald-800">In your cart</p>
     </div>
   </main>`,
     ),
@@ -74,10 +89,54 @@ const FILES: Readonly<Record<string, string>> = {
     `${NAV}
   <main class="mx-auto flex max-w-xl flex-col gap-4 px-10 py-20">
     <h1 class="font-serif text-4xl">Checkout</h1>
-    <input placeholder="Your name" class="rounded-lg border border-stone-300 px-4 py-3" />
-    <input placeholder="Where it goes" class="rounded-lg border border-stone-300 px-4 py-3" />
-    <button data-go="home.html" data-motion="slide" class="rounded-full bg-emerald-800 px-6 py-3 text-white">Place order</button>
+    <form class="flex flex-col gap-4">
+      <input name="name" required placeholder="Your name" class="rounded-lg border border-stone-300 px-4 py-3 user-invalid:border-rose-500" />
+      <input name="email" type="email" required placeholder="Email" class="rounded-lg border border-stone-300 px-4 py-3 user-invalid:border-rose-500" />
+      <input name="address" required placeholder="Where it goes" class="rounded-lg border border-stone-300 px-4 py-3 user-invalid:border-rose-500" />
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="gift" /> Gift wrap</label>
+      <button data-go="thanks.html" data-motion="slide" data-if="form" class="rounded-full bg-emerald-800 px-6 py-3 text-white">Place order</button>
+    </form>
   </main>`,
+  ),
+  "sign-in.html": screen(
+    "Sign in",
+    1440,
+    `${NAV}
+  <main class="mx-auto flex max-w-md flex-col gap-4 px-10 py-24">
+    <h1 class="font-serif text-4xl">Sign in</h1>
+    <form class="flex flex-col gap-4">
+      <input name="email" type="email" required placeholder="Email" class="rounded-lg border border-stone-300 px-4 py-3 user-invalid:border-rose-500" />
+      <button data-go="checkout.html" data-motion="fade" data-if="form" class="rounded-full bg-emerald-800 px-6 py-3 text-white">Continue</button>
+    </form>
+  </main>`,
+  ),
+  "empty-cart.html": screen(
+    "Empty cart",
+    1440,
+    `${NAV}
+  <main class="mx-auto flex max-w-md flex-col items-start gap-4 px-10 py-24">
+    <h1 class="font-serif text-4xl">Your cart is empty</h1>
+    <a href="product.html" data-motion="slide" class="text-emerald-800 hover:underline">See the fiddle leaf fig</a>
+  </main>`,
+  ),
+  "thanks.html": screen(
+    "Thank you",
+    1440,
+    `  <main class="mx-auto flex max-w-xl flex-col gap-4 px-10 py-24">
+    <h1 class="font-serif text-5xl">Thank you, <output name="name">friend</output>.</h1>
+    <p class="text-stone-600" data-if="gift">Your fig comes gift-wrapped.</p>
+    <a href="home.html" class="text-emerald-800 hover:underline">Back to the shop</a>
+  </main>`,
+  ),
+  "care.html": screen(
+    "Care",
+    280,
+    `  <div class="flex flex-col gap-2 p-5 text-sm">
+    <p class="font-medium">Bright, indirect light</p>
+    <p class="text-stone-600">Water when the top 3 cm are dry.</p>
+    <button data-close class="self-start text-emerald-800 hover:underline">Got it</button>
+  </div>`,
+    132,
   ),
   "menu.html": screen(
     "Menu",
@@ -108,7 +167,13 @@ const on = (screen: string) => ({ screen, motion: "none" as const });
 const startOf = (kind: PlaySceneKind): Playing => {
   const at = (screen: string, over: ReadonlyArray<string> = []): Playing => ({
     kind: "play",
-    state: { path: [on(screen)], over: over.map(on), motion: "none", back: false },
+    state: {
+      path: [on(screen)],
+      over: over.map((each) => ({ ...on(each), place: "center", keep: false, by: null })),
+      motion: "none",
+      back: false,
+      memory: {},
+    },
   });
   switch (kind) {
     case "home":
@@ -153,5 +218,7 @@ export function playScene(kind: PlaySceneKind): DesignCanvasProps {
       hands: [],
     },
     playing: startOf(kind),
+    // Left, the canvas behind shows what each press and element waits on.
+    inspector: <SessionInspector />,
   };
 }

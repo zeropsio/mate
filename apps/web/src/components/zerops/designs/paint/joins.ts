@@ -25,7 +25,7 @@ import type { Matrix } from "@t3tools/shared/design/joinedPath";
 
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
-import { joinedPathNow, loadJoinedPath } from "./joinedLoader";
+import { loadJoinedPath } from "./joinedLoader";
 
 type Geometry = Awaited<ReturnType<typeof loadJoinedPath>>;
 
@@ -383,7 +383,7 @@ export async function joinShapes(store: DesignSessionStore, kind: JoinKind): Pro
     const parts = nodes
       .map((id) => sourceOf(text, tree.nodes.get(id)!))
       .map((markup) => hiddenMarkup(markup));
-    const markup = `<g data-name="${name}" ${JOIN_ATTRIBUTE}="${kind}"><path ${JOINED_ATTRIBUTE}="" fill-rule="evenodd"${outlineLook} d="" />${parts.join("")}</g>`;
+    const markup = `<g data-name="${name}" ${JOIN_ATTRIBUTE}="${kind}"><path ${JOINED_ATTRIBUTE}="" fill-rule="evenodd"${outlineLook} d=""></path>${parts.join("")}</g>`;
     write(store, screen, tree, parentId, nodes, withOutline(geometry, markup), null);
     return;
   }
@@ -451,9 +451,12 @@ const roundOut = (box: Box): Box => {
 
 /** The joined shape's markup with its outline computed. */
 function withOutline(geometry: Geometry, markup: string): string {
-  const page = `<body>${markup}</body>`;
+  // Read inside a drawing, as SVG: a group alone would be read as HTML.
+  const inside = !markup.startsWith("<svg");
+  const page = inside ? `<body><svg>${markup}</svg></body>` : `<body>${markup}</body>`;
   const tree = readScreenSource(page).tree;
-  const join = tree.nodes.get(tree.nodes.get(tree.body)?.children[0] ?? "");
+  const first = tree.nodes.get(tree.nodes.get(tree.body)?.children[0] ?? "");
+  const join = inside ? tree.nodes.get(first?.children[0] ?? "") : first;
   const d = join === undefined ? null : geometry.joinedPathData(tree, join);
   return d === null ? markup : markup.replace(' d=""', ` d="${d}"`);
 }
@@ -479,7 +482,17 @@ const attributesOf = (node: ScreenNode, names: ReadonlyArray<string>) =>
     .join("");
 
 const hiddenMarkup = (markup: string) =>
-  markup.replace(/^<([a-zA-Z][\w:-]*)/u, '<$1 visibility="hidden"');
+  closedTags(markup.replace(/^<([a-zA-Z][\w:-]*)/u, '<$1 visibility="hidden"'));
+
+/**
+ * Markup with every self-closed tag (`<rect … />`) written with its end tag: put into a drawing
+ * as a group, it is read as HTML first, where a self-closed shape would hold all that follows.
+ */
+const closedTags = (markup: string) =>
+  markup.replace(
+    /<([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/>/gu,
+    "<$1$2></$1>",
+  );
 
 /**
  * Puts `markup` where the shapes stood (after the top one), takes them away, sets its look, and
@@ -818,21 +831,54 @@ function refitEdits(
   ];
 }
 
-/**
- * Edits a field of the properties writes, as a joined shape's parts take them: a place or a size
- * (`left`, `width`, in pixels of its own units) becomes the part's own numbers. Anything else
- * passes as it is.
- */
-export function partPlaceEdits(
-  tree: ScreenTree,
-  edits: ReadonlyArray<ScreenEdit>,
-): ReadonlyArray<ScreenEdit> {
-  const geometry = joinedPathNow();
-  const touches = edits.some(
-    (edit) => edit.kind === "style" && edit.nodes.some((node) => joinOfPart(tree, node) !== null),
+/** Whether edits of the properties touch a joined shape's part: they go through `partValueEdits`. */
+export const touchesParts = (tree: ScreenTree, edits: ReadonlyArray<ScreenEdit>): boolean =>
+  edits.some(
+    (edit) => "nodes" in edit && edit.nodes.some((node) => joinOfPart(tree, node) !== null),
   );
-  if (geometry === null || !touches) return edits;
-  return edits.flatMap((edit): ReadonlyArray<ScreenEdit> => {
+
+/**
+ * The edits a field of the properties writes, as a joined shape's parts take them, with the shape's
+ * box following its outline, as one change: a place or a size (`left`, `width`, in the page's
+ * pixels as the fields show them) becomes the part's own numbers in the shape's units, whatever
+ * the shape was resized to; anything else (a corner, a corner count) passes as it is.
+ */
+export async function partValueEdits(
+  store: DesignSessionStore,
+  screen: string,
+  edits: ReadonlyArray<ScreenEdit>,
+): Promise<ReadonlyArray<ScreenEdit> | null> {
+  const session = store.getState();
+  const tree = session.tree(screen);
+  const text = session.files.get(screen)?.text;
+  if (!tree || text === undefined) return null;
+  const geometry = await loadJoinedPath();
+  const joins = [
+    ...new Set(
+      edits.flatMap((edit) =>
+        "nodes" in edit ? edit.nodes.flatMap((node) => joinOfPart(tree, node)?.id ?? []) : [],
+      ),
+    ),
+  ];
+  const looks = new Map(
+    ((await session.frame(screen)?.looks(joins)) ?? []).map((look) => [look.node, look]),
+  );
+  // The shape's units against the page's pixels, and where its view box begins.
+  const unitsOf = (join: ScreenNode | null) => {
+    const view = (join?.attributes.get("viewBox") ?? "").split(/[\s,]+/u).map(Number);
+    const look = join === null ? undefined : looks.get(join.id);
+    if (view.length !== 4 || !view.every(Number.isFinite) || look === undefined) {
+      return { vx: 0, vy: 0, kx: 1, ky: 1 };
+    }
+    const [vx, vy, vw, vh] = view as [number, number, number, number];
+    return {
+      vx,
+      vy,
+      kx: vw > 0 ? number(look.style.width, look.box.width) / vw : 1,
+      ky: vh > 0 ? number(look.style.height, look.box.height) / vh : 1,
+    };
+  };
+  const placed = edits.flatMap((edit): ReadonlyArray<ScreenEdit> => {
     if (edit.kind !== "style") return [edit];
     const parts = edit.nodes.filter((node) => joinOfPart(tree, node) !== null);
     if (parts.length === 0) return [edit];
@@ -841,58 +887,70 @@ export function partPlaceEdits(
       const value = edit.set[name];
       return value == null || !/^-?[\d.]+(?:px)?$/u.test(value) ? null : Number.parseFloat(value);
     };
-    const placed = parts.flatMap((id) => {
+    const moved = parts.flatMap((id) => {
       const node = tree.nodes.get(id);
       const box = node === undefined ? null : geometry.partBox(tree, node);
       if (node === undefined || box === null || box.width <= 0 || box.height <= 0) return [];
-      // The field says where it stands from the shape's top left, which is its view box's.
-      const view = (joinOfPart(tree, id)?.attributes.get("viewBox") ?? "").split(/[\s,]+/u);
-      const [vx = 0, vy = 0] = view.length === 4 ? view.map(Number) : [];
-      const left = read("left");
-      const top = read("top");
+      const { vx, vy, kx, ky } = unitsOf(joinOfPart(tree, id));
+      const [left, top, width, height] = ["left", "top", "width", "height"].map(read);
       const to = {
-        x: left === null ? box.x : vx + left,
-        y: top === null ? box.y : vy + top,
-        width: read("width") ?? box.width,
-        height: read("height") ?? box.height,
+        x: left == null ? box.x : vx + left / kx,
+        y: top == null ? box.y : vy + top / ky,
+        width: width == null ? box.width : width / kx,
+        height: height == null ? box.height : height / ky,
       };
       const sx = to.width / box.width;
       const sy = to.height / box.height;
       return geometry.reshapeEdits(node, [sx, 0, 0, sy, to.x - sx * box.x, to.y - sy * box.y]);
     });
-    return [...placed, ...(others.length === 0 ? [] : [{ ...edit, nodes: others }])];
+    return [...moved, ...(others.length === 0 ? [] : [{ ...edit, nodes: others }])];
   });
+  // The text as it will stand, outlines drawn: each shape takes the box its outline covers.
+  let after = text;
+  for (const edit of placed) after = applyEdit(after, edit)?.text ?? after;
+  for (const edit of geometry.rejoinEdits(after)) after = applyEdit(after, edit)?.text ?? after;
+  const now = readScreenSource(after).tree;
+  const refits = joins.flatMap((id) => {
+    const join = now.nodes.get(id);
+    const outline = join?.children.map((child) => now.nodes.get(child)).find(isJoinedOutline);
+    return join === undefined || outline === undefined
+      ? []
+      : refitEdits(geometry, join, looks.get(id) ?? null, outline.attributes.get("d") ?? null);
+  });
+  return [...placed, ...refits];
 }
 
 /**
- * After a part's numbers were typed in: the joined shape takes the box its outline covers now, as
- * a write the canvas derives (no step of its own), once the page has drawn the change.
+ * What the frame shows while a part's value is pulled in a field: the part's own numbers and the
+ * outline they make, as attributes; nothing written. Null where the value touches no part.
  */
-export async function refitJoinsOf(
+export async function partPreview(
   store: DesignSessionStore,
   screen: string,
-  edits: ReadonlyArray<ScreenEdit>,
-): Promise<void> {
-  const session = store.getState();
-  const tree = session.tree(screen);
-  if (!tree) return;
-  const joins = new Set(
-    edits.flatMap((edit) =>
-      "nodes" in edit ? edit.nodes.flatMap((node) => joinOfPart(tree, node)?.id ?? []) : [],
-    ),
-  );
-  if (joins.size === 0) return;
-  const geometry = await loadJoinedPath();
-  const looks = (await session.frame(screen)?.looks([...joins])) ?? [];
-  const now = store.getState().tree(screen);
-  const refits = looks.flatMap((look) => {
-    const join = now?.nodes.get(look.node);
-    const outline = join?.children.map((id) => now?.nodes.get(id)).find(isJoinedOutline);
-    return join === undefined || outline === undefined
-      ? []
-      : refitEdits(geometry, join, look, outline.attributes.get("d") ?? null);
-  });
-  if (refits.length > 0) {
-    store.getState().changeDesign({ screen: { file: screen, edits: refits }, history: false });
+  edit: ScreenEdit,
+): Promise<Readonly<Record<NodeId, Readonly<Record<string, string>>>> | null> {
+  const tree = store.getState().tree(screen);
+  const text = store.getState().files.get(screen)?.text;
+  if (!tree || text === undefined || !touchesParts(tree, [edit])) return null;
+  const [placed, geometry] = await Promise.all([
+    partValueEdits(store, screen, [edit]),
+    loadJoinedPath(),
+  ]);
+  if (placed === null) return null;
+  const attributes: Record<NodeId, Record<string, string>> = {};
+  let after = text;
+  for (const each of placed) {
+    // The joined shape's own box follows once the value is let go: shown, it would stretch.
+    if (each.kind !== "attribute" || joinOfPart(tree, each.nodes[0] ?? "") === null) continue;
+    after = applyEdit(after, each)?.text ?? after;
+    for (const node of each.nodes) {
+      if (each.value !== null) attributes[node] = { ...attributes[node], [each.name]: each.value };
+    }
   }
+  for (const each of geometry.rejoinEdits(after)) {
+    if (each.kind === "attribute" && each.value !== null) {
+      attributes[each.nodes[0]!] = { [each.name]: each.value };
+    }
+  }
+  return attributes;
 }

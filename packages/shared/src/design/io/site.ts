@@ -13,7 +13,7 @@
  */
 import { zipSync } from "fflate";
 
-import { MANIFEST_FILE } from "../format.ts";
+import { desktopOf, MANIFEST_FILE } from "../format.ts";
 import type { Box } from "../model.ts";
 import {
   HANDED_FILE,
@@ -24,7 +24,16 @@ import {
   VIEWER_SCRIPT,
   VIEWER_STYLE,
 } from "./handedOn.ts";
-import { MOTION_CSS, MOTION_ROOT, MOVE_ATTRIBUTE } from "./play.ts";
+import { keepsMemory, MEMORY_NAME, readMemoryName } from "./conditions.ts";
+import { CONDITIONS_RUNTIME, PRESS_SELECTOR } from "./conditionsRuntime.ts";
+import {
+  besidePress,
+  MOTION_CSS,
+  MOTION_EASE,
+  MOTION_MS,
+  MOTION_ROOT,
+  MOVE_ATTRIBUTE,
+} from "./play.ts";
 
 /** Carries the canvas's view from a page's address to the page it goes to (`?at=`). */
 const VIEW_QUERY = "at";
@@ -131,10 +140,18 @@ export interface SiteScreen {
 export const TAILWIND_FILE = "assets/tailwind.js";
 
 /**
- * The press runtime every page carries, read as Play reads a press: before the page's own, a
- * link to a screen or `data-go` goes to that screen's page, a place on the page (`#cakes`)
- * scrolls there, back returns, `data-open` opens a screen over it and `data-close` closes it; a
- * form sends nothing. `SIZES` holds each screen's own size, which one opened over another takes.
+ * The press runtime every page carries, read as Play reads a press and deciding its conditions
+ * by the same code (`CONDITIONS_RUNTIME`): before the page's own, a link to a screen or
+ * `data-go` goes to that screen's page, a place on the page (`#cakes`) scrolls there, back
+ * returns, `data-open` opens a screen over it and `data-close` closes it; a form sends nothing,
+ * and Enter in a field presses its way. `SIZES` holds each screen's own size, which one opened
+ * over another takes.
+ *
+ * What a page remembers stands in its own step of the history, and goes to the next page in the
+ * window's name, marked as this design's (`MEMORY_NAME`, `MARK`), for the step alone and only
+ * along the design's own ways (`keepsMemory`): whatever else the window goes to (a typed address,
+ * the browser's back out of the design, the canvas's index) finds nothing in it, and a way to
+ * another site opens in a tab of its own, never in this window.
  */
 const PRESSES = `const screenOf = (way) => {
   const name = way.trim().replace(/^[.][/]/, "");
@@ -142,17 +159,85 @@ const PRESSES = `const screenOf = (way) => {
   if (SIZES[name + ".html"]) return name + ".html";
   return null;
 };
+const designMemory = (() => {
+  const keeps = ${keepsMemory.toString()};
+  // Handed on by the page before, in the window's name for the step alone: read, then taken
+  // away, so the name never holds it while the page stands. A name without this design's mark is
+  // somebody else's, never read and never written over.
+  const handed = (${readMemoryName.toString()})(window.name, MARK);
+  const over = handed !== null ? handed.over : window.name === "${MEMORY_NAME.over}";
+  if (handed !== null) window.name = over ? "${MEMORY_NAME.over}" : "";
+  const mine = window.name === "" || window.name === "${MEMORY_NAME.over}";
+  const named = (memory, asOver) => (asOver ? "${MEMORY_NAME.over}" : "${MEMORY_NAME.page}") + ":" + MARK + ":" + JSON.stringify(memory);
+  // While it stands, the page keeps it in its own step of the history: a reload, and the browser's
+  // own back and forward to this step, find it again; no other page reads it there.
+  const stood = () => { const state = history.state && history.state.designMemory; return state && typeof state === "object" ? state : {}; };
+  let memory = { ...stood(), ...(handed === null ? {} : handed.memory) };
+  const store = (extra) => { try { history.replaceState({ ...history.state, designMemory: memory, ...extra }, ""); } catch {} };
+  // A page that came by a way of the design: back from it stays in the design.
+  store(handed !== null && !over ? { designOwn: true } : {});
+  designConditions.arrive(memory);
+  // Back to a page the browser kept whole: what the press back handed on comes in.
+  addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    const back = (${readMemoryName.toString()})(window.name, MARK);
+    if (back === null) return;
+    window.name = "";
+    memory = { ...memory, ...back.memory };
+    store({});
+    designConditions.hear(memory);
+  });
+  return {
+    named,
+    keep(now) {
+      memory = now;
+      store({});
+      if (over) parent.postMessage({ designMemory: now }, "*");
+    },
+    /** On by a way of the design to one of its own pages: what is remembered goes along. */
+    leave(way) {
+      if (mine && keeps(way, Object.keys(SIZES), Boolean(history.state && history.state.designOwn)))
+        window.name = named(memory, false);
+    },
+    get: () => memory,
+  };
+})();
+addEventListener("message", (message) => {
+  if (message.data && typeof message.data === "object" && message.data.designMemory) {
+    designConditions.hear(message.data.designMemory);
+    designMemory.keep({ ...designMemory.get(), ...message.data.designMemory });
+  }
+});
+addEventListener("change", () => designMemory.keep(designConditions.remember(null)));
+// Escape in a page opened over another closes it, as Escape beside it does.
+addEventListener("keydown", (key) => { if (key.key === "Escape" && window.name === "${MEMORY_NAME.over}") { key.preventDefault(); parent.postMessage("design-close", "*"); } });
 addEventListener("click", (event) => {
-  const press = event.target instanceof Element ? event.target.closest("a[href], [data-go], [data-open], [data-close]") : null;
-  if (!press) return;
+  const element = event.target instanceof Element ? event.target : null;
+  const press = element ? element.closest(${JSON.stringify(PRESS_SELECTOR)}) : null;
+  if (!press) {
+    // A named button that leads nowhere is remembered as pressed (Add to cart).
+    const named = element ? element.closest("button[name], input[type=submit][name], input[type=button][name]") : null;
+    if (named) designMemory.keep(designConditions.remember(named));
+    return;
+  }
+  const attributes = {};
+  for (const attribute of press.attributes) attributes[attribute.name] = attribute.value;
   const href = press.localName === "a" ? press.getAttribute("href") : null;
-  const go = press.getAttribute("data-go") ?? href;
-  const open = press.getAttribute("data-open");
-  const place = go !== null && go.trim().startsWith("#") ? decodeURIComponent(go.trim().slice(1)) : null;
-  // A link out of the design is the browser's own.
-  if (href !== null && !press.hasAttribute("data-go") && open === null && !press.hasAttribute("data-close") && place === null && screenOf(href) === null) return;
+  // A link out of the design opens in a tab of its own, which never sees this window.
+  if (href !== null && !press.hasAttribute("data-go") && !press.hasAttribute("data-open") && !press.hasAttribute("data-close") && !href.trim().startsWith("#") && screenOf(href) === null) {
+    press.target = "_blank";
+    press.rel = "noopener noreferrer";
+    return;
+  }
   event.preventDefault();
-  if (press.hasAttribute("data-close")) { parent.postMessage("design-close", "*"); return; }
+  const decided = designConditions.press(press, attributes);
+  designMemory.keep(decided.memory);
+  const taken = decided.taken;
+  if (taken === null) return;
+  const way = taken["data-go"] ?? (press.localName === "a" ? taken.href ?? null : null);
+  const open = taken["data-open"];
+  const place = way != null && way.trim().startsWith("#") ? decodeURIComponent(way.trim().slice(1)) : null;
+  if ("data-close" in taken) { parent.postMessage("design-close", "*"); return; }
   if (place !== null) {
     const target = place === "" ? null : document.getElementById(place) || document.querySelector('[name="' + CSS.escape(place) + '"]');
     if (place === "") scrollTo({ top: 0, behavior: "smooth" });
@@ -160,34 +245,72 @@ addEventListener("click", (event) => {
     return;
   }
   if (open) {
-    const ground = document.createElement("div");
-    ground.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgb(0 0 0 / 0.35)";
-    const frame = document.createElement("iframe");
-    // A page opened over another: it says so to the page in it, which then has no way of its own.
-    frame.name = "design-over";
-    frame.src = screenOf(open) || open;
+    // Where it stands (\`data-place\`): in the middle, a sheet at a side, the top or the bottom,
+    // or by its press, undimmed; it comes in from there, at once where less motion is asked for.
+    const said = (taken["data-place"] || "").trim().toLowerCase();
+    const place = ["left", "right", "top", "bottom", "by"].includes(said) ? said : "center";
     const size = SIZES[screenOf(open)] || [480, 480];
-    frame.style.cssText = "border:0;border-radius:12px;background:#fff;width:min(90vw," + size[0] + "px);height:min(90vh," + (size[1] || 480) + "px);box-shadow:0 20px 60px rgb(0 0 0 / 0.3)";
+    // A sheet leaves room beside it to press, as one in the middle does.
+    const width = Math.min(size[0], innerWidth * 0.9);
+    const height = Math.min(size[1] || 480, innerHeight * 0.9);
+    const ground = document.createElement("div");
+    ground.style.cssText = "position:fixed;inset:0;z-index:2147483647" + (place === "by" ? "" : ";background:rgb(0 0 0 / 0.35)");
+    const frame = document.createElement("iframe");
+    // A page opened over another: it says so to the page in it, which then has no way of its own,
+    // and hands it what is remembered.
+    frame.name = designMemory.named(designMemory.get(), true);
+    frame.src = screenOf(open) || open;
+    const box = (() => {
+      if (place === "left") return [0, 0, width, innerHeight];
+      if (place === "right") return [innerWidth - width, 0, width, innerHeight];
+      if (place === "top") return [0, 0, innerWidth, height];
+      if (place === "bottom") return [0, innerHeight - height, innerWidth, height];
+      if (place === "by") {
+        const at = (${besidePress.toString()})(press.getBoundingClientRect(), { width, height }, { width: innerWidth, height: innerHeight });
+        return [at.x, at.y, width, height];
+      }
+      return [(innerWidth - width) / 2, (innerHeight - height) / 2, width, height];
+    })();
+    const sheet = place !== "center" && place !== "by";
+    frame.style.cssText = "position:absolute;border:0;background:#fff;box-shadow:0 20px 60px rgb(0 0 0 / 0.3);left:" + box[0] + "px;top:" + box[1] + "px;width:" + box[2] + "px;height:" + box[3] + "px;border-radius:" + (sheet ? "0" : "12px");
     ground.append(frame);
-    const close = () => ground.remove();
-    ground.addEventListener("click", (outside) => { if (outside.target === ground) close(); });
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const from = { left: "translateX(-100%)", right: "translateX(100%)", top: "translateY(-100%)", bottom: "translateY(100%)" }[place];
+      const timing = { duration: ${String(MOTION_MS)}, easing: "${MOTION_EASE}" };
+      frame.animate(from ? [{ transform: from }, { transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
+      ground.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    }
+    const close = () => { ground.remove(); removeEventListener("keydown", escape, true); };
+    // Escape closes it, and a press beside it unless its press keeps it.
+    const escape = (key) => { if (key.key === "Escape") { key.preventDefault(); close(); } };
+    addEventListener("keydown", escape, true);
+    if (!("data-keep" in taken)) ground.addEventListener("click", (outside) => { if (outside.target === ground) close(); });
     addEventListener("message", (message) => { if (message.data === "design-close") close(); });
     document.body.append(ground);
     return;
   }
   // How the next page comes in goes with the step (\`designMoves\`); back, as this one came.
-  const motion = press.getAttribute("data-motion");
-  if (go === "back") {
+  const motion = taken["data-motion"] ?? null;
+  if (way === "back") {
+    designMemory.leave("back");
     designMoves.leave(null, designMoves.came(), true);
     history.back();
   }
-  // On to another screen the canvas's view goes along, for the way back.
-  else if (go) {
-    designMoves.leave(screenOf(go), motion, false);
-    location.href = screenOf(go) ? screenOf(go) + location.search : go;
-  }
+  // On to another screen the canvas's view goes along, for the way back; anywhere else opens in
+  // a tab of its own.
+  else if (way && screenOf(way)) {
+    designMemory.leave(way);
+    designMoves.leave(screenOf(way), motion, false);
+    location.href = screenOf(way) + location.search;
+  } else if (way) window.open(way, "_blank", "noopener,noreferrer");
 }, true);
-addEventListener("submit", (event) => event.preventDefault(), true);`;
+// A form sends nothing. Enter in a field of a form whose way is no submit button presses its way.
+addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (event.submitter) return;
+  const way = event.target instanceof HTMLFormElement ? event.target.querySelector(${JSON.stringify(PRESS_SELECTOR)}) : null;
+  if (way instanceof HTMLElement) way.click();
+}, true);`;
 
 /**
  * How a page goes to the next as the press says (`data-motion`), by the browser's own view
@@ -219,7 +342,8 @@ const MOVES_IN = `const designMoves = (() => {
     if (said && !said.back) { try { history.replaceState({ ...history.state, designMotion: said.motion, designFrom: said.from }, ""); } catch {} }
     const transition = event.viewTransition;
     if (!transition) return;
-    if (!said || !said.motion || said.motion === "none" || still() || !styled()) { transition.skipTransition(); return; }
+    // Skipped, its promises refuse: heard here, so the page reports no fault of its own.
+    if (!said || !said.motion || said.motion === "none" || still() || !styled()) { transition.ready.catch(() => {}); transition.finished.catch(() => {}); transition.skipTransition(); return; }
     root.setAttribute("${MOTION_ROOT.motion}", said.motion);
     if (said.back) root.setAttribute("${MOTION_ROOT.back}", "");
     if (said.motion === "smart") name(said.from);
@@ -233,6 +357,16 @@ const MOVES_IN = `const designMoves = (() => {
     came: () => history.state?.designMotion || "none",
   };
 })();`;
+
+/** A short mark of a text (FNV-1a), the same for the same text. */
+const markOf = (text: string) => {
+  let hash = 2166136261;
+  for (const char of text) {
+    hash ^= char.codePointAt(0)!;
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash.toString(36);
+};
 
 /** A page's moving elements by their names, as the page holds them. */
 const movesOf = (page: string): ReadonlyArray<string> =>
@@ -283,7 +417,7 @@ const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
  * canvas stands where it was left. Inside the way's closed root, where only its own handler
  * reaches its links; the press itself stays the link's.
  */
-const WAY_CARRIES = `const way=event.target.closest('a'),at=new URLSearchParams(location.search).get('${VIEW_QUERY}');if(way&&at&&/^[-\\d.,]+$/.test(at)&&!way.search&&!way.hash)way.href=way.getAttribute('href')==='index.html'?'index.html#'+at:way.getAttribute('href')+'?${VIEW_QUERY}='+at`;
+const WAY_CARRIES = `const way=event.target.closest('a'),at=new URLSearchParams(location.search).get('${VIEW_QUERY}');if(way)designMemory.leave(way.getAttribute('href'));if(way&&at&&/^[-\\d.,]+$/.test(at)&&!way.search&&!way.hash)way.href=way.getAttribute('href')==='index.html'?'index.html#'+at:way.getAttribute('href')+'?${VIEW_QUERY}='+at`;
 
 /**
  * Run in each page: in a frame named as one that holds it (a page opened over another) the way
@@ -333,6 +467,48 @@ const WAY_STANDS = `(() => {
   });
   setTimeout(stand, 400);
 })();`;
+
+/** The addresses a page's presses name: its links, `data-go`, `data-open` and `data-else`. */
+export function waysNamed(page: string): ReadonlyArray<string> {
+  return [
+    ...page.matchAll(
+      /\s(?:href|data-go|data-open|data-else)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu,
+    ),
+  ].map((found) => found[1] ?? found[2] ?? found[3] ?? "");
+}
+
+/**
+ * The screens a folder or a link holds: with slides listed, the slides in their order, then every
+ * screen a press or a link leads to from them and the phone or tablet page of each (the same page
+ * at another width), followed to the end, in the canvas's order; with none, every screen. A
+ * screen nothing leads to (a draft, a version) stays out: a person who chose slides kept it back.
+ * `leadsTo` names the screens a screen's page leads to, its components drawn in.
+ */
+export function siteScreens(input: {
+  readonly slides: ReadonlyArray<string>;
+  /** Every screen, in the canvas's order. */
+  readonly screens: ReadonlyArray<string>;
+  readonly leadsTo: (screen: string) => ReadonlyArray<string>;
+}): { readonly held: ReadonlyArray<string>; readonly left: number } {
+  const slides = input.slides.filter((slide) => input.screens.includes(slide));
+  if (slides.length === 0) return { held: input.screens, left: 0 };
+  const all = new Set(input.screens);
+  const reached = new Set(slides);
+  const waiting = [...slides];
+  for (let screen = waiting.shift(); screen !== undefined; screen = waiting.shift()) {
+    const widths = input.screens.filter((each) => desktopOf(each, all) === screen);
+    for (const next of [...widths, ...input.leadsTo(screen)]) {
+      if (reached.has(next) || !all.has(next)) continue;
+      reached.add(next);
+      waiting.push(next);
+    }
+  }
+  const held = [
+    ...slides,
+    ...input.screens.filter((screen) => reached.has(screen) && !slides.includes(screen)),
+  ];
+  return { held, left: input.screens.length - held.length };
+}
 
 /** Every file of the folder by its path in it. */
 export function siteFiles(input: {
@@ -391,6 +567,8 @@ export function siteFiles(input: {
     screen.picture === null
       ? null
       : `previews/${screen.file.replace(/\.html$/u, "")}.${screen.picture.extension}`;
+  // This design's mark on what its pages remember: another design's memory is never read as its.
+  const mark = markOf(`${input.name}\n${input.screens.map((screen) => screen.file).join("\n")}`);
   const moves = JSON.stringify(
     Object.fromEntries(input.screens.map((screen) => [screen.file, movesOf(screen.page)])),
   ).replaceAll("<", "\\u003c");
@@ -406,7 +584,7 @@ export function siteFiles(input: {
       )
       .replace(
         /<\/body>(?![\s\S]*<\/body>)/u,
-        `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\n${PRESSES}</script>${wayOf(input.screens, index)}</body>`,
+        `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>${wayOf(input.screens, index)}</body>`,
       );
     files.set(screen.file, encoder.encode(page));
   });

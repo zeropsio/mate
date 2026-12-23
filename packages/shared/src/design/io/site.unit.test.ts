@@ -9,7 +9,7 @@ import {
   importedRulesOf,
   type HandedViews,
 } from "./handedOn.ts";
-import { siteFiles, TAILWIND_FILE, zipSite } from "./site.ts";
+import { siteFiles, siteScreens, TAILWIND_FILE, waysNamed, zipSite } from "./site.ts";
 
 /** A picture as the export puts it in a page: its bytes as data. */
 const PICTURE = "data:image/png;base64,iVBO";
@@ -89,7 +89,7 @@ it("DIO-SITE: A design handed on is a folder that works from disk: each screen a
   expect(home).toContain('.hero{background:url("assets/picture-1.png")}');
   expect(home).toContain('<html data-theme="dark">');
   expect(home).toMatch(
-    /<a data-go="checkout.html">Buy<\/a><script>const SIZES = \{"home.html":\[480,null\],"checkout.html":\[480,null\]\};\nconst screenOf/u,
+    /<a data-go="checkout.html">Buy<\/a><script>const SIZES = \{"home.html":\[480,null\],"checkout.html":\[480,null\]\};\nconst MARK = "\w+";\nconst designConditions = /u,
   );
   expect(Object.keys(unzipSync(zipSite(SITE))).toSorted()).toEqual([...SITE.keys()].toSorted());
 });
@@ -305,4 +305,42 @@ const wayStays = (name: string) => {
 it("DIO-SITEWAYFRAMED: A page keeps its way back in a frame that says nothing of itself, as every page at a link stands, and leaves it only in a frame named as one that holds it (a page opened over another); breaks: at a link the way back is gone from every page", () => {
   expect(wayStays("")).toBe(true);
   expect(wayStays("design-over")).toBe(false);
+});
+
+// witness: packages/shared/src/design/io/site.ts | for (const next of [...widths, ...input.leadsTo(screen)]) { → for (const next of input.leadsTo(screen)) {
+it("DIO-SITESCREENS: A folder or a link holds the slides in their order, then every screen a press leads to from them and the phone page of each, followed to the end, in the canvas's order; a draft or a version nothing leads to stays out, and with no slides every screen goes", () => {
+  const screens = [
+    "home.html",
+    "home-phone.html",
+    "product.html",
+    "sign-in.html",
+    "thanks.html",
+    "menu.html",
+    "draft.html",
+    "home.v2.html",
+  ];
+  const ways: Record<string, ReadonlyArray<string>> = {
+    "home.html": ["product.html", "https://other.example"],
+    "home-phone.html": ["menu.html"],
+    "product.html": ["sign-in.html"],
+    "sign-in.html": ["thanks.html", "home.html"],
+  };
+  const leadsTo = (screen: string) => ways[screen] ?? [];
+  expect(siteScreens({ slides: ["product.html", "home.html"], screens, leadsTo })).toEqual({
+    held: [
+      "product.html",
+      "home.html",
+      "home-phone.html",
+      "sign-in.html",
+      "thanks.html",
+      "menu.html",
+    ],
+    left: 2,
+  });
+  expect(siteScreens({ slides: [], screens, leadsTo })).toEqual({ held: screens, left: 0 });
+  expect(
+    waysNamed(
+      '<a href="product.html">x</a><x-nav data-go=back></x-nav><button data-if="cart" data-else=\'empty-cart.html\' data-open="menu.html">',
+    ),
+  ).toEqual(["product.html", "back", "empty-cart.html", "menu.html"]);
 });

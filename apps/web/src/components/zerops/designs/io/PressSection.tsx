@@ -1,17 +1,41 @@
 /**
  * What a press on the selected element does when the design plays: nothing, go to a screen, open
- * one over this one, go back, or close what stands over; and how the next screen comes in. It
- * writes the element's own link or data attributes (`pressEdits`), as the Mate would.
+ * one over this one, go back, or close what stands over; when it goes (always, or only when what
+ * the page holds says so) and where it goes otherwise; and how the next screen comes in. An
+ * element that is no press says when it shows. Each row is one menu of whole phrases, read top to
+ * bottom as one sentence ("Go to Cart, when Add to cart was pressed, otherwise Empty cart"). It
+ * writes the element's own link or data attributes (`pressEdits`, `conditionEdits`), as the Mate
+ * would; a field or button a condition names gets a name from its words in the same step.
  */
+import { useMemo } from "react";
+
+import { desktopOf } from "@t3tools/shared/design/format";
+import {
+  conditionEdits,
+  conditionOf,
+  conditionPhrase,
+  FORM_CONDITION,
+  newFieldName,
+  otherwiseOf,
+  staysExplained,
+  type ConditionField,
+  type PlayCondition,
+  type PlayOtherwise,
+} from "@t3tools/shared/design/io/conditions";
 import {
   pressEdits,
   pressOf,
+  screenOf,
+  type OverPlace,
   type PlayMotion,
   type PlayPress,
 } from "@t3tools/shared/design/io/play";
+import type { ScreenEdit } from "@t3tools/shared/design/model";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { ChoiceSelect, InspectorRow, InspectorSection } from "../inspector/InspectorParts";
+import { designFields, fieldOf } from "./conditionFields";
+import { screensInOrder } from "./playing";
 
 type PressKind = "none" | PlayPress["kind"];
 
@@ -33,39 +57,216 @@ const MOTIONS: ReadonlyArray<{ readonly value: PlayMotion; readonly label: strin
   { value: "smart", label: "Smart" },
 ];
 
+const PLACES: ReadonlyArray<{ readonly value: OverPlace; readonly label: string }> = [
+  { value: "center", label: "In the middle" },
+  { value: "left", label: "At the left" },
+  { value: "right", label: "At the right" },
+  { value: "top", label: "At the top" },
+  { value: "bottom", label: "At the bottom" },
+  { value: "by", label: "By the press" },
+];
+
+const OUTSIDE: ReadonlyArray<{ readonly value: "closes" | "keeps"; readonly label: string }> = [
+  { value: "closes", label: "Closes it" },
+  { value: "keeps", label: "Does nothing" },
+];
+
+/** One phrase a condition menu offers: what it writes, and the field it names a name to. */
+interface WhenChoice {
+  readonly value: string;
+  readonly label: string;
+  /** Another page's field stands under that page's name; this page's lead, unnamed. */
+  readonly group?: string;
+  readonly condition: PlayCondition | null;
+  /** A field without a name: named from its words as it is chosen. */
+  readonly field: ConditionField | null;
+}
+
+const ALWAYS = "always";
+
+const keyOf = (condition: PlayCondition) =>
+  `${condition.not ? "-" : "+"}${condition.name}=${condition.value ?? ""}`;
+
+/**
+ * Every phrase a condition can say over the design's fields: the form's, then each field's two
+ * (filled in or empty, ticked or not, pressed or not), a choice's one per option; and the one
+ * written, where the design no longer has what it names.
+ */
+function whenChoices(
+  fields: ReadonlyArray<ConditionField>,
+  here: string,
+  pageName: (screen: string) => string,
+  hasForm: boolean,
+  current: PlayCondition | null,
+): ReadonlyArray<WhenChoice> {
+  const out: WhenChoice[] = [{ value: ALWAYS, label: "Always", condition: null, field: null }];
+  // What the design no longer has stands where it was chosen: first, under Always.
+  if (current !== null && current.name !== FORM_CONDITION && fieldOf(fields, current) === null) {
+    out.push({
+      value: keyOf(current),
+      label: conditionPhrase(current, null),
+      condition: current,
+      field: null,
+    });
+  }
+  const add = (condition: PlayCondition, field: ConditionField | null, unnamed: boolean) =>
+    out.push({
+      value: unnamed
+        ? `new:${field!.node}:${condition.not ? "-" : "+"}${condition.value ?? ""}`
+        : keyOf(condition),
+      label: conditionPhrase(condition, field),
+      ...(field === null || field.screen === here ? {} : { group: pageName(field.screen) }),
+      condition,
+      field: unnamed ? field : null,
+    });
+  if (hasForm) {
+    for (const not of [false, true]) add({ name: FORM_CONDITION, value: null, not }, null, false);
+  }
+  for (const field of fields) {
+    const name = field.name ?? "";
+    if (field.kind === "choice") {
+      for (const option of field.options)
+        add({ name, value: option.value, not: false }, field, field.name === null);
+    } else {
+      for (const not of [false, true]) add({ name, value: null, not }, field, field.name === null);
+    }
+  }
+  // A value the design's fields do not offer (a Mate wrote "plan=gold") is offered as written.
+  if (current !== null && !out.some((each) => each.value === keyOf(current))) {
+    out.splice(1, 0, {
+      value: keyOf(current),
+      label: conditionPhrase(current, fieldOf(fields, current)),
+      condition: current,
+      field: null,
+    });
+  }
+  return out;
+}
+
 export function PressSection() {
   const store = useDesignSessionStore();
   const selection = useDesignSession((s) => s.selection);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const screens = useDesignSession((s) => s.screens);
+  const files = useDesignSession((s) => s.files);
   const screen =
     selection.kind === "nodes" && selection.nodes.length === 1 ? selection.screen : null;
   const tree = useDesignSession((s) => (screen === null ? null : s.tree(screen)));
+  // What a condition can name: read again only when the design's files change.
+  const fields = useMemo(
+    () => (screen === null || files.size === 0 ? [] : designFields(store.getState(), screen)),
+    [files, screen, store],
+  );
   const node =
     selection.kind === "nodes" && selection.nodes.length === 1
       ? tree?.nodes.get(selection.nodes[0]!)
       : undefined;
-  if (screen === null || node === undefined || node.id === tree?.body) return null;
+  if (screen === null || tree === null || node === undefined || node.id === tree.body) return null;
   const others = screens.filter(
     (file) => file !== screen && file.endsWith(".html") && !file.includes("/"),
   );
+  // A press starts out going on: to the page after this one, on the same device where one is.
+  const nextPage = () => {
+    const order = screensInOrder(store.getState());
+    const at = order.indexOf(screen);
+    const held = new Set(screens);
+    const phone = desktopOf(screen, held) !== null;
+    const after = [...order.slice(at + 1), ...order.slice(0, at)].filter((file) => file !== screen);
+    return after.find((file) => (desktopOf(file, held) !== null) === phone) ?? after[0];
+  };
   const press = pressOf(node.tag, node.attributes, screens);
   const kind: PressKind = press?.kind ?? "none";
   const target = press?.kind === "go" || press?.kind === "open" ? press.screen : null;
   const motion = press?.motion ?? "none";
   const titleOf = (file: string) => store.getState().screenName(file);
+  const condition = conditionOf(node.attributes);
+  const field = condition === null ? null : fieldOf(fields, condition);
+  const otherwise = otherwiseOf(node.attributes, (way) => screenOf(way, screens));
+  const hasForm = [...tree.nodes.values()].some((each) => each.tag === "form");
+  // A press never waits on itself.
+  const offered = fields.filter(
+    (each) => each.node !== node.id || each.screen !== screen || each === field,
+  );
+  const choices = whenChoices(offered, screen, titleOf, hasForm, condition);
 
-  const set = (next: PlayPress | null) => {
-    const edits = pressEdits(node, next);
+  const edit = (edits: ReadonlyArray<ScreenEdit>) => {
     if (edits.length > 0) store.getState().edit(screen, edits);
   };
+  const set = (next: PlayPress | null) => edit(pressEdits(node, next));
   const choose = (next: PressKind) => {
-    const to = target ?? others[0];
+    const to = target ?? nextPage();
     if (next === "none") set(null);
-    else if (next === "go" || next === "open") {
+    else if (next === "go") {
       if (to !== undefined) set({ kind: next, screen: to, motion });
+    } else if (next === "open") {
+      if (to !== undefined)
+        set(
+          press?.kind === "open"
+            ? press
+            : { kind: next, screen: to, motion, place: "center", keep: false },
+        );
     } else set({ kind: next, motion });
   };
+  // A press that stays where the browser cannot say why would look broken: it goes elsewhere.
+  const goesSomewhere = (chosen: PlayCondition, named: ConditionField | null): PlayOtherwise => {
+    if (otherwise.kind !== "stay" || staysExplained(chosen, named)) return otherwise;
+    const elsewhere = others.find((file) => file !== target);
+    return elsewhere === undefined ? { kind: "back" } : { kind: "go", screen: elsewhere };
+  };
+  const chooseWhen = (value: string) => {
+    const picked = choices.find((each) => each.value === value);
+    if (picked === undefined) return;
+    if (picked.condition === null) {
+      edit(conditionEdits(node, null, null));
+      return;
+    }
+    const naming: ScreenEdit[] = [];
+    let chosen = picked.condition;
+    let named = picked.field === null ? fieldOf(fields, chosen) : picked.field;
+    if (picked.field !== null) {
+      // Named from its words, never with a name another element of the design has.
+      const taken = new Set(
+        screens.flatMap((file) =>
+          [...(store.getState().tree(file)?.nodes.values() ?? [])].flatMap((each) => {
+            const own = each.attributes.get("name")?.trim();
+            return own ? [own] : [];
+          }),
+        ),
+      );
+      const name = newFieldName(picked.field.words, taken);
+      naming.push({ kind: "attribute", nodes: [picked.field.node], name: "name", value: name });
+      chosen = { ...chosen, name };
+      named = { ...picked.field, name };
+    }
+    edit([
+      ...naming,
+      ...conditionEdits(node, chosen, press === null ? null : goesSomewhere(chosen, named)),
+    ]);
+  };
+  const otherwiseChoices = [
+    ...(condition !== null && (staysExplained(condition, field) || otherwise.kind === "stay")
+      ? [{ value: "stay", label: "Stay" }]
+      : []),
+    { value: "back", label: "Go back" },
+    ...others.map((file) => ({ value: `go:${file}`, label: titleOf(file) })),
+    ...(otherwise.kind === "gone"
+      ? [{ value: "gone", label: `“${otherwise.written}” is no longer in the design` }]
+      : []),
+  ];
+  const otherwiseValue = otherwise.kind === "go" ? `go:${otherwise.screen}` : otherwise.kind;
+  const chooseOtherwise = (value: string) => {
+    if (condition === null) return;
+    const next: PlayOtherwise =
+      value === "stay"
+        ? { kind: "stay" }
+        : value === "back"
+          ? { kind: "back" }
+          : value.startsWith("go:")
+            ? { kind: "go", screen: value.slice(3) }
+            : otherwise;
+    edit(conditionEdits(node, condition, next));
+  };
+  const whenValue = condition === null ? ALWAYS : keyOf(condition);
 
   return (
     <InspectorSection title="Prototype">
@@ -92,7 +293,66 @@ export function PressSection() {
           />
         </InspectorRow>
       ) : null}
-      {press !== null ? (
+      {press?.kind === "open" ? (
+        <>
+          <InspectorRow>
+            <ChoiceSelect
+              choices={PLACES}
+              disabled={!mayEdit}
+              name="Where"
+              word="Where"
+              onChoose={(place) => set({ ...press, place })}
+              rest="center"
+              value={press.place}
+            />
+          </InspectorRow>
+          <InspectorRow>
+            <ChoiceSelect
+              choices={OUTSIDE}
+              disabled={!mayEdit}
+              name="A press outside"
+              word="Outside"
+              onChoose={(next) => set({ ...press, keep: next === "keeps" })}
+              rest="closes"
+              value={press.keep ? "keeps" : "closes"}
+            />
+          </InspectorRow>
+        </>
+      ) : null}
+      {/* A press goes when its condition holds; an element that is no press shows when it holds. */}
+      <InspectorRow>
+        <ChoiceSelect
+          choices={
+            press === null
+              ? choices.map((each) =>
+                  each.condition === null
+                    ? each
+                    : { ...each, label: `If ${each.label.replace(/^The /u, "the ")}` },
+                )
+              : choices
+          }
+          disabled={!mayEdit}
+          name={press === null ? "Shown" : "When"}
+          word={press === null ? "Shown" : "When"}
+          onChoose={chooseWhen}
+          rest={ALWAYS}
+          value={whenValue}
+        />
+      </InspectorRow>
+      {press !== null && condition !== null ? (
+        <InspectorRow>
+          <ChoiceSelect
+            choices={otherwiseChoices}
+            disabled={!mayEdit}
+            name="Otherwise"
+            word="Otherwise"
+            onChoose={chooseOtherwise}
+            value={otherwiseValue}
+          />
+        </InspectorRow>
+      ) : null}
+      {/* A screen at a place comes in from it: only one in the middle has a motion to choose. */}
+      {press !== null && (press.kind !== "open" || press.place === "center") ? (
         <InspectorRow>
           <ChoiceSelect
             choices={MOTIONS}

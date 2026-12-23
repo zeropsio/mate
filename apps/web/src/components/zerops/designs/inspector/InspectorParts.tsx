@@ -25,6 +25,8 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrubField } from "~/components/ui/scrub-field";
 import {
   Select,
+  SelectGroup,
+  SelectGroupLabel,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -410,7 +412,12 @@ export function ChoiceSelect<Value extends string>({
 }: {
   readonly name: string;
   readonly value: Value | null;
-  readonly choices: ReadonlyArray<{ readonly value: Value; readonly label: string }>;
+  /** A choice with a `group` stands under its group's name; the ones without lead, unnamed. */
+  readonly choices: ReadonlyArray<{
+    readonly value: Value;
+    readonly label: string;
+    readonly group?: string;
+  }>;
   readonly onChoose: (value: Value) => void;
   readonly disabled?: boolean;
   /** A sign anybody knows, inside the field before the choice, its name in a tooltip. */
@@ -473,14 +480,37 @@ export function ChoiceSelect<Value extends string>({
         </span>
       </SelectTrigger>
       <SelectPopup>
-        {choices.map((choice) => (
-          <SelectItem key={choice.value} value={choice.value}>
-            {choice.label}
-          </SelectItem>
-        ))}
+        {groupsOf(choices).map(({ group, items }) => {
+          const rows = items.map((choice) => (
+            <SelectItem key={choice.value} value={choice.value}>
+              {choice.label}
+            </SelectItem>
+          ));
+          return group === undefined ? (
+            rows
+          ) : (
+            <SelectGroup key={group}>
+              <SelectGroupLabel>{group}</SelectGroupLabel>
+              {rows}
+            </SelectGroup>
+          );
+        })}
       </SelectPopup>
     </Select>
   );
+}
+
+/** Choices in runs of one group each, in the order given. */
+function groupsOf<Choice extends { readonly group?: string }>(
+  choices: ReadonlyArray<Choice>,
+): ReadonlyArray<{ readonly group: string | undefined; readonly items: ReadonlyArray<Choice> }> {
+  const runs: Array<{ group: string | undefined; items: Choice[] }> = [];
+  for (const choice of choices) {
+    const last = runs.at(-1);
+    if (last !== undefined && last.group === choice.group) last.items.push(choice);
+    else runs.push({ group: choice.group, items: [choice] });
+  }
+  return runs;
 }
 
 /** The design's variables a value can take, in a menu at its field's end. */

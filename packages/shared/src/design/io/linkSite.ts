@@ -39,8 +39,14 @@ export function linkBehind(input: {
   readonly live: number;
   readonly forms: number;
   readonly missing: ReadonlyArray<string> | null;
+  /** The screens no slide leads to, which the link leaves out (`siteScreens`); null before. */
+  readonly left: number | null;
 }): ReadonlyArray<string> {
   const said: string[] = [];
+  if (input.left !== null && input.left > 0)
+    said.push(
+      `${input.left === 1 ? "1 screen" : `${String(input.left)} screens`} that nothing leads to stay out`,
+    );
   if (input.live > 0)
     said.push(
       `${oneOrMany(input.live, "the live page stays", "the live pages stay")} out, being the app's own`,

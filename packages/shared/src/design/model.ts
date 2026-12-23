@@ -241,8 +241,24 @@ export type LayerKind =
 export type Folded = "wrapper" | "inside" | null;
 
 /** What a list of the page shows of an element beside its name; read from the file alone. */
+/**
+ * The shape a drawn thing is, for its mark: a joined shape by how it joins, a shape by its own
+ * kind (a box drawn as a page element too). Absent for anything else.
+ */
+export type DrawnMark =
+  | "unite"
+  | "subtract"
+  | "intersect"
+  | "exclude"
+  | "rectangle"
+  | "ellipse"
+  | "polygon"
+  | "star"
+  | "path";
+
 export interface Layer {
   readonly kind: LayerKind;
+  readonly drawn?: DrawnMark;
   /** Placed by itself (`absolute`, `fixed`), out of its parent's flow. */
   readonly absolute: boolean;
   /** Not drawn on a screen this wide by the file's own classes. */
