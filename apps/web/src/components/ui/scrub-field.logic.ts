@@ -129,12 +129,22 @@ export interface FieldRules {
   readonly max?: number;
 }
 
-/** What a typed text sets, or null when it means nothing the field takes. */
-export function readTyped(text: string, rules: FieldRules): string | null {
+/**
+ * What a typed text sets, or null when it means nothing the field takes. A sum is worked out
+ * (`100/3`), and one that starts with `+`, `*` or `/` works on the value the field holds (`+8` on
+ * 24 sets 32, `*2` doubles it), as a design tool's fields do.
+ */
+export function readTyped(text: string, rules: FieldRules, current?: string | null): string | null {
   const trimmed = text.trim().toLowerCase();
   if (trimmed === "") return null;
   if (rules.keywords?.includes(trimmed)) return trimmed;
-  const tokens = tokenize(trimmed);
+  const held = current == null ? null : readLength(current);
+  const relative = /^[+*/]/u.test(trimmed) && held !== null;
+  const tokens = tokenize(
+    relative
+      ? `(${String(held.number)}${held.unit === rules.unit ? "" : held.unit})${trimmed}`
+      : trimmed,
+  );
   if (tokens === null || tokens.length === 0) return null;
   const result = evaluate(tokens);
   if (result === null) return null;

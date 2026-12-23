@@ -624,7 +624,7 @@ function ContrastMark({ pairs }: { readonly pairs: ReturnType<typeof contrastPai
         aria-label={`Contrast ${ratioWords(worst.ratio)}, below AA`}
         delay={150}
         openOnHover
-        render={<Button size="2xs" variant="ghost" />}
+        render={<Button size="2xs" variant="cell" />}
       >
         {ratioWords(worst.ratio).replace(" : 1", "")}
       </PopoverTrigger>

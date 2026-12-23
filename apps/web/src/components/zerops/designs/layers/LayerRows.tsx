@@ -75,6 +75,7 @@ function sameRow<Props extends RowProps>(before: Props, now: Props): boolean {
       a.label === b.label &&
       a.written === b.written &&
       a.words === b.words &&
+      a.changed === b.changed &&
       a.kind === b.kind &&
       a.open === b.open &&
       a.hasChildren === b.hasChildren &&
@@ -250,6 +251,10 @@ function RowName({
       {row.words === null ? null : (
         <span className="ps-2 font-normal text-muted-foreground">{row.words}</span>
       )}
+      {/* Changed inside, quietly: what it changes is said in the inspector. */}
+      {row.changed ? (
+        <span className="ps-2 font-normal text-muted-foreground">changed here</span>
+      ) : null}
     </>
   );
   if (!under) return <span {...name.props}>{words}</span>;
@@ -257,7 +262,7 @@ function RowName({
     <TooltipWhole
       render={name}
       side="right"
-      whole={row.words === null ? row.label : `${row.label}: ${row.words}`}
+      whole={`${row.words === null ? row.label : `${row.label}: ${row.words}`}${row.changed ? " · changed here" : ""}`}
     >
       {words}
     </TooltipWhole>

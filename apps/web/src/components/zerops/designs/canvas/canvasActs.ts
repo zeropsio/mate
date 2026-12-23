@@ -35,7 +35,7 @@ import {
 } from "../pictures/pictures.logic";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 
-import { ALIGN_NAMES_BY_SIDE, tokenLabel } from "../inspector/inspector.logic";
+import { ALIGN_NAMES_BY_SIDE, TEXT_ALIGN_NAMES, tokenLabel } from "../inspector/inspector.logic";
 import { variableOfColour } from "../paint/eyedropper.logic";
 import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
 import { startCrop, turnIntoShapes } from "../paint/pictureActs";
@@ -54,6 +54,7 @@ import { EXPORT_ACTS } from "../io/exportActs";
 import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { unionOf } from "./geometry";
+import { innerElement, resetEdits } from "./instanceSets";
 import { copyScreens } from "./screenCopies";
 
 /** What the canvas's host does for an act it cannot do itself. */
@@ -587,6 +588,24 @@ function distributeScreens(store: DesignSessionStore, axis: "x" | "y") {
   session.placeScreens(moves);
 }
 
+/** The selected element inside an instance, when the instance changes it: its x-set. */
+function innerSetOf(session: DesignSession): { screen: string; node: NodeId } | null {
+  const picked = session.selection;
+  if (!session.mayEdit || picked.kind !== "nodes" || picked.nodes.length !== 1) return null;
+  const node = picked.nodes[0]!;
+  if (!node.includes("/")) return null;
+  const set = innerElement(session, picked.screen, node)?.set;
+  return set === null || set === undefined ? null : { screen: picked.screen, node: set };
+}
+
+/** What takes away every change the selected instances make inside them. */
+function instanceResets(session: DesignSession): ReadonlyArray<ScreenEdit> {
+  const picked = session.selection;
+  const tree = picked.kind === "nodes" ? session.tree(picked.screen) : null;
+  if (!session.mayEdit || picked.kind !== "nodes" || !tree) return [];
+  return picked.nodes.flatMap((node) => resetEdits(tree, node));
+}
+
 /** A page's name no page of the design has: `Page 2` beside the one there always is. */
 export const nextPageName = (pages: ReadonlyArray<{ readonly name: string }>): string => {
   for (let n = Math.max(2, pages.length + 1); ; n += 1) {
@@ -772,6 +791,22 @@ const alignAct = (side: Side, name: string, keys: string): CanvasAct => ({
   keys,
   can: (session) => editsPicked(session) || screensPicked(session, 2),
   run: (store) => void align(store, side),
+});
+
+/** Aligns the selected texts' lines, as the Type section's presses do; the keys are a design tool's. */
+const textAlignAct = (align: keyof typeof TEXT_ALIGN_NAMES, keys: string): CanvasAct => ({
+  id: `text-${align}`,
+  name: TEXT_ALIGN_NAMES[align],
+  group: "Align",
+  keys,
+  can: editsPicked,
+  run: (store) => {
+    const nodes = picked(store.getState());
+    if (nodes)
+      store
+        .getState()
+        .edit(nodes.screen, { kind: "style", nodes: nodes.nodes, set: { "text-align": align } });
+  },
 });
 
 /** The one screen selected, by its file; null for none or several. */
@@ -977,6 +1012,10 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   alignAct("top", ALIGN_NAMES_BY_SIDE.top, "⌥W"),
   alignAct("middle", ALIGN_NAMES_BY_SIDE.middle, "⌥V"),
   alignAct("bottom", ALIGN_NAMES_BY_SIDE.bottom, "⌥S"),
+  textAlignAct("left", "⌥⌘L"),
+  textAlignAct("center", "⌥⌘T"),
+  textAlignAct("right", "⌥⌘R"),
+  textAlignAct("justify", "⌥⌘J"),
   {
     id: "distribute-x",
     name: "Spread evenly across",
@@ -1040,6 +1079,32 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: "⌃⌥T",
     can: (session) => session.mayEdit && session.screens.length > 1,
     run: (store) => tidyScreens(store),
+  },
+  {
+    // An element inside an instance as its component draws it again.
+    id: "reset-inner",
+    name: "Reset this change",
+    group: "Edit",
+    keys: null,
+    can: (session) => innerSetOf(session) !== null,
+    run: (store) => {
+      const session = store.getState();
+      const set = innerSetOf(session);
+      if (set) session.edit(set.screen, { kind: "remove", nodes: [set.node] });
+    },
+  },
+  {
+    // Every change the selected instances make inside them: they draw as their component again.
+    id: "reset-instance",
+    name: "Reset all changes",
+    group: "Edit",
+    keys: null,
+    can: (session) => instanceResets(session).length > 0,
+    run: (store) => {
+      const session = store.getState();
+      const picked = session.selection;
+      if (picked.kind === "nodes") session.edit(picked.screen, instanceResets(session));
+    },
   },
   {
     id: "new-page",
@@ -1455,6 +1520,12 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
   }
   if (meta) {
     if (code === "KeyM" && ctrl) return "mask-make";
+    if (alt && !shift) {
+      if (code === "KeyL") return "text-left";
+      if (code === "KeyT") return "text-center";
+      if (code === "KeyR") return "text-right";
+      if (code === "KeyJ") return "text-justify";
+    }
     if (code === "KeyP") return "commands";
     if (code === "KeyZ") return shift ? "redo" : "undo";
     if (code === "KeyE" && shift) return "export";

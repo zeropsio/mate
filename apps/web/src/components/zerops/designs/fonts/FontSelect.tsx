@@ -1,0 +1,166 @@
+/**
+ * The Font list: the design's own fonts first, each family's name drawn in the family, then its
+ * font variables and the fonts every machine has. On a canvas the list also takes a font file
+ * ("Add a font") and takes a family away again, saying what its text falls back to.
+ */
+import { fontFamilies } from "@t3tools/shared/design/fonts";
+import { THEME_FILE } from "@t3tools/shared/design/format";
+import { countWords } from "@t3tools/shared/listWords";
+import { useContext } from "react";
+import { useStore } from "zustand";
+
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "~/components/ui/menu";
+import { SelectButton } from "~/components/ui/select";
+import { Text } from "~/components/ui/text";
+
+import { DesignSessionContext, type DesignSessionStore } from "../designSession";
+import type { InspectorHands } from "../inspector/InspectorParts";
+import {
+  addDesignFont,
+  fallbackOf,
+  FONT_ACCEPT,
+  removeDesignFont,
+  sampleFamily,
+} from "./designFonts";
+import { useDesignFontFaces } from "./useDesignFontFaces";
+
+export interface FontSelectProps {
+  readonly hands: InspectorHands;
+  /** The design's font variables and the plain fonts, as the list had them. */
+  readonly fonts: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+  /** The value set now; null: the selected differ. */
+  readonly value: string | null;
+  readonly onChoose: (value: string) => void;
+}
+
+/** A family as a `font-family` value. */
+const valueOf = (family: string) => `"${family}"`;
+
+export function FontSelect(props: FontSelectProps) {
+  const session = useContext(DesignSessionContext);
+  return session === null ? (
+    <FontList {...props} families={[]} session={null} />
+  ) : (
+    <DesignFontList {...props} session={session} />
+  );
+}
+
+function DesignFontList(props: FontSelectProps & { readonly session: DesignSessionStore }) {
+  const theme = useStore(props.session, (s) => s.files.get(THEME_FILE)?.text ?? "");
+  useDesignFontFaces(props.session);
+  return <FontList {...props} families={fontFamilies(theme)} />;
+}
+
+/** Asks for font files and puts each into the design; answers the family of the last one taken. */
+function pickFonts(session: DesignSessionStore, done: (family: string) => void) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = FONT_ACCEPT;
+  input.multiple = true;
+  input.addEventListener("change", () => {
+    void (async () => {
+      let family: string | null = null;
+      for (const file of input.files ?? []) family = (await addDesignFont(session, file)) ?? family;
+      if (family !== null) done(family);
+    })();
+  });
+  input.click();
+}
+
+function FontList({
+  hands,
+  fonts,
+  value,
+  onChoose,
+  families,
+  session,
+}: FontSelectProps & {
+  readonly families: ReturnType<typeof fontFamilies>;
+  readonly session: DesignSessionStore | null;
+}) {
+  const own = new Set(families.map((each) => valueOf(each.family)));
+  const others = fonts.filter((choice) => !own.has(choice.value));
+  const shown =
+    value === null
+      ? "Mixed"
+      : (families.find((each) => valueOf(each.family) === value)?.family ??
+        fonts.find((choice) => choice.value === value)?.label ??
+        value);
+  const held = !hands.mayEdit;
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label="Font"
+        disabled={held}
+        render={<SelectButton size="field" variant="flat" />}
+      >
+        <span className="truncate">{shown}</span>
+      </MenuTrigger>
+      <MenuPopup align="start">
+        {session === null || held ? null : (
+          <>
+            <MenuItem onClick={() => pickFonts(session, (family) => onChoose(valueOf(family)))}>
+              Add a font
+              <Text variant="meta">up to 2 MB</Text>
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
+        {families.length === 0 ? null : (
+          <>
+            <MenuGroup>
+              <MenuGroupLabel>This design's fonts</MenuGroupLabel>
+              {families.map((each) => (
+                <MenuItem key={each.family} onClick={() => onChoose(valueOf(each.family))}>
+                  <span
+                    className="min-w-0 flex-1 truncate"
+                    style={{ fontFamily: `"${sampleFamily(each.family)}", inherit` }}
+                  >
+                    {each.family}
+                  </span>
+                  <Text variant="meta">{countWords(each.weights.length, "weight")}</Text>
+                </MenuItem>
+              ))}
+            </MenuGroup>
+            <MenuSeparator />
+          </>
+        )}
+        {others.map((choice) => (
+          <MenuItem key={choice.value} onClick={() => onChoose(choice.value)}>
+            {choice.label}
+          </MenuItem>
+        ))}
+        {session === null || held || families.length === 0 ? null : (
+          <>
+            <MenuSeparator />
+            <MenuSub>
+              <MenuSubTrigger>Remove a font</MenuSubTrigger>
+              <MenuSubPopup>
+                {families.map((each) => (
+                  <MenuItem
+                    key={each.family}
+                    onClick={() => removeDesignFont(session, each.family)}
+                    variant="destructive"
+                  >
+                    {`${each.family}: its text falls back to ${fallbackOf(each.family, hands.tokens)}`}
+                  </MenuItem>
+                ))}
+              </MenuSubPopup>
+            </MenuSub>
+          </>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}

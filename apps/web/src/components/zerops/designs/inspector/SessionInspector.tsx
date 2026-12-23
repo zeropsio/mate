@@ -17,6 +17,7 @@ import { PressSection } from "../io/PressSection";
 import { goToComponent } from "../libraries/goToComponent";
 import { editsForVariant, renamedProp, slotSuggestions } from "../system/components.logic";
 import { paintSlot } from "../paint/paintSlot";
+import { withInnerNodes } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
@@ -146,7 +147,11 @@ export function SessionInspector() {
       slotSuggestions={(part, slot) => slotSuggestions({ part, slot, parts: design.parts, files })}
       themeText={files.get(THEME_FILE)?.text ?? null}
       selection={selectionFromCanvas({
-        tree,
+        // An element inside an instance stands in the tree as its component draws it.
+        tree:
+          tree === null || screen === null || selected === null
+            ? tree
+            : withInnerNodes(store, screen, tree, selected),
         nodes: selected,
         looks,
         part: screen === null ? null : (design.parts.find((part) => part.file === screen) ?? null),

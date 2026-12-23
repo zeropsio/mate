@@ -21,6 +21,7 @@ import {
   type IncomingTaker,
   type IncomingTransfer,
 } from "../canvas/incoming";
+import { addDesignFont, isFontFile } from "../fonts/designFonts";
 
 /** Where a paste or a drop goes in: a parent element and a gap among its children. */
 type BringInPlace = IncomingOffer["place"];
@@ -29,6 +30,8 @@ type Incoming =
   | { readonly kind: "svg"; readonly text: string; readonly name: string | null }
   | { readonly kind: "svg-file"; readonly file: File }
   | { readonly kind: "picture"; readonly file: File }
+  /** A font file: it joins the design's own fonts (`fonts/designFonts.ts`), it is no element. */
+  | { readonly kind: "font"; readonly file: File }
   | { readonly kind: "picture-url"; readonly url: string }
   | { readonly kind: "page"; readonly url: string }
   /** `own`: the canvas's own copy (its source as both HTML and words), put in as it is. */
@@ -56,6 +59,7 @@ const stemOf = (name: string) =>
 export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   const files = transfer.files.flatMap((file): Incoming[] => {
     if (/\.(?:fig|jam|deck)$/iu.test(file.name)) return [{ kind: "figma-file", file }];
+    if (isFontFile(file)) return [{ kind: "font", file }];
     if (file.type === "image/svg+xml" || /\.svg$/iu.test(file.name)) {
       return [{ kind: "svg-file", file }];
     }
@@ -270,6 +274,13 @@ async function bringOne(
     }
     case "picture":
       return bringPicture(store, place, entry.file, insert, newScreen);
+    case "font": {
+      // Nothing is drawn for a font: the line says where it went.
+      const family = await addDesignFont(store, entry.file);
+      if (family !== null)
+        s().say(`${family} is one of this design's fonts now: pick it under Font.`);
+      return family !== null;
+    }
     case "picture-url": {
       // The screen shows it from its own address: the design keeps no copy of it.
       const tag = `<img src="${escapeAttribute(entry.url)}" alt="" class="block max-w-full" />`;

@@ -12,6 +12,8 @@ const shownLength = (value: string | null): string => value?.replace(/(\d)px$/u,
 
 /** How far the pointer goes for one step of a scrub. */
 const PIXELS_PER_STEP = 2;
+/** How far a press on a label-less field moves before it scrubs rather than types. */
+const SCRUB_SLOP = 3;
 
 export interface ScrubFieldProps {
   /** As CSS writes it: `16px`, `1.5rem`, `auto`. null when the selected things differ: it says Mixed. */
@@ -67,7 +69,7 @@ export function ScrubField({
   useLayoutEffect(() => {
     if (focused) field.current?.select();
   }, [focused]);
-  const scrub = useRef<{ x: number; last: string | null } | null>(null);
+  const scrub = useRef<{ x: number; last: string | null; moved: boolean } | null>(null);
   const rules: FieldRules = {
     unit,
     ...(keywords === undefined ? {} : { keywords }),
@@ -77,19 +79,22 @@ export function ScrubField({
 
   const commit = (text: string) => {
     setDraft(null);
-    const next = readTyped(text, rules);
+    const next = readTyped(text, rules, value);
     if (next !== null && next !== value) onCommit(next);
   };
 
-  const onPointerDown = (event: PointerEvent<HTMLSpanElement>) => {
+  const onPointerDown = (event: PointerEvent<HTMLElement>) => {
     if (disabled || event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    scrub.current = { x: event.clientX, last: null };
+    scrub.current = { x: event.clientX, last: null, moved: false };
   };
-  const onPointerMove = (event: PointerEvent<HTMLSpanElement>) => {
+  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
     const held = scrub.current;
     if (held === null) return;
+    // A field with no label scrubs once the pointer moves sideways; a press without a move types.
+    if (!held.moved && Math.abs(event.clientX - held.x) < SCRUB_SLOP) return;
+    held.moved = true;
     const steps =
       Math.trunc((event.clientX - held.x) / PIXELS_PER_STEP) * (event.shiftKey ? 10 : 1);
     const next = steps === 0 ? null : stepped(value, steps, step, rules, from);
@@ -101,6 +106,10 @@ export function ScrubField({
     const held = scrub.current;
     if (held === null) return;
     scrub.current = null;
+    if (!held.moved && label === null) {
+      field.current?.focus();
+      return;
+    }
     if (set && held.last !== null && held.last !== value) onCommit(held.last);
     if (held.last !== null) onPreview?.(null);
   };
@@ -141,6 +150,16 @@ export function ScrubField({
           label === null && "ps-2",
         )}
         disabled={disabled}
+        // Without a label of its own, the field itself is dragged sideways to change its value.
+        {...(label === null && !focused
+          ? {
+              onLostPointerCapture: () => endScrub(true),
+              onPointerCancel: () => endScrub(false),
+              onPointerDown,
+              onPointerMove,
+              onPointerUp: () => endScrub(true),
+            }
+          : {})}
         onBlur={() => {
           setFocused(false);
           if (draft !== null) commit(draft);
@@ -159,7 +178,7 @@ export function ScrubField({
             event.currentTarget.blur();
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();
-            const base = draft === null ? value : (readTyped(draft, rules) ?? value);
+            const base = draft === null ? value : (readTyped(draft, rules, value) ?? value);
             const next = stepped(
               base,
               (event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : 1),

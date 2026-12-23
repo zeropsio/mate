@@ -24,6 +24,9 @@ import { Label } from "~/components/ui/label";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 
+import { addLivePage } from "../app/AddLivePage";
+import { useDesignApp } from "../app/DesignApp";
+import { liveSizeOf, typedPlace } from "../app/livePage.logic";
 import type { CanvasAct } from "../canvas/canvasActs";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
@@ -74,6 +77,7 @@ export function BringPage() {
 
 function BringPageDialog({ initial }: { readonly initial: string }) {
   const store = useDesignSessionStore();
+  const app = useDesignApp();
   const [url, setUrl] = useState(initial);
   const [width, setWidth] = useState<(typeof WIDTHS)[number]["value"]>("1440");
   const [selector, setSelector] = useState("");
@@ -198,6 +202,22 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
           <Button disabled={busy} onClick={closeBringPage} type="button" variant="secondary">
             Cancel
           </Button>
+          {/* The page itself on the canvas, live, beside the screens: where the canvas has an app. */}
+          {app === null ? null : (
+            <Button
+              disabled={busy || typedPlace(url, null, null)?.kind !== "web"}
+              onClick={() => {
+                const place = typedPlace(url, null, null);
+                if (place?.kind !== "web") return;
+                addLivePage(store, { url: place.url, size: liveSizeOf({ width: Number(width) }) });
+                closeBringPage();
+              }}
+              type="button"
+              variant="secondary"
+            >
+              Show it
+            </Button>
+          )}
           <Button
             aria-busy={busy || undefined}
             disabled={busy || url.trim() === ""}

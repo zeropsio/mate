@@ -12,6 +12,8 @@ export interface DesignApp {
   readonly from: VersionsFrom;
   /** The application, for a wake's picture of its change. */
   readonly groupId: string | undefined;
+  /** The Mate the canvas stands in: it reads a page of another site for the canvas. */
+  readonly environmentId?: string | undefined;
   /** Opens a page in the side panel's browser tab. */
   readonly openSite: (url: string) => void;
   /** Asks the Mate to draw a live page as a screen of the design (never sends). */

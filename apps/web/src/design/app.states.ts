@@ -1,4 +1,4 @@
-const pages = "The app's pages on the canvas";
+const pages = "Pages on the canvas";
 const build = "Build this, and compare";
 
 export default {
@@ -8,6 +8,7 @@ export default {
     { id: "page", group: pages, label: "Home of Juno's dev copy beside the screens" },
     { id: "asleep", group: pages, label: "Its Draft's copy asleep: Wake it" },
     { id: "not-running", group: pages, label: "A service nothing serves for this conversation" },
+    { id: "web", group: pages, label: "A page of another site, by its address" },
     { id: "paired", group: build, label: "The page built from Home, under it" },
     { id: "compare-side", group: build, label: "Home and its page side by side" },
     { id: "compare-slider", group: build, label: "Laid over, a slider between them" },

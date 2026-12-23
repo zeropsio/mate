@@ -35,6 +35,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "~/components/ui/menu";
+import { DoorButton } from "~/components/ui/opens";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -449,7 +450,7 @@ function NoComponents(props: {
             )}
           </span>
           <Menu>
-            <MenuTrigger render={<Button size="xs" variant="ghost" />}>
+            <MenuTrigger render={<DoorButton size="xs" to="pop" />}>
               <LibraryBigIcon aria-hidden />
               {libraryWords}
             </MenuTrigger>
@@ -458,10 +459,10 @@ function NoComponents(props: {
             </MenuPopup>
           </Menu>
           {ask === undefined ? null : (
-            <Button onClick={props.onBring} size="xs" variant="ghost">
+            <DoorButton onClick={props.onBring} size="xs" to="pop">
               <DownloadIcon aria-hidden />
               Bring in from the app
-            </Button>
+            </DoorButton>
           )}
         </div>
       ) : null}

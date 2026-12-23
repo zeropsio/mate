@@ -162,7 +162,7 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
     const tree = session.tree(screen);
     if (text === undefined || !tree) return;
     // Inside an instance: the words it shows there, its own or the component's.
-    const inner = innerElement(store, screen, node);
+    const inner = innerElement(store.getState(), screen, node);
     const named = inner ? null : componentFieldOf(text, tree, node);
     element.appendChild(
       inner
@@ -190,7 +190,7 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
       session.frame(screen)?.post({ kind: "text-edit", node: null, text: plain });
       const text = session.files.get(screen)?.text;
       const tree = session.tree(screen);
-      const inner = innerElement(store, screen, node);
+      const inner = innerElement(store.getState(), screen, node);
       const named =
         inner !== null || text === undefined || !tree ? null : componentFieldOf(text, tree, node);
       if (inner !== null) writeInnerWords(store, screen, inner, plain);

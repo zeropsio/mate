@@ -440,6 +440,7 @@ export function DesignPanel(props: DesignPanelProps) {
   };
   const app: DesignApp = {
     ...props.app,
+    environmentId,
     openSite: (url) => useRightPanelStore.getState().openSite(threadRef, url),
     drawAsScreen: (page) => {
       if (path === null) return;

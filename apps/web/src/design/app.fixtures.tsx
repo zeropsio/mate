@@ -66,8 +66,10 @@ const asleepDraft: AppAddress = {
 
 interface LivePageEntry {
   readonly id: string;
-  readonly service: string;
-  readonly path: string;
+  readonly service?: string;
+  readonly path?: string;
+  /** A page of another site instead. */
+  readonly url?: string | null;
   readonly screen?: string;
   readonly x?: number;
   readonly y?: number;
@@ -90,6 +92,7 @@ const BUILT_HOME = {
   id: "built-home",
   service: "app",
   path: "/",
+  url: null,
   screen: "home.html",
   title: null,
   placed: false,
@@ -205,6 +208,7 @@ export const appScenes = {
   page: appScene([{ id: "page-1", service: "app", path: "/", x: 0, y: 1100 }], [devCopy]),
   asleep: appScene([{ id: "page-1", service: "app", path: "/", x: 0, y: 1100 }], [asleepDraft]),
   "not-running": appScene([{ id: "page-1", service: "api", path: "/", x: 0, y: 1100 }], [devCopy]),
+  web: appScene([{ id: "page-1", url: "https://example.com/", x: 0, y: 1100 }], [devCopy]),
   paired: appScene([BUILT_HOME], [devCopy]),
   "compare-side": appScene([BUILT_HOME], [devCopy], "side"),
   "compare-slider": appScene([BUILT_HOME], [devCopy], "slider"),

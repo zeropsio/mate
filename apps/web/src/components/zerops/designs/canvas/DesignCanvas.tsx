@@ -360,6 +360,7 @@ function CanvasStage({
 
   useFrameWatching(store);
   useFollowingFit(store);
+  useClearOfFloats(store);
   useFrameSleep(store);
   usePaintBudget(store);
   useSelectionLooks(store);
@@ -1042,7 +1043,9 @@ const REFIT_AFTER_MS = 150;
  * hands drawing, pages of the app placed beside them and the stage settling its size refit it: a short
  * while after the first change, so a stream of an agent's writes moves it in steps, never on each
  * write and never not at all. Never while the person types in a text or drags: it follows once
- * they let go. A pan or zoom of the person's own stops it; Zoom to fit starts it again.
+ * they let go. What floats over the stage's edges (the inspector, the list) never refits it: it
+ * opens on a press, and nothing moves under the pointer. A press, a pan or a zoom of the person's
+ * own stops it; Zoom to fit starts it again.
  */
 function useFollowingFit(store: DesignSessionStore) {
   useEffect(() => {
@@ -1059,9 +1062,7 @@ function useFollowingFit(store: DesignSessionStore) {
         state.heights === previous.heights &&
         state.manifest.live === previous.manifest.live &&
         state.hands === previous.hands &&
-        state.viewport === previous.viewport &&
-        state.insetLeft === previous.insetLeft &&
-        state.insetRight === previous.insetRight
+        state.viewport === previous.viewport
       ) {
         return;
       }
@@ -1077,6 +1078,45 @@ function useFollowingFit(store: DesignSessionStore) {
     };
   }, [store]);
 }
+
+/**
+ * When the inspector or the list opens over the selection, the view glides sideways by just as
+ * much as it takes for the selection to stand clear of them, once no hand is at work; it never
+ * zooms, and a selection wider than the room shows its left side.
+ */
+function useClearOfFloats(store: DesignSessionStore) {
+  useEffect(() => {
+    return store.subscribe((state, previous) => {
+      if (state.insetLeft === previous.insetLeft && state.insetRight === previous.insetRight)
+        return;
+      if (state.drag !== null) return;
+      const { selection, view, viewport, insetLeft, insetRight } = state;
+      const boxes =
+        selection.kind === "nodes"
+          ? selection.nodes.flatMap((node) => {
+              const box = state.boxes.get(selection.screen)?.[node];
+              const place = screenBox(state, selection.screen);
+              return box && place ? [{ ...box, x: box.x + place.x, y: box.y + place.y }] : [];
+            })
+          : selection.kind === "screens"
+            ? selection.screens.flatMap((screen) => screenBox(state, screen) ?? [])
+            : [];
+      if (boxes.length === 0) return;
+      const left = Math.min(...boxes.map((box) => view.x + box.x * view.zoom));
+      const right = Math.max(...boxes.map((box) => view.x + (box.x + box.width) * view.zoom));
+      const roomLeft = insetLeft + FLOAT_CLEAR;
+      const roomRight = viewport.width - insetRight - FLOAT_CLEAR;
+      let by = 0;
+      if (right - left > roomRight - roomLeft || left < roomLeft) by = roomLeft - left;
+      else if (right > roomRight) by = roomRight - right;
+      if (Math.abs(by) < 1) return;
+      state.glideView({ ...view, x: view.x + by });
+    });
+  }, [store]);
+}
+
+/** The room kept between the selection and what floats over the stage's edge. */
+const FLOAT_CLEAR = 16;
 
 /** How often, and how long apart, looks that missed part of the selection are asked again. */
 const LOOKS_RETRIES = 20;

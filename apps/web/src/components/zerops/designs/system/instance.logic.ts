@@ -3,7 +3,7 @@
  * (its `class` and `style` land on the component's root). Each can be taken back alone, all at
  * once, or pushed into the component, which every instance then shows.
  */
-import type { DesignPart, ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
+import type { DesignPart, NodeId, ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
 import { classReplaces, classSets, partWords } from "@t3tools/shared/design/parts";
 import { readScreen } from "@t3tools/shared/design/tree";
 
@@ -91,6 +91,14 @@ export type InstanceChange =
       /** The instance's own classes and declarations that make it. */
       readonly classes: ReadonlyArray<string>;
       readonly styles: ReadonlyArray<string>;
+    }
+  | {
+      /** Something inside the instance it changes alone (an `x-set`), by the element's name. */
+      readonly kind: "inside";
+      readonly name: string;
+      readonly words: string | null;
+      /** The set itself: taking it back removes it. */
+      readonly set: NodeId;
     };
 
 const declarationsOf = (style: string) =>
@@ -103,11 +111,15 @@ const declarationsOf = (style: string) =>
       text: part,
     }));
 
-/** What an instance changes of its component, props first, then its looks in the inspector's order. */
+/**
+ * What an instance changes of its component, props first, then its looks in the inspector's order,
+ * then what it changes inside (its `sets`, the `x-set` children it holds).
+ */
 export function instanceChanges(
   node: ScreenNode,
   part: DesignPart,
   theme: string | null,
+  sets: ReadonlyArray<ScreenNode> = [],
 ): ReadonlyArray<InstanceChange> {
   const props = part.props.flatMap((prop): InstanceChange[] => {
     const value = node.attributes.get(prop.name);
@@ -136,12 +148,20 @@ export function instanceChanges(
           },
         ];
   });
-  return [...props, ...looks];
+  const inside = sets.flatMap((set): InstanceChange[] => {
+    const name = set.attributes.get("name");
+    return name === undefined ? [] : [{ kind: "inside", name, words: set.text, set: set.id }];
+  });
+  return [...props, ...looks, ...inside];
 }
 
 /** The words a change is listed with: `Tone: clay`, `Corners`. */
 export const changeWords = (change: InstanceChange): string => {
   if (change.kind === "look") return change.word;
+  if (change.kind === "inside")
+    return change.words === null || change.words.trim() === ""
+      ? change.name
+      : `${change.name}: ${change.words.trim()}`;
   // A prop bound to a variable follows it: said by the variable's name, never its code.
   const followed = /^var\(\s*--([\w-]+)\s*\)$/u.exec(change.value)?.[1];
   return followed === undefined
@@ -154,6 +174,7 @@ export function takeBackEdit(node: ScreenNode, change: InstanceChange): ScreenEd
   if (change.kind === "prop") {
     return { kind: "attribute", nodes: [node.id], name: change.name, value: null };
   }
+  if (change.kind === "inside") return { kind: "remove", nodes: [change.set] };
   return {
     kind: "style",
     nodes: [node.id],
@@ -227,7 +248,11 @@ export function pushedIntoComponent(input: {
     return out.slice(0, root.startTag[0]) + tag + out.slice(root.startTag[1]);
   };
   return {
-    edits: takeBackAllEdits(node, changes),
+    // What it changes inside stays its own: only what went into the component is taken back.
+    edits: takeBackAllEdits(
+      node,
+      changes.filter((change) => change.kind !== "inside"),
+    ),
     file: {
       file: part.file,
       apply: (text) => (text === null ? undefined : into(text)),

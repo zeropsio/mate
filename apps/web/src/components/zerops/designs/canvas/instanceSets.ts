@@ -10,7 +10,7 @@ import { partFileOf, partNameOf, SET_TAG } from "@t3tools/shared/design/parts";
 import type { NodeId, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
 
-import type { DesignSessionStore, FileChange } from "../designSession";
+import type { DesignSession, DesignSessionStore, FileChange } from "../designSession";
 
 /** An element inside an instance, as the canvas finds it again in its component and its sets. */
 export interface InnerElement {
@@ -43,13 +43,12 @@ const textOf = (html: string) =>
     .trim();
 
 export function innerElement(
-  store: DesignSessionStore,
+  session: Pick<DesignSession, "tree" | "files">,
   screen: string,
   node: NodeId,
 ): InnerElement | null {
   const ids = splitInner(node);
   if (!ids) return null;
-  const session = store.getState();
   const tree = session.tree(screen);
   const instance = tree?.nodes.get(ids.instance);
   const name = instance ? partNameOf(instance.tag) : null;
@@ -177,4 +176,185 @@ export function writeInnerWords(
           },
         ];
   session.changeDesign({ screen: { file: screen, edits }, files });
+}
+
+/** Whether an edit names an element inside an instance. */
+const namesInner = (edit: ScreenEdit): boolean =>
+  ("nodes" in edit && edit.nodes.some((node) => node.includes("/"))) ||
+  ("node" in edit && typeof edit.node === "string" && edit.node.includes("/"));
+
+/**
+ * Edits as the file takes them: those naming an element inside an instance (its look, its
+ * attributes, its words; the rest belong to the component) become that
+ * instance's `x-set` for it (its classes, attributes and words), the rest stand as they are.
+ * Null when an edit asks inside an instance for what only the component can do (move it, take it
+ * away): the person is told so.
+ */
+export function innerEdits(
+  store: DesignSessionStore,
+  screen: string,
+  edits: ReadonlyArray<ScreenEdit>,
+): { readonly edits: ReadonlyArray<ScreenEdit>; readonly files: ReadonlyArray<FileChange> } | null {
+  if (!edits.some(namesInner)) return { edits, files: [] };
+  const session = store.getState();
+  const text = session.files.get(screen)?.text;
+  const tree = session.tree(screen);
+  if (text === undefined || !tree) return null;
+  const theme = session.files.get("theme.css")?.text ?? null;
+  // Each inner element's set as it will stand: its name, its attributes, its classes, its words.
+  const sets = new Map<
+    NodeId,
+    { inner: InnerElement; name: string; attrs: Map<string, string>; words: string | null }
+  >();
+  const files: FileChange[] = [];
+  const plain: ScreenEdit[] = [];
+  const setOf = (node: NodeId) => {
+    const known = sets.get(node);
+    if (known) return known;
+    const inner = innerElement(store.getState(), screen, node);
+    if (!inner) return null;
+    let name = inner.name;
+    if (name === null) {
+      const named = nameInComponent(store, inner);
+      if (!named) return null;
+      name = named.name;
+      files.push(named.change);
+    }
+    const attrs = new Map<string, string>();
+    let words: string | null = null;
+    if (inner.set !== null) {
+      const set = tree.nodes.get(inner.set);
+      for (const [key, value] of set?.attributes ?? []) if (key !== "name") attrs.set(key, value);
+      const own = textOf(nodeSource(text, tree, inner.set));
+      words = own === "" ? null : own;
+    }
+    const made = { inner, name, attrs, words };
+    sets.set(node, made);
+    return made;
+  };
+  for (const edit of edits) {
+    if (!namesInner(edit)) {
+      plain.push(edit);
+      continue;
+    }
+    if (edit.kind === "words") {
+      const made = setOf(edit.node);
+      if (!made) return null;
+      const said = edit.runs.map((run) => (typeof run === "string" ? run : "")).join("");
+      if (made.inner.prop !== null) {
+        plain.push({
+          kind: "attribute",
+          nodes: [made.inner.instance],
+          name: made.inner.prop,
+          value: said,
+        });
+      } else made.words = said;
+      continue;
+    }
+    if (edit.kind !== "style" && edit.kind !== "attribute") return null;
+    for (const node of edit.nodes) {
+      const made = setOf(node);
+      if (!made) return null;
+      if (edit.kind === "attribute") {
+        if (edit.value === null) made.attrs.delete(edit.name);
+        else made.attrs.set(edit.name, edit.value);
+        continue;
+      }
+      // Its look: what the engine writes for it (classes, else its own style) on a stand-in
+      // carrying the set's.
+      const quoted = (name: string) => (made.attrs.get(name) ?? "").replaceAll('"', "&quot;");
+      const stand = `<body><div class="${quoted("class")}" style="${quoted("style")}"></div></body>`;
+      const written = applyEdit(stand, { ...edit, nodes: ["n1"] }, theme);
+      if (!written) return null;
+      for (const name of ["class", "style"]) {
+        const value = new RegExp(`${name}="([^"]*)"`, "u").exec(written.text)?.[1]?.trim() ?? "";
+        if (value === "") made.attrs.delete(name);
+        else made.attrs.set(name, value.replaceAll("&quot;", '"'));
+      }
+    }
+  }
+  const out: ScreenEdit[] = [...plain];
+  for (const { inner, name, attrs, words } of sets.values()) {
+    const attributes = [...attrs]
+      .map(([key, value]) =>
+        value === "" && key === "hidden"
+          ? ` ${key}`
+          : ` ${key}="${value.replaceAll('"', "&quot;")}"`,
+      )
+      .join("");
+    const html = `<${SET_TAG} name="${name.replaceAll('"', "&quot;")}"${attributes}>${words === null ? "" : escapeWords(words)}</${SET_TAG}>`;
+    const instance = tree.nodes.get(inner.instance);
+    const at =
+      inner.set === null
+        ? (instance?.children.length ?? 0)
+        : (instance?.children.indexOf(inner.set) ?? 0);
+    if (inner.set !== null) out.push({ kind: "remove", nodes: [inner.set] });
+    // A set that changes nothing any more goes.
+    if (attrs.size > 0 || words !== null)
+      out.push({ kind: "insert", parent: inner.instance, index: at, html });
+  }
+  return { edits: out, files };
+}
+
+/** A name of its own for an element of a component, written into the component; null when it cannot. */
+function nameInComponent(
+  store: DesignSessionStore,
+  inner: InnerElement,
+): { readonly name: string; readonly change: FileChange } | null {
+  const partText = store.getState().files.get(inner.part)?.text;
+  if (partText === undefined) return null;
+  const partTree = readScreen(partText);
+  const name = freeName(partTree, nameForTag(partTree.nodes.get(inner.partNode)?.tag ?? ""));
+  return {
+    name,
+    change: {
+      file: inner.part,
+      apply: (text) =>
+        text === null
+          ? undefined
+          : (applyEdit(text, {
+              kind: "attribute",
+              nodes: [inner.partNode],
+              name: "data-name",
+              value: name,
+            })?.text ?? undefined),
+      refused: "The component changed meanwhile, so the change was not written.",
+    },
+  };
+}
+
+/** Every change an instance makes inside it taken away: it draws as its component does again. */
+export function resetEdits(tree: ScreenTree, instance: NodeId): ReadonlyArray<ScreenEdit> {
+  const sets = (tree.nodes.get(instance)?.children ?? []).filter(
+    (child) => tree.nodes.get(child)?.tag === SET_TAG,
+  );
+  return sets.length === 0 ? [] : [{ kind: "remove", nodes: sets }];
+}
+
+/**
+ * The screen's tree with the selected elements inside instances added, as their components draw
+ * them (its words as the instance shows them), so every surface that reads a node reads these.
+ */
+export function withInnerNodes(
+  store: DesignSessionStore,
+  screen: string,
+  tree: ScreenTree,
+  nodes: ReadonlyArray<NodeId>,
+): ScreenTree {
+  const inners = nodes.filter((node) => node.includes("/") && !tree.nodes.has(node));
+  if (inners.length === 0) return tree;
+  const all = new Map(tree.nodes);
+  for (const node of inners) {
+    const inner = innerElement(store.getState(), screen, node);
+    const own = inner ? store.getState().tree(inner.part)?.nodes.get(inner.partNode) : undefined;
+    if (!inner || !own) continue;
+    all.set(node, {
+      ...own,
+      id: node,
+      parent: inner.instance,
+      children: [],
+      text: own.text === null ? null : inner.words,
+    });
+  }
+  return { ...tree, nodes: all };
 }

@@ -42,6 +42,7 @@ import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
+import { innerEdits } from "./canvas/instanceSets";
 import { revertChange } from "./canvas/textPatch";
 import { screenNameIn } from "./screenName";
 import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
@@ -344,6 +345,8 @@ export interface DesignSessionActions {
    * place does: any move of the person's stops it where it is.
    */
   readonly glideView: (to: CanvasView) => void;
+  /** The person takes the view (a press on the canvas): it stops following the design. */
+  readonly holdView: () => void;
   readonly setScreenTheme: (theme: string | null) => void;
   /** Shows the screens in one value of another axis; null its base. */
   readonly setScreenAxis: (axis: string, value: string | null) => void;
@@ -1317,6 +1320,9 @@ export function createDesignSession(
         if (box) glideView(viewToFit(box, 1));
       },
       glideView,
+      holdView: () => {
+        if (get().fitting) set({ fitting: false });
+      },
       setScreenTheme: (screenTheme) => set({ screenTheme }),
       setScreenAxis: (axis, value) =>
         set((state) => ({ screenAxes: { ...state.screenAxes, [axis]: value } })),
@@ -1449,10 +1455,29 @@ export function createDesignSession(
         set({ selection: NOTHING_SELECTED });
       },
 
-      edit: (screen, given) =>
-        get().changeDesign({
-          screen: { file: screen, edits: Array.isArray(given) ? given : [given as ScreenEdit] },
-        }),
+      edit: (screen, given) => {
+        // An element inside an instance changes in that instance's x-set (`instanceSets.ts`).
+        const edits: ReadonlyArray<ScreenEdit> = Array.isArray(given)
+          ? given
+          : [given as ScreenEdit];
+        const inner = innerEdits(store, screen, edits);
+        if (inner === null) {
+          get().say(
+            "Inside an instance its words, look, picture and Hide change; the rest is the component's.",
+          );
+          return null;
+        }
+        const applied = get().changeDesign({
+          screen: { file: screen, edits: inner.edits },
+          files: inner.files,
+        });
+        // An element inside an instance stays selected: its set is no element of the screen's.
+        const named = edits.flatMap((each) =>
+          "nodes" in each ? each.nodes.filter((node) => node.includes("/")) : [],
+        );
+        if (applied && named.length > 0) get().select({ kind: "nodes", screen, nodes: named });
+        return applied;
+      },
       changeDesign: ({ screen, files = [], join = false }) => {
         const state = get();
         if (!state.mayEdit) return null;

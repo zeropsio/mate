@@ -1,6 +1,7 @@
 /**
- * Puts a page of the running app on the canvas: one of the services this conversation shows, a
- * path, and the width it is tried at. The canvas keeps its service and path, never its address.
+ * Puts a page on the canvas: a page of the running app (one of the services this conversation
+ * shows and a path; the canvas keeps those, never its address) or of any other site by its address,
+ * and the width it is tried at.
  */
 import { GlobeIcon, MonitorIcon, SmartphoneIcon, TabletIcon } from "lucide-react";
 import { useId, useState } from "react";
@@ -15,7 +16,14 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Tip } from "../canvas/CanvasToolbar";
 import { useDesignApp } from "./DesignApp";
 import type { DesignSessionStore } from "../designSession";
-import { appServices, LIVE_SIZES, liveId, type AppService, type LiveSize } from "./livePage.logic";
+import {
+  appServices,
+  LIVE_SIZES,
+  liveId,
+  typedPlace,
+  type AppService,
+  type LiveSize,
+} from "./livePage.logic";
 
 const SIZE_ICONS = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
 const SIZE_WORDS = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;
@@ -31,9 +39,11 @@ const standing = (service: AppService): string | undefined =>
         : undefined;
 
 /** Puts the page in the flow, in a line of its own after the rest, and shows it there. */
-function addLivePage(
+export function addLivePage(
   store: DesignSessionStore,
-  page: { readonly service: string; readonly path: string; readonly size: LiveSize },
+  page: ({ readonly service: string; readonly path: string } | { readonly url: string }) & {
+    readonly size: LiveSize;
+  },
 ) {
   const state = store.getState();
   const id = liveId(state.manifest.live.map((each) => each.id));
@@ -43,8 +53,9 @@ function addLivePage(
       ...manifest.live,
       {
         id,
-        service: page.service,
-        path: page.path,
+        ...("url" in page
+          ? { service: "", path: "", url: page.url }
+          : { service: page.service, path: page.path, url: null }),
         title: null,
         screen: null,
         placed: false,
@@ -71,99 +82,105 @@ export function AddLivePage(props: {
   if (app === null) return null;
   const services = appServices(app.addresses, app.from);
   const chosen = service ?? services[0]?.service ?? null;
+  // A path is of the chosen part of the app; an address is a page of that site, whatever is chosen.
+  const typed = /^\s*\//u.test(path) || path.trim() === "" ? null : typedPlace(path, null, null);
+  const put = () => {
+    const store = props.session();
+    if (store === null) return;
+    if (typed?.kind === "web") {
+      addLivePage(store, { url: typed.url, size });
+    } else if (chosen !== null) {
+      const trimmed = path.trim();
+      addLivePage(store, {
+        service: chosen,
+        path: trimmed === "" ? "/" : trimmed.startsWith("/") ? trimmed : `/${trimmed}`,
+        size,
+      });
+    } else return;
+    setOpen(false);
+  };
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <Tip label="App page">
-        <PopoverTrigger render={<Button aria-label="App page" size="icon-sm" variant="ghost" />}>
+      <Tip label="Put a page on the canvas">
+        <PopoverTrigger
+          render={<Button aria-label="Put a page on the canvas" size="icon-sm" variant="ghost" />}
+        >
           <GlobeIcon aria-hidden="true" />
         </PopoverTrigger>
       </Tip>
       <PopoverPopup align="center" side="top" width="lg">
-        <div className="flex flex-col gap-3">
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            put();
+          }}
+        >
           <Text render={<h3 />} variant="heading">
-            Put a page of the app beside the screens
+            Put a page beside the screens
           </Text>
           {services.length === 0 ? (
             <Text render={<p />} variant="description">
-              Nothing of the app runs for this conversation yet.
+              Nothing of the app runs for this conversation yet: give a site's address.
             </Text>
           ) : (
-            <>
-              <div className="-mx-1 flex flex-col" role="radiogroup" aria-label="Service">
-                {services.map((each) => (
-                  <Row
-                    aria-checked={each.service === chosen}
-                    key={each.service}
-                    line={standing(each) ?? each.copy}
-                    onClick={() => setService(each.service)}
-                    picked={each.service === chosen}
-                    pressable
-                    render={<button type="button" role="radio" />}
-                    size="sm"
-                    title={each.service}
-                  />
-                ))}
-              </div>
-              <div className="flex items-end gap-2">
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <Text render={<label htmlFor={pathId} />} variant="label">
-                    Page
-                  </Text>
-                  <Input
-                    id={pathId}
-                    onChange={(event) => setPath(event.target.value)}
-                    placeholder="/"
-                    value={path}
-                  />
-                </div>
-                <ToggleGroup
-                  aria-label="Width"
-                  onValueChange={([value]) => {
-                    const picked = (Object.keys(LIVE_SIZES) as LiveSize[]).find(
-                      (each) => each === value,
-                    );
-                    if (picked !== undefined) setSize(picked);
-                  }}
-                  value={[size]}
-                >
-                  {(Object.keys(LIVE_SIZES) as LiveSize[]).map((each) => {
-                    const Icon = SIZE_ICONS[each];
-                    return (
-                      <Toggle
-                        aria-label={SIZE_WORDS[each]}
-                        key={each}
-                        title={SIZE_WORDS[each]}
-                        value={each}
-                      >
-                        <Icon className="size-3.5" />
-                      </Toggle>
-                    );
-                  })}
-                </ToggleGroup>
-              </div>
-              <Button
-                disabled={chosen === null}
-                onClick={() => {
-                  if (chosen === null) return;
-                  const trimmed = path.trim();
-                  const store = props.session();
-                  if (store !== null) {
-                    addLivePage(store, {
-                      service: chosen,
-                      path:
-                        trimmed === "" ? "/" : trimmed.startsWith("/") ? trimmed : `/${trimmed}`,
-                      size,
-                    });
-                  }
-                  setOpen(false);
-                }}
-                size="sm"
-              >
-                Put it on the canvas
-              </Button>
-            </>
+            <div className="-mx-1 flex flex-col" role="radiogroup" aria-label="Part of the app">
+              {services.map((each) => (
+                <Row
+                  aria-checked={typed?.kind !== "web" && each.service === chosen}
+                  key={each.service}
+                  line={standing(each) ?? each.copy}
+                  onClick={() => setService(each.service)}
+                  picked={typed?.kind !== "web" && each.service === chosen}
+                  pressable
+                  render={<button type="button" role="radio" />}
+                  size="sm"
+                  title={each.service}
+                />
+              ))}
+            </div>
           )}
-        </div>
+          <div className="flex items-end gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <Text render={<label htmlFor={pathId} />} variant="label">
+                {services.length === 0 ? "Address" : "Page of the app, or any address"}
+              </Text>
+              <Input
+                id={pathId}
+                onChange={(event) => setPath(event.target.value)}
+                placeholder={services.length === 0 ? "https://" : "/ or https://"}
+                value={path}
+              />
+            </div>
+            <ToggleGroup
+              aria-label="Width"
+              onValueChange={([value]) => {
+                const picked = (Object.keys(LIVE_SIZES) as LiveSize[]).find(
+                  (each) => each === value,
+                );
+                if (picked !== undefined) setSize(picked);
+              }}
+              value={[size]}
+            >
+              {(Object.keys(LIVE_SIZES) as LiveSize[]).map((each) => {
+                const Icon = SIZE_ICONS[each];
+                return (
+                  <Toggle
+                    aria-label={SIZE_WORDS[each]}
+                    key={each}
+                    title={SIZE_WORDS[each]}
+                    value={each}
+                  >
+                    <Icon className="size-3.5" />
+                  </Toggle>
+                );
+              })}
+            </ToggleGroup>
+          </div>
+          <Button disabled={typed?.kind !== "web" && chosen === null} size="sm" type="submit">
+            Put it on the canvas
+          </Button>
+        </form>
       </PopoverPopup>
     </Popover>
   );

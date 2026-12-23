@@ -156,3 +156,44 @@ export function soleAppService(
   const services = appServices(addresses, from);
   return services.length === 1 ? services[0]!.service : null;
 }
+
+/** A page of another site as its head says it: its host and path, without `www.` or a last `/`. */
+export function webPageWords(url: string): string {
+  const parsed = URL.parse(url);
+  if (parsed === null) return url;
+  const path = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/$/u, "");
+  return `${parsed.hostname.replace(/^www\./u, "")}${path}`;
+}
+
+/** Where a live page goes when an address is typed in its line. */
+export type TypedPlace =
+  | { readonly kind: "path"; readonly path: string }
+  | { readonly kind: "web"; readonly url: string };
+
+/**
+ * What a typed address means for a page now at `current` (`appOrigin` when it is a page of the
+ * app): a path of the app's own origin stays a page of the app, anything else is a page of that
+ * site. A bare host gets https; a path alone is of the site the page stands at. Null: not an address.
+ */
+export function typedPlace(
+  text: string,
+  current: string | null,
+  appOrigin: string | null,
+): TypedPlace | null {
+  const typed = text.trim();
+  if (typed === "" || /\s/u.test(typed)) return null;
+  const href = /^https?:\/\//iu.test(typed)
+    ? URL.parse(typed)?.href
+    : typed.startsWith("/")
+      ? current === null
+        ? undefined
+        : URL.parse(typed, current)?.href
+      : /^[\p{L}\d-]+(?:\.[\p{L}\d-]+)+(?::\d+)?(?:[/?#].*)?$/u.test(typed)
+        ? URL.parse(`https://${typed}`)?.href
+        : undefined;
+  if (href === undefined) return null;
+  const url = new URL(href);
+  if (appOrigin !== null && url.origin === appOrigin)
+    return { kind: "path", path: `${url.pathname}${url.search}${url.hash}` };
+  return { kind: "web", url: href };
+}

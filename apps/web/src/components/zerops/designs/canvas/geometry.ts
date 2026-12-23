@@ -706,3 +706,10 @@ export function readPathData(
   }
   return points.length > 0 ? { points, closed } : null;
 }
+
+/**
+ * A move held to one axis (⇧ while dragging): the one it went further along. `along` names the
+ * axis when the move itself has been changed since (snapped), so it keeps the axis it was held to.
+ */
+export const heldToAxis = (by: Point, held: boolean, along: Point = by): Point =>
+  !held ? by : Math.abs(along.x) >= Math.abs(along.y) ? { x: by.x, y: 0 } : { x: 0, y: by.y };

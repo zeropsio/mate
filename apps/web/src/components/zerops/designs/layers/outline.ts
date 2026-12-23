@@ -16,6 +16,7 @@ import type {
   ScreenTree,
 } from "@t3tools/shared/design/model";
 import { layerChildren, layerParent, type LayerListing } from "@t3tools/shared/design/naming";
+import { SET_TAG } from "@t3tools/shared/design/parts";
 import { followNodes } from "@t3tools/shared/design/tree";
 
 export const SCREEN_ROW = 44;
@@ -137,6 +138,8 @@ export interface LayerRow {
   readonly written: string;
   /** Which of several alike this is: a component instance's own words, said quietly after its name. */
   readonly words: string | null;
+  /** An instance that changes something inside it (its `x-set`s): marked quietly, the sets unlisted. */
+  readonly changed: boolean;
   readonly kind: LayerKind | "screen";
   readonly open: boolean;
   readonly hasChildren: boolean;
@@ -299,6 +302,14 @@ export interface OutlineInput {
 
 const isHidden = (node: ScreenNode) => node.attributes.has("hidden");
 
+/** An instance's changes inside it are no layers of their own: the instance stands for them. */
+const isSet = (tree: ScreenTree, id: NodeId) => tree.nodes.get(id)?.tag === SET_TAG;
+const setsOf = (tree: ScreenTree, node: ScreenNode) =>
+  node.children.flatMap((id) => {
+    const child = tree.nodes.get(id);
+    return child?.tag === SET_TAG ? [child] : [];
+  });
+
 /** A component instance is named by its component: the words it holds tell two of them apart. */
 const wordsBeside = (node: ScreenNode): string | null =>
   node.layer.kind === "component" && node.text !== null && node.text !== node.label
@@ -329,6 +340,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       label: input.names.get(listed.file) ?? tree.head.title,
       written: tree.head.title,
       words: null,
+      changed: false,
       kind: "screen",
       hidden: false,
       faint: false,
@@ -344,13 +356,17 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       if (identity === null) continue;
       const found: Array<Omit<LayerRow, "top">> = [];
       for (const node of tree.nodes.values()) {
-        if (node.id === tree.body) continue;
+        if (node.id === tree.body || node.tag === SET_TAG) continue;
         if (!input.everything && node.layer.folded !== null && !selected.has(node.id)) continue;
-        // By its name or by the words it says: a button is looked for by what stands on it.
+        // By its name or by the words it says: a button is looked for by what stands on it, an
+        // instance by the words it changes inside it too.
+        const said = [node.text ?? "", ...setsOf(tree, node).map((set) => set.text ?? "")]
+          .join("\n")
+          .toLowerCase();
         if (
           needle !== "" &&
           !(input.shown(node) ?? node.label).toLowerCase().includes(needle) &&
-          !(node.text ?? "").toLowerCase().includes(needle)
+          !said.includes(needle)
         ) {
           continue;
         }
@@ -366,6 +382,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
           label: input.shown(node) ?? node.label,
           written: node.label,
           words: wordsBeside(node),
+          changed: setsOf(tree, node).length > 0,
           kind: node.layer.kind,
           open: false,
           hasChildren: false,
@@ -389,12 +406,12 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
     push({ ...head, open, hasChildren: (tree.nodes.get(tree.body)?.children.length ?? 0) > 0 });
     const identity = open ? input.identity(listed.file) : null;
     if (identity === null) continue;
-    const under = layerChildren(tree, tree.body, listing);
+    const under = layerChildren(tree, tree.body, listing).filter((id) => !isSet(tree, id));
     const visit = (id: NodeId, depth: number, faint: boolean, within: boolean) => {
       const node = tree.nodes.get(id);
       if (node === undefined) return;
       const rowOpen = input.open.has(rowKey(listed.file, identity.uidOf.get(id) ?? null));
-      const children = layerChildren(tree, id, listing);
+      const children = layerChildren(tree, id, listing).filter((child) => !isSet(tree, child));
       const dim = faint || isHidden(node) || node.layer.undrawn;
       push({
         key: rowKey(listed.file, identity.uidOf.get(id) ?? null),
@@ -404,6 +421,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         label: input.shown(node) ?? node.label,
         written: node.label,
         words: wordsBeside(node),
+        changed: setsOf(tree, node).length > 0,
         kind: node.layer.kind,
         open: rowOpen,
         hasChildren: children.length > 0,

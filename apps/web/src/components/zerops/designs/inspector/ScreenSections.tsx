@@ -1,5 +1,5 @@
 /** A screen's own head (name, size, theme), and a component instance's props and slots. */
-import { partWords } from "@t3tools/shared/design/parts";
+import { partWords, SET_TAG } from "@t3tools/shared/design/parts";
 import { aliasOf } from "@t3tools/shared/design/tokens";
 import type {
   DesignPart,
@@ -9,8 +9,6 @@ import type {
   ScreenNode,
 } from "@t3tools/shared/design/model";
 import {
-  ArrowLeftIcon,
-  ArrowUpRightIcon,
   CornerDownRightIcon,
   DiamondIcon,
   EllipsisIcon,
@@ -32,6 +30,7 @@ import {
 import { variableWords } from "../system/variables.logic";
 
 import { Button } from "~/components/ui/button";
+import { DoorButton } from "~/components/ui/opens";
 import { Dot } from "~/components/ui/dot";
 import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
@@ -271,7 +270,15 @@ export function ComponentSection({
 }) {
   const { elements, mayEdit } = hands;
   const single = elements.length === 1 ? elements[0] : undefined;
-  const changes = single === undefined ? [] : instanceChanges(single.node, part, theme);
+  // What it changes inside (its x-sets) is listed with the rest: the layers show only a mark.
+  const sets =
+    single === undefined
+      ? []
+      : single.node.children.flatMap((id) => {
+          const child = nodes.get(id);
+          return child?.tag === SET_TAG ? [child] : [];
+        });
+  const changes = single === undefined ? [] : instanceChanges(single.node, part, theme, sets);
   // The inspector's head names the component already: the section says what it is.
   return (
     <InspectorSection title="Component">
@@ -432,10 +439,9 @@ export function ComponentSection({
       )}
       <div className="flex flex-wrap gap-1.5 pt-1">
         {onGoToComponent === null ? null : (
-          <Button onClick={() => onGoToComponent(part.file)} size="xs" variant="secondary">
-            <ArrowUpRightIcon />
+          <DoorButton onClick={() => onGoToComponent(part.file)} size="xs">
             Go to component
-          </Button>
+          </DoorButton>
         )}
         <Button
           disabled={!mayEdit}
@@ -577,10 +583,9 @@ export function DefinitionSection({
       </InspectorRow>
       <div className="flex flex-wrap gap-1.5 pt-1">
         {onBack === null ? null : (
-          <Button onClick={onBack} size="xs" variant="secondary">
-            <ArrowLeftIcon />
+          <DoorButton onClick={onBack} size="xs" to="back">
             Back to where I was
-          </Button>
+          </DoorButton>
         )}
         <Button onClick={() => onCloseCard(part.file)} size="xs" variant="secondary">
           <XIcon />

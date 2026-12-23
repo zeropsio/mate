@@ -31,6 +31,7 @@ import { noteAnchorAt } from "./noteAnchor";
 import { pressTargets } from "./presses";
 import { copyScreens, newScreenAt } from "./screenCopies";
 import {
+  heldToAxis,
   boxBetween,
   contains,
   dropAmong,
@@ -356,6 +357,8 @@ export function useCanvasHands(
       nodes: ReadonlyArray<NodeId>,
       duplicate: boolean,
     ): Promise<Gesture | null> => {
+      // An element inside an instance stands where its component puts it.
+      if (nodes.some((node) => node.includes("/"))) return null;
       const port = s().frame(screen);
       const tree = treeOf(screen);
       if (!port || !tree || nodes.length === 0) return null;
@@ -749,6 +752,8 @@ export function useCanvasHands(
 
     const onPointerDown = (event: PointerEvent) => {
       if ((event.target as Element).closest("[data-canvas-chrome]")) return;
+      // A press on the canvas is the person taking the view: from now on it stays put.
+      s().holdView();
       if (event.pointerType === "touch") {
         fingerDown(event);
         return;
@@ -949,22 +954,30 @@ export function useCanvasHands(
             return;
           }
         }
-        // A double press inside an instance already selected types in the component's element there:
-        // the instance alone changes (`instanceSets.ts`).
+        // A double press inside an instance already selected selects the component's element
+        // there; on that element, selected, it types in it if it holds words. The instance alone
+        // changes (`instanceSets.ts`).
         const inner = chain.at(-1)?.inner;
+        const composite = inner === undefined ? null : `${node}/${inner.node}`;
         if (
           mode === "deeper" &&
-          inner !== undefined &&
-          wasSelected.includes(node) &&
+          composite !== null &&
           partNameOf(tree.nodes.get(node)?.tag ?? "") !== null &&
-          s().mayEdit
+          (wasSelected.includes(node) || wasSelected.includes(composite))
         ) {
-          const composite = `${node}/${inner.node}`;
-          const found = innerElement(store, at.file, composite);
+          const found = innerElement(s(), at.file, composite);
           const partTree = found ? s().tree(found.part) : null;
-          if (found && (found.prop !== null || partTree?.nodes.get(found.partNode)?.typable)) {
+          const typable =
+            found !== null &&
+            (found.prop !== null || partTree?.nodes.get(found.partNode)?.typable === true);
+          if (found && wasSelected.includes(composite) && typable && s().mayEdit) {
             s().setEditingText({ screen: at.file, node: composite });
             if (gesture === press) gesture = null;
+            return;
+          }
+          if (found) {
+            s().select({ kind: "nodes", screen: at.file, nodes: [composite] });
+            settlePress(press, "none", false);
             return;
           }
         }
@@ -1018,8 +1031,12 @@ export function useCanvasHands(
         return;
       }
       const zoom = s().view.zoom;
-      const dx = (local.x - gesture.from.x) / zoom;
-      const dy = (local.y - gesture.from.y) / zoom;
+      // ⇧ holds a move to the axis it went further along: elements, screens, copies with ⌥.
+      const held = keys.shiftKey && (gesture.kind === "move" || gesture.kind === "screens");
+      const { x: dx, y: dy } = heldToAxis(
+        { x: (local.x - gesture.from.x) / zoom, y: (local.y - gesture.from.y) / zoom },
+        held,
+      );
       switch (gesture.kind) {
         case "pan":
           s().setView({
@@ -1057,7 +1074,11 @@ export function useCanvasHands(
             const snapped = keys.metaKey
               ? { dx: 0, dy: 0, guides: [] }
               : snapBox(moved, gesture.others, SNAP / zoom);
-            const total = { x: dx + snapped.dx, y: dy + snapped.dy };
+            // Snapping never pulls a held move off its axis.
+            const total = heldToAxis({ x: dx + snapped.dx, y: dy + snapped.dy }, held, {
+              x: dx,
+              y: dy,
+            });
             port?.post({
               kind: "preview",
               nodes: gesture.nodes,

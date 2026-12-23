@@ -916,6 +916,14 @@ export function textContrastOf(element: InspectedElement): ReturnType<typeof con
   return contrastOf(text, ground, size >= 24 || (size >= 18.66 && weight >= 700));
 }
 
+/** What aligning a text's lines is called, on the Type section's presses and as the canvas's acts. */
+export const TEXT_ALIGN_NAMES = {
+  left: "Align text left",
+  center: "Centre text",
+  right: "Align text right",
+  justify: "Justify text",
+} as const;
+
 /** What aligning to each side is called, on the inspector's presses and as the canvas's acts. */
 export const ALIGN_NAMES_BY_SIDE = {
   left: "Align left",

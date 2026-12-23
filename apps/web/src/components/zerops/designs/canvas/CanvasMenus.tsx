@@ -146,6 +146,7 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["duplicate", "delete"],
   ["rename", "hide", "lock"],
   ["group", "ungroup", "frame-selection", "make-component", "flex-layout"],
+  ["reset-inner", "reset-instance"],
   ["front", "forward", "backward", "back", "place-freely"],
   ["flip-x", "flip-y"],
   ["picture-picture", "picture-drawing", "picture-another", "picture-cutout"],

@@ -39,6 +39,7 @@ import {
   isHidden,
   sharedOf,
   styleEdit,
+  TEXT_ALIGN_NAMES,
   textContrastOf,
   tokenLabel,
   variableOf,
@@ -57,14 +58,16 @@ import {
   VariableMenu,
   type InspectorHands,
 } from "./InspectorParts";
+import { FontSelect } from "../fonts/FontSelect";
+import type { InspectedElement } from "./inspector.logic";
 import { SidesRow } from "./GeometrySections";
 import { WordsFollowPress, WordsFollowRow } from "./WordsFollow";
 
 const TEXT_ALIGNS = [
-  { value: "left", label: "Align text left", icon: <AlignLeftIcon /> },
-  { value: "center", label: "Centre text", icon: <AlignCenterIcon /> },
-  { value: "right", label: "Align text right", icon: <AlignRightIcon /> },
-  { value: "justify", label: "Justify text", icon: <AlignJustifyIcon /> },
+  { value: "left", label: TEXT_ALIGN_NAMES.left, icon: <AlignLeftIcon /> },
+  { value: "center", label: TEXT_ALIGN_NAMES.center, icon: <AlignCenterIcon /> },
+  { value: "right", label: TEXT_ALIGN_NAMES.right, icon: <AlignRightIcon /> },
+  { value: "justify", label: TEXT_ALIGN_NAMES.justify, icon: <AlignJustifyIcon /> },
 ] as const;
 
 const CASES = [
@@ -103,14 +106,9 @@ export function TypeSection({
     <InspectorSection actions={<WordsFollowPress hands={hands} />} title="Type">
       <WordsFollowRow hands={hands} />
       <InspectorRow label="Font">
-        <ChoiceSelect
-          choices={
-            font === null || fonts.some((choice) => choice.value === font)
-              ? fonts
-              : [{ value: font, label: font }, ...fonts]
-          }
-          disabled={!mayEdit}
-          name="Font"
+        <FontSelect
+          fonts={fonts}
+          hands={hands}
           onChoose={(value) => hands.edit(styleEdit(elements, { "font-family": value }))}
           value={font}
         />
@@ -228,6 +226,15 @@ const STROKE_STYLES = [
  * the drawing's style (over its attributes, and a variable can stand there); Fill's minus leaves
  * it unfilled.
  */
+/** A line's dash and gap as it draws them (`6px, 4px`), a lone dash its own gap. */
+const dashOf = (element: InspectedElement): readonly [string, string] => {
+  const [dash = "6px", gap = dash] = (element.computed["stroke-dasharray"] ?? "")
+    .split(/[\s,]+/u)
+    .filter((part) => part !== "" && part !== "none");
+  return [dash, gap];
+};
+const dashNumber = (value: string) => String(Number.parseFloat(value) || 0);
+
 export function PathSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
   const filled = elements.every((element) => {
@@ -268,6 +275,37 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
             pressed={dashed}
           />
         </InspectorRow>
+        {dashed ? (
+          // A dash and the gap after it, as a design tool sets them; the line repeats the pair.
+          <InspectorRow label="Dash">
+            <NumberProp
+              hands={hands}
+              label="—"
+              min={0}
+              name="Dash length"
+              property="stroke-dasharray"
+              read={(element) => dashOf(element)[0]}
+              write={(value) =>
+                styleEdit(elements, {
+                  "stroke-dasharray": `${dashNumber(value)} ${dashNumber(dashOf(elements[0]!)[1])}`,
+                })
+              }
+            />
+            <NumberProp
+              hands={hands}
+              label={<SpaceIcon />}
+              min={0}
+              name="Gap"
+              property="stroke-dasharray"
+              read={(element) => dashOf(element)[1]}
+              write={(value) =>
+                styleEdit(elements, {
+                  "stroke-dasharray": `${dashNumber(dashOf(elements[0]!)[0])} ${dashNumber(value)}`,
+                })
+              }
+            />
+          </InspectorRow>
+        ) : null}
       </InspectorSection>
       <InspectorSection
         actions={

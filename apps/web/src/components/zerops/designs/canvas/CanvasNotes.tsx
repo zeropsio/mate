@@ -36,6 +36,7 @@ import {
   useDesignVisitedAt,
   useNoteReadAt,
 } from "./designVisits";
+import { heldToAxis } from "./geometry";
 import { anchoredNode, noteAnchorAt } from "./noteAnchor";
 import { pointedBy } from "../panel/designPointing";
 import type { PointedDesign } from "../pointed";
@@ -187,7 +188,11 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     const zoom = store.getState().view.zoom;
     let by = { x: 0, y: 0 };
     const move = (next: PointerEvent) => {
-      by = { x: (next.clientX - from.x) / zoom, y: (next.clientY - from.y) / zoom };
+      // ⇧ holds it to the axis it went further along, as an element's move.
+      by = heldToAxis(
+        { x: (next.clientX - from.x) / zoom, y: (next.clientY - from.y) / zoom },
+        next.shiftKey,
+      );
       setMoved(by);
     };
     const up = () => {

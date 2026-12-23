@@ -4,6 +4,7 @@
  * before it shows Chrome's broken page, and asks again on Reload (Karel 12-17 #904).
  */
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
+import type { ComponentType } from "react";
 
 import { InlineDoor } from "~/components/ui/opens";
 import { EmptyState } from "~/components/ui/empty";
@@ -13,14 +14,18 @@ import { useFrameRefusal } from "~/zerops/useFrameRefusal";
 
 export function FramedPage({
   address,
+  asker,
   url,
   revision,
   title,
   width,
   refusal: shownRefusal,
+  refused,
 }: {
-  /** The address the page answers at; its Mate is asked. */
-  readonly address: AppAddress;
+  /** The address the page answers at; its Mate is asked. None: a page of another site. */
+  readonly address: AppAddress | undefined;
+  /** The Mate a page of another site is asked of: a design's canvas's own. */
+  readonly asker?: string | undefined;
   /** The page of the address it frames. */
   readonly url: string;
   /** Raised by the pane's Reload: the page loads and is checked again. */
@@ -30,11 +35,19 @@ export function FramedPage({
   readonly width?: number | undefined;
   /** The header a design's page refuses framing by; a real page's own Mate is asked. */
   readonly refusal?: string | undefined;
+  /** What stands where the page refuses framing, by the header it refuses with; the pane's words else. */
+  readonly refused?: ComponentType<{ readonly header: string; readonly url: string }>;
 }) {
-  const frame = previewFrameNavigation({ ...address, url }, revision);
-  const asked = useFrameRefusal(address, url, revision);
+  const frame =
+    address === undefined
+      ? { src: url, key: `${url}:${String(revision)}` }
+      : previewFrameNavigation({ ...address, url }, revision);
+  const asked = useFrameRefusal(address, url, revision, asker);
   const refusal = shownRefusal ?? asked;
-  if (refusal !== undefined) return <FrameRefused header={refusal} url={url} />;
+  if (refusal !== undefined) {
+    const Refused = refused ?? FrameRefused;
+    return <Refused header={refusal} url={url} />;
+  }
   return (
     <iframe
       className={cn(
