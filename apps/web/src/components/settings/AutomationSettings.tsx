@@ -1,34 +1,36 @@
 /**
- * Settings › Automation: what the organization's automated Mates run on and act as, set once for
- * every project — the model key, the GitHub app, the Slack and Discord connections, and the limits
- * on each task. Which sources feed a project's automated Mates is set on that project's page.
+ * Settings › Automation: what the organization's automated Mates run on, set once for every
+ * project, in three questions — where their tasks come from (GitHub, Slack, Discord), what works on
+ * them (the model and the key that pays for it), and what it may spend (one task's limits, a
+ * month's budget against what is spent). Which sources feed a project's automated Mates is set on
+ * that project's page.
  *
- * The Owner and Admins see each part's state and its controls; anyone else sees the GitHub app's
- * state, and that the rest is theirs to set.
+ * The Owner and Admins see each part's state and its controls; anyone else sees the GitHub
+ * accounts, and that the rest is theirs to set.
  */
-import { TimerIcon } from "lucide-react";
-import type { ReactNode } from "react";
-import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
 import { OPENCODE_KEY_PROVIDERS } from "@t3tools/shared/openCodeKeyProviders";
+import { roleAtLeast } from "@t3tools/shared/zeropsRoles";
+import { CpuIcon, TimerIcon, WalletIcon } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { useOrgAiKeys } from "~/zerops/useAutomationSettings";
+import { useOrgTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
+import { EmptyState } from "../ui/empty";
 import { MemberModelKeyRow, OrganizationKeyView } from "./AutomatedMatesSettings";
-import type { GithubReturn } from "./automationSettings.logic";
+import { type GithubReturn, type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import { GithubAppSettings } from "./GithubAppSettings";
-import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import { DiscordMark, IntegrationRow, SlackMark } from "./IntegrationRow";
+import { SettingsGroup, SettingsLines, SettingsPageContainer } from "./settingsLayout";
 import {
-  DiscordMark,
-  IntegrationList,
-  IntegrationRow,
-  IntegrationSetting,
-  LimitsList,
-  SlackMark,
-} from "./IntegrationRow";
-import { TaskLimitsSettings, TaskSourcesSettings } from "./TaskSourcesSettings";
-import { Text } from "~/components/ui/text";
+  AutomatedModelView,
+  DiscordSettingsView,
+  MonthlyBudgetView,
+  SlackSettingsView,
+  TaskLimitsView,
+} from "./TaskSourcesSettings";
 
 const NEBIUS = OPENCODE_KEY_PROVIDERS.find((provider) => provider.id === "nebius");
 const ADMINS_ONLY = "Only the organization's Owner and Admins see and change this.";
@@ -44,93 +46,166 @@ export function AutomationSettings({
 }) {
   const { activeOrganization } = useZeropsSession();
   const admin = roleAtLeast(activeOrganization?.roleCode, "ADMIN");
+  const github =
+    activeOrganization === null ? null : (
+      <GithubAppSettings admin={admin} returned={returned} returnedApp={returnedApp} />
+    );
+  return admin && github !== null ? (
+    <AdminAutomation github={github} />
+  ) : (
+    <AutomationPageView admin={null} github={github} />
+  );
+}
+
+function AdminAutomation({ github }: { readonly github: ReactNode }) {
+  const { read, setKey, removeKey, again } = useOrgAiKeys(true);
+  const { activeOrganization } = useZeropsSession();
+  const nameOf = useHqPersonNames(activeOrganization?.id);
+  const slack = useOrgTaskSource("hqSlack");
+  const discord = useOrgTaskSource("hqDiscord");
+  const limits = useOrgTaskSource("hqTaskLimits");
+  return (
+    <AutomationPageView
+      admin={{
+        key: { read, onSet: setKey, onRemove: removeKey, onAgain: again },
+        slack,
+        discord,
+        limits,
+        nameOf,
+      }}
+      github={github}
+    />
+  );
+}
+
+type SlackProps = ComponentProps<typeof SlackSettingsView>;
+
+/** What the Owner or an Admin sets: every part's read and its writes. */
+export interface AutomationAdminParts {
+  readonly key: Pick<
+    ComponentProps<typeof OrganizationKeyView>,
+    "read" | "onSet" | "onRemove" | "onAgain"
+  >;
+  readonly slack: SlackProps["controls"];
+  /** Slack's manifest and its bot's channels where the flow hands them; else read as they show. */
+  readonly slackManifest?: SlackProps["manifest"];
+  readonly slackChannels?: SlackProps["channels"];
+  readonly discord: ComponentProps<typeof DiscordSettingsView>["controls"];
+  /** The limits record: the model, one task's limits and the month's budget. */
+  readonly limits: ComponentProps<typeof TaskLimitsView>["controls"];
+  readonly nameOf?: NameOf;
+  /** A part's press opened from the start: the flow's. */
+  readonly opened?: "slack" | "discord" | "model" | undefined;
+}
+
+/**
+ * The page: the three questions, each a card of rows. `admin` is `null` for a member, who sees
+ * each row with whose it is to set.
+ */
+export function AutomationPageView({
+  github,
+  admin,
+}: {
+  /** GitHub's rows (`GithubAppView`); `null` while no organization is chosen. */
+  readonly github: ReactNode;
+  readonly admin: AutomationAdminParts | null;
+}) {
+  if (github === null)
+    return (
+      <SettingsPageContainer>
+        <SettingsLines>
+          <EmptyState size="row">Choose an organization to set up automated Mates.</EmptyState>
+        </SettingsLines>
+      </SettingsPageContainer>
+    );
+  const nameOf = admin?.nameOf ?? NOBODY_NAMED;
   return (
     <SettingsPageContainer>
-      <SettingsSection title="Automation" id="automation">
-        {activeOrganization === null ? (
-          <Text className="px-3 sm:px-4" render={<p />} variant="description">
-            Choose an organization in Settings › Zerops to set up automated Mates.
-          </Text>
-        ) : admin ? (
-          <AdminParts returned={returned} returnedApp={returnedApp} />
+      <SettingsGroup title="Where tasks come from">
+        {github}
+        {admin === null ? (
+          <>
+            <WithheldRow mark={<SlackMark />} name="Slack" surface="settings-slack" />
+            <WithheldRow mark={<DiscordMark />} name="Discord" surface="settings-discord" />
+          </>
         ) : (
-          <MemberParts
-            github={
-              <GithubAppSettings admin={false} returned={returned} returnedApp={returnedApp} />
-            }
-          />
+          <>
+            <SlackSettingsView
+              controls={admin.slack}
+              defaultOpen={admin.opened === "slack"}
+              nameOf={nameOf}
+              {...(admin.slackManifest === undefined ? {} : { manifest: admin.slackManifest })}
+              {...(admin.slackChannels === undefined ? {} : { channels: admin.slackChannels })}
+            />
+            <DiscordSettingsView
+              controls={admin.discord}
+              defaultOpen={admin.opened === "discord"}
+              nameOf={nameOf}
+            />
+          </>
         )}
-      </SettingsSection>
+      </SettingsGroup>
+      <SettingsGroup title="What works on them">
+        {admin === null ? (
+          <>
+            <WithheldRow mark={<CpuIcon />} name="Model" surface="settings-automated-model" />
+            <MemberModelKeyRow />
+          </>
+        ) : (
+          <>
+            <AutomatedModelView controls={admin.limits} defaultOpen={admin.opened === "model"} />
+            {NEBIUS === undefined ? null : (
+              <OrganizationKeyView
+                nameOf={nameOf}
+                onAgain={admin.key.onAgain}
+                onRemove={admin.key.onRemove}
+                onSet={admin.key.onSet}
+                provider={NEBIUS}
+                read={admin.key.read}
+              />
+            )}
+          </>
+        )}
+      </SettingsGroup>
+      <SettingsGroup title="How much it may spend">
+        {admin === null ? (
+          <>
+            <WithheldRow
+              mark={<TimerIcon />}
+              name="One task stops after"
+              surface="settings-task-limits"
+            />
+            <WithheldRow mark={<WalletIcon />} name="A month" surface="settings-monthly-budget" />
+          </>
+        ) : (
+          <>
+            <TaskLimitsView controls={admin.limits} />
+            <MonthlyBudgetView controls={admin.limits} />
+          </>
+        )}
+      </SettingsGroup>
     </SettingsPageContainer>
   );
 }
 
-/**
- * What a member who is not the organization's Owner or an Admin sees: each part's row, its line saying
- * who changes it; the GitHub part is drawn by the caller, since it reads its own state.
- */
-export function MemberParts({ github }: { readonly github: ReactNode }) {
-  return (
-    <>
-      <IntegrationList>
-        <MemberModelKeyRow />
-        {github}
-        <IntegrationRow
-          line={ADMINS_ONLY}
-          mark={<SlackMark />}
-          name="Slack"
-          open={false}
-          state={{ kind: "none" }}
-          surface="settings-slack"
-        />
-        <IntegrationRow
-          line={ADMINS_ONLY}
-          mark={<DiscordMark />}
-          name="Discord"
-          open={false}
-          state={{ kind: "none" }}
-          surface="settings-discord"
-        />
-      </IntegrationList>
-      <LimitsList>
-        <IntegrationSetting
-          line={ADMINS_ONLY}
-          mark={<TimerIcon className="size-5" />}
-          name="Limits per task"
-          surface="settings-task-limits"
-        />
-      </LimitsList>
-    </>
-  );
-}
-
-function AdminParts({
-  returned,
-  returnedApp,
+/** A part HQ shows its Owner and Admins alone, as a member sees it: whose it is to set. */
+function WithheldRow({
+  mark,
+  name,
+  surface,
 }: {
-  readonly returned: GithubReturn;
-  readonly returnedApp: number | null;
+  readonly mark: ReactNode;
+  readonly name: string;
+  readonly surface: string;
 }) {
-  const { read, setKey, removeKey, again } = useOrgAiKeys(true);
-  const { activeOrganization } = useZeropsSession();
-  const nameOf = useHqPersonNames(activeOrganization?.id);
   return (
-    <>
-      <IntegrationList>
-        {NEBIUS === undefined ? null : (
-          <OrganizationKeyView
-            nameOf={nameOf}
-            onAgain={again}
-            onRemove={removeKey}
-            onSet={setKey}
-            provider={NEBIUS}
-            read={read}
-          />
-        )}
-        <GithubAppSettings admin returned={returned} returnedApp={returnedApp} />
-        <TaskSourcesSettings nameOf={nameOf} />
-      </IntegrationList>
-      <TaskLimitsSettings />
-    </>
+    <IntegrationRow
+      line={ADMINS_ONLY}
+      mark={mark}
+      name={name}
+      open={false}
+      state={{ kind: "none" }}
+      surface={surface}
+    />
   );
 }

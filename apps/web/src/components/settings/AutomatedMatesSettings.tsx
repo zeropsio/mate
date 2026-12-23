@@ -15,6 +15,7 @@ import { KeyRoundIcon } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { Spinner } from "../ui/spinner";
 import { aiKeyLine } from "./automatedMatesSettings.logic";
 import { settingDay } from "./automationParts";
 import { type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
@@ -38,8 +39,8 @@ export function MemberModelKeyRow() {
   return (
     <IntegrationRow
       line={MODEL_KEY_REACH}
-      mark={<KeyRoundIcon className="size-5" />}
-      name="Model key"
+      mark={<KeyRoundIcon />}
+      name="Key"
       open={false}
       state={{ kind: "none" }}
       surface="settings-org-ai-key"
@@ -86,12 +87,6 @@ export function OrganizationKeyView({
       couldntRead(`the organization's ${provider.name} key`, read.keys.words)
     ) : read.keys.state === "withheld" ? (
       MODEL_KEY_REACH
-    ) : working ? (
-      read.action.kind === "working" && read.action.verb === "remove" ? (
-        "Removing…"
-      ) : (
-        "Saving…"
-      )
     ) : set ? (
       `${provider.name} · ${aiKeyLine(view, settingDay, nameOf)}`
     ) : (
@@ -109,32 +104,39 @@ export function OrganizationKeyView({
             Try again
           </Button>
         ) : known ? (
-          <IntegrationAction
-            disabled={working}
-            onToggle={() => {
-              if (editing) close();
-              else setEditing(true);
-            }}
-            open={editing}
-            primary={!set}
-          >
-            {set ? "Replace" : "Add key"}
-          </IntegrationAction>
+          <>
+            {working ? (
+              <span className="flex" role="status">
+                <Spinner size="md" tone="muted" />
+                <span className="sr-only">
+                  {read.action.kind === "working" && read.action.verb === "remove"
+                    ? "Removing…"
+                    : "Saving…"}
+                </span>
+              </span>
+            ) : null}
+            <IntegrationAction
+              disabled={working}
+              onToggle={() => {
+                if (editing) close();
+                else setEditing(true);
+              }}
+              open={editing}
+            >
+              {set ? "Replace" : "Add key"}
+            </IntegrationAction>
+          </>
         ) : undefined
       }
       id={searchableSetting("automation-model-key").id}
       line={line}
-      mark={<KeyRoundIcon className="size-5" />}
-      name="Model key"
+      mark={<KeyRoundIcon />}
+      name="Key"
       open={editing && known}
       state={
-        known
-          ? set
-            ? { kind: "on", words: "Set" }
-            : { kind: "off", words: "Not set" }
-          : read.keys.state === "failed" || read.keys.state === "withheld"
-            ? { kind: "none" }
-            : { kind: "checking" }
+        known || read.keys.state === "failed" || read.keys.state === "withheld"
+          ? { kind: "none" }
+          : { kind: "checking" }
       }
       surface="settings-org-ai-key"
     >

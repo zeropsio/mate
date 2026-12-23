@@ -1,80 +1,56 @@
 /**
- * Settings › Automation's list: one bordered card, a row per thing the organization connects —
- * its mark, name and one line, a status pill, and one press. What the press opens (the steps to
- * connect, or what a connected one holds) unfolds inside the row, under its line, and folds back
- * on Cancel or a second press. The row's own line never changes height as what it reads lands:
- * the pill holds its width as *Checking…* and the line stays one line.
+ * Settings › Automation's rows: one per thing the organization connects or sets — its mark on a
+ * tile, its name and one line, where it stands, and one press. What the press opens (the steps to
+ * connect, or what a connected one holds) unfolds inside the row, under its line, and folds back on
+ * Cancel or a second press. Something wrong with it stands as a row of its own under it, its line in
+ * the attention ink and its press beside it, so it is seen without opening anything.
  */
 import { useState, type ReactNode } from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
+import { Dot } from "../ui/dot";
+import { LogoTile } from "../ui/logo-tile";
 import { Skeleton } from "../ui/skeleton";
-import { useSettingsSearchTarget } from "./settingsLayout";
-import { Text } from "~/components/ui/text";
-import { List } from "~/components/ui/list";
+import { Text } from "../ui/text";
+import { SettingsRow } from "./settingsLayout";
 
-/** The rows, as one card with a hairline between each. */
-export function IntegrationList({ children }: { readonly children: ReactNode }) {
-  return (
-    <Card variant="flat">
-      <List render={<ul />}>{children}</List>
-    </Card>
-  );
-}
-
-/** The limits on what automated Mates spend: their own card, a group apart from the connections. */
-export function LimitsList({ children }: { readonly children: ReactNode }) {
-  return (
-    <div className="mt-3">
-      <IntegrationList>{children}</IntegrationList>
-    </div>
-  );
-}
-
-/** Where a row stands, as its pill says it; `none`: no pill (its line says why). */
+/** Where a row stands, beside its press; `none`: its line and its press say it. */
 export type IntegrationState =
   | { readonly kind: "checking" }
   | { readonly kind: "on"; readonly words: string }
   /** Connected, but what it sends is refused: it needs the person. */
   | { readonly kind: "refused"; readonly words: string }
-  | { readonly kind: "off"; readonly words: string }
   | { readonly kind: "none" };
 
 function IntegrationStatus({ state }: { readonly state: IntegrationState }) {
   switch (state.kind) {
     case "checking":
       return (
-        <span className="flex items-center">
+        <span className="flex items-center pe-2">
           <Skeleton className="h-4 w-20" shape="pill" />
           <span className="sr-only">Checking…</span>
         </span>
       );
     case "on":
-      return (
-        <Badge dot tone="success">
-          {state.words}
-        </Badge>
-      );
     case "refused":
       return (
-        <Badge dot tone="warning">
-          {state.words}
-        </Badge>
-      );
-    case "off":
-      return (
-        <Badge dot tone="neutral">
-          {state.words}
-        </Badge>
+        <Text className="flex items-center gap-2 pe-2" variant="remark">
+          <Dot tone={state.kind === "on" ? "success" : "warning"} />
+          {/* On a phone the dot says it: the name keeps its room. */}
+          <span className="max-sm:sr-only">{state.words}</span>
+        </Text>
       );
     case "none":
       return null;
   }
+}
+
+/** A line in the attention ink: something on the row needs the person. */
+export function AttentionLine({ children }: { readonly children: ReactNode }) {
+  return <span className="text-status-attention-text">{children}</span>;
 }
 
 export function IntegrationRow({
@@ -91,9 +67,9 @@ export function IntegrationRow({
   /** The settings search's anchor. */
   readonly id?: string;
   readonly surface: string;
-  /** A 20 px monochrome mark. */
+  /** The mark on its tile: a logo or an icon, sized by the tile. */
   readonly mark: ReactNode;
-  readonly name: string;
+  readonly name: ReactNode;
   /** One line: what it does, or where it stands once connected. */
   readonly line: ReactNode;
   readonly state: IntegrationState;
@@ -104,89 +80,57 @@ export function IntegrationRow({
   /** What the press opens. */
   readonly children?: ReactNode;
 }) {
-  const targetRef = useSettingsSearchTarget<HTMLLIElement>(id);
+  const status = <IntegrationStatus state={state} />;
   return (
-    <li
+    <SettingsRow
+      control={
+        state.kind === "none" && action === undefined ? undefined : (
+          <span className="flex items-center gap-2">
+            {status}
+            {action}
+          </span>
+        )
+      }
       data-zerops-surface={surface}
+      description={line}
       id={id}
-      ref={targetRef}
-      tabIndex={id === undefined ? undefined : -1}
+      lead={<LogoTile>{mark}</LogoTile>}
+      title={name}
     >
-      {/* On a phone the pill goes under the line, at the words' edge: the name keeps its room. */}
-      <div className="flex items-center gap-3 px-4 py-3 max-sm:flex-wrap max-sm:gap-y-1">
-        <span aria-hidden className="flex size-5 shrink-0 items-center justify-center">
-          {mark}
-        </span>
-        <div className="min-w-0 flex-1">
-          <Text render={<p />} variant="heading">
-            {name}
-          </Text>
-          <p className="truncate text-caption text-muted-foreground max-sm:line-clamp-2 max-sm:whitespace-normal">
-            {line}
-          </p>
-        </div>
-        <span className="flex w-32 shrink-0 justify-end text-caption max-sm:order-last max-sm:w-full max-sm:justify-start max-sm:ps-8 max-sm:empty:hidden">
-          <IntegrationStatus state={state} />
-        </span>
-        <span className="flex w-24 shrink-0 justify-end max-sm:w-auto">{action}</span>
-      </div>
       <Reveal open={open}>
-        <div className="grid gap-3 pe-4 pb-4 ps-12">{children}</div>
+        {/* At the words' edge, past the tile; on a phone the row's whole width. */}
+        <div className="grid gap-3 ps-13.5 pe-2.5 pb-3 max-sm:ps-2.5">{children}</div>
       </Reveal>
-    </li>
+    </SettingsRow>
   );
 }
 
 /**
- * A setting in the list's columns: its mark, name and value in words, its controls where a
- * connection has its status and press, and any refusal below.
+ * Something wrong with the row above it, as a row of its own: what, its consequence in the
+ * attention ink, and the press that mends it.
  */
-export function IntegrationSetting({
-  id,
+export function IntegrationProblem({
   surface,
-  mark,
-  name,
+  title,
   line,
-  control,
-  children,
+  action,
 }: {
-  readonly id?: string;
   readonly surface: string;
-  readonly mark: ReactNode;
-  readonly name: string;
-  /** Its value in words. */
+  readonly title: ReactNode;
   readonly line: ReactNode;
-  readonly control?: ReactNode;
-  readonly children?: ReactNode;
+  readonly action?: ReactNode;
 }) {
-  const targetRef = useSettingsSearchTarget<HTMLLIElement>(id);
   return (
-    <li
+    <SettingsRow
+      control={
+        action === undefined ? undefined : <span className="flex items-center gap-2">{action}</span>
+      }
       data-zerops-surface={surface}
-      id={id}
-      ref={targetRef}
-      tabIndex={id === undefined ? undefined : -1}
-    >
-      {/* On a phone fields go under the words they set, at the words' edge; a lone press stays
-          beside them. */}
-      <div className="flex items-center gap-3 px-4 py-3 max-sm:flex-wrap">
-        <span aria-hidden className="flex size-5 shrink-0 items-center justify-center">
-          {mark}
-        </span>
-        <div className="min-w-0 flex-1">
-          <Text render={<p />} variant="heading">
-            {name}
-          </Text>
-          <Text render={<p />} variant="note">
-            {line}
-          </Text>
-        </div>
-        <div className="flex shrink-0 justify-end max-sm:has-[input]:w-full max-sm:has-[input]:justify-start max-sm:has-[input]:ps-8">
-          {control}
-        </div>
-      </div>
-      {children ? <div className="pe-4 pb-3 ps-12">{children}</div> : null}
-    </li>
+      description={<AttentionLine>{line}</AttentionLine>}
+      // The words stand at the edge of the row's above, under its name.
+      lead={<span className="size-8" />}
+      title={title}
+    />
   );
 }
 
@@ -196,14 +140,12 @@ export function IntegrationSetting({
  * its own Cancel, and the press holds its room unseen until it folds.
  */
 export function IntegrationAction({
-  primary,
   open,
   onToggle,
   disabled = false,
   closeWords = "Cancel",
   children,
 }: {
-  readonly primary: boolean;
   readonly open: boolean;
   readonly onToggle: () => void;
   readonly disabled?: boolean;
@@ -213,7 +155,7 @@ export function IntegrationAction({
   if (open && closeWords === null)
     return (
       <span aria-hidden className="invisible">
-        <Button size="sm" tabIndex={-1} variant={primary ? "primary" : "secondary"}>
+        <Button size="sm" tabIndex={-1} variant="secondary">
           {children}
         </Button>
       </span>
@@ -224,7 +166,7 @@ export function IntegrationAction({
       disabled={disabled}
       onClick={onToggle}
       size="sm"
-      variant={primary && !open ? "primary" : "secondary"}
+      variant={open ? "ghost" : "secondary"}
     >
       {open ? closeWords : children}
     </Button>
@@ -236,7 +178,13 @@ export function IntegrationAction({
  * travel where motion is reduced) and folded back the same way, then dropped: nothing typed into
  * it outlives its fold.
  */
-function Reveal({ open, children }: { readonly open: boolean; readonly children: ReactNode }) {
+export function Reveal({
+  open,
+  children,
+}: {
+  readonly open: boolean;
+  readonly children: ReactNode;
+}) {
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);
   // Without travel there is no transition's end to drop it at: it goes as it folds.
@@ -258,10 +206,10 @@ function Reveal({ open, children }: { readonly open: boolean; readonly children:
   );
 }
 
-/** Slack's mark, in the line's ink. */
+/** Slack's mark, in the tile's ink. */
 export function SlackMark() {
   return (
-    <svg aria-hidden className="size-5" fill="currentColor" viewBox="0 0 24 24">
+    <svg aria-hidden fill="currentColor" viewBox="0 0 24 24">
       <rect height="18" rx="1.5" width="3" x="7" y="3" />
       <rect height="18" rx="1.5" width="3" x="14" y="3" />
       <rect height="3" rx="1.5" width="18" x="3" y="7" />
@@ -270,10 +218,10 @@ export function SlackMark() {
   );
 }
 
-/** Discord's mark, in the line's ink. */
+/** Discord's mark, in the tile's ink. */
 export function DiscordMark() {
   return (
-    <svg aria-hidden className="size-5" fill="currentColor" viewBox="0 0 24 24">
+    <svg aria-hidden fill="currentColor" viewBox="0 0 24 24">
       <path d="M19.3 5.4A16.6 16.6 0 0 0 15.2 4l-.5 1a15.4 15.4 0 0 0-5.4 0l-.5-1a16.6 16.6 0 0 0-4.1 1.4C2.1 9.3 1.4 13.1 1.8 16.8a16.7 16.7 0 0 0 5 2.6l1.1-1.7a10.8 10.8 0 0 1-1.7-.8l.4-.3a11.9 11.9 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.6c.5-4.3-.7-8-2.9-11.4ZM8.7 14.6c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z" />
     </svg>
   );

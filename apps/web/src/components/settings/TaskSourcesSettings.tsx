@@ -17,17 +17,20 @@ import {
   OPENCODE_KEY_PROVIDERS,
 } from "@t3tools/shared/openCodeKeyProviders";
 import { CpuIcon, TimerIcon, WalletIcon } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { WaitLine } from "../zerops/WaitLine";
 import { useOrgTaskSource, type TaskSourceControls } from "~/zerops/useTaskSourceSettings";
+import { monthSpend } from "@t3tools/client-runtime/data";
 
 import { Badge } from "../ui/badge";
 import { Button, InlineButton } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
-import { Label } from "../ui/label";
+import { LogoTile } from "../ui/logo-tile";
+import { Meter } from "../ui/meter";
 import { Radio, RadioGroup } from "../ui/radio-group";
+import { Skeleton } from "../ui/skeleton";
+import { Spinner } from "../ui/spinner";
 import { HeldRoom, pressWords, settingDay, WITHHELD, working } from "./automationParts";
 import { connectedByLine, type NameOf, NOBODY_NAMED } from "./automationSettings.logic";
 import {
@@ -48,26 +51,23 @@ import {
   PendingAddress,
 } from "./ConnectFlow";
 import {
+  AttentionLine,
   DiscordMark,
   IntegrationAction,
   IntegrationRow,
-  IntegrationSetting,
-  LimitsList,
   SlackMark,
   type IntegrationState,
 } from "./IntegrationRow";
+import { SettingsRow } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import {
-  budgetLine,
   connectKeyProblem,
   connectKeysReady,
-  limitsLine,
   modelPriceWords,
   replaceKeysReady,
   SLACK_NEW_APP,
   SLACK_SIGNATURE_REFUSED,
   slackChannelsLine,
-  slackLine,
   slackManifestApp,
   slackSignatureRefused,
   taskLimitWrite,
@@ -80,34 +80,6 @@ import { Separator } from "~/components/ui/separator";
 const DISCORD_PORTAL = "https://discord.com/developers/applications";
 
 type Controls<F extends OrgSetting | AppSetting> = TaskSourceControls<F>;
-
-/**
- * Settings › Automation's organization-wide sources: its Slack app, its Discord application and
- * the limits on each task. Which channel, webhooks and schedules feed a project's automated Mates
- * is set on that project's page.
- */
-export function TaskSourcesSettings({ nameOf }: { readonly nameOf: NameOf }) {
-  const slack = useOrgTaskSource("hqSlack");
-  const discord = useOrgTaskSource("hqDiscord");
-  return (
-    <>
-      <SlackSettingsView controls={slack} nameOf={nameOf} />
-      <DiscordSettingsView controls={discord} nameOf={nameOf} />
-    </>
-  );
-}
-
-/** Settings › Automation's limits on each task, under its list. */
-export function TaskLimitsSettings() {
-  const limits = useOrgTaskSource("hqTaskLimits");
-  return (
-    <LimitsList>
-      <AutomatedModelView controls={limits} />
-      <TaskLimitsView controls={limits} />
-      <MonthlyBudgetView controls={limits} />
-    </LimitsList>
-  );
-}
 
 // ── the parts every section shares ──────────────────────────────────────────────────────────
 
@@ -141,8 +113,8 @@ function statusOf<T>(
   }
 }
 
-/** A setting still read, in a row's status line: bounded by HQ's own deadline on each read. */
-const READING = <WaitLine inline text="Reading…" />;
+/** A setting still read, in a row's line: its words' room, held. */
+const READING = <Skeleton className="h-4 w-48" surface="card" />;
 
 /**
  * A connection's row opened by its press, folded again once it disconnects — and once it connects,
@@ -166,9 +138,7 @@ function sourceState<T>(
 ): IntegrationState {
   switch (setting.state) {
     case "known":
-      return connected(setting.held)
-        ? { kind: "on", words: "Connected" }
-        : { kind: "off", words: "Not connected" };
+      return connected(setting.held) ? { kind: "on", words: "Connected" } : { kind: "none" };
     case "unread":
     case "reading":
       return { kind: "checking" };
@@ -177,12 +147,15 @@ function sourceState<T>(
   }
 }
 
-/** A connection's one line: a refusal, HQ's failure, or where it stands; its purpose until known. */
+/**
+ * A connection's one line: a refusal, HQ's failure, or where it stands once connected (`null`: its
+ * purpose says it); its purpose until known.
+ */
 function sourceLine<T>(
   read: { readonly action: Parameters<typeof taskSourceProblem>[0] },
   setting: SettingValue<T>,
   purpose: string,
-  connected: (held: T) => string,
+  connected: (held: T) => string | null,
   what: string,
 ): ReactNode {
   const problem = taskSourceProblem(read.action);
@@ -192,10 +165,7 @@ function sourceLine<T>(
         {problem}
       </Text>
     );
-  if (setting.state === "known") {
-    const said = connected(setting.held);
-    return said === "Not connected" ? purpose : said;
-  }
+  if (setting.state === "known") return connected(setting.held) ?? purpose;
   if (setting.state === "failed") return couldntRead(what, setting.words);
   if (setting.state === "withheld") return WITHHELD;
   return purpose;
@@ -241,12 +211,7 @@ function SourceAction({
       </HeldRoom>
     ) : null;
   return (
-    <IntegrationAction
-      closeWords={connected ? "Close" : null}
-      onToggle={onToggle}
-      open={open}
-      primary={false}
-    >
+    <IntegrationAction closeWords={connected ? "Close" : null} onToggle={onToggle} open={open}>
       {connected ? connectedWords : "Connect"}
     </IntegrationAction>
   );
@@ -293,15 +258,14 @@ export function SlackSettingsView({
       id={searchableSetting("automation-slack").id}
       line={
         refused && taskSourceProblem(read.action) === null ? (
-          <Text role="alert" variant="error">
-            {SLACK_SIGNATURE_REFUSED}
-          </Text>
+          <AttentionLine>{SLACK_SIGNATURE_REFUSED}</AttentionLine>
         ) : (
           sourceLine(
             read,
             setting,
-            "Mention Mate in a project's channel: the thread becomes the task, and Mate answers there.",
-            slackLine,
+            "Mention Mate in a project's channel to start a task",
+            (held) =>
+              !held.connected || held.workspace === null ? null : `${held.workspace} workspace`,
             "the Slack app",
           )
         )
@@ -627,11 +591,8 @@ export function DiscordSettingsView({
       line={sourceLine(
         read,
         setting,
-        "People who linked their Discord type /mate task in a project's channel, and /mate reply in its thread.",
-        (held) =>
-          held.connected
-            ? "People who linked their Discord start tasks with /mate task"
-            : "Not connected",
+        "Start a task with /mate task",
+        () => null,
         "the Discord application",
       )}
       mark={<DiscordMark />}
@@ -821,18 +782,20 @@ function ManagePanel({
   );
 }
 
-// ── limits per task ─────────────────────────────────────────────────────────────────────────
+// ── what it may spend ───────────────────────────────────────────────────────────────────────
 
+/** When one task stops: after so many minutes of work, or so many dollars of model use. */
 export function TaskLimitsView({ controls }: { readonly controls: Controls<"hqTaskLimits"> }) {
   return (
     <TaskLimitSetting
+      between={<Text variant="remark">min or $</Text>}
       controls={controls}
       fields={["minutes", "costUsd"]}
       id={searchableSetting("automation-limits").id}
-      line={limitsLine}
-      mark={<TimerIcon className="size-5" />}
-      name="Limits per task"
+      mark={<TimerIcon />}
+      name="One task stops after"
       surface="settings-task-limits"
+      what="the limits per task"
     />
   );
 }
@@ -842,40 +805,85 @@ export function TaskLimitsView({ controls }: { readonly controls: Controls<"hqTa
  * spent so far: once spent, HQ starts no task and stops those at work.
  */
 export function MonthlyBudgetView({ controls }: { readonly controls: Controls<"hqTaskLimits"> }) {
+  const setting = controls.read.setting;
+  const held = setting.state === "known" ? setting.held : null;
+  const spend = held === null ? null : monthSpend(held);
   return (
     <TaskLimitSetting
+      before={
+        <>
+          {held === null || held.monthlyBudgetUsd === null ? null : (
+            <span className="flex w-40 max-sm:hidden">
+              <Meter
+                size="md"
+                tone={spend?.reached === true ? "danger" : "primary"}
+                value={held.spentThisMonthUsd / held.monthlyBudgetUsd}
+              />
+            </span>
+          )}
+          <Text className="ps-1 whitespace-nowrap" variant="meta">
+            {spend === null ? (
+              <Skeleton className="inline-block h-3 w-12 align-middle" surface="card" />
+            ) : (
+              spend.spent
+            )}{" "}
+            spent of $
+          </Text>
+        </>
+      }
       controls={controls}
       fields={["monthlyBudgetUsd"]}
-      line={budgetLine}
-      mark={<WalletIcon className="size-5" />}
-      name="Monthly budget"
+      id={searchableSetting("automation-budget").id}
+      line={
+        spend?.reached === true ? (
+          <AttentionLine>Spent: no task starts until next month or a higher budget</AttentionLine>
+        ) : undefined
+      }
+      mark={<WalletIcon />}
+      name="A month"
       surface="settings-monthly-budget"
+      what="the monthly budget"
     />
   );
 }
 
 const LIMIT_FIELDS = {
-  minutes: { label: "Minutes", mode: "numeric" },
-  costUsd: { label: "Cost, USD", mode: "decimal", placeholder: "No limit" },
-  monthlyBudgetUsd: { label: "USD a month", mode: "decimal", placeholder: "No budget" },
+  minutes: { label: "Minutes", mode: "numeric", placeholder: undefined },
+  costUsd: { label: "Dollars a task", mode: "decimal", placeholder: "No limit" },
+  monthlyBudgetUsd: { label: "Dollars a month", mode: "decimal", placeholder: "No budget" },
 } as const;
 
+/**
+ * A row of the limits record: its fields in the row's control, after what stands `before` them and
+ * with the words `between` two of them, each saved as it is left. While HQ answers a save a spinner stands before
+ * them, in room of its own; a refusal stays in its field to be fixed, said under the row.
+ */
 function TaskLimitSetting({
   controls: { read, write, again },
   fields,
+  before,
+  between,
   id,
   line,
   mark,
   name,
   surface,
+  what,
 }: {
   readonly controls: Controls<"hqTaskLimits">;
   readonly fields: ReadonlyArray<TaskLimitField>;
+  /** What stands before the fields: what they set, measured. */
+  readonly before?: ReactNode;
+  /** The words between two fields. */
+  readonly between?: ReactNode;
   readonly id?: string;
-  readonly line: (limits: HqTaskLimitsView) => string;
+  /** What the row says under its name once known; nothing where its fields say it all. */
+  readonly line?: ReactNode;
   readonly mark: ReactNode;
   readonly name: string;
   readonly surface: string;
+  /** What the record is, as its failure line names it. */
+  readonly what: string;
 }) {
   const setting = read.setting;
   const held = setting.state === "known" ? setting.held : null;
@@ -913,42 +921,30 @@ function TaskLimitSetting({
     }
   }
 
-  const inputs = (
-    <div className="flex items-center gap-2 max-sm:w-full max-sm:flex-wrap">
-      {fields.map((field) => {
-        const options = LIMIT_FIELDS[field];
-        const inputId = `${fieldId}-${field}`;
-        const issue = refused[field];
-        const value =
-          pending?.field === field ? pending.value : (issue?.value ?? String(held?.[field] ?? ""));
-        return (
-          <span className="flex items-center gap-2 whitespace-nowrap max-sm:flex-1" key={field}>
-            <Label htmlFor={inputId}>{options.label}</Label>
-            <div
-              className={
-                field === "minutes"
-                  ? "w-16 max-sm:w-auto max-sm:min-w-12 max-sm:flex-1"
-                  : "w-24 max-sm:w-auto max-sm:min-w-16 max-sm:flex-1"
-              }
-            >
-              <DraftInput
-                aria-describedby={issue === undefined ? undefined : `${inputId}-error`}
-                aria-invalid={issue === undefined ? undefined : true}
-                disabled={held === null}
-                id={inputId}
-                inputMode={options.mode}
-                onCommit={(next) => commit(field, next)}
-                placeholder={"placeholder" in options ? options.placeholder : undefined}
-                readOnly={readOnly}
-                size="sm"
-                value={value}
-              />
-            </div>
-          </span>
-        );
-      })}
-    </div>
-  );
+  const input = (field: TaskLimitField) => {
+    const options = LIMIT_FIELDS[field];
+    const inputId = `${fieldId}-${field}`;
+    const issue = refused[field];
+    const value =
+      pending?.field === field ? pending.value : (issue?.value ?? String(held?.[field] ?? ""));
+    return (
+      <span className="w-20 max-sm:w-auto max-sm:min-w-16 max-sm:flex-1" key={field}>
+        <DraftInput
+          aria-describedby={issue === undefined ? undefined : `${inputId}-error`}
+          aria-invalid={issue === undefined ? undefined : true}
+          aria-label={options.label}
+          disabled={held === null}
+          id={inputId}
+          inputMode={options.mode}
+          onCommit={(next) => commit(field, next)}
+          placeholder={options.placeholder}
+          readOnly={readOnly}
+          size="sm"
+          value={value}
+        />
+      </span>
+    );
+  };
 
   const problems = fields.flatMap((field) => {
     const issue = refused[field];
@@ -967,33 +963,47 @@ function TaskLimitSetting({
         ];
   });
 
+  const said =
+    setting.state === "known"
+      ? line
+      : setting.state === "failed"
+        ? couldntRead(what, setting.words)
+        : setting.state === "withheld"
+          ? WITHHELD
+          : undefined;
   return (
-    <IntegrationSetting
-      {...(id === undefined ? {} : { id })}
+    <SettingsRow
       control={
         setting.state === "failed" ? (
           <Button onClick={again} size="sm" variant="secondary">
             Try again
           </Button>
-        ) : held === null ? (
-          <HeldRoom template={inputs}>{null}</HeldRoom>
-        ) : (
-          inputs
+        ) : setting.state === "withheld" ? undefined : (
+          <span className="relative flex items-center gap-2 max-sm:w-full">
+            {save.sent ? (
+              <span className="absolute -start-6 flex" role="status">
+                <Spinner size="md" tone="muted" />
+                <span className="sr-only">Saving…</span>
+              </span>
+            ) : null}
+            {before}
+            {fields.map((field, at) => (
+              <Fragment key={field}>
+                {at === 0 ? null : between}
+                {input(field)}
+              </Fragment>
+            ))}
+          </span>
         )
       }
-      line={
-        save.sent ? (
-          <span role="status">Saving…</span>
-        ) : (
-          statusOf(setting, line, `the ${name.toLowerCase()}`)
-        )
-      }
-      mark={mark}
-      name={name}
-      surface={surface}
+      data-zerops-surface={surface}
+      description={said}
+      id={id}
+      lead={<LogoTile>{mark}</LogoTile>}
+      title={name}
     >
-      {problems.length === 0 ? null : problems}
-    </IntegrationSetting>
+      {problems.length === 0 ? null : <div className="ps-13.5 pe-2.5 pb-3">{problems}</div>}
+    </SettingsRow>
   );
 }
 
@@ -1037,32 +1047,38 @@ export function AutomatedModelView({
       <Text role="alert" variant="error">
         {refusal}
       </Text>
-    ) : save.sent ? (
-      "Saving…"
     ) : currentOffer === undefined ? (
       statusOf(setting, () => "", "the model automated Mates run")
     ) : (
-      `${currentOffer.name} · ${modelPriceWords(currentOffer)}`
+      modelPriceWords(currentOffer)
     );
   return (
     <IntegrationRow
       action={
         held === null ? undefined : (
-          <IntegrationAction
-            onToggle={() => {
-              setOpen(!open);
-            }}
-            open={open}
-            primary={false}
-          >
-            Change
-          </IntegrationAction>
+          <>
+            {save.sent ? (
+              <span className="flex" role="status">
+                <Spinner size="md" tone="muted" />
+                <span className="sr-only">Saving…</span>
+              </span>
+            ) : null}
+            <IntegrationAction
+              closeWords="Close"
+              onToggle={() => {
+                setOpen(!open);
+              }}
+              open={open}
+            >
+              Change
+            </IntegrationAction>
+          </>
         )
       }
       id={searchableSetting("automation-model").id}
       line={line}
-      mark={<CpuIcon className="size-5" />}
-      name="Model"
+      mark={<CpuIcon />}
+      name={currentOffer?.name ?? "Model"}
       open={open && held !== null}
       state={{ kind: "none" }}
       surface="settings-automated-model"

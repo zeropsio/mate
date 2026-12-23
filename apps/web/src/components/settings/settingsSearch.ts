@@ -282,9 +282,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "automation-model-key",
-    title: "Model key",
+    title: "Key",
     to: "/settings/automation",
-    searchTerms: ["automated mates nebius token factory api key opencode organization"],
+    searchTerms: ["model key automated mates nebius token factory api key opencode organization"],
   },
   {
     id: "automation-github",
@@ -312,9 +312,15 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "automation-limits",
-    title: "Limits per task",
+    title: "One task stops after",
     to: "/settings/automation",
-    searchTerms: ["automated mates minutes cost budget"],
+    searchTerms: ["limits per task automated mates minutes cost"],
+  },
+  {
+    id: "automation-budget",
+    title: "A month's budget",
+    to: "/settings/automation",
+    searchTerms: ["monthly budget automated mates spent spend money"],
   },
   {
     id: "persona-templates",

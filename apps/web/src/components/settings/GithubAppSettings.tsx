@@ -8,10 +8,11 @@
  * is behind its menu: add an account with it, open it on GitHub, remove it — *Remove…* names every
  * Mate repository that stops before HQ forgets it.
  *
- * An account added from here comes back accepted; one added on GitHub waits as a row of its own
- * for the Owner's or an Admin's Accept or Suspend, and Mate uses none of its repositories
- * meanwhile. A bot nobody set up is used for nothing until an Owner or Admin removes it and adds
- * it again.
+ * The accounts and bots open in place under GitHub's *Manage*; what needs a person about them
+ * stands on the page itself, a row each under GitHub's: an account added on GitHub waits for the
+ * Owner's or an Admin's Accept or Suspend, and Mate uses none of its repositories meanwhile; a bot
+ * nobody set up is used for nothing until an Owner or Admin removes it and adds it again; a bot on
+ * a person's own account leaves with them; an account GitHub suspended it on, with its Resume.
  *
  * *Add a GitHub account* is the one press, and which bot the account goes on is decided, never
  * asked (`addingApp`): the one the person set up, else the organization's; with none of its own
@@ -47,7 +48,6 @@ import {
   appSetUpWords,
   defaultAppName,
   GITHUB_ONE_LINE,
-  GITHUB_WHO_CAN,
   githubConnected,
   githubInstallReturnTo,
   type GithubAppRow,
@@ -57,15 +57,16 @@ import {
   githubSection,
   githubStatus,
   type NameOf,
-  NEEDS_REMAKE,
   NOBODY_NAMED,
 } from "./automationSettings.logic";
-import { IntegrationRow } from "./IntegrationRow";
+import { IntegrationAction, IntegrationProblem, IntegrationRow } from "./IntegrationRow";
 import { searchableSetting } from "./settingsSearch";
 import { taskSourceProblem, workingWords } from "./taskSourcesSettings.logic";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
+import { Skeleton } from "~/components/ui/skeleton";
+import { Spinner } from "~/components/ui/spinner";
 
 interface GithubAppControls {
   readonly read: TaskSourceSettingValue<"hqGithub">;
@@ -88,6 +89,7 @@ interface GithubAppControls {
 type ApplicationNameOf = (applicationId: string) => string | undefined;
 const NO_APPLICATIONS: ApplicationNameOf = () => undefined;
 
+/** Settings › Automation's GitHub rows, read and wired. */
 export function GithubAppSettings({
   admin,
   returned,
@@ -151,6 +153,11 @@ interface Pressed {
   readonly verb: "github-install" | "github-forget" | "github-resume";
 }
 
+/**
+ * GitHub's row, its accounts and bots opened in place under Manage, and under it a row for each
+ * thing about them that needs a person: an account waiting for an OK, one GitHub suspended, a bot
+ * nobody set up, a bot on a person's own account.
+ */
 export function GithubAppView({
   controls,
   admin,
@@ -163,6 +170,7 @@ export function GithubAppView({
   viewerId = null,
   nameOf = NOBODY_NAMED,
   applicationOf = NO_APPLICATIONS,
+  defaultOpen = false,
   defaultCreating = false,
   defaultRemoving = null,
   question = null,
@@ -173,9 +181,11 @@ export function GithubAppView({
    * page brings the person here, not to the question it was opened for.
    */
   readonly question?: string | null;
-  /** The create form opened from the start: the harness's. */
+  /** What Manage opens shown from the start: the flow's. */
+  readonly defaultOpen?: boolean;
+  /** The create form opened from the start: the flow's. */
   readonly defaultCreating?: boolean;
-  /** The remove guard of this bot opened from the start: the harness's. */
+  /** The remove guard of this bot opened from the start: the flow's. */
   readonly defaultRemoving?: number | null;
   readonly admin: boolean;
   /** The Zerops organization's name: a new bot's first name, and what a bot is removed from. */
@@ -197,6 +207,9 @@ export function GithubAppView({
 }) {
   const { read } = controls;
   const section = githubSection(read.setting, admin);
+  const [open, setOpen] = useState(
+    defaultOpen || defaultCreating || defaultRemoving !== null || returned !== null,
+  );
   const [creating, setCreating] = useState(defaultCreating);
   const [removing, setRemoving] = useState<number | null>(defaultRemoving);
   const [pressed, setPressed] = useState<Pressed | null>(null);
@@ -217,6 +230,11 @@ export function GithubAppView({
       if (url !== null) onOpen(url);
     });
   };
+  const startCreating = () => {
+    setOpen(true);
+    setCreating(true);
+    setRemoving(null);
+  };
   // Which bot a new account goes on is decided here, never asked: no bot of the organization's
   // own, and the press makes it first.
   const adding = addingApp(apps, viewerId);
@@ -228,144 +246,295 @@ export function GithubAppView({
       </Text>
     ) : back !== null ? (
       <span role="status">{back}</span>
-    ) : section.kind === "reading" || (section.kind === "apps" && apps.length === 0 && manage) ? (
+    ) : section.kind === "reading" ? (
+      <Skeleton className="h-4 w-48" />
+    ) : section.kind === "apps" && apps.length === 0 && manage ? (
       GITHUB_ONE_LINE
     ) : (
       githubStatus(section)
     );
+  const press =
+    section.kind === "failed" ? (
+      <Button onClick={controls.again} size="sm" variant="secondary">
+        Try again
+      </Button>
+    ) : section.kind !== "apps" || (apps.length === 0 && !manage) ? undefined : apps.length ===
+      0 ? (
+      // The steps to make Mate's bot carry their own Cancel.
+      <IntegrationAction closeWords={null} onToggle={startCreating} open={open}>
+        Connect
+      </IntegrationAction>
+    ) : (
+      <IntegrationAction
+        closeWords="Close"
+        onToggle={() => {
+          setOpen(!open);
+          setCreating(false);
+          setRemoving(null);
+        }}
+        open={open}
+      >
+        {manage ? "Manage" : "Show"}
+      </IntegrationAction>
+    );
   return (
-    <IntegrationRow
-      action={
-        section.kind === "failed" ? (
-          <Button onClick={controls.again} size="sm" variant="secondary">
-            Try again
-          </Button>
-        ) : undefined
-      }
-      id={searchableSetting("automation-github").id}
-      line={line}
-      mark={<GithubIcon className="size-5" />}
-      name="GitHub"
-      open={section.kind === "apps" && (apps.length > 0 || manage)}
-      state={
-        section.kind === "reading"
-          ? { kind: "checking" }
-          : section.kind !== "apps"
-            ? { kind: "none" }
+    <>
+      <IntegrationRow
+        action={press}
+        id={searchableSetting("automation-github").id}
+        line={line}
+        mark={<GithubIcon />}
+        name="GitHub"
+        open={open && section.kind === "apps"}
+        state={
+          section.kind === "reading"
+            ? { kind: "checking" }
             : connected
               ? { kind: "on", words: "Connected" }
-              : apps.length > 0 && apps.every((app) => app.seal.kind === "needed")
-                ? { kind: "off", words: "Not in use" }
-                : { kind: "off", words: "Not connected" }
-      }
-      surface="settings-github"
-    >
-      {section.kind === "apps" ? (
-        <>
-          {back === null || question === null ? null : (
-            <Text data-github-question="" render={<p />} variant="note">
-              You came here from a Mate's question about its code.{" "}
-              <InlineButton className="inline" render={<a href={question} />}>
-                Back to the question
-              </InlineButton>
-            </Text>
-          )}
-          {apps.length === 0 ? null : (
-            <ul className="grid gap-5" data-zerops-surface="settings-github-apps">
-              {apps.map((app) => (
-                <BotGroup
-                  app={app}
-                  applicationOf={applicationOf}
-                  busy={working}
-                  key={app.appId}
-                  manage={manage}
-                  nameOf={nameOf}
-                  onAccept={controls.accept}
-                  onCancelRemove={() => {
-                    setRemoving(null);
-                  }}
-                  onInstall={() => {
-                    install(app.appId);
-                  }}
-                  onRemove={() => {
-                    setPressed({ appId: app.appId, verb: "github-forget" });
-                    setRemoving(null);
-                    controls.forget(app.appId);
-                  }}
-                  onResume={(installationId) => {
-                    setPressed({ appId: app.appId, verb: "github-resume" });
-                    controls.resume(installationId);
-                  }}
-                  onStartRemove={() => {
-                    setRemoving(app.appId);
-                    setCreating(false);
-                  }}
-                  onSuspend={controls.suspend}
-                  organization={organization}
-                  removing={removing === app.appId}
-                  underWay={underWay(app.appId)}
-                />
-              ))}
-            </ul>
-          )}
-          {!manage ? null : creating ? (
-            <CreateApp
-              busy={working}
-              first={apps.length === 0}
-              onCancel={() => {
-                setCreating(false);
-              }}
-              onCreate={async (request) => {
-                const view = await controls.manifest(request);
-                if (view !== null) onPost(view);
-                return view !== null;
-              }}
-              organization={organization}
-              returnTo={returnTo}
-              taken={apps.map((app) => app.name)}
-            />
-          ) : (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Button
-                disabled={working}
-                onClick={() => {
-                  setRemoving(null);
-                  if (adding === null) setCreating(true);
-                  else install(adding.appId);
-                }}
-                size="sm"
-                variant={apps.length === 0 ? "primary" : "secondary"}
-              >
-                {adding !== null &&
-                underWay(adding.appId) !== null &&
-                pressed?.verb === "github-install"
-                  ? "Opening GitHub…"
-                  : "Add a GitHub account"}
-              </Button>
-              {apps.length === 0 ? null : (
-                <span className="text-caption">
-                  <InlineButton
-                    disabled={working}
-                    onClick={() => {
-                      setCreating(true);
+              : { kind: "none" }
+        }
+        surface="settings-github"
+      >
+        {section.kind === "apps" ? (
+          <>
+            {back === null || question === null ? null : (
+              <Text data-github-question="" render={<p />} variant="note">
+                You came here from a Mate's question about its code.{" "}
+                <InlineButton className="inline" render={<a href={question} />}>
+                  Back to the question
+                </InlineButton>
+              </Text>
+            )}
+            {apps.length === 0 ? null : (
+              <ul className="grid gap-5" data-zerops-surface="settings-github-apps">
+                {apps.map((app) => (
+                  <BotGroup
+                    app={app}
+                    applicationOf={applicationOf}
+                    busy={working}
+                    key={app.appId}
+                    manage={manage}
+                    nameOf={nameOf}
+                    onCancelRemove={() => {
                       setRemoving(null);
                     }}
-                    tone="muted"
-                  >
+                    onInstall={() => {
+                      install(app.appId);
+                    }}
+                    onRemove={() => {
+                      setPressed({ appId: app.appId, verb: "github-forget" });
+                      setRemoving(null);
+                      controls.forget(app.appId);
+                    }}
+                    onStartRemove={() => {
+                      setRemoving(app.appId);
+                      setCreating(false);
+                    }}
+                    organization={organization}
+                    removing={removing === app.appId}
+                    underWay={underWay(app.appId)}
+                  />
+                ))}
+              </ul>
+            )}
+            {!manage ? null : creating ? (
+              <CreateApp
+                busy={working}
+                first={apps.length === 0}
+                onCancel={() => {
+                  setCreating(false);
+                  if (apps.length === 0) setOpen(false);
+                }}
+                onCreate={async (request) => {
+                  const view = await controls.manifest(request);
+                  if (view !== null) onPost(view);
+                  return view !== null;
+                }}
+                organization={organization}
+                returnTo={returnTo}
+                taken={apps.map((app) => app.name)}
+              />
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Button
+                  disabled={working}
+                  onClick={() => {
+                    setRemoving(null);
+                    if (adding === null) setCreating(true);
+                    else install(adding.appId);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {adding !== null &&
+                  underWay(adding.appId) !== null &&
+                  pressed?.verb === "github-install" ? (
+                    <>
+                      <Spinner />
+                      Opening GitHub…
+                    </>
+                  ) : (
+                    "Add a GitHub account"
+                  )}
+                </Button>
+                <span className="text-caption">
+                  <InlineButton disabled={working} onClick={startCreating} tone="muted">
                     Add another bot
                   </InlineButton>
                 </span>
-              )}
-            </div>
-          )}
-          {apps.length > 0 && !manage ? (
-            <Text render={<p />} variant="note">
-              {GITHUB_WHO_CAN}
-            </Text>
-          ) : null}
-        </>
+              </div>
+            )}
+          </>
+        ) : null}
+      </IntegrationRow>
+      {apps.map((app) => (
+        <BotProblems
+          app={app}
+          busy={working}
+          key={app.appId}
+          manage={manage}
+          onAccept={controls.accept}
+          onMakeAnother={startCreating}
+          onRemove={() => {
+            setOpen(true);
+            setCreating(false);
+            setRemoving(app.appId);
+          }}
+          onResume={(installationId) => {
+            setPressed({ appId: app.appId, verb: "github-resume" });
+            controls.resume(installationId);
+          }}
+          onSuspend={controls.suspend}
+          underWay={underWay(app.appId)}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * What about one bot needs a person, a row each under GitHub's: a bot nobody set up, a bot on a
+ * person's own account, an account GitHub suspended it on, an account waiting for an OK. Each has
+ * its press where the person may give it.
+ */
+function BotProblems({
+  app,
+  manage,
+  busy,
+  underWay,
+  onRemove,
+  onMakeAnother,
+  onAccept,
+  onSuspend,
+  onResume,
+}: {
+  readonly app: GithubAppRow;
+  readonly manage: boolean;
+  readonly busy: boolean;
+  readonly underWay: string | null;
+  readonly onRemove: () => void;
+  readonly onMakeAnother: () => void;
+  readonly onAccept: (installationId: number) => void;
+  readonly onSuspend: (installationId: number) => void;
+  readonly onResume: (installationId: number) => void;
+}) {
+  return (
+    <>
+      {app.seal.kind === "needed" ? (
+        <IntegrationProblem
+          action={
+            manage ? (
+              <Button disabled={busy} onClick={onRemove} size="sm" variant="secondary">
+                Remove…
+              </Button>
+            ) : undefined
+          }
+          line={
+            manage
+              ? "Mate uses it for nothing: remove it and add it again"
+              : "Mate uses it for nothing until an Owner or Admin adds it again"
+          }
+          surface="settings-github-unsealed"
+          title={`Nobody is recorded to have set up ${app.name}`}
+        />
       ) : null}
-    </IntegrationRow>
+      {app.personal ? (
+        <IntegrationProblem
+          action={
+            manage ? (
+              <Button disabled={busy} onClick={onMakeAnother} size="sm" variant="secondary">
+                Add another bot
+              </Button>
+            ) : undefined
+          }
+          line={`It leaves with ${app.owner} if they go`}
+          surface="settings-github-personal"
+          title={`${app.name} is on ${app.owner}'s own account`}
+        />
+      ) : null}
+      {app.installations
+        .filter((installation) => installation.suspended)
+        .map((installation) => (
+          <IntegrationProblem
+            action={
+              manage ? (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    onResume(installation.id);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {underWay === null ? "Resume" : underWay}
+                </Button>
+              ) : undefined
+            }
+            key={installation.id}
+            line="Suspended on GitHub: Mate does nothing there"
+            surface="settings-github-suspended"
+            title={installation.account ?? `Installation ${String(installation.id)}`}
+          />
+        ))}
+      {app.waiting.map((installation) => (
+        <IntegrationProblem
+          action={
+            manage ? (
+              <>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    onSuspend(installation.id);
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  Suspend
+                </Button>
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    onAccept(installation.id);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Accept
+                </Button>
+              </>
+            ) : undefined
+          }
+          key={installation.id}
+          line={`${manage ? "Waits for your OK" : "Waits for an Owner's or Admin's OK"} · ${
+            installation.repositories.length === 0
+              ? "no repositories"
+              : installation.repositories.join(", ")
+          }`}
+          surface="settings-github-waiting"
+          title={`${installation.account} added ${app.name} on GitHub`}
+        />
+      ))}
+    </>
   );
 }
 
@@ -396,8 +565,8 @@ function AccountFace({
  * people come here for: each its name, what Mate may use there and how much of it is connected,
  * and the way to its repositories on GitHub. The bot is one quiet line over them: its name, the
  * login it writes as, whose it is where it is a person's own, who set it up; what is done to the
- * bot itself is behind its menu. An account waiting for an OK is a row among them, in the
- * attention tone, with its two answers.
+ * bot itself is behind its menu. What needs a person about them stands on the page itself
+ * (`BotProblems`), not here.
  */
 function BotGroup({
   app,
@@ -412,9 +581,6 @@ function BotGroup({
   onStartRemove,
   onCancelRemove,
   onRemove,
-  onAccept,
-  onSuspend,
-  onResume,
 }: {
   readonly app: GithubAppRow;
   /** This person may add accounts, judge what waits, or remove. */
@@ -431,26 +597,15 @@ function BotGroup({
   readonly onStartRemove: () => void;
   readonly onCancelRemove: () => void;
   readonly onRemove: () => void;
-  readonly onAccept: (installationId: number) => void;
-  readonly onSuspend: (installationId: number) => void;
-  readonly onResume: (installationId: number) => void;
 }) {
   const setUp = appSetUpWords(app.seal, nameOf, settingDay);
   const unsealed = app.seal.kind === "needed";
-  const rows = app.installations.length + app.waiting.length;
+  const rows = app.installations.length;
   return (
     <li className="grid gap-1.5" data-zerops-surface="settings-github-app">
       <div className="flex min-h-7 items-center gap-2">
         <Text className="min-w-0 flex-1" render={<p />} variant="note">
           <span className="font-medium text-foreground">{app.name}</span> · {app.botLogin}
-          {app.personal ? (
-            <>
-              {" · "}
-              <span className="text-status-attention-text">
-                on {app.owner}'s own account: it leaves with them
-              </span>
-            </>
-          ) : null}
           {setUp === null ? null : ` · ${setUp}`}
         </Text>
         {underWay === null ? null : (
@@ -488,11 +643,6 @@ function BotGroup({
           </span>
         )}
       </div>
-      {unsealed ? (
-        <p className="text-caption text-foreground" data-zerops-surface="settings-github-unsealed">
-          {NEEDS_REMAKE}
-        </p>
-      ) : null}
       {rows === 0 ? (
         <List edges>
           <Text className="py-2" render={<p />} variant="note">
@@ -516,68 +666,12 @@ function BotGroup({
                   {installation.line}
                   {by === undefined ? null : ` · added by ${by}`}
                 </span>
-                {installation.suspended && manage ? (
-                  <InlineButton
-                    disabled={busy}
-                    onClick={() => {
-                      onResume(installation.id);
-                    }}
-                  >
-                    Resume
-                  </InlineButton>
-                ) : null}
                 {installation.manageUrl === null ? null : (
                   <OutLink href={installation.manageUrl}>Repositories</OutLink>
                 )}
               </li>
             );
           })}
-          {app.waiting.map((installation) => (
-            <li
-              className="grid gap-0.5 py-2 text-caption"
-              data-zerops-surface="settings-github-waiting"
-              key={installation.id}
-            >
-              <span className="flex items-center gap-2.5 max-sm:flex-wrap">
-                <AccountFace account={installation.account} type={installation.accountType} />
-                <Text className="max-sm:min-w-0 max-sm:flex-1" variant="heading">
-                  {installation.account}
-                </Text>
-                <span className="min-w-0 flex-1 text-status-attention-text max-sm:order-last max-sm:w-full max-sm:flex-none max-sm:ps-7.5">
-                  {manage ? "Waits for your OK" : "Waits for an Owner's or Admin's OK"}
-                </span>
-                {manage ? (
-                  <>
-                    <InlineButton
-                      disabled={busy}
-                      onClick={() => {
-                        onAccept(installation.id);
-                      }}
-                    >
-                      Accept
-                    </InlineButton>
-                    <InlineButton
-                      disabled={busy}
-                      onClick={() => {
-                        onSuspend(installation.id);
-                      }}
-                      tone="destructive"
-                    >
-                      Suspend
-                    </InlineButton>
-                  </>
-                ) : null}
-              </span>
-              <span className="ps-7.5 text-muted-foreground">
-                {installation.repositories.length === 0
-                  ? "No repositories"
-                  : installation.repositories.join(", ")}
-                {manage
-                  ? " · Mate uses none of it until you accept. Suspend stops Mate there on GitHub."
-                  : null}
-              </span>
-            </li>
-          ))}
         </List>
       )}
       {app.privateTo === null ? null : (

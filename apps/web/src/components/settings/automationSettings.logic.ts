@@ -4,7 +4,7 @@
  * it; a person who may not see them — and how a press of *Create
  * GitHub app* hands GitHub HQ's manifest.
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { SettingValue } from "@t3tools/client-runtime/data";
 import {
@@ -20,7 +20,7 @@ export const APP_NAME_MAX = 34;
 
 export const GITHUB_ONE_LINE =
   "Everything Mate writes on GitHub appears as your organization's bot, never a person.";
-export const GITHUB_WHO_CAN = "Owners and Admins change this.";
+const GITHUB_WHO_CAN = "Owners and Admins change this.";
 const WITHHELD = "Only the organization's Owner and Admins see this.";
 
 /** A Mate code repository connected through an app: HQ's application id, its repository, and GitHub's. */
@@ -103,9 +103,6 @@ type GithubSection =
 export type GithubSeal =
   | { readonly kind: "sealed"; readonly by: string; readonly at: string | null }
   | { readonly kind: "needed" };
-
-export const NEEDS_REMAKE =
-  "Nobody is recorded to have set this bot up, so Mate uses it for nothing. An Owner or Admin removes it and adds it again.";
 
 function githubSeal(app: HqGithubApp): GithubSeal {
   return app.sealedBy === null
@@ -361,18 +358,30 @@ export function githubStatus(section: GithubSection): string {
       // A bot nobody set up is used for nothing, whatever it is installed on.
       const used = section.apps.filter((app) => app.seal.kind === "sealed");
       if (used.length === 0) return "Mate's bot isn't in use: nobody is recorded to have set it up";
-      // What people come for: the accounts Mate works in, counted once each; not one GitHub
-      // suspended it on, nor one it did not answer about.
-      const accounts = new Set(
-        used.flatMap((app) =>
-          app.installations.flatMap((one) =>
-            one.account === null || one.suspended ? [] : [one.account],
+      // What people come for: the accounts Mate works in, named once each; not one GitHub
+      // suspended it on, nor one it did not answer about. Then how many of Mate's code
+      // repositories go through them.
+      const accounts = [
+        ...new Set(
+          used.flatMap((app) =>
+            app.installations.flatMap((one) =>
+              one.account === null || one.suspended ? [] : [one.account],
+            ),
           ),
         ),
-      ).size;
-      return accounts === 0
-        ? "Mate's bot is made · no GitHub account added yet"
-        : `Mate works in ${oneOrMany(accounts, "1 GitHub account", `${accounts} GitHub accounts`)}, as a bot of its own`;
+      ];
+      if (accounts.length === 0) return "Mate's bot is made · no GitHub account added yet";
+      const named = listWords(
+        accounts.length <= 3
+          ? accounts
+          : [...accounts.slice(0, 2), `${String(accounts.length - 2)} more`],
+      );
+      const connected = used.reduce((sum, app) => sum + app.uses.length, 0);
+      return `${named} · ${
+        connected === 0
+          ? "no repository connected yet"
+          : oneOrMany(connected, "1 repository", `${connected} repositories`)
+      }`;
     }
   }
 }

@@ -3,14 +3,9 @@
  * organization's Slack app and Discord application, an application's channel on each, its
  * webhooks and schedules, the limits on each task — and what its forms take.
  */
-import {
-  monthSpend,
-  type AutomationAction,
-  type SettingValue,
-  type TaskSourceWrite,
-} from "@t3tools/client-runtime/data";
+import type { AutomationAction, SettingValue, TaskSourceWrite } from "@t3tools/client-runtime/data";
 import type { AutomatedModel } from "@t3tools/shared/openCodeKeyProviders";
-import { listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { listWords } from "@t3tools/shared/listWords";
 import { hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type {
   HqScheduleRule,
@@ -37,11 +32,6 @@ export function sectionState(setting: SettingValue<unknown>): SectionState {
     case "known":
       return "known";
   }
-}
-
-export function slackLine(view: Pick<HqSlackView, "connected" | "workspace">): string {
-  if (!view.connected) return "Not connected";
-  return view.workspace === null ? "Connected" : `Connected to ${view.workspace}`;
 }
 
 /** What the Slack card says while Slack's events are refused for their signature. */
@@ -116,16 +106,6 @@ export function scheduleNextLine(nextAt: string | null, moment: (iso: string) =>
   return nextAt === null ? "Paused" : `Next ${moment(nextAt)}`;
 }
 
-const dollars = (amount: number) =>
-  Number.isInteger(amount) ? `$${String(amount)}` : `$${amount.toFixed(2)}`;
-
-export function limitsLine(limits: Pick<HqTaskLimitsView, "minutes" | "costUsd">): string {
-  const minutes = `${String(limits.minutes)} ${oneOrMany(limits.minutes, "minute", "minutes")} of work`;
-  return limits.costUsd === null
-    ? `A task stops after ${minutes}.`
-    : `A task stops after ${minutes} or ${dollars(limits.costUsd)} of model use.`;
-}
-
 /** What a write under way says on its press's line. */
 export function workingWords(verb: TaskSourceWrite["kind"]): string {
   switch (verb) {
@@ -180,15 +160,6 @@ export function workingWords(verb: TaskSourceWrite["kind"]): string {
     case "task-message":
       return "Sending…";
   }
-}
-
-/** What the organization's automated Mates spent this month, against its budget (`monthSpend`). */
-export function budgetLine(limits: HqTaskLimitsView): string {
-  const { spent, budget, reached } = monthSpend(limits);
-  if (budget === null) return `No monthly budget. ${spent} spent this month.`;
-  return reached
-    ? `${spent} of ${budget} spent this month: no task starts until next month or a higher budget.`
-    : `${spent} of ${budget} spent this month.`;
 }
 
 /** A model's price as Settings says it: "$0.15 in · $0.50 out per million tokens". */
