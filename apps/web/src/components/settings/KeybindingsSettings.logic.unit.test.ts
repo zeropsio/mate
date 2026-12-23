@@ -6,6 +6,7 @@ import {
   buildKeybindingRows,
   commandLabel,
   hostedKeybindings,
+  shortcutGroups,
 } from "./KeybindingsSettings.logic";
 
 // witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | DEFAULT_RESOLVED_KEYBINDINGS.find((entry) => matches(entry) && !isBound(entry)) ?? → DEFAULT_RESOLVED_KEYBINDINGS.find(matches) ??
@@ -44,4 +45,20 @@ it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: 
   const names = offered.map(commandLabel);
   expect(new Set(names).size).toBe(names.length);
   expect(names.filter((name) => /toggle|queued|picker|: Jump/iu.test(name))).toEqual([]);
+});
+
+// witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | if (members.length > 0) entries.push({ kind: "series", name, members }); → for (const member of members) entries.push({ kind: "one", ...member });
+it("TI-SHORTCUT-GROUPS: Shortcuts stand under where they work, choosing model 1 to 9 as one row of its nine in order, and a project's script under Other; breaks: nine near-identical rows bury the list, or a script's shortcut is not listed at all", () => {
+  const keybindings = compileResolvedKeybindingsConfig([
+    ...DEFAULT_KEYBINDINGS,
+    { key: "mod+shift+y", command: "script.deploy.run" },
+  ]);
+  const groups = shortcutGroups(buildKeybindingRows(keybindings, "", "MacIntel"));
+  const model = groups.find(({ title }) => title === "Choosing a model");
+  const series = model?.entries.find((entry) => entry.kind === "series");
+  expect(series?.kind === "series" ? series.members.map(({ name }) => name) : []).toEqual(
+    Array.from({ length: 9 }, (_, index) => `Model ${String(index + 1)}`),
+  );
+  expect(groups.at(-1)?.title).toBe("Other");
+  expect(groups.at(-1)?.entries.map(({ name }) => name)).toEqual(["Run script: Deploy"]);
 });

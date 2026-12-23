@@ -1,24 +1,23 @@
+/**
+ * Settings › Shortcuts: every shortcut by where it works, its keys the press that records new ones;
+ * a run of like ones (model 1 to 9) is one row that opens to each. Find, As a file and Add stand in
+ * the bar. The primary's own server keeps them; the hosted app shows them as they are.
+ */
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { Alert, AlertAction } from "~/components/ui/alert";
 import {
+  ChevronDownIcon,
   EllipsisIcon,
-  FileJsonIcon,
-  InfoIcon,
+  FileCode2Icon,
   PlusIcon,
-  SearchIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
-  type RefObject,
-  Fragment,
   useCallback,
-  useEffect,
   useMemo,
   useReducer,
-  useRef,
   useState,
 } from "react";
 import type {
@@ -45,131 +44,86 @@ import {
   serverEnvironment,
 } from "../../state/server";
 import { usePrimaryEnvironment } from "../../state/environments";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
 import { Input } from "../ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Kbd, KbdGroup } from "../ui/kbd";
+import { List } from "../ui/list";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { ScrollArea } from "../ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { SpinnerOver } from "../ui/spinner";
+import { Text } from "../ui/text";
 import {
-  buildKeybindingRows,
   buildKeybindingCommandOptions,
   commandLabel,
-  hostedKeybindings,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
   keyCap,
+  shortcutGroups,
+  shortcutRows,
   type KeybindingCommandOption,
   type KeybindingRow,
+  type ShortcutEntry,
   whenAstToExpression,
 } from "./KeybindingsSettings.logic";
-import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
+import { SettingsBarEnd } from "./SettingsBar";
+import {
+  SettingsGroup,
+  SettingsLines,
+  SettingsPageContainer,
+  SettingsRow,
+  useSettingsSearchTarget,
+} from "./settingsLayout";
+import { SettingsFind } from "./settingsParts";
 import { searchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { Text } from "~/components/ui/text";
-import { List } from "~/components/ui/list";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 
+const MODIFIER_CAPS = {
+  mac: { mod: "⌘", alt: "⌥", shift: "⇧", ctrl: "⌃" },
+  other: { mod: "Ctrl", alt: "Alt", shift: "⇧", ctrl: "⌃" },
+} as const;
+
 /** A shortcut's keycaps, the key last: a "+" key is a keycap of its own. */
-function KeybindingPill({ parts }: { parts: ReadonlyArray<string> }) {
-  const isMac = navigator.platform.toLowerCase().includes("mac");
-  const modifierParts = parts.slice(0, -1);
+function KeybindingKeys({
+  parts,
+  upTo,
+}: {
+  readonly parts: ReadonlyArray<string>;
+  readonly upTo?: string | undefined;
+}) {
+  const caps = MODIFIER_CAPS[navigator.platform.toLowerCase().includes("mac") ? "mac" : "other"];
   const keyPart = parts.at(-1);
   return (
     <KbdGroup>
-      {modifierParts.map((part) => (
-        <Kbd key={part}>
-          {part === "mod"
-            ? isMac
-              ? "⌘"
-              : "Ctrl"
-            : part === "shift"
-              ? "⇧"
-              : part === "alt"
-                ? isMac
-                  ? "⌥"
-                  : "Alt"
-                : part === "ctrl"
-                  ? "⌃"
-                  : part}
+      {parts.slice(0, -1).map((part) => (
+        <Kbd key={part} tone="plain">
+          {caps[part as keyof typeof caps] ?? part}
         </Kbd>
       ))}
-      {keyPart === undefined ? null : <Kbd key="key">{keyCap(keyPart)}</Kbd>}
+      {keyPart === undefined ? null : <Kbd tone="plain">{keyCap(keyPart)}</Kbd>}
+      {upTo === undefined ? null : (
+        <>
+          <Text variant="note">to</Text>
+          <Kbd tone="plain">{keyCap(upTo)}</Kbd>
+        </>
+      )}
     </KbdGroup>
   );
 }
 
-function ExpandableHeaderSearch({
-  query,
-  onChange,
-  isOpen,
-  onOpenChange,
-  inputRef,
-  collapsedAccessory,
-}: {
-  query: string;
-  onChange: (next: string) => void;
-  isOpen: boolean;
-  onOpenChange: (next: boolean) => void;
-  inputRef?: RefObject<HTMLInputElement | null>;
-  collapsedAccessory?: ReactNode;
-}) {
-  if (!isOpen) {
-    return (
-      <>
-        {collapsedAccessory}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => onOpenChange(true)}
-                aria-label="Search keybindings"
-              >
-                <SearchIcon />
-              </Button>
-            }
-          />
-          <TooltipPopup side="top">Search keybindings</TooltipPopup>
-        </Tooltip>
-      </>
-    );
-  }
-
+/** The keys as one press, or standing alone where they cannot be changed. */
+function KeysFace({ children }: { readonly children: ReactNode }) {
   return (
-    <InputGroup className="w-44">
-      <InputGroupAddon>
-        <SearchIcon aria-hidden className="size-3" />
-      </InputGroupAddon>
-      <InputGroupInput
-        ref={inputRef}
-        autoFocus
-        // Native search inputs clear on Escape even during IME composition.
-        type="text"
-        role="searchbox"
-        value={query}
-        onChange={(event) => onChange(event.currentTarget.value)}
-        onBlur={() => {
-          if (query.length === 0) onOpenChange(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-            event.preventDefault();
-            onChange("");
-            onOpenChange(false);
-          }
-        }}
-        placeholder="Search keybindings"
-        aria-label="Search keybindings"
-        size="compact"
-      />
-    </InputGroup>
+    <span className="flex h-7 items-center rounded-control px-1.5 ring-1 ring-border transition-colors duration-150 ease-out-strong group-hover/keys:bg-item-hover motion-reduce:transition-none">
+      {children}
+    </span>
   );
 }
 
@@ -232,43 +186,42 @@ function rowKeybindingTarget(row: KeybindingRow): ServerRemoveKeybindingInput {
   };
 }
 
-function KeybindingTableRow({
+/** What a row's presses do; none where the shortcuts cannot be changed (the hosted app). */
+export interface ShortcutActions {
+  /** The command of the row whose save or removal is on its way. */
+  readonly saving: KeybindingRow["command"] | null;
+  /** A save or removal refused, said under its row until the next press: "new" for Add's row. */
+  readonly refusal: { readonly command: string; readonly words: string } | null;
+  readonly save: (input: ServerUpsertKeybindingInput) => void;
+  readonly reset: (row: KeybindingRow) => void;
+  readonly remove: (row: KeybindingRow) => void;
+}
+
+/** One shortcut: what it does, and its keys, the press that records new ones. */
+function ShortcutLine({
+  name,
   row,
   allRows,
-  isSaving,
-  onSave,
-  onReset,
-  onRemove,
+  actions,
 }: {
-  row: KeybindingRow;
-  allRows: ReadonlyArray<KeybindingRow>;
-  isSaving: boolean;
-  onSave: (input: ServerUpsertKeybindingInput) => void;
-  onReset: (row: KeybindingRow) => void;
-  onRemove: (row: KeybindingRow) => void;
+  readonly name: string;
+  readonly row: KeybindingRow;
+  readonly allRows: ReadonlyArray<KeybindingRow>;
+  readonly actions: ShortcutActions | null;
 }) {
   const [draft, setDraft] = useReducer(keybindingRowDraftReducer, row, createKeybindingRowDraft);
   const { keyDraft, whenDraft, isRecording, isWhenDraftValid } = draft;
   const whenDraftExpression = whenAstToExpression(whenDraft);
   const isDirty = keyDraft !== row.key || whenDraftExpression !== row.when;
+  const saving = actions?.saving === row.command;
   const canReset = row.source === "Custom" && row.defaultKey !== null;
   const canRemove = row.source !== "Default";
-  const hasRowActions = canReset || canRemove;
-  const showPill = !isRecording && keyDraft === row.key && row.key.length > 0 && !isDirty;
+  const showKeys = !isRecording && keyDraft === row.key && row.key.length > 0 && !isDirty;
   const conflictLabels = keybindingConflictLabels(allRows, {
     rowId: row.id,
     key: keyDraft,
     when: whenDraftExpression,
   });
-
-  const save = () => {
-    onSave({
-      command: row.command,
-      key: keyDraft,
-      when: whenDraftExpression.trim().length > 0 ? whenDraftExpression : undefined,
-      replace: rowKeybindingTarget(row),
-    });
-  };
 
   const captureKeybinding = (event: KeyboardEvent<HTMLInputElement>) => {
     // Tab is recorded like any key while recording; after that it moves focus on.
@@ -284,102 +237,166 @@ function KeybindingTableRow({
   };
 
   return (
-    <div className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15 hover:bg-item-hover">
-      <div className="min-w-0 pr-4">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <div className="min-w-0 font-medium text-foreground">{commandLabel(row.command)}</div>
-        </div>
-      </div>
-      <div className="flex min-w-0 items-center gap-2 pr-4">
-        {showPill ? (
+    <div>
+      <div className="flex min-h-11 items-center gap-2 ps-4 pe-2.5">
+        <span className="min-w-0 flex-1 truncate text-body">{name}</span>
+        {row.kept ? <Badge tone="warning">Browser’s</Badge> : null}
+        <KeybindingConflictWarning labels={conflictLabels} />
+        {actions === null ? (
+          <KeysFace>
+            <KeybindingKeys parts={row.keyParts} />
+          </KeysFace>
+        ) : showKeys ? (
           <Button
-            variant="ghost"
-            size="sm"
-            className="group"
+            aria-label={`Change the shortcut to ${commandLabel(row.command)}, now ${row.label}`}
+            className="group/keys"
             onClick={() => setDraft({ isRecording: true })}
-            aria-label={`Edit shortcut for ${commandLabel(row.command)}`}
+            variant="bare"
           >
-            <KeybindingPill parts={row.keyParts} />
-            <span className="text-3xs uppercase tracking-wider text-muted-foreground/70 opacity-0 transition-opacity duration-150 ease-out-strong group-hover:opacity-100 group-focus-visible:opacity-100">
-              Edit
-            </span>
+            <KeysFace>
+              <KeybindingKeys parts={row.keyParts} />
+            </KeysFace>
           </Button>
         ) : (
-          <Input
-            font="mono"
-            data-keybinding-capture=""
-            autoFocus={isRecording}
-            aria-label={`Keybinding for ${commandLabel(row.command)}`}
-            value={isRecording ? "" : keyDraft}
-            placeholder={isRecording ? "Press shortcut" : "Unassigned"}
-            className="w-44"
-            size="compact"
-            onFocus={() => setDraft({ isRecording: true })}
-            onBlur={() => setDraft({ isRecording: false })}
-            onChange={(event) => setDraft({ keyDraft: event.currentTarget.value })}
-            onKeyDown={captureKeybinding}
-          />
+          <>
+            <span className="grid w-36 max-sm:w-28">
+              <Input
+                aria-label={`Shortcut to ${commandLabel(row.command)}`}
+                autoFocus={isRecording}
+                data-keybinding-capture=""
+                font="mono"
+                onBlur={() => setDraft({ isRecording: false })}
+                onChange={(event) => setDraft({ keyDraft: event.currentTarget.value })}
+                onFocus={() => setDraft({ isRecording: true })}
+                onKeyDown={captureKeybinding}
+                placeholder={isRecording ? "Press keys" : "None"}
+                size="compact"
+                value={isRecording ? "" : keyDraft}
+              />
+            </span>
+            {isDirty ? (
+              <Button
+                disabled={saving || keyDraft.trim().length === 0 || !isWhenDraftValid}
+                onClick={() =>
+                  actions.save({
+                    command: row.command,
+                    key: keyDraft,
+                    when: whenDraftExpression.trim().length > 0 ? whenDraftExpression : undefined,
+                    replace: rowKeybindingTarget(row),
+                  })
+                }
+                size="sm"
+              >
+                <SpinnerOver waitsFor={saving ? "Saving" : undefined}>Save</SpinnerOver>
+              </Button>
+            ) : null}
+          </>
         )}
-        {isDirty ? (
-          <Button
-            size="sm"
-            disabled={isSaving || keyDraft.trim().length === 0 || !isWhenDraftValid}
-            onClick={save}
-          >
-            {isSaving ? "Saving…" : "Save"}
-          </Button>
-        ) : null}
-      </div>
-      <div className="flex items-center justify-end gap-1">
-        <KeybindingConflictWarning labels={conflictLabels} />
-        {hasRowActions ? (
+        {actions !== null && (canReset || canRemove) ? (
           <Menu>
             <MenuTrigger
               render={
                 <Button
-                  type="button"
-                  variant="ghost"
+                  aria-label={`More for ${commandLabel(row.command)}`}
+                  disabled={saving}
                   size="icon-sm"
-                  className="size-7 sm:size-7"
-                  disabled={isSaving}
-                  aria-label={`Actions for ${commandLabel(row.command)}`}
+                  variant="ghost"
                 />
               }
             >
-              <EllipsisIcon className="size-3.5" />
+              <EllipsisIcon />
             </MenuTrigger>
             <MenuPopup align="end">
               {canReset ? (
-                <MenuItem disabled={isSaving} onClick={() => onReset(row)}>
+                <MenuItem disabled={saving} onClick={() => actions.reset(row)}>
                   Reset to default
                 </MenuItem>
               ) : null}
               {canRemove ? (
-                <MenuItem variant="destructive" disabled={isSaving} onClick={() => onRemove(row)}>
+                <MenuItem
+                  disabled={saving}
+                  onClick={() => actions.remove(row)}
+                  variant="destructive"
+                >
                   Remove
                 </MenuItem>
               ) : null}
             </MenuPopup>
           </Menu>
         ) : null}
-        <span className="sr-only">{row.label}</span>
       </div>
+      {actions?.refusal?.command === row.command ? (
+        <RowRefusal words={actions.refusal.words} />
+      ) : null}
     </div>
   );
 }
 
-function NewKeybindingTableRow({
+/**
+ * A run of like shortcuts (model 1 to 9, a period of Usage) as one row: its keys first to last,
+ * opening to each, which changes as any other.
+ */
+function ShortcutSeriesLine({
+  entry,
+  allRows,
+  actions,
+  open: opened,
+}: {
+  readonly entry: Extract<ShortcutEntry, { kind: "series" }>;
+  readonly allRows: ReadonlyArray<KeybindingRow>;
+  readonly actions: ShortcutActions | null;
+  /** Open from the start: a search found its members. */
+  readonly open: boolean;
+}) {
+  const first = entry.members[0]!.row;
+  const last = entry.members.at(-1)!.row;
+  const same =
+    entry.members.length > 1 &&
+    entry.members.every(
+      ({ row }) => row.keyParts.slice(0, -1).join("+") === first.keyParts.slice(0, -1).join("+"),
+    );
+  return (
+    <Collapsible defaultOpen={opened}>
+      <div className="flex min-h-11 items-center gap-2 ps-4 pe-2.5">
+        <CollapsibleTrigger className="group/series flex min-w-0 flex-1 items-center gap-1.5 text-start text-body outline-none focus-visible:underline">
+          <span className="truncate">{entry.name}</span>
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-data-panel-open/series:rotate-180 motion-reduce:transition-none"
+          />
+        </CollapsibleTrigger>
+        <CollapsibleTrigger className="group/keys outline-none" aria-label={`Change ${entry.name}`}>
+          <KeysFace>
+            {same ? (
+              <KeybindingKeys parts={first.keyParts} upTo={last.keyParts.at(-1)} />
+            ) : (
+              <KeybindingKeys parts={first.keyParts} />
+            )}
+          </KeysFace>
+        </CollapsibleTrigger>
+      </div>
+      <CollapsiblePanel>
+        <List className="ms-4" edges="top">
+          {entry.members.map(({ name, row }) => (
+            <ShortcutLine actions={actions} allRows={allRows} key={row.id} name={name} row={row} />
+          ))}
+        </List>
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+/** Add's row: a command, its keys, Save; it goes once saved or cancelled. */
+function NewShortcut({
   commandOptions,
   allRows,
-  isSaving,
-  onSave,
+  actions,
   onCancel,
 }: {
-  commandOptions: ReadonlyArray<KeybindingCommandOption>;
-  allRows: ReadonlyArray<KeybindingRow>;
-  isSaving: boolean;
-  onSave: (input: ServerUpsertKeybindingInput) => void;
-  onCancel: () => void;
+  readonly commandOptions: ReadonlyArray<KeybindingCommandOption>;
+  readonly allRows: ReadonlyArray<KeybindingRow>;
+  readonly actions: ShortcutActions;
+  readonly onCancel: () => void;
 }) {
   const [commandDraft, setCommandDraft] = useState<KeybindingCommand | "">("");
   const [draft, setDraft] = useReducer(keybindingRowDraftReducer, {
@@ -390,21 +407,13 @@ function NewKeybindingTableRow({
   });
   const { keyDraft, whenDraft, isRecording, isWhenDraftValid } = draft;
   const whenDraftExpression = whenAstToExpression(whenDraft);
+  const saving = actions.saving !== null;
   const conflictLabels = keybindingConflictLabels(allRows, {
     rowId: "new",
     key: keyDraft,
     when: whenDraftExpression,
   });
-  const commandLabelText = commandDraft ? commandLabel(commandDraft) : "new keybinding";
-
-  const save = () => {
-    if (!commandDraft) return;
-    onSave({
-      command: commandDraft,
-      key: keyDraft,
-      ...(whenDraftExpression.trim().length > 0 ? { when: whenDraftExpression } : {}),
-    });
-  };
+  const commandLabelText = commandDraft ? commandLabel(commandDraft) : "the new shortcut";
 
   const captureKeybinding = (event: KeyboardEvent<HTMLInputElement>) => {
     // Tab is recorded like any key while recording; after that it moves focus on.
@@ -420,72 +429,187 @@ function NewKeybindingTableRow({
   };
 
   return (
-    <div className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15 hover:bg-item-hover">
-      <div className="min-w-0 pr-4">
-        <Select
-          value={commandDraft}
-          onValueChange={(value) => setCommandDraft(value as KeybindingCommand)}
-        >
-          <SelectTrigger size="compact" className="w-full max-w-60">
-            <SelectValue placeholder="Command" />
-          </SelectTrigger>
-          <SelectContent
-            alignItemWithTrigger={false}
-            matchTriggerWidth={false}
-            className="max-h-72"
+    <SettingsGroup title="New shortcut">
+      <div className="flex flex-wrap items-center gap-2 px-2.5 py-2.5">
+        <span className="grid min-w-0 flex-1 basis-60">
+          <Select
+            onValueChange={(value) => setCommandDraft(value as KeybindingCommand)}
+            value={commandDraft}
           >
-            {commandOptions.map((command) => (
-              <SelectItem key={command} value={command} className="w-full">
-                <span className="truncate">{commandLabel(command)}</span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="flex min-w-0 items-center gap-2 pr-4">
-        <Input
-          font="mono"
-          data-keybinding-capture=""
-          aria-label={`Keybinding for ${commandLabelText}`}
-          value={isRecording ? "" : keyDraft}
-          placeholder={isRecording ? "Press shortcut" : "Unassigned"}
-          size="compact"
-          className="w-44"
-          onFocus={() => setDraft({ isRecording: true })}
-          onBlur={() => setDraft({ isRecording: false })}
-          onChange={(event) => setDraft({ keyDraft: event.currentTarget.value })}
-          onKeyDown={captureKeybinding}
-        />
-        <Button
-          size="sm"
-          disabled={isSaving || !commandDraft || keyDraft.trim().length === 0 || !isWhenDraftValid}
-          onClick={save}
-        >
-          {isSaving ? "Saving…" : "Save"}
-        </Button>
-      </div>
-      <div className="flex items-center justify-end gap-1">
+            <SelectTrigger aria-label="What it does" size="compact">
+              <SelectValue placeholder="What it does" />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false} matchTriggerWidth={false}>
+              {commandOptions.map((command) => (
+                <SelectItem key={command} value={command}>
+                  {commandLabel(command)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </span>
         <KeybindingConflictWarning labels={conflictLabels} />
+        <span className="grid w-36">
+          <Input
+            aria-label={`Shortcut to ${commandLabelText}`}
+            data-keybinding-capture=""
+            font="mono"
+            onBlur={() => setDraft({ isRecording: false })}
+            onChange={(event) => setDraft({ keyDraft: event.currentTarget.value })}
+            onFocus={() => setDraft({ isRecording: true })}
+            onKeyDown={captureKeybinding}
+            placeholder={isRecording ? "Press keys" : "Keys"}
+            size="compact"
+            value={isRecording ? "" : keyDraft}
+          />
+        </span>
+        <Button
+          disabled={saving || !commandDraft || keyDraft.trim().length === 0 || !isWhenDraftValid}
+          onClick={() => {
+            if (!commandDraft) return;
+            actions.save({
+              command: commandDraft,
+              key: keyDraft,
+              ...(whenDraftExpression.trim().length > 0 ? { when: whenDraftExpression } : {}),
+            });
+          }}
+          size="sm"
+        >
+          <SpinnerOver waitsFor={saving ? "Saving" : undefined}>Save</SpinnerOver>
+        </Button>
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="size-7"
-                disabled={isSaving}
-                aria-label="Cancel new keybinding"
+                aria-label="Cancel the new shortcut"
+                disabled={saving}
                 onClick={onCancel}
+                size="icon-sm"
+                variant="ghost"
               />
             }
           >
-            <XIcon className="size-3.5" />
+            <XIcon />
           </TooltipTrigger>
           <TooltipPopup side="top">Cancel</TooltipPopup>
         </Tooltip>
       </div>
-    </div>
+      {actions.refusal?.command === "new" ? <RowRefusal words={actions.refusal.words} /> : null}
+    </SettingsGroup>
+  );
+}
+
+/** How the browser stands toward the shortcuts: none in the desktop app. */
+export interface BrowserKeeps {
+  /** How many of the shortcuts listed it keeps for itself. */
+  readonly count: number;
+  /** A Mac with a mouse, for which the Mac app is. */
+  readonly mac: boolean;
+}
+
+/** The page itself, as its flow draws it. */
+export function ShortcutsView({
+  rows,
+  allRows,
+  browser,
+  query,
+  adding,
+  commandOptions,
+  actions,
+  onCancelAdding,
+}: {
+  /** The shortcuts found. */
+  readonly rows: ReadonlyArray<KeybindingRow>;
+  /** Every shortcut, which a new key may clash with. */
+  readonly allRows: ReadonlyArray<KeybindingRow>;
+  readonly browser: BrowserKeeps | null;
+  readonly query: string;
+  readonly adding: boolean;
+  readonly commandOptions: ReadonlyArray<KeybindingCommandOption>;
+  readonly actions: ShortcutActions | null;
+  readonly onCancelAdding: () => void;
+}) {
+  const setting = searchableSetting("keybindings");
+  const anchor = useSettingsSearchTarget<HTMLDivElement>(setting.id);
+  const groups = useMemo(() => shortcutGroups(rows), [rows]);
+  const searching = query.trim().length > 0;
+  return (
+    <>
+      {browser === null ? null : (
+        <SettingsLines>
+          <SettingsRow
+            control={
+              browser.mac ? (
+                <Button
+                  render={<a href={`${appBasePath()}/mac`} rel="noreferrer" target="_blank" />}
+                  size="sm"
+                  variant="secondary"
+                >
+                  Get the app
+                </Button>
+              ) : undefined
+            }
+            description={browser.mac ? "The Mac app has them all" : undefined}
+            title={
+              browser.count === 0
+                ? "Your browser keeps some shortcuts for itself"
+                : oneOrMany(
+                    browser.count,
+                    "Your browser keeps one shortcut for itself",
+                    `Your browser keeps ${String(browser.count)} shortcuts for itself`,
+                  )
+            }
+          />
+        </SettingsLines>
+      )}
+      {adding && actions !== null ? (
+        <NewShortcut
+          actions={actions}
+          allRows={allRows}
+          commandOptions={commandOptions}
+          onCancel={onCancelAdding}
+        />
+      ) : null}
+      <div id={setting.id} ref={anchor} tabIndex={-1}>
+        {groups.length === 0 ? (
+          <Card size="rows">
+            <EmptyState size="row">
+              {searching ? `No shortcut matches “${query.trim()}”` : "No shortcuts"}
+            </EmptyState>
+          </Card>
+        ) : (
+          <div className="grid items-start gap-x-6 gap-y-12 lg:grid-cols-2">
+            {groups.map((group) => (
+              <SettingsGroup bare key={group.title} title={group.title}>
+                <Card>
+                  <List>
+                    {group.entries.map((entry) =>
+                      entry.kind === "one" ? (
+                        <ShortcutLine
+                          actions={actions}
+                          allRows={allRows}
+                          key={entry.row.id}
+                          name={entry.name}
+                          row={entry.row}
+                        />
+                      ) : (
+                        <ShortcutSeriesLine
+                          actions={actions}
+                          allRows={allRows}
+                          entry={entry}
+                          key={entry.name}
+                          open={searching}
+                        />
+                      ),
+                    )}
+                  </List>
+                </Card>
+              </SettingsGroup>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -505,52 +629,20 @@ export function KeybindingsSettingsPanel() {
     availableEditors,
   );
   const [query, setQuery] = useState("");
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const [savingCommand, setSavingCommand] = useState<KeybindingCommand | null>(null);
   const [isAddingBinding, setIsAddingBinding] = useState(false);
-  // A save or removal HQ refused, said under its row until the next press (§9 Answered).
-  const [refusal, setRefusal] = useState<{
-    /** The row's command, or "new" for the row being added. */
-    readonly command: string;
-    readonly words: string;
-  } | null>(null);
+  // A save or removal the server refused, said under its row until the next press (§9 Answered).
+  const [refusal, setRefusal] = useState<ShortcutActions["refusal"]>(null);
   const hosted = isHostedStaticApp();
+  const allRows = useMemo(
+    () => shortcutRows(keybindings, "", navigator.platform, hosted),
+    [hosted, keybindings],
+  );
   const rows = useMemo(
-    () =>
-      buildKeybindingRows(
-        hosted ? hostedKeybindings(keybindings, navigator.platform) : keybindings,
-        query,
-        navigator.platform,
-      ),
+    () => shortcutRows(keybindings, query, navigator.platform, hosted),
     [hosted, keybindings, query],
   );
   const commandOptions = useMemo(() => buildKeybindingCommandOptions(keybindings), [keybindings]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      const isMod = event.metaKey || event.ctrlKey;
-      if (!isMod || event.altKey || event.key.toLowerCase() !== "f") return;
-
-      const target = event.target;
-      if (
-        target !== searchInputRef.current &&
-        target instanceof HTMLElement &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
-      ) {
-        return;
-      }
-
-      event.preventDefault();
-      setIsSearchOpen(true);
-      requestAnimationFrame(() => {
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-      });
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
 
   const openKeybindingsFile = useCallback(() => {
     if (!keybindingsConfigPath) return;
@@ -568,7 +660,7 @@ export function KeybindingsSettingsPanel() {
     })();
   }, [keybindingsConfigPath, openInPreferredEditor]);
 
-  // Only the new keybinding row's own save closes it; saving another row keeps its draft.
+  // Only the new shortcut's own save closes its row; saving another row keeps its draft.
   const saveKeybinding = useCallback(
     (input: ServerUpsertKeybindingInput, closesNewRow = false) => {
       if (!primaryEnvironment) return;
@@ -642,151 +734,67 @@ export function KeybindingsSettingsPanel() {
     [saveKeybinding],
   );
 
-  const bindingsCount = (
-    <span className="text-2xs text-muted-foreground">
-      {rows.length + (isAddingBinding ? 1 : 0)}{" "}
-      {oneOrMany(rows.length + (isAddingBinding ? 1 : 0), "binding", "bindings")}
-    </span>
+  const actions = useMemo(
+    (): ShortcutActions | null =>
+      hosted
+        ? null
+        : {
+            saving: savingCommand,
+            refusal,
+            save: (input) => saveKeybinding(input, input.replace === undefined),
+            reset: resetKeybinding,
+            remove: removeKeybinding,
+          },
+    [hosted, refusal, removeKeybinding, resetKeybinding, saveKeybinding, savingCommand],
   );
 
   return (
-    <SettingsPageContainer width="wide">
-      <SettingsSection
-        {...searchableSetting("keybindings")}
-        headerAction={
-          <div className="flex items-center gap-1.5">
-            <ExpandableHeaderSearch
-              query={query}
-              onChange={setQuery}
-              isOpen={isSearchOpen}
-              onOpenChange={setIsSearchOpen}
-              inputRef={searchInputRef}
-              collapsedAccessory={bindingsCount}
-            />
-            {hosted ? null : (
-              <>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => setIsAddingBinding(true)}
-                        aria-label="Add keybinding"
-                      >
-                        <PlusIcon />
-                      </Button>
-                    }
-                  />
-                  <TooltipPopup side="top">Add keybinding</TooltipPopup>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        disabled={!keybindingsConfigPath}
-                        onClick={openKeybindingsFile}
-                        aria-label="Open keybindings.json"
-                      >
-                        <FileJsonIcon />
-                      </Button>
-                    }
-                  />
-                  <TooltipPopup side="top">Open keybindings.json</TooltipPopup>
-                </Tooltip>
-              </>
-            )}
-          </div>
+    <SettingsPageContainer>
+      <SettingsBarEnd>
+        <SettingsFind label="Find a shortcut" onChange={setQuery} value={query} />
+        {hosted ? null : (
+          <>
+            <Button
+              disabled={!keybindingsConfigPath}
+              onClick={openKeybindingsFile}
+              size="sm"
+              variant="ghost"
+            >
+              <FileCode2Icon />
+              <span className="max-sm:hidden">As a file</span>
+            </Button>
+            <Button
+              aria-label="Add a shortcut"
+              onClick={() => setIsAddingBinding(true)}
+              size="sm"
+              variant="secondary"
+            >
+              <PlusIcon />
+              <span className="max-sm:hidden">Add</span>
+            </Button>
+          </>
+        )}
+      </SettingsBarEnd>
+      <ShortcutsView
+        actions={actions}
+        adding={isAddingBinding}
+        allRows={allRows}
+        browser={
+          isElectron ? null : { count: allRows.filter((row) => row.kept).length, mac: onMac() }
         }
-      >
-        {!isElectron ? (
-          <Alert icon={<InfoIcon />} surface="band" variant="warning">
-            Your browser keeps some shortcuts for itself.
-            {onMac() ? " The Mac app has them all." : ""}
-            {onMac() ? (
-              <AlertAction>
-                <Button
-                  render={<a href={`${appBasePath()}/mac`} rel="noreferrer" target="_blank" />}
-                  size="sm"
-                  variant="link"
-                >
-                  Get the Mac app
-                </Button>
-              </AlertAction>
-            ) : null}
-          </Alert>
-        ) : null}
-
-        <ScrollArea
-          radius="none"
-          chainVerticalScroll
-          scrollFade
-          hideScrollbars
-          className="w-full max-w-full"
-        >
-          <List className="min-w-[320px]">
-            <div className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] bg-muted/25 px-4 py-2 text-2xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <div>Command</div>
-              <div>Keybinding</div>
-              <div>{hosted ? null : "Status"}</div>
-            </div>
-            {isAddingBinding ? (
-              <NewKeybindingTableRow
-                commandOptions={commandOptions}
-                allRows={rows}
-                isSaving={savingCommand !== null}
-                onSave={(input) => saveKeybinding(input, true)}
-                onCancel={() => setIsAddingBinding(false)}
-              />
-            ) : null}
-            {isAddingBinding && refusal?.command === "new" ? (
-              <RowRefusal words={refusal.words} />
-            ) : null}
-            {rows.map((row) =>
-              hosted ? (
-                <div
-                  key={row.id}
-                  className="grid grid-cols-[minmax(140px,1.1fr)_minmax(120px,1fr)_60px] items-center px-4 py-1.5 text-body even:bg-muted/15"
-                >
-                  <div className="min-w-0 pr-4 font-medium">{commandLabel(row.command)}</div>
-                  <div className="pr-4">
-                    <KeybindingPill parts={row.keyParts} />
-                  </div>
-                </div>
-              ) : (
-                <Fragment key={row.id}>
-                  <KeybindingTableRow
-                    row={row}
-                    allRows={rows}
-                    isSaving={savingCommand === row.command}
-                    onSave={saveKeybinding}
-                    onReset={resetKeybinding}
-                    onRemove={removeKeybinding}
-                  />
-                  {refusal?.command === row.command ? <RowRefusal words={refusal.words} /> : null}
-                </Fragment>
-              ),
-            )}
-            {rows.length === 0 && !isAddingBinding ? (
-              <Text className="px-4 py-12 text-center" render={<div />} variant="description">
-                No keybindings match your search.
-              </Text>
-            ) : null}
-          </List>
-        </ScrollArea>
-      </SettingsSection>
+        commandOptions={commandOptions}
+        onCancelAdding={() => setIsAddingBinding(false)}
+        query={query}
+        rows={rows}
+      />
     </SettingsPageContainer>
   );
 }
 
-/** A keybinding's save or removal refused, said under its row. */
+/** A shortcut's save or removal refused, said under its row. */
 function RowRefusal({ words }: { readonly words: string }) {
   return (
-    <div className="px-4 pb-1.5">
+    <div className="ps-4 pe-2.5 pb-2.5">
       <Failure cause={words} role="alert" size="line" />
     </div>
   );

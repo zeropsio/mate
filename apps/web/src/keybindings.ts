@@ -306,6 +306,23 @@ const LOCAL_WORKSPACE_SHORTCUTS: ReadonlySet<KeybindingCommand> = new Set([
 
 const SHELL_WHEN_CONTEXT = { isDesktop: isElectron, isWeb: !isElectron };
 
+/**
+ * A shortcut the hosted app would offer but the browser keeps for its own windows and tabs: the
+ * page names it, and that the Mac app has it.
+ */
+export function browserKeepsKeybinding(
+  binding: Parameters<typeof hostedKeybindingAvailable>[0],
+  platform: string,
+) {
+  return (
+    !isElectron &&
+    !LOCAL_WORKSPACE_SHORTCUTS.has(binding.command) &&
+    browserKeepsShortcut(binding.shortcut, platform) &&
+    (binding.whenAst === undefined ||
+      evaluateWhenNode(binding.whenAst, SHELL_WHEN_CONTEXT) !== false)
+  );
+}
+
 export function hostedKeybindingAvailable(binding: ResolvedKeybindingRule, platform: string) {
   if (LOCAL_WORKSPACE_SHORTCUTS.has(binding.command)) return false;
   if (!isElectron && browserKeepsShortcut(binding.shortcut, platform)) return false;

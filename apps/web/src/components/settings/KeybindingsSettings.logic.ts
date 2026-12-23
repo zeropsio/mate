@@ -8,7 +8,11 @@ import {
 } from "@t3tools/contracts";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 
-import { formatShortcutLabel, hostedKeybindingAvailable } from "../../keybindings";
+import {
+  browserKeepsKeybinding,
+  formatShortcutLabel,
+  hostedKeybindingAvailable,
+} from "../../keybindings";
 import { isMacPlatform } from "../../lib/utils";
 import { METRIC_OPTIONS, WINDOW_OPTIONS } from "../usage/usageShortcuts";
 
@@ -28,6 +32,8 @@ export interface KeybindingRow {
   readonly defaultWhen: string;
   readonly binding: ResolvedKeybindingRule;
   readonly conflicts: ReadonlyArray<string>;
+  /** The browser keeps it for its own windows and tabs: the page never receives it. */
+  readonly kept: boolean;
 }
 
 export type KeybindingCommandOption = KeybindingCommand;
@@ -219,6 +225,29 @@ export function hostedKeybindings(keybindings: ResolvedKeybindingsConfig, platfo
   return keybindings.filter((binding) => hostedKeybindingAvailable(binding, platform));
 }
 
+/**
+ * The shortcuts Settings lists: in the hosted app those it offers and those the browser keeps for
+ * itself, named so; elsewhere every one the primary's server holds. `query` narrows them.
+ */
+export function shortcutRows(
+  keybindings: ResolvedKeybindingsConfig,
+  query: string,
+  platform: string,
+  hosted: boolean,
+): ReadonlyArray<KeybindingRow> {
+  return buildKeybindingRows(
+    hosted
+      ? keybindings.filter(
+          (binding) =>
+            hostedKeybindingAvailable(binding, platform) ||
+            browserKeepsKeybinding(binding, platform),
+        )
+      : keybindings,
+    query,
+    platform,
+  );
+}
+
 export function buildKeybindingRows(
   keybindings: ResolvedKeybindingsConfig,
   query: string,
@@ -245,6 +274,7 @@ export function buildKeybindingRows(
         defaultWhen: whenAstToExpression(defaultBinding?.whenAst),
         binding,
         conflicts: [],
+        kept: browserKeepsKeybinding(binding, platform),
       } satisfies KeybindingRow,
     ];
   });
@@ -375,4 +405,134 @@ export function keybindingFromKeyboardEvent(
   if (event.shiftKey) parts.push("shift");
   parts.push(keyToken);
   return parts.join("+");
+}
+
+/** A shortcut on Shortcuts: one command's key, or a run of like ones (model 1 to 9) as one row. */
+export type ShortcutEntry =
+  | { readonly kind: "one"; readonly name: string; readonly row: KeybindingRow }
+  | {
+      readonly kind: "series";
+      readonly name: string;
+      readonly members: ReadonlyArray<{ readonly name: string; readonly row: KeybindingRow }>;
+    };
+
+export interface ShortcutGroup {
+  readonly title: string;
+  readonly entries: ReadonlyArray<ShortcutEntry>;
+}
+
+/** A run of like commands: its one name, and each member's own. */
+interface ShortcutSeries {
+  readonly prefix: string;
+  readonly name: string;
+  readonly member: (command: string) => string;
+}
+
+/**
+ * Where each shortcut works, in order, and its name there: a name its group's title completes
+ * ("Open the list" under Choosing a model). A run of like commands is named once.
+ */
+const SHORTCUT_GROUPS: ReadonlyArray<{
+  readonly title: string;
+  readonly items: ReadonlyArray<readonly [command: string, name: string] | ShortcutSeries>;
+}> = [
+  {
+    title: "Everywhere",
+    items: [
+      ["commandPalette.toggle", "Search"],
+      ["sidebar.toggle", "Show or hide the menu"],
+      ["chat.new", "Start a new conversation"],
+      ["navigation.back", "Go back"],
+      ["navigation.forward", "Go forward"],
+      ["usage.open", "Open Usage"],
+      ["appearance.cycle", "Light, dark or as your system"],
+    ],
+  },
+  {
+    title: "In a conversation",
+    items: [
+      ["thread.steerQueuedMessage", "Send the waiting message now"],
+      ["composer.stash", "Set your message aside"],
+      ["thread.undo", "Undo what you just did"],
+      ["thread.stop", "Stop the Mate"],
+      ["rightPanel.toggle", "Show or hide the side panel"],
+      ["rightPanel.toggleMaximized", "Make the side panel fill the page"],
+      ["diff.toggle", "Show or hide the changed files"],
+      ["filePicker.toggle", "Find a file"],
+      ["projectSearch.toggle", "Search inside the code"],
+    ],
+  },
+  {
+    title: "Choosing a model",
+    items: [
+      ["modelPicker.toggle", "Open the list"],
+      ["composer.effort", "How hard it thinks"],
+      ["composer.mode", "What it may do without asking"],
+      {
+        prefix: "modelPicker.jump.",
+        name: "Pick a model in the list",
+        member: (command) => `Model ${command.slice("modelPicker.jump.".length)}`,
+      },
+      ["modelPicker.nextProvider", "Next coding agent"],
+      ["modelPicker.previousProvider", "Previous coding agent"],
+    ],
+  },
+  {
+    title: "On Usage",
+    items: [
+      ...METRIC_OPTIONS.map(({ command, label }) => [command, label] as const),
+      {
+        prefix: "usage.period.",
+        name: "Its period",
+        member: (command) =>
+          WINDOW_OPTIONS.find((option) => option.command === command)?.label ?? command,
+      },
+    ],
+  },
+];
+
+/** The order a run's members keep: model 1 to 9, a day to a quarter. */
+const SERIES_ORDER: ReadonlyArray<string> = [
+  ...Array.from({ length: 9 }, (_, index) => `modelPicker.jump.${String(index + 1)}`),
+  ...WINDOW_OPTIONS.map(({ command }) => command),
+];
+
+/**
+ * The shortcuts by where they work, each group in its own order; a command no group names (a
+ * project's script) stands under Other by its full name. A group with nothing left is left out.
+ */
+export function shortcutGroups(rows: ReadonlyArray<KeybindingRow>): ReadonlyArray<ShortcutGroup> {
+  const placed = new Set<KeybindingRow>();
+  const groups = SHORTCUT_GROUPS.map(({ title, items }): ShortcutGroup => {
+    const entries: ShortcutEntry[] = [];
+    for (const item of items) {
+      if (!("prefix" in item)) {
+        const [command, name] = item;
+        for (const row of rows)
+          if (row.command === command) {
+            entries.push({ kind: "one", name, row });
+            placed.add(row);
+          }
+        continue;
+      }
+      const { prefix, name, member } = item;
+      const members = rows
+        .filter((row) => String(row.command).startsWith(prefix))
+        .toSorted(
+          (left, right) =>
+            SERIES_ORDER.indexOf(String(left.command)) -
+            SERIES_ORDER.indexOf(String(right.command)),
+        )
+        .map((row) => ({ name: member(String(row.command)), row }));
+      for (const { row } of members) placed.add(row);
+      if (members.length > 0) entries.push({ kind: "series", name, members });
+    }
+    return { title, entries };
+  });
+  const other = rows
+    .filter((row) => !placed.has(row))
+    .map((row): ShortcutEntry => ({ kind: "one", name: commandLabel(row.command), row }));
+  return [...groups, { title: "Other", entries: other }].filter(
+    ({ entries }) => entries.length > 0,
+  );
 }

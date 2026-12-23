@@ -198,6 +198,27 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Settings › Shortcuts lists the shortcuts a Mate has, by where each works, its clashes, its
+    // default and whether the browser keeps it; the page renders these rows and records keys.
+    concept: "the shortcuts Settings lists",
+    owner: [`${WEB}/components/settings/KeybindingsSettings.logic.ts`],
+    answer: [
+      "shortcutRows",
+      "shortcutGroups",
+      "ShortcutEntry",
+      "ShortcutGroup",
+      "KeybindingRow",
+      "KeybindingCommandOption",
+      "buildKeybindingCommandOptions",
+      "commandLabel",
+      "keybindingConflictLabels",
+      "keybindingFromKeyboardEvent",
+      "keyCap",
+      "whenAstToExpression",
+    ],
+    derive: [],
+  },
+  {
     // What was asked, and the files begun for its answer, outlive the question's own id: the Mate
     // asks the same one anew when it goes on.
     concept: "a question's half-made answer",

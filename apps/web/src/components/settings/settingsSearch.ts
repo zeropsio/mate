@@ -214,8 +214,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "keybindings",
-    title: "Keybindings",
+    title: "Shortcuts",
     to: "/settings/keybindings",
+    searchTerms: ["keybindings keyboard keys hotkeys record reset"],
   },
   {
     id: "providers",
