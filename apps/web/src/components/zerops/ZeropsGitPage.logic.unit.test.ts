@@ -6,6 +6,7 @@ import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 import { changeOffers } from "~/zerops/useChangeOffers";
 import {
   gitPageOverview,
+  gitPageRepositories,
   gitPageState,
   repositoryWhere,
   type GitPageApp,
@@ -14,13 +15,6 @@ import {
 
 const remote = (url: string): NonNullable<GitRepositoryFacts["remote"]> => ({
   url,
-  repositoryId: null,
-  keptAt: "2026-11-20T00:00:00Z",
-  keptBy: "p1",
-  expiresAt: null,
-  invalidSince: null,
-  via: "token",
-  githubAppId: null,
 });
 const updatedAt = "2026-11-20T00:00:00Z";
 
@@ -329,4 +323,26 @@ it("MN180: A Git tab with no rows or pending reads shows its empty state beside 
   });
   expect(filtered.empty).toBe("filter");
   expect(filtered.showingLastReadList).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsGitPage.logic.ts | : list.complete && repositories === undefined → : repositories === undefined
+it("MN-ONE-LIST: Git reads each project's repositories from HQ's one list, waits while HQ has not answered it, and leaves out a project the whole list does not name, except the open one; breaks: the page asks HQ once a project, a project still being read is gone, or a refused list reads as no projects", () => {
+  const repos = [{ name: "web", updatedAt, remote: null }];
+  const unread = { repositories: undefined, failure: undefined };
+  const list = { apps: { shop: repos }, complete: true, failure: null };
+  const read = (over: Partial<Parameters<typeof gitPageRepositories>[0]> = {}) =>
+    gitPageRepositories({ appId: "shop", selected: false, detail: unread, list, ...over });
+  expect(read()).toEqual({ repositories: repos, failure: undefined });
+  expect(read({ appId: "new" }).failure?.kind).toBe("denied");
+  expect(read({ appId: "new", selected: true })).toEqual(unread);
+  expect(read({ appId: "new", list: { ...list, complete: false } })).toEqual(unread);
+  expect(read({ list: { ...list, failure: "HQ is away" } })).toEqual({
+    repositories: repos,
+    failure: { kind: "failed", message: "HQ is away" },
+  });
+  expect(
+    read({ selected: true, list: { ...list, failure: "HQ is away" } }).failure,
+  ).toBeUndefined();
+  const own = [{ name: "api", updatedAt }];
+  expect(read({ detail: { ...unread, repositories: own } }).repositories).toBe(own);
 });

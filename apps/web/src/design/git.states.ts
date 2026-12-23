@@ -26,7 +26,6 @@ export default {
     { id: "reader", label: "Read-only Git", shows: "read" },
     { id: "search", label: "Filter with matches", shows: "read" },
     { id: "search-none", label: "Filter without matches", shows: "read" },
-    { id: "reading", label: "Part of the list has arrived", shows: "read" },
     { id: "unread", label: "First read in progress", shows: "unread" },
     { id: "unread-failure", label: "First read failed", shows: "unread" },
     { id: "read-failure", label: "Last read with a failure", shows: "read" },

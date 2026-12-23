@@ -4,8 +4,7 @@
  *
  * Not a project's flow: that is `projectFlow.ts`, one application at a time. This is the
  * account-wide answer to "what is open, anywhere I can see", from what HQ says: each
- * application's repositories (`GET /api/apps/:appId/repos`) and the changes open in them, down its
- * stream.
+ * application's repositories and the changes open in them, down its stream.
  *
  * Pure: no network, no clock, no platform globals (rule R1).
  *
@@ -18,10 +17,12 @@ import { changeWorkKey } from "@t3tools/shared/hqWork";
 import { flowStandingLine, markedLine, type ChangeStandingLine } from "./mateNextStep.ts";
 import { codeStandingLine, type CodeStanding } from "./codeStanding.ts";
 
-export type GitRepositoryFacts = Pick<
+export interface GitRepositoryFacts extends Pick<
   RepoListEntry,
-  "remote" | "follows" | "updatedAt" | "usedBytes"
->;
+  "follows" | "updatedAt" | "usedBytes"
+> {
+  readonly remote?: { readonly url: string } | null;
+}
 
 /** An open change on a repository's row: the flow's own, and its number with its Mate's name. */
 export interface GitOverviewChange {

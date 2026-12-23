@@ -7,6 +7,7 @@
  * reads each have a visible state; a failed read stands beside whatever else was read.
  */
 import type { HqAppFailure } from "@t3tools/client-runtime/data";
+import type { OrganizationRepositoriesRead } from "@t3tools/client-runtime/data/projections/project";
 import {
   gitOverview,
   gitOverviewGroups,
@@ -43,6 +44,41 @@ export interface GitPageApp {
   /** Its repositories, as HQ last listed them with its releases; `undefined` until it answered. */
   readonly repositories: ReadonlyArray<{ readonly name: string } & GitRepositoryFacts> | undefined;
   readonly failure: HqAppFailure | undefined;
+}
+
+/** Why an application's repositories could not be read: none of this person's, or a failed read. */
+interface RepositoriesFailure {
+  readonly kind: "denied" | "failed";
+  readonly code?: string;
+  readonly message: string;
+}
+
+/**
+ * An application's repositories: as its own detail says them where the page is open on it
+ * (`selected`), else as HQ's one list does. One missing from the whole list is not this person's to
+ * see; of the selected one its own detail alone says why it could not be read.
+ */
+export function gitPageRepositories<Repositories>(input: {
+  readonly appId: string;
+  readonly selected: boolean;
+  readonly detail: {
+    readonly repositories: Repositories | undefined;
+    readonly failure: RepositoriesFailure | undefined;
+  };
+  readonly list: OrganizationRepositoriesRead;
+}) {
+  const { appId, selected, detail, list } = input;
+  const repositories = detail.repositories ?? list.apps[appId];
+  const failure: RepositoriesFailure | undefined =
+    detail.failure ??
+    (selected
+      ? undefined
+      : list.failure !== null
+        ? { kind: "failed", message: list.failure }
+        : list.complete && repositories === undefined
+          ? { kind: "denied", message: "" }
+          : undefined);
+  return { repositories, failure };
 }
 
 export type GitPageState = { readonly deniedAppIds?: ReadonlySet<string> } & (

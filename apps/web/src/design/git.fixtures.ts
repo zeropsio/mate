@@ -1,5 +1,4 @@
 import { ZeropsUserId } from "@t3tools/contracts";
-import type { StreamFault } from "@t3tools/client-runtime/data";
 import type { HqChange, RepoListEntry } from "@t3tools/shared/hqChanges";
 
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
@@ -20,6 +19,7 @@ type KeptQuestion = Extract<Row, { family: "hqKeptGit" }>["value"];
 type Session = Pick<ZeropsSessionValue, "status" | "user" | "activeOrganization">;
 
 const orgId = "git-fixture";
+const listScope = `hq:${orgId}:hq-repositories:${orgId}` as const;
 const at = "2026-11-25T12:00:00Z";
 const user = { id: ZeropsUserId.make("git-viewer"), email: "reviewer@example.test" };
 const hqRevision = { kind: "hq", incarnation: "git-fixture", revision: 1 } as const;
@@ -143,20 +143,33 @@ function detail(
   );
 }
 
-function detailFailure(
-  appId: string,
-  fault: StreamFault = {
-    outcome: "transient",
-    message: "Couldn't read the latest changes from HQ.",
-  },
-): Commit {
+/** HQ's one list of every project's repositories, as the projects' own details name them. */
+function listed(details: ReadonlyArray<Baseline>): Baseline {
+  const rows = details.flatMap(({ rows }) =>
+    rows.flatMap((row): ReadonlyArray<Row> => {
+      if (row.family !== "hqAppDetail" || row.value.kind !== "repos") return [];
+      const id = row.id.split("/")[0]!;
+      const repos = row.value.value.map(({ name, updatedAt, follows, usedBytes }) => ({
+        name,
+        updatedAt,
+        remote: null,
+        ...(follows === undefined ? {} : { follows }),
+        ...(usedBytes === undefined ? {} : { usedBytes }),
+      }));
+      return [{ family: "hqRepositories", id, value: { id, repos }, revision: hqRevision }];
+    }),
+  );
+  return baseline(listScope, rows);
+}
+
+function readFailure(scope: Baseline["scope"]): Commit {
   return {
     kind: "stream",
-    key: `hq:${orgId}:hq-app-detail:${appId}`,
+    key: scope,
     now: 0,
     event: {
       kind: "fault",
-      fault,
+      fault: { outcome: "transient", message: "Couldn't read the latest changes from HQ." },
       jitter: 0,
     },
   };
@@ -298,6 +311,7 @@ const projects = [
   { ...project("chief-project", "Chief · Ada"), tagList: ["mate", "chief"] },
 ];
 const details = [storeDetail, harborDetail, docsDetail, chiefDetail, archiveDetail, setupDetail];
+const list = listed(details);
 const readerStoreChanges = storeChanges.map(readerChange);
 const readerHarborChanges = harborChanges.map(readerChange);
 
@@ -334,7 +348,7 @@ const refused: Commit = {
 };
 const unconfirmed: Commit = { kind: "operation-uncertain", requestId };
 const askedApps = [...apps, old];
-const askedDetails = [...details, oldDetail, asked];
+const askedDetails = [listed([...details, oldDetail]), asked];
 
 const deletion = { kind: "app_deletion", phase: "accepted", at, acceptedAt: at };
 const deleting = { ...app("deleting", "Pilot"), operation: { ...deletion, id: "deletion-1" } };
@@ -368,6 +382,7 @@ const waitingDetail = detail("waiting", [repo("group", 512), repo("workbench", 7
 
 const paymentsMateId = "payments-mate";
 const payments = app("private", "Payments", [paymentsMateId]);
+const paymentsDetail = detail("private", [repo("group", 512), repo("payments", 1_900_000)]);
 
 const longName = app(
   "long",
@@ -398,32 +413,24 @@ const oneDetail = detail("one", [
 ]);
 
 export const gitFixtures = {
-  default: fixture("/git", apps, projects, details),
-  one: fixture("/git", [one], [project("one-mate", "Ferry times Mate")], [oneDetail]),
+  default: fixture("/git", apps, projects, [list]),
+  one: fixture("/git", [one], [project("one-mate", "Ferry times Mate")], [listed([oneDetail])]),
   "long-names": fixture(
     "/git",
     [...apps, longName],
     [...projects, longMate],
-    [...details, longDetail],
+    [listed([...details, longDetail])],
   ),
-  "open-changes": fixture("/git?tab=open", apps, projects, details),
-  "open-changes-empty": fixture("/git?tab=open", [docs], [docsMate], [docsDetail]),
+  "open-changes": fixture("/git?tab=open", apps, projects, [list]),
+  "open-changes-empty": fixture("/git?tab=open", [docs], [docsMate], [listed([docsDetail])]),
   "no-access-left-out": fixture(
     "/git?tab=open",
     [docs, payments],
     [docsMate],
-    [
-      docsDetail,
-      detailFailure(payments.id, {
-        outcome: "definitive-refusal",
-        code: "app_not_found",
-        message: "no-access",
-      }),
-    ],
+    [listed([docsDetail])],
   ),
   "offer-unstated": fixture("/git", [store, harbor, payments], projects, [
-    storeDetail,
-    harborDetail,
+    listed([storeDetail, harborDetail, paymentsDetail]),
     // The project list changed before the new project's row arrived, so its offer is unstated.
     {
       kind: "membership",
@@ -436,17 +443,10 @@ export const gitFixtures = {
     "/git?tab=open",
     [docs, payments],
     [docsMate],
-    [
-      docsDetail,
-      detailFailure(payments.id, {
-        outcome: "transient",
-        code: "unavailable",
-        message: "unavailable",
-      }),
-    ],
+    [listed([docsDetail]), readFailure(listScope)],
   ),
-  "kept-tab": fixture("/git?tab=kept", apps, projects, details),
-  "kept-tab-empty": fixture("/git?tab=kept", [store], [storeMate], [storeDetail]),
+  "kept-tab": fixture("/git?tab=kept", apps, projects, [list]),
+  "kept-tab-empty": fixture("/git?tab=kept", [store], [storeMate], [listed([storeDetail])]),
   asked: fixture("/git", askedApps, projects, askedDetails),
   "asked-pending": fixture("/git", askedApps, projects, [...askedDetails, pending]),
   "asked-refused": fixture("/git", askedApps, projects, [...askedDetails, pending, refused]),
@@ -456,15 +456,15 @@ export const gitFixtures = {
     unconfirmed,
   ]),
   "asked-unlisted": fixture("/git", apps, projects, [
-    ...details,
+    list,
     keptQuestion({ ...question, appId: "missing", appName: "Lost project", projectName: null }),
   ]),
   deleting: fixture("/git", [...apps, deleting, failed], projects, [
-    ...details,
-    deletingDetail,
-    failedDetail,
+    listed([...details, deletingDetail, failedDetail]),
   ]),
-  "deleting-waits": fixture("/git", [...apps, waiting], projects, [...details, waitingDetail]),
+  "deleting-waits": fixture("/git", [...apps, waiting], projects, [
+    listed([...details, waitingDetail]),
+  ]),
   reader: fixture(
     "/git",
     [
@@ -476,30 +476,22 @@ export const gitFixtures = {
       setup,
     ],
     projects,
-    [
-      detail(store.id, storeRepos, readerStoreChanges),
-      detail(harbor.id, harborRepos, readerHarborChanges),
-      docsDetail,
-      chiefDetail,
-      archiveDetail,
-      setupDetail,
-    ],
+    [list],
     "READ_ONLY",
   ),
-  search: fixture("/git?filter=plant", apps, projects, details),
-  "search-none": fixture("/git?filter=zzz", apps, projects, details),
-  reading: fixture("/git", [store, harbor], projects, [storeDetail]),
+  search: fixture("/git?filter=plant", apps, projects, [list]),
+  "search-none": fixture("/git?filter=zzz", apps, projects, [list]),
   unread: fixture("/git", undefined),
-  "unread-failure": fixture("/git", [store], [storeMate], [detailFailure(store.id)]),
-  "read-failure": fixture("/git", apps, projects, [...details, detailFailure(store.id)]),
+  "unread-failure": fixture("/git", [store], [storeMate], [readFailure(listScope)]),
+  "read-failure": fixture("/git", apps, projects, [list, readFailure(listScope)]),
   unreadable: fixture(
     "/git",
     [store, payments],
     [{ ...storeMate, viewerRoleCode: "READ_ONLY" }],
-    [storeDetail],
+    [listed([storeDetail, paymentsDetail])],
     "NO_ACCESS",
   ),
-  refused: fixture("/git", [payments], [], [], "NO_ACCESS"),
+  refused: fixture("/git", [payments], [], [listed([paymentsDetail])], "NO_ACCESS"),
   empty: fixture("/git", []),
   project: fixture("/git?appId=store", apps, projects, details),
   "project-kept": fixture("/git?appId=archive", [archive], [], [archiveDetail]),
@@ -512,7 +504,7 @@ export const gitFixtures = {
     "/git?appId=store",
     [store],
     [storeMate],
-    [storeDetail, detailFailure(store.id)],
+    [storeDetail, readFailure(storeDetail.scope)],
   ),
   "project-refused": fixture("/git?appId=private", [payments], [], [], "NO_ACCESS"),
   "project-gone": fixture("/git?appId=unknown", apps, projects, details),

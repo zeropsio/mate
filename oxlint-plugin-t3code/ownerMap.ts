@@ -59,7 +59,7 @@ export const OBJECTS: ReadonlyArray<ObjectRow> = [
   {
     object: "project",
     directory: `${PROJECTIONS}/project`,
-    families: ["hqAppDetail/repos", "hqAppDetail/recipe:"],
+    families: ["hqAppDetail/repos", "hqAppDetail/recipe:", "hqRepositories"],
   },
   {
     object: "Mate",

@@ -39,6 +39,7 @@ import {
   HqRun,
   HqVersionSummary,
   HqFollowing,
+  HqRemoteUrl,
   RepoListEntry,
   RepoName,
   withoutUnknownStandingOffers,
@@ -86,6 +87,8 @@ export type HqNavigationStatus = typeof HqNavigationStatus.Type;
 const NavigationScope = Schema.Struct({ kind: Schema.Literal("navigation") });
 const AppDetailScope = Schema.Struct({ kind: Schema.Literal("app-detail"), appId: Schema.String });
 const AppWorkScope = Schema.Struct({ kind: Schema.Literal("app-work"), appId: Schema.String });
+/** Every application's repositories in brief, for a screen that lists them all: one `repos:<appId>` each. */
+const RepositoriesScope = Schema.Struct({ kind: Schema.Literal("repositories") });
 /** One application's `deploys:<appId>` whole: environments with their jobs, and its rollouts. */
 const AppDeploysScope = Schema.Struct({
   kind: Schema.Literal("app-deploys"),
@@ -127,6 +130,7 @@ export const HqScope = Schema.Union([
   AppWorkScope,
   AppDeploysScope,
   MateDetailScope,
+  RepositoriesScope,
   DiscussionScope,
   AttentionScope,
 ]);
@@ -140,6 +144,7 @@ const HqCommitScope = Schema.Union([
   AppWorkScope,
   AppDeploysScope,
   MateDetailScope,
+  RepositoriesScope,
 ]);
 export type HqCommitScope = typeof HqCommitScope.Type;
 /** The scopes HQ records commit positions for: a subscription of one follows scope positions. */
@@ -148,7 +153,8 @@ export const hasScopePosition = (scope: HqScope): scope is HqCommitScope =>
   scope.kind === "app-detail" ||
   scope.kind === "app-work" ||
   scope.kind === "app-deploys" ||
-  scope.kind === "mate-detail";
+  scope.kind === "mate-detail" ||
+  scope.kind === "repositories";
 
 /**
  * A subscription's scope position (`zeropsio/mate-hq:spec/protocol.md` "Scope positions"): the
@@ -412,7 +418,8 @@ export type HqStreamMessage = typeof HqStreamMessage.Type;
 export const hqScopeKey = (scope: HqScope): string => {
   switch (scope.kind) {
     case "navigation":
-      return "navigation";
+    case "repositories":
+      return scope.kind;
     case "agentUsage":
       return usageCanonical([scope.kind, scope.query, scope.detail ?? null]);
     case "app-detail":
@@ -853,6 +860,20 @@ const NavigationChangeRecord = Schema.Struct({
   lastComment: HqChange.from.fields.lastComment,
   checksGivenUp: HqChange.from.fields.checksGivenUp,
 });
+/** One application's repositories as the `repositories` scope says them, in name order. */
+export const HqAppRepositories = Schema.Struct({
+  id: Schema.String,
+  repos: Schema.Array(
+    Schema.Struct({
+      name: RepoName,
+      updatedAt: RepoListEntry.fields.updatedAt,
+      remote: Schema.NullOr(Schema.Struct({ url: HqRemoteUrl })),
+      follows: RepoListEntry.fields.follows,
+      usedBytes: RepoListEntry.fields.usedBytes,
+    }),
+  ),
+});
+export type HqAppRepositories = typeof HqAppRepositories.Type;
 export const HqNavigationChange = NavigationChangeRecord.pipe(
   Schema.decodeTo(
     Schema.toType(NavigationChangeRecord),

@@ -63,13 +63,6 @@ const apps = gitOverview({
           updatedAt: ago(7),
           remote: {
             url: "https://github.com/acme/storefront.git",
-            repositoryId: null,
-            keptAt: ago(7),
-            keptBy: "p1",
-            expiresAt: null,
-            invalidSince: null,
-            via: "token",
-            githubAppId: null,
           },
         },
       ],

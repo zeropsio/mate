@@ -41,6 +41,7 @@ import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
+import { organizationRepositories } from "../projections/project/index.ts";
 import { environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
@@ -2365,6 +2366,56 @@ it.effect(
       expect([...shown]).toEqual(["b".repeat(64)]);
       stopWatching();
       release();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/project/organizationRepositories.ts | demand: (_read, orgId) => [repositoriesDemand(orgId)], → demand: () => [],
+it.effect(
+  "AD-REPOSITORIES: Every application's repositories are one question of HQ, in its words, and an application the person no longer sees leaves the list; breaks: the Git page asks HQ once an application, or keeps showing one the person lost",
+  () =>
+    Effect.gen(function* () {
+      const { store, fixture, link, fiber } = yield* opened("org");
+      yield* fixture.send(scopeReady(NAVIGATION));
+      const releases = organizationRepositories.demand!(readsOfState(store.state()), "org").map(
+        (demand) => link.demandDetail(demand),
+      );
+      yield* settle;
+      const scope = { kind: "repositories" as const };
+      const asked = fixture.sent
+        .flatMap(({ request }) => (request.type === "subscribe" ? request.scopes : []))
+        .filter((each) => each.scope.kind === "repositories");
+      expect(asked.map((each) => each.scope)).toEqual([scope]);
+      const listed = () => organizationRepositories.derive(readsOfState(store.state()), "org");
+      expect(listed()).toEqual({ apps: {}, complete: false, failure: null });
+      const web = {
+        name: "web",
+        updatedAt: "2026-12-23T00:00:00Z",
+        remote: { url: "https://github.com/acme/web.git" },
+        usedBytes: 12,
+      };
+      yield* fixture.send({
+        type: "scope-reset",
+        scope,
+        values: [
+          { key: "repos:shop", value: { id: "shop", repos: [web] } },
+          { key: "repos:docs", value: { id: "docs", repos: [] } },
+        ],
+        removals: [],
+      });
+      yield* fixture.send(scopeReady(scope));
+      yield* settle;
+      expect(listed()).toEqual({ apps: { shop: [web], docs: [] }, complete: true, failure: null });
+      yield* fixture.send({
+        type: "scope-values",
+        scope,
+        values: [],
+        removals: [{ key: "repos:shop", reason: "no-access" }],
+      });
+      yield* settle;
+      expect(listed()).toEqual({ apps: { docs: [] }, complete: true, failure: null });
+      for (const release of releases) release();
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

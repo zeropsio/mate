@@ -102,6 +102,7 @@ import { hqAppDetailFamily } from "./hqAppDetail.ts";
 import { hqAppWorkFamily } from "./hqAppWork.ts";
 import { hqAppDeliveriesFamily } from "./hqAppDeliveries.ts";
 import { hqMateDetailFamily } from "./hqMateDetail.ts";
+import { hqRepositoriesFamily } from "./hqRepositories.ts";
 import { hqProtocolFamily } from "./hqProtocol.ts";
 import { hqPictureFamily } from "./hqPicture.ts";
 import { hqMateFamily } from "./hqMate.ts";
@@ -275,6 +276,7 @@ export const FAMILIES = defineFamilies([
   hqAppWorkFamily,
   hqAppDeliveriesFamily,
   hqMateDetailFamily,
+  hqRepositoriesFamily,
   mateVariablesFamily,
   mateLinkFamily,
   mateImageFamily,

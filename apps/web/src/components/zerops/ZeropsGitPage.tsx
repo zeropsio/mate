@@ -8,6 +8,10 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import { hqKeptGitQuestions, type KeptGitQuestionView } from "@t3tools/client-runtime/data";
+import {
+  organizationRepositories,
+  type OrganizationRepositoriesRead,
+} from "@t3tools/client-runtime/data/projections/project";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
 import { FolderGit2Icon } from "lucide-react";
@@ -48,7 +52,12 @@ import { useChangeOffers } from "~/zerops/useChangeOffers";
 import { useZeropsRegistry } from "~/zerops/useZeropsRegistry";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
-import { gitPageOverview, gitPageState, type GitPageState } from "./ZeropsGitPage.logic";
+import {
+  gitPageOverview,
+  gitPageRepositories,
+  gitPageState,
+  type GitPageState,
+} from "./ZeropsGitPage.logic";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { KeptCodeQuestion, useKeptCodeAnswer } from "./KeptCodeQuestion";
 import { CodeStandingActions, CodeStandingBanner } from "./CodeStandingActions";
@@ -62,14 +71,19 @@ import {
 export type { GitPageState };
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
+const NO_LIST = Atom.make<OrganizationRepositoriesRead>({
+  apps: {},
+  complete: false,
+  failure: null,
+});
 
 /** How long the list waits to stand whole before it shows what it has. */
 const WHOLE_LIST_MS = 4_000;
 
 /**
- * Whether the list still waits to stand whole: each project's repositories are a read of its own, in
- * no order, and a list drawn as they come is built again under the reader's eyes. Past the wait it
- * shows what is read, the rest following at its end.
+ * Whether the list still waits to stand whole: what each project offers this person and its
+ * repositories come apart, and a list drawn as they come is built again under the reader's eyes.
+ * Past the wait it shows what is read.
  */
 function useHoldsList(reading: boolean): boolean {
   const [late, setLate] = useState(false);
@@ -547,14 +561,13 @@ export function ZeropsGitPage() {
   const accountTrouble = useAccountTrouble();
   const navigate = useNavigate();
   const search = useSearch({ from: "/git" });
-  // Each application's repositories and changes are its detail: the open project's alone until the
-  // page draws every one, then all of them, so that going back to the list reads none again.
+  // The list is one read of every application's repositories, taken once the page draws it and kept,
+  // so that going back to it reads none again; the open project's detail is its own.
   const [listDrawn, setListDrawn] = useState(search.appId === undefined);
   if (!listDrawn && search.appId === undefined) setListDrawn(true);
+  const list = useProjection(organizationRepositories, listDrawn ? orgId : null, NO_LIST);
   useHqAppDetailHold(
-    registry.registry.groups.flatMap(({ groupId }) =>
-      listDrawn || groupId === search.appId ? [groupId] : [],
-    ),
+    registry.registry.groups.flatMap(({ groupId }) => (groupId === search.appId ? [groupId] : [])),
     "code",
   );
   const apps = useMemo(
@@ -569,15 +582,22 @@ export function ZeropsGitPage() {
           read: offers?.read,
           readReason: offers?.why.read,
           changes: groupFlow?.changesKnown === true ? groupFlow.pullRequests : undefined,
-          repositories: groupFlow?.repos,
-          failure:
-            flow.releaseFailures.get(group.groupId) ??
-            (changesFailure === undefined
-              ? undefined
-              : { kind: "failed" as const, message: changesFailure }),
+          ...gitPageRepositories({
+            appId: group.groupId,
+            selected: group.groupId === search.appId,
+            detail: {
+              repositories: groupFlow?.repos,
+              failure:
+                flow.releaseFailures.get(group.groupId) ??
+                (changesFailure === undefined
+                  ? undefined
+                  : { kind: "failed" as const, message: changesFailure }),
+            },
+            list,
+          }),
         };
       }),
-    [flow.flows, flow.releaseFailures, offersOf, registry.registry.groups],
+    [flow.flows, flow.releaseFailures, list, offersOf, registry.registry.groups, search.appId],
   );
   const readFailure = flow.readFailure ?? inventory?.error ?? undefined;
   const state = gitPageState({

@@ -6,6 +6,7 @@
  * @module data/projections/project
  */
 import type { RepoListEntry, RepoRole } from "@t3tools/shared/hqChanges";
+import type { HqAppRepositories } from "@t3tools/shared/hqStream";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
 import type { HqSourceHealth } from "@t3tools/shared/hqIntake";
 import type { HqBoardCard } from "@t3tools/shared/hqStream";
@@ -19,6 +20,7 @@ import type { DetailDemand } from "../../demand.ts";
 import { historyIn, type BoardHistoryChange, type BoardHistoryRelease } from "./boardHistory.ts";
 import type { HqAppKey } from "../hqAppDetail.ts";
 import { projectPlacesOf } from "./places.ts";
+import { repositoriesOfOrganization } from "./organizationRepositories.ts";
 import { listOfProjects, type ProjectListRead } from "./projectList.ts";
 import { offersOfProject, type ProjectOffersRead } from "./projectOffers.ts";
 import { newProjectOfOrganization, type NewProjectRead } from "./newProject.ts";
@@ -80,6 +82,19 @@ export type {
 
 /** Which applications the reader reaches and what each is called (`project.list`, `project.name`). */
 export const projectList: Projection<string, ProjectListRead> = listOfProjects;
+/** Every application's repositories, as HQ last listed them all at once. */
+export interface OrganizationRepositoriesRead {
+  /** By application; one is absent while HQ has not said it, or shows this person none of it. */
+  readonly apps: Readonly<Record<string, HqAppRepositories["repos"]>>;
+  /** HQ answered the whole list: an application absent from it is not this person's to see. */
+  readonly complete: boolean;
+  /** Why the list could not be read last, in HQ's words; null once HQ says it again. */
+  readonly failure: string | null;
+}
+
+/** Every application's repositories in brief, for the page that lists them all. */
+export const organizationRepositories: Projection<string, OrganizationRepositoriesRead> =
+  repositoriesOfOrganization;
 /** What the reader may do on this application's page (`project.offers`). */
 export const projectOffers: Projection<HqAppKey, ProjectOffersRead> = offersOfProject;
 
