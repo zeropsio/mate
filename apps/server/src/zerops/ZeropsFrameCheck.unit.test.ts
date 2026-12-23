@@ -66,7 +66,7 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsFrameCheck.ts | if (next === undefined || own === undefined || !isOwnAddress(next, own)) → if (next === undefined || own === undefined)
+// witness: apps/server/src/zerops/ZeropsFrameCheck.ts | if (next === undefined || !fetches(next)) → if (next === undefined)
 it.effect(
   "RH-FRAMEOWN: The check fetches only the Mate's own project's addresses: another host, another project's subdomain, plain http, a port or a redirect out of the project is answered unchecked without (further) fetching; breaks: the Mate server fetches any address a client names, an open fetch into its network",
   () =>

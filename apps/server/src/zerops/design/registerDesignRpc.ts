@@ -8,6 +8,7 @@ import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { RpcAdmit } from "../../RpcUpdateAdmission.ts";
+import type { ZeropsFrameCheck } from "../ZeropsFrameCheck.ts";
 import type { Designs } from "./Designs.ts";
 
 type DesignRpcTag =
@@ -21,6 +22,7 @@ type DesignRpcTag =
   | typeof WS_METHODS.designsMerge
   | typeof WS_METHODS.designsAddToDraft
   | typeof WS_METHODS.designsBringIn
+  | typeof WS_METHODS.designsPageFraming
   | typeof WS_METHODS.designsHistory
   | typeof WS_METHODS.designsPast
   | typeof WS_METHODS.designsBringBack;
@@ -33,6 +35,7 @@ type DesignRpcHandlers = {
 
 export const registerDesignRpc = (deps: {
   readonly designs: Designs["Service"];
+  readonly frameCheck: ZeropsFrameCheck["Service"];
   readonly admit: RpcAdmit;
   /** The signed-in caller: whose hand a write is. */
   readonly subject: string;
@@ -61,6 +64,7 @@ export const registerDesignRpc = (deps: {
       deps.admit(WS_METHODS.designsAddToDraft, deps.designs.addToDraft(input.path)),
     [WS_METHODS.designsBringIn]: (input) =>
       deps.admit(WS_METHODS.designsBringIn, deps.designs.bringIn(input.path)),
+    [WS_METHODS.designsPageFraming]: (input) => deps.frameCheck.checkPage(input),
     [WS_METHODS.designsHistory]: (input) => deps.designs.history(input.path),
     [WS_METHODS.designsPast]: (input) => deps.designs.stateAt(input.path, input.id),
     [WS_METHODS.designsBringBack]: (input) =>

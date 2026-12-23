@@ -14,6 +14,10 @@
  * a page that does not answer within {@link CHECK_BUDGET} is `unchecked`, and the pane frames the
  * page as it always has.
  *
+ * A design's canvas shows pages of other sites too (`checkPage`, behind the design's operate door):
+ * those are fetched as a design reads a page (`pageAddress`: http or https, never the container's
+ * loopback), every hop included.
+ *
  * @module ZeropsFrameCheck
  */
 import type { ZeropsFrameCheckInput, ZeropsFrameCheckResult } from "@t3tools/contracts";
@@ -25,6 +29,7 @@ import * as Option from "effect/Option";
 import { FetchHttpClient, HttpClient } from "effect/http";
 
 import { ServerConfig } from "../config.ts";
+import { pageAddress } from "./design/designBrowser.ts";
 import {
   framingRefusal,
   isOwnAddress,
@@ -42,6 +47,8 @@ export class ZeropsFrameCheck extends Context.Service<
   ZeropsFrameCheck,
   {
     readonly check: (input: ZeropsFrameCheckInput) => Effect.Effect<ZeropsFrameCheckResult>;
+    /** The same answer for a page of another site a design shows. */
+    readonly checkPage: (input: ZeropsFrameCheckInput) => Effect.Effect<ZeropsFrameCheckResult>;
   }
 >()("t3/zerops/ZeropsFrameCheck") {}
 
@@ -54,7 +61,7 @@ export const make = (own: OwnAddresses | undefined) =>
   Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient;
 
-    const follow = (input: ZeropsFrameCheckInput) =>
+    const follow = (input: ZeropsFrameCheckInput, fetches: (url: string) => boolean) =>
       Effect.gen(function* () {
         let url = input.url;
         for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
@@ -62,7 +69,7 @@ export const make = (own: OwnAddresses | undefined) =>
           const location = response.headers["location"];
           if (response.status >= 300 && response.status < 400 && location !== undefined) {
             const next = URL.parse(location, url)?.href;
-            if (next === undefined || own === undefined || !isOwnAddress(next, own))
+            if (next === undefined || !fetches(next))
               return { verdict: "unchecked", reason: "left-own" } as const;
             url = next;
             continue;
@@ -82,10 +89,13 @@ export const make = (own: OwnAddresses | undefined) =>
         return { verdict: "unchecked", reason: "unanswered" } as const;
       });
 
-    const check = (input: ZeropsFrameCheckInput): Effect.Effect<ZeropsFrameCheckResult> =>
-      own === undefined || !isOwnAddress(input.url, own)
+    const answer = (
+      input: ZeropsFrameCheckInput,
+      fetches: (url: string) => boolean,
+    ): Effect.Effect<ZeropsFrameCheckResult> =>
+      !fetches(input.url)
         ? Effect.succeed({ verdict: "unchecked", reason: "not-own" })
-        : follow(input).pipe(
+        : follow(input, fetches).pipe(
             Effect.scoped,
             Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
             // The page is a person's app: it is sent no trace of the Mate's.
@@ -103,7 +113,12 @@ export const make = (own: OwnAddresses | undefined) =>
             Effect.withSpan("ZeropsFrameCheck.check"),
           );
 
-    return ZeropsFrameCheck.of({ check });
+    const check = (input: ZeropsFrameCheckInput) =>
+      answer(input, (url) => own !== undefined && isOwnAddress(url, own));
+    const checkPage = (input: ZeropsFrameCheckInput) =>
+      answer(input, (url) => pageAddress(url) !== null);
+
+    return ZeropsFrameCheck.of({ check, checkPage });
   });
 
 /** The check for this container's own project, as its public origin names it; none elsewhere. */

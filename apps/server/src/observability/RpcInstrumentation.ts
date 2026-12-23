@@ -50,6 +50,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.designsMerge]: "workspace",
   [WS_METHODS.designsAddToDraft]: "workspace",
   [WS_METHODS.designsBringIn]: "workspace",
+  [WS_METHODS.designsPageFraming]: "workspace",
   [WS_METHODS.designsBringBack]: "workspace",
   [WS_METHODS.designsHistory]: "workspace",
   [WS_METHODS.designsPast]: "workspace",
