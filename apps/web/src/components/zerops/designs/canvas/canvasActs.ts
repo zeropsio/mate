@@ -73,7 +73,7 @@ import {
   wordsEverywhere,
 } from "./instanceSets";
 import { copyScreens } from "./screenCopies";
-import { focusProperties } from "./canvasFocus";
+import { focusProperties, focusProperty } from "./canvasFocus";
 
 /** What the canvas's host does for an act it cannot do itself. */
 export interface CanvasActHost {
@@ -1073,6 +1073,31 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   tool("pen", "Pen", "P", true),
   tool("note", "Note", "N", true),
   tool("marker", "Marker", "M", true),
+  // One property by its word, as a person types it in ⌘P: its control on the bar or in the column.
+  {
+    id: "property-colour",
+    name: "Go to the colour",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit && session.selection.kind === "nodes",
+    run: (store) => focusProperty(store, ["type.colour", "fill.layer"]),
+  },
+  {
+    id: "property-size",
+    name: "Go to the size",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit && session.selection.kind === "nodes",
+    run: (store) => focusProperty(store, ["type.size", "position.size"]),
+  },
+  {
+    id: "property-font",
+    name: "Go to the font",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit && session.selection.kind === "nodes",
+    run: (store) => focusProperty(store, ["type.font"]),
+  },
   {
     id: "eyedropper",
     name: "Pick a colour from the screen",

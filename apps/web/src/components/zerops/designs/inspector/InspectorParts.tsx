@@ -76,6 +76,29 @@ export const InspectorBarRows = createContext<ReadonlyArray<BarRow> | null>(null
 /** Whether the inspector a host hands in is drawn as the selection's bar, not as the column. */
 export const InspectorOnBar = createContext(false);
 
+/**
+ * The inspector is read by one who may only look: every value stands as plain text a person can
+ * read and copy, never as a field that cannot be typed in, and what only acts (a press, a seat's
+ * pin, a section's add) is not there.
+ */
+export const InspectorLooksOnly = createContext(false);
+
+/** A value as one who only looks reads it: its sign or letter, then the value itself. */
+export function PlainValue({
+  label,
+  children,
+}: {
+  readonly label?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <span className="flex h-7 min-w-0 flex-1 items-center gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0">
+      {label === undefined || label === null ? null : <Text variant="remark">{label}</Text>}
+      <span className="min-w-0 truncate text-line text-foreground select-text">{children}</span>
+    </span>
+  );
+}
+
 export function InspectorSection({
   title,
   actions,
@@ -87,6 +110,7 @@ export function InspectorSection({
   readonly children?: ReactNode;
 }) {
   const bar = use(InspectorBarRows);
+  const looks = use(InspectorLooksOnly);
   if (bar !== null) {
     // Only its rows the bar names: what else a section holds (a hint, a list, a press) is the
     // column's.
@@ -101,7 +125,7 @@ export function InspectorSection({
     >
       <header className="flex h-7 items-center justify-between gap-2">
         <h3 className="font-semibold text-foreground text-line">{title}</h3>
-        {actions === undefined ? null : (
+        {actions === undefined || looks ? null : (
           <span className="flex items-center gap-0.5">{actions}</span>
         )}
       </header>
@@ -121,14 +145,21 @@ export function InspectorRow({
   children,
   end,
   bar: barId,
+  acts = false,
 }: {
   readonly label: string;
-  /** Its id in the bar's table (`bar.logic.ts`), where it also stands on the selection's bar. */
+  /**
+   * Its id: in the bar's table (`bar.logic.ts`) where it also stands on the selection's bar, and
+   * how a key or ⌘P finds it (`focusProperty`).
+   */
   readonly bar?: string;
   readonly children: ReactNode;
   readonly end?: ReactNode;
+  /** Its controls only act on the selection (align it, tidy it): one who only looks has no such row. */
+  readonly acts?: boolean;
 }) {
   const bar = use(InspectorBarRows);
+  const looks = use(InspectorLooksOnly);
   const items = Children.toArray(children);
   const last = items.at(-1);
   const onBar = bar === null ? undefined : barRowOf(bar, barId);
@@ -140,6 +171,7 @@ export function InspectorRow({
     isValidElement(last) &&
     (last.type === IconPress || last.type === TogglePress || last.type === Menu);
   const controls = seated ? items.slice(0, -1) : items;
+  if (looks && acts) return null;
   if (onBar !== undefined) {
     return (
       // On the bar a row is its controls alone, in the room the table gives it; its end press
@@ -148,6 +180,7 @@ export function InspectorRow({
         aria-label={label}
         className="flex shrink-0 items-center gap-1.5"
         data-bar-row
+        data-row={barId}
         role="group"
         style={{ width: onBar.width }}
       >
@@ -156,12 +189,20 @@ export function InspectorRow({
     );
   }
   return (
-    <div className="grid min-h-7 grid-cols-[3.5rem_minmax(0,1fr)_1.5rem] items-center gap-x-1.5">
+    <div
+      className="grid min-h-7 grid-cols-[3.5rem_minmax(0,1fr)_1.5rem] items-center gap-x-1.5 has-[>[data-controls]:empty]:hidden"
+      data-row={barId}
+    >
       <Text className="pe-0.5" truncate variant="meta">
         {label}
       </Text>
-      <div className="flex min-w-0 items-center gap-1.5">{controls}</div>
-      <span className="flex size-6 items-center justify-center">{seated ? last : end}</span>
+      <div className="flex min-w-0 items-center gap-1.5" data-controls>
+        {controls}
+      </div>
+      {/* The seat is a press's: one who only looks keeps the room, so values end on one line. */}
+      <span className="flex size-6 items-center justify-center">
+        {looks ? null : seated ? last : end}
+      </span>
     </div>
   );
 }
@@ -181,6 +222,7 @@ export function IconPress({
   /** Why it cannot go now, said in its tooltip in place of its name. */
   readonly reason?: string;
 }) {
+  if (use(InspectorLooksOnly)) return null;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -215,6 +257,9 @@ export function TogglePress({
   readonly onPressedChange: (pressed: boolean) => void;
   readonly disabled?: boolean;
 }) {
+  // One who only looks reads what is on, by its name; what is off is not said, and a row that
+  // then says nothing is not there (`InspectorRow`).
+  if (use(InspectorLooksOnly)) return pressed ? <PlainValue label={icon}>{name}</PlainValue> : null;
   return (
     <Tooltip>
       <TooltipTrigger
@@ -255,6 +300,10 @@ export function Choices<Value extends string>({
   readonly onChoose: (value: Value) => void;
   readonly disabled?: boolean;
 }) {
+  if (use(InspectorLooksOnly)) {
+    const chosen = choices.find((choice) => choice.value === value);
+    return <PlainValue label={chosen?.icon}>{chosen?.label ?? "Mixed"}</PlainValue>;
+  }
   return (
     <ToggleGroup
       aria-label={name}
@@ -306,6 +355,15 @@ export function ChoiceSelect<Value extends string>({
   readonly onChoose: (value: Value) => void;
   readonly disabled?: boolean;
 }) {
+  if (use(InspectorLooksOnly)) {
+    return (
+      <PlainValue>
+        {value === null
+          ? "Mixed"
+          : (choices.find((choice) => choice.value === value)?.label ?? value)}
+      </PlainValue>
+    );
+  }
   return (
     <Select
       disabled={disabled}
@@ -403,6 +461,21 @@ function VariableValue({
   readonly onPick: (token: DesignToken) => void;
   readonly onDetach: () => void;
 }) {
+  if (use(InspectorLooksOnly)) {
+    return (
+      <PlainValue
+        label={
+          swatch === undefined ? (
+            <DiamondIcon aria-hidden className="text-info" />
+          ) : (
+            <ColorSwatch value={swatch} />
+          )
+        }
+      >
+        {tokenLabel(name)}
+      </PlainValue>
+    );
+  }
   return (
     <span className="flex w-full min-w-0 items-center gap-0.5">
       <VariableMenu
@@ -436,6 +509,14 @@ function VariableValue({
     </span>
   );
 }
+
+/** A length as it is read: pixels as the bare number, degrees with their sign, a keyword as it is. */
+const plainLength = (value: string | null, unit: string): string => {
+  if (value === null) return "Mixed";
+  if (!value.endsWith(unit)) return value;
+  const number = value.slice(0, value.length - unit.length);
+  return unit === "px" ? number : unit === "deg" ? `${number}°` : `${number}${unit}`;
+};
 
 export interface NumberPropProps {
   readonly hands: InspectorHands;
@@ -480,6 +561,7 @@ export function NumberProp({
   detach,
 }: NumberPropProps) {
   const { elements } = hands;
+  const looks = use(InspectorLooksOnly);
   const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
   const tokens = variables === undefined ? [] : tokensFor(hands.tokens, variables, property);
   const variable = ownVariableOf(hands, property);
@@ -501,6 +583,8 @@ export function NumberProp({
     );
   }
   const from = start ?? Number.parseFloat(elements[0]?.computed[property] ?? "");
+  const shown = sharedOf(elements, read ?? ((element) => lengthOf(element, property)));
+  if (looks) return <PlainValue label={label}>{plainLength(shown, unit)}</PlainValue>;
   return (
     <ScrubField
       disabled={held}
@@ -514,7 +598,7 @@ export function NumberProp({
       onCommit={(value) => hands.edit(set(value))}
       onPreview={(value) => hands.preview(value === null ? null : set(value))}
       unit={unit}
-      value={sharedOf(elements, read ?? ((element) => lengthOf(element, property)))}
+      value={shown}
       {...(keywords === undefined ? {} : { keywords })}
       {...(min === undefined ? {} : { min })}
       {...(max === undefined ? {} : { max })}
@@ -555,6 +639,8 @@ export function ColorProp({
   const variable = ownVariableOf(hands, property);
   const colorTokens = hands.tokens.filter((token) => token.kind === "color");
   const held = !hands.mayEdit;
+  const looks = use(InspectorLooksOnly);
+  const onBar = use(InspectorBarRows) !== null;
   const [open, setOpen] = useState(false);
   // The variable it followed when the picker opened: changed off it, the colour may go to
   // every use of that variable instead of this one alone.
@@ -588,7 +674,8 @@ export function ColorProp({
       >
         <ColorSwatch value={value ?? "transparent"} />
       </PopoverTrigger>
-      <PopoverPopup align="end" side="left" sideOffset={12}>
+      {/* Beside the column; from the bar it rises over its own swatch, off the bar's controls. */}
+      <PopoverPopup align={onBar ? "center" : "end"} side={onBar ? "top" : "left"} sideOffset={12}>
         <ColorPicker
           onValueChange={(next) => hands.preview(set(next))}
           onValueCommit={(next) => {
@@ -623,6 +710,26 @@ export function ColorProp({
       </PopoverPopup>
     </Popover>
   );
+  if (looks) {
+    // The colour as it is written down: its variable's name, or its six characters and how much
+    // of it shows through.
+    if (variable !== null) {
+      return (
+        <PlainValue label={<ColorSwatch value={value ?? "transparent"} />}>
+          {tokenLabel(variable)}
+        </PlainValue>
+      );
+    }
+    return (
+      <PlainValue label={<ColorSwatch value={value ?? "transparent"} />}>
+        {parsed === null
+          ? "Mixed"
+          : `${formatColor({ ...parsed, a: 1 }, "hex")
+              .slice(1)
+              .toUpperCase()}${parsed.a < 1 ? ` · ${String(Math.round(parsed.a * 100))}%` : ""}`}
+      </PlainValue>
+    );
+  }
   if (variable !== null) {
     return (
       <span className="flex w-full min-w-0 items-center gap-0.5">

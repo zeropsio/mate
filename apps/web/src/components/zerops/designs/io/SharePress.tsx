@@ -2,13 +2,14 @@
  * Share: the design at a public link anyone who holds it opens without signing in, its screens to
  * click through as Export as a website makes them (`siteOf`), fitted to what a link takes
  * (`siteForLink`). Its popover is every link's (`PublicLinkPanel`): before the press it says what
- * anyone may do, how long the link lives and what will not come along (`linkLeaves`); then the
+ * anyone may do, how long the link lives and what will not come along (`linkLeaves`: its fonts all
+ * come, a TrueType or OpenType one as a woff, with their licences); then the
  * address with Copy, Update once the design moved on, and Turn off. What stands at the press is
  * published, whoever is drawing. A press of its own, with no layout: the canvas gives it its seat.
  */
 import { designLinkVersion, linkLeaves, siteForLink } from "@t3tools/shared/design/io/linkSite";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { countWords } from "@t3tools/shared/listWords";
 import { LinkIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -21,6 +22,7 @@ import { useDesignLink, type DesignLinkInput } from "~/zerops/useAppLinks";
 import { Tip } from "../canvas/Tip";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { siteOf } from "./exportActs";
+import { designFileAsData } from "./exportRuntime";
 
 const SHARE = "Share";
 
@@ -43,12 +45,14 @@ export function SharePress({
   const assets = useDesignSession((s) => s.assets);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   const [open, setOpen] = useState(false);
-  // The design's state, as the link's version: a change of any file reads as changed since.
+  // The design's state, as the link's version, the same from every Mate: its texts by their
+  // revisions (digests of their words) and its pictures and fonts by name, which its screens name
+  // (a picture's own revision is its time on this Mate's disk). A change reads as changed since.
   const version = useMemo(
     () =>
       designLinkVersion([
         ...[...files.values()].map((each) => [each.file, each.revision] as const),
-        ...[...assets].map(([file, asset]) => [file, asset.revision] as const),
+        ...[...assets.keys()].map((file) => [file, ""] as const),
       ]),
     [files, assets],
   );
@@ -67,7 +71,9 @@ export function SharePress({
       try {
         const site = await siteOf(store);
         if (site === null) return null;
-        const fitted = siteForLink(site.files);
+        // A font's licence travels with it where the design holds it (`assets/<font>-OFL.txt`).
+        const licences = await licencesOf(assets);
+        const fitted = siteForLink(new Map([...site.files, ...licences]));
         if (fitted.over !== null) {
           setTooLarge({
             version,
@@ -86,10 +92,7 @@ export function SharePress({
     },
   });
   // What will not come along, read only while the popover is open: it reads every text.
-  const leaves = useMemo(
-    () => (open ? leavesWords(files, assets, refused) : null),
-    [open, files, assets, refused],
-  );
+  const leaves = useMemo(() => (open ? leavesWords(files, refused) : null), [open, files, refused]);
   const view =
     !mayMake && (link.view.kind === "none" || link.view.kind === "made")
       ? { ...link.view, may: false }
@@ -123,26 +126,40 @@ export function SharePress({
   );
 }
 
+/**
+ * The design's licence texts under `assets/`, as files of the link, read as an export reads a
+ * design's file (`designFileAsData`); one that will not come stays out.
+ */
+async function licencesOf(
+  assets: ReadonlyMap<string, { readonly url: string }>,
+): Promise<ReadonlyArray<readonly [string, Uint8Array]>> {
+  const texts = [...assets].filter(([file]) => file.toLowerCase().endsWith(".txt"));
+  const read = await Promise.all(
+    texts.map(async ([file, asset]) => {
+      const data = await designFileAsData(asset.url);
+      const base64 = data?.split(";base64,")[1];
+      if (base64 === undefined) return null;
+      const binary = atob(base64);
+      return [file, Uint8Array.from(binary, (char) => char.charCodeAt(0))] as const;
+    }),
+  );
+  return read.filter((each) => each !== null);
+}
+
 const bytesOf = (files: ReadonlyMap<string, Uint8Array>) =>
   [...files.values()].reduce((sum, bytes) => sum + bytes.byteLength, 0);
 
 /** What the link will not carry, in one line before the press; or why it cannot be made. */
 function leavesWords(
   files: ReadonlyMap<string, { readonly text: string }>,
-  assets: ReadonlyMap<string, unknown>,
   refused: string | null,
 ): { readonly words: string; readonly blocks: boolean } | null {
   if (refused !== null) return { words: `Too large for a link. ${refused}`, blocks: true };
-  const { fonts, outside } = linkLeaves({
-    assets: assets.keys(),
-    texts: [...files.values()].map((each) => each.text),
-  });
-  const said: string[] = [];
-  if (fonts.length > 0)
-    said.push(
-      `${listWords(fonts)} ${oneOrMany(fonts.length, "stays", "stay")} behind, so the visitor's own font stands in (a link takes woff2 and woff fonts)`,
-    );
-  if (outside > 0)
-    said.push(`${countWords(outside, "thing")} the screens load from other sites will not show`);
-  return said.length === 0 ? null : { words: `${listWords(said)}.`, blocks: false };
+  const outside = linkLeaves([...files.values()].map((each) => each.text));
+  return outside === 0
+    ? null
+    : {
+        words: `${countWords(outside, "thing")} the screens load from other sites will not show.`,
+        blocks: false,
+      };
 }

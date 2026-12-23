@@ -113,7 +113,7 @@ export function PositionSection({ hands }: { readonly hands: InspectorHands }) {
   );
   return (
     <InspectorSection title="Position">
-      <InspectorRow bar="position.align" label="Align">
+      <InspectorRow acts bar="position.align" label="Align">
         <span className="flex w-full justify-between">
           {(["x", "y"] as const).flatMap((axis) =>
             ALIGN_TO.map((to: AlignTo, index) => {
@@ -143,7 +143,7 @@ export function PositionSection({ hands }: { readonly hands: InspectorHands }) {
           pressed={free}
         />
       </InspectorRow>
-      <InspectorRow label="Size">
+      <InspectorRow bar="position.size" label="Size">
         <NumberProp
           hands={hands}
           label="W"

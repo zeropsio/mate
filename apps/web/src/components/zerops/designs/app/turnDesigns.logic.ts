@@ -42,8 +42,12 @@ export interface TurnDesign {
   readonly parts: ReadonlyArray<string>;
   /** The turn wrote its theme: every page of it changed its look. */
   readonly theme: boolean;
-  /** The files among them the turn brought, and those it took away, where the server says so. */
+  /**
+   * The files among them the turn brought, those it changed and those it took away, where the
+   * server says so.
+   */
   readonly added: ReadonlyArray<string>;
+  readonly changed: ReadonlyArray<string>;
   readonly removed: ReadonlyArray<string>;
   /** Those of them a call is writing this moment. */
   readonly writing: ReadonlyArray<string>;
@@ -79,7 +83,14 @@ export function turnDesigns(input: {
 }): ReadonlyArray<TurnDesign> {
   const found = new Map<
     string,
-    { screens: string[]; parts: string[]; theme: boolean; added: string[]; removed: string[] }
+    {
+      screens: string[];
+      parts: string[];
+      theme: boolean;
+      added: string[];
+      changed: string[];
+      removed: string[];
+    }
   >();
   const add = (path: string, file: string, how?: DrawnFile["how"]) => {
     const kind = designFileKind(file);
@@ -89,9 +100,11 @@ export function turnDesigns(input: {
       parts: [],
       theme: false,
       added: [],
+      changed: [],
       removed: [],
     };
     if (how === "added" && !touched.added.includes(file)) touched.added.push(file);
+    if (how === "changed" && !touched.changed.includes(file)) touched.changed.push(file);
     if (how === "removed" && !touched.removed.includes(file)) touched.removed.push(file);
     if (kind === "theme") touched.theme = true;
     else {
@@ -157,8 +170,14 @@ export interface DesignSheet {
   readonly height: number;
   /** The page is longer than its sheet shows. */
   readonly cut: boolean;
-  /** The turn brought this page (`DrawnFile.how`). */
-  readonly added: boolean;
+  /** The turn brought this page, or changed one that stood (`DrawnFile.how`); null: not said. */
+  readonly how: "added" | "changed" | null;
+  /**
+   * Its name as the canvas says it: its own, or for a desktop page's phone or tablet page that
+   * page's name, which it stands beside under its device's sign (`pair`).
+   */
+  readonly title: string;
+  readonly pair: "phone" | "tablet" | null;
 }
 
 /** What a reply shows of one design. */
@@ -213,11 +232,20 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
     return a.localeCompare(b);
   });
   return {
-    sheets: ordered.map((file) => ({
-      file,
-      ...sheetShapeOf(files.get(file)!.text, file),
-      added: design.added.includes(file),
-    })),
+    sheets: ordered.map((file) => {
+      const desktop = desktopOf(file, present);
+      return {
+        file,
+        ...sheetShapeOf(files.get(file)!.text, file),
+        how: design.added.includes(file)
+          ? "added"
+          : design.changed.includes(file)
+            ? "changed"
+            : null,
+        title: screenNameIn(files, desktop ?? file),
+        pair: desktop === null ? null : /-tablet\.html?$/iu.test(file) ? "tablet" : "phone",
+      };
+    }),
     parts: design.parts.filter(stands),
     gone: [...design.screens, ...design.parts].filter((file) => !stands(file)),
   };
@@ -356,8 +384,13 @@ const DESKTOP_SHEET: DesignSheet = {
   width: 1440,
   height: 900,
   cut: false,
-  added: false,
+  how: null,
+  title: "",
+  pair: null,
 };
+/** A name's width in the caption's face, near enough to give it room: per letter, and its sign's. */
+const NAME_LETTER_PX = 6.5;
+const NAME_SIGN_PX = 16;
 /** Between two sheets of a line, and between two lines under their names, in px. */
 export const SHEET_GAP = 10;
 export const SHEET_LINE_GAP = 14;
@@ -380,9 +413,11 @@ export interface LaidSheet {
   readonly height: number;
   /** Its page is longer than its sheet shows. */
   readonly cut: boolean;
-  /** Its own room in the line: its width, or a name's where it is narrower. */
-  readonly room: number;
-  readonly added: boolean;
+  /** Its own room in the line: its width, or its name's where it is narrower and there is room. */
+  room: number;
+  readonly how: DesignSheet["how"];
+  readonly title: string;
+  readonly pair: DesignSheet["pair"];
 }
 
 /** The sheets of a reply laid in `room` px. */
@@ -436,8 +471,21 @@ export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: num
       height: Math.floor(sheet.height * scale),
       cut: sheet.cut,
       room: Math.floor(roomOf(sheet, scale)),
-      added: sheet.added,
+      how: sheet.how,
+      title: sheet.title,
+      pair: sheet.pair,
     }));
+    // Where the line does not fill the column, a name wider than its narrow sheet takes of the
+    // room left: the sheets stand further apart, and no name is cut that has room beside it.
+    let left =
+      room - sized.reduce((sum, sheet) => sum + sheet.room, 0) - SHEET_GAP * (sized.length - 1);
+    for (const sheet of sized) {
+      const named =
+        Math.ceil(sheet.title.length * NAME_LETTER_PX) + (sheet.pair === null ? 0 : NAME_SIGN_PX);
+      const more = Math.min(Math.max(0, named - sheet.room), Math.max(0, Math.floor(left)));
+      sheet.room += more;
+      left -= more;
+    }
     return { height: Math.max(...sized.map((sheet) => sheet.height)), sheets: sized };
   });
   return {

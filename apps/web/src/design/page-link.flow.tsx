@@ -59,20 +59,11 @@ export default defineFlow<(typeof states.states)[number], PageLinkProps, PageLin
         ...at(none),
         opens: DESIGN_OPENS,
         leaves: {
-          words:
-            "brand.ttf stays behind, so the visitor's own font stands in (a link takes woff2 and woff fonts), and 2 things the screens load from other sites will not show.",
+          words: "2 things the screens load from other sites will not show.",
           blocks: false,
         },
       },
-      "design-changed": {
-        ...at({ ...made, changed: true }),
-        opens: DESIGN_OPENS,
-        leaves: {
-          words:
-            "brand.ttf stays behind, so the visitor's own font stands in (a link takes woff2 and woff fonts).",
-          blocks: false,
-        },
-      },
+      "design-changed": { ...at({ ...made, changed: true }), opens: DESIGN_OPENS },
       "design-too-large": {
         ...at(none),
         opens: DESIGN_OPENS,

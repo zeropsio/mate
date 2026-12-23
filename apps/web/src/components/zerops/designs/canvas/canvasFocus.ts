@@ -46,7 +46,10 @@ export function focusCanvas(store: DesignSessionStore) {
  * where it has none. A sheet folded at a narrow canvas's foot opens first. Tab walks it from there.
  */
 export function focusProperties(store: DesignSessionStore) {
-  const properties = stages.get(store)?.querySelector<HTMLElement>('[aria-label="Properties"]');
+  // The bar or the column, never the view corner's press that bears the same name.
+  const properties = stages
+    .get(store)
+    ?.querySelector<HTMLElement>('aside[aria-label="Properties"]');
   if (!properties) return;
   const first = () =>
     properties.querySelector<HTMLElement>("input:not([disabled]):not([type=hidden])") ??
@@ -62,6 +65,50 @@ export function focusProperties(store: DesignSessionStore) {
     ?.click();
   // Open, the sheet takes keys at its next frame.
   requestAnimationFrame(() => requestAnimationFrame(() => first()?.focus()));
+}
+
+/**
+ * Goes to one property of what is selected ("colour", "size", "font" typed in ⌘P): the first of
+ * `rows` (the ids rows wear) that stands on the selection's bar or in the column. Where neither
+ * shows it, the column opens first. A colour's picker and a font's list open; a number is selected
+ * to be typed over.
+ */
+export function focusProperty(store: DesignSessionStore, rows: ReadonlyArray<string>) {
+  const stage = stages.get(store);
+  if (!stage) return;
+  const find = () => {
+    for (const row of rows) {
+      const found = stage.querySelector<HTMLElement>(
+        `aside[aria-label="Properties"] [data-row="${row}"]`,
+      );
+      if (found) return found;
+    }
+    return null;
+  };
+  const go = (row: HTMLElement) => {
+    const colour = row.querySelector<HTMLElement>('button[aria-label$="pick a colour"]');
+    if (colour) return colour.click();
+    const field = row.querySelector<HTMLElement>("input:not([disabled]):not([type=hidden])");
+    if (field instanceof HTMLInputElement) {
+      field.focus();
+      return field.select();
+    }
+    const press = row.querySelector<HTMLElement>("button:not([disabled])");
+    press?.focus();
+    press?.click();
+  };
+  const here = find();
+  if (here) return go(here);
+  // Not among the bar's few: the column holds every one.
+  stage
+    .querySelector<HTMLElement>('button[aria-label="Properties"][aria-pressed="false"]')
+    ?.click();
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const there = find();
+      if (there) go(there);
+    }),
+  );
 }
 
 /**

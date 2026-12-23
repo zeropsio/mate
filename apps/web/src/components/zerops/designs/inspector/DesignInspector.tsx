@@ -21,7 +21,7 @@ import {
   type InspectorSelection,
 } from "./inspector.logic";
 import { barKindOf, barRowsOf } from "./bar.logic";
-import { InspectorBarRows, type InspectorHands } from "./InspectorParts";
+import { InspectorBarRows, InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
 import { LayerSection, PathSection, StrokeSection, TypeSection } from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
 import { UsesSection } from "./UsesSection";
@@ -211,7 +211,9 @@ export function DesignInspector(props: DesignInspectorProps) {
         data-zerops-surface="design-inspector"
         key={key}
       >
-        <InspectorBarRows value={rows}>{sections.map(section)}</InspectorBarRows>
+        <InspectorLooksOnly value={!props.mayEdit}>
+          <InspectorBarRows value={rows}>{sections.map(section)}</InspectorBarRows>
+        </InspectorLooksOnly>
       </aside>
     );
   }
@@ -227,10 +229,12 @@ export function DesignInspector(props: DesignInspectorProps) {
         </div>
       ) : (
         <ScrollArea className="min-h-0 flex-1" key={key}>
-          <List>
-            {sections.map(section)}
-            {props.exportSection}
-          </List>
+          <InspectorLooksOnly value={!props.mayEdit}>
+            <List>
+              {sections.map(section)}
+              {props.exportSection}
+            </List>
+          </InspectorLooksOnly>
         </ScrollArea>
       )}
     </aside>

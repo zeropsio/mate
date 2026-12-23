@@ -14,6 +14,7 @@ import {
   HammerIcon,
   ShapesIcon,
   SmartphoneIcon,
+  TabletIcon,
 } from "lucide-react";
 import {
   createContext,
@@ -50,7 +51,6 @@ import {
   designFolderOf,
   hasDrawing,
   laySheets,
-  screenTitleOf,
   sheetsOf,
   touchesDesigns,
   turnDesigns,
@@ -298,7 +298,6 @@ const STOOD_UNDER_PX = 4;
 const HANDED_OVER_MS = 400;
 /** The longest a reply's row is held on its way to its place, whatever the card does, in ms. */
 const HAND_OVER_MOST_MS = 800;
-const NO_SHEETS: DesignSheets["sheets"] = [];
 
 /** A hand on a page while its turn works: whose face stands by the page's name. */
 export interface SheetHand {
@@ -371,18 +370,32 @@ export function DesignSheetsView(props: {
   // sight, and the working card's own line says who is on which page.
   const working = props.working === true;
   const [drawn, setDrawn] = useState<ReadonlySet<string>>(NONE_DRAWN);
+  // An ended turn's pages are there as its reply is drawn; one that reaches it later (a subagent
+  // still drawing after its turn's words) comes as a page at work does, once it has drawn.
+  const [first, setFirst] = useState<ReadonlySet<string> | null>(null);
+  if (first === null && !working && files.size > 0)
+    setFirst(new Set(sheets.sheets.map((sheet) => sheet.file)));
+  const waiting = useMemo(
+    () =>
+      new Set(
+        sheets.sheets
+          .filter(
+            (sheet) => !drawn.has(sheet.file) && (working || first?.has(sheet.file) === false),
+          )
+          .map((sheet) => sheet.file),
+      ),
+    [drawn, first, sheets.sheets, working],
+  );
   const coming = useMemo(
     () =>
-      working
-        ? sheets.sheets.filter(
-            (sheet) => !drawn.has(sheet.file) && hasDrawing(files.get(sheet.file)?.text ?? ""),
-          )
-        : NO_SHEETS,
-    [drawn, files, sheets.sheets, working],
+      sheets.sheets.filter(
+        (sheet) => waiting.has(sheet.file) && hasDrawing(files.get(sheet.file)?.text ?? ""),
+      ),
+    [files, sheets.sheets, waiting],
   );
   const standing = useMemo(
-    () => (working ? sheets.sheets.filter((sheet) => drawn.has(sheet.file)) : sheets.sheets),
-    [drawn, sheets.sheets, working],
+    () => sheets.sheets.filter((sheet) => !waiting.has(sheet.file)),
+    [sheets.sheets, waiting],
   );
   const laid = useMemo(
     () =>
@@ -520,7 +533,8 @@ export function DesignSheetsView(props: {
               >
                 {line.sheets.map((sheet) => {
                   const text = files.get(sheet.file)?.text;
-                  const title = screenTitleOf(files, sheet.file);
+                  const { title } = sheet;
+                  const Device = sheet.pair === "tablet" ? TabletIcon : SmartphoneIcon;
                   const writing = props.writing?.includes(sheet.file) === true;
                   const hand = props.hands?.find((each) => each.screen === sheet.file);
                   const face = hand === undefined ? undefined : readMateFace(hand.face);
@@ -587,10 +601,26 @@ export function DesignSheetsView(props: {
                             <TooltipPopup>{hand.name} is drawing it</TooltipPopup>
                           </Tooltip>
                         )}
+                        {/* A desktop page's phone page is named as that page, under its device's sign:
+                            the canvas's own words for the pair. */}
+                        {sheet.pair === null || rest > 0 ? null : (
+                          <Device
+                            aria-label={sheet.pair === "tablet" ? "Tablet page" : "Phone page"}
+                            className="size-3 flex-none text-muted-foreground"
+                          />
+                        )}
                         <Text className="min-w-0" truncate variant="meta">
                           {rest > 0 ? `${String(rest + 1)} more` : title}
                         </Text>
-                        {sheet.added && rest === 0 ? <Badge tone="info">New</Badge> : null}
+                        {/* What the turn did to it, where its run says: a new page in the ink of
+                            news, a changed one in the same seat and size, quietly. */}
+                        {rest > 0 || sheet.how === null ? null : sheet.how === "added" ? (
+                          <Badge tone="info">New</Badge>
+                        ) : (
+                          <Text className="flex-none px-2" variant="label">
+                            Changed
+                          </Text>
+                        )}
                       </span>
                     </span>
                   );

@@ -553,7 +553,8 @@ export function NowLine({
         {headWords}
         {facts === null ? null : (
           <span className="text-muted-foreground" data-run-now-facts="">
-            {" · "}
+            {/* The dot parts them from how long it worked: that gone, so is the dot. */}
+            {brief ? null : " · "}
             {facts}
           </span>
         )}
