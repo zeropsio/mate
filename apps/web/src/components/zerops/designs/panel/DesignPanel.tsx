@@ -521,9 +521,6 @@ export function DesignPanel(props: DesignPanelProps) {
   if (!othersSave && said(standingNow) !== said(standingKept)) keepStanding(standingNow);
   const standing = othersSave ? standingKept : standingNow;
   const saved = shown?.saved?._tag === "saved" ? shown.saved : null;
-  // The canvas learns who saved last, for who else changed it lately when no room shows them.
-  const savedAt = saved?.at ?? null;
-  const savedBy = saved?.by;
   // What the conversation's turn does now, as its working card says it: its Mate's hand says so.
   const doingWords = useLiveDoing((state) => state.doing.get(liveDoingKey(threadRef)) ?? null);
   const drawnSource = useMemo(
@@ -532,11 +529,10 @@ export function DesignPanel(props: DesignPanelProps) {
         ? source
         : {
             ...source,
-            ...(savedBy === undefined ? {} : { lastSave: { at: savedAt, by: savedBy } }),
             doing:
               doingWords === null ? null : { conversation: threadRef.threadId, words: doingWords },
           },
-    [doingWords, savedAt, savedBy, source, threadRef.threadId],
+    [doingWords, source, threadRef.threadId],
   );
   // Read while the sign is open, and once as the design opens: what changed while the person
   // was away is said then (`awayLine`), once.

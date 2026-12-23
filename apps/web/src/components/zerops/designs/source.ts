@@ -36,7 +36,7 @@ export interface DesignSource extends DesignRead {
    * file or the theme's stylesheet among them is read again where it shows. Absent or null: none.
    */
   readonly appWrites?: DesignAppWrites | null;
-  /** Its last save: when, and whose hands (`changedLately`). Absent or null: not saved yet. */
+  /** Its last save: when, and whose hands (`changedLately`). Null: never saved; absent: not known yet. */
   readonly lastSave?: DesignLastSave | null;
   /**
    * What the conversation beside the canvas has its Mate do now, as its working card says it

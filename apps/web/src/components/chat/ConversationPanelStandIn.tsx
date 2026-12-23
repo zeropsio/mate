@@ -39,6 +39,10 @@ export function useConversationPanelStandIn(
   const sheet = useMediaQuery(RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY);
   const standIn = conversationPanelStandIn({ panel, sheet, chief });
   if (standIn === null || threadKey === undefined) return null;
+  // A design opens wide, the conversation at its own width beside it, as `ChatView` draws it: the
+  // page splits there from its first frame, never first at the panel's width (3.22).
+  const design =
+    standIn.surfaces.find((surface) => surface.id === standIn.activeSurfaceId)?.kind === "design";
   return (
     <>
       {chief ? (
@@ -70,6 +74,7 @@ export function useConversationPanelStandIn(
           chief ? null : <RightPanelMaximizeControl maximized={false} onToggle={nothing} />
         }
         widthStorageKey={`t3code:preview-panel-width:${threadKey}`}
+        wide={design}
         {...(standIn.defaultWidth === undefined ? {} : { defaultWidth: standIn.defaultWidth })}
         surfaces={standIn.surfaces}
         activeSurfaceId={standIn.activeSurfaceId}

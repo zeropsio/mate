@@ -45,8 +45,11 @@ export function usePagesThen(input: {
   readonly endedAt: string | undefined;
   /** The files the turn drew. */
   readonly files: ReadonlyArray<string>;
-  /** The design's last save, as its source says it: nothing saved since the turn changed nothing. */
-  readonly savedAt: string | null;
+  /**
+   * The design's last save, as its source says it: nothing saved since the turn changed nothing.
+   * Null for one never saved; undefined until it is known.
+   */
+  readonly savedAt: string | null | undefined;
   readonly given: GivenHistory | undefined;
 }): {
   readonly pages: PagesAsThen;
@@ -56,11 +59,11 @@ export function usePagesThen(input: {
   const { endedAt, given, path, savedAt } = input;
   // The history is asked only for a design saved after the turn ended: else nothing can differ.
   const since =
-    endedAt !== undefined && savedAt !== null && Date.parse(savedAt) > Date.parse(endedAt);
+    endedAt !== undefined && savedAt != null && Date.parse(savedAt) > Date.parse(endedAt);
   const read = useDesignHistory(
     input.environmentId,
     given === undefined && since ? path : null,
-    savedAt,
+    savedAt ?? null,
   );
   const sittings = given?.sittings ?? (read.state === "known" ? read.sittings : null);
   const verdict = useMemo(
@@ -104,13 +107,14 @@ export function usePagesThen(input: {
     return said;
   }, [sittings]);
   const pages = useMemo((): PagesAsThen => {
-    if (endedAt === undefined || (given === undefined && !since)) return NOW;
+    if (endedAt === undefined) return NOW;
+    if (given === undefined && !since) return savedAt === undefined ? READING : NOW;
     if (verdict === null) return read.state === "failed" ? LOST : READING;
     if (verdict.kind === "now") return NOW;
     if (verdict.kind === "lost") return LOST;
     if (given !== undefined) return { kind: "then", files: given.past(verdict.id), assets: null };
     if (past === null || past.id !== verdict.id) return READING;
     return past.files === null ? LOST : { kind: "then", files: past.files, assets: past.assets };
-  }, [endedAt, given, past, read.state, since, verdict]);
+  }, [endedAt, given, past, read.state, savedAt, since, verdict]);
   return { pages, names };
 }

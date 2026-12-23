@@ -43,7 +43,13 @@ import { designLinkOf } from "../app/designLink";
 import type { DesignCanvasProps } from "../canvas/DesignCanvas";
 
 import type { DesignSessionStore } from "../designSession";
-import type { DesignEdit, DesignLibrary, DesignSource, DesignWriteAnswer } from "../source";
+import type {
+  DesignEdit,
+  DesignLastSave,
+  DesignLibrary,
+  DesignSource,
+  DesignWriteAnswer,
+} from "../source";
 import { designMadeHere } from "./designMadeHere";
 import { designMentions, type DesignMention, type MentionedDesign } from "./designMentions";
 
@@ -177,9 +183,50 @@ export function useDesignSource(
           },
     [libraryName, libraryPath, libraryRead.assets, libraryRead.files, libraryRead.state, path],
   );
+  const lastSave = useDesignLastSave(environmentId, path);
   return useMemo(
-    () => (path === null ? null : { ...read, path, mayEdit, hands, library, appWrites }),
-    [appWrites, hands, library, mayEdit, path, read],
+    () =>
+      path === null
+        ? null
+        : {
+            ...read,
+            path,
+            mayEdit,
+            hands,
+            library,
+            appWrites,
+            ...(lastSave === undefined ? {} : { lastSave }),
+          },
+    [appWrites, hands, lastSave, library, mayEdit, path, read],
+  );
+}
+
+/**
+ * A design's last save, by the names people go by; while another is under way, the one before.
+ * Undefined until it is known, null for one never saved.
+ */
+function useDesignLastSave(
+  environmentId: EnvironmentId,
+  path: string | null,
+): DesignLastSave | null | undefined {
+  const read = useDesigns(path === null ? null : environmentId);
+  const named = useDrawnBy(environmentId);
+  const list = useMemo(() => designListView(read), [read]);
+  const saved =
+    list.state === "known"
+      ? [...list.designs, ...list.elsewhere].find((design) => design.path === path)?.saved
+      : undefined;
+  const now = saved?._tag === "saved" ? saved : null;
+  const [held, hold] = useState<{ readonly path: string; readonly save: DesignLastSave } | null>(
+    null,
+  );
+  if (path !== null && now !== null && (held?.path !== path || held.save.at !== now.at))
+    hold({ path, save: { at: now.at, by: now.by } });
+  const save = held !== null && held.path === path ? held.save : null;
+  const unknown = list.state === "reading" || saved?._tag === "saving";
+  return useMemo(
+    () => (save === null ? (unknown ? undefined : null) : { at: save.at, by: named(save.by) }),
+    [named, save, unknown],
   );
 }
 
