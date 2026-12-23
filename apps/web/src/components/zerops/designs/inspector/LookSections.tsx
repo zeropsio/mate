@@ -30,6 +30,7 @@ import {
   UnfoldHorizontalIcon,
   UnfoldVerticalIcon,
   UnlinkIcon,
+  SquareRoundCornerIcon,
 } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -56,6 +57,7 @@ import {
   textContrastOf,
   tokenLabel,
   variableOf,
+  addPathStrokeEdit,
   addStrokeEdit,
   isDrawn,
   removeStrokeEdit,
@@ -310,11 +312,6 @@ const STROKE_STYLES = [
   { value: "dotted", label: "Dotted" },
 ] as const;
 
-/**
- * A drawn path (a pen's, an icon): its line's colour, width and dashes, and its fill, written as
- * the drawing's style (over its attributes, and a variable can stand there); Fill's minus leaves
- * it unfilled.
- */
 /** A line's dash and gap as it draws them (`6px, 4px`), a lone dash its own gap. */
 const dashOf = (element: InspectedElement): readonly [string, string] => {
   const [dash = "6px", gap = dash] = (element.computed["stroke-dasharray"] ?? "")
@@ -324,6 +321,11 @@ const dashOf = (element: InspectedElement): readonly [string, string] => {
 };
 const dashNumber = (value: string) => String(Number.parseFloat(value) || 0);
 
+/**
+ * A drawn path (a pen's, an icon): its stroke's colour, width and dashes, and its fill, written as
+ * the drawing's style (over its attributes, and a variable can stand there); each one's minus
+ * leaves it off, as a box's does.
+ */
 export function PathSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
   const shapes = elements.filter((element) => element.node.attributes.has("data-shape"));
@@ -331,6 +333,11 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
     const fill = element.computed["fill"] ?? "none";
     return fill !== "none" && !/rgba\(.*,\s*0\)$/u.test(fill);
   });
+  const stroked = elements.every(
+    (element) =>
+      (element.computed["stroke"] ?? "none") !== "none" &&
+      Number.parseFloat(element.computed["stroke-width"] ?? "1") > 0,
+  );
   const dashed = elements.every((element) => {
     const dashes = element.computed["stroke-dasharray"] ?? "none";
     return dashes !== "none" && dashes !== "";
@@ -350,67 +357,90 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
   return (
     <>
       {shapes.length === elements.length ? <ShapeRows hands={hands} /> : null}
-      <InspectorSection title="Line">
-        <InspectorRow>
-          <ColorProp
-            hands={hands}
-            name="Line colour"
-            property="stroke"
-            write={(value) => styleEdit(elements, { stroke: value })}
-          />
-        </InspectorRow>
-        <InspectorRow>
-          <NumberProp
-            after={
-              <TogglePress
-                disabled={!mayEdit}
-                icon={<SeparatorHorizontalIcon />}
-                name="Dashed"
-                onPressedChange={(pressed) =>
-                  hands.edit(styleEdit(elements, { "stroke-dasharray": pressed ? "6 4" : null }))
-                }
-                pressed={dashed}
+      <InspectorSection
+        actions={
+          !mayEdit ? undefined : stroked ? (
+            <IconPress
+              icon={<MinusIcon />}
+              name="Remove the stroke"
+              onPress={() => hands.edit(styleEdit(elements, { stroke: "none" }))}
+            />
+          ) : (
+            <IconPress
+              icon={<PlusIcon />}
+              name="Add a stroke"
+              onPress={() => hands.edit(addPathStrokeEdit(elements))}
+            />
+          )
+        }
+        title="Stroke"
+      >
+        {stroked ? (
+          <>
+            <InspectorRow>
+              <ColorProp
+                hands={hands}
+                name="Stroke colour"
+                property="stroke"
+                write={(value) => styleEdit(elements, { stroke: value })}
               />
-            }
-            hands={hands}
-            label={<MinusIcon />}
-            min={0}
-            name="Line width"
-            property="stroke-width"
-            write={(value) => styleEdit(elements, { "stroke-width": value })}
-          />
-          <span />
-        </InspectorRow>
-        {dashed ? (
-          // A dash and the gap after it, as a design tool sets them; the line repeats the pair.
-          <InspectorRow>
-            <NumberProp
-              hands={hands}
-              label="—"
-              min={0}
-              name="Dash length"
-              property="stroke-dasharray"
-              read={(element) => dashOf(element)[0]}
-              write={(value) =>
-                styleEdit(elements, {
-                  "stroke-dasharray": `${dashNumber(value)} ${dashNumber(dashOf(elements[0]!)[1])}`,
-                })
-              }
-            />
-            <NumberProp
-              hands={hands}
-              label={<SpaceIcon />}
-              min={0}
-              name="Gap"
-              property="stroke-dasharray"
-              read={(element) => dashOf(element)[1]}
-              write={(value) =>
-                styleEdit(elements, {
-                  "stroke-dasharray": `${dashNumber(dashOf(elements[0]!)[0])} ${dashNumber(value)}`,
-                })
-              }
-            />
-          </InspectorRow>
+            </InspectorRow>
+            <InspectorRow>
+              <NumberProp
+                after={
+                  <TogglePress
+                    disabled={!mayEdit}
+                    icon={<SeparatorHorizontalIcon />}
+                    name="Dashed"
+                    onPressedChange={(pressed) =>
+                      hands.edit(
+                        styleEdit(elements, { "stroke-dasharray": pressed ? "6 4" : null }),
+                      )
+                    }
+                    pressed={dashed}
+                  />
+                }
+                hands={hands}
+                label={<MinusIcon />}
+                min={0}
+                name="Stroke width"
+                property="stroke-width"
+                write={(value) => styleEdit(elements, { "stroke-width": value })}
+              />
+              <span />
+            </InspectorRow>
+            {dashed ? (
+              // A dash and the gap after it, as a design tool sets them; the line repeats the pair.
+              <InspectorRow>
+                <NumberProp
+                  hands={hands}
+                  label="—"
+                  min={0}
+                  name="Dash length"
+                  property="stroke-dasharray"
+                  read={(element) => dashOf(element)[0]}
+                  write={(value) =>
+                    styleEdit(elements, {
+                      "stroke-dasharray": `${dashNumber(value)} ${dashNumber(dashOf(elements[0]!)[1])}`,
+                    })
+                  }
+                />
+                <NumberProp
+                  hands={hands}
+                  label={<SpaceIcon />}
+                  min={0}
+                  name="Gap"
+                  property="stroke-dasharray"
+                  read={(element) => dashOf(element)[1]}
+                  write={(value) =>
+                    styleEdit(elements, {
+                      "stroke-dasharray": `${dashNumber(dashOf(elements[0]!)[0])} ${dashNumber(value)}`,
+                    })
+                  }
+                />
+              </InspectorRow>
+            ) : null}
+          </>
         ) : null}
       </InspectorSection>
       <InspectorSection
@@ -455,6 +485,67 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
   );
 }
 
+const numbersIn = (text: string) => (text.match(/-?[\d.]+(?:e[-+]?\d+)?/giu) ?? []).map(Number);
+
+/** The box a polygon's points span. */
+function pointsBox(points: string) {
+  const n = numbersIn(points);
+  const xs = n.filter((_, index) => index % 2 === 0);
+  const ys = n.filter((_, index) => index % 2 === 1);
+  if (xs.length === 0) return null;
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+const movedPoints = (points: string, dx: number, dy: number) => {
+  const n = numbersIn(points);
+  const out: string[] = [];
+  for (let i = 0; i + 1 < n.length; i += 2) {
+    out.push(`${Math.round((n[i]! + dx) * 100) / 100},${Math.round((n[i + 1]! + dy) * 100) / 100}`);
+  }
+  return out.join(" ");
+};
+
+/** A joined shape's part: a polygon's or a star's corners, a rectangle's radius. */
+export function ShapeSection({ hands }: { readonly hands: InspectorHands }) {
+  const { elements } = hands;
+  if (elements.every((element) => element.node.attributes.has("data-shape"))) {
+    return <ShapeRows hands={hands} />;
+  }
+  if (elements.every((element) => element.node.tag === "rect"))
+    return <RectCorners hands={hands} />;
+  return null;
+}
+
+/** A joined shape's rectangle: its corners, one radius for all four, as SVG rounds them. */
+function RectCorners({ hands }: { readonly hands: InspectorHands }) {
+  const { elements, mayEdit } = hands;
+  const radius = sharedOf(elements, (element) => element.node.attributes.get("rx") ?? "0");
+  return (
+    <InspectorSection title="Shape">
+      <InspectorRow>
+        <ScrubField
+          disabled={!mayEdit}
+          label={<SquareRoundCornerIcon />}
+          min={0}
+          name="Corner radius"
+          onCommit={(value) => {
+            const next = Math.max(0, Number.parseFloat(value) || 0);
+            hands.edit([
+              attributeEdit(elements, "rx", next === 0 ? null : String(next)),
+              attributeEdit(elements, "ry", null),
+            ]);
+          }}
+          unit=""
+          value={radius}
+        />
+        <span />
+      </InspectorRow>
+    </InspectorSection>
+  );
+}
+
 /**
  * A polygon's or a star's own count of corners, and a star's inner reach (how far out its inner
  * corners stand, 0 to 100 %): the drawing keeps them and its points follow, as one change.
@@ -470,8 +561,14 @@ function ShapeRows({ hands }: { readonly hands: InspectorHands }) {
   const reshape = (next: { readonly corners?: number; readonly inner?: number }) =>
     hands.edit(
       elements.flatMap((element) => {
-        const polygon = element.node.children[0];
-        const box = (element.node.attributes.get("viewBox") ?? "").split(/\s+/u).map(Number);
+        // A drawing of one polygon, or a polygon that is a joined shape's part: its points span
+        // the box they span now, in its own units.
+        const part = element.node.tag === "polygon";
+        const polygon = part ? element.node.id : element.node.children[0];
+        const own = part ? pointsBox(element.node.attributes.get("points") ?? "") : null;
+        const box = part
+          ? [own?.x ?? 0, own?.y ?? 0, own?.width ?? Number.NaN, own?.height ?? Number.NaN]
+          : (element.node.attributes.get("viewBox") ?? "").split(/\s+/u).map(Number);
         const width = box[2] ?? element.box.width;
         const height = box[3] ?? element.box.height;
         const count = next.corners ?? Number(element.node.attributes.get("data-corners") ?? 5);
@@ -487,7 +584,9 @@ function ShapeRows({ hands }: { readonly hands: InspectorHands }) {
             kind: "attribute" as const,
             nodes: [polygon],
             name: "points",
-            value: shapePoints(width, height, count, reach),
+            value: part
+              ? movedPoints(shapePoints(width, height, count, reach), box[0] ?? 0, box[1] ?? 0)
+              : shapePoints(width, height, count, reach),
           },
         ];
       }),

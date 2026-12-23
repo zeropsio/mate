@@ -997,8 +997,16 @@ function exportRuntime(
       // Each shape with the paint the page's rules gave it (`fill-surface`, `stroke-ink`, a label's
       // face): a drawing tool reads no classes, and without them a shape is black.
       const shapes = [drawing, ...drawing.querySelectorAll("*")];
+      // A joined shape goes out as its outline: its parts, unseen, are for the canvas alone.
+      const parts: Element[] = [];
       [copy, ...copy.querySelectorAll("*")].forEach((each, index) => {
         const original = shapes[index];
+        if (
+          original?.parentElement?.hasAttribute("data-join") === true &&
+          !original.hasAttribute("data-joined")
+        ) {
+          parts.push(each);
+        }
         if (original && original !== drawing) {
           const look = getComputedStyle(original);
           const tag = original.localName;
@@ -1025,6 +1033,7 @@ function exportRuntime(
           if (attribute.name.startsWith("data-")) each.removeAttribute(attribute.name);
         }
       });
+      for (const part of parts) part.remove();
       // Its currentColor as the page computed it: the classes that set it stay behind.
       copy.setAttribute("color", getComputedStyle(drawing).color);
       copy.setAttribute("x", String(round(x)));

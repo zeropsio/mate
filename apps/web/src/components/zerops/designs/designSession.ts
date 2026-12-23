@@ -64,6 +64,7 @@ import { changedElements, viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
 import type { FromFrame, HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
+import { joinedPathNow } from "./paint/joinedLoader";
 import { madeMeanwhileLine, names } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
@@ -2633,13 +2634,19 @@ export function createDesignSession(
           const own =
             designFileKind(screen.file) === "part" ? cardEdits(text, screen.edits) : screen.edits;
           // Words drawn twice for effect are one text: the copies take the words written.
-          const edits = withTwinWords(text, state.tree(screen.file), own);
-          for (const edit of edits) {
+          const given = withTwinWords(text, state.tree(screen.file), own);
+          for (const edit of given) {
             const done = applyEdit(text, edit, theme);
             if (!done) return null;
             text = done.text;
             selection = done.selection;
           }
+          // A joined shape whose parts this changed draws what they make now, in the same step.
+          const joins = text.includes("data-join")
+            ? (joinedPathNow()?.rejoinEdits(text) ?? [])
+            : [];
+          for (const edit of joins) text = applyEdit(text, edit, theme)?.text ?? text;
+          const edits = joins.length === 0 ? given : [...given, ...joins];
           applied = { text, selection };
           if (text !== current.text) {
             entries.push({ file: screen.file, before: current.text, after: text });

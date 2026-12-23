@@ -48,6 +48,23 @@ import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { ALIGN_NAMES_BY_SIDE, TEXT_ALIGN_NAMES, tokenLabel } from "../inspector/inspector.logic";
 import { variableOfColour } from "../paint/eyedropper.logic";
 import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
+import {
+  flattenJoin,
+  joinableOf,
+  joinSelectedOf,
+  joinShapes,
+  separateJoin,
+  setJoinKind,
+} from "../paint/joins";
+import { JOIN_KINDS, JOIN_WORDS, joinKindOf, type JoinKind } from "@t3tools/shared/design/joined";
+
+/** Figma's keys for joining shapes. */
+const JOIN_KEYS: Readonly<Record<JoinKind, string>> = {
+  unite: "⌥⇧U",
+  subtract: "⌥⇧S",
+  intersect: "⌥⇧I",
+  exclude: "⌥⇧X",
+};
 import { startCrop } from "../paint/pictureActs";
 import { openVectorise } from "../pictures/Vectorise";
 import { noteSpot, putNote } from "./putNote";
@@ -1565,7 +1582,59 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: editsPicked,
     run: (store) => void wrapSelection(store, "group"),
   },
-  edit("ungroup", "Ungroup", "⇧⌘G", (nodes) => nodes.map((node) => ({ kind: "unwrap", node }))),
+  {
+    ...edit("ungroup", "Ungroup", "⇧⌘G", (nodes) =>
+      nodes.map((node) => ({ kind: "unwrap", node })),
+    ),
+    // On a joined shape the same key separates it: the menus name it so.
+    offered: (_, session) => joinSelectedOf(session) === null,
+    run: (store) => {
+      const session = store.getState();
+      if (joinSelectedOf(session) !== null) {
+        void separateJoin(store);
+        return;
+      }
+      const nodes = picked(session);
+      if (nodes)
+        session.edit(
+          nodes.screen,
+          nodes.nodes.map((node) => ({ kind: "unwrap", node })),
+        );
+    },
+  },
+  ...JOIN_KINDS.map((kind): CanvasAct => ({
+    id: `join-${kind}`,
+    name: JOIN_WORDS[kind].act,
+    group: "Edit",
+    keys: JOIN_KEYS[kind],
+    // Shapes taken together are joined; a joined shape takes another way of joining.
+    can: (session) =>
+      joinableOf(session) !== null ||
+      (session.mayEdit &&
+        joinKindOf(joinSelectedOf(session)?.join) !== kind &&
+        joinSelectedOf(session) !== null),
+    run: (store) => {
+      if (joinableOf(store.getState()) !== null) void joinShapes(store, kind);
+      else void setJoinKind(store, kind);
+    },
+  })),
+  {
+    id: "flatten",
+    name: "Flatten",
+    group: "Edit",
+    keys: "⌘E",
+    can: (session) => session.mayEdit && joinSelectedOf(session) !== null,
+    run: (store) => flattenJoin(store),
+  },
+  {
+    id: "separate",
+    name: "Separate",
+    group: "Edit",
+    keys: "⇧⌘G",
+    can: (session) => session.mayEdit && joinSelectedOf(session) !== null,
+    offered: (_, session) => joinSelectedOf(session) !== null,
+    run: (store) => void separateJoin(store),
+  },
   {
     id: "mask-make",
     name: "Use as mask",
@@ -2397,6 +2466,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     if (code === "KeyP") return "commands";
     if (code === "KeyZ") return shift ? "redo" : "undo";
     if (code === "KeyE" && shift) return "export";
+    if (code === "KeyE" && !alt && !ctrl) return "flatten";
     if (code === "Enter" && alt) return "play";
     if (code === "KeyY") return "redo";
     if (code === "KeyC" && alt) return "copy-style";
@@ -2421,6 +2491,12 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
   if (alt && !shift && code === "Digit4") return "history";
   if (alt && !shift && code === "Digit8") return "properties";
   if (alt && !shift && ALIGN_CODES[code]) return `align-${ALIGN_CODES[code]}`;
+  if (shift && alt) {
+    if (code === "KeyU") return "join-unite";
+    if (code === "KeyS") return "join-subtract";
+    if (code === "KeyI") return "join-intersect";
+    if (code === "KeyX") return "join-exclude";
+  }
   if (shift && !alt) {
     if (code === "Digit1") return "zoom-fit";
     if (code === "Digit2") return "zoom-selection";

@@ -88,8 +88,15 @@ function sameRow<Props extends RowProps>(before: Props, now: Props): boolean {
   );
 }
 
+/** The chosen rows carry the list's keyboard focus: a ring around the whole list says less. */
 const ground = (props: Pick<RowProps, "selected" | "lit" | "row">) =>
-  props.selected ? "bg-info/16" : props.lit ? "bg-item-hover" : props.row.within ? "bg-info/6" : "";
+  props.selected
+    ? "bg-info/16 group-focus-visible/tree:inset-ring-1 group-focus-visible/tree:inset-ring-ring/50"
+    : props.lit
+      ? "bg-item-hover"
+      : props.row.within
+        ? "bg-info/6"
+        : "";
 
 function Chevron({ row, acts }: Pick<RowProps, "row" | "acts">) {
   if (!row.hasChildren) return <span aria-hidden className="size-5 shrink-0" />;

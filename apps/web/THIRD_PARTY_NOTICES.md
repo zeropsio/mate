@@ -17,3 +17,14 @@ Copyright (c) 2016 Roberto Huertas
 
 Licensed under the MIT License. The full license text is available in the
 upstream repository: <https://github.com/vscode-icons/vscode-icons/blob/master/LICENSE>.
+
+## PathBool.js
+
+Joined shapes on the design canvas compute their outline with the npm package
+[`path-bool`](https://github.com/r-flash/PathBool.js), which carries its own copy of
+[`gl-matrix`](https://github.com/toji/gl-matrix).
+
+Copyright (c) 2024 Adam Platkevič (path-bool); Copyright (c) 2015-2025 Brandon Jones, Colin
+MacKenzie IV (gl-matrix)
+
+Both licensed under the MIT License; the full texts ship with each package.

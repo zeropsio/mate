@@ -153,13 +153,16 @@ function SizingPress({ hands, axis }: { readonly hands: InspectorHands; readonly
 export function PositionSection({
   hands,
   corners = true,
+  drawnPart = false,
 }: {
   readonly hands: InspectorHands;
   /** False for what has no corners of its own to round: a drawn path. */
   readonly corners?: boolean;
+  /** A joined shape's parts: placed by their own numbers, never in a layout. */
+  readonly drawnPart?: boolean;
 }) {
   const { elements, mayEdit } = hands;
-  const free = elements.every(isPlacedFreely);
+  const free = drawnPart || elements.every(isPlacedFreely);
   const inLayout = elements.some((element) => element.parent !== null);
   const radius = useSides(hands, "corners");
   const place = (axis: "x" | "y") => (
@@ -174,7 +177,8 @@ export function PositionSection({
   );
   const size = (axis: Axis) => (
     <NumberProp
-      after={<SizingPress axis={axis} hands={hands} />}
+      // A part's size is its own numbers: no hugging or filling a layout.
+      after={drawnPart ? undefined : <SizingPress axis={axis} hands={hands} />}
       hands={hands}
       label={axis === "width" ? "W" : "H"}
       min={0}
@@ -187,22 +191,24 @@ export function PositionSection({
   return (
     <InspectorSection
       actions={
-        <TogglePress
-          disabled={!mayEdit || !inLayout}
-          icon={<PinIcon />}
-          name={free ? "Back into its parent's layout" : "Place it freely"}
-          onPressedChange={(pressed) => {
-            if (pressed) {
-              hands.edit(freePlacementEdits(elements, true));
-              return;
-            }
-            // Back into the layout where they stand, never at its head (1.27): one change.
-            void (hands.gapWhereTheyStand?.() ?? Promise.resolve(null)).then((gap) =>
-              hands.edit(freePlacementEdits(elements, false, gap)),
-            );
-          }}
-          pressed={free}
-        />
+        drawnPart ? undefined : (
+          <TogglePress
+            disabled={!mayEdit || !inLayout}
+            icon={<PinIcon />}
+            name={free ? "Back into its parent's layout" : "Place it freely"}
+            onPressedChange={(pressed) => {
+              if (pressed) {
+                hands.edit(freePlacementEdits(elements, true));
+                return;
+              }
+              // Back into the layout where they stand, never at its head (1.27): one change.
+              void (hands.gapWhereTheyStand?.() ?? Promise.resolve(null)).then((gap) =>
+                hands.edit(freePlacementEdits(elements, false, gap)),
+              );
+            }}
+            pressed={free}
+          />
+        )
       }
       title="Position"
     >

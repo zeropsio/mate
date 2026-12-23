@@ -705,7 +705,8 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     <div
       aria-label="Layers"
       aria-multiselectable
-      className="group/tree relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring/50"
+      className="group/tree relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none data-[none-chosen]:focus-visible:inset-ring-2 data-[none-chosen]:focus-visible:inset-ring-ring/50"
+      data-none-chosen={selectedKeys.size === 0 ? "" : undefined}
       onContextMenu={(event) => {
         const row = rowOf(event.target);
         const stage = event.currentTarget.closest<HTMLElement>("[role=application]");

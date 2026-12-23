@@ -21,7 +21,13 @@ import {
   type LayoutGap,
 } from "./inspector.logic";
 import { InspectorInSheet, InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
-import { LayerSection, PathSection, StrokeSection, TypeSection } from "./LookSections";
+import {
+  LayerSection,
+  PathSection,
+  ShapeSection,
+  StrokeSection,
+  TypeSection,
+} from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
 import { UsesSection } from "./UsesSection";
 import { propBindingsOf } from "@t3tools/shared/design/props";
@@ -85,6 +91,8 @@ export interface DesignInspectorProps {
   readonly onDetach: (nodes: ReadonlyArray<NodeId>) => void;
   /** Draws Fill and Effects: paint's sections. */
   readonly slot: InspectorSlot;
+  /** Joining the selected shapes, or how a joined shape joins; the canvas gives it. */
+  readonly joinSection?: ReactNode;
   /** The last sections, Prototype and Export: what a press does when played, what may leave the design. */
   readonly exportSection?: ReactNode;
   /** A component's link to the app's file, drawn in its card's head. */
@@ -170,7 +178,17 @@ export function DesignInspector(props: DesignInspectorProps) {
         );
       }
       case "position":
-        return <PositionSection corners={!sections.includes("path")} hands={hands} key={name} />;
+        return (
+          <Fragment key={name}>
+            <PositionSection
+              corners={!sections.includes("path") && !sections.includes("shape")}
+              drawnPart={sections.includes("shape")}
+              hands={hands}
+            />
+            {/* Shapes taken together join here, where their place was just read. */}
+            {props.joinSection}
+          </Fragment>
+        );
       case "layout":
         return (
           <LayoutSection
@@ -191,6 +209,8 @@ export function DesignInspector(props: DesignInspectorProps) {
         return <StrokeSection hands={hands} key={name} />;
       case "path":
         return <PathSection hands={hands} key={name} />;
+      case "shape":
+        return <ShapeSection hands={hands} key={name} />;
       case "effects":
         return <Fragment key={name}>{props.slot("effects", hands)}</Fragment>;
       case "layer":

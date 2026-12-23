@@ -110,6 +110,7 @@ import { useHoldAsked } from "../versions/holdAsked";
 import { CodeLinks } from "../code/CodeLinks";
 import { StartFromApp } from "../code/StartFromApp";
 import { SystemPages } from "../system/SystemPages";
+import { JoinedShapes } from "../paint/JoinedShapes";
 import { SystemToCome } from "../system/SystemToCome";
 import { AppThemeReader } from "../system/AppTheme";
 import { LibraryGone } from "../libraries/LibraryPress";
@@ -836,6 +837,7 @@ function CanvasStage({
       <StartFromApp />
       <AppThemeReader />
       <SystemPages />
+      <JoinedShapes />
       <SystemToCome />
       <NewScreens />
       <TextEditor />

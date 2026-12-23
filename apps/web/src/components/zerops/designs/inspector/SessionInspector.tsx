@@ -3,6 +3,7 @@
  * and hands edits and previews back to it. The one place that knows the session; the inspector
  * itself stays on plain values, so its flow draws it with no canvas.
  */
+import { partPlaceEdits, refitJoinsOf } from "../paint/joins";
 import { designFileKind, THEME_FILE, versionOfFile } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import {
@@ -31,6 +32,7 @@ import { variableUses } from "../system/variables.logic";
 import { dropAmong } from "../canvas/geometry";
 import { withInnerNodes, wordsEverywhere } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
+import { JoinSection } from "./JoinSection";
 import { DesignLevel } from "./DesignLevel";
 import { selectionFromCanvas, usedInDesign, type LayoutGap } from "./inspector.logic";
 
@@ -94,7 +96,9 @@ export function SessionInspector() {
 
   const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
     if (screen === null) return;
-    const edits: ReadonlyArray<ScreenEdit> = Array.isArray(one) ? one : [one as ScreenEdit];
+    const given: ReadonlyArray<ScreenEdit> = Array.isArray(one) ? one : [one as ScreenEdit];
+    // A joined shape's part takes a place or a size as its own numbers.
+    const edits = tree === null ? given : partPlaceEdits(tree, given);
     // On a card drawing one variant, its looks are written for that variant alone.
     store
       .getState()
@@ -104,6 +108,8 @@ export function SessionInspector() {
           ? edits
           : editsForVariant(edits, tree, text, shownVariant),
       );
+    // Its joined shape then takes the box its outline covers.
+    void refitJoinsOf(store, screen, given);
     // A screen's or a component's own property (its name, a prop) leaves the screen selected.
     if (selected === null) store.getState().select({ kind: "screens", screens: [screen] });
   };
@@ -112,6 +118,7 @@ export function SessionInspector() {
     <DesignInspector
       design={<DesignLevel />}
       drawn={selection.kind === "screens" && text !== undefined && drawnFrom(text) !== null}
+      joinSection={<JoinSection />}
       slot={paintSlot}
       partLink={(part) => <LinkLine part={part.file} />}
       assets={design.assets}

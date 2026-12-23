@@ -1165,12 +1165,33 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 
   // ── Previews and text editing ──────────────────────────────────────────────────────────────
 
+  // Attributes a preview set (a joined shape's outline following its part), with what they were.
+  const previewedAttributes = new Map<Element, Map<string, string | null>>();
   const clearPreview = () => {
     for (const [element, style] of previewed) {
       if (style === null) element.removeAttribute("style");
       else element.setAttribute("style", style);
     }
     previewed.clear();
+    for (const [element, was] of previewedAttributes) {
+      for (const [name, value] of was) {
+        if (value === null) element.removeAttribute(name);
+        else element.setAttribute(name, value);
+      }
+    }
+    previewedAttributes.clear();
+  };
+  const previewAttributes = (attributes: Record<string, Record<string, string>>) => {
+    for (const [node, set] of Object.entries(attributes)) {
+      for (const element of elementsOf(node)) {
+        const was = previewedAttributes.get(element) ?? new Map<string, string | null>();
+        previewedAttributes.set(element, was);
+        for (const [name, value] of Object.entries(set)) {
+          if (!was.has(name)) was.set(name, element.getAttribute(name));
+          element.setAttribute(name, value);
+        }
+      }
+    }
   };
 
   // ── Arranging siblings while a hand drags ──────────────────────────────────────────────────
@@ -1525,6 +1546,30 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 
   // ── Questions ──────────────────────────────────────────────────────────────────────────────
 
+  /**
+   * A joined shape's part under a point (client pixels), the top one first: its parts are drawn
+   * by the outline alone, unseen themselves, so only their geometry says where they are.
+   */
+  const joinedPartAt = (join: Element, x: number, y: number): Element | null => {
+    const parts = [...join.children].filter((part) => !part.hasAttribute("data-joined"));
+    for (const part of parts.toReversed()) {
+      if (part.hasAttribute("data-join")) {
+        const inner = joinedPartAt(part, x, y);
+        if (inner) return inner;
+        continue;
+      }
+      const shapes = part instanceof SVGGeometryElement ? [part] : [...part.querySelectorAll("*")];
+      for (const shape of shapes) {
+        if (!(shape instanceof SVGGeometryElement)) continue;
+        const matrix = shape.getScreenCTM();
+        if (!matrix) continue;
+        const point = new DOMPoint(x, y).matrixTransform(matrix.inverse());
+        if (shape.isPointInFill(point) || shape.isPointInStroke(point)) return part;
+      }
+    }
+    return null;
+  };
+
   const hit = (x: number, y: number) => {
     const chain: Array<{
       node: string;
@@ -1535,13 +1580,15 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     }> = [];
     // What a hand drags travels under the pointer: the question is what lies beneath it.
     const dragged = [...previewed.keys()];
-    const top = document
+    const drawn = document
       .elementsFromPoint(x - window.scrollX, y - window.scrollY)
       .find(
         (element) =>
           element !== document.documentElement &&
           !dragged.some((carried) => carried.contains(element)),
       );
+    const join = drawn?.hasAttribute("data-joined") ? drawn.parentElement : null;
+    const top = (join && joinedPartAt(join, x - window.scrollX, y - window.scrollY)) ?? drawn;
     let current = top ? top.closest("[data-node]") : null;
     // An empty place shown as a spot answers for its instance, with its own name and box.
     const place = top?.getAttribute("data-empty-place");
@@ -1813,6 +1860,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
           message.set as Record<string, string | null>,
           message.copy === true,
         );
+        if (message.attributes) {
+          previewAttributes(message.attributes as Record<string, Record<string, string>>);
+        }
         break;
       case "arrange":
         arrange(message.moves as Record<string, readonly [number, number]>);

@@ -173,6 +173,15 @@ const FIRST_ACTS: ReadonlyArray<string> = [
   "ask",
 ];
 const FIRST_COUNT = 5;
+/** Joining shapes, on top whenever the selection can be joined or is a joined shape. */
+const JOIN_ACTS: ReadonlyArray<string> = [
+  "join-unite",
+  "join-subtract",
+  "join-intersect",
+  "join-exclude",
+  "flatten",
+  "separate",
+];
 
 const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["duplicate", "rename", "delete"],
@@ -250,6 +259,12 @@ function ContextMenu({
   const more = sections
     .map((acts) => acts.filter((act) => !firstIds.has(act.id)))
     .filter((acts) => acts.length > 0);
+  // Shapes taken together, or a joined shape: the ways of joining stand on top, in a row of
+  // their own, as Flatten and Separate do for a joined shape.
+  const joins = JOIN_ACTS.flatMap((id) => {
+    const act = actById(id);
+    return act && (act.offered?.(host, session) ?? true) && act.can(session) ? [act] : [];
+  });
   const copies = COPY_ACT_IDS.flatMap((id) => {
     const act = actById(id);
     return act && act.can(session) ? [act] : [];
@@ -298,6 +313,9 @@ function ContextMenu({
           focus back over it. */}
       <MenuPopup align="start" anchor={anchor} finalFocus={false} side="bottom" sideOffset={2}>
         {first.length > 0 ? <MenuGroupRows acts={first} first onRun={run} /> : null}
+        {joins.length > 0 ? (
+          <MenuGroupRows acts={joins} first={first.length === 0} onRun={run} />
+        ) : null}
         {/* With no first commands (nothing chosen, the empty canvas) the rest stand in the open:
             never a lone "More". */}
         {first.length === 0

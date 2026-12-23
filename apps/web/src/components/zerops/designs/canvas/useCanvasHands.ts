@@ -3,6 +3,8 @@
  * belong to the stage, never to a screen's frame: a press asks the frame what lies under it. Keys
  * act only while the stage has the focus, never while typing elsewhere.
  */
+import { joinedDragOf, joinedEdits, joinedPreview, type JoinedDrag } from "../paint/joins";
+import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
 import { useEffect, useEffectEvent } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
@@ -191,8 +193,9 @@ interface LandingTarget extends DropTarget {
 /** The path a press on it means: itself, or the only path of an svg. */
 const pathOf = (tree: ScreenTree, node: NodeId): NodeId | null => {
   const found = tree.nodes.get(node);
-  if (found?.tag === "path") return node;
-  if (found?.tag !== "svg") return null;
+  // A joined shape's outline is computed: its parts are what a hand changes.
+  if (found?.tag === "path") return isJoinedOutline(found) ? null : node;
+  if (found?.tag !== "svg" || joinKindOf(found) !== null) return null;
   const paths = found.children.filter((child) => tree.nodes.get(child)?.tag === "path");
   return paths.length === 1 ? paths[0]! : null;
 };
@@ -293,6 +296,8 @@ type Gesture =
       /** Where it would land now; the origin until the pointer finds another parent. */
       target: DropTarget | null;
       others: ReadonlyArray<Box>;
+      /** Parts of a joined shape: their outline follows them. */
+      joined: JoinedDrag | null;
     }
   | {
       kind: "resize";
@@ -307,6 +312,8 @@ type Gesture =
       inside: ReadonlyArray<NodeLook>;
       /** What its edges snap to: its siblings and its parent. */
       others: ReadonlyArray<Box>;
+      /** Parts of a joined shape: their outline follows them. */
+      joined: JoinedDrag | null;
     }
   /** Screens dragged; with ⌥ at the press, copies of them land where they are let go. */
   | { kind: "screens"; from: Point; screens: ReadonlyArray<string>; duplicate: boolean }
@@ -564,7 +571,9 @@ export function useCanvasHands(
       const looks = nodes.flatMap((node) => byNode.get(node) ?? []);
       const first = looks[0];
       if (!first) return null;
-      const free = first.position === "absolute" || first.position === "fixed";
+      // Parts of a joined shape stand where their numbers put them: free, and copied by no ⌥.
+      const joined = await joinedDragOf(s(), screen, nodes);
+      const free = joined !== null || first.position === "absolute" || first.position === "fixed";
       const slots = childIds.flatMap((node) => {
         const look = byNode.get(node);
         return look ? [{ node, box: look.box }] : [];
@@ -592,11 +601,12 @@ export function useCanvasHands(
         nodes,
         looks,
         free,
-        duplicate,
+        duplicate: joined === null && duplicate,
         tree,
         origin,
         slots,
         target: origin,
+        joined,
         others: [
           ...(origin?.children.map((child) => child.box) ?? []),
           ...(first.parent ? [first.parent.box] : []),
@@ -1205,7 +1215,10 @@ export function useCanvasHands(
         gesture = waiting;
         const scale = tool() === "scale";
         const inside = scale && tree ? insideOf(tree, picked.nodes) : [];
-        void port.looks([...picked.nodes, ...siblings, ...inside]).then((asked) => {
+        void Promise.all([
+          port.looks([...picked.nodes, ...siblings, ...inside]),
+          joinedDragOf(s(), picked.screen, picked.nodes),
+        ]).then(([asked, joined]) => {
           const looks = asked.filter((look) => picked.nodes.includes(look.node));
           const boxes = looks.map((l) => l.box);
           if (boxes.length === 0) {
@@ -1227,6 +1240,7 @@ export function useCanvasHands(
               ...asked.filter((look) => siblings.includes(look.node)).map((l) => l.box),
               ...(looks[0]?.parent ? [looks[0].parent.box] : []),
             ],
+            joined,
           });
         });
         return;
@@ -1526,7 +1540,7 @@ export function useCanvasHands(
         }
         case "move": {
           // ⌥ held now makes it a copy, pressed before the press or on the way, as in Figma.
-          gesture.duplicate = keys.altKey;
+          gesture.duplicate = gesture.joined === null && keys.altKey;
           const by = { x: dx, y: dy };
           const port = s().frame(gesture.screen);
           if (gesture.free) {
@@ -1540,12 +1554,28 @@ export function useCanvasHands(
               x: dx,
               y: dy,
             });
-            port?.post({
-              kind: "preview",
-              nodes: gesture.nodes,
-              set: { translate: `${total.x}px ${total.y}px`, "z-index": "2147483647" },
-              copy: gesture.duplicate,
-            });
+            if (gesture.joined) {
+              // The parts are unseen: what is seen move is the outline they make; they travel
+              // too, in the shape's own units, so their frame follows.
+              const [sx, , , sy] = gesture.joined.toScreen;
+              port?.post({
+                kind: "preview",
+                nodes: gesture.nodes,
+                set: { translate: `${total.x / sx}px ${total.y / sy}px` },
+                attributes: joinedPreview(gesture.joined, start, {
+                  ...start,
+                  x: start.x + total.x,
+                  y: start.y + total.y,
+                }),
+              });
+            } else {
+              port?.post({
+                kind: "preview",
+                nodes: gesture.nodes,
+                set: { translate: `${total.x}px ${total.y}px`, "z-index": "2147483647" },
+                copy: gesture.duplicate,
+              });
+            }
             s().setDrag({
               kind: "move",
               screen: gesture.screen,
@@ -1656,11 +1686,22 @@ export function useCanvasHands(
             handle: gesture.handle,
             guides: snapped.guides,
           });
-          s().preview(gesture.screen, {
-            kind: "style",
-            nodes: gesture.nodes,
-            set: resizeStyle(gesture, box),
-          });
+          if (gesture.joined) {
+            s()
+              .frame(gesture.screen)
+              ?.post({
+                kind: "preview",
+                nodes: [],
+                set: {},
+                attributes: joinedPreview(gesture.joined, gesture.start, box),
+              });
+          } else {
+            s().preview(gesture.screen, {
+              kind: "style",
+              nodes: gesture.nodes,
+              set: resizeStyle(gesture, box),
+            });
+          }
           return;
         }
         case "screens":
@@ -1764,6 +1805,10 @@ export function useCanvasHands(
         case "resize":
           if (drag?.kind === "resize") {
             s().preview(done.screen, null);
+            if (done.joined) {
+              s().edit(done.screen, joinedEdits(done.joined, done.start, drag.box));
+              return;
+            }
             const ratio = done.start.width > 0 ? drag.box.width / done.start.width : 1;
             // With K, what is inside scales too, each by the lengths it sets itself: one change.
             const inside: ScreenEdit[] = done.scale
@@ -1932,6 +1977,19 @@ export function useCanvasHands(
         return;
       }
       done = { ...done, nodes: followed };
+      if (done.joined) {
+        session.preview(done.screen, null);
+        const start = unionBoxes(done.looks.map((look) => look.box));
+        session.edit(
+          done.screen,
+          joinedEdits(done.joined, start, {
+            ...start,
+            x: start.x + drag.by.x,
+            y: start.y + drag.by.y,
+          }),
+        );
+        return;
+      }
       if (done.free) {
         const set = (look: NodeLook): Record<string, string> => {
           const left = Number.parseFloat(look.style.left ?? "");

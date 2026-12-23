@@ -3,6 +3,7 @@
  * it reads the selected nodes, their measured boxes and styles and the design's variables, and
  * answers sections, values and `ScreenEdit`s. It holds nothing of the design.
  */
+import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
 import type {
   Box,
   DesignPart,
@@ -149,6 +150,7 @@ export type InspectorSectionId =
   | "fill"
   | "stroke"
   | "path"
+  | "shape"
   | "effects"
   | "layer";
 
@@ -245,6 +247,16 @@ export function inspectorSections(
   if (elements.length === 0) return [];
   const every = (test: (element: InspectedElement) => boolean) => elements.every(test);
   const first = elements[0]!.node.tag;
+  // A joined shape's parts are unseen: where they stand and their own shape is all they have; the
+  // look is the joined shape's.
+  if (
+    elements.every(
+      (e) =>
+        joinKindOf(selection.nodes.get(e.node.parent ?? "")) !== null && !isJoinedOutline(e.node),
+    )
+  ) {
+    return ["position", "shape"];
+  }
   const sections: InspectorSectionId[] = [];
   // One element of a component's own card: what of it each use may change comes first.
   if (selection.card !== null && elements.length === 1) sections.push("uses");
@@ -806,12 +818,19 @@ export function strokeWidthEdit(
   });
 }
 
+/** The colour a new stroke is written in: the design's own content, any theme of ours aside. */
+const NEW_STROKE = "#d4d4d8";
+
 export const addStrokeEdit = (elements: ReadonlyArray<InspectedElement>): ScreenEdit =>
   styleEdit(elements, {
     "border-width": "1px",
     "border-style": "solid",
-    "border-color": "#d4d4d8",
+    "border-color": NEW_STROKE,
   });
+
+/** The same new stroke on a drawing's path. */
+export const addPathStrokeEdit = (elements: ReadonlyArray<InspectedElement>): ScreenEdit =>
+  styleEdit(elements, { stroke: NEW_STROKE, "stroke-width": "1" });
 
 export const removeStrokeEdit = (elements: ReadonlyArray<InspectedElement>): ScreenEdit =>
   styleEdit(elements, {
