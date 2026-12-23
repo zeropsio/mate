@@ -34,8 +34,6 @@ export interface RightPanelAvailabilityInput {
   readonly chief?: boolean;
   /** The person's Adobe Express Labs switch is on in a build with Adobe's key (`useExpressOn`). */
   readonly express?: boolean;
-  /** The person's Design Labs switch is on (`useDesignOn`). */
-  readonly design?: boolean;
   /** A crewmate's conversation: its persona is its crew's (`CrewmatePage`), not its Mate's. */
   readonly crewmate?: boolean;
 }
@@ -89,7 +87,7 @@ const RIGHT_PANEL_KIND_META = {
     // The site under its Mate bar fills the panel, with no head over it (the owner, 2026-10-18).
     availability: (input) => input.zeropsProject,
   },
-  // Screens drawn with the Mate, files in its code. A Labs preview, like Express.
+  // Screens drawn with the Mate, files in its code.
   design: {
     launcher: {
       label: "Design",
@@ -98,7 +96,7 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "I",
       unavailableHint: "Available in a Zerops project.",
     },
-    availability: (input) => (input.design === true ? input.zeropsProject : "hidden"),
+    availability: (input) => input.zeropsProject,
   },
   // What changed in the Mate's code: the files and their diff.
   git: {

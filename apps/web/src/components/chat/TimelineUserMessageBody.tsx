@@ -9,7 +9,6 @@ import { pointedPlace } from "../zerops/designs/panel/designPointing";
 import { PointedThing } from "../zerops/designs/panel/PointedThing";
 import { useDesignReveal } from "../zerops/designs/panel/designReveal";
 import { useTurnThread } from "../zerops/designs/app/turnThread";
-import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import type { ParsedTerminalContextEntry } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import {
@@ -32,8 +31,7 @@ const UserMessageTerminalContextInlineLabel = memo(
   function UserMessageTerminalContextInlineLabel(props: { context: ParsedTerminalContextEntry }) {
     // A design's chip opens its design and shows what it pointed at.
     // On a colleague's Mate a design opens in the person's own, or the chip stands as it is.
-    const designOn = useDesignOn();
-    const place = designOn ? pointedPlace(props.context) : null;
+    const place = pointedPlace(props.context);
     const tooltipText =
       props.context.body.length > 0
         ? `${props.context.header}\n${props.context.body}`
@@ -151,8 +149,7 @@ export const UserMessageBody = memo(function UserMessageBody(props: UserMessageB
 /** One thing a sent message pointed at, as its design stands now; pressed, it shows on the canvas. */
 function SentPointedThing({ context }: { readonly context: ParsedTerminalContextEntry }) {
   const environmentId = useTurnThread()?.environmentId ?? null;
-  const designOn = useDesignOn();
-  const place = designOn ? pointedPlace(context) : null;
+  const place = pointedPlace(context);
   return (
     <PointedThing
       body={context.body}

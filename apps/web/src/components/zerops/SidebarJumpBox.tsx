@@ -30,7 +30,6 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
-import { useDesignOn } from "./designs/panel/useDesignOn";
 import { useMentionedDesigns } from "./designs/panel/designData";
 import { designMentions } from "./designs/panel/designMentions";
 import { useDesignReveal } from "./designs/panel/designReveal";
@@ -273,7 +272,6 @@ function useJumpActions(
   const mates = useAtomValue(zeropsMatesAtom);
   const at = environmentId === null ? null : zeropsMateAt(mates, environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
-  const designOn = useDesignOn();
   const actions = useMemo(
     () =>
       jumpActions(
@@ -284,10 +282,10 @@ function useJumpActions(
               files: panelDraws({ kind: "files" }, reach),
               tools: panelDraws({ kind: "mcp" }, reach),
               persona: mate.chief !== true && panelDraws({ kind: "persona" }, reach),
-              design: designOn && panelDraws({ kind: "design" }, reach),
+              design: panelDraws({ kind: "design" }, reach),
             },
       ),
-    [designOn, mate, reach],
+    [mate, reach],
   );
   const act = (id: JumpActionId) => {
     switch (id) {
@@ -315,7 +313,7 @@ function useJumpActions(
     here: mate?.projectId,
     actions,
     act,
-    findsDesigns: designOn && threadRef !== null,
+    findsDesigns: threadRef !== null,
   };
 }
 

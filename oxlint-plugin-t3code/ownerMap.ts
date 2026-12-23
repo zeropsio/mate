@@ -324,13 +324,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // The person's Design Labs switch, and the conversation's Design tabs that follow it.
-    concept: "whether this person draws designs",
-    owner: [
-      `${WEB}/components/zerops/designs/panel/useDesignOn.ts`,
-      `${WEB}/components/zerops/designs/panel/useDesignTabs.ts`,
-    ],
-    answer: ["useDesignOn", "useDesignTabs"],
+    // A design a chip or a link names opens the conversation's Design tab on it.
+    concept: "what opens a conversation's Design tab",
+    owner: [`${WEB}/components/zerops/designs/panel/useDesignTabs.ts`],
+    answer: ["useDesignTabs"],
     derive: [],
   },
   {

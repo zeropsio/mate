@@ -9,7 +9,6 @@ import { DesignIcon } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
 import { useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
-import { useDesignOn } from "../panel/useDesignOn";
 import { designFileNamed } from "./turnDesigns.logic";
 import type { TurnThread } from "./turnThread";
 
@@ -18,8 +17,7 @@ export function OpenInDesign(props: {
   readonly path: string;
   readonly threadRef: TurnThread;
 }) {
-  const opens = useDesignOn();
-  if (!opens || !/(?:^|\/)design\//u.test(props.path)) return null;
+  if (!/(?:^|\/)design\//u.test(props.path)) return null;
   return <OpenNamedDesign {...props} />;
 }
 

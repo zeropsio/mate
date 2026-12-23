@@ -448,7 +448,7 @@ export interface JumpActionsMate {
   readonly tools: boolean;
   /** Its persona panel draws; absent for the Chief. */
   readonly persona: boolean;
-  /** Its designs: the person's Design Labs switch is on and the Design tab draws for them. */
+  /** Its designs: the Design tab draws for them. */
   readonly design: boolean;
 }
 

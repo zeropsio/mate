@@ -2941,7 +2941,7 @@ function ConversationView(props: ChatViewProps) {
     if (expressOn || !clientSettingsHydrated || !expressTabOpen || !activeThreadRef) return;
     useRightPanelStore.getState().closeSurface(activeThreadRef, "express");
   }, [activeThreadRef, clientSettingsHydrated, expressOn, expressTabOpen]);
-  const designOn = useDesignTabs(activeThreadRef, rightPanelState.surfaces, clientSettingsHydrated);
+  useDesignTabs(activeThreadRef);
   /**
    * A change's address at HQ a Mate wrote into its conversation opens on the
    * change's own page here. Anything this account's HQ does not own is left
@@ -4567,8 +4567,7 @@ function ConversationView(props: ChatViewProps) {
         return;
       }
 
-      // Design is a Labs preview: off, its keys stay the page's.
-      if (command === "rightPanel.design" && designOn) {
+      if (command === "rightPanel.design") {
         event.preventDefault();
         event.stopPropagation();
         addDesignSurface();
@@ -4742,7 +4741,6 @@ function ConversationView(props: ChatViewProps) {
     toggleRightPanelMaximized,
     toggleTerminalVisibility,
     composerRef,
-    designOn,
     addDesignSurface,
   ]);
 
@@ -5498,7 +5496,6 @@ function ConversationView(props: ChatViewProps) {
       crewStatus: crew.status,
       chief: chiefConversation,
       express: expressOn,
-      design: designOn,
       crewmate: activeThreadShell?.crew != null,
     }),
     reach,
@@ -5738,7 +5735,7 @@ function ConversationView(props: ChatViewProps) {
                 ) : null;
               case "design":
                 // One design's canvas, or the way in to the Mate's designs.
-                return designOn ? (
+                return (
                   <LazyDesignPanel
                     codeFolder={gitCwd ?? null}
                     composer={composerRef}
@@ -5762,7 +5759,7 @@ function ConversationView(props: ChatViewProps) {
                       groupId: viewGroupId,
                     }}
                   />
-                ) : null;
+                );
               case "overview":
                 // The organization's cards, the overview page itself, in the Chief's panel.
                 return (

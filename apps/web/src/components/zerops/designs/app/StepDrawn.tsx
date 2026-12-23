@@ -13,7 +13,6 @@ import { useRightPanelStore } from "~/rightPanelStore";
 import { useDesignList, useDesignSource } from "../panel/designData";
 import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFiles";
 import { useDesignReveal } from "../panel/designReveal";
-import { useDesignOn } from "../panel/useDesignOn";
 import { namedHover } from "../versions/namedInReply";
 import { SheetPicture, useGivenDesigns } from "./TurnDesigns";
 import { NO_STEP_PAGES, type StepPages } from "./stepPages.logic";
@@ -37,8 +36,7 @@ export function StepDrawn({
     [pages, step.entries],
   );
   const thread = useTurnThread();
-  const on = useDesignOn();
-  if (!on || thread === null || paths.length === 0) return null;
+  if (thread === null || paths.length === 0) return null;
   return <StepSheets paths={paths} thread={thread} writing={pages.writing} />;
 }
 

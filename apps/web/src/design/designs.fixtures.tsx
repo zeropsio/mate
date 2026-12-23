@@ -675,14 +675,13 @@ const NONE: DesignListView = {
   pages: true,
 };
 
-/** A scene on the conversation's route, with Design switched on. */
+/** A scene on the conversation's route. */
 const scene = (props: DesignsScene): EvidenceFixture<DesignsScene> => ({
   kind: "evidence",
   props,
   route: { path: "/conversation", entry: "/conversation" },
   evidence: {
     viewer: { user: null, activeOrganization: null },
-    clientSettings: { designCanvas: true },
   },
 });
 

@@ -63,6 +63,7 @@ it("MN515: The panel offers a colleague every page their project role opens and 
   ]);
   expect(offered(BASIC_USER)).toEqual([
     "browser",
+    "design",
     "git",
     "files",
     "data",

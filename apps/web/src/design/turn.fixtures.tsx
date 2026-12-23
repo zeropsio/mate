@@ -497,7 +497,6 @@ const scene = (props: TurnScene): EvidenceFixture<TurnScene> => ({
   route: { path: "/conversation", entry: "/conversation" },
   evidence: {
     viewer: { user: null, activeOrganization: null },
-    clientSettings: { designCanvas: true },
   },
 });
 

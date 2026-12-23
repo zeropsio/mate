@@ -4,7 +4,7 @@
  * name in a sentence stands on. Pressed, it shows on the canvas (the element on its line, where the
  * link names one); under the pointer the canvas beside marks it. The Mate's own words for it (a
  * link's label) stand as the name; where the words before it end on its name already, the sign
- * alone. The folder opens the design. Any other file, or Design off, stays as the host draws it.
+ * alone. The folder opens the design. Any other file stays as the host draws it.
  */
 import { designFileKind } from "@t3tools/shared/design/format";
 import { useLayoutEffect, useMemo, type ReactNode } from "react";
@@ -14,7 +14,6 @@ import { InlineButton } from "~/components/ui/button";
 
 import { useDesignFiles, useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
-import { useDesignOn } from "../panel/useDesignOn";
 import { namedHover } from "../versions/namedInReply";
 import { useSaidFold } from "./saidFold";
 import { useGivenDesigns } from "./TurnDesigns";
@@ -34,8 +33,7 @@ export function DesignFileLink(props: {
   readonly line?: number | undefined;
 }) {
   const thread = useTurnThread();
-  const opens = useDesignOn();
-  if (!opens || thread === null || !/(?:^|\/)design\//u.test(props.path)) {
+  if (thread === null || !/(?:^|\/)design\//u.test(props.path)) {
     return props.children;
   }
   return <NamedDesignFile {...props} thread={thread} />;

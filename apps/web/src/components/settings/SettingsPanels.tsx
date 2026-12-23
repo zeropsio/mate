@@ -195,13 +195,11 @@ export function useSettingsRestore(onRestored?: () => void) {
         ? ["Look for newer coding agents"]
         : []),
       ...(settings.adobeExpressPanel ? ["Adobe Express"] : []),
-      ...(settings.designCanvas ? [] : ["Design"]),
       ...(isBackgroundActivityDirty ? ["Check in the background"] : []),
     ],
     [
       isBackgroundActivityDirty,
       settings.adobeExpressPanel,
-      settings.designCanvas,
       settings.appearanceContrast,
       settings.diffColorScheme,
       settings.followUps,
@@ -250,7 +248,6 @@ export function useSettingsRestore(onRestored?: () => void) {
     }
     updateSettings({
       adobeExpressPanel: false,
-      designCanvas: true,
       appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
       diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
@@ -1456,17 +1453,6 @@ export function GeneralSettingsPanel() {
               checked={settings.adobeExpressPanel}
               disabled={expressClientId === null}
               onCheckedChange={(checked) => updateSettings({ adobeExpressPanel: Boolean(checked) })}
-            />
-          }
-        />
-        <SettingsRow
-          {...searchableSetting("labs-design")}
-          description="Draw screens with your Mate beside the conversation"
-          control={
-            <Switch
-              aria-label="Design"
-              checked={settings.designCanvas}
-              onCheckedChange={(checked) => updateSettings({ designCanvas: Boolean(checked) })}
             />
           }
         />

@@ -177,7 +177,6 @@ import { newDesignOf, pointingContext } from "../zerops/designs/panel/designPoin
 import { PointedThing } from "../zerops/designs/panel/PointedThing";
 import { useDesignMentions } from "../zerops/designs/panel/designData";
 import { mentionPointed, type DesignMention } from "../zerops/designs/panel/designMentions";
-import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import { useComposerPathSearch } from "../../lib/composerPathSearchState";
 import {
   type DataMentionEntry,
@@ -1274,12 +1273,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     environmentId,
     isPathTrigger ? pathTriggerQuery : null,
   );
-  // The Mate's designs, screens and components, for a person who draws designs.
-  const designOn = useDesignOn();
-  const designMention = useDesignMentions(
-    environmentId,
-    isPathTrigger && designOn ? pathTriggerQuery : null,
-  );
+  // The Mate's designs, screens and components.
+  const designMention = useDesignMentions(environmentId, isPathTrigger ? pathTriggerQuery : null);
   const dataCatalogEntries = useDatabaseCatalog(environmentId).entries;
   const readDataMention = useDatabaseMentionRead(environmentId);
   // `/compact` is offered where the command is all the draft says: read of the words only while

@@ -1,5 +1,4 @@
 import { designLookOf, designLookWords } from "@t3tools/client-runtime/zerops/designLooks";
-import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import { countWords } from "@t3tools/shared/listWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -557,7 +556,7 @@ export function ChecksBubble({
   // A look at the Mate's own design is its line alone: the page stands with the step that drew it
   // and, large, with the answer, so the browser's picture of it would be the same page again, and
   // its address under it says nothing a person reads.
-  const ownPages = useDesignOn() && designWords !== null;
+  const ownPages = designWords !== null;
   if (slotKeys !== undefined) {
     const anyRuns = strip.checks.some((check) => check.phase === "running");
     const what = pages.length === 1 ? browserPageWords(pages[0]!) : `${pages.length} pages`;

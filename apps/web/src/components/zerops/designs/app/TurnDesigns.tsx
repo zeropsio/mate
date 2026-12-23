@@ -1,7 +1,7 @@
 /**
  * What a turn drew, under its reply: for each of the Mate's designs it wrote or looked at, one quiet
  * row of its screens as they stand now, with the design's name. A press opens the Design tab on that
- * design with its first screen in view. Only for a person who draws designs (the Labs switch).
+ * design with its first screen in view.
  */
 import type { DesignText } from "@t3tools/shared/design/model";
 import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
@@ -38,7 +38,6 @@ import { useDesignList, useDesignSource } from "../panel/designData";
 import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFiles";
 import type { DesignLibrary } from "../source";
 import { useDesignReveal } from "../panel/designReveal";
-import { useDesignOn } from "../panel/useDesignOn";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import { touchesDesigns, type DrawnFile } from "./drawnFiles.logic";
 import {
@@ -96,7 +95,7 @@ export function TurnDesigns(props: {
   /** Its turn: its line says as many pages as its sheets show (`shownPages`). */
   readonly turnKey?: string;
 }) {
-  if (!useDesignOn() || !touchesDesigns(props.wrote, props.looked, props.drew)) return null;
+  if (!touchesDesigns(props.wrote, props.looked, props.drew)) return null;
   return <TurnDesignRows {...props} />;
 }
 

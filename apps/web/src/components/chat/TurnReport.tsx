@@ -66,7 +66,6 @@ import { useTimelineRowReading } from "./timelineRowReads";
 import { TurnDesigns } from "../zerops/designs/app/TurnDesigns";
 import { touchesDesigns } from "../zerops/designs/app/drawnFiles.logic";
 import { isDesignPage } from "../zerops/designs/app/turnDesigns.logic";
-import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import { useTurnThread } from "../zerops/designs/app/turnThread";
 
 /** No files written, no pages looked at. */
@@ -667,7 +666,6 @@ function Report({
   // the files the Mate looked at where the run left a change, whose card draws its site (`replyPictures`).
   const hasWorkspace = files !== null;
   // The Mate's own designs it drew or looked at stand in their own row, not as browser pictures.
-  const designOn = useDesignOn();
   const designThread = useTurnThread();
   const wrote = outcome.wrote ?? NO_PATHS;
   const looked = useMemo(
@@ -675,16 +673,12 @@ function Report({
     [outcome.checks],
   );
   const designs =
-    designOn &&
-    designThread !== null &&
-    part !== "work" &&
-    touchesDesigns(wrote, looked, outcome.drew);
+    designThread !== null && part !== "work" && touchesDesigns(wrote, looked, outcome.drew);
   const pictures = useMemo(() => {
     if (wordsShowPictures || part === "work") return [];
     // A look at a design is the design row's, and so is the browser tool's shot of it.
     const all = resultPictures(outcome).filter(
-      (picture) =>
-        !designOn || !isDesignPage(picture.kind === "check" ? picture.page : (picture.look ?? "")),
+      (picture) => !isDesignPage(picture.kind === "check" ? picture.page : (picture.look ?? "")),
     );
     return replyPictures(
       hasWorkspace ? all : all.filter((picture) => picture.kind === "check"),
@@ -692,7 +686,7 @@ function Report({
       now,
       rows,
     );
-  }, [designOn, hasWorkspace, now, outcome, part, rows, wordsShowPictures]);
+  }, [hasWorkspace, now, outcome, part, rows, wordsShowPictures]);
   // What the result draws of them, for the work's steps to leave to it (`resultStripFiles`).
   const drawn = useMemo(() => stripShowsFiles(pictures), [pictures]);
   useEffect(() => {
