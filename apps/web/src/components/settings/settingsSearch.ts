@@ -237,8 +237,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "zerops-auto-update",
-    title: "Update Mates automatically",
+    title: "Keep Mates up to date",
     to: "/settings/mates",
+    searchTerms: ["update mates automatically version upkeep"],
   },
   {
     id: "zerops-follow-accept",
@@ -254,7 +255,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "zerops-tier-tags",
-    title: "Tag new stage and production projects",
+    title: "Tag new stages and productions on Platform",
     to: "/settings/mates",
     searchTerms: ["tier tags stage production prod zerops project tag"],
   },
@@ -324,9 +325,9 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "persona-templates",
-    title: "Persona templates",
+    title: "Personas to start from",
     to: "/settings/mates",
-    searchTerms: ["personas organization"],
+    searchTerms: ["persona templates new persona organization"],
   },
   {
     id: "activity",

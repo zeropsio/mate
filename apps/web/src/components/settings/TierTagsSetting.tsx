@@ -1,139 +1,110 @@
 /**
- * Settings → Zerops: whether HQ tags the stages and productions it creates with their tier, and the
- * word for each (`@t3tools/shared/hqTierTags`).
+ * How Mates work › Upkeep: whether HQ tags the stages and productions it creates on Platform with
+ * their tier, and the word for each (`@t3tools/shared/hqTierTags`). Each word saves as it is left;
+ * one HQ would refuse is said on the row and stays in its field to be fixed.
  */
-import { useId, useState } from "react";
+import { useState } from "react";
 
-import { useOrgTierTags, type TierTagsShown } from "~/zerops/useOrgTierTags";
+import type { useOrgTierTags } from "~/zerops/useOrgTierTags";
 
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
-import { Label } from "../ui/label";
+import { DraftInput } from "../ui/draft-input";
+import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
+import { Text } from "../ui/text";
 import { SettingsRow } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 
-const TITLE = "Tag new stage and production projects";
+const TITLE = "Tag new stages and productions on Platform";
 
-export function TierTagsSetting({ admin }: { readonly admin: boolean }) {
-  const { row, save, again, wordsRequest } = useOrgTierTags(admin);
+type Word = "stage" | "production";
+
+/** The row, its save, what changed words would keep or why HQ would refuse them, a read again. */
+type TierTags = ReturnType<typeof useOrgTierTags>;
+
+export function TierTagsSetting({ row, save, again, wordsRequest }: TierTags) {
+  const shown = row.kind === "shown" ? row : null;
+  // A word HQ would refuse, kept in its field with the reason, until it is fixed.
+  const [refused, setRefused] = useState<{
+    readonly word: Word;
+    readonly value: string;
+    readonly problem: string;
+  } | null>(null);
+  const commit = (word: Word, value: string) => {
+    if (shown === null || !shown.editable) return;
+    const tags = shown.tags;
+    const request = wordsRequest(tags, {
+      stage: tags.stage,
+      production: tags.production,
+      [word]: value,
+    });
+    if (request === null) return setRefused(null);
+    if ("problem" in request) return setRefused({ word, value, problem: request.problem });
+    setRefused(null);
+    save(request.request);
+  };
+  const field = (word: Word) => (
+    <span className="w-28 max-sm:w-auto max-sm:min-w-20 max-sm:flex-1">
+      <DraftInput
+        aria-invalid={refused?.word === word ? true : undefined}
+        aria-label={word === "stage" ? "Stage tag" : "Production tag"}
+        autoComplete="off"
+        disabled={shown === null}
+        maxLength={50}
+        onCommit={(next) => commit(word, next)}
+        readOnly={shown === null || !shown.editable}
+        size="sm"
+        value={refused?.word === word ? refused.value : (shown?.tags[word] ?? "")}
+      />
+    </span>
+  );
+  const line =
+    row.kind === "failed" ? (
+      <span role="alert">{row.words}</span>
+    ) : refused !== null ? (
+      <Text role="alert" variant="error">
+        {refused.problem}
+      </Text>
+    ) : shown?.alert != null ? (
+      <Text role="alert" variant="error">
+        {shown.alert}
+      </Text>
+    ) : shown?.keeper === true && shown.note !== null ? (
+      shown.note
+    ) : (
+      "Only those HQ makes from now on; a tag removed there stays removed"
+    );
   return (
     <SettingsRow
       {...searchableSetting("zerops-tier-tags")}
-      title={TITLE}
-      description="Zerops tags only the stages and productions HQ creates from now on. A tag someone removes in Zerops stays removed."
-      status={
-        row.kind === "shown" ? (
-          <>
-            {row.note === null ? null : <span>{row.note}</span>}
-            {row.alert === null ? null : (
-              <span role="alert">
-                {row.note === null ? null : " · "}
-                {row.alert}
-              </span>
-            )}
-          </>
-        ) : row.kind === "failed" ? (
-          <span role="alert">{row.words}</span>
-        ) : (
-          "Waiting for HQ…"
-        )
-      }
       control={
-        row.kind === "shown" && row.keeper ? (
-          <Switch
-            aria-label={TITLE}
-            checked={row.tags.auto}
-            disabled={!row.editable}
-            onCheckedChange={(auto) => {
-              if (row.editable) save({ ...row.tags, auto });
-            }}
-          />
-        ) : row.kind === "failed" ? (
-          <Button size="sm" variant="secondary" onClick={again}>
+        row.kind === "failed" ? (
+          <Button onClick={again} size="sm" variant="secondary">
             Retry read
           </Button>
-        ) : null
+        ) : (
+          <span className="relative flex items-center gap-2 max-sm:w-full">
+            {shown?.saving === true ? (
+              <span className="absolute -start-6 flex" role="status">
+                <Spinner size="md" tone="muted" />
+                <span className="sr-only">Saving…</span>
+              </span>
+            ) : null}
+            {field("stage")}
+            {field("production")}
+            <Switch
+              aria-label={TITLE}
+              checked={shown?.tags.auto ?? false}
+              disabled={shown === null || !shown.editable}
+              onCheckedChange={(auto) => {
+                if (shown !== null && shown.editable) save({ ...shown.tags, auto });
+              }}
+            />
+          </span>
+        )
       }
-    >
-      {row.kind === "shown" ? (
-        <TierWords
-          // A new answer from HQ starts the words afresh.
-          key={`${row.tags.setAt ?? ""}\u0000${row.tags.stage}\u0000${row.tags.production}`}
-          held={row.tags}
-          editable={row.editable}
-          saving={row.saving}
-          onSave={save}
-          wordsRequest={wordsRequest}
-        />
-      ) : null}
-    </SettingsRow>
-  );
-}
-
-function TierWords({
-  held,
-  editable,
-  saving,
-  onSave,
-  wordsRequest,
-}: {
-  readonly held: TierTagsShown["tags"];
-  readonly editable: boolean;
-  readonly saving: boolean;
-  readonly onSave: ReturnType<typeof useOrgTierTags>["save"];
-  readonly wordsRequest: ReturnType<typeof useOrgTierTags>["wordsRequest"];
-}) {
-  const id = useId();
-  const [stage, setStage] = useState(held.stage);
-  const [production, setProduction] = useState(held.production);
-  const request = wordsRequest(held, { stage, production });
-  return (
-    <form
-      className="flex flex-wrap items-end gap-3 px-3 pb-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (editable && request !== null && "request" in request) onSave(request.request);
-      }}
-    >
-      <div className="grid min-w-0 flex-1 basis-40 gap-1.5">
-        <Label htmlFor={`${id}-stage`}>Stage tag</Label>
-        <Input
-          autoComplete="off"
-          id={`${id}-stage`}
-          maxLength={50}
-          onChange={(event) => setStage(event.currentTarget.value)}
-          readOnly={!editable}
-          size="sm"
-          value={stage}
-        />
-      </div>
-      <div className="grid min-w-0 flex-1 basis-40 gap-1.5">
-        <Label htmlFor={`${id}-production`}>Production tag</Label>
-        <Input
-          autoComplete="off"
-          id={`${id}-production`}
-          maxLength={50}
-          onChange={(event) => setProduction(event.currentTarget.value)}
-          readOnly={!editable}
-          size="sm"
-          value={production}
-        />
-      </div>
-      {editable && request !== null ? (
-        <Button size="sm" type="submit" disabled={"problem" in request}>
-          Save
-        </Button>
-      ) : saving ? (
-        <Button size="sm" disabled>
-          Saving…
-        </Button>
-      ) : null}
-      {request !== null && "problem" in request ? (
-        <p className="basis-full text-muted-foreground text-2xs" role="status">
-          {request.problem}
-        </p>
-      ) : null}
-    </form>
+      description={line}
+      title={TITLE}
+    />
   );
 }

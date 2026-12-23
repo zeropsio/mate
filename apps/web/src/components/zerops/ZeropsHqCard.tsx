@@ -17,6 +17,7 @@ import { cn } from "~/lib/utils";
 import { hqMatesAtom, hqStandingAtom, hqNavigationAtom } from "~/state/zerops";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
+import { HqRow } from "../settings/HqRow";
 import { MicroLabel, STATUS_BADGE_TONE } from "./primitives";
 import { hqCardView, hqNavigationTrouble, type HqCardView } from "./ZeropsHqCard.logic";
 import { Badge } from "~/components/ui/badge";
@@ -39,7 +40,8 @@ const hqOnlineMatesAtom = Atom.family((organizationId: string) =>
   }).pipe(Atom.withLabel(`zerops:hq-online-mates:${organizationId}`)),
 );
 
-export function ZeropsHqCard() {
+/** `row`: as How Mates work › Upkeep's row (`HqRow`); else the projects page's one quiet line. */
+export function ZeropsHqCard({ look = "line" }: { readonly look?: "line" | "row" }) {
   const { activeOrganization, user, signOut } = useZeropsSession();
   const organizationId = activeOrganization?.id;
   const standing = useAtomValue(hqStandingAtom);
@@ -64,7 +66,9 @@ export function ZeropsHqCard() {
       : { ...resolvedView, troubles: [...resolvedView.troubles, trouble] };
   // Signing out forgets the stored sign-in HQ refused; the sign-in it lands on starts a fresh one.
   const signInAgain = useCallback(() => void signOut(), [signOut]);
-  return (
+  return look === "row" ? (
+    <HqRow onSignInAgain={signInAgain} view={view} />
+  ) : (
     <ZeropsHqCardView onOpenChange={openCard} onSignInAgain={signInAgain} open={open} view={view} />
   );
 }

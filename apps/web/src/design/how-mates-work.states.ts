@@ -1,0 +1,20 @@
+export default {
+  title: "How Mates work",
+  area: "Settings",
+  states: [
+    { id: "default", label: "The built-in rules, two personas, all running" },
+    { id: "set", label: "Rules set by a person, a third choice in force" },
+    { id: "saving", label: "A rule, the update policy and the tags saving" },
+    { id: "refused", label: "Writes refused" },
+    { id: "stale", label: "HQ not answering: what it said before" },
+    { id: "unconfirmed", label: "An update policy change HQ did not confirm" },
+    { id: "reading", label: "Everything read" },
+    { id: "failed", label: "Every read failed" },
+    { id: "view-only", label: "A Developer reads it" },
+    { id: "no-personas", label: "No personas yet" },
+    { id: "long", label: "Long persona names and descriptions" },
+    { id: "hq-attention", label: "HQ needs attention" },
+    { id: "hq-sign-in", label: "HQ refused the sign-in" },
+    { id: "no-organization", label: "No organization chosen" },
+  ],
+} as const;

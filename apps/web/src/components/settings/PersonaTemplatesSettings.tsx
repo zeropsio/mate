@@ -1,6 +1,6 @@
 /**
- * Settings › Personas › Persona templates: the organization's own starting points for a Mate's
- * persona, from HQ. Every member reads them; an Owner or Admin adds, edits and deletes them. A
+ * How Mates work › Personas to start from: the organization's own starting points for a Mate's
+ * persona (its persona templates), from HQ. Every member reads them; an Owner or Admin adds, edits and deletes them. A
  * Mate copies a template's text, so changing one here changes no Mate.
  */
 import {
@@ -13,13 +13,10 @@ import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import type { PersonaTemplate } from "@t3tools/shared/personaTemplates";
 import { useState } from "react";
 
-import { randomUUID } from "~/lib/utils";
-import {
-  useOrgPersonaTemplates,
-  usePersonaTemplateWriter,
-  type OrgPersonaTemplatesView,
-  type PersonaTemplateDraft,
-} from "~/zerops/usePersonaTemplates";
+import { cn, randomUUID } from "~/lib/utils";
+import type { OrgPersonaTemplatesView, PersonaTemplateDraft } from "~/zerops/usePersonaTemplates";
+
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { Failure } from "../ui/failure";
@@ -27,25 +24,11 @@ import { Field, FieldError, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
 import { Loading } from "../ui/loading";
 import { Textarea } from "../ui/textarea";
-import { SettingsRow, SettingsSection } from "./settingsLayout";
+import { Reveal } from "./IntegrationRow";
+import { SettingsGroup, SettingsRow } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import { EmptyState } from "~/components/ui/empty";
 import { Text } from "~/components/ui/text";
-
-export function PersonaTemplatesSettings() {
-  const read = useOrgPersonaTemplates();
-  const writer = usePersonaTemplateWriter();
-  return (
-    <PersonaTemplatesView
-      read={read}
-      write={writer.write}
-      onSave={writer.save}
-      onDelete={writer.remove}
-      onReset={writer.reset}
-      onAskAgain={writer.askAgain}
-    />
-  );
-}
 
 const count = (value: number) => value.toLocaleString("en-US");
 
@@ -53,7 +36,7 @@ const count = (value: number) => value.toLocaleString("en-US");
 function draftProblem(draft: PersonaTemplateDraft): string | null {
   const name = draft.name.trim().length;
   const instructions = draft.instructions.trim().length;
-  if (name === 0) return "Give the template a name.";
+  if (name === 0) return "Give the persona a name.";
   if (instructions === 0) return "Write the instructions a Mate's coding agents follow.";
   if (instructions > MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH)
     return `Instructions have at most ${count(MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH)} characters.`;
@@ -135,36 +118,33 @@ export function PersonaTemplatesView({
         };
 
   return (
-    <SettingsSection
-      {...searchableSetting("persona-templates")}
-      title="Persona templates"
-      headerAction={
+    <SettingsGroup
+      action={
         mayWrite && editor === null ? (
           <Button
-            size="sm"
-            variant="secondary"
             disabled={busy}
             onClick={() => start(newDraft({ name: "", description: "", instructions: "" }))}
+            size="sm"
+            variant="ghost"
           >
-            Add template
+            <PlusIcon />
+            New persona
           </Button>
         ) : null
       }
+      id={searchableSetting("persona-templates").id}
+      line="A Mate keeps its own copy: changing one here changes no Mate."
+      title="Personas to start from"
     >
-      <Text className="px-3" render={<p />} variant="note">
-        Starting points for each Mate&rsquo;s persona. A Mate keeps its own copy, so changing a
-        template here changes no Mate.
-        {read.mayWrite ? null : " Owners and Admins edit these."}
-      </Text>
       {editorProps !== null && !editorInRow ? <TemplateEditor {...editorProps} /> : null}
       {read.state === "loading" ? (
-        <div className="px-3">
-          <Loading count={2} label="The organization's persona templates" shape="rows" />
+        <div className="px-5 py-3">
+          <Loading count={2} label="The organization's personas" shape="rows" />
         </div>
       ) : read.state === "failed" ? (
-        <div className="px-3">
+        <div className="px-5 py-4">
           <Failure
-            cause={couldntRead("the persona templates")}
+            cause={couldntRead("the personas")}
             action={
               <Button size="sm" variant="secondary" onClick={read.retry}>
                 Try again
@@ -177,7 +157,7 @@ export function PersonaTemplatesView({
       ) : (
         <>
           {read.failure === null ? null : (
-            <div className="px-3">
+            <div className="px-5 py-4">
               <Failure
                 cause="This list may be out of date."
                 action={
@@ -191,7 +171,7 @@ export function PersonaTemplatesView({
             </div>
           )}
           {read.templates.length === 0 && editor === null ? (
-            <EmptyState size="row">No templates yet.</EmptyState>
+            <EmptyState size="row">No personas yet.</EmptyState>
           ) : null}
           {read.templates.map((template) =>
             editorProps !== null && editorInRow && editor?.templateId === template.id ? (
@@ -203,17 +183,23 @@ export function PersonaTemplatesView({
                 description={template.description === "" ? undefined : template.description}
                 control={
                   <Button
-                    size="sm"
-                    variant="ghost"
                     aria-expanded={open === template.id}
+                    aria-label={`${open === template.id ? "Close" : "Open"} ${template.name}`}
                     onClick={() => setOpen(open === template.id ? null : template.id)}
+                    size="icon-sm"
+                    variant="ghost"
                   >
-                    {open === template.id ? "Hide instructions" : "Show instructions"}
+                    <ChevronRightIcon
+                      className={cn(
+                        "transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
+                        open === template.id && "rotate-90",
+                      )}
+                    />
                   </Button>
                 }
               >
-                {open === template.id ? (
-                  <div className="flex flex-col gap-2 px-3 pb-2">
+                <Reveal open={open === template.id}>
+                  <div className="flex flex-col gap-3 px-2.5 pb-3">
                     <Text className="whitespace-pre-wrap" render={<p />} variant="description">
                       {template.instructions}
                     </Text>
@@ -245,13 +231,13 @@ export function PersonaTemplatesView({
                       </div>
                     )}
                   </div>
-                ) : null}
+                </Reveal>
               </SettingsRow>
             ),
           )}
         </>
       )}
-    </SettingsSection>
+    </SettingsGroup>
   );
 }
 
@@ -319,7 +305,7 @@ function WriteProblem({
   const { current } = write;
   return (
     <Failure
-      cause="Someone else changed this template meanwhile."
+      cause="Someone else changed this persona meanwhile."
       action={
         current === undefined || onTakeTheirs === undefined ? undefined : (
           <Button size="sm" variant="secondary" onClick={() => onTakeTheirs(current)}>
@@ -363,8 +349,8 @@ function TemplateEditor({
   const over = draft.instructions.trim().length > MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH;
   return (
     <form
-      className="flex flex-col gap-3 px-3 py-2"
-      aria-label={draft.revision === 0 ? "New persona template" : `Edit ${draft.name}`}
+      className="flex flex-col gap-3 px-5 py-4"
+      aria-label={draft.revision === 0 ? "New persona" : `Edit ${draft.name}`}
       onSubmit={(event) => {
         event.preventDefault();
         if (problem !== null || pending || unconfirmed || deleted) return;
@@ -412,10 +398,10 @@ function TemplateEditor({
       </Field>
       {deleted ? (
         <Failure
-          cause="Someone else deleted this template meanwhile."
+          cause="Someone else deleted this persona meanwhile."
           action={
             <Button size="sm" variant="secondary" type="button" onClick={onSaveAsNew}>
-              Keep it as a new template
+              Keep it as a new persona
             </Button>
           }
         />
