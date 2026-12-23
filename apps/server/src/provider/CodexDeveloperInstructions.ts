@@ -1,7 +1,7 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
 import { COMPUTER_INSTRUCTIONS } from "../computerInstructions.ts";
-import { MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
+import { MATE_MANUAL_INSTRUCTIONS, MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
 import { CREW_ASK_INSTRUCTIONS, CREW_STEER_INSTRUCTIONS } from "../crewAskInstructions.ts";
 import { PICTURE_ASK_INSTRUCTIONS } from "../pictureAskInstructions.ts";
 import { SCHEDULE_ASK_INSTRUCTIONS } from "../scheduleAskInstructions.ts";
@@ -175,6 +175,8 @@ export function buildCodexDeveloperInstructions(interactionMode: ProviderInterac
 export function buildCodexAdditionalContext(
   runtime: CodexRuntimeInfo,
   persona?: string,
+  /** Whether the run has zcp's tools: a crewmate's are off, so it hears of no manual. */
+  zcp = true,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   return {
     mate_runtime: {
@@ -185,6 +187,7 @@ export function buildCodexAdditionalContext(
     // command cut across two entries is no command.
     mate_computers: { kind: "application", value: COMPUTER_INSTRUCTIONS },
     mate_places: { kind: "application", value: MATE_PLACES_INSTRUCTIONS },
+    ...(zcp ? { mate_manual: { kind: "application", value: MATE_MANUAL_INSTRUCTIONS } } : {}),
     mate_picture_ask: { kind: "application", value: PICTURE_ASK_INSTRUCTIONS },
     // Longer than one entry keeps whole: in pieces, so its middle (where a crew builds) is read.
     ...codexEntriesInPieces("mate_crew_ask", CREW_ASK_INSTRUCTIONS),

@@ -8,3 +8,11 @@ it("AW-READACCESS: An agent whose read of a stage or production is refused for w
     "the project's page or its *Places* → that environment's *Ask for read access*",
   );
 });
+
+// witness: apps/server/src/matePlacesInstructions.ts | - An empty chat: the context indicator beside Send → - An empty chat: ask for a screenshot of the screen they are on
+it("AW-NOSCREENSHOT: An agent asked where an empty chat is names the control the client draws and is never told to ask the person for a screenshot; breaks: the person is asked to photograph Mate for the Mate", () => {
+  expect(MATE_PLACES_INSTRUCTIONS).toContain(
+    "An empty chat: the context indicator beside Send → *Archive and start fresh*",
+  );
+  expect(MATE_PLACES_INSTRUCTIONS).not.toMatch(/screenshot/iu);
+});

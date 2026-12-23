@@ -39,6 +39,7 @@ import { makeClaudeAdapter } from "../Layers/ClaudeAdapter.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 import { buildCodexAdditionalContext } from "../CodexDeveloperInstructions.ts";
 import { COMPUTER_INSTRUCTIONS } from "../../computerInstructions.ts";
+import { MATE_MANUAL_INSTRUCTIONS } from "../../matePlacesInstructions.ts";
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
@@ -629,6 +630,14 @@ it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the 
     expect({ key, bytes: Buffer.byteLength(entry.value) <= 4_000 }).toEqual({ key, bytes: true });
   }
   expect(entries.mate_computers?.value).toBe(COMPUTER_INSTRUCTIONS);
+});
+
+// witness: apps/server/src/provider/CodexDeveloperInstructions.ts | ...(zcp ? { mate_manual: → ...(!zcp ? { mate_manual:
+it("PL-MANUAL: An agent is told to read Mate's manual before it gives directions about Mate, in every harness; a Codex crewmate, whose zcp is off, is not; breaks: an agent asks the person for a screenshot of a place the manual describes, or a crewmate calls a tool it does not have", () => {
+  const runtime = { model: "gpt-6.3-astra", reasoningEffort: "medium" };
+  expect(buildRuntimeInstructions({ harness: "OpenCode" })).toContain(MATE_MANUAL_INSTRUCTIONS);
+  expect(buildCodexAdditionalContext(runtime).mate_manual?.value).toBe(MATE_MANUAL_INSTRUCTIONS);
+  expect(buildCodexAdditionalContext(runtime, undefined, false)).not.toHaveProperty("mate_manual");
 });
 
 // witness: apps/server/src/mateServing.ts | ZCP_MCP_SERVER in readTomlServers(text, "mcp_servers") → true

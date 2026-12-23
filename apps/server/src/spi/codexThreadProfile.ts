@@ -331,10 +331,15 @@ export const readCodexThreadPolicies: Effect.Effect<Option.Option<ThreadToolPoli
 
 type ThreadRef = Parameters<ThreadToolPolicy["profileFor"]>[0];
 
+/** The line zcp keeps in a project's AGENTS.md, pointing at its own rules file (zcp `MateRulesPointer`). */
+const ZCP_RULES_POINTER = /^.*@\.zcp\/AGENTS\.zcp\.md[ \t]*(?:\r?\n|$)/gmu;
+
 /**
  * The project's AGENTS.md as Codex itself words one it loads, for a thread in
  * a git repository below the project: Codex reads AGENTS.md only from the git
- * root down, so it never reaches the project's there. None without the file.
+ * root down, so it never reaches the project's there. Without the line that points at zcp's rules:
+ * Codex has those whole from its own home (zcp links `~/.codex/AGENTS.md` to them), and the line's
+ * path leads nowhere from the thread's repository. None without the file or with that line alone.
  */
 const readProjectGuidance = (
   profile: ThreadToolProfile | undefined,
@@ -343,7 +348,12 @@ const readProjectGuidance = (
   if (root === undefined) return Effect.succeed(undefined);
   return Effect.promise(() =>
     NodeFSP.readFile(NodePath.join(root, "AGENTS.md"), "utf8").then(
-      (text) => `# AGENTS.md instructions for ${root}\n\n<INSTRUCTIONS>\n${text}\n</INSTRUCTIONS>`,
+      (text) => {
+        const own = text.replace(ZCP_RULES_POINTER, "");
+        return own.trim() === ""
+          ? undefined
+          : `# AGENTS.md instructions for ${root}\n\n<INSTRUCTIONS>\n${own}\n</INSTRUCTIONS>`;
+      },
       () => undefined,
     ),
   );

@@ -655,19 +655,30 @@ const codexStartWith = (profile: ThreadToolProfile | undefined) =>
 
 // witness: apps/server/src/spi/codexThreadProfile.ts | developerInstructions: [projectGuidance, profile.sessionContext, profile.exactCallsContext] → developerInstructions: [profile.sessionContext, projectGuidance, profile.exactCallsContext]
 it.effect(
-  "CD48: A Codex crewmate in its own lane hears the project's AGENTS.md once, before the crew's context; at the project root, or in a project without one, it hears only the crew's context",
+  "CD48: A Codex crewmate in its own lane hears the project's AGENTS.md once, before the crew's context; at the project root, or in a project without one, it hears only the crew's context; zcp's pointer line at its rules, whose path leads nowhere from the lane, is never in it",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const project = yield* fs.makeTempDirectoryScoped();
       yield* fs.writeFileString(path.join(project, "AGENTS.md"), "# Project\n\nDeploy with zcp.\n");
+      const pointer =
+        "zcp's rules for this Mate, kept current by zcp with each release (read them first): @.zcp/AGENTS.zcp.md\n";
+      const pointed = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(path.join(pointed, "AGENTS.md"), `${pointer}\nUse pnpm.\n`);
+      const pointerOnly = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(path.join(pointerOnly, "AGENTS.md"), pointer);
       const noGuidance = yield* fs.makeTempDirectoryScoped();
       const rows: ReadonlyArray<readonly [string | undefined, string]> = [
         [
           project,
           `# AGENTS.md instructions for ${project}\n\n<INSTRUCTIONS>\n# Project\n\nDeploy with zcp.\n\n</INSTRUCTIONS>\n\n${PROFILE.sessionContext}`,
         ],
+        [
+          pointed,
+          `# AGENTS.md instructions for ${pointed}\n\n<INSTRUCTIONS>\n\nUse pnpm.\n\n</INSTRUCTIONS>\n\n${PROFILE.sessionContext}`,
+        ],
+        [pointerOnly, PROFILE.sessionContext],
         [undefined, PROFILE.sessionContext],
         [noGuidance, PROFILE.sessionContext],
       ];

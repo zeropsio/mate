@@ -103,7 +103,7 @@ export const refusedWith = (
  */
 export const steeredNote = (item?: string): string =>
   "<zerops-note>The person sent this while you work. Your thinking never reaches them: your very next reply starts with words to them, before any tool call. " +
-  "If it adds to the current work, say in a line what you take in, and do it. If it is a question, answer it now, then go on working. " +
+  "If it adds to the current work, say in a line what you take in, and do it. If it is a question, answer it now, then go on working; where the answer needs looking up, say first in a line that you look it up. " +
   (item === undefined
     ? ""
     : `If it is another task, say in a line that you will do it after the current work, naming both, then call queue_after_this with message "${item}" and go on with the current work: it runs as a turn of its own when this one ends. `) +
