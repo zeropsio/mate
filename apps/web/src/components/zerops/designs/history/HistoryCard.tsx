@@ -22,9 +22,14 @@ import { useResizableWidth } from "~/hooks/useResizableWidth";
 import type { DesignDrawer } from "~/zerops/designs/useDesign";
 
 import { CanvasSheet } from "../canvas/CanvasSheet";
-import { CARD_EDGE, CARD_TOP, CARDS_STAND_FROM } from "../canvas/cards";
+import { CARD_EDGE, CARD_TOP, canvasCardStanding } from "../canvas/cards";
 import { useSlide } from "../canvas/useSlide";
-import { DesignSessionContext, type DesignChange, type DesignSessionStore } from "../designSession";
+import {
+  DesignSessionContext,
+  type DesignChange,
+  type DesignSession,
+  type DesignSessionStore,
+} from "../designSession";
 import type { DesignHistoryRead } from "../panel/designData";
 import { DesignDrawers } from "../panel/DesignDrawers";
 import { designMoments, groupWord, momentHere, type DesignMoment } from "./historyRows";
@@ -63,8 +68,17 @@ interface HistoryOfDesign {
 export const historyStanding = (store: DesignSessionStore | undefined): "card" | "sheet" | null => {
   const state = store?.getState();
   if (state === undefined || !state.layersOpen || state.columnPage !== "history") return null;
-  return state.viewport.width >= CARDS_STAND_FROM ? "card" : "sheet";
+  return standingOf(state);
 };
+
+/** As the left card stands: the properties are in front only while they are asked for. */
+const standingOf = (state: DesignSession) =>
+  canvasCardStanding(
+    "left",
+    state.viewport.width,
+    { left: true, right: state.cardFront === "right" },
+    state.cardFront,
+  );
 
 export function HistoryCard(props: {
   readonly session: DesignSessionStore;
@@ -78,9 +92,11 @@ export function HistoryCard(props: {
 }) {
   const { session } = props;
   const open = useStore(session, (s) => s.layersOpen && s.columnPage === "history");
-  // Under the width the cards stand from, it is the sheet at the foot, as the layers are.
-  const sheet = useStore(session, (s) => s.viewport.width < CARDS_STAND_FROM);
-  const shown = open && !sheet;
+  // Under the width a card stands from, it is the sheet at the foot, as the layers are; where one
+  // card fits and two do not, it gives way to the properties asked for after it.
+  const standing = useStore(session, standingOf);
+  const sheet = standing === "sheet";
+  const shown = open && standing === "card";
   // The sheet comes pulled up each time it is asked for.
   const [up, setUp] = useState(true);
   const [was, setWas] = useState(open);

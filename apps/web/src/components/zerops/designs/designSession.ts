@@ -27,6 +27,7 @@ import type {
   WordRun,
 } from "@t3tools/shared/design/model";
 
+import type { CanvasCardSide } from "./canvas/cards";
 import type { ResizeHandle } from "./canvas/geometry";
 
 import {
@@ -397,6 +398,11 @@ export interface DesignSessionState {
   readonly layersOpen: boolean;
   /** Which page that column shows. */
   readonly columnPage: ColumnPage;
+  /**
+   * The card asked for last: where one card fits and two do not, it stands and the other gives
+   * way (`canvas/cards.ts`).
+   */
+  readonly cardFront: CanvasCardSide;
   /** Components opened on the canvas as cards beside the screens (`parts/button.html`), in order. */
   readonly openParts: ReadonlyArray<string>;
   /** The page shown, by name (`design.json`'s `pages`); null: the first. */
@@ -536,6 +542,7 @@ export interface DesignSessionActions {
   /** Chooses the variant a card draws and edits; null goes back to editing every variant. */
   readonly chooseCardVariant: (file: string, value: string | null) => void;
   readonly setLayersOpen: (open: boolean) => void;
+  readonly setCardFront: (side: CanvasCardSide) => void;
   /** Opens the column on one of its pages. */
   readonly setColumnPage: (page: ColumnPage) => void;
   /** Go to component: its file as a card on the canvas, selected and in view. */
@@ -1744,6 +1751,7 @@ export function createDesignSession(
       taken: [],
       layersOpen: false,
       columnPage: "layers",
+      cardFront: "left",
       openParts: [],
       page: null,
       gliding: false,
@@ -2090,8 +2098,12 @@ export function createDesignSession(
           const { [file]: _gone, ...rest } = state.cardVariants;
           return { cardVariants: value === null ? rest : { ...rest, [file]: value } };
         }),
-      setLayersOpen: (layersOpen) => set({ layersOpen }),
-      setColumnPage: (columnPage) => set({ columnPage, layersOpen: true }),
+      setLayersOpen: (layersOpen) =>
+        set(layersOpen ? { layersOpen, cardFront: "left" } : { layersOpen }),
+      setCardFront: (cardFront) => {
+        if (get().cardFront !== cardFront) set({ cardFront });
+      },
+      setColumnPage: (columnPage) => set({ columnPage, layersOpen: true, cardFront: "left" }),
       openPart: (file) => {
         const state = get();
         if (!state.files.has(file)) return;

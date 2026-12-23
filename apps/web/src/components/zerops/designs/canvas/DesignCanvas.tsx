@@ -54,6 +54,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { MOTION } from "@t3tools/shared/brand";
 
 import {
+  type CanvasSelection,
   type DesignSession,
   createDesignSession,
   DesignSessionContext,
@@ -82,7 +83,7 @@ import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasSheet, SHEET_GLIDE, SHEET_RISE, SheetValues } from "./CanvasSheet";
 import { AskPress } from "./AskPress";
 import { HeadActs, HeadMore, PhoneSign } from "./HeadActs";
-import { CARD_EDGE, CARD_TOP, CARDS_STAND_FROM } from "./cards";
+import { CARD_EDGE, CARD_STANDS_FROM, CARD_TOP, canvasCardStanding } from "./cards";
 import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, RedoItem, UndoPresses, ZoomGroup, ZoomMenu } from "./CanvasToolbar";
@@ -447,17 +448,32 @@ function CanvasStage({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [stage]);
-  // Wide enough for the properties beside the screens: both cards stand over the canvas.
-  // Narrower, the one in use is a sheet at the foot.
-  const roomForOne = stageWidth >= CARDS_STAND_FROM;
-  const selected = useDesignSession((s) => s.selection.kind !== "none");
-  // The properties stand at the right, always: selecting changes what they say, never whether
-  // they are there. Only the person's own press hides them, and that is remembered.
+  // Wide enough for a card beside the screens, the one in use stands over the canvas; for two,
+  // both do. Narrower, the one in use is a sheet at the foot (`cards.ts`).
+  const roomForOne = stageWidth >= CARD_STANDS_FROM;
+  const selection = useDesignSession((s) => s.selection);
+  const selected = selection.kind !== "none";
+  // A choice always brings the properties; the bar's press decides only whether they stand while
+  // nothing is chosen, and that is remembered. Closed while something is chosen, they stay closed
+  // for that choice alone: the next one brings them again.
   const [propertiesKept, keepProperties] = propertiesShownPreference.useValue();
-  const [propertiesOpen, setPropertiesOpenNow] = useState(propertiesKept);
-  const setPropertiesOpen = (open: boolean) => {
-    setPropertiesOpenNow(open);
-    keepProperties(open);
+  const [propertiesBare, setPropertiesBare] = useState(propertiesKept);
+  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const chosen = selectionKey(selection);
+  // A drag, a marquee or a tool's drawing under way opens nothing: the card comes once it is let go.
+  const handBusy = useDesignSession((s) => s.drag !== null);
+  const wantsProperties = selected ? closedFor !== chosen : propertiesBare;
+  const [propertiesOpen, setPropertiesOpenNow] = useState(wantsProperties);
+  if (propertiesOpen && !wantsProperties) setPropertiesOpenNow(false);
+  if (!propertiesOpen && wantsProperties && !handBusy) setPropertiesOpenNow(true);
+  const setPropertiesOpen = (shown: boolean) => {
+    if (shown) store.getState().setCardFront("right");
+    if (selected) {
+      setClosedFor(shown ? null : chosen);
+      return;
+    }
+    setPropertiesBare(shown);
+    keepProperties(shown);
   };
   // The left column: as the person left it; until they choose, closed beside the conversation
   // and open where the panel fills the window. It is remembered where storage answers; the choice holds where it does not.
@@ -485,7 +501,9 @@ function CanvasStage({
   );
   const insetLeft = useDesignSession((s) => s.insetLeft);
   const insetRight = useDesignSession((s) => s.insetRight);
-  const [front, setFront] = useState<"list" | "inspector">("list");
+  const front = useDesignSession((s) => (s.cardFront === "left" ? "list" : "inspector"));
+  const setFront = (side: "list" | "inspector") =>
+    store.getState().setCardFront(side === "list" ? "left" : "right");
   // A press in the list pulled up in the sheet selects with the list still in hand.
   const listUp = useRef(false);
   useEffect(
@@ -500,9 +518,8 @@ function CanvasStage({
           !inList &&
           !listUp.current
         ) {
-          setFront("inspector");
+          now.setCardFront("right");
         }
-        if (now.layersOpen && !before.layersOpen) setFront("list");
       }),
     [store],
   );
@@ -510,6 +527,19 @@ function CanvasStage({
   const historyShown = layersOpen && columnPage === "history";
   // A design that is gone or refused keeps only the way back: nothing on it can be used.
   const open = sourceState !== "gone" && sourceState !== "refused";
+  const propertiesWanted = Boolean(inspector) && propertiesOpen && open;
+  const wanted = { left: layersOpen, right: propertiesWanted };
+  const cardFront = useDesignSession((s) => s.cardFront);
+  const leftStands = canvasCardStanding("left", stageWidth, wanted, cardFront);
+  const rightStands = canvasCardStanding("right", stageWidth, wanted, cardFront);
+  // A card closed gives the front back: the left one, where it is open, stands again.
+  const hadProperties = useRef(propertiesWanted);
+  useEffect(() => {
+    if (hadProperties.current && !propertiesWanted) store.getState().setCardFront("left");
+    hadProperties.current = propertiesWanted;
+  }, [propertiesWanted, store]);
+  const listShown = leftStands === "card" && !historyShown;
+  const propertiesShown = rightStands === "card";
   const sheet =
     roomForOne || !open || historyShown
       ? null
@@ -518,14 +548,15 @@ function CanvasStage({
         : selected && inspector
           ? "inspector"
           : null;
-  const listShown = layersOpen && roomForOne && !historyShown;
-  const propertiesShown = Boolean(inspector) && propertiesOpen && roomForOne && open;
-  // The list comes pulled up, as it was asked for; the inspector folded, as a tap is to look.
+  // The sheet comes pulled up as it is asked for, and again with each new choice: never a bare
+  // folded strip where the person chose something to see it.
   const [sheetUp, setSheetUp] = useState(false);
   const [sheetOf, setSheetOf] = useState(sheet);
-  if (sheetOf !== sheet) {
+  const [sheetFor, setSheetFor] = useState(chosen);
+  if (sheetOf !== sheet || (sheet === "inspector" && sheetFor !== chosen)) {
     setSheetOf(sheet);
-    setSheetUp(sheet === "list");
+    setSheetFor(chosen);
+    setSheetUp(sheet !== null);
   }
   useEffect(() => {
     listUp.current = sheet === "list" && sheetUp;
@@ -676,7 +707,7 @@ function CanvasStage({
 
   useFrameWatching(store);
   useFollowingFit(store);
-  useClearOfFloats(store);
+  useGiveWay(store);
   useWritingHoldsView(store, stage);
   useFrameSleep(store);
   usePaintBudget(store);
@@ -894,6 +925,7 @@ function CanvasStage({
               <HeadMore onBuild={onBuild} />
             </>
           }
+          onClose={() => setPropertiesOpen(false)}
           shown={propertiesShown}
         >
           {inspector}
@@ -1120,15 +1152,18 @@ const leftOf = (element: HTMLElement): number =>
 /**
  * Everything about what is selected, docked at the canvas's right edge while the person has it
  * open. The pages stand still as it comes and goes: it takes the room at the edge, the view keeps
- * what is selected clear of it (`useClearOfFloats`) and a fit keeps to the room that is left.
+ * what was chosen wholly under it gives way (`useGiveWay`) and a fit keeps to the room left.
  */
 function PropertiesColumn({
   children,
   acts,
   more,
   shown,
+  onClose,
 }: {
   readonly children: ReactNode;
+  /** Escape on the card, out of its fields: it goes, for what is chosen now. */
+  readonly onClose: () => void;
   /** What can be done with the thing in hand, under its name. */
   readonly acts: ReactNode;
   /** The rest of it, behind one press at the name's end. */
@@ -1159,6 +1194,22 @@ function PropertiesColumn({
         maxHeight: `calc(100% - ${String(CARD_TOP + CARD_EDGE)}px)`,
         ...slide.style,
       }}
+      onKeyDown={(event) => {
+        const target = event.target as HTMLElement;
+        if (
+          event.key !== "Escape" ||
+          event.defaultPrevented ||
+          target.isContentEditable ||
+          target.matches("input, textarea, select")
+        ) {
+          return;
+        }
+        event.stopPropagation();
+        onClose();
+        event.currentTarget
+          .closest<HTMLElement>('[role="application"]')
+          ?.focus({ preventScroll: true });
+      }}
       // A field left by Enter or Escape gives the keys back to the canvas: the next arrow nudges.
       onBlur={(event) => {
         if (event.relatedTarget !== null) return;
@@ -1184,6 +1235,14 @@ function PropertiesColumn({
     </div>
   );
 }
+
+/** One choice, whatever object holds it: a choice made again is the same one. */
+const selectionKey = (selection: CanvasSelection): string =>
+  selection.kind === "none"
+    ? ""
+    : selection.kind === "screens"
+      ? `s ${selection.screens.join(" ")}`
+      : `n ${selection.screen} ${selection.nodes.join(" ")}`;
 
 /** The column's head with nothing in hand: the design itself, by its name. */
 function DesignName() {
@@ -1952,24 +2011,20 @@ function useFollowingFit(store: DesignSessionStore) {
 }
 
 /**
- * When the inspector or the list opens over the selection, or something is selected under them,
- * the view glides sideways by just as much as it takes for the selection to stand clear of them,
- * once the press is over and no hand is at work; it never zooms, and a selection wider than the
- * room shows its left side.
+ * A card comes over the pages without moving the view. One exception: what was chosen, lying
+ * wholly under the card that its choice brought (the properties at the right, the sheet at the
+ * foot), and the view gives way by the least that leaves its edge in sight, in the card's own
+ * glide, once the press is over. Keys coming up on the glass over a text being written bring that
+ * text above them. The left card, opened by its own press, never moves anything.
  */
-function useClearOfFloats(store: DesignSessionStore) {
+function useGiveWay(store: DesignSessionStore) {
   useEffect(() => {
-    // A selection made, or a column opened, is set clear once the press is over and the
-    // selection's boxes stand: nothing moves under the pointer while it is down.
     let pending = false;
     let pressed = false;
-    // The foot's room changed (a sheet, the keys on the glass): that moves the view under a
-    // writer too, once.
-    let foot = false;
     const settle = () => {
       const state = store.getState();
       if (!pending || pressed || state.drag !== null) return;
-      const { selection, view, viewport, insetLeft, insetRight, insetBottom } = state;
+      const { selection, view, viewport, insetRight, insetBottom } = state;
       const place = selection.kind === "nodes" ? screenBox(state, selection.screen) : null;
       const measured = selection.kind === "nodes" ? state.boxes.get(selection.screen) : undefined;
       const boxes =
@@ -1984,32 +2039,24 @@ function useClearOfFloats(store: DesignSessionStore) {
       // Not measured yet: the boxes' coming tries again.
       if (selection.kind === "nodes" && boxes.length < selection.nodes.length) return;
       pending = false;
-      const forKeys = foot;
-      foot = false;
       if (boxes.length === 0) return;
       const left = Math.min(...boxes.map((box) => view.x + box.x * view.zoom));
-      const right = Math.max(...boxes.map((box) => view.x + (box.x + box.width) * view.zoom));
-      const roomLeft = insetLeft + FLOAT_CLEAR;
-      const roomRight = viewport.width - insetRight - FLOAT_CLEAR;
-      let by = 0;
-      if (right - left > roomRight - roomLeft || left < roomLeft) by = roomLeft - left;
-      else if (right > roomRight) by = roomRight - right;
-      // Over a sheet at the foot it stands above the sheet and the tools on it, under the corner
-      // bar; one taller than the room keeps where it is while a part of it shows.
+      const top = Math.min(...boxes.map((box) => view.y + box.y * view.zoom));
+      const bottom = Math.max(...boxes.map((box) => view.y + (box.y + box.height) * view.zoom));
+      const cardEdge = viewport.width - insetRight;
+      const by =
+        insetRight > 0 && left > cardEdge - EDGE_IN_SIGHT ? cardEdge - EDGE_IN_SIGHT - left : 0;
+      const footEdge = viewport.height - insetBottom;
       let down = 0;
-      if (insetBottom > 0) {
-        const top = Math.min(...boxes.map((box) => view.y + box.y * view.zoom));
-        const bottom = Math.max(...boxes.map((box) => view.y + (box.y + box.height) * view.zoom));
-        const roomTop = CORNER_CLEAR;
-        const roomBottom = viewport.height - insetBottom - FOOT_TOOLS - FLOAT_CLEAR;
-        if (bottom - top <= roomBottom - roomTop) {
-          if (top < roomTop) down = roomTop - top;
-          else if (bottom > roomBottom) down = roomBottom - bottom;
-        } else if (top > roomBottom - SHOWN_AT_LEAST) down = roomBottom - SHOWN_AT_LEAST - top;
-        else if (bottom < roomTop + SHOWN_AT_LEAST) down = roomTop + SHOWN_AT_LEAST - bottom;
+      if (state.keysHeld || state.editingText !== null) {
+        // Written under the keys: the line being written stands above them.
+        if (bottom > footEdge - FLOAT_CLEAR)
+          down = Math.max(footEdge - FLOAT_CLEAR - bottom, CORNER_CLEAR - top);
+      } else if (insetBottom > 0 && top > footEdge - EDGE_IN_SIGHT) {
+        down = footEdge - EDGE_IN_SIGHT - top;
       }
       if (Math.abs(by) >= 1 || Math.abs(down) >= 1) {
-        state.glideView({ ...view, x: view.x + by, y: view.y + down }, undefined, forKeys);
+        state.glideView({ ...view, x: view.x + by, y: view.y + down }, CARD_GLIDE_MS, true);
       }
     };
     const down = () => {
@@ -2023,14 +2070,15 @@ function useClearOfFloats(store: DesignSessionStore) {
     window.addEventListener("pointerup", up, { capture: true });
     window.addEventListener("pointercancel", up, { capture: true });
     const unsubscribe = store.subscribe((state, previous) => {
+      // Only a card or a sheet coming, or growing, over the selection: nothing else moves the view.
       if (
-        state.insetLeft !== previous.insetLeft ||
-        state.insetRight !== previous.insetRight ||
-        state.insetBottom !== previous.insetBottom ||
-        state.selection !== previous.selection
+        (state.insetRight > previous.insetRight || state.insetBottom > previous.insetBottom) &&
+        state.selection.kind !== "none"
       ) {
         pending = true;
-        if (state.insetBottom !== previous.insetBottom) foot = true;
+      }
+      if (state.selection !== previous.selection && state.insetRight === previous.insetRight) {
+        pending = pending && state.insetBottom > previous.insetBottom;
       }
       if (pending && (state.boxes !== previous.boxes || state.drag !== previous.drag || !pressed)) {
         settle();
@@ -2072,14 +2120,14 @@ function useWritingHoldsView(store: DesignSessionStore, stage: HTMLElement | nul
   }, [stage, store]);
 }
 
-/** The room kept between the selection and what floats over the stage's edge. */
+/** The room kept between a line being written and the keys over it. */
 const FLOAT_CLEAR = 16;
 /** The corner bar and a screen's name over its top edge. */
 const CORNER_CLEAR = 88;
-/** The tools standing at the foot, with their gap. */
-const FOOT_TOOLS = 60;
-/** Of a selection taller than the room, this much in sight is enough. */
-const SHOWN_AT_LEAST = 96;
+/** Of what was chosen under a card, this much of its edge comes in sight. */
+const EDGE_IN_SIGHT = 48;
+/** A card's own glide in (`useSlide`). */
+const CARD_GLIDE_MS = 180;
 
 /** How often, and how long apart, looks that missed part of the selection are asked again. */
 const LOOKS_RETRIES = 20;
