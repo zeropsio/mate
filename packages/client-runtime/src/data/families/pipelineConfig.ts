@@ -19,7 +19,11 @@ declare module "../model.ts" {
 const text = (value: unknown): string | null =>
   typeof value === "string" && value.trim().length > 0 ? value : null;
 
-/** The one version the search answers; `null` where it answers none. */
+/**
+ * The one version the search answers; `null` where it answers none. Zerops keeps these three only in
+ * its search: `GET /app-version/{id}` and the service's own version list answer none of them (24
+ * versions of every status, 2026-12-23).
+ */
 function readPipelineConfig(answer: unknown): PipelineConfigValue | null {
   if (typeof answer !== "object" || answer === null) return null;
   const items = (answer as { readonly items?: unknown }).items;

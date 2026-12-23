@@ -305,6 +305,55 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsAgentFlag.ts | Stream.fromEffectRepeat(askedAgain), → Stream.never,
+it.effect(
+  "ZS-ENDBYID: A sign-in's registration that Zerops ends without a frame reaching the Mate ends within seconds, asked by its process's id, one unanswered read between; breaks: a person signs in and the Mate goes on registering",
+  () =>
+    Effect.gen(function* () {
+      const answers = ["RUNNING", undefined, "FINISHED"];
+      const layer = Layer.mergeAll(
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request) =>
+            Effect.sync(() => {
+              const process = request.url.includes("/process/");
+              const status = process ? answers.shift() : undefined;
+              const body = process
+                ? { status }
+                : request.method === "GET"
+                  ? { items: [] }
+                  : { id: "process-1" };
+              return HttpClientResponse.fromWeb(
+                request,
+                new Response(JSON.stringify(body), {
+                  status: process && status === undefined ? 503 : 200,
+                  headers: { "content-type": "application/json" },
+                }),
+              );
+            }),
+          ),
+        ),
+        Layer.succeed(
+          ZeropsMateKeyModule.ZeropsMateKey,
+          ZeropsMateKeyModule.snapshotOnlyReader("the-mates-own-zerops-key"),
+        ),
+      );
+      const fiber = yield* markSignedIn({
+        environment: resolveZeropsEnvironment({
+          projectId: "TEST000000000000000023",
+          apiHost: undefined,
+          apiToken: "the-mates-own-zerops-key",
+        })!,
+        serviceId: "Nq49woUlTBeFYdP0jg4DQA",
+        agentId: "claude-code",
+        processes: Effect.succeed(Stream.never),
+      }).pipe(Effect.provide(layer), Effect.forkChild);
+      yield* TestClock.adjust("5 seconds");
+      const exit = fiber.pollUnsafe();
+      assert.strictEqual(exit !== undefined && Exit.isSuccess(exit), true);
+    }),
+);
+
 const TOKEN_AUTHORIZED_SNAPSHOT: ZeropsAgentAuthSnapshot = {
   available: true,
   agents: [

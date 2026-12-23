@@ -51,7 +51,7 @@ const keys = (rows: ReadonlyArray<HqAccessOperation>, removals: ReadonlyArray<st
 };
 
 // witness: packages/client-runtime/src/data/operations/accessChangeEnds.ts | is.stopped && seen.get(id)?.stopped !== true → is.stopped && seen.get(id)?.stopped === false
-it("OP58: Each of the viewer's access changes that stops running — its key gone, or stopped on a failure, even one first seen stopped — reads the changed person's grants again once, whatever screen is open; one for an address with no account reads none; breaks: the team shows a person's old project access after HQ changed it", () => {
+it("OP58: Each of the viewer's access changes that stops running — its key gone, or stopped on a failure, even one first seen stopped — reads the members and the changed person's grants again once, whatever screen is open; one for an address with no account reads none; breaks: the team shows a person's old role or project access after HQ changed it", () => {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of [
     stream(ACCESS, { kind: "demand", demanded: true }),
@@ -92,10 +92,15 @@ it("OP58: Each of the viewer's access changes that stops running — its key gon
   expect(read).toEqual([]);
   // HQ ended Jan's change: its key leaves.
   store.dispatch(keys([], ["op-jan"]));
-  expect(read).toEqual(["memberProjectRoles:cu-jan"]);
+  expect(read).toEqual(["organizationMembers:org", "memberProjectRoles:cu-jan"]);
   // A change first seen stopped, and the invitation to an address without an account leaving.
   store.dispatch(keys([change("op-eva", "eva", failure)], ["op-new"]));
-  expect(read).toEqual(["memberProjectRoles:cu-jan", "memberProjectRoles:cu-eva"]);
+  expect(read).toEqual([
+    "organizationMembers:org",
+    "memberProjectRoles:cu-jan",
+    "organizationMembers:org",
+    "memberProjectRoles:cu-eva",
+  ]);
   // Deleting a stopped change ends nothing again.
   store.dispatch(keys([], ["op-eva"]));
   // A running change that stops on a failure, Continue, and its end: each stop reads once.
@@ -103,13 +108,13 @@ it("OP58: Each of the viewer's access changes that stops running — its key gon
   store.dispatch(keys([change("op-jan-2", "jan", failure)]));
   store.dispatch(keys([change("op-jan-2", "jan")]));
   store.dispatch(keys([], ["op-jan-2"]));
-  expect(read).toEqual([
-    "memberProjectRoles:cu-jan",
-    "memberProjectRoles:cu-eva",
-    "memberProjectRoles:cu-jan",
-    "memberProjectRoles:cu-jan",
-  ]);
+  expect(read).toEqual(
+    ["cu-jan", "cu-eva", "cu-jan", "cu-jan"].flatMap((member) => [
+      "organizationMembers:org",
+      `memberProjectRoles:${member}`,
+    ]),
+  );
   stop();
   store.dispatch(keys([change("op-eva-2", "eva", failure)]));
-  expect(read).toHaveLength(4);
+  expect(read).toHaveLength(8);
 });

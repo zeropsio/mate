@@ -31,6 +31,7 @@
  * @module ZeropsAgentFlag
  */
 import type { ZeropsAgentId } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -323,9 +324,10 @@ const ended = (process: RegistrationProcess): boolean =>
 
 /**
  * Follow only the accepted process id. It is read once the Mate's process frames are subscribed
- * (covering a process that ended before any frame could arrive) and again after each socket
- * (re)connect; otherwise its frames say how it goes. A failed read ends this attempt; no new
- * write is made.
+ * (covering a process that ended before any frame could arrive), again after each socket
+ * (re)connect, and by itself: after a second, then after a fiftieth of the time waited, 10 s at
+ * most. A frame can be lost, so it only brings the end sooner. The first read or a reconnect's
+ * failing ends this attempt, a later one is asked again; no new write is made.
  */
 const followRegistration = (
   apiBaseUrl: string,
@@ -363,9 +365,22 @@ const followRegistration = (
               event.processes.findLast((process) => process.id === accepted.id)?.row,
             ),
           );
+    const since = yield* Clock.currentTimeMillis;
+    const askedAgain = Effect.gen(function* () {
+      const waited = (yield* Clock.currentTimeMillis) - since;
+      yield* Effect.sleep(Math.min(Math.max(waited / 50, 1_000), 10_000));
+      return yield* read;
+    }).pipe(Effect.eventually);
     const updates = ended(accepted)
       ? Stream.empty
-      : Stream.concat(Stream.fromEffect(read), Stream.mapEffect(yield* processes, heard));
+      : Stream.concat(
+          Stream.fromEffect(read),
+          Stream.merge(
+            Stream.mapEffect(yield* processes, heard),
+            Stream.fromEffectRepeat(askedAgain),
+            { haltStrategy: "left" },
+          ),
+        );
     const last = yield* Stream.concat(Stream.make(accepted), updates).pipe(
       Stream.filter((process): process is RegistrationProcess => process !== undefined),
       Stream.changesWith((a, b) => a.status === b.status && a.reason === b.reason),

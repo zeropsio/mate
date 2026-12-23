@@ -2,10 +2,10 @@
  * A change HQ ran on the team moves what no Zerops stream carries: once one of the viewer's access
  * changes stops running — its `access:` key leaves, or its operation stops on a failure (waiting,
  * failed, or HQ holds no state of it) — the changed person's own grants (`memberProjectRoles`) are
- * read again, once, by the account, whichever screen is open. A key that arrives already stopped
- * counts: what it changed before stopping is unknown here. The membership itself needs nothing from
- * here: Zerops pushes every membership change (`clientUser`), whoever wrote it, and the member list
- * reads itself again on it (`organizationMembers`' `refreshOn`).
+ * read again, once, by the account, whichever screen is open, and so is the member list, whose
+ * roles the change moved. A key that arrives already stopped counts: what it changed before
+ * stopping is unknown here. Zerops pushes a membership change too (`clientUser`), whoever wrote it,
+ * but late: that push only covers changes HQ did not run (`organizationMembers`' `refreshOn`).
  *
  * @module data/operations/accessChangeEnds
  */
@@ -25,7 +25,7 @@ interface Seen {
 const stopped = ({ operation }: HqAccessOperation) =>
   operation === null || operation.failure !== undefined;
 
-/** Re-reads the grants of each person whose access change in `orgId` stops; the result stops. */
+/** Re-reads the members, and the grants of each person whose access change in `orgId` stops; the result stops. */
 export function rereadOnAccessChangeEnds(options: {
   readonly store: Pick<AccountStore, "state" | "subscribe">;
   readonly orgId: string;
@@ -51,6 +51,7 @@ export function rereadOnAccessChangeEnds(options: {
     // Before reading again: the read dispatches, and this look runs again inside it.
     seen = now;
     if (ended.size === 0) return;
+    options.revalidate({ family: "organizationMembers", ownerId: orgId });
     const members = read.fact("organizationMembers", orgId);
     if (members.kind !== "known") return;
     for (const member of members.value)
