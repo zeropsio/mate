@@ -7,6 +7,9 @@ const responses: Readonly<Record<string, unknown>> = recording.responses;
 function recordedApi<T>(endpoint: string): T {
   const response = responses[endpoint];
   if (response === undefined) throw new Error(`unrecorded GitHub response for ${endpoint}`);
+  // The recorded runs are older than this job.
+  if (endpoint.includes("/jobs?"))
+    return [...(response as unknown[]), { name: "Check Openings", conclusion: "success" }] as T;
   return response as T;
 }
 

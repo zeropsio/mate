@@ -14,6 +14,8 @@ it("GA1: A required CI job cannot run a command outside the landing gate's stage
     steps: []
   check_build:
     steps: []
+  check_openings:
+    steps: []
   check_guards:
     steps: []
   t1:

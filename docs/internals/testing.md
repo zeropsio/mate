@@ -51,7 +51,7 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   change that removes a crossing lowers its line. The gesture's T1 case (`case`) compares what the
   gesture sends with its lines.
 - `scripts/openings-ledger.json` holds what each opening may ask of HQ, Zerops and a Mate, and the
-  files and elements it may take. `scripts/opening-count.ts` opens the built app in CI on main, on
+  files and elements it may take. `scripts/opening-count.ts` opens the built app in CI (Check Openings), on
   recorded answers, in a made-up organization once and ten times as large. A count above its ceiling
   is red and holds back the web's release, and so is an opening that does not tell HQ its line.
   After `vp build` in `apps/web`, `node scripts/opening-count.ts` counts on a laptop and `--write`

@@ -164,8 +164,8 @@ jobs:
           key: &pnpm_store_key vite-plus-${{ runner.os }}-${{ steps.paths.outputs.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
           lookup-only: true
 
-      # The installed dependencies Check, Check Types, Check Build and T1 share; this job only prunes
-      # superseded keys, the first of those jobs to miss saves the new one.
+      # The installed dependencies Check, Check Types, Check Build, Check Openings and T1 share; this
+      # job only prunes superseded keys, the first of those jobs to miss saves the new one.
       - name: Look up installed dependencies
         id: installed
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -318,7 +318,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # One install for Check, Check Types, Check Build and T1: the first job to miss saves it.
+      # One install for Check, Check Types, Check Build, Check Openings and T1: the first job to miss saves it.
       - &restore_dependencies
         name: Restore installed dependencies
         id: dependencies
@@ -517,7 +517,7 @@ jobs:
       - name: Build server bundle
         run: node scripts/gate-changed.ts --stage server-build
 
-      # The web client with prod's switches, the kit render and the openings count; release-web.yml
+      # The web client with prod's switches and the kit render; release-web.yml
       # cuts a web-v* tag only after this run is green, and no ship builds it on the laptop.
       - name: Build web client
         run: node scripts/gate-changed.ts --stage web-build
@@ -544,6 +544,37 @@ jobs:
       - name: Test resource monitor
         if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.resource_monitor != 'false'
         run: node scripts/gate-changed.ts --stage rust-test
+
+  # What each opening of the built web asks and draws, against its ceilings. It builds the web itself:
+  # Check Build is the longest job, and waiting for its build would make every run longer.
+  check_openings:
+    name: Check Openings
+    needs: [selection, verification]
+    if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'check_openings') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MATE_REACT_COMPILER_CACHE: *react_compiler_cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - *restore_dependencies
+
+      - *install_dependencies
+
+      - *save_dependencies
+
+      # Check Build saves the run's own.
+      - name: Restore React Compiler cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: *react_compiler_cache
+          key: *react_compiler_key
+          restore-keys: *react_compiler_restore_keys
+
+      - name: Count openings
+        run: node scripts/gate-changed.ts --stage openings-count
 
   test:
     name: Test
@@ -864,13 +895,14 @@ jobs:
 
   release_smoke:
     name: Release Smoke
-    needs: [selection, verification, check, check_guards, check_types, check_build, t1]
+    needs:
+      [selection, verification, check, check_guards, check_types, check_build, check_openings, t1]
     if: ${{ !cancelled() && needs.verification.outputs.hq_ref_valid == 'success' && needs.selection.result == 'success' && contains(fromJSON(needs.selection.outputs.jobs), 'release_smoke') }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
       - name: Require release smoke to pass
         run: |
-          for result in "${{ needs.check.result }}" "${{ needs.check_guards.result }}" "${{ needs.check_types.result }}" "${{ needs.check_build.result }}" "${{ needs.t1.result }}"; do
+          for result in "${{ needs.check.result }}" "${{ needs.check_guards.result }}" "${{ needs.check_types.result }}" "${{ needs.check_build.result }}" "${{ needs.check_openings.result }}" "${{ needs.t1.result }}"; do
             test "$result" = success || exit 1
           done

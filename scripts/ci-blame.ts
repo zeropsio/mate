@@ -16,6 +16,7 @@ const jobNames = {
   check_guards: "Check Guards",
   check_types: "Check Types",
   check_build: "Check Build",
+  check_openings: "Check Openings",
   t1: "T1",
   test: "Test",
   test_packages: "Test Packages",
@@ -27,7 +28,14 @@ const jobNames = {
   release_smoke: "Release Smoke",
 };
 // The required jobs: Release Smoke's verdict demands `success` from each, and a release needs them green.
-export const checkJobIds = ["check", "check_guards", "check_types", "check_build", "t1"] as const;
+export const checkJobIds = [
+  "check",
+  "check_guards",
+  "check_types",
+  "check_build",
+  "check_openings",
+  "t1",
+] as const;
 export const checkJobNames = checkJobIds.map((id) => jobNames[id]);
 
 export interface WorkflowRun {

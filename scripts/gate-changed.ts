@@ -20,6 +20,7 @@ import {
   type StageRun,
 } from "./gate-log.ts";
 import { readUnits } from "./check-sentences.ts";
+import { checkJobIds } from "./ci-blame.ts";
 import { unitReplaySelection } from "./t1.ts";
 import { laptopRunWorkers } from "./lib/test-worker-budget.ts";
 import { measuredCommand, stageCpuSeconds } from "./lib/worker-cpu.ts";
@@ -1172,6 +1173,11 @@ const gateStageTable = {
     // Kit render drives Chrome for Testing, which a fresh CI runner lacks; a cached one is kept.
     nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
     nodeCheck(kitRenderName, kitRenderScript),
+  ]),
+  // A job of its own: the kit render sets Check Build's length, and the web builds in seconds.
+  "openings-count": ciOnly((c): GateStage[] => [
+    deployedBuild(c.root, buildStages[0]!.stage),
+    nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
     nodeCheck("openings count", "scripts/opening-count.ts"),
   ]),
   t1: ciOnly((): GateStage[] => [nodeCheck("t1", "scripts/t1.ts")]),
@@ -1264,14 +1270,13 @@ type StageId = keyof typeof gateStageTable;
  * and `t1 units`; guard ledgers and witness replay stay with the ship's gate, the rest with CI.
  */
 const itemStageIds: ReadonlyArray<StageId> = ["sentences", "files", "owner-map", "typecheck"];
-const requiredJobs = ["check", "check_types", "check_build", "check_guards", "t1"] as const;
 
 /** Every command in a required job must invoke one of the gate's own stages. */
 export function invalidCiSteps(workflow: string): string[] {
   const parsed = parseYaml(workflow) as {
     jobs?: Record<string, { steps?: Array<{ name?: string; run?: unknown }> }>;
   };
-  return requiredJobs.flatMap((job) => {
+  return checkJobIds.flatMap((job) => {
     const steps = parsed.jobs?.[job]?.steps;
     if (!steps) return [`${job}: missing job or steps`];
     return steps.flatMap((step) => {
