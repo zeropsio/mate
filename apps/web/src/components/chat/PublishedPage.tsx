@@ -6,12 +6,14 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 
 import { useMateImage } from "~/assets/MateImages";
 import { useTheme } from "~/hooks/useTheme";
+import { usePageLink } from "~/zerops/useAppLinks";
 import { watchIntersections } from "~/lib/restingIntersections";
 import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Failure } from "../ui/failure";
 import { Skeleton } from "../ui/skeleton";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
+import { PagePublicLink } from "./PageLink";
 import { useTimelineRowSettling } from "./timelineRowReads";
 import {
   knownPageHeights,
@@ -427,6 +429,8 @@ export function PublishedPage(props: {
   const html = useBlobText(bytes.read.kind === "ready" ? bytes.read.blob : null);
   const theme = usePageTheme();
   const [full, setFull] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const link = usePageLink({ environmentId, threadId, page, html, theme, open: linkOpen });
   const failed = bytes.read.kind === "failed" || (bytes.read.kind === "ready" && !bytes.read.blob);
   return (
     <figure className="group/page grid min-w-0 gap-1.5" aria-label={page.title}>
@@ -436,8 +440,16 @@ export function PublishedPage(props: {
         variant="note"
       >
         <span className="min-w-0 truncate">{page.title}</span>
-        {/* Open full shows where the pointer is on the page, or a key reaches it; always on touch. */}
-        <span className="flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/page:opacity-100 group-focus-within/page:opacity-100 pointer-coarse:opacity-100">
+        {/* Its presses show where the pointer is on the page, or a key reaches them, or while the
+            link's popover is open; always on touch. */}
+        <span className="flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/page:opacity-100 group-focus-within/page:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+          <PagePublicLink
+            link={link}
+            onOpenChange={setLinkOpen}
+            open={linkOpen}
+            ready={link.offered && html !== null}
+            title={page.title}
+          />
           <Button
             type="button"
             size="icon-sm"

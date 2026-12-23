@@ -25,6 +25,13 @@ import {
   PAGE_WIDTH_MIN,
   type PageHeight,
 } from "@t3tools/contracts";
+import {
+  ARTIFACT_SOURCE_MAX,
+  ARTIFACT_TITLE_MAX,
+  ARTIFACT_VERSION_MAX,
+  type HqArtifact,
+  type HqArtifactUpload,
+} from "@t3tools/shared/hqArtifacts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -392,6 +399,84 @@ export function pageDocument(
     `</head><body><iframe id="page" sandbox="allow-scripts" title="page" srcdoc="${asAttribute(pageInner(html, theme, screen, pictures))}"></iframe>` +
     `<script>${script}</script></body></html>`
   );
+}
+
+/**
+ * A page at its public link, as anyone who holds the link opens it: its own HTML under the
+ * conversation's colours and screen as they stood when it was sent, since nothing gives them there,
+ * and none of the frame's scripts — no height, link, picture or theme message has anyone to hear it.
+ */
+export function publicPageDocument(html: string, theme: PageTheme, title: string): string {
+  return (
+    "<!doctype html><html><head>" +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    `<title>${asText(title)}</title>` +
+    `<style id="mate-page-theme">${themeRule(theme)}</style><style>${screenRule(null)}</style>` +
+    `<style>html,body{background:var(--background);color:var(--foreground);font-family:var(--font-sans,system-ui,sans-serif);}body{margin:0;}</style>` +
+    html
+  );
+}
+
+const asText = (value: string) =>
+  value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/** A field as HQ keeps it (`mate-hq spec/artifacts.md`): trimmed, at most `max` characters. */
+function kept(value: string, max: number): string {
+  return [...value.trim()].slice(0, max).join("").trimEnd();
+}
+
+/** What a page's link is made of, and which version of it, as HQ keeps them. */
+export interface PageLinkMade {
+  readonly title: string;
+  /** `page:<conversationId>:<page title>`: a page is named by its title (`newestPages`). */
+  readonly source: string;
+  /** The page asset's id: a page published again under its title is a new asset. */
+  readonly version: string;
+}
+
+/** The one place a page's link is named: its title, what it is of and its version. */
+export function pageLinkMade(
+  conversationId: string,
+  page: { readonly title: string; readonly asset: { readonly id: string } },
+): PageLinkMade {
+  return {
+    title: kept(page.title, ARTIFACT_TITLE_MAX) || "Page",
+    source: kept(`page:${conversationId}:${page.title}`, ARTIFACT_SOURCE_MAX),
+    version: kept(page.asset.id, ARTIFACT_VERSION_MAX),
+  };
+}
+
+/**
+ * The page's link among the application's, the newest made of it, and whether the page changed
+ * since: the link holds another version than the page shows now. `null` for none.
+ */
+export function pageLinkOf(
+  links: ReadonlyArray<HqArtifact>,
+  made: PageLinkMade,
+): { readonly link: HqArtifact; readonly changed: boolean } | null {
+  const link = links.find((each) => each.source === made.source);
+  return link === undefined ? null : { link, changed: link.version !== made.version };
+}
+
+/** The upload that puts the page at its link: one `index.html`, the page as `publicPageDocument` writes it. */
+export function pageLinkUpload(
+  made: PageLinkMade,
+  html: string,
+  theme: PageTheme,
+): HqArtifactUpload & { readonly title: string } {
+  return {
+    title: made.title,
+    source: made.source,
+    version: made.version,
+    files: [
+      {
+        path: "index.html",
+        bytes: new Blob([publicPageDocument(html, theme, made.title)], {
+          type: "text/html;charset=utf-8",
+        }),
+      },
+    ],
+  };
 }
 
 /** The page inside the wrapper, as its frame's `srcdoc` holds it (for a test to read). */

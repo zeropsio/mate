@@ -1264,6 +1264,24 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the organization's tier tags row comes from `useOrgTierTags`",
   },
   {
+    // An application's public links (`@t3tools/shared/hqArtifacts`, mate-hq spec/artifacts.md):
+    // HQ's list, read while a page's link popover shows it; what it shows and offers by the reader's
+    // verb rule.
+    concept: "an application's public links",
+    owner: [`${WEB}/zerops/useAppLinks.ts`, `${WEB}/zerops/appLinks.logic.ts`],
+    answer: [
+      "usePageLink",
+      "PageLinkPresses",
+      "PageLinkView",
+      "pageLinkView",
+      "linkOpensUntil",
+      "LINK_OPENS_FOR_ANYONE",
+      "LINK_MADE_BY_DEVELOPERS",
+    ],
+    derive: [],
+    read: "a page's link comes from `usePageLink`",
+  },
+  {
     // What rebuilds by itself after Accept and after a merge to main, at the organization, a
     // project and a Mate (`@t3tools/shared/hqFollow`, HQ spec/follow.md, Karel #1144): HQ's
     // setting, read while a screen shows it; each row's value, where it comes from and its Change.
