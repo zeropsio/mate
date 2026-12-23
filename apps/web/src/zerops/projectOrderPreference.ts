@@ -30,7 +30,7 @@ export const PROJECT_ORDER_STORAGE_KEY = "mate:zerops:project-order";
 const PROJECT_CUSTOM_ORDER_STORAGE_KEY = "mate:zerops:project-custom-order";
 
 /** Newest first unless the viewer chose otherwise (the owner, 2026-09-24). */
-const DEFAULT_PROJECT_ORDER: ZeropsProjectOrder = "newest";
+export const DEFAULT_PROJECT_ORDER: ZeropsProjectOrder = "newest";
 const NO_CUSTOM_ORDER: ReadonlyArray<string> = [];
 
 export const ProjectOrderSchema = Schema.Literals(["newest", "name", "activity", "custom"]);
@@ -45,15 +45,15 @@ const projectCustomOrderPreference = storedValue(
   NO_CUSTOM_ORDER,
 );
 
-/** The four orders, in the words both surfaces offer them. */
+/** The four orders, in the words every surface that offers them says them. */
 export const PROJECT_ORDER_CHOICES: ReadonlyArray<{
   readonly value: ZeropsProjectOrder;
   readonly label: string;
 }> = [
-  { value: "name", label: "Name" },
-  { value: "newest", label: "Creation date" },
   { value: "activity", label: "Last activity" },
-  { value: "custom", label: "Custom" },
+  { value: "name", label: "Name" },
+  { value: "newest", label: "Created" },
+  { value: "custom", label: "Your order" },
 ];
 
 /**

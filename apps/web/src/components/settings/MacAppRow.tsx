@@ -2,6 +2,8 @@ import { appBasePath } from "../../basePath";
 import { useReadyAppUpdate } from "../../lib/appUpdate";
 import { onMac } from "../../lib/onMac";
 import { Button } from "../ui/button";
+import { Text } from "../ui/text";
+import { Version } from "../ui/version";
 import { SettingsRow } from "./settingsLayout";
 
 /**
@@ -24,7 +26,7 @@ export function MacAppRow() {
             Get the app
           </Button>
         }
-        description="Mate in a window of its own."
+        description="Mate in a window of its own"
         title="Mac app"
       />
     );
@@ -33,14 +35,16 @@ export function MacAppRow() {
     <SettingsRow
       title={
         <span className="inline-flex items-baseline gap-2">
-          <span>Mac app</span>
-          <code className="text-2xs font-medium text-muted-foreground">{app.version}</code>
+          Mac app
+          <Text variant="meta">
+            <Version>{app.version}</Version>
+          </Text>
         </span>
       }
       description={
         ready === null
-          ? "New versions download by themselves."
-          : `Version ${ready} is ready. Restart the app to use it.`
+          ? "New versions download by themselves"
+          : `Version ${ready} is ready: restart the app to use it`
       }
       control={
         ready === null ? null : (

@@ -1,9 +1,13 @@
-import { ArchiveIcon, ArchiveX, SettingsIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveX, SlidersHorizontalIcon } from "lucide-react";
 import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BackgroundActivityProfile, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  BackgroundActivityProfile,
+  ScopedThreadRef,
+  UnifiedSettings,
+} from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -25,6 +29,7 @@ import {
   MIN_PROMPT_FONT_SIZE,
   MIN_TERMINAL_FONT_SIZE,
   type ResponseStreamingMode,
+  type TimestampFormat,
 } from "@t3tools/contracts/settings";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as Duration from "effect/Duration";
@@ -90,13 +95,14 @@ import {
   resolveBackgroundActivityProfileOption,
 } from "./SettingsPanels.logic";
 import {
-  PolicyTooltip,
   SettingResetButton,
+  SettingsGroup,
   SettingsPageContainer,
   SettingsRow,
   SettingsSection,
   useSettingsSearchTargetId,
 } from "./settingsLayout";
+import { SettingsChoice, type SettingsOption } from "./settingsParts";
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Text } from "~/components/ui/text";
@@ -104,46 +110,44 @@ import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
+import { Version } from "~/components/ui/version";
+import {
+  DEFAULT_PROJECT_ORDER,
+  PROJECT_ORDER_CHOICES,
+  readMenuProjectOrder,
+  useProjectOrder,
+} from "~/zerops/projectOrderPreference";
 
-const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
-  turn: "Wait for the full response",
-  paragraph: "Show finished paragraphs",
-  token: "Word by word (legacy)",
-};
+/** How an answer appears, in the order the row offers them; word by word only after its warning. */
+const ANSWER_CHOICES: ReadonlyArray<SettingsOption<ResponseStreamingMode>> = [
+  { value: "paragraph", label: "By paragraph" },
+  { value: "turn", label: "When finished" },
+  { value: "token", label: "Word by word" },
+];
 
-const RESPONSE_STREAMING_MODE_DESCRIPTIONS: Record<ResponseStreamingMode, string> = {
-  turn: "Text appears once the Mate has finished answering.",
-  paragraph: "Each paragraph or code block appears as soon as it is complete.",
-  token: "Every word repaints the message as it arrives. Slower and harder to read.",
-};
+const TIME_CHOICES: ReadonlyArray<SettingsOption<TimestampFormat>> = [
+  { value: "locale", label: "As your system" },
+  { value: "24-hour", label: "24 h" },
+  { value: "12-hour", label: "12 h" },
+];
 
-const TIMESTAMP_FORMAT_LABELS = {
-  locale: "System default",
-  "12-hour": "12-hour",
-  "24-hour": "24-hour",
-} as const;
+const FOLLOW_UP_CHOICES: ReadonlyArray<SettingsOption<UnifiedSettings["followUps"]>> = [
+  { value: "queue", label: "Waits its turn" },
+  { value: "steer", label: "Steers it now" },
+];
+
+/** How much a Mate checks while nobody looks, less to more. */
+const BACKGROUND_CHOICES: ReadonlyArray<SettingsOption<BackgroundActivityProfile>> = [
+  { value: "battery-saver", label: "Less" },
+  { value: "balanced", label: "Balanced" },
+  { value: "performance", label: "More" },
+];
 
 const BACKGROUND_ACTIVITY_PROFILE_LABELS: Record<BackgroundActivityProfile, string> = {
   balanced: "Balanced",
-  performance: "Performance",
-  "battery-saver": "Battery saver",
+  performance: "More",
+  "battery-saver": "Less",
 };
-
-type BackgroundActivityProfileOption = BackgroundActivityProfile | "advanced";
-
-const BACKGROUND_ACTIVITY_PROFILE_OPTION_LABELS: Record<BackgroundActivityProfileOption, string> = {
-  ...BACKGROUND_ACTIVITY_PROFILE_LABELS,
-  advanced: "Advanced",
-};
-
-const BACKGROUND_ACTIVITY_PROFILE_DESCRIPTIONS: Record<BackgroundActivityProfile, string> = {
-  balanced: "Checks less in the background while you are away or your device saves power.",
-  performance: "Keeps checking in the background while any of your devices has Mate open.",
-  "battery-saver": "Also checks less in the background while your device runs on battery.",
-};
-
-const ADVANCED_BACKGROUND_ACTIVITY_DESCRIPTION =
-  "Checks in the background as often as you set it to.";
 
 const BACKGROUND_ACTIVITY_BOOLEAN_OVERRIDES: ReadonlyArray<{
   readonly key: "pauseWhenClientLowPower" | "pauseWhenOnBattery";
@@ -169,20 +173,6 @@ function backgroundActivityProfileSettings(profile: BackgroundActivityProfile) {
   };
 }
 
-function AboutVersionTitle() {
-  return (
-    <span className="inline-flex items-baseline gap-2">
-      <span>Version</span>
-      <code className="text-2xs font-medium text-muted-foreground">{APP_VERSION}</code>
-      {APP_COMMIT ? (
-        <code className="text-2xs font-medium text-muted-foreground">
-          {APP_COMMIT.slice(0, 12)}
-        </code>
-      ) : null}
-    </span>
-  );
-}
-
 export function useSettingsRestore(onRestored?: () => void) {
   const { appearanceMode, setAppearanceMode } = useTheme();
   const settings = usePrimarySettings();
@@ -200,28 +190,28 @@ export function useSettingsRestore(onRestored?: () => void) {
       ...(settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme
         ? ["Diff colors"]
         : []),
-      ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
-        ? ["Time format"]
-        : []),
-      ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? ["Send shortcut"] : []),
+      ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat ? ["Time"] : []),
+      ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? ["Send with"] : []),
       ...(settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? ["Word wrap"] : []),
       ...getChangedTypographySettingLabels(settings),
       ...(settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
-        ? ["Diff whitespace changes"]
+        ? ["Hide whitespace in changes"]
         : []),
       ...(settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
-        ? ["Show skills in slash menu"]
+        ? ["Skills in the / menu"]
         : []),
-      ...(settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps ? ["Follow-up behavior"] : []),
+      ...(settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps
+        ? ["A message while it works"]
+        : []),
       ...(settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode
-        ? ["Response streaming"]
+        ? ["Answers appear"]
         : []),
       ...(settings.enableProviderUpdateChecks !==
       DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
-        ? ["Agent update checks"]
+        ? ["Look for newer coding agents"]
         : []),
       ...(settings.adobeExpressPanel ? ["Adobe Express"] : []),
-      ...(isBackgroundActivityDirty ? ["Background activity"] : []),
+      ...(isBackgroundActivityDirty ? ["Check in the background"] : []),
     ],
     [
       isBackgroundActivityDirty,
@@ -325,9 +315,9 @@ function BackgroundActivityAdvancedDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Background Activity</DialogTitle>
+          <DialogTitle>Check in the background</DialogTitle>
           <DialogDescription>
-            Tune the client power policy and its background intervals.
+            How often your Mates refresh what they show while nothing asks them to.
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -1128,17 +1118,9 @@ function FontFamilySettingsRow({
   );
 }
 
-// The legacy rows sit behind the fold, so a settings-search jump has to
-// expand the section before its target can mount and scroll.
-
 /**
- * Retired features kept only for users who still depend on them. Collapsed by
- * default so they stay out of the everyday settings path; a settings-search
- * jump to one of the rows unfolds the section.
- */
-/**
- * Gate in front of the legacy token-by-token mode. The primary action steers
- * the user to paragraph streaming; the legacy path is the quiet option.
+ * Gate in front of word by word. The primary action steers the person to paragraphs; word by word
+ * is the quiet option.
  */
 function TokenStreamingWarningDialog({
   open,
@@ -1155,37 +1137,48 @@ function TokenStreamingWarningDialog({
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Token by token is a worse experience"
-      description="Token streaming repaints the message on every delta. It is slower, harder to read, and costs more CPU on every connected device. This mode stays only for backwards compatibility. Use paragraph streaming instead."
+      title="Word by word is harder to read"
+      description="Every word repaints the message as it arrives: slower, harder to read, and more work for every device you have open. It stays only for those who still rely on it."
       confirm="Use paragraphs"
       tone="primary"
       onConfirm={onUseParagraphs}
-      aside={{ label: "Use token by token", onPress: onConfirm }}
+      aside={{ label: "Use word by word", onPress: onConfirm }}
     />
   );
 }
 
+/** A row's way back to its default, shown only while its value differs. */
+function ResetTo({
+  label,
+  changed,
+  onReset,
+}: {
+  readonly label: string;
+  readonly changed: boolean;
+  readonly onReset: () => void;
+}) {
+  return changed ? <SettingResetButton label={label} onClick={onReset} /> : null;
+}
+
+/**
+ * The person's own settings, grouped by when they meet them: writing to a Mate, reading its
+ * answers, while they are away, the menu, Labs and the app itself. Every choice stands in sight.
+ */
 export function GeneralSettingsPanel() {
   const modifierLabel = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
-  const sendShortcutOptions = [
+  const sendChoices: ReadonlyArray<SettingsOption<UnifiedSettings["sendShortcut"]>> = [
     { value: "enter", label: "Enter" },
-    { value: "mod-enter-multiline", label: `${modifierLabel} + Enter for multiline prompts` },
-    { value: "mod-enter", label: `${modifierLabel} + Enter always` },
-  ] as const;
+    { value: "mod-enter-multiline", label: `${modifierLabel} Enter for many lines` },
+    { value: "mod-enter", label: `${modifierLabel} Enter` },
+  ];
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
+  const projectOrder = useProjectOrder();
   const [backgroundActivityDialogOpen, setBackgroundActivityDialogOpen] = useState(false);
   const [tokenStreamingWarningOpen, setTokenStreamingWarningOpen] = useState(false);
 
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
-  const activeBackgroundActivityProfile = resolvedBackgroundActivity.profile;
-  const backgroundActivityProfileOption = resolveBackgroundActivityProfileOption(settings);
-  const backgroundActivityDescription =
-    backgroundActivityProfileOption === "advanced"
-      ? `${ADVANCED_BACKGROUND_ACTIVITY_DESCRIPTION} Current shared policy: ${
-          BACKGROUND_ACTIVITY_PROFILE_LABELS[activeBackgroundActivityProfile]
-        }.`
-      : BACKGROUND_ACTIVITY_PROFILE_DESCRIPTIONS[resolvedBackgroundActivity.profile];
+  const setByHand = resolveBackgroundActivityProfileOption(settings) === "advanced";
   const canResetBackgroundActivity = !Equal.equals(
     settings.backgroundActivity,
     DEFAULT_UNIFIED_SETTINGS.backgroundActivity,
@@ -1193,134 +1186,101 @@ export function GeneralSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection title="General">
-        <SettingsRow
-          {...searchableSetting("time-format")}
-          description="System default follows your browser or OS clock preference."
-          resetAction={
-            settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat ? (
-              <SettingResetButton
-                label="time format"
-                onClick={() =>
-                  updateSettings({
-                    timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Select
-              value={settings.timestampFormat}
-              onValueChange={(value) => {
-                if (value === "locale" || value === "12-hour" || value === "24-hour") {
-                  updateSettings({ timestampFormat: value });
-                }
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-40" aria-label="Timestamp format">
-                <SelectValue>{TIMESTAMP_FORMAT_LABELS[settings.timestampFormat]}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                <SelectItem hideIndicator value="locale">
-                  {TIMESTAMP_FORMAT_LABELS.locale}
-                </SelectItem>
-                <SelectItem hideIndicator value="12-hour">
-                  {TIMESTAMP_FORMAT_LABELS["12-hour"]}
-                </SelectItem>
-                <SelectItem hideIndicator value="24-hour">
-                  {TIMESTAMP_FORMAT_LABELS["24-hour"]}
-                </SelectItem>
-              </SelectPopup>
-            </Select>
-          }
-        />
+      <SettingsGroup title="Writing to a Mate">
         <SettingsRow
           {...searchableSetting("send-shortcut")}
-          description="Choose when Enter sends a prompt or inserts a new line."
           resetAction={
-            settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? (
-              <SettingResetButton
-                label="send shortcut"
-                onClick={() =>
-                  updateSettings({ sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut })
-                }
-              />
-            ) : null
+            <ResetTo
+              changed={settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut}
+              label="send with"
+              onReset={() =>
+                updateSettings({ sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut })
+              }
+            />
           }
           control={
-            <Select
+            <SettingsChoice
+              label="Send with"
+              onChange={(sendShortcut) => updateSettings({ sendShortcut })}
+              options={sendChoices}
               value={settings.sendShortcut}
-              onValueChange={(value) => {
-                const option = sendShortcutOptions.find((option) => option.value === value);
-                if (option) updateSettings({ sendShortcut: option.value });
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-auto sm:min-w-40" aria-label="Send shortcut">
-                <SelectValue>
-                  {
-                    sendShortcutOptions.find((option) => option.value === settings.sendShortcut)
-                      ?.label
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {sendShortcutOptions.map((option) => (
-                  <SelectItem hideIndicator key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
+            />
           }
         />
         <SettingsRow
-          {...searchableSetting("response-streaming")}
-          description={RESPONSE_STREAMING_MODE_DESCRIPTIONS[settings.responseStreamingMode]}
+          {...searchableSetting("follow-up-behavior")}
           resetAction={
-            settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode ? (
-              <SettingResetButton
-                label="response streaming"
-                onClick={() =>
-                  updateSettings({
-                    responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
-                  })
-                }
-              />
-            ) : null
+            <ResetTo
+              changed={settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps}
+              label="a message while it works"
+              onReset={() => updateSettings({ followUps: DEFAULT_UNIFIED_SETTINGS.followUps })}
+            />
+          }
+          control={
+            <SettingsChoice
+              label="A message while it works"
+              onChange={(followUps) => updateSettings({ followUps })}
+              options={FOLLOW_UP_CHOICES}
+              value={settings.followUps}
+            />
+          }
+        />
+        <SettingsRow
+          {...searchableSetting("skills-in-slash-menu")}
+          description="Always there when you type $"
+          resetAction={
+            <ResetTo
+              changed={
+                settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
+              }
+              label="skills in the / menu"
+              onReset={() =>
+                updateSettings({
+                  showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
+                })
+              }
+            />
+          }
+          control={
+            <Switch
+              aria-label="Skills in the / menu"
+              checked={settings.showSkillsInSlashMenu}
+              onCheckedChange={(checked) =>
+                updateSettings({ showSkillsInSlashMenu: Boolean(checked) })
+              }
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Reading">
+        <SettingsRow
+          {...searchableSetting("response-streaming")}
+          resetAction={
+            <ResetTo
+              changed={
+                settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode
+              }
+              label="answers appear"
+              onReset={() =>
+                updateSettings({
+                  responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
+                })
+              }
+            />
           }
           control={
             <>
-              <Select
-                value={settings.responseStreamingMode}
-                onValueChange={(value) => {
-                  if (value === "token") {
-                    // The legacy path needs an explicit confirmation.
-                    setTokenStreamingWarningOpen(true);
-                    return;
-                  }
-                  if (value === "turn" || value === "paragraph") {
-                    updateSettings({ responseStreamingMode: value });
-                  }
+              <SettingsChoice
+                label="Answers appear"
+                onChange={(responseStreamingMode) => {
+                  // Word by word is asked for twice: its warning says why paragraphs read better.
+                  if (responseStreamingMode === "token") setTokenStreamingWarningOpen(true);
+                  else updateSettings({ responseStreamingMode });
                 }}
-              >
-                <SelectTrigger className="w-full sm:w-56" aria-label="Response streaming">
-                  <SelectValue>
-                    {RESPONSE_STREAMING_MODE_LABELS[settings.responseStreamingMode]}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  <SelectItem hideIndicator value="turn">
-                    {RESPONSE_STREAMING_MODE_LABELS.turn}
-                  </SelectItem>
-                  <SelectItem hideIndicator value="paragraph">
-                    {RESPONSE_STREAMING_MODE_LABELS.paragraph}
-                  </SelectItem>
-                  <SelectItem hideIndicator value="token">
-                    {RESPONSE_STREAMING_MODE_LABELS.token}
-                  </SelectItem>
-                </SelectPopup>
-              </Select>
+                options={ANSWER_CHOICES}
+                value={settings.responseStreamingMode}
+              />
               <TokenStreamingWarningDialog
                 open={tokenStreamingWarningOpen}
                 onOpenChange={setTokenStreamingWarningOpen}
@@ -1336,199 +1296,87 @@ export function GeneralSettingsPanel() {
             </>
           }
         />
-
+        <SettingsRow
+          {...searchableSetting("time-format")}
+          resetAction={
+            <ResetTo
+              changed={settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat}
+              label="time"
+              onReset={() =>
+                updateSettings({ timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat })
+              }
+            />
+          }
+          control={
+            <SettingsChoice
+              label="Time"
+              onChange={(timestampFormat) => updateSettings({ timestampFormat })}
+              options={TIME_CHOICES}
+              value={settings.timestampFormat}
+            />
+          }
+        />
         <SettingsRow
           {...searchableSetting("hide-whitespace-changes")}
-          description="Set whether the diff panel ignores whitespace-only edits by default."
           resetAction={
-            settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace ? (
-              <SettingResetButton
-                label="diff whitespace changes"
-                onClick={() =>
-                  updateSettings({
-                    diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
-                  })
-                }
-              />
-            ) : null
+            <ResetTo
+              changed={
+                settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
+              }
+              label="hide whitespace in changes"
+              onReset={() =>
+                updateSettings({
+                  diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
+                })
+              }
+            />
           }
           control={
             <Switch
+              aria-label="Hide whitespace in changes"
               checked={settings.diffIgnoreWhitespace}
               onCheckedChange={(checked) =>
                 updateSettings({ diffIgnoreWhitespace: Boolean(checked) })
               }
-              aria-label="Hide whitespace changes by default"
             />
           }
         />
+      </SettingsGroup>
 
+      <SettingsGroup title="While you are away">
         <SettingsRow
-          {...searchableSetting("skills-in-slash-menu")}
-          description="Also include skills in the / command menu. Skills always appear when you type $."
+          {...searchableSetting("background-activity")}
+          {...(setByHand ? { description: "Set by hand" } : {})}
           resetAction={
-            settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu ? (
-              <SettingResetButton
-                label="skills in slash menu"
-                onClick={() =>
-                  updateSettings({
-                    showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Switch
-              checked={settings.showSkillsInSlashMenu}
-              onCheckedChange={(checked) =>
-                updateSettings({ showSkillsInSlashMenu: Boolean(checked) })
-              }
-              aria-label="Show skills in slash menu"
+            <ResetTo
+              changed={canResetBackgroundActivity}
+              label="check in the background"
+              onReset={() => updateSettings(resetBackgroundActivitySettings())}
             />
-          }
-        />
-
-        <SettingsRow
-          {...searchableSetting("follow-up-behavior")}
-          description="While a Mate works, a new message waits its turn, or steers what it is doing now."
-          resetAction={
-            settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps ? (
-              <SettingResetButton
-                label="follow-up behavior"
-                onClick={() =>
-                  updateSettings({
-                    followUps: DEFAULT_UNIFIED_SETTINGS.followUps,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Select
-              value={settings.followUps}
-              onValueChange={(value) => {
-                if (value === "queue" || value === "steer") {
-                  updateSettings({ followUps: value });
-                }
-              }}
-            >
-              <SelectTrigger size="sm" className="w-full sm:w-40" aria-label="Follow-up behavior">
-                <SelectValue>{settings.followUps === "queue" ? "Queue" : "Steer"}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                <SelectItem hideIndicator value="queue">
-                  Queue
-                </SelectItem>
-                <SelectItem hideIndicator value="steer">
-                  Steer
-                </SelectItem>
-              </SelectPopup>
-            </Select>
-          }
-        />
-
-        <SettingsRow
-          {...searchableSetting("provider-update-checks")}
-          description="Check whether your Mates' coding agents have a newer version."
-          resetAction={
-            settings.enableProviderUpdateChecks !==
-            DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks ? (
-              <SettingResetButton
-                label="provider update checks"
-                onClick={() =>
-                  updateSettings({
-                    enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Switch
-              checked={settings.enableProviderUpdateChecks}
-              onCheckedChange={(checked) =>
-                updateSettings({ enableProviderUpdateChecks: Boolean(checked) })
-              }
-              aria-label="Agent update checks"
-            />
-          }
-        />
-
-        <SettingsRow
-          title={
-            <span className="inline-flex items-center gap-1.5">
-              Background activity
-              <PolicyTooltip>
-                How often your Mates refresh things like the state of their code while nothing asks
-                them to.
-              </PolicyTooltip>
-            </span>
-          }
-          description={backgroundActivityDescription}
-          resetAction={
-            canResetBackgroundActivity ? (
-              <SettingResetButton
-                label="background activity"
-                onClick={() => updateSettings(resetBackgroundActivitySettings())}
-              />
-            ) : null
           }
           control={
             <>
-              <Select
-                value={backgroundActivityProfileOption}
-                onValueChange={(value) => {
-                  if (value === "advanced") {
-                    setBackgroundActivityDialogOpen(true);
-                    return;
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      aria-label="Set it by hand"
+                      onClick={() => setBackgroundActivityDialogOpen(true)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <SlidersHorizontalIcon />
+                    </Button>
                   }
-                  if (
-                    value === "balanced" ||
-                    value === "performance" ||
-                    value === "battery-saver"
-                  ) {
-                    updateSettings(backgroundActivityProfileSettings(value));
-                  }
-                }}
-              >
-                <SelectTrigger className="w-full sm:w-40" aria-label="Background activity profile">
-                  <SelectValue>
-                    {BACKGROUND_ACTIVITY_PROFILE_OPTION_LABELS[backgroundActivityProfileOption]}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  <SelectItem hideIndicator value="balanced">
-                    {BACKGROUND_ACTIVITY_PROFILE_LABELS.balanced}
-                  </SelectItem>
-                  <SelectItem hideIndicator value="performance">
-                    {BACKGROUND_ACTIVITY_PROFILE_LABELS.performance}
-                  </SelectItem>
-                  <SelectItem hideIndicator value="battery-saver">
-                    {BACKGROUND_ACTIVITY_PROFILE_LABELS["battery-saver"]}
-                  </SelectItem>
-                  <SelectItem hideIndicator value="advanced">
-                    {BACKGROUND_ACTIVITY_PROFILE_OPTION_LABELS.advanced}
-                  </SelectItem>
-                </SelectPopup>
-              </Select>
-              {backgroundActivityProfileOption === "advanced" ? (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="secondary"
-                        aria-label="Configure advanced background activity"
-                        onClick={() => setBackgroundActivityDialogOpen(true)}
-                      >
-                        <SettingsIcon />
-                      </Button>
-                    }
-                  />
-                  <TooltipPopup side="top">Configure background activity</TooltipPopup>
-                </Tooltip>
-              ) : null}
+                />
+                <TooltipPopup side="top">Set it by hand</TooltipPopup>
+              </Tooltip>
+              <SettingsChoice
+                label="Check in the background"
+                onChange={(profile) => updateSettings(backgroundActivityProfileSettings(profile))}
+                options={BACKGROUND_CHOICES}
+                value={resolvedBackgroundActivity.profile}
+              />
               <BackgroundActivityAdvancedDialog
                 open={backgroundActivityDialogOpen}
                 onOpenChange={setBackgroundActivityDialogOpen}
@@ -1536,34 +1384,86 @@ export function GeneralSettingsPanel() {
             </>
           }
         />
-      </SettingsSection>
+        <SettingsRow
+          {...searchableSetting("provider-update-checks")}
+          resetAction={
+            <ResetTo
+              changed={
+                settings.enableProviderUpdateChecks !==
+                DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
+              }
+              label="look for newer coding agents"
+              onReset={() =>
+                updateSettings({
+                  enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
+                })
+              }
+            />
+          }
+          control={
+            <Switch
+              aria-label="Look for newer coding agents"
+              checked={settings.enableProviderUpdateChecks}
+              onCheckedChange={(checked) =>
+                updateSettings({ enableProviderUpdateChecks: Boolean(checked) })
+              }
+            />
+          }
+        />
+      </SettingsGroup>
 
-      <SettingsSection title="Labs">
+      <SettingsGroup title="The menu">
+        <SettingsRow
+          {...searchableSetting("menu-order")}
+          resetAction={
+            <ResetTo
+              changed={projectOrder.order !== DEFAULT_PROJECT_ORDER}
+              label="Mates by"
+              onReset={() => projectOrder.choose(DEFAULT_PROJECT_ORDER, readMenuProjectOrder())}
+            />
+          }
+          control={
+            <SettingsChoice
+              label="Mates by"
+              onChange={(order) => projectOrder.choose(order, readMenuProjectOrder())}
+              options={PROJECT_ORDER_CHOICES}
+              value={projectOrder.order}
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Labs">
         <SettingsRow
           {...searchableSetting("labs-adobe-express")}
           description={
             expressClientId === null
-              ? "Not set up in this build."
-              : "Make and edit pictures beside the conversation. Needs an Adobe account."
+              ? "Not set up in this build"
+              : "Edit pictures beside the conversation"
           }
           control={
             <Switch
+              aria-label="Adobe Express"
               checked={settings.adobeExpressPanel}
               disabled={expressClientId === null}
               onCheckedChange={(checked) => updateSettings({ adobeExpressPanel: Boolean(checked) })}
-              aria-label="Adobe Express"
             />
           }
         />
-      </SettingsSection>
+      </SettingsGroup>
 
-      <SettingsSection title="About">
-        <SettingsRow
-          title={<AboutVersionTitle />}
-          description="Current version of the application."
-        />
+      <SettingsGroup title="App">
         <MacAppRow />
-      </SettingsSection>
+        <SettingsRow
+          title="Version"
+          control={
+            <Text variant="meta">
+              <Version>{APP_VERSION}</Version>
+              {APP_COMMIT ? ` · ${APP_COMMIT.slice(0, 7)}` : null}
+            </Text>
+          }
+        />
+      </SettingsGroup>
     </SettingsPageContainer>
   );
 }
