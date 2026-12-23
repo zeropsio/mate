@@ -8,6 +8,7 @@ import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { PARTS_FOLDER } from "./format.ts";
 import type { DesignPart, PartProp } from "./model.ts";
 import { isElement } from "./tree.ts";
+import { probesFor, splitVariants, tailwindClasses } from "./utilities.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -314,4 +315,38 @@ export const partWords = (name: string): string => {
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .trim();
   return words === "" ? name : `${words[0]!.toUpperCase()}${words.slice(1)}`;
+};
+
+/** Whether a class sets a property, any variant before it aside: an instance's own look, named. */
+export const classSets = (theme: string | null, token: string, property: string): boolean => {
+  const { utility } = splitVariants(token);
+  const tailwind = tailwindClasses(theme);
+  return probesFor(property).some((probe) => tailwind.isReplacedBy(utility, probe));
+};
+
+/** Whether `other` takes `token`'s place: both set the same thing under the same variants. */
+export const classReplaces = (theme: string | null, token: string, other: string): boolean => {
+  const mine = splitVariants(token);
+  const theirs = splitVariants(other);
+  return (
+    mine.variants === theirs.variants &&
+    tailwindClasses(theme).isReplacedBy(mine.utility, theirs.utility)
+  );
+};
+
+/**
+ * Which file draws a component: the design's own first, else its library's. A component drawn
+ * from the library finds the components inside it in the library only: no library of a library.
+ */
+export const partTextOf = (
+  name: string,
+  own: ReadonlyMap<string, string>,
+  library: ReadonlyMap<string, string> | null,
+  within: "own" | "library" = "own",
+): { readonly text: string; readonly from: "own" | "library" } | undefined => {
+  const file = partFileOf(name);
+  const mine = within === "own" ? own.get(file) : undefined;
+  if (mine !== undefined) return { text: mine, from: "own" };
+  const theirs = library?.get(file);
+  return theirs === undefined ? undefined : { text: theirs, from: "library" };
 };

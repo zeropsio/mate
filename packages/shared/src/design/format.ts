@@ -152,17 +152,77 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
 };
 
 /**
- * Where every screen stands: its own place, else after the placed ones in one row, in the order
- * given. `held` keeps a place already shown to the person, so a new screen moves no other.
+ * A screen's version (`home.v2.html` is the second of `home.html`): its screen and its number;
+ * null for a screen of its own.
+ */
+export const versionOfFile = (
+  file: string,
+): { readonly base: string; readonly n: number } | null => {
+  const match = /^(.+)\.v(\d+)\.(html?)$/iu.exec(file);
+  if (!match) return null;
+  const n = Number(match[2]);
+  return n >= 2 ? { base: `${match[1]!}.${match[3]!}`, n } : null;
+};
+
+/** A screen and its versions, the screen first, then by number. */
+export interface VersionSet {
+  readonly base: string;
+  readonly members: ReadonlyArray<string>;
+}
+
+/** Every screen that has versions, in the screens' order; a version without its screen is none. */
+export const versionSets = (screens: ReadonlyArray<string>): ReadonlyArray<VersionSet> => {
+  const present = new Set(screens);
+  const byBase = new Map<string, Array<{ file: string; n: number }>>();
+  for (const file of screens) {
+    const version = versionOfFile(file);
+    if (!version || !present.has(version.base)) continue;
+    const list = byBase.get(version.base) ?? [];
+    list.push({ file, n: version.n });
+    byBase.set(version.base, list);
+  }
+  return screens.flatMap((base) => {
+    const versions = byBase.get(base);
+    if (!versions) return [];
+    return [
+      { base, members: [base, ...versions.toSorted((a, b) => a.n - b.n).map((v) => v.file)] },
+    ];
+  });
+};
+
+/**
+ * The versions design.json gives no place: their place is no fact of its own but follows their
+ * screen (`placeScreens`), so nobody writes it.
+ */
+export const versionRows = (
+  screens: ReadonlyArray<string>,
+  manifest: DesignManifest,
+): ReadonlySet<string> =>
+  new Set(
+    versionSets(screens).flatMap((set) =>
+      set.members.slice(1).filter((file) => manifest.places[file] === undefined),
+    ),
+  );
+
+/**
+ * Where every screen stands, one derivation for the canvas and the Mate's server: its own place;
+ * a version design.json gives no place in one row under its screen, as tall as the screen shows
+ * (`heights`, measured; else its device's), clear of every screen above it in the row's span;
+ * any other screen after the placed ones in one row, in the order given. `held` keeps a place
+ * already shown, so a new screen moves no other.
  */
 export const placeScreens = (input: {
   readonly screens: ReadonlyArray<{ readonly file: string; readonly head: ScreenHead }>;
   readonly manifest: DesignManifest;
   readonly held: ReadonlyMap<string, Point>;
+  readonly heights?: ReadonlyMap<string, number>;
 }): ReadonlyMap<string, Box> => {
+  const files = input.screens.map((screen) => screen.file);
+  const rows = versionRows(files, input.manifest);
   const placed = new Map<string, Box>();
   const unplaced: Array<{ file: string; head: ScreenHead }> = [];
   for (const screen of input.screens) {
+    if (rows.has(screen.file)) continue;
     const at = input.manifest.places[screen.file] ?? input.held.get(screen.file);
     if (at) placed.set(screen.file, { ...at, ...sizeOf(screen.head) });
     else unplaced.push(screen);
@@ -178,8 +238,57 @@ export const placeScreens = (input: {
     placed.set(screen.file, { x, y, ...size });
     x += size.width + SCREEN_GAP;
   }
+  if (rows.size > 0) placeVersionRows(input.screens, placed, rows, input.heights ?? new Map());
   // The order given, whatever had a place.
   return new Map(input.screens.map((screen) => [screen.file, placed.get(screen.file)!]));
+};
+
+/** Each row of versions under its screen, clear of what stands above it (`placeScreens`). */
+const placeVersionRows = (
+  screens: ReadonlyArray<{ readonly file: string; readonly head: ScreenHead }>,
+  placed: Map<string, Box>,
+  rows: ReadonlySet<string>,
+  heights: ReadonlyMap<string, number>,
+) => {
+  const files = screens.map((screen) => screen.file);
+  const heads = new Map(screens.map((screen) => [screen.file, screen.head]));
+  const shown = (file: string): Box | null => {
+    const place = placed.get(file);
+    return place ? { ...place, height: Math.max(heights.get(file) ?? 0, place.height) } : null;
+  };
+  // What a row must stay clear of: every screen that is no row, then each row placed.
+  const standing: Box[] = files.flatMap((file) => (rows.has(file) ? [] : (shown(file) ?? [])));
+  const done: Box[] = [];
+  for (const set of versionSets(files)) {
+    const base = shown(set.base);
+    if (!base) continue;
+    const row = set.members.slice(1).filter((file) => rows.has(file));
+    if (row.length === 0) continue;
+    const sizes = row.map((file) => sizeOf(heads.get(file)!));
+    const span = {
+      left: base.x,
+      right: base.x + sizes.reduce((sum, size) => sum + size.width + SCREEN_GAP, -SCREEN_GAP),
+    };
+    const across = (box: Box) => box.x < span.right && box.x + box.width > span.left;
+    // Under every screen in the row's span that starts no lower than the screen ends, and under
+    // every row already placed there.
+    const top = Math.max(
+      base.y + base.height,
+      ...standing
+        .filter((box) => across(box) && box.y <= base.y + base.height)
+        .map((box) => box.y + box.height),
+      ...done.filter(across).map((box) => box.y + box.height),
+    );
+    let at = span.left;
+    const y = top + SCREEN_GAP;
+    row.forEach((file, index) => {
+      const size = sizes[index]!;
+      const box = { ...size, x: at, y };
+      placed.set(file, box);
+      done.push({ ...box, height: Math.max(heights.get(file) ?? 0, size.height) });
+      at += size.width + SCREEN_GAP;
+    });
+  }
 };
 
 /** The height of the device a width stands for, as its screen's least height. */

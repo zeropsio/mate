@@ -1,9 +1,10 @@
 /**
- * Designs: folders of screens in a Mate's code, drawn on the side panel's canvas.
+ * Designs: folders of screens, drawn on the side panel's canvas.
  *
- * A design is the folder `design/<name>` of a working copy. Each screen is one HTML file in it, so
- * a coding agent writes it with its own file tools and git merges it like any code. The files are
- * the only record: nothing here stores a copy. Which files mean what is
+ * A design is the project's: the folder `design/<name>` of its setup repository, beside the files
+ * its environments are made from, saved there by whichever Mate has it open. Each screen is one
+ * HTML file, so a coding agent writes it with its own file tools and git merges it like any code.
+ * The files are the only record: nothing here stores a copy. Which files mean what is
  * `@t3tools/shared/design/format`.
  */
 import * as Schema from "effect/Schema";
@@ -15,7 +16,7 @@ export const DESIGN_FILE_MAX_BYTES = 1024 * 1024;
 /** The most bytes of one picture or font put into a design. */
 export const DESIGN_ASSET_MAX_BYTES = 10 * 1024 * 1024;
 
-/** A design's folder, relative to the Mate's workspace: `app/design/checkout`. */
+/** A design's folder, relative to the Mate's workspace: `app-designs/design/checkout`. */
 export const DesignPath = TrimmedNonEmptyString.check(Schema.isMaxLength(512));
 export type DesignPath = typeof DesignPath.Type;
 
@@ -23,23 +24,54 @@ export type DesignPath = typeof DesignPath.Type;
 export const DesignFileName = TrimmedNonEmptyString.check(Schema.isMaxLength(256));
 export type DesignFileName = typeof DesignFileName.Type;
 
+/** What a person is called, as their client says it: words for git, never who they are. */
+const DesignWriterName = TrimmedNonEmptyString.check(Schema.isMaxLength(120));
+
+/** Who drew: a person by their Zerops user ID, a Mate by its project's, and the name they had then. */
+export const DesignBy = Schema.Struct({
+  kind: Schema.Literals(["person", "mate"]),
+  id: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+});
+export type DesignBy = typeof DesignBy.Type;
+
+/**
+ * Whether the project holds the design as it stands here. `saving` is a moment; `waiting` lasts:
+ * the Mate is in no project yet, HQ does not answer, or HQ refused it.
+ */
+export const DesignSaved = Schema.Union([
+  Schema.TaggedStruct("saved", {
+    /** ISO time and hands of its last save; none for one the project held before Mates saved. */
+    at: Schema.NullOr(Schema.String),
+    by: Schema.Array(DesignBy),
+  }),
+  Schema.TaggedStruct("saving", {}),
+  Schema.TaggedStruct("waiting", { why: Schema.Literals(["no-project", "no-answer", "refused"]) }),
+]);
+export type DesignSaved = typeof DesignSaved.Type;
+
 export const DesignSummary = Schema.Struct({
   path: DesignPath,
   name: TrimmedNonEmptyString,
   screens: NonNegativeInt,
   /** ISO time its newest file changed; null where the disk did not say. */
   changedAt: Schema.NullOr(Schema.String),
+  /** Where the project's own stands; absent for one the project does not hold. */
+  saved: Schema.optionalKey(DesignSaved),
+  /** Found outside the project, in a service's code or the Mate's own folder: it can move in. */
+  movable: Schema.optionalKey(Schema.Literal(true)),
 });
 export type DesignSummary = typeof DesignSummary.Type;
 
-/** Every design in the Mate's working copies, sent whole at each change of the list. */
+/** The project's designs, and those found elsewhere in the Mate's workspace, sent whole at each change. */
 export const DesignList = Schema.Struct({
   designs: Schema.Array(DesignSummary),
   /**
-   * The working copies a new design may go in, as its path begins: `app`, or `""` for the server's
-   * own folder. A design `checkout` in `app` is `app/design/checkout`.
+   * The folder a new design goes in, as its path begins: a design `checkout` in `app-designs` is
+   * `app-designs/design/checkout`, in `""` it is `design/checkout`. Absent on a server from before
+   * designs were the project's.
    */
-  copies: Schema.Array(Schema.String),
+  home: Schema.optionalKey(Schema.String),
   /** Where an agent in this container reads how to draw a design; only it can open the address. */
   guide: Schema.String,
 });
@@ -78,7 +110,7 @@ export const DesignEvent = Schema.Union([
     assets: Schema.Array(DesignAsset),
     removed: Schema.Array(DesignFileName),
   }),
-  /** The folder is gone (deleted, or its working copy moved to a branch without it). */
+  /** The folder is gone: deleted here or by another Mate, or moved. */
   Schema.TaggedStruct("gone", {}),
 ]);
 export type DesignEvent = typeof DesignEvent.Type;
@@ -101,6 +133,7 @@ export type DesignFileEdit = typeof DesignFileEdit.Type;
 export const DesignWriteInput = Schema.Struct({
   path: DesignPath,
   edits: Schema.Array(DesignFileEdit),
+  writer: Schema.optionalKey(DesignWriterName),
 });
 export type DesignWriteInput = typeof DesignWriteInput.Type;
 
@@ -119,8 +152,16 @@ export const DesignPutAssetInput = Schema.Struct({
   /** The name it came with; the server makes it a safe, free one under `assets/`. */
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
   base64: Schema.String,
+  writer: Schema.optionalKey(DesignWriterName),
 });
 export type DesignPutAssetInput = typeof DesignPutAssetInput.Type;
+
+/** A design found outside the project, to be the project's from now on. */
+export const DesignMoveInput = Schema.Struct({
+  path: DesignPath,
+  writer: Schema.optionalKey(DesignWriterName),
+});
+export type DesignMoveInput = typeof DesignMoveInput.Type;
 
 export const DesignFailure = Schema.Literals([
   "not_found",
@@ -129,6 +170,8 @@ export const DesignFailure = Schema.Literals([
   "too_large",
   "unreadable",
   "unwritable",
+  /** The project did not take it: the design is still where it was. */
+  "not_saved",
 ]);
 export type DesignFailure = typeof DesignFailure.Type;
 

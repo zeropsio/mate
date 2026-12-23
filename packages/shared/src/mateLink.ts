@@ -812,6 +812,7 @@ export type LinkedMate = typeof LinkedMate.Type;
  */
 export const MateStateAnswer = Schema.Struct({
   mate: Schema.Struct({
+    name: Schema.optionalKey(LinkedMate.fields.name),
     appId: LinkedMate.fields.appId,
     changes: LinkedMate.fields.changes,
     repos: Schema.Array(

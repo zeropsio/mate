@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { composeScreen } from "./compose.ts";
+import { partTextOf } from "./parts.ts";
 
 const parts = new Map([
   [
@@ -78,4 +79,21 @@ it("DSG-CARD: A component's file draws as its card: its own content marked as it
     ].join(""),
   );
   expect(out.document).toContain('<meta name="viewport" content="width=720">');
+});
+
+// witness: packages/shared/src/design/parts.ts | const mine = within === "own" ? own.get(file) : undefined; → const mine = own.get(file);
+it("DSG-PART-LOOKUP: A component is drawn from the design's own file first, else from its library, and one drawn from the library finds its inner components in the library only; breaks: a library's card draws the design's own button inside it", () => {
+  const own = new Map([["parts/button.html", "own button"]]);
+  const library = new Map([
+    ["parts/button.html", "library button"],
+    ["parts/card.html", "library card"],
+  ]);
+  expect(partTextOf("button", own, library)).toEqual({ text: "own button", from: "own" });
+  expect(partTextOf("card", own, library)).toEqual({ text: "library card", from: "library" });
+  expect(partTextOf("button", own, library, "library")).toEqual({
+    text: "library button",
+    from: "library",
+  });
+  expect(partTextOf("nav", own, library)).toBeUndefined();
+  expect(partTextOf("card", own, null)).toBeUndefined();
 });

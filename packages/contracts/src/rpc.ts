@@ -221,6 +221,8 @@ import {
   DesignError,
   DesignEvent,
   DesignList,
+  DesignMoveInput,
+  DesignPath,
   DesignPutAssetInput,
   DesignSubscribeInput,
   DesignWriteInput,
@@ -247,6 +249,7 @@ export const WS_METHODS = {
   subscribeDesign: "subscribeDesign",
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
+  designsMove: "designs.move",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -1114,6 +1117,13 @@ const WsDesignsPutAssetRpc = Rpc.make(WS_METHODS.designsPutAsset, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Moves a design found outside the project into it: saved there first, then gone from its old place. */
+const WsDesignsMoveRpc = Rpc.make(WS_METHODS.designsMove, {
+  payload: DesignMoveInput,
+  success: Schema.Struct({ path: DesignPath }),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** What a thread's write or edit calls wrote, from their stored payloads (`threadFileWrites.ts`). */
 const WsThreadsFileWritesRpc = Rpc.make(WS_METHODS.threadsFileWrites, {
   payload: ThreadFileWritesInput,
@@ -1339,6 +1349,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDesignRpc,
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
+  WsDesignsMoveRpc,
   WsShellOpenInEditorRpc,
   WsAssetsCreateUrlRpc,
   WsAttachmentsCreateUploadUrlRpc,
