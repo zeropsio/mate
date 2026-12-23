@@ -285,6 +285,9 @@ export class ThreadToolPolicyRegistry extends Context.Service<
 const ZCP_RULES = ".zcp/AGENTS.zcp.md";
 const ZCP_RULES_POINTER = /^.*@\.zcp\/AGENTS\.zcp\.md[ \t]*(?:\r?\n|$)/gmu;
 
+/** The rules' own imports, one a line, from the project's root: they lead nowhere from elsewhere. */
+const IMPORT_LINE = /^@\S+[ \t]*(?:\r?\n|$)/gmu;
+
 const textAt = (path: string) =>
   Effect.promise(() => NodeFSP.readFile(path, "utf8").catch(() => undefined));
 
@@ -293,10 +296,11 @@ const textAt = (path: string) =>
  * bring it there itself: Codex reads AGENTS.md only from the git root down; Claude Code walks up to
  * the project's CLAUDE.md, but leaves out what that file imports from outside the thread's
  * directory, and all it holds is the import of AGENTS.md. In the words Codex uses for one it
- * loads itself. The pointer's path leads
- * nowhere from the thread's directory, so it never stays: `rules` puts the rules' own text there
- * (Claude), without them it goes (Codex, which has them whole from its own home). None for a
- * thread at the project's root, without the file, or where nothing is left of it.
+ * loads itself. The pointer's path leads nowhere from the thread's directory, so it never stays:
+ * `rules` puts the rules' own text there (Claude), without them it goes (Codex, which has them
+ * whole from its own home). The rules' imports of each repository's CLAUDE.md go too: Claude Code
+ * reads the one above the thread itself. None for a thread at the project's root, without the file,
+ * or where nothing is left of it.
  */
 export const projectGuidanceFor = (
   profile: ThreadToolProfile | undefined,
@@ -309,7 +313,7 @@ export const projectGuidanceFor = (
     if (agents === undefined) return undefined;
     const zcpRules = rules ? yield* textAt(NodePath.join(root, ZCP_RULES)) : undefined;
     const text = agents.replace(ZCP_RULES_POINTER, () =>
-      zcpRules === undefined ? "" : `${zcpRules.trimEnd()}\n`,
+      zcpRules === undefined ? "" : `${zcpRules.replace(IMPORT_LINE, "").trimEnd()}\n`,
     );
     return text.trim() === ""
       ? undefined

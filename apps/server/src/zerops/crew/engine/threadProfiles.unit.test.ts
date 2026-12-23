@@ -705,7 +705,7 @@ it.effect(
 
 // witness: apps/server/src/spi/claudeThreadProfile.ts | const guidance = yield* projectGuidanceFor(profile, { rules: true }); → const guidance = undefined;
 it.effect(
-  "CD-CLAUDEGUIDE: A Claude crewmate in its own lane starts with the project's AGENTS.md, zcp's rules in the place of the line that points at them, before the crew's context; at the project root, where Claude reads the file itself, it starts with only the crew's context; breaks: a Claude crew writer works without the person's instructions and zcp's rules",
+  "CD-CLAUDEGUIDE: A Claude crewmate in its own lane starts with the project's AGENTS.md, zcp's rules in the place of the line that points at them, before the crew's context; at the project root, where Claude reads the file itself, it starts with only the crew's context; the rules' imports, whose paths lead nowhere from the lane, are left out; breaks: a Claude crew writer works without the person's instructions and zcp's rules, or starts with a failed read",
   () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -719,7 +719,7 @@ it.effect(
       // `$&` would be the pointer line again if the rules were a replacement pattern.
       yield* fs.writeFileString(
         path.join(project, ".zcp", "AGENTS.zcp.md"),
-        "Deploy $& with zcp.\n",
+        "Deploy $& with zcp.\n\n@../appdev/CLAUDE.md\n",
       );
       const rows: ReadonlyArray<readonly [string | undefined, string]> = [
         [
