@@ -304,6 +304,33 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/design/designDisk.ts | return last?.revision === revision ? last.by : undefined; → return last?.by;
+it.effect(
+  "DG-WHOSE: Contents the server put in a design's file are the hand's it put them there for, a later hand's once that wrote over them, and any other contents are nobody's of the server's, so this Mate's own agent's; breaks: what an agent drew over another Mate's screen reads as the other Mate's, and its run says it drew nothing",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { root } = yield* workspace({ "design.json": "{}" });
+        const disk = yield* makeDesignDisk;
+        const folder = `${root}/design/demo`;
+        const taken = encode("<title>From Opal</title>");
+        const drawn = encode("<title>By hand</title>");
+        yield* disk.write(folder, [{ file: "home.html", base: null, bytes: taken }], "project");
+        assert.strictEqual(disk.originOf(folder, "home.html", revisionOf(taken)), "project");
+        yield* disk.write(
+          folder,
+          [{ file: "home.html", base: revisionOf(taken), bytes: drawn }],
+          "person",
+        );
+        assert.strictEqual(disk.originOf(folder, "home.html", revisionOf(drawn)), "person");
+        assert.strictEqual(
+          disk.originOf(folder, "home.html", revisionOf(encode("<title>By the agent</title>"))),
+          undefined,
+        );
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/design/Designs.ts | (file) => manifest.places[file.file] === undefined && !rows.has(file.file), → (file) => manifest.places[file.file] === undefined,
 it.effect(
   "DG-VERSIONROW: A screen's versions arriving get no place written: they stand in a row under their screen, derived from its place; breaks: an agent's versions of Home land at the far right after the last screen, out of view, instead of under Home",

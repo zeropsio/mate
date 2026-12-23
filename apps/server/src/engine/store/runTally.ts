@@ -1,7 +1,8 @@
 /**
  * A run's tally: what its card counts of the items it holds (items, its own calls by step and by
  * tool, the files its edits changed, the agent's answer), folded at commit from each item's change
- * in the step's transaction, so a reader never parses the run's call bodies to count them.
+ * in the step's transaction, so a reader never parses the run's call bodies to count them; and the
+ * design files it drew, written as the run holds them (`tallyDrew`).
  *
  * Each item adds its contribution, and a change of an item takes its old contribution away
  * before adding the new one, so the tally always equals the sum over the run's items as stored.
@@ -22,8 +23,19 @@ export interface RunTally {
   readonly editPaths: Readonly<Record<string, number>>;
   /** Its own edits that name no file. */
   readonly unnamedEdits: number;
+  /**
+   * Its own looks in the browser at the Mate's own designs (`/api/mate/design/screen|sheet`), by
+   * the design and screen they showed (`design\u0000screen`, the screen empty for a whole sheet):
+   * a look at what it drew, not a page of the app it checked. Absent: a tally from before.
+   */
+  readonly designLooks?: Readonly<Record<string, number>>;
   /** The agent's latest closed words, by when they opened. */
   readonly answer: { readonly itemId: string; readonly seq: number } | null;
+  /**
+   * The files of the Mate's designs its agent changed while it worked, as the run holds them
+   * (`RunDrew`): the one count here that no item gives.
+   */
+  readonly drew?: ReadonlyArray<{ readonly design: string; readonly file: string }>;
   /** How many changes of its items it has folded: what its kept `cards` were read at. */
   readonly rev: number;
   /**
@@ -97,6 +109,8 @@ const pathsIn = (value: unknown, into: Set<string>) => {
 interface Contribution {
   readonly step: string | undefined;
   readonly tool: string | undefined;
+  /** The design and screen a look in the browser showed (`designLookKey`). */
+  readonly designLook: string | undefined;
   /** `undefined`: no edit; empty: an edit naming no file. */
   readonly edits: ReadonlySet<string> | undefined;
   readonly answers: boolean;
@@ -115,10 +129,36 @@ const contributionOf = (item: TalliedItem): Contribution => {
         : undefined;
     const edits = new Set<string>();
     if (rawStep === "edit") pathsIn(field(body, "shows"), edits);
-    return { step, tool, edits: rawStep === "edit" ? edits : undefined, answers: false };
+    const designLook =
+      tool === "zerops_browser"
+        ? designLookKey(JSON.stringify([field(body, "input"), field(body, "shows")]))
+        : undefined;
+    return {
+      step,
+      tool,
+      designLook,
+      edits: rawStep === "edit" ? edits : undefined,
+      answers: false,
+    };
   }
   const answers = item.kind === "note" && item.state === "closed" && by === "mate";
-  return { step: undefined, tool: undefined, edits: undefined, answers };
+  return { step: undefined, tool: undefined, designLook: undefined, edits: undefined, answers };
+};
+
+/** The Mate server's page of one of its designs, as an agent's browser opens it. */
+const DESIGN_PAGE = /\/api\/mate\/design\/(screen|sheet)\?([^"\s\\]*)/u;
+
+/**
+ * The design and screen a look in the browser showed, read from the call's input as it was
+ * written (`design\u0000screen`, the screen empty for a sheet); none for any other page.
+ */
+const designLookKey = (written: string): string | undefined => {
+  const page = DESIGN_PAGE.exec(written);
+  if (page === null) return undefined;
+  const query = new URLSearchParams(page[2]!.replaceAll("&amp;", "&"));
+  const design = query.get("design");
+  if (design === null || design === "") return undefined;
+  return `${design}\u0000${page[1] === "screen" ? (query.get("screen") ?? "") : ""}`;
 };
 
 const moved = (
@@ -137,6 +177,9 @@ const withContribution = (tally: RunTally, part: Contribution, by: 1 | -1): RunT
   for (const path of part.edits ?? []) editPaths = moved(editPaths, path, by);
   return {
     ...tally,
+    ...(part.designLook === undefined
+      ? {}
+      : { designLooks: moved(tally.designLooks ?? {}, part.designLook, by) }),
     calls: moved(tally.calls, part.step, by),
     tools: moved(tally.tools, part.tool, by),
     editPaths,
@@ -224,6 +267,26 @@ export const tallyItem = (
     yield* sql`
       INSERT INTO engine_run_tally (run_id, conversation_id, tally_json)
       VALUES (${run}, ${conversationId}, ${tallyText(tally)})
+      ON CONFLICT (run_id) DO UPDATE SET tally_json = excluded.tally_json
+    `;
+  });
+
+/** Writes the design files a run drew into its tally, as the run holds them, in the caller's transaction. */
+export const tallyDrew = (
+  sql: SqlClient.SqlClient,
+  conversationId: string,
+  runId: string,
+  drew: ReadonlyArray<{ readonly design: string; readonly file: string }>,
+) =>
+  Effect.gen(function* () {
+    const [stored] = yield* sql<{ readonly tally_json: string }>`
+      SELECT tally_json FROM engine_run_tally WHERE run_id = ${runId}
+    `;
+    // What the closed card was read at is read again: it shows what the run drew.
+    const { cards: _read, ...tally } = tallyOf(stored?.tally_json);
+    yield* sql`
+      INSERT INTO engine_run_tally (run_id, conversation_id, tally_json)
+      VALUES (${runId}, ${conversationId}, ${tallyText({ ...tally, drew })})
       ON CONFLICT (run_id) DO UPDATE SET tally_json = excluded.tally_json
     `;
   });

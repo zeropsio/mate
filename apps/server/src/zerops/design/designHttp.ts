@@ -8,6 +8,7 @@
 import * as NodeModule from "node:module";
 
 import type { DesignError } from "@t3tools/contracts";
+import { MANIFEST_FILE, neighbourPath, readManifest } from "@t3tools/shared/design/format";
 import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
 import { DESIGN_STYLES, loadDesignStyle } from "@t3tools/shared/design/styles";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { localRequest } from "../localRequest.ts";
 import { DESIGN_ROUTE_PREFIX } from "./designFiles.ts";
-import { Designs } from "./Designs.ts";
+import { Designs, type DesignRead } from "./Designs.ts";
 import { screenPage, sheetPage, TAILWIND_PATH } from "./designPages.ts";
 
 /** A design page runs its own scripts at an origin of its own, never the Mate's. */
@@ -35,6 +36,7 @@ const STATUS_OF: Record<DesignError["failure"], number> = {
   unreadable: 503,
   unwritable: 503,
   not_saved: 503,
+  not_now: 409,
 };
 
 const refusal = (error: DesignError) =>
@@ -99,7 +101,19 @@ export const designRouteLayer = Layer.unwrap(
         if (design === null) return HttpServerResponse.text("Name the design\n", { status: 400 });
         const showTheme = query.get("theme");
         const designs = yield* Designs;
+        // A design's library is read as it stands; one that is gone draws as no library.
+        const withLibrary = (read: DesignRead) => {
+          const library = readManifest(read.state.files.get(MANIFEST_FILE)?.text ?? null).library;
+          return library === null
+            ? Effect.succeed({ ...read, library: null })
+            : designs.read(neighbourPath(read.path, library)).pipe(
+                Effect.map((found): DesignRead | null => found),
+                Effect.catchTags({ DesignError: () => Effect.succeed(null) }),
+                Effect.map((found) => ({ ...read, library: found })),
+              );
+        };
         return yield* designs.read(design).pipe(
+          Effect.flatMap(withLibrary),
           Effect.map((read) => {
             if (name === "sheet")
               return HttpServerResponse.text(sheetPage({ ...read, showTheme }), PAGE);

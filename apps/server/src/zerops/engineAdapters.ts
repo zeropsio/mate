@@ -27,6 +27,7 @@ import {
 } from "../orchestration/Services/MessageAttachments.ts";
 import { serverThreadResume } from "../engineSessionDirectory.ts";
 import {
+  AgentDesignWrites,
   AgentWorkspace,
   LeaseRelease,
   LeaseTask,
@@ -45,6 +46,7 @@ import {
 } from "../engine/ports.ts";
 import { ProviderInstances, layer as providerInstancesLayer } from "../spi/providerInstances.ts";
 import { CrewWorkspaceDirectory } from "./crew/engine/CrewWorkspaceDirectory.ts";
+import { AgentDraws, layer as agentDrawsLayer } from "./design/agentDraws.ts";
 import { ZeropsCli } from "./ZeropsCli.ts";
 import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { untilNotOnlyHanded, ZeropsMateKey } from "./ZeropsMateKey.ts";
@@ -285,6 +287,12 @@ const serverMateServing = Layer.effect(
   ),
 );
 
+/** What this Mate's agents drew, from the designs' own record of it (`AgentDraws`). */
+const serverDesignWrites = Layer.effect(
+  AgentDesignWrites,
+  Effect.map(AgentDraws, ({ changes }) => AgentDesignWrites.of({ changes })),
+).pipe(Layer.provide(agentDrawsLayer));
+
 /**
  * The ports for this process: Zerops's inside a Zerops project, open everywhere else; the agent
  * works in the server's directory either way.
@@ -300,4 +308,5 @@ export const engineAdaptersLayer = Layer.mergeAll(
   serverThreadResume,
   serverProviderUsage,
   serverMateServing,
+  serverDesignWrites,
 );

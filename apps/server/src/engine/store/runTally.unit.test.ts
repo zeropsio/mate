@@ -48,6 +48,25 @@ describe("runTally", () => {
     expect(tally.unnamedEdits).toBe(0);
   });
 
+  // witness: apps/server/src/engine/store/runTally.ts | return `${design}\u0000${page[1] === "screen" ? (query.get("screen") ?? "") : ""}`; → return `${design}\u0000`;
+  it("ES-DESIGN-LOOKS: A run's card counts its looks in the browser at the Mate's own designs by the screens they showed, each screen once however often it was looked at, and a look at the app's own page is no look at a design; breaks: a run that looked at Home and the Bag says it looked at one screen, or counts the app's pages as screens", () => {
+    const look = (id: string, seq: number, input: string) =>
+      call(id, seq, "mate", { step: "mcp", tool: { name: "zerops_browser" }, input });
+    const page = (screen: string) =>
+      `{"url":"http://127.0.0.1:4100/api/mate/design/screen?design=app/design/checkout&screen=${screen}"}`;
+    const tally = fold([
+      [undefined, look("a", 2, page("home.html"))],
+      [undefined, look("b", 3, page("cart.html"))],
+      [undefined, look("c", 4, page("home.html"))],
+      [undefined, look("d", 5, '{"url":"https://app-1a2b-3000.prg1.zerops.app/bag"}')],
+    ]);
+    expect(tally.tools).toEqual({ zerops_browser: 4 });
+    expect(tally.designLooks).toEqual({
+      "app/design/checkout\u0000home.html": 2,
+      "app/design/checkout\u0000cart.html": 1,
+    });
+  });
+
   // witness: apps/server/src/engine/store/runTally.ts | if (item.kind === "call" && by !== "helper" && item.state !== "declined") { → if (item.kind === "call" && by !== "helper") {
   it('ES-RUN-DECLINED: A run\'s card counts no call the person declined, though it was counted while it waited on them; breaks: a run whose one command was refused reads "1 command"', () => {
     const command = call("command", 2, "mate", { step: "command" });

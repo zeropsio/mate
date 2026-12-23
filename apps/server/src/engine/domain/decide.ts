@@ -32,6 +32,7 @@ import { rotateSession, switchModel, setRuntimeMode, chooseAgent } from "./decid
 import { requeue, steer, takeBack } from "./decide.steer.ts";
 import { armWake, wakeFired } from "./decide.wakes.ts";
 import { limitGone, tryPastLimit } from "./decide.usage.ts";
+import { agentDrew } from "./decide.drew.ts";
 import { releaseTaskTake, send, stop, withdraw } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
 import { boardPutTold, closeUnnamedStart, originTold, vaultRestartedTold } from "./decide.asks.ts";
@@ -121,6 +122,8 @@ const handle = (b: StepBuilder, command: Command): void => {
     case "Continue":
       if (command.on !== undefined) chooseAgent(b, { _tag: "ChooseAgent", ...command.on });
       return tryPastLimit(b, "the person asked to continue");
+    case "AgentDrew":
+      return agentDrew(b, command);
     case "ProviderUsage":
       if (limitGone(b.state, command.usage)) {
         tryPastLimit(b, "the provider no longer reports the limit");

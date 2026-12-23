@@ -11,7 +11,7 @@ import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
 
 import { messageAbout, runAbout, type ConversationState, type RunRecord } from "../domain/state.ts";
 import { releaseTaskTake } from "./takenTaskHolds.ts";
-import { tallyItem } from "./runTally.ts";
+import { tallyDrew, tallyItem } from "./runTally.ts";
 
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));
 
@@ -87,6 +87,12 @@ const projectWith = (
     case "RunUnresponsive":
     case "RunResponsive":
       return upsertRun(sql, state, event.runId, event.seq);
+    case "RunDrew":
+      // The run's record goes out again with what it drew.
+      return Effect.andThen(
+        tallyDrew(sql, c, event.runId, state.runs[event.runId]?.drew ?? []),
+        upsertRun(sql, state, event.runId, event.seq),
+      );
     case "RunStarted":
       // A turn a run started in is that run's alone: the run it was filed under gives it up.
       return Effect.andThen(

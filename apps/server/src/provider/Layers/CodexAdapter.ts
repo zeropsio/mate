@@ -59,6 +59,7 @@ import {
 } from "../Errors.ts";
 import type { CodexAdapterShape } from "../Services/CodexAdapter.ts";
 import { isCompactTurn } from "../compactCommand.ts";
+import { codexCollabWords } from "./codexCollabWords.ts";
 import { makeCodexCompactedSize } from "./codexCompaction.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
@@ -278,6 +279,7 @@ function itemTitle(itemType: CanonicalItemType, item?: CodexLifecycleItem): stri
   if (itemType === "mcp_tool_call" && item?.type === "mcpToolCall") {
     return `${item.server} · ${item.tool}`;
   }
+  if (item?.type === "collabAgentToolCall") return codexCollabWords(item);
   switch (itemType) {
     case "assistant_message":
       return "Assistant message";

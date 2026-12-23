@@ -101,6 +101,8 @@ export interface RunRecord {
   readonly endedAt: number | null;
   readonly lastActivityAt: number | null;
   readonly unresponsiveSince: number | null;
+  /** The files of the Mate's designs its agent changed while it worked (`RunDrew`), in that order. */
+  readonly drew?: ReadonlyArray<{ readonly design: string; readonly file: string }>;
   readonly nextItemOrdinal: number;
   readonly nextRequestOrdinal: number;
   readonly sessionOpenAttempts: number;

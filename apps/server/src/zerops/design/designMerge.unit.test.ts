@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { mergeFiles, mergeManifest, mergeTheme, versionFile } from "./designMerge.ts";
+import { againstMain, mergeFiles, mergeManifest, mergeTheme, versionFile } from "./designMerge.ts";
 import { isDesignName, readSave, saveMessage } from "./designSave.ts";
 
 const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
@@ -90,6 +90,43 @@ describe("a design two sides drew", () => {
       "home.v3.html",
     );
     assert.strictEqual(versionFile("home.v2.html", new Set(["home.v2.html"])), "home.v3.html");
+  });
+});
+
+describe("a design against main", () => {
+  const stands = (
+    saved: Readonly<Record<string, string>>,
+    main: Readonly<Record<string, string>>,
+    everSaved: ReadonlyArray<string>,
+    everOnMain: ReadonlyArray<string>,
+  ) =>
+    againstMain({
+      saved: files(saved),
+      main: files(main),
+      everSaved: new Set(everSaved),
+      everOnMain: new Set(everOnMain),
+    });
+
+  // witness: apps/server/src/zerops/design/designMerge.ts | if (newer && !older) behind = true; → if (newer && !older) ahead = true;
+  it("DG-AGAINSTMAIN: A design is ahead of main where main holds what it once was, behind where main holds what it never was, apart where both moved, and a screen missing on one side is new or removed by whether that side ever held it; breaks: the canvas offers to save over a newer design somebody merged", () => {
+    assert.deepStrictEqual(
+      [
+        stands({ a: "1" }, {}, ["1"], []),
+        stands({ a: "1" }, { a: "1" }, ["1"], ["1"]),
+        // Drawn on since it merged.
+        stands({ a: "2" }, { a: "1" }, ["1", "2"], ["1"]),
+        // Changed on main by a Draft from elsewhere.
+        stands({ a: "1" }, { a: "9" }, ["1"], ["1", "9"]),
+        stands({ a: "2" }, { a: "9" }, ["1", "2"], ["1", "9"]),
+        // One screen here, another there.
+        stands({ a: "2", b: "1" }, { a: "1", b: "9" }, ["1", "2"], ["1", "9"]),
+        // A screen drawn since, one deleted here since, one deleted on main.
+        stands({ a: "1", b: "5" }, { a: "1" }, ["1", "5"], ["1"]),
+        stands({ a: "1" }, { a: "1", b: "5" }, ["1", "5"], ["1", "5"]),
+        stands({ a: "1", b: "5" }, { a: "1" }, ["1", "5"], ["1", "5"]),
+      ],
+      ["new", "same", "ahead", "behind", "apart", "apart", "ahead", "ahead", "behind"],
+    );
   });
 });
 

@@ -41,6 +41,8 @@ import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts
 import * as CodexClient from "effect-codex-app-server/client";
 
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
+import { codexCollabWords } from "../Layers/codexCollabWords.ts";
+import codexMultiAgentWire from "../testFixtures/codexMultiAgentWire.json" with { type: "json" };
 import { openCodeExecutionFailure, openCodeSummariseFailure } from "../Layers/OpenCodeAdapter.ts";
 import { antigravityTurnPrompt } from "../acp/AntigravityAcpSupport.ts";
 import { makeCodexCompactedSize, makeCodexCompaction } from "../Layers/codexCompaction.ts";
@@ -272,6 +274,31 @@ it("PA7: A Codex child agent's lifecycle (turn start and end, thread status, usa
   ]) {
     expect(routeCodexChildNotification(method), method).not.toBe("parent");
   }
+});
+
+// witness: apps/server/src/provider/Layers/codexCollabWords.ts | return count === 1 ? "Waiting for a subagent" : `Waiting for ${String(count)} subagents`; → return "Waiting for its subagents";
+it("PA-COLLAB-WORDS: A Codex call to its subagents says what it does with them in a person's words, a wait the count it waits on, and never Codex's tool name; breaks: the working card reads \"Using collab agent tool call\" or says it waits for its subagents when it waits on three", () => {
+  const recorded = codexMultiAgentWire.notifications.flatMap((notification) => {
+    const item = (notification.params as { readonly item?: { readonly type?: string } }).item;
+    return item?.type === "collabAgentToolCall"
+      ? [item as unknown as Parameters<typeof codexCollabWords>[0]]
+      : [];
+  });
+  expect(recorded.map(codexCollabWords)).toEqual([
+    "Waiting for its subagents",
+    "Waiting for its subagents",
+  ]);
+  const said = (tool: string, receivers: number) =>
+    codexCollabWords({
+      tool,
+      receiverThreadIds: Array.from({ length: receivers }, (_, index) => `t${String(index)}`),
+    });
+  expect(said("wait", 3)).toBe("Waiting for 3 subagents");
+  expect(said("wait", 1)).toBe("Waiting for a subagent");
+  expect(said("spawnAgent", 1)).toBe("Starting a subagent");
+  expect(said("sendInput", 1)).toBe("Writing to a subagent");
+  expect(said("closeAgent", 1)).toBe("Closing a subagent");
+  expect(said("someNewTool", 0)).toBe("Working with its subagents");
 });
 
 // witness: apps/server/src/provider/Layers/CodexAdapter.ts | .filter(([id, state]) => state === "superseded" && !listed.has(id)) → .filter(([id]) => !listed.has(id))

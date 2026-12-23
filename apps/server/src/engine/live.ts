@@ -45,7 +45,7 @@ import { Conversations } from "./Conversations.ts";
 import { bootEngine } from "./EngineBoot.ts";
 import * as EngineSignalsModule from "./EngineSignals.ts";
 import * as EffectsModule from "./effects/index.ts";
-import { AgentWorkspace, MessagePictures, ProviderUsageFeed } from "./ports.ts";
+import { AgentDesignWrites, AgentWorkspace, MessagePictures, ProviderUsageFeed } from "./ports.ts";
 import * as LiveBusModule from "./LiveBus.ts";
 import {
   DeliveryUnrecorded,
@@ -70,6 +70,7 @@ import { runEngineMigrations } from "./store/migrations.ts";
 import { markLoaderReady, whileWatchdogExtends } from "../update/UpdateCandidate.ts";
 import { recoverV1HistoryAtStart } from "./history/v1Recover.ts";
 import { watchProviderUsage } from "./usageWatch.ts";
+import { watchAgentDesignWrites } from "./designWrites.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
 import { makeHeldConversations } from "./read/heldConversations.ts";
 import { readRecordTexts, type RecordText } from "./read/recordTexts.ts";
@@ -127,6 +128,7 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
     const signals = yield* EngineSignalsModule.EngineSignals;
     const live = yield* LiveBusModule.LiveBus;
     const usageFeed = yield* Effect.serviceOption(ProviderUsageFeed);
+    const designWrites = yield* Effect.serviceOption(AgentDesignWrites);
     const sql = yield* SqlClient.SqlClient;
     const pump = yield* TurnPumpModule.TurnPump;
     const context = yield* Effect.context<
@@ -151,6 +153,9 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
           yield* booted.open;
           if (Option.isSome(usageFeed)) {
             yield* Effect.forkScoped(watchProviderUsage(usageFeed.value));
+          }
+          if (Option.isSome(designWrites)) {
+            yield* Effect.forkScoped(watchAgentDesignWrites(designWrites.value));
           }
           yield* Effect.logInfo("Mate engine: on", {
             bootId,

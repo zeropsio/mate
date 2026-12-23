@@ -6,7 +6,8 @@
  * session of a thread resumes (`ThreadResume`) and what each provider
  * reports of its signed-in account's usage (`ProviderUsageFeed`) and how an archived conversation's
  * branch goes back to its pool (`LeaseRelease`), the task zcp keeps on a lease (`LeaseTask`), what HQ
- * is told of a taken task (`TakenTasks`), and where the work stands (`WorkWhere`, `OpenCrewRuns`).
+ * is told of a taken task (`TakenTasks`), where the work stands (`WorkWhere`, `OpenCrewRuns`), and
+ * which design files the Mate's own agent changed (`AgentDesignWrites`).
  * The engine imports these ports and `ProviderService`.
  * `zerops/engineAdapters.ts` implements them, and outside Zerops they allow
  * and read nothing.
@@ -215,6 +216,26 @@ export class ProviderUsageFeed extends Context.Service<
     readonly credentialOf: (instanceId: string) => Effect.Effect<string | null>;
   }
 >()("t3/engine/ports/ProviderUsageFeed") {}
+
+/**
+ * The design files this Mate's own agent changed, as the designs' service tells them apart: a file
+ * whose new content no person's hand edit wrote and no save taken in from git brought. Each is
+ * offered once the service read it (seconds after it was written, possibly after its run ended),
+ * with when the file was last written (`at`, epoch ms), so it lands on the runs that worked then; a
+ * restart may offer it again with the same `at`. Outside Zerops no service offers any.
+ */
+export class AgentDesignWrites extends Context.Service<
+  AgentDesignWrites,
+  {
+    readonly changes: Stream.Stream<{
+      /** The design's folder name (`coffee-subscription`). */
+      readonly design: string;
+      /** The file in it (`home.v2.html`, `parts/button.html`). */
+      readonly file: string;
+      readonly at: number;
+    }>;
+  }
+>()("t3/engine/ports/AgentDesignWrites") {}
 
 /**
  * The pool's side of a lease: give an exact holding back through zcp. zcp keeps copies with

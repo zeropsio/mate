@@ -2,8 +2,11 @@
  * Writing a design's folder: every file of a write takes its place or none does, each only over
  * the contents it was made from. One write or read of a folder at a time, whoever asks: the canvas
  * (`Designs`) and what other Mates of the project saved (`ProjectDesigns`) share this lock.
+ *
+ * It alone says who wrote a file: every write of the server's passes here with its hand, so contents
+ * it did not put there are this Mate's own agent's.
  */
-import { DesignError } from "@t3tools/contracts";
+import { DesignError, type DesignHandOrigin } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -43,6 +46,18 @@ export const makeDesignDisk = Effect.gen(function* () {
       locks.set(folder, lock);
     }
     return lock;
+  };
+
+  /** The last contents each file got through here, and from whom. */
+  const written = new Map<string, { readonly revision: string; readonly by: DesignHandOrigin }>();
+  /** Who put these contents in a file; undefined: this Mate's own agent. */
+  const originOf = (
+    folder: string,
+    file: string,
+    revision: string,
+  ): DesignHandOrigin | undefined => {
+    const last = written.get(path.join(folder, file));
+    return last?.revision === revision ? last.by : undefined;
   };
 
   /**
@@ -92,7 +107,7 @@ export const makeDesignDisk = Effect.gen(function* () {
     });
 
   /** All of `edits` or none; asked under the folder's lock. */
-  const write = (folder: string, edits: ReadonlyArray<DiskEdit>) =>
+  const write = (folder: string, edits: ReadonlyArray<DiskEdit>, by: DesignHandOrigin) =>
     Effect.gen(function* () {
       const planned = yield* Effect.forEach(edits, (edit) =>
         Effect.gen(function* () {
@@ -167,10 +182,15 @@ export const makeDesignDisk = Effect.gen(function* () {
         yield* dropStaged;
         return yield* failure("unwritable", "The design could not be written");
       }
+      for (const { file, bytes } of edits) {
+        const at = path.join(folder, file);
+        if (bytes === null) written.delete(at);
+        else written.set(at, { revision: revisionOf(bytes), by });
+      }
       return { _tag: "written" } satisfies DiskWrite;
     });
 
-  return { lockOf, fileIn, stage, write };
+  return { lockOf, originOf, write };
 });
 
 export type DesignDisk = Effect.Success<typeof makeDesignDisk>;

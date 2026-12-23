@@ -41,6 +41,7 @@ import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
 import * as ZeropsFrameCheckModule from "./ZeropsFrameCheck.ts";
+import { layer as agentDrawsLayer } from "./design/agentDraws.ts";
 import * as DesignsModule from "./design/Designs.ts";
 import * as ZeropsMatePeersModule from "./ZeropsMatePeers.ts";
 import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
@@ -463,8 +464,23 @@ const liveLayer = Layer.mergeAll(
   ZeropsGitRemoteProbeModule.layer,
   ZeropsFrameCheckModule.layer,
   ZeropsMatePeersModule.layer,
-  // The designs in the working copies, one watch per design however many viewers.
-  DesignsModule.layer,
+  // The project's designs and those found in the working copies, one watch per design however many
+  // viewers. A design goes in the Draft of the conversation that draws it, by the branch of the copy
+  // the engine says that conversation holds.
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const engine = yield* MateEngine;
+      return DesignsModule.layer({
+        of: conversationOfThread,
+        branchOf: (conversation) =>
+          Effect.map(
+            engine.leases,
+            ({ leases }) =>
+              leases.find((held) => held.conversationId === conversation)?.lease.branch ?? null,
+          ),
+      });
+    }),
+  ).pipe(Layer.provide(MateEngineLive), Layer.provide(agentDrawsLayer)),
 ).pipe(
   // Startup's one read of why running turns were interrupted, over the same own-key reader.
   Layer.provideMerge(ZeropsRestartReadModule.layer),

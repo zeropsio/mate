@@ -42,6 +42,48 @@ export const mergeFiles = (input: {
   });
 };
 
+/** Where the project's saved design stands to the one its merged files hold. */
+export type DesignAgainstMain =
+  /** Main never held it. */
+  | "new"
+  | "same"
+  /** Main holds an older state of it. */
+  | "ahead"
+  /** Main moved on: it holds what this design never was. */
+  | "behind"
+  /** Both moved on, each its own way. */
+  | "apart";
+
+/**
+ * Told file by file from what each side ever held, since a merge into main is one new commit that
+ * names none of the saves it carried: a file main holds and the design once was is an older one.
+ */
+export const againstMain = (input: {
+  readonly saved: DesignFiles;
+  readonly main: DesignFiles;
+  /** Every content the design's saves, and main, ever held. */
+  readonly everSaved: ReadonlySet<string>;
+  readonly everOnMain: ReadonlySet<string>;
+}): DesignAgainstMain => {
+  const { saved, main, everSaved, everOnMain } = input;
+  if (main.size === 0) return "new";
+  let ahead = false;
+  let behind = false;
+  for (const file of new Set([...saved.keys(), ...main.keys()])) {
+    const [mine, theirs] = [saved.get(file), main.get(file)];
+    if (mine === theirs) continue;
+    // Not there on one side: removed there when it once was, else not made yet.
+    const older = theirs === undefined ? !everOnMain.has(mine!) : everSaved.has(theirs);
+    const newer = mine === undefined ? !everSaved.has(theirs!) : everOnMain.has(mine);
+    if (newer && !older) behind = true;
+    else if (older && !newer) ahead = true;
+    // Each side once was what the other is now: the design's own last word stands.
+    else if (older) ahead = true;
+    else return "apart";
+  }
+  return ahead && behind ? "apart" : behind ? "behind" : ahead ? "ahead" : "same";
+};
+
 type Json = Readonly<Record<string, unknown>>;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);

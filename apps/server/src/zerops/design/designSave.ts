@@ -2,7 +2,7 @@
  * How a save of a design reads in git: whose it was and which screens it touched, in words a person
  * reads in the project's history and in trailers the Mate reads back. Pure.
  */
-import type { DesignBy, DesignSaved } from "@t3tools/contracts";
+import type { DesignBy, DesignPlace, DesignSaved } from "@t3tools/contracts";
 
 /** The branch a design's saves stand on: one per design, every Mate of the project's. */
 export const DESIGN_BRANCHES = "design/";
@@ -17,13 +17,22 @@ export const isDesignName = (name: string): boolean =>
   !/^[.-]|\.\.|@\{|\.$|\.lock$/u.test(name) &&
   name !== "@";
 
+const samePlace = (a: DesignPlace | undefined, b: DesignPlace | undefined): boolean =>
+  a?.main === b?.main &&
+  a?.landing === b?.landing &&
+  a?.draft?.number === b?.draft?.number &&
+  a?.draft?.title === b?.draft?.title &&
+  a?.draft?.holds === b?.draft?.holds &&
+  a?.draft?.newer === b?.draft?.newer;
+
 /** Whether two standings say the same to a person. */
 export const sameSaved = (a: DesignSaved | undefined, b: DesignSaved | undefined): boolean => {
   if (a === undefined || b === undefined) return a === b;
-  if (a._tag === "waiting" && b._tag === "waiting") return a.why === b.why;
+  if (a._tag === "waiting" && b._tag === "waiting") return a.why === b.why && a.answer === b.answer;
   if (a._tag === "saved" && b._tag === "saved")
     return (
       a.at === b.at &&
+      samePlace(a.place, b.place) &&
       a.by.length === b.by.length &&
       a.by.every((one, index) => one.id === b.by[index]!.id && one.name === b.by[index]!.name)
     );
@@ -49,19 +58,23 @@ const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim();
 
 /**
  * `Coffee subscription: Home and Plans, by Dana and Opal`: `screens` are the touched screens' own
- * titles, none where only a component, the style or a picture changed.
+ * titles, none where only a component, the style or a picture changed, `all` where the design is
+ * carried on whole.
  */
 export const saveMessage = (input: {
   readonly design: string;
-  readonly screens: ReadonlyArray<string>;
+  readonly screens: ReadonlyArray<string> | "all";
   readonly record: DesignSaveRecord;
 }): string => {
   const { by, files } = input.record;
-  const shown = input.screens.slice(0, 3).map(oneLine);
-  const more = input.screens.length - shown.length;
+  const screens = input.screens === "all" ? [] : input.screens;
+  const shown = screens.slice(0, 3).map(oneLine);
+  const more = screens.length - shown.length;
   const what =
-    input.screens.length === 0
-      ? "its details"
+    screens.length === 0
+      ? input.screens === "all"
+        ? "the whole design"
+        : "its details"
       : list(more > 0 ? [...shown, `${String(more)} more`] : shown);
   const who = by.length === 0 ? "" : `, by ${list(by.map((one) => oneLine(one.name)))}`;
   return [
@@ -85,3 +98,7 @@ export const readSave = (message: string): DesignSaveRecord => {
   }
   return { by, files };
 };
+
+/** What a person is told where HQ refused a design, with HQ's own answer: pressing again seldom helps. */
+export const refusedWords = (reason: string): string =>
+  `HQ refused the design (“${reason.replaceAll("_", " ")}”): contact Zerops support with that answer if it continues`;

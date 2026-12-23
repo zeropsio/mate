@@ -221,6 +221,10 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         ),
     );
 
+  /** Whether a commit holds any file: HQ starts a repository with an empty one. */
+  const holdsFiles = (commit: string) =>
+    Effect.map(git("read", ["ls-tree", "--name-only", commit]), ({ stdout }) => stdout !== "");
+
   /** The designs a commit holds, by folder name. */
   const namesAt = (commit: string) =>
     Effect.map(git("read", ["ls-tree", "-d", "-z", "--name-only", commit, "--", "design/"]), (at) =>
@@ -257,14 +261,22 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       );
     });
 
+  /** The commit two lines of history last shared; null where they never did. */
+  const mergeBase = (a: string, b: string) =>
+    Effect.map(git("read", ["merge-base", a, b], { allowNonZeroExit: true }), (answer) =>
+      answer.exitCode === 0 ? answer.stdout.trim() : null,
+    );
+
   /**
-   * A commit of `files` as the design `name`, over everything else its first parent holds; with no
-   * parent it holds the design alone.
+   * A commit of `files` as the design `name`, over everything else its first parent holds, whatever
+   * the other parents hold; with no parent it holds the design alone. `taking` is a second parent whose other files come in too,
+   * where git puts the two together without a clash; else the first parent's stand alone.
    */
   const commit = (input: {
     readonly name: string;
     readonly files: DesignFiles;
     readonly parents: ReadonlyArray<string>;
+    readonly taking?: string | null;
     readonly message: string;
     readonly author: { readonly name: string; readonly email: string };
   }) =>
@@ -273,14 +285,35 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       const index = path.join(scratch, "index");
       const env = { GIT_INDEX_FILE: index };
       yield* fs.remove(index, { force: true });
-      if (parent !== undefined) yield* git("commit", ["read-tree", parent], { env });
-      const before: DesignFiles =
-        parent === undefined ? new Map() : yield* filesAt(parent, input.name);
       const folder = designFolder(input.name);
+      let taken: string | null = null;
+      if (parent !== undefined && input.taking != null) {
+        const base = yield* mergeBase(parent, input.taking);
+        if (base !== null && base !== input.taking) {
+          yield* git(
+            "commit",
+            ["read-tree", "-i", "-m", "--aggressive", base, parent, input.taking],
+            { env },
+          );
+          const apart = yield* git(
+            "commit",
+            ["ls-files", "-u", "-z", "--", ".", `:(exclude)${folder}`],
+            { env },
+          );
+          if (apart.stdout === "") taken = input.taking;
+          else yield* fs.remove(index, { force: true });
+        }
+      }
+      if (parent !== undefined && taken === null)
+        yield* git("commit", ["read-tree", parent], { env });
+      const before = new Set(
+        nulSplit((yield* git("commit", ["ls-files", "-z", "--", folder], { env })).stdout).map(
+          (file) => file.slice(folder.length + 1),
+        ),
+      );
       const lines = [
-        ...[...before.keys()]
-          .filter((file) => !input.files.has(file))
-          .map((file) => `0 ${NO_OBJECT}\t${folder}/${file}`),
+        // Every side of a file both changed goes first: the design's own stands whole.
+        ...[...before].map((file) => `0 ${NO_OBJECT}\t${folder}/${file}`),
         ...[...input.files].map(([file, id]) => `100644 ${id}\t${folder}/${file}`),
       ];
       if (lines.length > 0)
@@ -294,7 +327,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         [
           "commit-tree",
           tree.stdout.trim(),
-          ...input.parents.flatMap((one) => ["-p", one]),
+          ...[...input.parents, ...(taken === null ? [] : [taken])].flatMap((one) => ["-p", one]),
           "-F",
           "-",
         ],
@@ -418,10 +451,12 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     tracked,
     fetch,
     filesAt,
+    holdsFiles,
     namesAt,
     keepFiles,
     keepText,
     contents,
+    mergeBase,
     commit,
     push,
     shared,

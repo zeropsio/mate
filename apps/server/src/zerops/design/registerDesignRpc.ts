@@ -14,7 +14,9 @@ type DesignRpcTag =
   | typeof WS_METHODS.subscribeDesign
   | typeof WS_METHODS.designsWrite
   | typeof WS_METHODS.designsPutAsset
-  | typeof WS_METHODS.designsMove;
+  | typeof WS_METHODS.designsMove
+  | typeof WS_METHODS.designsMerge
+  | typeof WS_METHODS.designsAddToDraft;
 
 type DesignRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: DesignRpcTag }>;
 
@@ -42,5 +44,9 @@ export const registerDesignRpc = (deps: {
       deps.admit(WS_METHODS.designsPutAsset, deps.designs.putAsset(input, by(input.writer))),
     [WS_METHODS.designsMove]: (input) =>
       deps.admit(WS_METHODS.designsMove, deps.designs.move(input.path, by(input.writer))),
+    [WS_METHODS.designsMerge]: (input) =>
+      deps.admit(WS_METHODS.designsMerge, deps.designs.merge(input.path)),
+    [WS_METHODS.designsAddToDraft]: (input) =>
+      deps.admit(WS_METHODS.designsAddToDraft, deps.designs.addToDraft(input.path)),
   } satisfies DesignRpcHandlers;
 };

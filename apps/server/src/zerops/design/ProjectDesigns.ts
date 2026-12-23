@@ -16,7 +16,13 @@
  */
 import * as NodeCrypto from "node:crypto";
 
-import type { DesignBy, DesignError, DesignSaved } from "@t3tools/contracts";
+import {
+  type DesignBy,
+  type DesignCarried,
+  DesignError,
+  type DesignPlace,
+  type DesignSaved,
+} from "@t3tools/contracts";
 import { designFileKind, MANIFEST_FILE, readManifest } from "@t3tools/shared/design/format";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -31,6 +37,7 @@ import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import type { AgentDraw } from "./agentDraws.ts";
 import type { DesignDisk, DiskEdit } from "./designDisk.ts";
 import {
   DESIGN_FILE_COUNT,
@@ -46,7 +53,9 @@ import {
   type DesignRemote,
   makeDesignGit,
 } from "./designGit.ts";
+import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
+  againstMain,
   type DesignFiles,
   mergeFiles,
   mergeManifest,
@@ -58,6 +67,7 @@ import {
   designBranch,
   isDesignName,
   readSave,
+  refusedWords,
   sameSaved,
   saveMessage,
   type DesignSaveRecord,
@@ -77,6 +87,12 @@ const MERGE_TRIES = 4;
 /** HQ takes no larger object. */
 const LARGEST_FILE_BYTES = 100 * 1024 * 1024;
 
+/** Where a design's own changes into main stand: a branch made for each, since a merged one is closed. */
+const LANDING_BRANCHES = "design-merge/";
+/** How long a press waits to see main hold the design: HQ merges such a change within seconds. */
+const LANDS_WITHIN_MS = 40_000;
+const LANDING_LOOK = Duration.seconds(2);
+
 /** The project's repository, or why there is none to save to now. */
 export type DesignRemoteRead =
   | { readonly _tag: "remote"; readonly remote: DesignRemote }
@@ -92,6 +108,12 @@ export interface ProjectDesignsOptions {
   readonly remote: (again: boolean) => Effect.Effect<DesignRemoteRead>;
   /** This Mate, as the one who drew what no person's hand edit did. */
   readonly mate: Effect.Effect<DesignBy>;
+  /** HQ's side of a design's way into main: the Mate's Drafts, and the changes opened for designs. */
+  readonly hq: Pick<DesignHq, "changes" | "standing" | "open" | "close" | "handOverAgain">;
+  /** The branch a conversation works on now; null for none. */
+  readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
+  /** Told what this Mate's own agents drew, as a pass finds it. */
+  readonly agentDrew: (draws: ReadonlyArray<AgentDraw>) => Effect.Effect<void>;
 }
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
@@ -106,7 +128,9 @@ const contentId = (bytes: Uint8Array): string =>
 const sameFiles = (a: DesignFiles, b: DesignFiles): boolean =>
   a.size === b.size && [...a].every(([file, id]) => b.get(file) === id);
 
+const NO_ANSWER = "HQ did not answer: try again in a moment";
 const NO_FILES: DesignFiles = new Map();
+const NO_CONTENTS: ReadonlySet<string> = new Set();
 const TITLE = /<title>([\s\S]*?)<\/title>/iu;
 const decoder = new TextDecoder();
 
@@ -121,6 +145,21 @@ const lastDrawn = (saves: ReadonlyArray<DesignCommit>): DesignSaved => {
   }
   return NEVER_SAVED;
 };
+
+/** Whether HQ said the same of the Mate's changes twice. */
+const sameChanges = (a: DesignChanges | null, b: DesignChanges): boolean =>
+  a !== null &&
+  a.drafts.length === b.drafts.length &&
+  a.landings.length === b.landings.length &&
+  a.drafts.every((draft, index) => {
+    const other = b.drafts[index]!;
+    return (
+      draft.number === other.number &&
+      draft.head === other.head &&
+      draft.updatedAt === other.updatedAt
+    );
+  }) &&
+  a.landings.every((landing, index) => landing.number === b.landings[index]!.number);
 
 /** What came of one look at one design. */
 type Outcome =
@@ -140,6 +179,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const told = yield* PubSub.sliding<void>(1);
   const setStanding = (name: string, saved: DesignSaved | null) =>
     Effect.suspend(() => {
+      const place = places.get(name);
+      if (saved?._tag === "saved" && place !== undefined) saved = { ...saved, place };
       if (sameSaved(standings.get(name), saved ?? undefined)) return Effect.void;
       if (saved === null) standings.delete(name);
       else standings.set(name, saved);
@@ -154,6 +195,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /** What each design's folder held when it was last settled. */
   const settledAs = new Map<string, DesignFiles>();
+
+  /** How far each saved design is on its way into main, as the last pass read it. */
+  const places = new Map<string, DesignPlace>();
+  /** The conversation that last drew each design: its Draft takes the design along. */
+  const drawnIn = new Map<string, string>();
+  /** The Mate's Drafts and landings as HQ last said them; null before it did. */
+  let changes: DesignChanges | null = null;
 
   // What wakes the loop, and what it was woken for. Told synchronously, read when it runs.
   const woken = yield* Queue.sliding<void>(1);
@@ -291,6 +339,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
+   * Tells what the agents drew since the last pass: contents this server neither wrote nor holds
+   * from HQ. `design.json` says where screens stand, which is no drawing.
+   */
+  const tellDraws = (name: string, ours: DesignFiles, before: DesignFiles, theirs: DesignFiles) =>
+    Effect.gen(function* () {
+      const folder = folderOf(name);
+      const draws: Array<AgentDraw> = [];
+      for (const [file, id] of ours) {
+        if (file === MANIFEST_FILE || before.get(file) === id || theirs.get(file) === id) continue;
+        if (disk.originOf(folder, file, revisionOf(yield* git.contents(id))) !== undefined)
+          continue;
+        const at = contentsById.get(path.join(folder, file))?.mtime;
+        draws.push({ design: name, file, at: at ?? (yield* Clock.currentTimeMillis) });
+      }
+      if (draws.length > 0) yield* options.agentDrew(draws);
+    });
+
+  /**
    * One design brought together: what HQ holds into the folder, then the folder's own work as a
    * save on top. The folder's lock is held only while its files are read and written.
    */
@@ -326,6 +392,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ([file, id]) => base.get(file) !== id && theirs.get(file) !== id,
           );
           yield* git.keepFiles(fresh.map(([file]) => path.join(folder, file)));
+          yield* tellDraws(name, ours, settledAs.get(name) ?? base, theirs);
 
           const plan = mergeFiles({ base, ours, theirs });
           const next = new Map<string, string>();
@@ -370,7 +437,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }
           if (edits.length > 0) {
             yield* fs.makeDirectory(folder, { recursive: true });
-            if ((yield* disk.write(folder, edits))._tag === "conflict") return null;
+            if ((yield* disk.write(folder, edits, "project"))._tag === "conflict") return null;
           }
           if (next.size === 0 && held !== null) yield* removeEmpty(held.folders);
           if (source !== null) yield* git.share(name, source);
@@ -411,21 +478,37 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       const record: DesignSaveRecord = { by, files: touched };
       const first = by[0] ?? mate;
+      // HQ keeps one history: a branch that shares no commit with main is refused. A design's starts
+      // from main, and one begun before the project had a main takes main in with its next save.
+      const parents =
+        tip === null
+          ? main === null
+            ? []
+            : [main]
+          : main !== null && (yield* git.mergeBase(tip, main)) === null
+            ? [main, tip]
+            : [tip];
       const sha = yield* git.commit({
         name,
         files: merged,
-        parents: tip === null ? [] : [tip],
+        parents,
         message: saveMessage({ design: called ?? name, screens, record }),
         author: { name: first.name, email: `${first.id}@mate.invalid` },
       });
       const pushed = yield* git.push(remote.remote, sha, designBranch(name));
       if (pushed._tag === "behind") return { _tag: "again", look: true } as const;
+      // The project's main came to be since it was last read: the save starts from it.
+      if (pushed._tag === "refused" && main === null && pushed.reason === "unrelated_history")
+        return { _tag: "again", look: true } as const;
       if (pushed._tag === "refused") {
         yield* Effect.logWarning("HQ refused a design's save", {
           design: name,
           reason: pushed.reason,
         });
-        return { _tag: "settled", saved: { _tag: "waiting", why: "refused" } } as const;
+        return {
+          _tag: "settled",
+          saved: { _tag: "waiting", why: "refused", answer: pushed.reason },
+        } as const;
       }
       yield* git.share(name, sha);
       // Edits made while it was sent belong to the next save.
@@ -465,8 +548,197 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
     });
 
+  /**
+   * The files of a design a Draft carries, where it carries it: they differ from what it began on.
+   * `mainMoved`: main took another state of the design since, which the Draft would clash with.
+   */
+  const heldBy = (draft: DesignDraft, name: string, main: string | null) =>
+    Effect.gen(function* () {
+      if (draft.head === null) return null;
+      const files = yield* git.filesAt(draft.head, name);
+      const from = main === null ? null : yield* git.mergeBase(draft.head, main);
+      const before = from === null ? NO_FILES : yield* git.filesAt(from, name);
+      if (sameFiles(files, before)) return null;
+      const onMain = main === null ? NO_FILES : yield* git.filesAt(main, name);
+      return { files, mainMoved: !sameFiles(before, onMain) };
+    });
+
+  /**
+   * The Draft a design goes in with: the one that holds it, whoever draws now; else the one of the
+   * conversation that last drew it.
+   */
+  const draftOf = (name: string, drafts: ReadonlyArray<DesignDraft>, main: string | null) =>
+    Effect.gen(function* () {
+      for (const draft of drafts) {
+        const held = yield* heldBy(draft, name, main);
+        if (held !== null) return { draft, held };
+      }
+      const conversation = drawnIn.get(name);
+      const branch = conversation === undefined ? null : yield* options.branchOf(conversation);
+      const draft = drafts.find((one) => one.branch === branch);
+      return draft === undefined ? null : { draft, held: null };
+    });
+
+  /** A commit's words for a design carried whole: whose its last save was, never what changed. */
+  const carried = (name: string, tip: string) =>
+    Effect.gen(function* () {
+      const [last] = yield* git.history(tip, name, 1);
+      const { by } = readSave(last?.message ?? "");
+      const mate = yield* options.mate;
+      const files = yield* git.filesAt(tip, name);
+      const manifest = files.get(MANIFEST_FILE);
+      const called =
+        (manifest === undefined ? null : readManifest(yield* textOf(manifest)).name) ?? name;
+      const first = by[0] ?? mate;
+      return {
+        called,
+        files,
+        message: saveMessage({ design: called, screens: "all", record: { by, files: [] } }),
+        author: { name: first.name, email: `${first.id}@mate.invalid` },
+      };
+    });
+
+  /**
+   * Puts a design's save in a Draft: joined to its change first, so nothing is pushed for none.
+   * Answers why it is not in, in words for a press; null once it is.
+   */
+  const putInDraft = (
+    name: string,
+    tip: string,
+    main: string,
+    draft: DesignDraft,
+    remote: DesignRemote,
+  ) =>
+    Effect.gen(function* () {
+      if (draft.head === null) {
+        const joined = yield* options.hq.open({ branch: draft.branch, title: draft.title });
+        if (joined._tag === "refused") return refusedWords(joined.reason);
+        if (joined._tag === "silent") return NO_ANSWER;
+        if (!joined.joined) {
+          // The Draft closed meanwhile and HQ made a change of its own: nothing is put in it.
+          yield* options.hq.close(joined.number);
+          return `Draft #${String(draft.number)} is no longer open`;
+        }
+      }
+      const { files, message, author } = yield* carried(name, tip);
+      const sha = yield* git.commit({
+        name,
+        files,
+        parents: [draft.head ?? main],
+        taking: draft.head === null ? null : main,
+        message,
+        author,
+      });
+      const pushed = yield* git.push(remote, sha, draft.branch);
+      if (pushed._tag === "refused")
+        yield* Effect.logWarning("HQ refused a design in a Draft", {
+          design: name,
+          draft: draft.number,
+          reason: pushed.reason,
+        });
+      return pushed._tag === "pushed"
+        ? null
+        : pushed._tag === "refused"
+          ? refusedWords(pushed.reason)
+          : `Draft #${String(draft.number)} moved on meanwhile: add it again`;
+    });
+
+  /**
+   * Where one saved design stands to main and to its Draft. A Draft still being worked on takes the
+   * newest save here; one handed over or being checked is never touched.
+   */
+  const place = (
+    name: string,
+    tracked: ReadonlyMap<string, string>,
+    remote: DesignRemote,
+    now: DesignChanges,
+  ): Effect.Effect<DesignPlace | null, DesignGitError | PlatformError.PlatformError> =>
+    Effect.gen(function* () {
+      const tip = tracked.get(designBranch(name)) ?? null;
+      const main = tracked.get("main") ?? null;
+      if (tip === null) return main === null ? null : ({ main: "same" } as const);
+      if (main === null || !(yield* git.holdsFiles(main))) return { main: "none" } as const;
+      const saved = yield* git.filesAt(tip, name);
+      const onMain = yield* git.filesAt(main, name);
+      const against = againstMain({
+        saved,
+        main: onMain,
+        everSaved: yield* git.everHeld(tip, name),
+        everOnMain: onMain.size === 0 ? NO_CONTENTS : yield* git.everHeld(main, name),
+      });
+      const landing = now.landings.find(({ branch }) =>
+        branch.startsWith(`${LANDING_BRANCHES}${name}-`),
+      );
+      const found = against === "same" ? null : yield* draftOf(name, now.drafts, main);
+      const at = { main: against, ...(landing === undefined ? {} : { landing: landing.number }) };
+      if (found === null) return at;
+      const { draft, held } = found;
+      const told = (holds: boolean, newer: boolean): DesignPlace => ({
+        ...at,
+        draft: { number: draft.number, title: draft.title, holds, newer },
+      });
+      if (held !== null && !held.mainMoved && sameFiles(held.files, saved))
+        return told(true, false);
+      const standing = yield* options.hq.standing(draft);
+      if (standing === "working" && (yield* putInDraft(name, tip, main, draft, remote)) === null)
+        return told(true, false);
+      return told(held !== null, true);
+    });
+
+  /** Reads the Mate's changes at HQ and brings in the branches of Drafts that hold setup files. */
+  const readChanges = (remote: DesignRemote) =>
+    Effect.gen(function* () {
+      const now = yield* options.hq.changes;
+      if (now === null) return null;
+      const known = yield* git.tracked;
+      const moved = now.drafts.filter(
+        ({ branch, head }) => head !== null && known.get(branch) !== head,
+      );
+      yield* git.fetch(
+        remote,
+        moved.map(({ branch }) => branch),
+      );
+      // A push HQ heard after it answered is taken as it stands here.
+      const heads = yield* git.tracked;
+      return {
+        ...now,
+        drafts: now.drafts.map((draft) =>
+          draft.head === null ? draft : { ...draft, head: heads.get(draft.branch) ?? draft.head },
+        ),
+      };
+    });
+
   /** Whether the repository has been opened since this server started. */
   let opened = false;
+
+  /** Places the designs a pass touched, and all of them where main or the Mate's changes moved. */
+  const placeAll = (remote: DesignRemote, due: ReadonlyArray<string>, looking: boolean) =>
+    Effect.gen(function* () {
+      const before = changes;
+      if (looking || due.length > 0) changes = (yield* readChanges(remote)) ?? changes;
+      if (changes === null) return;
+      const moved = sameChanges(before, changes) ? due : [...standings.keys()];
+      const tracked = yield* git.tracked;
+      for (const name of new Set(moved)) {
+        const saved = standings.get(name);
+        if (saved?._tag !== "saved") continue;
+        const now = yield* place(name, tracked, remote, changes);
+        if (now === null) places.delete(name);
+        else places.set(name, now);
+        const { place: _before, ...plain } = saved;
+        yield* setStanding(name, plain);
+      }
+    }).pipe(
+      Effect.catchTags({
+        // Where it stands is asked again at the next look; the save itself is done.
+        DesignGitError: (error) =>
+          error.kind === "broken"
+            ? Effect.fail(error)
+            : Effect.logWarning("Where the project's designs stand could not be read", {
+                cause: error,
+              }),
+      }),
+    );
 
   const pass = (looking: boolean) =>
     Effect.gen(function* () {
@@ -557,6 +829,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }
         }
       }
+      if (remote._tag === "remote") yield* placeAll(remote.remote, due, looking);
       for (const name of standings.keys())
         if (!found.names.has(name)) yield* setStanding(name, null);
       yield* watchAll;
@@ -626,6 +899,144 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     }
   });
 
+  const notNow = (message: string) => new DesignError({ failure: "not_now", message });
+  /** A press needs HQ now: its repository, its branches and the Mate's changes read afresh. */
+  const ready = (name: string) =>
+    Effect.gen(function* () {
+      touchedNames.add(name);
+      yield* pass(true);
+      const read = yield* options.remote(false);
+      const saved = standings.get(name);
+      const now = changes;
+      const tracked = yield* git.tracked;
+      const tip = tracked.get(designBranch(name));
+      const main = tracked.get("main");
+      if (saved?._tag === "waiting" && saved.answer !== undefined)
+        return yield* notNow(refusedWords(saved.answer));
+      if (read._tag === "none" || saved?._tag !== "saved" || tip === undefined || now === null)
+        return yield* notNow(NO_ANSWER);
+      if (main === undefined || !(yield* git.holdsFiles(main)))
+        return yield* notNow("The project is not set up yet: the design merges once it is");
+      return { remote: read.remote, tip, main, now, place: saved.place };
+    });
+  const pressed = <A>(
+    press: Effect.Effect<A, DesignError | DesignGitError | PlatformError.PlatformError>,
+  ) =>
+    press.pipe(
+      Effect.catchTags({
+        DesignGitError: (cause) =>
+          Effect.logWarning("A design could not be taken further", { cause }).pipe(
+            Effect.andThen(Effect.fail(notNow(NO_ANSWER))),
+          ),
+        PlatformError: (cause) =>
+          Effect.logWarning("A design could not be taken further", { cause }).pipe(
+            Effect.andThen(Effect.fail(notNow("The design could not be read"))),
+          ),
+      }),
+    );
+
+  /** A design's change opened at HQ: where it went, or what main will hold once HQ merged it. */
+  type Opened =
+    | DesignCarried
+    | {
+        readonly _tag: "opened";
+        readonly number: number;
+        readonly files: DesignFiles;
+        readonly remote: DesignRemote;
+      };
+  const openLanding = (name: string): Effect.Effect<Opened, DesignError> =>
+    pressed(
+      Effect.gen(function* (): Effect.fn.Return<
+        Opened,
+        DesignError | DesignGitError | PlatformError.PlatformError
+      > {
+        const { remote, tip, main, now, place: at } = yield* ready(name);
+        if (at?.draft?.holds === true)
+          return yield* notNow(`It merges with Draft #${String(at.draft.number)}`);
+        if (at?.main === "same") return { _tag: "in-main" };
+        if (at?.main === "behind" || at?.main === "apart")
+          return yield* notNow("The merged one is newer: bring it in first");
+        const { called, files, message, author } = yield* carried(name, tip);
+        const branch = `${LANDING_BRANCHES}${name}-${tip.slice(0, 10)}`;
+        // Pressed again for the same save: its branch stands, and HQ answers its open change.
+        if (!now.landings.some((landing) => landing.branch === branch)) {
+          const sha = yield* git.commit({ name, files, parents: [main], message, author });
+          const pushed = yield* git.push(remote, sha, branch);
+          if (pushed._tag === "refused") return yield* notNow(refusedWords(pushed.reason));
+        }
+        const opened = yield* options.hq.open({ branch, title: `Design: ${called}` });
+        if (opened._tag !== "opened") {
+          yield* Effect.logWarning("HQ opened no change for a design", { design: name, opened });
+          return yield* notNow(opened._tag === "refused" ? refusedWords(opened.reason) : NO_ANSWER);
+        }
+        if (opened.joined) {
+          // On a task HQ keeps every opening on the task's Draft: the design goes in with it.
+          const draft = (yield* readChanges(remote))?.drafts.find(
+            ({ number }) => number === opened.number,
+          );
+          if (draft === undefined) return yield* notNow(NO_ANSWER);
+          const why = yield* putInDraft(name, tip, main, draft, remote);
+          if (why !== null) return yield* notNow(why);
+          touchedNames.add(name);
+          yield* pass(true);
+          return { _tag: "in-draft", number: opened.number };
+        }
+        return { _tag: "opened", number: opened.number, files, remote };
+      }),
+    );
+
+  /** HQ merges such a change within seconds: a press waits for it, holding up no other save. */
+  const merge = (name: string): Effect.Effect<DesignCarried, DesignError> =>
+    Effect.gen(function* () {
+      const opened = yield* one.withPermits(1)(openLanding(name));
+      if (opened._tag !== "opened") return opened;
+      const { number, files, remote } = opened;
+      const until = (yield* Clock.currentTimeMillis) + LANDS_WITHIN_MS;
+      const lands = pressed(
+        Effect.gen(function* () {
+          yield* look(remote);
+          const head = (yield* git.tracked).get("main");
+          const landed = head !== undefined && sameFiles(yield* git.filesAt(head, name), files);
+          if (landed) yield* pass(true);
+          return landed;
+        }),
+      );
+      while ((yield* Clock.currentTimeMillis) < until) {
+        yield* Effect.sleep(LANDING_LOOK);
+        if (yield* one.withPermits(1)(lands)) return { _tag: "in-main" } as const;
+      }
+      touchedNames.add(name);
+      yield* guarded(true);
+      return { _tag: "landing", number } as const;
+    });
+
+  const addToDraft = (name: string): Effect.Effect<DesignCarried, DesignError> =>
+    pressed(
+      Effect.gen(function* (): Effect.fn.Return<
+        DesignCarried,
+        DesignError | DesignGitError | PlatformError.PlatformError
+      > {
+        const { remote, tip, main, now } = yield* ready(name);
+        const found = yield* draftOf(name, now.drafts, main);
+        if (found === null) return yield* notNow("Its Draft is no longer open");
+        const { draft } = found;
+        const standing = yield* options.hq.standing(draft);
+        if (standing === null) return yield* notNow(NO_ANSWER);
+        if (standing === "checking")
+          return yield* notNow(`Draft #${String(draft.number)} is being checked: add it after`);
+        const why = yield* putInDraft(name, tip, main, draft, remote);
+        if (why !== null) return yield* notNow(why);
+        // A Draft handed over stays the person's to review; one still worked on is its Mate's.
+        if (standing === "handed" && !(yield* options.hq.handOverAgain(draft)))
+          yield* Effect.logWarning("A Draft that took a design was not handed over again", {
+            draft: draft.number,
+          });
+        touchedNames.add(name);
+        yield* pass(true);
+        return { _tag: "in-draft", number: draft.number };
+      }),
+    );
+
   const started = yield* Deferred.make<void>();
   const loop = Effect.gen(function* () {
     yield* Deferred.await(started);
@@ -663,6 +1074,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           lookers--;
         }),
     ),
+    /** Takes a design into main: a change of its own, which HQ merges by itself. */
+    merge,
+    /** Puts the newest save in the Draft the design goes with, and hands that over again. */
+    addToDraft: (name: string) => one.withPermits(1)(addToDraft(name)),
+    /**
+     * A conversation draws this design now, on its canvas or by a tool call. `wrote` false: the call
+     * named it and may only have read it, so it counts where the folder moved since the last pass.
+     */
+    drawingIn: (name: string, conversation: string, wrote: boolean) =>
+      Effect.sync(() => {
+        if (wrote || touchedNames.has(name)) drawnIn.set(name, conversation);
+      }),
     /** A person wrote `files` of a design by hand; the rest that changes is the Mate's. */
     drew: (name: string, by: DesignBy, files: ReadonlyMap<string, Uint8Array>) =>
       Effect.sync(() => {

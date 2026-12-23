@@ -25,7 +25,7 @@ import {
 
 import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
-import { cardsText, EMPTY_TALLY, tallyOf } from "../store/runTally.ts";
+import { cardsText, EMPTY_TALLY, tallyOf, type RunTally } from "../store/runTally.ts";
 
 const decodeRun = Schema.decodeUnknownEffect(RunRecord);
 const decodeItem = Schema.decodeUnknownEffect(Item);
@@ -222,6 +222,19 @@ export const cardOf = (
   runId: string,
 ): ReadonlyArray<string> | undefined => groups.find((group) => group.runs.includes(runId))?.runs;
 
+/** A run's looks at the Mate's own designs, as its summary says them; nothing for none. */
+const designLooksOf = (tally: RunTally) => {
+  const looks = Object.values(tally.designLooks ?? {});
+  return looks.length === 0
+    ? {}
+    : {
+        designLooks: {
+          calls: looks.reduce((sum, count) => sum + count, 0),
+          screens: looks.length,
+        },
+      };
+};
+
 export const makeRecords = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
 
@@ -249,6 +262,8 @@ export const makeRecords = Effect.gen(function* () {
           calls: sorted(tally.calls),
           tools: sorted(tally.tools),
           edited: Object.keys(tally.editPaths).length + tally.unnamedEdits,
+          ...(tally.drew === undefined || tally.drew.length === 0 ? {} : { drew: tally.drew }),
+          ...designLooksOf(tally),
           answerItemId: cut || tally.answer === null ? null : ItemId.make(tally.answer.itemId),
           lastItemSeq: tally.lastItemSeq,
         };

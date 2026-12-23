@@ -111,6 +111,7 @@ describe("buildReleaseManifest", () => {
 
     assert.deepStrictEqual(Object.keys(manifest.dependencies).sort(), [
       "@ff-labs/fff-node",
+      "@tailwindcss/browser",
       "msgpackr-extract",
       "node-addon-api",
       "node-pty",

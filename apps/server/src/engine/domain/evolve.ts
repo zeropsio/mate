@@ -404,6 +404,11 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       );
     case "RunTakenUp":
       return withRun(state, event.runId, (run) => ({ ...run, maintenance: false }));
+    case "RunDrew":
+      return withRun(state, event.runId, (run) => ({
+        ...run,
+        drew: [...(run.drew ?? []), { design: event.design, file: event.file }],
+      }));
     case "RunNotContinued":
       return withRun(state, event.runId, (run) =>
         run.end?.kind === "cut-by-restart"

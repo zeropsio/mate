@@ -3,7 +3,8 @@
  * sheet, every screen of a design on one page with its title. Both are `composeScreen`'s page, so
  * what the agent sees is what the person sees.
  */
-import { composeScreen } from "@t3tools/shared/design/compose";
+import { codeKindOf } from "@t3tools/shared/design/shaders/code";
+import { composeScreen, type ComposeLibrary } from "@t3tools/shared/design/compose";
 import {
   designFileKind,
   THEME_FILE,
@@ -29,39 +30,76 @@ const escapeHtml = (text: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 
+/** A design as its pages read it: its files and where they load from. */
+export interface DesignPageRead {
+  readonly state: DesignState;
+  readonly prefix: string;
+}
+
+const codeOf = (state: DesignState) =>
+  new Map(
+    [...state.files.values()]
+      .filter((file) => codeKindOf(file.file) !== null)
+      .map((file) => [file.file, file.text]),
+  );
+
+const partsOf = (state: DesignState) =>
+  new Map(
+    [...state.files.values()]
+      .filter((file) => designFileKind(file.file) === "part")
+      .map((file) => [file.file, file.text]),
+  );
+
+const addressIn =
+  ({ state, prefix }: DesignPageRead) =>
+  (file: string) =>
+    state.assets.has(file) || state.files.has(file) ? `${prefix}${encodeFile(file)}` : null;
+
+/** The library a design uses, as compose reads it; null for none, or one that is gone. */
+const libraryOf = (library: DesignPageRead | null): ComposeLibrary | null =>
+  library === null
+    ? null
+    : {
+        parts: partsOf(library.state),
+        theme: library.state.files.get(THEME_FILE)?.text ?? null,
+        code: codeOf(library.state),
+        assetUrl: addressIn(library),
+      };
+
 const composeIn = (
-  state: DesignState,
-  prefix: string,
+  design: DesignPageRead,
+  library: DesignPageRead | null,
   text: string,
   showTheme: string | null,
   script?: string,
 ) =>
   composeScreen({
     text,
-    theme: state.files.get(THEME_FILE)?.text ?? null,
-    parts: new Map(
-      [...state.files.values()]
-        .filter((file) => designFileKind(file.file) === "part")
-        .map((file) => [file.file, file.text]),
-    ),
-    assetUrl: (file) =>
-      state.assets.has(file) || state.files.has(file) ? `${prefix}${encodeFile(file)}` : null,
+    theme: design.state.files.get(THEME_FILE)?.text ?? null,
+    parts: partsOf(design.state),
+    library: libraryOf(library),
+    code: codeOf(design.state),
+    assetUrl: addressIn(design),
     tailwindUrl: TAILWIND_PATH,
     marked: false,
     showTheme,
     ...(script === undefined ? {} : { script }),
   });
 
-/** One screen's page; null when the design has no such screen. */
+/** One screen's page, or a component's card; null when the design has no such file. */
 export const screenPage = (input: {
   readonly state: DesignState;
   readonly prefix: string;
+  /** The design it uses as its library, as it stands; null for none or one that is gone. */
+  readonly library: DesignPageRead | null;
   readonly screen: string;
   readonly showTheme: string | null;
 }): string | null => {
   const file = input.state.files.get(input.screen);
-  if (file === undefined || designFileKind(file.file) !== "screen") return null;
-  return composeIn(input.state, input.prefix, file.text, input.showTheme).document;
+  // A component's file draws as its card, so a component can be looked at beside the app's page.
+  const kind = file === undefined ? null : designFileKind(file.file);
+  if (file === undefined || (kind !== "screen" && kind !== "part")) return null;
+  return composeIn(input, input.library, file.text, input.showTheme).document;
 };
 
 /** Each screen tells the sheet how tall it is drawn, from inside its sandboxed frame. */
@@ -85,6 +123,7 @@ export const sheetPage = (input: {
   readonly path: string;
   readonly state: DesignState;
   readonly prefix: string;
+  readonly library: DesignPageRead | null;
   readonly showTheme: string | null;
 }): string => {
   const screens = [...input.state.files.values()]
@@ -94,7 +133,7 @@ export const sheetPage = (input: {
     const { head } = readScreen(file.text);
     const { width, height } = head;
     const scale = Math.min(1, SHEET_COLUMN / width);
-    const drawn = composeIn(input.state, input.prefix, file.text, input.showTheme, TELL_HEIGHT);
+    const drawn = composeIn(input, input.library, file.text, input.showTheme, TELL_HEIGHT);
     const shownHeight = height ?? UNMEASURED_SCREEN_HEIGHT;
     return `<figure>
   <figcaption>${escapeHtml(head.title || file.file)} <span>${escapeHtml(file.file)} · ${width}${height === null ? "" : ` × ${height}`}</span></figcaption>

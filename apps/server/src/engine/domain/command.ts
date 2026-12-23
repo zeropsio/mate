@@ -365,6 +365,16 @@ export type Command =
     }
   /** What the provider reports now of the usage of the account the agent is signed in to. */
   | { readonly _tag: "ProviderUsage"; readonly usage: ProviderUsageReport }
+  /**
+   * The designs' service saw a file of a design changed by this Mate's own agent (`AgentDesignWrites`),
+   * last written at `at`: every run of the conversation at work then drew it.
+   */
+  | {
+      readonly _tag: "AgentDrew";
+      readonly design: string;
+      readonly file: string;
+      readonly at: number;
+    }
   | {
       readonly _tag: "Answer";
       readonly requestId: RequestId;
