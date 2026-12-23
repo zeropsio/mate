@@ -5,7 +5,7 @@ import { shownHqMateDirectoryAtom, isListedMateEnvironment } from "@t3tools/clie
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { FolderPlusIcon } from "lucide-react";
-import { useId, useMemo } from "react";
+import { type ReactNode, useId, useMemo } from "react";
 
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -18,7 +18,12 @@ import {
 import { useProjects, useThreadShells } from "~/state/entities";
 import { useZeropsEnvironmentNames } from "~/zerops/useZeropsEnvironmentNames";
 import { chiefQuestion } from "@t3tools/client-runtime/zerops/chief";
-import { mateIdentityPose, zeropsMateAt } from "~/zerops/mateIdentities";
+import {
+  mateIdentityPose,
+  mateQuestion,
+  type ZeropsMateIdentity,
+  zeropsMateAt,
+} from "~/zerops/mateIdentities";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsMateDirectory } from "~/zerops/useZeropsMates";
@@ -37,9 +42,57 @@ import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { MateMark } from "../MateMark";
+import { draftHeroHeadlineKind } from "./DraftHeroHeadline.logic";
 import { MateFace } from "../zerops/primitives";
 import { mateFaceFor } from "@t3tools/client-runtime/data";
-import { draftHeroHeadlineKind } from "./DraftHeroHeadline.logic";
+
+/** The headline over a new conversation's box. */
+function DraftHeadline({
+  headingLabel,
+  kind,
+  children,
+}: {
+  readonly headingLabel: string | undefined;
+  readonly kind: ReturnType<typeof draftHeroHeadlineKind>;
+  readonly children: ReactNode;
+}) {
+  return (
+    <h1
+      aria-label={headingLabel}
+      // Its project still read: the line stands empty in its place, never "no project".
+      aria-hidden={kind === "reading" ? true : undefined}
+      className="mx-auto w-full max-w-5xl text-center font-normal text-title text-foreground tracking-tight sm:text-display"
+    >
+      {children}
+    </h1>
+  );
+}
+
+/** What stands over the box of a Mate nothing was asked yet: its face and its question. */
+export function MateQuestion({
+  mate,
+  question,
+}: {
+  readonly mate: ZeropsMateIdentity;
+  readonly question: string;
+}) {
+  const nowMs = useNowMs();
+  return (
+    <div className="flex flex-col items-center gap-5">
+      {/* As large as through its arrival, so it hands over in place; smaller in a short window. */}
+      <MateFace
+        className="size-draft-face"
+        shape={mate.shape}
+        size={64}
+        state={mateFaceFor(mate.connected, undefined, mateIdentityPose(mate, nowMs))}
+        tint={mate.tint}
+      />
+      <DraftHeadline headingLabel={undefined} kind="question">
+        {question}
+      </DraftHeadline>
+    </div>
+  );
+}
 
 interface DraftHeroHeadlineProps {
   readonly activeProjectRef: ScopedProjectRef | null;
@@ -79,8 +132,7 @@ export function DraftHeroHeadline({
       ? undefined
       : mate.chief === true
         ? chiefQuestion(mate.name, organization)
-        : `What do you want to build with ${mate.name}?`;
-  const nowMs = useNowMs();
+        : mateQuestion(mate);
   const navigate = useNavigate();
   const newProject = useNewProjectDoor();
   const onNewProject =
@@ -149,14 +201,13 @@ export function DraftHeroHeadline({
   const activeProjectDisplayName = activeProjectTitle ?? activeProjectGroup?.displayName ?? null;
   const hasResolvedProject = activeProjectTitle !== null;
   const canChooseProject = projectPickerEntries.length > 0;
-  // A Mate's question names no project: it waits for none to be read.
   const kind = draftHeroHeadlineKind({
-    hasResolvedProject: hasResolvedProject || mateAsks !== undefined,
+    hasResolvedProject,
     inEnvironment: activeProjectRef !== null,
     canChooseProject,
   });
   const selectorLabel = activeProjectDisplayName;
-  const questionNamesProject = kind === "question" && mateAsks === undefined;
+  const questionNamesProject = kind === "question";
   const inlineNewProject =
     !canChooseProject &&
     ((kind === "no-project" && showsNewProject) ||
@@ -265,8 +316,7 @@ export function DraftHeroHeadline({
     ? (selectorLabel ?? "Choose a project")
     : (activeProjectTitle ?? addProjectLabel);
   const headingLabel =
-    mateAsks ??
-    (kind === "reading"
+    kind === "reading"
       ? undefined
       : hasResolvedProject
         ? whoLivesHere?.kind === "unknown"
@@ -274,32 +324,17 @@ export function DraftHeroHeadline({
           : `What should we build in ${projectSelectorText}?`
         : canChooseProject || inlineNewProject
           ? `${projectSelectorText} to start`
-          : noProjectHeading);
+          : noProjectHeading;
 
+  // A Mate's question names no project: it waits for none to be read.
+  if (mate !== undefined && mateAsks !== undefined)
+    return <MateQuestion mate={mate} question={mateAsks} />;
   return (
     <div className="flex flex-col items-center gap-5">
-      {mate === undefined ? (
-        <MateMark playful className="h-16 w-auto sm:h-[72px]" />
-      ) : (
-        // As large as through its arrival, so it hands over in place; smaller in a short window.
-        <MateFace
-          className="size-draft-face"
-          shape={mate.shape}
-          size={64}
-          state={mateFaceFor(mate.connected, undefined, mateIdentityPose(mate, nowMs))}
-          tint={mate.tint}
-        />
-      )}
+      <MateMark playful className="h-16 w-auto sm:h-[72px]" />
       <div className="w-full">
-        <h1
-          aria-label={headingLabel}
-          // Its project still read: the line stands empty in its place, never "no project".
-          aria-hidden={kind === "reading" ? true : undefined}
-          className="mx-auto w-full max-w-5xl text-center font-normal text-title text-foreground tracking-tight sm:text-display"
-        >
-          {mateAsks !== undefined ? (
-            mateAsks
-          ) : kind === "reading" ? (
+        <DraftHeadline headingLabel={headingLabel} kind={kind}>
+          {kind === "reading" ? (
             "\u00a0"
           ) : hasResolvedProject ? (
             whoLivesHere?.kind === "unknown" ? (
@@ -313,7 +348,7 @@ export function DraftHeroHeadline({
           ) : (
             noProjectHeading
           )}
-        </h1>
+        </DraftHeadline>
         {inlineNewProject && newProjectWhy !== undefined ? (
           <Text
             className="mt-2 text-center"

@@ -60,6 +60,8 @@ it("MN280: A linked Mate waits for its whole conversation list and its project b
     [{ listed: false }, "loading"],
     [{ project: null }, "loading"],
     [{}, "starting-first-conversation"],
+    [{ authSettled: false }, "starting-first-conversation"],
+    [{ authSettled: false, signIn: needsSignIn }, "loading"],
   ] as const;
   for (const [facts, kind] of rows) expect(read(initialMatePageOpening, facts).kind).toBe(kind);
 });
@@ -95,7 +97,7 @@ it("MN283: A watcher of a Mate without a conversation waits for an operator and 
   ).toMatchObject({ kind: "needs-sign-in", conversation: null });
 });
 
-// witness: apps/web/src/zerops/matePageOpening.ts | if (!input.authSettled) return waiting; → if (!input.authSettled && input.thread === null) return waiting;
+// witness: apps/web/src/zerops/matePageOpening.ts | if (!signInSettled) return waiting; → if (!signInSettled && input.thread === null) return waiting;
 it("MN284: An existing conversation takes over only once its detail and the Mate's sign-in have been read", () => {
   const rows = [
     [{ route: "link", authSettled: true, detailReady: true }, "link"],

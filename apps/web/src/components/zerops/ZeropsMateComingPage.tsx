@@ -93,6 +93,7 @@ import {
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { stageSpeaks } from "~/zerops/mateOpeningStage";
+import { MateQuestion } from "../chat/DraftHeroHeadline";
 import { ConversationFooterStandIn } from "./ConversationFooterStandIn";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
@@ -126,6 +127,7 @@ import {
   mateStageAwake,
   zeropsMateAt,
   zeropsMateIdentityOf,
+  mateQuestion,
   type ZeropsMateIdentity,
 } from "~/zerops/mateIdentities";
 import { readMateMemory, rememberedMateOf } from "~/zerops/mateIdentityMemory";
@@ -168,6 +170,7 @@ import {
 import { readyConversationPlace } from "~/zerops/mateAddress";
 import type { DraftId } from "~/composerDraftId";
 import { DraftConversation } from "~/routes/-draftConversation";
+import { useAwaitsFirstWords } from "~/zerops/aheadConversation";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
 import { MatePageConversationStage } from "./MatePageConversationStage";
 import { useUsualAgent } from "~/zerops/useUsualAgent";
@@ -681,6 +684,7 @@ function ExistingMateComingPage({
   const environmentId = mateConversationEnvironment(link, candidate);
   const threads = useThreadShells();
   const hqMain = useHqMainChats()(projectId);
+  const awaitsFirstWords = useAwaitsFirstWords(projectId);
   const primaryId = useMemo(
     () =>
       environmentId === null
@@ -1097,13 +1101,27 @@ function ExistingMateComingPage({
   // will draw it: a switch here from a conversation keeps it on screen. A new Mate holds it back
   // for its stand-up; one that cannot be opened has nothing to write to.
   const standsInComposer =
-    (opening.kind === "loading" || opening.kind === "link" || opening.kind === "ready") &&
+    (opening.kind === "loading" ||
+      opening.kind === "link" ||
+      opening.kind === "starting-first-conversation" ||
+      opening.kind === "ready") &&
     shown === undefined &&
     page?.kind !== "unreachable" &&
     page?.kind !== "no-container";
   // What the Mate is on, as its menu row says it: its conversation's own once its conversations
   // are read, else HQ's last word of it.
   const standInSubject = liveActivity?.subject ?? toldActivity?.subject ?? null;
+  // HQ says nothing was asked yet, and this person may ask: its question and its box stand from the
+  // first frame where its draft will draw them.
+  const nothingAsked =
+    awaitsFirstWords &&
+    threadRef === null &&
+    standsInComposer &&
+    !fromBirth &&
+    !isChief &&
+    shownMate !== null &&
+    offer.write === true &&
+    (opening.kind !== "link" || linkOnlyOpening);
   // Its app bar stands with the composer, as its conversation's header will draw it: a switch from
   // another conversation keeps a bar over the page from its first frame to the hand-over. Its
   // environment is the one its link opens, and until the link is made (a first visit in this tab)
@@ -1343,7 +1361,17 @@ function ExistingMateComingPage({
       <MateComingFrame
         composer={
           chiefRegistration === null && keyRefusedView === null && standsInComposer ? (
-            <ConversationFooterStandIn draft={draft} />
+            <ConversationFooterStandIn
+              draft={draft}
+              question={
+                nothingAsked ? (
+                  <MateQuestion
+                    mate={{ ...shownMate, connected: true }}
+                    question={mateQuestion(shownMate)}
+                  />
+                ) : undefined
+              }
+            />
           ) : null
         }
         bar={chiefRegistration === null && keyRefusedView === null ? standInBar : null}
@@ -1378,6 +1406,7 @@ function ExistingMateComingPage({
             }}
             arrivalView={opening.kind === "link" && !linkOnlyOpening ? view : null}
             held={conversationHeld}
+            nothingAsked={nothingAsked}
           />
         )}
       </MateComingFrame>

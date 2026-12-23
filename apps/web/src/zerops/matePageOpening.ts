@@ -142,9 +142,13 @@ function followEvidence(state: MatePageOpening, input: OpeningEvidence): MatePag
   }
   if (state.kind === "failed") return state;
   const waiting = state.kind === "loading" ? state : ({ kind: "loading", draft } as const);
-  if (!input.authSettled) return waiting;
-
   const needsSignIn = mateSignInNeeded(input.signIn);
+  // A first conversation needs only the verdict, which HQ gives: its agents' sign-in is read for the
+  // stage that offers one.
+  const signInSettled =
+    input.authSettled || (input.thread === null && input.signIn.kind !== "unknown" && !needsSignIn);
+  if (!signInSettled) return waiting;
+
   const existing: ExistingConversation | null =
     input.thread === null ? null : { kind: "existing", thread: input.thread };
   // An arriving thread wins over a draft we prepared while the shell was empty.

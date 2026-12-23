@@ -43,6 +43,8 @@ type OpeningProps = {
    * and only carries a sequence on where one is under way.
    */
   readonly children?: ReactElement<{ readonly faceSlot?: MateFaceSlot }> | undefined;
+  /** Nothing was asked yet: the wait draws no conversation's outline. */
+  readonly nothingAsked?: boolean | undefined;
   readonly name: string | undefined;
   readonly mate: Pick<
     ZeropsMateIdentity,
@@ -373,6 +375,7 @@ function OpeningStage({
   readPending,
   children,
   refusal,
+  nothingAsked,
 }: OpeningProps) {
   const opening = use(Opening);
   const layer = use(OpeningLayer);
@@ -411,7 +414,12 @@ function OpeningStage({
   const content = (
     <>
       {waits ? (
-        <OpeningWaitStage name={name} projectId={mate?.projectId} refusal={refusal} />
+        <OpeningWaitStage
+          name={name}
+          nothingAsked={nothingAsked}
+          projectId={mate?.projectId}
+          refusal={refusal}
+        />
       ) : null}
       {opening !== null ? (
         <div className="pointer-events-none absolute inset-0 z-10" ref={ref} />
@@ -434,10 +442,12 @@ function OpeningStage({
 
 function OpeningWaitStage({
   name,
+  nothingAsked,
   projectId,
   refusal,
 }: {
   readonly name: string | undefined;
+  readonly nothingAsked: boolean | undefined;
   readonly projectId: string | undefined;
   readonly refusal: string | undefined;
 }) {
@@ -449,7 +459,9 @@ function OpeningWaitStage({
     },
     [waits],
   );
-  return <ConversationWait name={name} refusal={refusal} waited={waited} />;
+  return (
+    <ConversationWait name={name} nothingAsked={nothingAsked} refusal={refusal} waited={waited} />
+  );
 }
 
 function OpeningSequence({

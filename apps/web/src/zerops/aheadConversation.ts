@@ -3,6 +3,9 @@
  * own composer stand from the press, and its words come into their place. The Mate's own row takes
  * over the moment it is read.
  */
+import { mateSignInNeeded } from "@t3tools/client-runtime/zerops/mateSignIn";
+import { hqMainChatsAtom } from "../state/zerops";
+import { useMateSignIn } from "./useMateSignIn";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
@@ -114,4 +117,14 @@ export function FocusAhead({ onStand }: { readonly onStand: () => void }) {
     return stop;
   }, [onStand]);
   return null;
+}
+
+/**
+ * Whether a Mate only waits for its first words: HQ's menu read that it has no main chat, and says
+ * its agents need no sign-in.
+ */
+export function useAwaitsFirstWords(projectId: string): boolean {
+  const mate = useAtomValue(hqMainChatsAtom)[projectId];
+  const signIn = useMateSignIn(projectId);
+  return mate?.none === true && signIn.kind !== "unknown" && !mateSignInNeeded(signIn);
 }

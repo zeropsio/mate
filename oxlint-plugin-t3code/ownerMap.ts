@@ -142,7 +142,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // A conversation shown before its Mate has answered: named by what HQ has read of it.
     concept: "a conversation ahead of its Mate",
     owner: [`${WEB}/zerops/aheadConversation.ts`],
-    answer: ["useShownThreadShell", "aheadShell", "FocusAhead"],
+    answer: ["useShownThreadShell", "aheadShell", "FocusAhead", "useAwaitsFirstWords"],
     derive: [],
   },
   {

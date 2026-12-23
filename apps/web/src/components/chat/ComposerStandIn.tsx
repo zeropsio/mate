@@ -20,18 +20,29 @@ import { heldDraftRuns } from "./ComposerRoom.logic";
 export function ComposerStandInDock({
   children,
   held = false,
+  question,
 }: {
   readonly children: ReactNode;
   /** The room held unseen (`ComposerRoomHeld`). */
   readonly held?: boolean;
+  /** What stands over the box of a Mate nothing was asked yet: both mid-page, as its draft draws them. */
+  readonly question?: ReactNode;
 }) {
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-6 sm:pt-7"
+      className={cn(
+        "pointer-events-none absolute",
+        question === undefined
+          ? "inset-x-0 bottom-0 z-20 pt-6 sm:pt-7"
+          : "inset-0 z-20 flex items-center pt-draft-lead",
+      )}
       data-composer-stand-in=""
     >
       <div className="w-full ps-(--workspace-gutter-start) pe-(--workspace-gutter-end)">
         <div className="pointer-events-auto relative z-10">
+          {question === undefined ? null : (
+            <div className="absolute inset-x-0 bottom-full pb-9">{question}</div>
+          )}
           <div className="relative">
             <div
               data-room-held={held ? "" : undefined}
@@ -60,7 +71,14 @@ export function ComposerStandInDock({
  * composer or someone else's strip, takes its place without the page moving or anything taken
  * back.
  */
-export function ComposerRoomHeld({ draft = "" }: { readonly draft?: string }) {
+export function ComposerRoomHeld({
+  draft = "",
+  open = false,
+}: {
+  readonly draft?: string;
+  /** Unfolded at a phone's width too, as a new conversation's composer comes. */
+  readonly open?: boolean;
+}) {
   return (
     <div aria-hidden className="mx-auto w-full min-w-0 max-w-3xl" data-composer-room-held="">
       <div className="relative">
@@ -68,13 +86,20 @@ export function ComposerRoomHeld({ draft = "" }: { readonly draft?: string }) {
           {/* At a phone's width the composer comes folded to one line: its room is that line's,
               where the open composer's room stood 98 px taller and the conversation dropped by
               that as the composer came. */}
-          <div className="flex items-center justify-between gap-2 px-3 py-2 sm:hidden">
+          <div
+            className={cn(
+              "flex items-center justify-between gap-2 px-3 py-2 sm:hidden",
+              open && "hidden",
+            )}
+          >
             <span className={cn("min-w-0 flex-1 truncate", COMPOSER_PROMPT_TYPE_CLASS_NAME)}>
               &nbsp;
             </span>
             <span className="size-8 shrink-0" />
           </div>
-          <div className="relative px-3 pt-3.5 pb-2 max-sm:hidden sm:px-4 sm:pt-4">
+          <div
+            className={cn("relative px-3 pt-3.5 pb-2 sm:px-4 sm:pt-4", !open && "max-sm:hidden")}
+          >
             <div className={COMPOSER_PROMPT_TYPE_CLASS_NAME}>
               {/* The draft laid out as the editor will lay it out (`heldDraftRuns`), unseen. */}
               <div
@@ -103,7 +128,12 @@ export function ComposerRoomHeld({ draft = "" }: { readonly draft?: string }) {
               </div>
             </div>
           </div>
-          <div className="flex min-w-0 flex-nowrap items-center justify-end gap-2 pt-1.5 pe-3 pb-3 ps-3.5 max-sm:hidden">
+          <div
+            className={cn(
+              "flex min-w-0 flex-nowrap items-center justify-end gap-2 pt-1.5 pe-3 pb-3 ps-3.5",
+              !open && "max-sm:hidden",
+            )}
+          >
             <span className="size-9 shrink-0 sm:size-8" />
           </div>
         </div>

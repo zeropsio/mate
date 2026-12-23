@@ -413,6 +413,7 @@ export const hqMainChatsAtom = Atom.make((get) => {
       id,
       {
         read: mate.main !== undefined,
+        none: mate.main === null,
         chat:
           mate.identity?.environmentId === undefined || !mate.main
             ? undefined
