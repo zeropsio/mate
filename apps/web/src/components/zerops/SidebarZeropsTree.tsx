@@ -134,7 +134,7 @@ import { applicationChangeStandings, type ReleaseWaiting } from "./SidebarProjec
 import { SidebarSelectedBand, slideSelectedBandTo } from "./SidebarSelectedBand";
 import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
-import { MateFace, WorkRing } from "./primitives";
+import { MateFace } from "./primitives";
 import { groupNameUnread } from "./ZeropsGroupTree.logic";
 import { STOP_ARM_MS, stopArmStep, type StopArm, type StopArmEvent } from "./SidebarStopArm.logic";
 import {
@@ -2772,22 +2772,21 @@ function MateRowView<T extends RosterCandidate>({
             >
               {/* Until its socket answers the face stands in idle or asleep, the
                   row's words as this browser remembered them: a Mate found
-                  waiting then is not arriving at it. */}
+                  waiting then is not arriving at it. It works, itself or its crews, as long as
+                  its clock runs: the ring. */}
               <MateFace
                 className={kid ? "size-7" : "size-9"}
                 cues={face.cues}
                 greets
                 known={known}
                 restarting={face.restarting}
+                ring={time.slot.kind === "clock"}
+                ringQuiet={notYours}
                 shape={shape}
                 size={kid ? 24 : 32}
                 state={view.face}
                 tint={tint}
               />
-            </span>
-            {/* It works, itself or its crews, as long as its clock runs: the one turning ring. */}
-            <span className={kid ? "absolute inset-1" : "absolute inset-0"}>
-              <WorkRing on={time.slot.kind === "clock"} quiet={notYours} />
             </span>
             {badge === null ? null : <MateOwnerMark seat={badge} />}
           </span>

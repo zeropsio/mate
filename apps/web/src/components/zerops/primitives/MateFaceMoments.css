@@ -3025,7 +3025,7 @@
 
   /* Pacing is its work: the working turn and glance give way to it. */
   [data-zerops-primitive="mate-face"][data-mate-face-pacing]
-    :is([data-mate-face-body], [data-mate-face-glance]) {
+    :is([data-mate-face-body], [data-mate-face-glance], [data-work-ring-level]) {
     animation: none;
   }
 

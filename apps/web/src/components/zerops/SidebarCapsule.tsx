@@ -63,7 +63,7 @@ function ChiefFace({ chief }: { readonly chief: CapsuleChief }) {
     <span className="relative grid size-7 flex-none place-items-center">
       {/* A step nearer than around a face: the capsule's edge and the word stand close. */}
       <span className="absolute inset-0.5">
-        <WorkRing on={chief.works || chief.setup === "running"} />
+        <WorkRing around="mark" on={chief.works || chief.setup === "running"} size={24} />
       </span>
       <MateMark
         awake

@@ -52,6 +52,27 @@ function MateFaceSpecimens() {
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
+      <SpecimenBlock
+        note="The line keeps to the face's own outline and turns with it; its bright third travels round."
+        title="At work"
+      >
+        <SpecimenGrid>
+          {MATE_SHAPE_IDS.map((shape, at) => (
+            <Specimen key={shape} label={specimenLabel({ ring: true, shape, size: 32 })}>
+              <MateFace ring shape={shape} size={32} state="working" tint={MATE_TINT_IDS[at]!} />
+            </Specimen>
+          ))}
+          <Specimen label={specimenLabel({ mark: true, ring: true, size: 32 })}>
+            <MateFace mark ring size={32} state="working" tint="amber" />
+          </Specimen>
+          <Specimen
+            label={specimenLabel({ ring: true, ringQuiet: true, size: 32 })}
+            note="A colleague's Mate"
+          >
+            <MateFace ring ringQuiet size={32} state="working" tint="slate" />
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
       <SpecimenBlock note="Brief moments a face plays, not states it rests in." title="Moments">
         <SpecimenGrid>
           <Specimen

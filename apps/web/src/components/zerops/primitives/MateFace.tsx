@@ -26,6 +26,7 @@ import { cn } from "~/lib/utils";
 
 import { MateMark } from "../../MateMark";
 
+import { WorkRing } from "./WorkRing";
 import { trackGaze, type GazeHost } from "./mateFaceGaze.logic";
 import {
   cueMoments,
@@ -144,6 +145,13 @@ type MateFaceProps = Omit<React.ComponentProps<"span">, "children"> & {
    * width), or its own width when `true`. With reduced motion, the still state.
    */
   readonly paces?: boolean | number | undefined;
+  /**
+   * Whether it, or whoever works for it, works now: the line around its own outline (`WorkRing`).
+   * Absent where the face never says so.
+   */
+  readonly ring?: boolean | undefined;
+  /** The line in the menu's grey, around a colleague's Mate. */
+  readonly ringQuiet?: boolean | undefined;
   /** A large face alone on its page: its eyes follow the person's pointer (`trackGaze`). */
   readonly tracks?: boolean | undefined;
 };
@@ -289,11 +297,14 @@ function MateFace({ mark, ...props }: MateFaceProps) {
     <span
       aria-hidden="true"
       className={cn(
-        "relative grid shrink-0 place-items-center",
+        "relative grid shrink-0 grid-rows-[100%] place-items-center",
         SIZE_CLASS[props.size ?? 24],
         props.className,
       )}
     >
+      {props.ring === undefined ? null : (
+        <WorkRing around="mark" on={props.ring} quiet={props.ringQuiet} size={props.size ?? 24} />
+      )}
       <MateMark awake className="h-full w-auto" playful state={props.state} />
     </span>
   );
@@ -313,6 +324,8 @@ function MateShapeFace({
   onRestartCycle,
   paces = false,
   tracks = false,
+  ring,
+  ringQuiet,
   style,
   ...props
 }: MateFaceProps) {
@@ -381,6 +394,9 @@ function MateShapeFace({
       <span data-mate-face-moment-box="" key={player.runs}>
         <span data-mate-face-hop="">
           <span data-mate-face-body="">
+            {ring === undefined ? null : (
+              <WorkRing around={shapeId} on={ring} quiet={ringQuiet} size={size} />
+            )}
             <svg data-mate-face-layer="" viewBox={MATE_FACE.viewBox}>
               <path className={TINT_CLASS[tint]} d={shape.d} />
             </svg>

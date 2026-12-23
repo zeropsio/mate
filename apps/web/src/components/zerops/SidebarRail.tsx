@@ -55,7 +55,7 @@ import { mateRunOf } from "./mateFaceLine.logic";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { RailTip } from "./SidebarRailTip";
 import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
-import { MateFace, WorkRing } from "./primitives";
+import { MateFace } from "./primitives";
 import {
   mateAutomation,
   comingWaitsOnMaker,
@@ -370,14 +370,13 @@ function RailFace({ mate, kid = false }: { readonly mate: RailMate; readonly kid
           className={kid ? "size-7" : "size-9"}
           greets
           known={mate.known}
+          ring={mate.works}
+          ringQuiet={mate.badge !== null}
           shape={mate.shape}
           size={kid ? 24 : 32}
           state={mate.face}
           tint={mate.tint}
         />
-      </span>
-      <span className={kid ? "absolute inset-1" : "absolute inset-0"}>
-        <WorkRing on={mate.works} quiet={mate.badge !== null} />
       </span>
       {mate.badge === null ? null : <MateOwnerMark seat={mate.badge} />}
       <RailDotMark dot={mate.dot} kid={kid} />

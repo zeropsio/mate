@@ -31,7 +31,7 @@ import { Dot } from "../../ui/dot";
 import { Separator } from "../../ui/separator";
 import { Text } from "../../ui/text";
 import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
-import { FaceCluster, MateFace, WorkRing } from "../primitives";
+import { FaceCluster, MateFace } from "../primitives";
 
 /** How many crewmates stand whole, and how many crews as their marks; the rest are counted. */
 const FACES = 8;
@@ -54,13 +54,13 @@ export function CrewLight({
         <MateFace
           className="size-5"
           greets
+          ring={face.state === "working"}
           shape={face.shape}
           size={20}
           state={face.state}
           tint={face.tint}
         />
       </span>
-      <WorkRing on={face.state === "working"} />
       {face.state === "needs" ? <Dot corner="top-end" tone="warning" /> : null}
     </span>
   );

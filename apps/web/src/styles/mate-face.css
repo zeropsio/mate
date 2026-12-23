@@ -68,6 +68,12 @@
   transform-origin: var(--mate-face-origin, 50% 50%);
 }
 
+/* The ring turns with the body that carries it; what travels along it is turned back as far. */
+[data-work-ring-level] {
+  --mate-face-turn-way: -1;
+  transform-origin: var(--work-ring-origin, 50% 50%);
+}
+
 /* It hops from its feet. */
 [data-mate-face-hop] {
   transform-origin: 50% 96%;
@@ -124,7 +130,7 @@
   /* Each Mate's beat is an offset inside the loop's rest (the turn rests
      for its first 1.32 s, the glance for its first 1.68 s), so a Mate that
      starts work starts still, never mid-turn. */
-  [data-mate-face-state="working"] [data-mate-face-body] {
+  [data-mate-face-state="working"] :is([data-mate-face-body], [data-work-ring-level]) {
     animation: mate-face-turn 2.4s infinite;
     animation-delay: calc(var(--mate-face-phase, 0) * -0.18s);
   }
@@ -167,7 +173,7 @@
     animation-timing-function: var(--ease-spring);
   }
   100% {
-    rotate: var(--mate-face-step, 0deg);
+    rotate: calc(var(--mate-face-step, 0deg) * var(--mate-face-turn-way, 1));
   }
 }
 
