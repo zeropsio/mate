@@ -20,7 +20,8 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { VaultAddCard } from "./VaultEditors";
-import { useProjectVault, useVaultWriter } from "./VaultPanelContainer";
+import { useProjectVault } from "~/zerops/useProjectVault";
+import { useVaultWriter } from "./VaultPanelContainer";
 import { refusalWords, vaultName } from "./vault.logic";
 import { noticeDoor } from "~/lib/notices";
 

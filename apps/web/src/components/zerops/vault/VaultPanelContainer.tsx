@@ -11,8 +11,6 @@
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
-  NOT_READ_VAULT,
-  vaultAtom,
   vaultImpact,
   vaultRestarts,
   type VaultChange,
@@ -21,8 +19,6 @@ import {
   type VaultView,
   type VaultWrite,
 } from "@t3tools/client-runtime/data";
-import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
 import { FileCodeIcon } from "lucide-react";
 import { useCallback, useMemo, useRef, type ComponentType } from "react";
 
@@ -32,16 +28,16 @@ import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useProjectFilePickerQuery, useProjectFileQuery } from "../../files/projectFilesQueryState";
 import { deployConfigPath, setupLine } from "./vaultGroups.logic";
-import { useAccountDataOptional, useDetailDemand } from "~/zerops/ZeropsAccountData";
+import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import { useZeropsEnvironmentProject } from "~/zerops/useZeropsEnvironmentProject";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { VaultPanelBody, type VaultPanelBodyProps, type VaultWriteOutcome } from "./VaultPanel";
+import { useProjectVault } from "~/zerops/useProjectVault";
 import { useServiceRestarts } from "~/zerops/useServiceRestarts";
 import { useSignedInVaultRun } from "~/zerops/vaultRun";
 import { useRestartReadersAtHq, type VaultSave } from "~/zerops/vaultRestartsAtHq";
 
-const UNREAD = Atom.make(NOT_READ_VAULT);
 const NOT_YET = () => undefined;
 
 /** Which Zerops project a vault is, with the organization that lists it. */
@@ -110,19 +106,6 @@ export function useVaultWriter(project: VaultProject | undefined, view: VaultVie
     [project, run, view],
   );
   return { run, write };
-}
-
-/**
- * One Zerops project's vault as the account reads it, held while its caller is drawn: the project's
- * variables, its services' variables and its process history (without which no reader's state is
- * known), shared with every other holder and let go by the last. Unread for `null`. A caller that
- * draws only the keys (`readers: false`) holds no history.
- */
-export function useProjectVault(projectId: string | null, readers = true): VaultView {
-  useDetailDemand("projectVariables", undefined, projectId);
-  useDetailDemand("serviceVariable", undefined, projectId);
-  useDetailDemand("process", "history", readers ? projectId : null);
-  return useAtomValue(projectId === null ? UNREAD : vaultAtom(projectId));
 }
 
 /** One project's vault, fed from the account. `onWritten` hears each write the platform took. */

@@ -1243,7 +1243,7 @@ export function workStep(row: WorkStepRow, reader: WorkStepReader): WorkStep {
     if (failed.includes("stage"))
       return cell("M2", { reason }, { ...primary(recovery("stage")), menu: askMate });
     if (failed.includes("release")) return cell("M14b", {}, { ...opts, composer: "none" });
-    if (mergeOnStage?.kind === "git" && stage?.tone !== undefined) {
+    if (mergeOnStage?.kind === "git" && stage?.tone !== undefined && stage.tone !== "attention") {
       const check = stage.check;
       return {
         ...cell(

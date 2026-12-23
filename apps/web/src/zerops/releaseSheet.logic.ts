@@ -38,6 +38,7 @@ import {
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import { effectsWithReasons, flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
+import type { ValueGap } from "@t3tools/client-runtime/zerops/stageLacks";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
 import { serviceKindWords } from "@t3tools/client-runtime/zerops";
@@ -456,6 +457,32 @@ export interface ReleaseValueStep {
   readonly write: ReleaseValueWrite;
 }
 
+/** One gap's write, kept with the gap: HQ stops naming it once the vault holds the value. */
+export interface ValueWriteHeld {
+  readonly gap: ValueGap;
+  readonly write: ReleaseValueWrite;
+}
+const NOT_WRITTEN: ReleaseValueWrite = { kind: "none" };
+
+/** The values a place lacks, by key; one written here stays said as added once its vault holds it. */
+export function valueStepsOf(
+  gaps: ReadonlyArray<ValueGap>,
+  writes: ReadonlyMap<string, ValueWriteHeld>,
+): ReadonlyArray<ReleaseValueStep> {
+  const lacking = new Map(gaps.map((gap) => [gap.id, gap]));
+  for (const [id, { gap, write }] of writes)
+    if (write.kind === "saved" && !lacking.has(id)) lacking.set(id, gap);
+  return [...lacking.values()]
+    .sort((left, right) => left.key.localeCompare(right.key))
+    .map(({ id, key, holder, readers }) => ({
+      id,
+      key,
+      holder,
+      readers,
+      write: writes.get(id)?.write ?? NOT_WRITTEN,
+    }));
+}
+
 /** The values the release still waits on: lacking, or written and not taken yet. */
 export const valuesLacking = (steps: ReadonlyArray<ReleaseValueStep>) =>
   steps.filter((step) => step.write.kind !== "saved");
@@ -515,7 +542,10 @@ export const RELEASE_VALUE_WORDS = {
  * and who else reads it there; under the key (`tip`) the same as a sentence; that it is there
  * (`said`); its press; and Zerops' own words where the write failed.
  */
-export function valueRowWords(step: ReleaseValueStep): {
+export function valueRowWords(
+  step: ReleaseValueStep,
+  placeName = "production",
+): {
   readonly vault: string;
   readonly tip: string;
   readonly said?: string;
@@ -523,7 +553,7 @@ export function valueRowWords(step: ReleaseValueStep): {
   readonly failed?: string;
 } {
   const place =
-    step.holder === null ? "production's vault" : `${step.holder}'s vault in production`;
+    step.holder === null ? `${placeName}'s vault` : `${step.holder}'s vault in ${placeName}`;
   const name = appVaultName(step.holder);
   // One service's own vault can feed another; the Shared vault feeds every app by its name.
   const others =

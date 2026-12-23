@@ -58,6 +58,7 @@ import {
 import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import { UNREAD_ENVIRONMENT_LINE, type HqJob, type UnreadEnvironment } from "./hq/environments.ts";
 import type { Shown } from "./knowledge/known.ts";
+import type { StageLacks } from "./stageLacks.ts";
 import { byNewest, type FlowPullRequest } from "./projectFlow.ts";
 import { shortCommit, type ReleaseGate } from "./release.ts";
 import {
@@ -223,6 +224,11 @@ export interface GroupFlowStop {
    * until it runs. `undefined` for one that runs, failed, or is no Stage.
    */
   readonly beingMade?: StageMade;
+  /**
+   * The values a Stage waits for: said ahead of what runs there. `undefined` while a deploy runs,
+   * it is still being made or its project is stopped, which are said first.
+   */
+  readonly lacks?: StageLacks;
 }
 
 export type GroupFlowProduction =
@@ -404,6 +410,13 @@ function withBeingMade(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlo
   return made === undefined ? stop : { ...stop, beingMade: made };
 }
 
+function withLacks(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlowStop {
+  const lacks = input.row?.lacks;
+  if (lacks === undefined || stop.beingMade !== undefined) return stop;
+  if (stop.state === "deploying" || input.projectStatus === "STOPPED") return stop;
+  return { ...stop, lacks };
+}
+
 function withFirstDeploy(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlowStop {
   if (input.row?.target?.kind === "git") return stop;
   // Only a stage that runs nothing, or nothing known yet, waits for a first deploy.
@@ -563,7 +576,9 @@ export function groupFlow(input: GroupFlowInput): GroupFlow {
     releaseSummary: input.release.summary,
     notLiveAtLeast: input.release.waitingAtLeast,
   };
-  const stops = input.stops.map((stop) => withBeingMade(withFirstDeploy(stopOf(stop), stop), stop));
+  const stops = input.stops.map((stop) =>
+    withLacks(withBeingMade(withFirstDeploy(stopOf(stop), stop), stop), stop),
+  );
   const stages = stops.filter((_, index) => input.stops[index]?.tier === "stage");
   const stagesById = new Map(stages.map((stop) => [stop.id, stop]));
   const mainStages = input.mainStages?.flatMap(({ id }) => {

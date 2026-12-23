@@ -35,6 +35,7 @@ import { hqAppDetail } from "./hqAppDetail.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { projectServices } from "./services.ts";
+import { serviceRestartsOf } from "./serviceRestarts.ts";
 import { serviceRuns } from "./serviceRuns.ts";
 import {
   canonicalStopRow,
@@ -245,6 +246,8 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
               repos: detail.repos,
               preflight: detail.preflight,
             },
+            restarting: (projectId) =>
+              read.derived(serviceRestartsOf, { orgId, projectId }) !== undefined,
           });
     const listedChanges = knownAppChanges(read, appId)?.changes;
     const changes =

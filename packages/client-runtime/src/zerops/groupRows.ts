@@ -23,6 +23,7 @@ import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { ReleaseRollout } from "@t3tools/shared/hqRelease";
 import type { HqStage } from "@t3tools/shared/hqStage";
+import type { StageLacks } from "./stageLacks.ts";
 
 import type { GroupEnvironmentTier } from "./groupEnvironments.ts";
 import type { HqJob, ServiceJobs } from "./hq/environments.ts";
@@ -72,6 +73,8 @@ export interface EnvironmentRow {
    * for the environment, which its writes take; absent before HQ carries it.
    */
   readonly stage?: StageOfRow;
+  /** The values a Stage waits for (`GroupEnvironmentRowInput.lacks`). */
+  readonly lacks?: StageLacks;
 }
 
 /** A Stage's facts as its row carries them: HQ's record and the environment's name there. */
@@ -274,6 +277,7 @@ export function environmentRowDisplay(input: {
   readonly release?: ReleaseRollout | null | undefined;
   /** A Zerops Stage's record, and HQ's name for its environment. */
   readonly stage?: HqStage | undefined;
+  readonly lacks?: StageLacks | undefined;
   readonly environment?: string | undefined;
 }): EnvironmentRow {
   const source = input.sources === "release" ? "release" : input.sources.join(" + ") || "—";
@@ -339,6 +343,7 @@ export function environmentRowDisplay(input: {
     ...(input.stage === undefined
       ? {}
       : { stage: { ...input.stage, environment: input.environment ?? input.name } }),
+    ...(input.lacks === undefined ? {} : { lacks: input.lacks }),
   };
 }
 

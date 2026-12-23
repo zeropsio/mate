@@ -439,6 +439,7 @@ function usePlaceWork({
     keyGap,
     firstDeploy,
     birth: stop.birth,
+    lacks: stop.lacks,
     notCreated,
   });
   // Running now — and nothing a running Stage says (the changes waiting on it, its deploys).

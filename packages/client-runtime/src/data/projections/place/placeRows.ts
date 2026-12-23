@@ -18,6 +18,12 @@ import type { UnmarkedDoor } from "../../../zerops/placeAddresses.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
 import { rolledBackDescription } from "../../../zerops/releaseCarried.ts";
 import { PLACE_STATE_WORDS } from "../../../zerops/phaseWords.ts";
+import {
+  STAGE_RESTARTING,
+  stageLacksState,
+  stageLacksWords,
+  type StageLacks,
+} from "../../../zerops/stageLacks.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { ApplicationFlowKey } from "../applicationFlow.ts";
@@ -101,6 +107,8 @@ export interface PlaceRowRead {
    * branch's head, where HQ carries its source; none on Production.
    */
   readonly source?: PlaceSource | undefined;
+  /** The values a Stage waits for, while that is its state. */
+  readonly lacks?: StageLacks | undefined;
   /** The key of its page (`placeAnswers`): Mate runs it and the reader reaches it. */
   readonly page: string | undefined;
   /** Its project on Zerops, where the reader reads it there: the row's way to Platform. */
@@ -219,6 +227,8 @@ const BRIEF: Readonly<Record<string, string>> = {
   [PRODUCTION_FAILED]: "Failed",
 };
 
+const MISSING_BRIEF = "Missing";
+
 const word = (text: string, tone: StateTone, moving = false): PlaceStateWord => ({
   word: text,
   ...(BRIEF[text] === undefined ? {} : { brief: BRIEF[text] }),
@@ -314,6 +324,15 @@ function stateOf(
       return {
         state: word(production ? PLACE_ROW_WORDS.live : PLACE_ROW_WORDS.running, "success"),
       };
+    case "lacking":
+      return {
+        state: {
+          ...word(stageLacksState(chip.lacks ?? { missing: [], restarting: false }), "warning"),
+          brief: MISSING_BRIEF,
+        },
+      };
+    case "restarting":
+      return { state: word(STAGE_RESTARTING, "info", true) };
     case "releasing":
       return { state: word(PLACE_ROW_WORDS.deploying, "info", true) };
     case "creating":
@@ -405,11 +424,13 @@ function placeRow(
     why:
       back !== undefined
         ? rolledBackDescription(back)
-        : !production && facts.follows !== undefined
-          ? facts.follows
-          : !production && calm && facts.chip?.git === undefined
-            ? PLACE_ROW_WORDS.runsMerged
-            : undefined,
+        : facts.chip?.state === "lacking" && facts.chip.lacks !== undefined
+          ? stageLacksWords(facts.chip.lacks)
+          : !production && facts.follows !== undefined
+            ? facts.follows
+            : !production && calm && facts.chip?.git === undefined
+              ? PLACE_ROW_WORDS.runsMerged
+              : undefined,
     cause,
     raw,
     addresses: (open ?? []).slice(0, PLACE_ROW_ADDRESSES),
@@ -434,6 +455,7 @@ function placeRow(
         ? undefined
         : { branch: facts.chip.git.version ?? "", line: facts.chip.git.line },
     ...(production || facts.source === undefined ? {} : { source: facts.source }),
+    ...(facts.chip?.lacks === undefined ? {} : { lacks: facts.chip.lacks }),
     page: facts.key,
     projectId: facts.projectId,
     action:

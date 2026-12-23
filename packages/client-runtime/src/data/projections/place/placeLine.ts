@@ -30,6 +30,7 @@ import { nameUnderApp } from "../../../zerops/groups.ts";
 import type { Shown } from "../../../zerops/knowledge/known.ts";
 import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary.ts";
 import type { ReleaseFailure } from "../../../zerops/releaseFacts.ts";
+import { stageLacksSentence, type StageLacks } from "../../../zerops/stageLacks.ts";
 import { releaseLiveAt } from "../../../zerops/releaseEnded.ts";
 import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { changesCountWords } from "../../../zerops/projectAttention.ts";
@@ -139,6 +140,10 @@ export type ChipState =
   | "creating"
   | "empty"
   | "unverified"
+  /** A Stage whose services read a value its vault lacks (`lacks`). */
+  | "lacking"
+  /** That Stage while HQ restarts what reads the value it was given. */
+  | "restarting"
   /** The platform says neither serving nor stopped: `platform` names its word. */
   | "unknown";
 
@@ -168,6 +173,8 @@ export interface ProductionChip {
   readonly stages?: ReadonlyArray<{ readonly name: string; readonly state: ChipState }>;
   /** While unknown: the platform's word that keeps it so. */
   readonly platform?: PlatformBlock;
+  /** While lacking or restarting: the values. */
+  readonly lacks?: StageLacks;
 }
 
 type ChipView =
@@ -225,6 +232,10 @@ function stagePhrase({ name, state }: { readonly name: string; readonly state: C
     case "ok":
     case "waiting":
       return `${name} is healthy`;
+    case "lacking":
+      return `${name} is missing a value`;
+    case "restarting":
+      return `${name} is restarting`;
     case "releasing":
       return `${name} is deploying`;
     case "failed":
@@ -269,6 +280,11 @@ export function chipWords(chip: ProductionChip): string {
       return named(chip.readLine ?? "runtime not verified");
     case "unknown":
       return named(unknownWords(chip.platform));
+    case "lacking":
+    case "restarting":
+      return chip.lacks === undefined
+        ? `${tier} is missing a value`
+        : stageLacksSentence(tier, chip.lacks);
     case "ok":
       return named(healthyWord(chip));
     // What waits is the release's, said once on the heading's line: the place is healthy.
@@ -320,6 +336,7 @@ function chipOf(
     readonly changeCount?: number | undefined;
     readonly untold?: ReadonlyArray<string>;
     readonly platform?: PlatformBlock | undefined;
+    readonly lacks?: StageLacks | undefined;
   } = {},
 ): ChipView {
   return chipView({
@@ -338,6 +355,7 @@ function chipOf(
       : {}),
     ...(facts.untold === undefined || facts.untold.length === 0 ? {} : { untold: facts.untold }),
     ...(facts.platform === undefined ? {} : { platform: facts.platform }),
+    ...(facts.lacks === undefined ? {} : { lacks: facts.lacks }),
   });
 }
 
@@ -478,8 +496,8 @@ interface StageInput {
 
 /**
  * One stage, as a chip of its own would say it — what the stages' chip is made of, and what the
- * jump box says of each: down or stopped at once, from the platform; unknown while its last deploy
- * or how it serves is unread; then where its last deploy stands.
+ * jump box says of each: stopped, or missing a value with whatever that brings down; down from the
+ * platform; unknown while its last deploy or how it serves is unread; then where that deploy stands.
  */
 function stageStopChip(input: {
   readonly stop: GroupFlowStop;
@@ -489,8 +507,12 @@ function stageStopChip(input: {
   const { stop, serving } = input;
   if (stop.git !== undefined) return { kind: "chip", chip: gitChip("stage", stop.git) };
   const version = stageVersion(stop);
-  if (serving.kind === "down") return chipOf("stage", "down", { version });
   if (serving.kind === "stopped") return chipOf("stage", "stopped", { version });
+  if (stop.lacks !== undefined)
+    return chipOf("stage", stop.lacks.restarting ? "restarting" : "lacking", {
+      lacks: stop.lacks,
+    });
+  if (serving.kind === "down") return chipOf("stage", "down", { version });
   // Still being made: one word from the press until it runs, never the platform's "Unknown ·
   // weather Creating", "Not deployed yet" or "Checking what runs here…" (frame walk, 12-20).
   if (stop.beingMade !== undefined) return chipOf("stage", "creating");
@@ -517,8 +539,8 @@ function stageStopChip(input: {
 }
 
 /**
- * Several stages as one chip, in the worst state any of them is in: down, then a failed deploy,
- * then one deploying. Stopped or empty only where every one is; one stopped beside another that
+ * Several stages as one chip, in the worst state any of them is in: down, then missing a value,
+ * then a failed deploy, then one deploying or restarting. Stopped or empty only where every one is; one stopped beside another that
  * serves is nothing wrong.
  */
 function severalStages(
@@ -527,19 +549,23 @@ function severalStages(
   const states = stages.map(({ chip }) => chip.state);
   const state: ChipState = states.includes("down")
     ? "down"
-    : states.includes("unverified")
-      ? "unverified"
-      : states.includes("unknown")
-        ? "unknown"
-        : states.includes("failed")
-          ? "failed"
-          : states.includes("releasing")
-            ? "releasing"
-            : states.every((each) => each === "stopped")
-              ? "stopped"
-              : states.every((each) => each === "empty")
-                ? "empty"
-                : "ok";
+    : states.includes("lacking")
+      ? "lacking"
+      : states.includes("unverified")
+        ? "unverified"
+        : states.includes("unknown")
+          ? "unknown"
+          : states.includes("failed")
+            ? "failed"
+            : states.includes("releasing")
+              ? "releasing"
+              : states.includes("restarting")
+                ? "restarting"
+                : states.every((each) => each === "stopped")
+                  ? "stopped"
+                  : states.every((each) => each === "empty")
+                    ? "empty"
+                    : "ok";
   return {
     label: "stage",
     state,

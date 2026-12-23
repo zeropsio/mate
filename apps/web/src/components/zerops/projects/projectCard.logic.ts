@@ -20,6 +20,7 @@ import {
   type GroupFlowMate,
   type GroupFlowStop,
 } from "@t3tools/client-runtime/zerops";
+import { missingValues, stageLacksState } from "@t3tools/client-runtime/zerops/stageLacks";
 import { UNREAD_ENVIRONMENT_LINE } from "@t3tools/client-runtime/zerops/hq";
 import { stageStanding, type CanonicalProjectFlow } from "@t3tools/client-runtime/data";
 import {
@@ -44,13 +45,14 @@ import type {
 } from "../SidebarMateRow.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
+import { placeStateWord } from "../SidebarProductionChip.logic";
 import { NOT_IN_HQ_LINE } from "../ZeropsProjectRow.logic";
 
 /** At most this many Mates stand on a card; past it the quiet ones fold. */
 const CARD_MATES_SHOWN = 4;
 
-/** A place's dot: green running, amber failed, red down, blue releasing, hollow when none. */
-export type PlaceDot = "running" | "failed" | "down" | "releasing" | "none" | "unknown";
+/** A place's dot: green running, amber failed or missing a value, red down, blue releasing, hollow when none. */
+export type PlaceDot = "running" | "failed" | "lacking" | "down" | "releasing" | "none" | "unknown";
 
 /** One line at a card's foot: a place the code runs, by its name, in plain words, and its door. */
 export interface PlaceLine {
@@ -160,6 +162,16 @@ function stagePlaceLine(
       ...stageMakingLine(making, creation),
       trouble: false,
       nothingDeployed: true,
+    };
+  const lacks = chip?.lacks;
+  if (lacks !== undefined)
+    return {
+      ...base,
+      dot: lacks.restarting ? "releasing" : "lacking",
+      words: lacks.restarting
+        ? [placeStateWord("stage", "restarting")]
+        : [stageLacksState(lacks), missingValues(lacks.missing)],
+      trouble: false,
     };
   const serviceState =
     chip?.state === "down" || chip?.state === "stopped" || chip?.state === "unverified"

@@ -324,3 +324,37 @@ it("PJ-ROW-REMOVING: A place being removed says Being removed on Places, its own
     ["s4", "Being removed", undefined],
   ]);
 });
+
+const lacking = (restarting: boolean) => ({
+  missing: [
+    { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
+  ],
+  restarting,
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | : facts.chip?.state === "lacking" && facts.chip.lacks !== undefined → : facts.chip?.state === "stopped" && facts.chip.lacks !== undefined
+it("PJ-STAGELACKS: A Stage missing a value says so in amber and names the value with what reads it, and says Restarting once it was given, never that it runs the merged code; breaks: a Stage whose app answers 503 for want of a key reads Running", () => {
+  const row = (state: "lacking" | "restarting") => {
+    const read = rowOf(
+      placeRowsOf(
+        facts({
+          stages: [
+            place({
+              name: "Stage",
+              chip: { label: "stage", state, lacks: lacking(state === "restarting") },
+            }),
+          ],
+        }),
+      ),
+      "stage",
+    );
+    return [read?.state?.word, read?.state?.tone, read?.why, read?.lacks?.missing.length];
+  };
+  expect(row("lacking")).toEqual([
+    "Missing a value",
+    "warning",
+    "Missing SMTP_KEY, read by web",
+    1,
+  ]);
+  expect(row("restarting")).toEqual(["Restarting", "info", undefined, 1]);
+});

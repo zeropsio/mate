@@ -4,7 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { Loading } from "~/components/ui/loading";
 import { Text } from "~/components/ui/text";
 import { PlaceAddressesPage } from "~/components/zerops/addresses/PlaceAddressesPage";
-import { ProjectVaultPanel, useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
+import { ProjectVaultPanel } from "~/components/zerops/vault/VaultPanelContainer";
+import { useProjectVault } from "~/zerops/useProjectVault";
 import { useAccountDataOptional } from "~/zerops/accountData";
 
 import { SettingsSubPage } from "../SettingsSubPage";

@@ -18,8 +18,8 @@ import {
 import type { PlaceLine } from "../projects/projectCard.logic";
 import { PLACE_RUNNING_WORD } from "../SidebarProductionChip.logic";
 
-/** A place's dot tone, as a `Badge` tone: running green, under way blue, broken red, else grey. */
-type PlaceTone = "success" | "info" | "danger" | "neutral";
+/** A place's dot tone, as a `Badge` tone: running green, under way blue, missing a value amber, broken red, else grey. */
+type PlaceTone = "success" | "info" | "warning" | "danger" | "neutral";
 
 interface PlaceLineView {
   /** "Production"; a stage by its own name, capitalised (`environmentTitle`). */
@@ -33,7 +33,7 @@ interface PlaceLineView {
     | {
         readonly word: string;
         readonly folds?: string | undefined;
-        readonly tone: "danger" | "info";
+        readonly tone: "danger" | "warning" | "info";
       }
     | undefined;
   /** The calm state's word ("Running"), said only where the line stands without its name. */
@@ -69,6 +69,16 @@ export function placeLineView(line: PlaceLine): PlaceLineView {
         facts: calm ? rest : first === undefined ? [] : [first, ...rest],
       };
     }
+    case "lacking":
+      // What runs there is not said beside it: it cannot serve without the value.
+      return {
+        ...place,
+        addressLine: addressLine.slice(0, 1),
+        tone: "warning",
+        pill: first === undefined ? undefined : { word: first, tone: "warning" },
+        state: undefined,
+        facts: rest,
+      };
     case "failed":
     case "down":
       return {

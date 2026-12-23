@@ -8,6 +8,7 @@
  * card does, so a place and a Mate say the same on both; nothing on it is said twice.
  */
 import { Link, useRouterState } from "@tanstack/react-router";
+import { placePageLocation } from "~/components/settingsNext/settingsNext.logic";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
 
@@ -403,12 +404,26 @@ function ProjectPlaces<T>({
       />
     );
   };
+  /** *Add value* on a Stage that misses one: its page holds the field. */
+  const valueVerb = (line: PlaceLineData, projectId = line.projectId) =>
+    line.dot !== "lacking" || projectId === undefined ? undefined : (
+      <Button
+        render={<Link {...placePageLocation(groupId, projectId)} />}
+        size="sm"
+        variant="secondary"
+      >
+        Add value
+      </Button>
+    );
   /**
-   * A place row's verb before its doors: its fix where it is not well, the release's progress, or
-   * a behind Stage's Update.
+   * A place row's verb before its doors: its fix where it is not well, the value it misses, the
+   * release's progress, or a behind Stage's Update.
    */
   const placeVerb = (line: PlaceLineData, projectId?: string) =>
-    fixVerb(line) ?? progressVerb(line) ?? updateVerb(line, projectId);
+    fixVerb(line) ??
+    valueVerb(line, projectId) ??
+    progressVerb(line) ??
+    updateVerb(line, projectId);
   /** A place HQ has told, that is no Git place and has something deployed, has Sites. */
   const sited = (line: PlaceLineData, environmentId: string | undefined) =>
     environmentId !== undefined && line.git === undefined && line.nothingDeployed !== true;

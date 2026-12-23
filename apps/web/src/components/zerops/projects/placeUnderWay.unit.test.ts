@@ -145,3 +145,30 @@ it("ARR-PLACE-RELEASE-RUNS: Production with a release on its way is not under wa
     placeUnderWay({ kind: "production", words: ["v0.1.5 goes live"], run: { done: 2, total: 4 } }),
   ).toBe(false);
 });
+
+// witness: apps/web/src/components/zerops/projects/projectCard.logic.ts | dot: lacks.restarting ? "releasing" : "lacking", → dot: "running",
+it("ARR-PLACE-LACKS: The Board's and a card's line for a Stage missing a value says so with the value's name under an amber dot, and Restarting… once it was given; breaks: the Board says Running with a green dot over an app that answers 503", () => {
+  const missing = [
+    { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
+  ];
+  const lineOf = (restarting: boolean) => {
+    const lacks = { missing, restarting };
+    const [stage] = placeLines({
+      flow: {
+        stages: [{ id: "s", name: "Stage", lacks }],
+        production: { kind: "absent" },
+      } as never,
+      lines: {
+        places: {
+          s: {
+            chip: { label: "stage", state: restarting ? "restarting" : "lacking", lacks },
+            down: [],
+          },
+        },
+      } as never,
+    });
+    return [stage?.dot, stage?.words];
+  };
+  expect(lineOf(false)).toEqual(["lacking", ["Missing a value", "SMTP_KEY, read by web"]]);
+  expect(lineOf(true)).toEqual(["releasing", ["Restarting…"]]);
+});

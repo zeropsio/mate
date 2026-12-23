@@ -261,3 +261,25 @@ it("PJ-STAGE-MADE-MARK: A project's menu row marks a Stage being created quietly
   });
   expect(sites({ stages: [stop("s2", "Stage 2"), qa] }).tag).toBeUndefined();
 });
+
+// witness: packages/client-runtime/src/data/projections/project/projectSites.ts | lacks?.restarting === false → lacks?.restarting === undefined
+it("PJ-STAGELACKS-MENU: A project's menu row says in amber that its Stage misses a value, by its name, and while its readers restart that it is busy, not that something is wrong; breaks: nobody learns from the menu that a merge waits for their value", () => {
+  const missing = [
+    { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
+  ];
+  const tagOf = (restarting: boolean) => {
+    const chip = {
+      label: "stage" as const,
+      state: restarting ? ("restarting" as const) : ("lacking" as const),
+      lacks: { missing, restarting },
+    };
+    const lines = {
+      ...NO_LINES,
+      places: { stage: { chip, down: [] } },
+    } as unknown as PlaceLineRead;
+    return sites({ lines, stages: [stop("stage", "Stage")] }).tag;
+  };
+  expect([tagOf(false)?.word, tagOf(false)?.tone]).toEqual(["Missing a value", "amber"]);
+  expect(tagOf(false)?.sentence).toContain("missing SMTP_KEY, read by web");
+  expect(tagOf(true)?.word).toBe("Restarting");
+});

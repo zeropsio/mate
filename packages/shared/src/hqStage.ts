@@ -9,6 +9,7 @@
 import * as Schema from "effect/Schema";
 
 import { HqFollowSetting, type HqFollowValue } from "./hqFollow.ts";
+import { ReleaseVaultGap } from "./hqRelease.ts";
 
 /** What a Stage builds from: `main`, or a branch people push to. */
 export const HqStageSource = Schema.Union([
@@ -58,6 +59,8 @@ export const HqStage = Schema.Struct({
   selection: Schema.Array(HqStageSelection),
   /** `["update"]` while a repository is behind and the reader may Update it. */
   may: Schema.Array(Schema.String),
+  /** The values its services read that its vault lacks; absent from an HQ that does not say. */
+  missing: Schema.optionalKey(Schema.Array(ReleaseVaultGap)),
 });
 export type HqStage = typeof HqStage.Type;
 

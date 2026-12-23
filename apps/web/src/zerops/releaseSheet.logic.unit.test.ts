@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { releasePressState, valueRowWords } from "./releaseSheet.logic.ts";
+import { releasePressState, valueRowWords, valueStepsOf } from "./releaseSheet.logic.ts";
 
 const free = {
   running: false,
@@ -35,4 +35,28 @@ it("CDS-RELEASE-VALUE-VAULT: A value Production lacks says whose vault it goes i
     vaultOf("api", ["api"]),
     vaultOf("api", ["api", "web"]),
   ]).toEqual(["Shared vault", "api vault", "api vault, web reads it too"]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | if (write.kind === "saved" && !lacking.has(id)) lacking.set(id, gap); → if (!lacking.has(id)) lacking.set(id, gap);
+it("CDS-VALUESTEPS: The values a place lacks stand by key; one saved here stays said as Added once its vault holds it, and one that failed goes with the gap it was for; a Stage's row names the Stage's vault; breaks: a saved value's row vanishes under the person's hands, or a Stage's field says production's vault", () => {
+  const gap = (key: string) => ({
+    id: key,
+    key,
+    scope: "shared",
+    holder: null,
+    readers: ["web"],
+  });
+  const steps = valueStepsOf(
+    [gap("SMTP_KEY"), gap("API_KEY")],
+    new Map([
+      ["GONE", { gap: gap("GONE"), write: { kind: "saved" as const } }],
+      ["LOST", { gap: gap("LOST"), write: { kind: "failed" as const, words: "Refused" } }],
+    ]),
+  );
+  expect(steps.map(({ key, write }) => [key, write.kind])).toEqual([
+    ["API_KEY", "none"],
+    ["GONE", "saved"],
+    ["SMTP_KEY", "none"],
+  ]);
+  expect(valueRowWords(steps[0]!, "Stage").tip).toBe("web reads it. Saved in Stage's vault.");
 });

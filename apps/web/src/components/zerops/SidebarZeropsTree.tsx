@@ -1183,7 +1183,12 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
               title: environmentTitle("stage", name),
               projectName,
               line: stop.version?.label ?? "",
-              dot: own === undefined ? STOP_DOT[stop.state] : chipDot(own),
+              dot:
+                own === undefined
+                  ? stop.lacks === undefined
+                    ? STOP_DOT[stop.state]
+                    : "attention"
+                  : chipDot(own),
               word:
                 own === undefined ? `Stage ${stop.version?.label ?? ""}`.trim() : chipWords(own),
             };

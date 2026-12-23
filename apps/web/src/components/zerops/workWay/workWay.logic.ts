@@ -7,6 +7,7 @@
  */
 import type { PlaceRowRead, StateTone } from "@t3tools/client-runtime/data/projections/place";
 import type { MateBarAct, MateTaskGroup } from "@t3tools/client-runtime/zerops/mateBar";
+import type { StageLacks } from "@t3tools/client-runtime/zerops/stageLacks";
 
 export type WayRoute = "accept" | "merge";
 
@@ -135,6 +136,8 @@ export interface WayPlace {
   readonly moving: boolean;
   /** Its page's key (`PlaceRowRead.page`), which its step opens; none where it has no page. */
   readonly page: string | undefined;
+  /** The values a Stage waits for (`PlaceRowRead.lacks`): its step says them, not what it runs. */
+  readonly lacks?: StageLacks | undefined;
 }
 
 /**
@@ -149,7 +152,8 @@ export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<Wa
     const failed = row.state?.tone === "danger";
     const from = row.source?.branch ?? "main";
     // Behind its branch, a running Stage waits for someone to build it again: its mark says so too.
-    const behind = !failed && row.kind === "stage" && row.source?.behind === true;
+    const behind =
+      !failed && row.lacks === undefined && row.kind === "stage" && row.source?.behind === true;
     // Live only where the state read says it serves: while it is read, or stopped, its own word.
     const serves = row.state?.tone === "success" || row.state?.tone === "info";
     const said: Pick<WayPlace, "word" | "brief"> = behind
@@ -167,6 +171,7 @@ export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<Wa
         tone: behind ? "warning" : row.state?.tone,
         moving: row.state?.moving === true,
         page: row.page,
+        ...(row.lacks === undefined ? {} : { lacks: row.lacks }),
       },
     ];
   });

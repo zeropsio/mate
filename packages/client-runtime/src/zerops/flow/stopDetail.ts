@@ -36,6 +36,7 @@ import type { TierStop } from "@t3tools/shared/hqRelease";
 import { listWords, oneOrMany, countWords } from "@t3tools/shared/listWords";
 import { changesNotLive } from "../projectAttention.ts";
 import { UNTOLD_WORDS } from "../phaseWords.ts";
+import { stageLacksSentence, type StageLacks } from "../stageLacks.ts";
 import { serviceDashboardUrl } from "../gui.ts";
 import type { ZeropsPublicRoute, ZeropsRouteOffer } from "../publicRoutes.ts";
 import { sameCommit } from "../versionName.ts";
@@ -55,7 +56,7 @@ import {
   type StopView,
 } from "./deployment.ts";
 
-export type StopVerdictTone = "off" | "busy" | "failed" | "ok";
+export type StopVerdictTone = "off" | "busy" | "attention" | "failed" | "ok";
 
 /** The one sentence a stop's page opens with, its tone, and at most one verb. */
 export interface StopVerdict {
@@ -210,6 +211,8 @@ export function stopVerdict(input: {
   readonly firstDeploy?: FirstDeploy | undefined;
   /** HQ bringing the stop up (`EnvironmentRow.birth`). */
   readonly birth?: EnvironmentBirth | null | undefined;
+  /** The values a Stage waits for (`GroupFlowStop.lacks`): its verdict, ahead of what it runs. */
+  readonly lacks?: StageLacks | undefined;
   /** The release that put nothing live for want of a service (`releaseNotCreated`). */
   readonly notCreated?: ReleaseNotCreated | undefined;
 }): StopVerdict {
@@ -270,6 +273,12 @@ export function stopVerdict(input: {
           verb: null,
         };
   }
+  if (input.lacks !== undefined)
+    return {
+      tone: input.lacks.restarting ? "busy" : "attention",
+      text: `${stageLacksSentence("Stage", input.lacks)}.`,
+      ...quiet,
+    };
   // One failure, said once, cause first: the release, what it lacked, and what still serves. HQ's
   // refusal of each deploy that followed says nothing more, so no part is named.
   if (input.notCreated !== undefined) {

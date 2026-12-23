@@ -16,6 +16,7 @@ import { changeWorkKey, taskWorkKey, type HqWorkAsk, type HqWorkRow } from "@t3t
 
 import { mateCrews, type CrewFaceState, type MateCrewsSeat } from "./crew/crewLineUp.ts";
 import { LANE_WORDS, WORK_CARD_WORDS, type WorkStop } from "./phaseWords.ts";
+import { stageLacksSentence, type StageLacks } from "./stageLacks.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
 import type { WorkStanding } from "./work/workCard.ts";
@@ -975,8 +976,12 @@ export const MATE_BAR_WORDS = {
     production:
       "Production: what everyone using your app sees. A release puts the merged code there.",
     /** A Stage's source: the merged code people read, another branch by its own name. */
-    stage: (name: string, branch: string) =>
-      branch === "main" ? `${name} runs the merged code.` : `${name} builds from ${branch}.`,
+    stage: (name: string, branch: string, lacks?: StageLacks) =>
+      lacks !== undefined
+        ? `${stageLacksSentence(name, lacks)}.`
+        : branch === "main"
+          ? `${name} runs the merged code.`
+          : `${name} builds from ${branch}.`,
   },
   release: {
     rest: "Release",

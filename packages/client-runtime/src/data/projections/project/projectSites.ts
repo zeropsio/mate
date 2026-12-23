@@ -1,7 +1,7 @@
 /**
  * `project.sites`: a project's places on its menu row, the one tag that speaks only when a place is
  * not calm. It says one thing, the highest of: Production down; a place that did not come up; a
- * Stage deploy or release that failed; a push that needs attention or runs; a release going out or
+ * Stage missing a value; a Stage deploy or release that failed; a push that needs attention or runs; a release going out or
  * Production deploying; a place coming up; a Stage deploy after a merge; a setup HQ runs. What this
  * tab watched land is the tab's own (`headingLanding`) and speaks only where the tag is calm. A
  * row whose own Work is a merged change leaves that change's Stage deploys to the Work's line, and
@@ -14,6 +14,12 @@ import type { GroupFlow, GroupFlowStop } from "../../../zerops/groupFlow.ts";
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import type { HqDeliveryEnvironment, HqJob } from "../../../zerops/hq/environments.ts";
 import { buildWords } from "../../../zerops/buildWords.ts";
+import {
+  STAGE_RESTARTING,
+  stageLacksSentence,
+  stageLacksState,
+  type StageLacks,
+} from "../../../zerops/stageLacks.ts";
 import { changeOnStage } from "../../../zerops/stageMarks.ts";
 import {
   comingLine,
@@ -83,6 +89,8 @@ export interface SitesLine {
     readonly serves: boolean;
     /** It is still being made, and how far (`GroupFlowStop.beingMade`). */
     readonly made: StageMade | undefined;
+    /** The values it waits for, while that is what its chip says (`ProductionChip.lacks`). */
+    readonly lacks?: StageLacks | undefined;
     /** Its name as its page heads it ("Stage 2"). */
     readonly title: string;
   }>;
@@ -222,6 +230,14 @@ function placesTag(input: {
     const fact = sentenceOf("Production didn’t come up", production.coming.reason);
     return tagOf("amber", "Didn’t come up", fact, PRODUCTION);
   }
+  const lacking = stages.find(({ lacks }) => lacks?.restarting === false);
+  if (lacking?.lacks !== undefined)
+    return tagOf(
+      "amber",
+      stageLacksState(lacking.lacks),
+      stageLacksSentence(lacking.word, lacking.lacks),
+      stageKey(lacking.word),
+    );
   const stageDeploy = stageDeployTag(input.deploys, input.leave);
   if (stageDeploy?.tone === "amber") return stageDeploy;
   for (const stage of stages) {
@@ -258,6 +274,14 @@ function placesTag(input: {
     return tagOf("busy", "Coming up", sentenceOf(line.fact, line.rest), PRODUCTION);
   }
   if (stageDeploy !== undefined) return stageDeploy;
+  const restarting = stages.find(({ lacks }) => lacks?.restarting === true);
+  if (restarting?.lacks !== undefined)
+    return tagOf(
+      "busy",
+      STAGE_RESTARTING,
+      stageLacksSentence(restarting.word, restarting.lacks),
+      stageKey(restarting.word),
+    );
   // A Stage being made is said on its own row, with how far (`stageMadeSaid`); the menu, where
   // people look for what runs, marks it quietly: a dot with no word (Karel, 12-20 ~10:00).
   for (const stage of stages) {
@@ -381,6 +405,7 @@ export function applicationSites(input: {
       coming: stop.git === undefined ? listedStopComing("stage", listedOf(stop)) : undefined,
       serves: stopServes(listedOf(stop)),
       made: stop.beingMade,
+      lacks: placeOf(stop)?.chip?.lacks,
       title: environmentTitle("stage", name),
     })),
   };

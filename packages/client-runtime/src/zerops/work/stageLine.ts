@@ -5,6 +5,7 @@ import type { HqWorkRow } from "@t3tools/shared/hqWork";
 
 import type { GroupFlowStop } from "../groupFlow.ts";
 import { WORK_PLACE_WORDS } from "../phaseWords.ts";
+import { stageLacksSentence, stageLacksWords, type StageLacks } from "../stageLacks.ts";
 import { sameCommit } from "../versionName.ts";
 
 type StagePlace = { readonly place: HqEnvironmentId };
@@ -64,6 +65,11 @@ export type StageStanding =
       readonly work?: StageRecoveryWork | undefined;
       readonly gitProduction: boolean;
     })
+  | {
+      readonly kind: "lacking";
+      readonly place: HqEnvironmentId | undefined;
+      readonly lacks: StageLacks;
+    }
   | (StagePlace & { readonly kind: "other-source"; readonly branches: ReadonlyArray<string> })
   | {
       readonly kind: "runtime";
@@ -78,7 +84,7 @@ export type StageReader =
 
 export type StageLine = {
   readonly text: string;
-  readonly tone?: "busy" | "failed" | undefined;
+  readonly tone?: "busy" | "failed" | "attention" | undefined;
   readonly word?: string | undefined;
   readonly place?: HqEnvironmentId;
   readonly branch?: string;
@@ -311,6 +317,16 @@ export function stageLine(
           ? `build didn’t pass${state.reason === undefined ? "" : `: ${state.reason}`}`
           : `Stage couldn’t build the merged code.${state.gitProduction ? "" : " The release builds the merged code for production."}`,
       };
+    case "lacking": {
+      const { lacks, place } = state;
+      const said = `${stageLacksSentence("Stage", lacks)}.`;
+      return {
+        ...(place === undefined ? {} : { place }),
+        tone: lacks.restarting ? "busy" : "attention",
+        word: `merged · Stage is ${lacks.restarting ? "restarting" : "missing a value"}`,
+        text: board ? stageLacksWords(lacks) : work ? `Merged. ${said}` : said,
+      };
+    }
     case "other-source": {
       if (work) return undefined;
       const sources = state.branches.join(", ");

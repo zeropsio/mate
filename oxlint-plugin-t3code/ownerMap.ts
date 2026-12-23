@@ -2282,6 +2282,29 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`usePlaceFix` from `components/zerops/projects/usePlaceFix.ts`: which of the viewer's Mates is asked, with the problem written, on the overview's card and the project's page alike",
   },
   {
+    concept: "what a Stage lacks",
+    owner: [`${RUNTIME}/stageLacks.ts`, `${WEB}/zerops/useStageValues.ts`],
+    answer: [
+      "stageLacksOf",
+      "stageLacksState",
+      "stageLacksWords",
+      "stageLacksSentence",
+      "missingValues",
+      "StageLacks",
+      "useStageValues",
+      "StageValueSteps",
+    ],
+    derive: [],
+    read: "`useStageValues` from `zerops/useStageValues.ts` on its page, a place's `lacks` with the words of `zerops/stageLacks` everywhere else",
+  },
+  {
+    concept: "a project's vault, held while its caller is drawn",
+    owner: [`${WEB}/zerops/useProjectVault.ts`],
+    answer: ["useProjectVault"],
+    derive: [],
+    read: "`useProjectVault` from `zerops/useProjectVault.ts`",
+  },
+  {
     concept: "a vault save's restarts at HQ",
     owner: [`${WEB}/zerops/vaultRestartsAtHq.ts`],
     answer: [

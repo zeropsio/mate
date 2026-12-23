@@ -85,6 +85,8 @@ export function stageStanding(
 ): StageStanding | undefined {
   if (at !== undefined) {
     const { stop, serviceState, readLine } = at;
+    if (stop.lacks !== undefined && serviceState !== "stopped")
+      return { kind: "lacking", place: undefined, lacks: stop.lacks };
     const own = serviceState === undefined ? placeStanding(flow, stop.id, work) : undefined;
     return own ?? { kind: "runtime", stop, serviceState, readLine };
   }
@@ -146,6 +148,9 @@ function standingOf(
   if (stage.birth?.ended === false) return { kind: "setup" };
   const place = stage.id;
   const standing = stageStandings(stage);
+  // What it lacks comes before a failed deploy: the value is what a person can give.
+  if (stage.lacks !== undefined && standing.deploying.size === 0)
+    return { kind: "lacking", place, lacks: stage.lacks };
   if (standing.failed.size > 0) {
     const job = stage.services.find(({ hostname }) => standing.failed.has(hostname))?.deploy
       ?.latest;
@@ -272,6 +277,7 @@ export function workStageStanding(
   if (row?.busy.includes("stage")) return { kind: "building", place: stage.id };
   const stands = row === undefined ? change.work?.stands : row.stands;
   if (stands?.stage !== true) return undefined;
+  if (stage.lacks !== undefined) return { kind: "lacking", place: stage.id, lacks: stage.lacks };
   const carried = stands.release === "carried";
   return {
     kind: "ahead",

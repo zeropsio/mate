@@ -63,3 +63,34 @@ it("ZV139: Release is not offered while a release is in flight, while the platfo
     }).production.kind,
   ]).toEqual(["ready-to-release", "releasing", "deploying", "creating"]);
 });
+
+const lacks = {
+  missing: [
+    { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
+  ],
+  restarting: false,
+};
+
+// witness: packages/client-runtime/src/zerops/groupFlow.ts | if (stop.state === "deploying" || input.projectStatus === "STOPPED") return stop; → if (input.projectStatus === "STOPPED") return stop;
+it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, except while a deploy runs there or its project is stopped, which are said first; breaks: a Stage reads as missing a value while the merge that brings it still deploys", () => {
+  const version = {
+    name: undefined,
+    commit: undefined,
+    sha: undefined,
+    taggedBy: undefined,
+    label: "a2870c8",
+  };
+  const row = { lacks, version } as unknown as NonNullable<GroupFlowInput["stops"][number]["row"]>;
+  const stage = (
+    deployment: Shown<Deployment>,
+    more: Partial<GroupFlowInput["stops"][number]> = {},
+  ) =>
+    groupFlow({
+      ...base,
+      stops: [{ ...production(deployment), id: "stage-1", tier: "stage", row, ...more }],
+    }).stages[0]?.lacks;
+  const runs = known({ kind: "running", version, activatedAt: null });
+  expect(stage(runs)).toEqual(lacks);
+  expect(stage(runs, { projectStatus: "STOPPED" })).toBeUndefined();
+  expect(stage(known({ kind: "deploying", version, previous: null }))).toBeUndefined();
+});

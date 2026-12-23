@@ -30,6 +30,7 @@ import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { ReleaseRollout, TierStop } from "@t3tools/shared/hqRelease";
 import type { HqStage } from "@t3tools/shared/hqStage";
+import { stageLacksOf, type StageLacks } from "./stageLacks.ts";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
 
 import type { GroupEnvironment, GroupEnvironmentTier } from "./groupEnvironments.ts";
@@ -136,6 +137,8 @@ export interface GroupEnvironmentRowInput {
   readonly tierStops?: ReadonlyArray<TierStop> | undefined;
   /** A Zerops Stage's own source, rule and what it runs of each repository (`HqEnvironment.stage`). */
   readonly stage?: HqStage | undefined;
+  /** The values a Stage waits for; absent where it lacks none. */
+  readonly lacks?: StageLacks | undefined;
 }
 
 export type CanonicalGroupEnvironmentRowInput = GroupEnvironmentRowInput & HqEnvironmentIdentity;
@@ -229,6 +232,8 @@ export function canonicalEnvironmentRowInputsOf(input: {
   readonly repositories?: ReadonlyMap<string, string> | undefined;
   /** The services each tier declares (`AppRecipe.declared`); none while the recipe is unread. */
   readonly declared?: AppRecipe["declared"] | undefined;
+  /** Whether HQ restarts the project's services after a value was saved (`service_restarts`). */
+  readonly restarting?: ((projectId: ProjectId) => boolean) | undefined;
 }): ReadonlyArray<CanonicalGroupEnvironmentRowInput> {
   const zerops = (
     value: CanonicalHqEnvironment | HqGitNavigationEnvironment,
@@ -346,6 +351,11 @@ export function canonicalEnvironmentRowInputsOf(input: {
                     },
                   ];
             });
+      const missing = environment.stage?.missing;
+      const lacks =
+        missing === undefined || environment.target.kind !== "zerops"
+          ? undefined
+          : stageLacksOf(missing, input.restarting?.(environment.target.projectId) === true);
       return {
         id: environment.id,
         target: environment.target,
@@ -370,6 +380,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
         ...(releaseCreations.length === 0 ? {} : { releaseCreations }),
         ...(environment.tierStops === undefined ? {} : { tierStops: environment.tierStops }),
         ...(environment.stage === undefined ? {} : { stage: environment.stage }),
+        ...(lacks === undefined ? {} : { lacks }),
         birth: environment.birth,
       };
     });
@@ -403,6 +414,7 @@ export function canonicalGroupStopsOf(input: {
   readonly recipe: AppRecipe | undefined;
   /** Environments HQ sent that this build cannot read. */
   readonly unread?: ReadonlyArray<UnreadEnvironment>;
+  readonly restarting?: Parameters<typeof canonicalEnvironmentRowInputsOf>[0]["restarting"];
 }): CanonicalGroupStops {
   const { recipe } = input;
   const hasZerops = input.environments.some((environment) => environment.target.kind === "zerops");
@@ -433,6 +445,7 @@ export function canonicalGroupStopsOf(input: {
       activeVersions: hasZerops ? input.activeVersions : undefined,
       repositories: recipe?.repositories,
       declared: recipe?.declared,
+      restarting: input.restarting,
     }),
   };
 }

@@ -33,6 +33,8 @@ export interface ReleasePlanValues {
   readonly steps: ReadonlyArray<ReleaseValueStep>;
   /** Writes one into production's vault, hidden or not; none where it is not the person's to write now. */
   readonly onSave: ((id: string, value: string, hidden: boolean) => void) | undefined;
+  /** The Stage that lacks them, by its name; production where absent. A Stage's start hidden. */
+  readonly stage?: string | undefined;
 }
 
 /**
@@ -47,7 +49,7 @@ export function ReleaseValueRows({ values }: { readonly values: ReleasePlanValue
         data-zerops-surface="release-values"
       >
         {values.steps.map((value) => (
-          <ValueRow key={value.id} onSave={values.onSave} step={value} />
+          <ValueRow key={value.id} onSave={values.onSave} stage={values.stage} step={value} />
         ))}
       </ul>
     </div>
@@ -62,21 +64,25 @@ export function ReleaseValueRows({ values }: { readonly values: ReleasePlanValue
  */
 function ValueRow({
   step,
+  stage,
   onSave,
 }: {
   readonly step: ReleaseValueStep;
+  readonly stage: string | undefined;
   readonly onSave: ReleasePlanValues["onSave"];
 }) {
   const [draft, setDraft] = useState("");
   /** The person's own say on hiding it; until then its name decides. */
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const hidden = chosen ?? sensitiveWordIn(step.key) !== null;
-  const words = valueRowWords(step);
+  const hidden = chosen ?? (stage !== undefined || sensitiveWordIn(step.key) !== null);
+  const words = valueRowWords(step, stage);
   const saving = step.write.kind === "saving";
   const added = step.write.kind === "saved";
   const save = () => {
     if (onSave === undefined || draft === "" || saving) return;
     onSave(step.id, draft, hidden);
+    // Sent, the value is not kept in the page.
+    setDraft("");
   };
   return (
     <li

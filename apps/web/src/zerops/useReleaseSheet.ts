@@ -136,6 +136,8 @@ import {
   type ReleaseSeatView,
   type ReleaseSheetServicePlan,
   type StageTrouble,
+  valueStepsOf,
+  type ValueWriteHeld,
 } from "./releaseSheet.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -903,20 +905,7 @@ export function useReleaseSheetData({
     }
   };
   // A value written here stays said as added once production's vault holds it.
-  const valueSteps = useMemo(() => {
-    const lacking = new Map(gaps.map((gap) => [gap.id, gap]));
-    for (const [id, { gap, write }] of valueWrites)
-      if (write.kind === "saved" && !lacking.has(id)) lacking.set(id, gap);
-    return [...lacking.values()]
-      .sort((left, right) => left.key.localeCompare(right.key))
-      .map((gap): ReleaseValueStep => ({
-        id: gap.id,
-        key: gap.key,
-        holder: gap.holder,
-        readers: gap.readers,
-        write: valueWrites.get(gap.id)?.write ?? NOT_WRITTEN,
-      }));
-  }, [gaps, valueWrites]);
+  const valueSteps = useMemo(() => valueStepsOf(gaps, valueWrites), [gaps, valueWrites]);
   const values: ReleaseSheetValues =
     valueSteps.length === 0
       ? undefined
@@ -1171,7 +1160,8 @@ export function useReleaseSheetData({
       ...(productionFrontDoor === undefined ? {} : { frontDoor: productionFrontDoor }),
     },
     permission: flow.release.permission,
-    hasStage: stage !== undefined && stageRead(stage),
+    // One that misses a value runs nothing the release can point at.
+    hasStage: stage !== undefined && stageRead(stage) && mainStage?.lacks === undefined,
     reader: readerAt(follows.ticking ? clockMs : now),
     now: follows.ticking ? clockMs : now,
     onClose,
@@ -1222,13 +1212,8 @@ export function useReleaseSheetData({
   };
 }
 
-interface ValueWriteHeld {
-  readonly gap: ReleaseVaultGap;
-  readonly write: ReleaseValueWrite;
-}
 const NO_VALUE_WRITES: ReadonlyMap<string, ValueWriteHeld> = new Map();
 const NO_GAPS: ReadonlyArray<ReleaseVaultGap> = [];
-const NOT_WRITTEN: ReleaseValueWrite = { kind: "none" };
 const NO_JOBS: ReadonlyArray<{ readonly service: string; readonly job: HqJob }> = [];
 const NO_ANSWERED: ReadonlyArray<{
   readonly service: string;

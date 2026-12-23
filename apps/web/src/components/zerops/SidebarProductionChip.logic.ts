@@ -25,6 +25,8 @@ const MAIN_DOT: Record<ChipState, ChipDot> = {
   // oxlint-disable-next-line t3code/tone-meaning -- a release that failed left the last one running: it needs you, it is not down
   failed: "attention",
   down: "failed",
+  lacking: "attention",
+  restarting: "spinner",
   stopped: "hollow",
   creating: "spinner",
   empty: "off",
@@ -51,6 +53,10 @@ export function chipDot(chip: ProductionChip): ChipDot {
  */
 export function placeStateWord(label: ChipLabel, state: ChipState): string {
   switch (state) {
+    case "lacking":
+      return "Missing a value";
+    case "restarting":
+      return "Restarting…";
     case "ok":
     case "waiting":
       return PLACE_RUNNING_WORD;

@@ -31,7 +31,7 @@ import { Version } from "~/components/ui/version";
 import { AddressLink } from "~/components/zerops/addresses/AddressLink";
 import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
 import { PartMark } from "~/components/zerops/addresses/PartMark";
-import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
+import { useProjectVault } from "~/zerops/useProjectVault";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { usePlaceResources } from "~/zerops/usePlaceResources";
@@ -55,6 +55,7 @@ import {
   type PlacePart,
 } from "./places.logic";
 import { PlaceWork, type PlaceWorkParts } from "./PlaceWork";
+import { StageValues } from "./StageValues";
 import { TierStopDelete } from "./TierStopDelete";
 import { PlaceFooterLine } from "./PlacesView";
 import { PlaceLine } from "~/components/zerops/system/PlaceLine";
@@ -208,6 +209,11 @@ function PlaceFacts({
               actionOf: deleteOf,
             }
       }
+      values={
+        row?.lacks === undefined || projectId === undefined ? undefined : (
+          <StageValues lacks={row.lacks} name={row.name} projectId={projectId} />
+        )
+      }
       vault={
         vault !== undefined && projectId !== undefined
           ? {
@@ -260,10 +266,13 @@ export function PlacePageView({
   when,
   work,
   building,
+  values,
   removal,
 }: {
   readonly groupId: string;
   readonly read: "reading" | "known";
+  /** The values a Stage misses, filled in here (`StageValues`): first on its page. */
+  readonly values?: ReactNode;
   /** A Stage's *How it builds* (`StageBuildSettings`): its source and rule. */
   readonly building?: ReactNode;
   /** A Stage's *Remove* row and its delete dialog (`StageRemoval`), last on its page. */
@@ -360,6 +369,8 @@ export function PlacePageView({
         (`PageBody`), and one that holds nothing takes no room.
       */}
       <div className="grid min-w-0 gap-12 *:empty:hidden">
+        {values}
+
         {work?.verdict ??
           (row.cause === undefined ? null : (
             <Failure

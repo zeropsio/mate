@@ -2,7 +2,7 @@ import { serviceStatusOf, type ServiceStatus } from "../../zerops/platformStatus
 import { expect, it } from "vite-plus/test";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
-import { applicationPlaceFacts, unknownWords } from "./place/placeLine.ts";
+import { applicationPlaceFacts, chipWords, unknownWords } from "./place/placeLine.ts";
 
 const version = (label: string) => ({
   name: label,
@@ -176,4 +176,49 @@ it("PJ-LIVESINCE: Production runs the release it serves since that release went 
     [undefined, "2026-12-16T19:27:00.000Z"],
     [undefined, "2026-12-16T19:27:00.000Z"],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | if (stop.lacks !== undefined) → if (stop.lacks !== undefined && serving.kind !== "down")
+it("PJ-STAGELACKS-DOWN: A Stage missing a value says that, also when its app is down for want of it, and names the value; breaks: the Stage reads Down and nobody learns that a value would bring it up", () => {
+  const missing = [
+    { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },
+  ];
+  const chip = (restarting: boolean) =>
+    applicationPlaceFacts({
+      flow: {
+        production: { kind: "absent" },
+        stages: [
+          {
+            id: "stage",
+            name: "Stage",
+            state: "deployed",
+            version: version("a2870c8"),
+            served: version("a2870c8"),
+            source: "merge",
+            addresses: [],
+            lacks: { missing, restarting },
+          } satisfies GroupFlowStop,
+        ],
+        creatingStages: [],
+        main: NO_MAIN,
+      },
+      itemOf: () => ({
+        status: "ACTIVE",
+        services: {
+          deployedAt: undefined,
+          statuses: [{ hostname: "web", status: "FAILED", runtime: true }],
+        },
+      }),
+      nameOf: (stop) => stop.name,
+      deploymentOf: () => undefined,
+      releases: { releasesRead: "answered", releases: [] },
+      releaseFailed: false,
+      untold: [],
+    }).stages;
+  const [lacks, restarting] = [chip(false), chip(true)];
+  expect(lacks?.state).toBe("lacking");
+  expect(lacks === undefined ? undefined : chipWords(lacks)).toContain(
+    "missing SMTP_KEY, read by web",
+  );
+  expect(restarting?.state).toBe("restarting");
 });

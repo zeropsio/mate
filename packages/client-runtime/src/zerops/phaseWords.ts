@@ -936,7 +936,7 @@ interface CellEvidence {
         readonly word?: string | undefined;
         readonly text: string;
         readonly link?: string | undefined;
-        readonly tone?: CellText["tone"] | undefined;
+        readonly tone?: CellText["tone"] | "attention" | undefined;
       }
     | undefined;
   readonly rebuilding?: boolean | undefined;

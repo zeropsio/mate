@@ -25,6 +25,9 @@ interface ProductionChipEvidence {
     | "creating"
     | "empty"
     | "unverified"
+    /** A Stage's alone (`ChipState`). */
+    | "lacking"
+    | "restarting"
     | "unknown";
   readonly platform?: { readonly object: string; readonly status: ServiceStatus | ProjectStatus };
   readonly version?: string | undefined;

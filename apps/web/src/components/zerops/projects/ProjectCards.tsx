@@ -322,12 +322,13 @@ const PLACE_DOT: Readonly<
 > = {
   running: { tone: "success", word: "Running" },
   failed: { tone: "warning", word: "Failed" },
+  lacking: { tone: "warning", word: "Missing a value" },
   down: { tone: "danger", word: "Down" },
   releasing: { tone: "info", word: PRODUCTION_RELEASING },
   unknown: { tone: "neutral", word: "Unknown" },
 };
 
-/** A place's dot: green running, amber failed, red down, blue releasing, hollow when none. */
+/** A place's dot: green running, amber failed or missing a value, red down, blue releasing, hollow when none. */
 function PlaceDot({ dot }: { readonly dot: PlaceLineData["dot"] }) {
   if (dot === "none") return <Badge aria-label="Nothing there yet" dot hollow />;
   const { tone, word } = PLACE_DOT[dot];
