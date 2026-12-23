@@ -411,7 +411,7 @@ function bundleCompositionPlugin(): Plugin {
 /**
  * The hosted client's app-shell worker (`src/appShell/sw.ts`), or its kill switch
  * (`src/appShell/retire.ts`), as `/sw.js`: a stable, unhashed path the browser checks for updates,
- * which nginx serves as the real file under zerops.yml's `no-cache` rule. Its own build makes it one
+ * which nginx serves as the real file, asked again on every load (`infra/web/nginx/`). Its own build makes it one
  * classic script: an entry of the app's build would share chunks with the page and need a module
  * worker. Emitted for origin-root app builds with `VITE_APP_SHELL_WORKER` set to `app-shell` or
  * `retire`.

@@ -26,6 +26,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/zerops/zeropsApi.unit.test.ts": ["apps/server/src/**/*.{ts,tsx}"],
   "apps/server/src/zerops/zcp/zcpPictures.unit.test.ts": [],
   "apps/server/src/zerops/zcp/zcpStatus.unit.test.ts": [],
+  "apps/web/src/lib/packAssets.unit.test.ts": [],
   "packages/client-runtime/src/data/adapters/hq.unit.test.ts": ["scripts/data-paths-ledger.json"],
   "packages/client-runtime/src/zerops/applicationLadder.unit.test.ts": [
     "apps/desktop/src/**/*.{ts,tsx}",
@@ -39,7 +40,7 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "scripts/deploy-web.unit.test.ts": [],
   "scripts/hq-ref.ts": [".mate-hq-ref"],
   "scripts/unit-memory.unit.test.ts": [],
-  "scripts/web-headers.unit.test.ts": ["zerops.yml"],
+  "scripts/web-headers.unit.test.ts": ["zerops.yml", "infra/web/nginx/*.conf"],
   "scripts/action-pins.unit.test.ts": [".github/workflows/*.yml"],
 };
 
