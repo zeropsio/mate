@@ -748,7 +748,9 @@ function Report({
         "flex min-w-0 flex-col data-rising:animate-result-rise motion-reduce:data-rising:animate-run-fade",
         inCard ? null : "gap-2",
       )}
-      data-rising={rising || undefined}
+      // The pages a turn drew pass from the working card into the reply as they stand
+      // (`DesignSheetsView`, `keptFrames`): they are not faded in a second time.
+      data-rising={(rising && !designs) || undefined}
       data-turn-report
       onAnimationEnd={(event: AnimationEvent<HTMLElement>) => {
         if (event.target === event.currentTarget) setRising(false);

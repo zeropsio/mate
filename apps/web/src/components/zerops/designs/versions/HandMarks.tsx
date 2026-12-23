@@ -863,7 +863,7 @@ export function StopMenu({
   hands,
   onStop,
 }: {
-  readonly hands: ReadonlyArray<PlacedHand>;
+  readonly hands: ReadonlyArray<DesignHand>;
   readonly onStop: (stop: DesignHandStop) => void;
 }) {
   const turns = turnsOf(hands);
@@ -906,9 +906,9 @@ function StopGlyph() {
   );
 }
 
-/** The turns drawing now, one per conversation: each stops whole, whoever of it draws. */
-function turnsOf(hands: ReadonlyArray<PlacedHand>): ReadonlyArray<PlacedHand> {
-  const turns = new Map<string, PlacedHand>();
+/** The turns at work now, one per conversation: each stops whole, whoever of it draws or waits. */
+function turnsOf(hands: ReadonlyArray<DesignHand>): ReadonlyArray<DesignHand> {
+  const turns = new Map<string, DesignHand>();
   for (const hand of hands) {
     const turn = turns.get(hand.conversation);
     if (!turn || (turn.by === "subagent" && hand.by !== "subagent"))
@@ -918,7 +918,7 @@ function turnsOf(hands: ReadonlyArray<PlacedHand>): ReadonlyArray<PlacedHand> {
 }
 
 /** A stop, said as it stops: one subagent alone where it can be, else its turn, subagents and all. */
-function stopWords(hand: PlacedHand, hands: ReadonlyArray<PlacedHand>): string {
+function stopWords(hand: DesignHand, hands: ReadonlyArray<DesignHand>): string {
   if (hand.alone !== null) return `Stop ${hand.name}`;
   const whose = hand.by === "subagent" ? (hand.of ?? hand.name) : hand.name;
   return hands.some((one) => one.by === "subagent" && one.conversation === hand.conversation)
@@ -1007,8 +1007,10 @@ function DrawingNow({
     for (const key of seen.keys()) if (!seats.has(key)) seats.set(key, seats.size);
     return [...seen.values()].toSorted((a, b) => seats.get(a.key)! - seats.get(b.key)!);
   }, [hands, seats, waiting]);
-  // The canvas's one stop stands here while anyone draws, in view or not.
-  const stop = onStop && hands.length > 0 ? <StopMenu hands={hands} onStop={onStop} /> : null;
+  // The canvas's one stop stands here while anyone is at work, drawing or still waiting, in view
+  // or not: never a minute after the faces.
+  const atWork = useMemo(() => [...hands, ...waiting], [hands, waiting]);
+  const stop = onStop && atWork.length > 0 ? <StopMenu hands={atWork} onStop={onStop} /> : null;
   const anyone = workers.length > 0 || people !== null || lately !== null || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
   if (!anyone && (view === null || view === undefined)) return null;

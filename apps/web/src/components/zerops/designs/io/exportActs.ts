@@ -5,7 +5,7 @@
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
-import { htmlFile } from "@t3tools/shared/design/io/htmlOut";
+import { htmlFile, stylesAsClasses } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
 import { toReact } from "@t3tools/shared/design/io/react";
 import {
@@ -311,15 +311,19 @@ export const COPY_NAMES: Readonly<Record<CopyFormat, string>> = {
 export function tailwindOf(session: DesignSession): string | null {
   const selection = session.selection;
   const design = pageFilesOf(session.files);
+  // Said in Tailwind only: an inline style (a pasted piece's, a page's) becomes its classes.
   const compose = (text: string) =>
-    composeScreen({
-      text,
-      design,
-      library: composeLibraryOf(session.library),
-      assetUrl: () => null,
-      tailwindUrl: "",
-      marked: false,
-    }).live.body.trim();
+    stylesAsClasses(
+      composeScreen({
+        text,
+        design,
+        library: composeLibraryOf(session.library),
+        assetUrl: () => null,
+        tailwindUrl: "",
+        marked: false,
+      }).live.body.trim(),
+      session.files.get(THEME_FILE)?.text ?? null,
+    );
   if (selection.kind === "nodes") {
     const text = session.files.get(selection.screen)?.text;
     const tree = session.tree(selection.screen);

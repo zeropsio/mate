@@ -10,6 +10,7 @@
  * The frame is sandboxed: it fetches its own pictures and fonts, as it loaded them, to put their
  * bytes in. `exportRuntime` is sent as its own source text: it must reference nothing outside itself.
  */
+import { INHERITED_LOOK, OWN_LOOK } from "@t3tools/shared/design/io/snapshotScript";
 
 /** Marks every message of this protocol, both ways. */
 export const EXPORT_PROTOCOL = "mate-design-export/1";
@@ -49,7 +50,12 @@ export interface Drawn {
   readonly pictures: Readonly<Record<string, string>>;
 }
 
-function exportRuntime(protocol: string, nodeAttribute: string) {
+function exportRuntime(
+  protocol: string,
+  nodeAttribute: string,
+  inheritedLook: ReadonlyArray<string>,
+  ownLook: ReadonlyArray<string>,
+) {
   const post = (message: unknown) => parent.postMessage({ protocol, message }, "*");
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -328,33 +334,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   };
 
   /** Properties every element inherits: written on a child only where it differs from its parent. */
-  const INHERITED = new Set([
-    "color",
-    "font-family",
-    "font-size",
-    "font-style",
-    "font-weight",
-    "font-variant",
-    "line-height",
-    "letter-spacing",
-    "word-spacing",
-    "text-align",
-    "text-indent",
-    "text-transform",
-    "white-space",
-    "visibility",
-    "cursor",
-    "list-style-type",
-    "list-style-position",
-    "direction",
-    "font-feature-settings",
-    "font-variation-settings",
-    "-webkit-font-smoothing",
-    "text-shadow",
-    "tab-size",
-    "hyphens",
-    "quotes",
-  ]);
+  const INHERITED = new Set(inheritedLook);
 
   /**
    * The element with its look written on each element as plain CSS (`style`), no class and no
@@ -413,12 +393,71 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       : `<svg data-mate-effects="" aria-hidden="true" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden">${filters}</svg>`;
   };
 
+  /**
+   * An element's look as CSS a person reads: a side that draws no edge says no style or colour,
+   * an outline not drawn says nothing, and four sides that agree are said once.
+   */
+  const plainDeclarations = (said: Map<string, string>) => {
+    const sides = ["top", "right", "bottom", "left"] as const;
+    for (const side of sides) {
+      const width = said.get(`border-${side}-width`);
+      if (width !== undefined && width !== "0px") continue;
+      // Its width stays where it is said: 0 takes away an edge the tag has by itself.
+      said.delete(`border-${side}-style`);
+      said.delete(`border-${side}-color`);
+    }
+    if ((said.get("outline-style") ?? "none") === "none") {
+      for (const name of ["outline-width", "outline-style", "outline-color", "outline-offset"])
+        said.delete(name);
+    }
+    const joined = (shorthand: string, names: ReadonlyArray<string>) => {
+      const values = names.map((name) => said.get(name));
+      if (values.some((value) => value === undefined)) return;
+      const [top, right, bottom, left] = values as [string, string, string, string];
+      for (const name of names) said.delete(name);
+      said.set(
+        shorthand,
+        top === right && right === bottom && bottom === left
+          ? top
+          : top === bottom && right === left
+            ? `${top} ${right}`
+            : `${top} ${right} ${bottom} ${left}`,
+      );
+    };
+    joined(
+      "padding",
+      sides.map((side) => `padding-${side}`),
+    );
+    joined(
+      "margin",
+      sides.map((side) => `margin-${side}`),
+    );
+    joined(
+      "border-width",
+      sides.map((side) => `border-${side}-width`),
+    );
+    joined(
+      "border-style",
+      sides.map((side) => `border-${side}-style`),
+    );
+    joined(
+      "border-color",
+      sides.map((side) => `border-${side}-color`),
+    );
+    joined("border-radius", [
+      "border-top-left-radius",
+      "border-top-right-radius",
+      "border-bottom-right-radius",
+      "border-bottom-left-radius",
+    ]);
+    return [...said].map(([name, value]) => `${name}: ${value}`).join("; ");
+  };
+
   const plainHtml = (target: Element) => {
     // What each element is by itself, with none of the page's rules: drawn in a shadow root
     // whose host inherits nothing. (A frame of our own has no document inside this sandbox.)
     const probeHost = document.createElement("div");
-    probeHost.style.cssText =
-      "all:initial;position:fixed;width:0;height:0;overflow:hidden;visibility:hidden";
+    probeHost.style.cssText = "all:initial;position:fixed;width:0;height:0;overflow:hidden";
     document.body.append(probeHost);
     const probe = probeHost.attachShadow({ mode: "open" });
     const defaults = new Map<string, CSSStyleDeclaration>();
@@ -437,26 +476,52 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       }
       return known;
     };
+    // A parent whose inherited looks no tag has by itself: a child that does not take them sets
+    // its own.
+    const odd = document.createElement("div");
+    odd.style.cssText =
+      "color:rgb(1,2,3);font:italic 300 7px/3px probe-face;letter-spacing:3px;word-spacing:3px;text-align:right;text-transform:uppercase;text-indent:3px;white-space:pre;list-style:square inside;text-shadow:1px 1px rgb(1,2,3);visibility:visible";
+    probe.append(odd);
+    const oddParent = getComputedStyle(odd);
+    const under = new Map<string, CSSStyleDeclaration>();
+    const inheritedOf = (tag: string) => {
+      let known = under.get(tag);
+      if (!known) {
+        const element = document.createElementNS(
+          tag === "svg" || tag === "path"
+            ? "http://www.w3.org/2000/svg"
+            : "http://www.w3.org/1999/xhtml",
+          tag,
+        );
+        odd.append(element);
+        known = getComputedStyle(element);
+        under.set(tag, known);
+      }
+      return known;
+    };
     const clone = target.cloneNode(true) as Element;
     const originals = [target, ...target.querySelectorAll("*")];
     const copies = [clone, ...clone.querySelectorAll("*")];
     const written: Array<[Element, string]> = [];
+    // The page's own scripts and sheets are no part of what is copied: its look is on each element.
+    const dropped = copies.filter((copy) => /^(script|style|template|link)$/u.test(copy.localName));
     originals.forEach((original, index) => {
       const own = getComputedStyle(original);
       const parentStyle =
         original.parentElement && index > 0 ? getComputedStyle(original.parentElement) : null;
       const fallback = defaultOf(original.localName);
-      const declarations: string[] = [];
-      for (let at = 0; at < own.length; at++) {
-        const name = own[at]!;
-        if (name.startsWith("--") || name.startsWith("transition") || name.startsWith("animation"))
-          continue;
+      const said = new Map<string, string>();
+      for (const name of [...inheritedLook, ...ownLook]) {
         const value = own.getPropertyValue(name);
         if (INHERITED.has(name)) {
+          // A tag that sets it by itself (a button's colour and face) does not take its parent's:
+          // under a parent of odd looks it keeps its own, and that is what it is compared with.
+          const under = inheritedOf(original.localName);
+          const setsItself = under.getPropertyValue(name) !== oddParent.getPropertyValue(name);
           if (
-            parentStyle
+            parentStyle && !setsItself
               ? parentStyle.getPropertyValue(name) === value
-              : fallback.getPropertyValue(name) === value
+              : (setsItself ? under : fallback).getPropertyValue(name) === value
           )
             continue;
         } else if (fallback.getPropertyValue(name) === value) continue;
@@ -484,9 +549,9 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           name === "transform-origin"
         )
           continue;
-        declarations.push(`${name}: ${value}`);
+        said.set(name, value);
       }
-      written.push([copies[index]!, declarations.join("; ")]);
+      written.push([copies[index]!, plainDeclarations(said)]);
     });
     for (const [copy, style] of written) {
       copy.removeAttribute("class");
@@ -495,6 +560,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       else copy.removeAttribute("style");
     }
     probeHost.remove();
+    for (const each of dropped) each.remove();
     withPaint(target, clone);
     return clone.outerHTML + effectsFor(target);
   };
@@ -1552,4 +1618,4 @@ export async function designFileAsData(url: string): Promise<string | null> {
 
 /** The runtime as a page's script. */
 export const exportRuntimeScript = (nodeAttribute: string) =>
-  `(${exportRuntime.toString()})(${JSON.stringify(EXPORT_PROTOCOL)}, ${JSON.stringify(nodeAttribute)});`;
+  `(${exportRuntime.toString()})(${JSON.stringify(EXPORT_PROTOCOL)}, ${JSON.stringify(nodeAttribute)}, ${JSON.stringify(INHERITED_LOOK)}, ${JSON.stringify(OWN_LOOK)});`;

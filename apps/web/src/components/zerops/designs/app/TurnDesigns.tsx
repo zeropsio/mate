@@ -54,7 +54,6 @@ import {
 import { namedHover } from "../versions/namedInReply";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { TurnAppServiceContext, useTurnThread, type TurnThread } from "./turnThread";
-import { placeSlot } from "../../../chat/runSlotGeometry";
 import { followUpsOf } from "./turnFollowUps.logic";
 import { pointingContext } from "../panel/designPointing";
 import { useComposerHandleContext } from "~/composerHandleContext";
@@ -120,27 +119,9 @@ export const WorkingDesigns = memo(function WorkingDesigns(props: {
   const [shown, setShown] = useState(so);
   if (!samePaths(shown.wrote, so.wrote) || !samePaths(shown.writing, so.writing)) setShown(so);
   const drawn = on && thread !== null && touchesDesigns(shown.wrote, NO_PATHS, props.drew);
-  // Its height is the card's room to hold (`placeSlot`): measured again as it comes or grows.
-  const foot = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const element = foot.current;
-    if (element === null || typeof ResizeObserver === "undefined") return;
-    const place = () =>
-      placeSlot(
-        element.parentElement?.querySelector<HTMLOListElement>(":scope > [data-run-slot] ol") ??
-          null,
-      );
-    const observer = new ResizeObserver(place);
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      // Gone, the card's room is the working row's alone again.
-      place();
-    };
-  }, [drawn]);
   if (!drawn || thread === null) return null;
   return (
-    <div className="flex-none pt-3 pb-1 empty:hidden" data-working-designs="" ref={foot}>
+    <div className="pt-3 pb-1 empty:hidden" data-working-designs="">
       <TurnDesigns
         looked={NO_PATHS}
         threadRef={thread}

@@ -104,16 +104,9 @@ export function placeSlot(list: HTMLOListElement | null): void {
   const given =
     scroll === null ? 0 : scroll.getBoundingClientRect().height - verticalPadding(scroll);
   const from = chat.getBoundingClientRect().top;
-  // A foot under the working row (the screens its turn drew, `WorkingDesigns`) is the card's to
-  // hold too: counted out of it, it ran past the card's frame over the band under the card.
-  const foot = chat.querySelector<HTMLElement>(":scope > [data-working-designs]");
-  const bottom =
-    foot === null
-      ? slotRect.bottom
-      : Math.max(slotRect.bottom, foot.getBoundingClientRect().bottom);
   // Said on the card for its own cap (`@property --run-slot-room`): nothing
   // under it inherits it, so a change of it restyles the card's box alone.
-  writeStyle(chat, "--run-slot-room", `${Math.ceil(bottom - from - given)}px`);
+  writeStyle(chat, "--run-slot-room", `${Math.ceil(slotRect.bottom - from - given)}px`);
 }
 
 /**

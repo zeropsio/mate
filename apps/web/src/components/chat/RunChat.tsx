@@ -846,14 +846,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
               motionRef={motionRef}
             />
           )}
-          {/* The screens of the Mate's designs the run has written so far, one row at the card's
-              foot: where the reply's row takes its place as the run ends. */}
-          {row.status === null || settled ? null : (
-            <WorkingDesigns
-              steps={designSteps}
-              {...(row.drew === undefined ? {} : { drew: row.drew })}
-            />
-          )}
           {/* A run come back to: the log 14 px under its head, in its own box, so the height it
               eases to is the height it keeps. */}
           <div key="below" ref={feedRef} className="flow-root not-empty:mt-2.5">
@@ -862,6 +854,15 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
           {/* A landing is drawn in a commit of its own, its row the same: read before that one too. */}
           <AsPainted key="painted" of={row} and={landing} />
         </div>
+        {/* The pages of the Mate's designs the run has drawn so far, under the card's own box and
+            never in it: the card's height, its hold and its ease are its work's alone, and as the
+            turn ends the pages leave at once for the reply, which lands where they stood. */}
+        {row.status === null || settled ? null : (
+          <WorkingDesigns
+            steps={designSteps}
+            {...(row.drew === undefined ? {} : { drew: row.drew })}
+          />
+        )}
       </ResultPicturesContext>
     </CarriedOpenContext>
   );
@@ -989,7 +990,16 @@ function liveHeightOf(
   slot: HTMLElement | null,
   answering: boolean,
 ): number | null {
-  const height = cardHeightOf(root);
+  const whole = cardHeightOf(root);
+  // The pages its run drew stand under it in its row (`WorkingDesigns`) and are the reply's as the
+  // turn ends: their room goes with them, so the reply lands where they stood. Left in, the card
+  // held a hole as high as its pages and the reply came in under it.
+  const pages =
+    typeof root.parentElement?.querySelector === "function"
+      ? root.parentElement.querySelector<HTMLElement>(":scope > [data-working-designs]")
+      : null;
+  const height =
+    whole === null || pages === null ? whole : whole - pages.getBoundingClientRect().height;
   if (!answering || height === null || slot === null || typeof getComputedStyle !== "function")
     return height;
   // The words that become the answer stand at the slot's foot (`slotRows`), and the answer lands
@@ -1001,9 +1011,10 @@ function liveHeightOf(
     : null;
   // The list's row it stands in, as `cardHeightOf` measures it.
   const row = root.closest<HTMLElement>("[data-timeline-root]")?.parentElement ?? root;
-  if (words !== null) {
+  // From the words down everything goes, the pages' room with it: taken off the whole.
+  if (words !== null && whole !== null) {
     return (
-      height -
+      whole -
       (row.getBoundingClientRect().bottom - (words.getBoundingClientRect().top - ANSWER_WORDS_DROP))
     );
   }
