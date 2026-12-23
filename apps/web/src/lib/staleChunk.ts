@@ -128,6 +128,20 @@ export const staleChunkRecovery = makeStaleChunkRecovery({
     }).then((answer) => answer.arrayBuffer()),
 });
 
+/**
+ * A file of the build that a person waits for, loaded by code that handles its own failure. A render
+ * or an unhandled rejection needs no wrapper: `browserErrors.ts` recovers both. A file fetched ahead
+ * is not wrapped either, because its failure must not reload the page.
+ */
+export async function neededFile<T>(load: Promise<T>): Promise<T> {
+  try {
+    return await load;
+  } catch (error) {
+    staleChunkRecovery.recover(error);
+    throw error;
+  }
+}
+
 /** The page's own files of its build, as its HTML names them (`index.html`, Vite's tags). */
 const PAGE_BUILD_FILES =
   'script[type="module"][src], link[rel="modulepreload"][href], link[rel="stylesheet"][href]';

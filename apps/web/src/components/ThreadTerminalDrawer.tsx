@@ -50,6 +50,7 @@ import { Row } from "~/components/ui/row";
 import { Tab, TabPress } from "~/components/ui/tab-strip";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
+import { neededFile } from "~/lib/staleChunk";
 import type { TerminalContextSelection } from "~/lib/terminalContext";
 import type {
   GhosttyTerminalSurface,
@@ -700,7 +701,7 @@ export function TerminalViewport({
           if (terminalRef.current) void showTerminalContextMenu(event);
         },
       };
-      const { GhosttyTerminalSurface } = await import("~/terminal/ghostty/surface");
+      const { GhosttyTerminalSurface } = await neededFile(import("~/terminal/ghostty/surface"));
       if (cancelled) return null;
       const terminal = await GhosttyTerminalSurface.create(mount, terminalOptions);
       if (cancelled) {

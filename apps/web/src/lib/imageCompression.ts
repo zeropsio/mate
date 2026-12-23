@@ -20,6 +20,7 @@ import {
 
 import type { PictureMark, PictureRect } from "./composerPictures";
 import { drawPictureComposite, type SizedImage } from "./pictureDrawing";
+import { neededFile } from "./staleChunk";
 
 /** Longest edge kept when an image has to be re-encoded: what Claude reads. */
 const MAX_DIMENSION = PICTURE_MAX_EDGE;
@@ -428,7 +429,7 @@ export async function prepareImageForAttachment(
     if (dimensionError) {
       return { ok: false, reason: dimensionError };
     }
-    const { heicTo } = await import("heic-to/csp");
+    const { heicTo } = await neededFile(import("heic-to/csp"));
     converted = await heicTo({ blob: file, type: "image/jpeg", quality: QUALITY_STEPS[0] });
   } catch {
     return { ok: false, reason: "unreadable" };
@@ -604,7 +605,7 @@ export async function pictureSourceFile(file: File): Promise<PictureSourceFileRe
     try {
       const dimensionError = await validateHeicImageDimensions(file);
       if (dimensionError) return { ok: false, reason: dimensionError };
-      const { heicTo } = await import("heic-to/csp");
+      const { heicTo } = await neededFile(import("heic-to/csp"));
       const converted = await heicTo({ blob: file, type: "image/jpeg", quality: QUALITY_STEPS[0] });
       source = new File([converted], fileNameForMimeType(file.name || "image", "image/jpeg"), {
         type: "image/jpeg",

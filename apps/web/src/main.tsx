@@ -14,7 +14,6 @@ import {
 } from "./lib/windowControlsOverlay";
 import { AppRoot } from "./AppRoot";
 import { keepBootFrame, rememberBootPageOnLeave } from "./zerops/bootFrame";
-import { staleChunkRecovery } from "./lib/staleChunk";
 import { warmAppChunksAfterSettling } from "./lib/appChunks";
 import { appBasePath } from "./basePath";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
@@ -77,11 +76,6 @@ if (isElectron) {
   syncDocumentElectronPlatformClasses(navigator.platform);
   syncDocumentWindowControlsOverlayClass();
 }
-
-// A lazy chunk a deploy removed, met outside any route (Vite's preload says so): the new build.
-window.addEventListener("vite:preloadError", (event) => {
-  staleChunkRecovery.recover(event.payload);
-});
 
 // The surfaces of what the person opened load once the page settles (`appChunks.ts`). A dev
 // server serves each surface as its modules, one request each, on the page's one connection: there a

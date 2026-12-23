@@ -31,6 +31,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
 import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { neededFile } from "~/lib/staleChunk";
 
 import { screenBox, useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
 import {
@@ -419,7 +420,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         )?.at ?? [];
       if (lines !== undefined) {
         try {
-          const { markedPicture } = await import("../io/markedPicture");
+          const { markedPicture } = await neededFile(import("../io/markedPicture"));
           picture = await markedPicture(store.getState(), { screen, at: place, lines });
         } catch (error) {
           // Its words, its elements and its lines still say what is meant.

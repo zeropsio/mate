@@ -3,6 +3,7 @@ import type { Mermaid } from "mermaid";
 import { useEffect, useMemo, useState } from "react";
 
 import { cn } from "../../lib/utils";
+import { neededFile } from "../../lib/staleChunk";
 import {
   diagramCss,
   diagramStyleAttribute,
@@ -75,7 +76,7 @@ async function renderMermaid(
   let mermaid: Mermaid;
   let purify: typeof DOMPurify;
   try {
-    ({ mermaid, purify } = await loadMermaid());
+    ({ mermaid, purify } = await neededFile(loadMermaid()));
   } catch {
     return { status: "error", message: "Mermaid failed to load.", retryable: true };
   }
