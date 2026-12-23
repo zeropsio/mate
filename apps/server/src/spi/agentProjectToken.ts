@@ -8,15 +8,12 @@
  */
 import type { ZeropsAgentId } from "@t3tools/contracts";
 
-/**
- * What Claude Code signs in with before it opens its credential file. It skips a blank one, and
- * never falls back to the file where the service refuses a set one (checked on 2.1.354).
- */
-const CLAUDE_TOKEN_VARIABLES = [
-  "CLAUDE_CODE_OAUTH_TOKEN",
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_API_KEY",
-] as const;
+import { CLAUDE_TOKEN_VARIABLES } from "../provider/ProviderInstanceEnvironment.ts";
+
+export {
+  instanceProcessEnvironment,
+  NO_CLAUDE_TOKEN,
+} from "../provider/ProviderInstanceEnvironment.ts";
 
 /**
  * Codex's app-server reads only its own sign-in (checked: an `OPENAI_API_KEY` in its environment

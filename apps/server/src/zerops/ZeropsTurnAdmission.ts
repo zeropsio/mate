@@ -33,10 +33,12 @@ import {
   agentIdForDriverKind,
   agentIdForProviderInstance,
   type AgentAdmissionRefusal,
+  defaultInstanceIdForAgent,
   type Principal,
   recordedPersonId,
   type RunTrigger,
   SessionSubject,
+  type ZeropsAgentId,
   type ZeropsLoginState,
   ZeropsUserId,
   zeropsUserIdOf,
@@ -194,6 +196,12 @@ export class ZeropsTurnAdmission extends Context.Service<
   }
 >()("t3/zerops/ZeropsTurnAdmission") {}
 
+/** The instance a run on `instanceId` starts: the agent-auth spelling names the agent's default one. */
+const runInstanceOf = (agentId: ZeropsAgentId, instanceId: string | undefined): string =>
+  instanceId === undefined || instanceId === agentId
+    ? defaultInstanceIdForAgent(agentId)
+    : instanceId;
+
 export const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const agentAuth = yield* ZeropsAgentAuth.ZeropsAgentAuth;
@@ -265,8 +273,7 @@ export const make = Effect.gen(function* () {
         listed: (yield* providerInstances.driverKindOf(instanceId)) !== undefined,
       };
     }
-    const snapshot = yield* agentAuth.latest;
-    const agent = snapshot.agents.find((entry) => entry.agentId === agentId);
+    const agent = yield* agentAuth.rowOn(agentId, runInstanceOf(agentId, instanceId));
     if (agent === undefined) return { kind: "unlisted-agent" };
     const signIn = (yield* agentLogins.latest)[agentId];
     const refusal = yield* projectSigners.turnRefusal({
@@ -371,7 +378,7 @@ export const make = Effect.gen(function* () {
     }
     const agentId = yield* agentIdOf(instanceId);
     if (agentId === undefined) return undefined;
-    const agent = (yield* agentAuth.latest).agents.find((entry) => entry.agentId === agentId);
+    const agent = yield* agentAuth.rowOn(agentId, runInstanceOf(agentId, instanceId));
     if (agent === undefined) return undefined;
     const refusal = yield* projectSigners.loginRefusal({
       key: agentId,

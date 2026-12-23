@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
+import { instanceProcessEnvironment } from "../spi/agentProjectToken.ts";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import { ZeropsAgentFlagError } from "./ZeropsAgentFlag.ts";
 import * as ZeropsLogins from "./ZeropsLogins.ts";
@@ -55,7 +56,7 @@ it.effect(
             : Effect.succeed({ status: "unauthenticated", checkedAt: 2_000 }),
         homeDir: home,
         envStorePath: "/env-store",
-        environment: {},
+        environmentOf: () => Effect.succeed({}),
         isZeropsEnvironment: true,
         watch,
       });
@@ -126,7 +127,7 @@ it.effect(
           }),
         homeDir: "/mate",
         envStorePath: "/env-store",
-        environment: {},
+        environmentOf: () => Effect.succeed({}),
         keptSignInsPath: "/state/kept.json",
         isZeropsEnvironment: true,
         watch: () => ({ dispose: () => {} }),
@@ -177,7 +178,7 @@ it.effect(
           Effect.succeed({ status: "authenticated" as const, checkedAt: 9_000 }),
         homeDir: "/mate",
         envStorePath: "/env-store",
-        environment: {},
+        environmentOf: () => Effect.succeed({}),
         keptSignInsPath: "/state/kept.json",
         isZeropsEnvironment: true,
         watch: () => ({ dispose: () => {} }),
@@ -202,7 +203,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsAgentAuth.ts | if (unspent.has(key)) continue; → if (key === "") continue;
 it.effect(
-  "RH-TOKENSPENT: The platform's token flag opens an agent to every member only while the agent's process carries the token; breaks: with the token missing, empty or never read by that agent, another member's message and another Mate's ask run on the sign-in a colleague left there",
+  "RH-TOKENSPENT: The platform's token flag opens an agent to every member only while the process of the instance that runs carries the token; breaks: with the token missing, empty, blanked in that instance's Settings or never read by that agent, another member's message and another Mate's ask run on the sign-in a colleague left there",
   () => {
     const signer = ZeropsUserId.make("jan-user-id");
     const other = ZeropsUserId.make("eva-user-id");
@@ -213,7 +214,12 @@ it.effect(
           '{"ZCP_AGENT_TOKEN_CLAUDE_CODE":"true","ZCP_AGENT_OAUTH_CLAUDE_CODE":"true","ZCP_AGENT_TOKEN_CODEX":"true","ZCP_AGENT_OAUTH_CODEX":"true"}',
         ),
     });
-    const refusals = (environment: Readonly<Record<string, string>>) =>
+    // `rows`: each instance's Settings rows, laid over what the server itself was started with.
+    const refusals = (
+      base: Readonly<Record<string, string>>,
+      rows: Readonly<Record<string, Readonly<Record<string, string>>>> = {},
+      instanceId = "claudeAgent",
+    ) =>
       Effect.gen(function* () {
         const feed = yield* ZeropsAgentAuth.make({
           agentFlag: { markSignedIn: () => Effect.die("Unexpected platform flag write") },
@@ -221,19 +227,31 @@ it.effect(
             Effect.succeed({ status: "authenticated", checkedAt: 1_000 } as const),
           homeDir: "/mate",
           envStorePath: "/env-store",
-          environment,
+          environmentOf: (id) =>
+            Effect.succeed(
+              instanceProcessEnvironment(
+                id,
+                Object.entries(rows[id] ?? {}).map(([name, value]) => ({
+                  name,
+                  value,
+                  sensitive: false,
+                })),
+                base,
+              ),
+            ),
           isZeropsEnvironment: true,
           watch: () => ({ dispose: () => {} }),
         });
-        const { agents } = yield* feed.latest;
-        const of = (agentId: string, person: ZeropsUserId) => {
-          const agent = agents.find((row) => row.agentId === agentId)!;
-          return turnRefusal({ agent, signer, person })?.kind ?? "runs";
-        };
+        const of = (agentId: "claude-code" | "codex", id: string, person: ZeropsUserId) =>
+          Effect.map(feed.rowOn(agentId, id), (agent) =>
+            agent === undefined
+              ? "unlisted"
+              : (turnRefusal({ agent, signer, person })?.kind ?? "runs"),
+          );
         return {
-          signer: of("claude-code", signer),
-          other: of("claude-code", other),
-          otherOnCodex: of("codex", other),
+          signer: yield* of("claude-code", instanceId, signer),
+          other: yield* of("claude-code", instanceId, other),
+          otherOnCodex: yield* of("codex", "codex", other),
         };
       }).pipe(
         Effect.scoped,
@@ -249,6 +267,29 @@ it.effect(
       );
       for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"])
         expect(yield* refusals({ [name]: "token" })).toEqual({ ...held, other: "runs" });
+
+      // The run gets the instance's own rows over the project's token: a blank one takes it away.
+      const key = { ANTHROPIC_API_KEY: "token" };
+      for (const value of ["", "   "])
+        expect(
+          yield* refusals(key, { claudeAgent: { ANTHROPIC_API_KEY: value } }),
+          `a row of ${JSON.stringify(value)}`,
+        ).toEqual(held);
+      const open = { ...held, other: "runs" };
+      expect(yield* refusals({}, { claudeAgent: key }), "the token in the row").toEqual(open);
+      expect(
+        yield* refusals(
+          { CLAUDE_CODE_OAUTH_TOKEN: "token" },
+          { claudeAgent: { ANTHROPIC_API_KEY: "" } },
+        ),
+        "another token stays",
+      ).toEqual(open);
+      // A second instance set up by hand is read by its own rows, never by the default's.
+      const second = { claudeAgent: {}, claude_second: { ANTHROPIC_API_KEY: "" } };
+      expect(yield* refusals(key, second, "claude_second"), "the second's blank").toEqual(held);
+      expect(yield* refusals(key, second), "the default beside it").toEqual(open);
+      // A login beyond the default runs on what its home holds, never on the project's token.
+      expect(yield* refusals(key, {}, "claudeAgent-work"), "a login of its own").toEqual(held);
     });
   },
 );
@@ -276,7 +317,7 @@ it.effect(
           Effect.succeed({ status: "authenticated", checkedAt: 1_000 } as const),
         homeDir: "/mate",
         envStorePath: "/env-store/env.json",
-        environment: {},
+        environmentOf: () => Effect.succeed({}),
         isZeropsEnvironment: true,
         watch: (target, _fallback, onChange) => {
           if (target.startsWith("/env-store")) storeChanged = onChange;

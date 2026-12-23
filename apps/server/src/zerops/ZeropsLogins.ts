@@ -47,6 +47,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
+import { NO_CLAUDE_TOKEN } from "../spi/agentProjectToken.ts";
 import { readCodexAccountAuth } from "../spi/codexAccount.ts";
 import { readGrokSignIn } from "../spi/agentSignInChecks.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
@@ -157,7 +158,7 @@ function readMateLogins(
       kind,
       label: labelOf(agent, kind, entry.displayName ?? ""),
       home,
-      keyStored: key !== undefined && key.value.length > 0,
+      keyStored: key !== undefined && key.value.trim() !== "",
     });
   }
   return logins;
@@ -387,12 +388,13 @@ export const mateLoginCompanions = (
  * The environment a login's CLI runs with — its sign-in, its status check, its logout. Claude and
  * Codex take their home from a variable of their own; the others keep their login under the home
  * directory, so that is what their home is — `XDG_CONFIG_HOME` inside it, or Antigravity would
- * write beside it.
+ * write beside it. Claude reads a token the project set before its home, so none is inherited: the
+ * login in that home is the one signed in, checked and signed out.
  */
 export const mateLoginEnvironment = (login: AgentHome): Readonly<Record<string, string>> => {
   switch (login.agent) {
     case "claude-code":
-      return { CLAUDE_CONFIG_DIR: login.home };
+      return { ...NO_CLAUDE_TOKEN, CLAUDE_CONFIG_DIR: login.home };
     case "codex":
       return { CODEX_HOME: login.home };
     case "antigravity":

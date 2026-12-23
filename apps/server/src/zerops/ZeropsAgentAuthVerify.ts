@@ -108,9 +108,9 @@ export const spawnAgentAuthProbe =
     /**
      * Added to the server's own environment: a login beyond the defaults, or
      * a sign-in still in its scratch home, checks that home
-     * (`ZeropsLogins.mateLoginEnvironment`). The defaults pass none.
+     * (`ZeropsLogins.mateLoginEnvironment`), a default its instance's Settings rows.
      */
-    env?: Readonly<Record<string, string>>,
+    env?: Readonly<Record<string, string | undefined>>,
   ): AgentAuthProbeSpawn =>
   (command, args, timeout = AGENT_AUTH_PROBE_TIMEOUT, without = []) =>
     processRunner

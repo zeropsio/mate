@@ -50,6 +50,7 @@ import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import { watchProviderFiles } from "../providerFileWatch.ts";
 import { makeWorkspaceCommandCatalog } from "../workspaceSnapshots.ts";
 import * as ModelManifest from "../ModelManifest.ts";
+import { instanceProcessEnvironment } from "../ProviderInstanceEnvironment.ts";
 import {
   defaultProviderContinuationIdentity,
   type ProviderDriver,
@@ -57,7 +58,6 @@ import {
 } from "../ProviderDriver.ts";
 import { discoverClaudeSkills } from "./ClaudeSkills.ts";
 import { withInstanceIdentity } from "./instanceIdentity.ts";
-import { mergeProviderInstanceEnvironment } from "../ProviderInstanceEnvironment.ts";
 import {
   enrichProviderSnapshotWithVersionAdvisory,
   makeCachedProviderMaintenanceResolution,
@@ -136,7 +136,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
       // The last probed Claude Code version: a typed bare alias resolves to the
       // newest model this CLI supports, as the picker offers.
       const probedVersion = yield* Ref.make<string | null>(null);
-      const processEnv = mergeProviderInstanceEnvironment(environment);
+      const processEnv = instanceProcessEnvironment(instanceId, environment);
       const fallbackContinuationIdentity = defaultProviderContinuationIdentity({
         driverKind: DRIVER_KIND,
         instanceId,

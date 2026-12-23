@@ -53,6 +53,8 @@
  */
 
 import {
+  defaultInstanceIdForAgent,
+  ProviderInstanceId,
   type ServerProviderAuthStatus,
   type ZeropsAuthVerification,
   type ZeropsAuthRegistration,
@@ -84,9 +86,10 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { ServerConfig } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import { ProviderRuntimeEventBus } from "../spi/ProviderRuntimeEventBus.ts";
 import { readCodexAccountAuth } from "../spi/codexAccount.ts";
-import { runsOnProjectToken } from "../spi/agentProjectToken.ts";
+import { instanceProcessEnvironment, runsOnProjectToken } from "../spi/agentProjectToken.ts";
 import { readGrokSignIn } from "../spi/agentSignInChecks.ts";
 import { ProviderInstances } from "../spi/providerInstances.ts";
 import { afterBoot } from "../spi/serverCommandReadiness.ts";
@@ -293,6 +296,15 @@ export class ZeropsAgentAuth extends Context.Service<
       agentId: ZeropsAgentId,
       asker: SessionSubject,
     ) => Effect.Effect<void, ZeropsAgentLoginError>;
+    /**
+     * The agent's row as a run on `instanceId` spends it, its token read now from that instance's
+     * own process environment: a second instance may carry a token the default does not, or blank it.
+     * `undefined`: this environment lists no such agent.
+     */
+    readonly rowOn: (
+      agentId: ZeropsAgentId,
+      instanceId: string,
+    ) => Effect.Effect<ZeropsAgentAuthSnapshot["agents"][number] | undefined>;
     /** Completes once this verification generation's model-picker reconciliation has finished. */
     readonly awaitCheck: (agentId: ZeropsAgentId, generation: number) => Effect.Effect<void>;
     /**
@@ -336,8 +348,15 @@ export interface ZeropsAgentAuthOptions {
   /** Resolved the same way the provider drivers do by default: `os.homedir()`, never `CLAUDE_CONFIG_DIR`. */
   readonly homeDir: string;
   readonly envStorePath: string;
-  /** What the agents' processes are started with; it decides whether a token flag is true (`runsOnProjectToken`). */
-  readonly environment: Readonly<Record<string, string | undefined>>;
+  /**
+   * What an instance's process is started with (`instanceProcessEnvironment`), read now; it decides
+   * whether a token flag is true (`runsOnProjectToken`). One that does not read carries no token.
+   */
+  readonly environmentOf: (
+    instanceId: string,
+  ) => Effect.Effect<Readonly<Record<string, string | undefined>>>;
+  /** Fires when an instance's environment may have moved. Absent, it never does. */
+  readonly environmentChanges?: Stream.Stream<unknown>;
   /**
    * Where each agent's last verdict is kept across restarts. A boot checks an agent again only when
    * it has no kept sign-in, or what that sign-in rests on (its credential file and platform flag, or
@@ -407,18 +426,18 @@ const ZEMBED_FLAG_PREFIXES = ["ZCP_AGENT_OAUTH_", "ZCP_AGENT_TOKEN_"] as const;
 
 /**
  * The store's flags. A token flag counts only for an agent whose process carries the token
- * (`environment`, what this server hands every agent it starts): without it the run spends a
- * person's sign-in, so the flag must open that agent to nobody else.
+ * (`carriesToken`): without it the run spends a person's sign-in, so the flag must open that agent
+ * to nobody else.
  */
 const toZembedEnv = (
   parsed: unknown,
-  environment: ZeropsAgentAuthOptions["environment"],
+  carriesToken: ReadonlySet<ZeropsAgentId>,
 ): ZembedEnv | undefined => {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return undefined;
   }
   const unspent = new Set(
-    KNOWN_AGENT_IDS.filter((agentId) => !runsOnProjectToken(agentId, environment)).map(
+    KNOWN_AGENT_IDS.filter((agentId) => !carriesToken.has(agentId)).map(
       (agentId) => `ZCP_AGENT_TOKEN_${AGENT_OAUTH_SUFFIX[agentId]}`,
     ),
   );
@@ -441,11 +460,11 @@ const decodeUnknownJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schem
 const readZembedEnv = (
   fs: FileSystem.FileSystem,
   envStorePath: string,
-  environment: ZeropsAgentAuthOptions["environment"],
+  carriesToken: ReadonlySet<ZeropsAgentId>,
 ): Effect.Effect<ZembedEnv | undefined> =>
   fs.readFileString(envStorePath).pipe(
     Effect.flatMap(decodeUnknownJson),
-    Effect.map((parsed) => toZembedEnv(parsed, environment)),
+    Effect.map((parsed) => toZembedEnv(parsed, carriesToken)),
     Effect.orElseSucceed(() => undefined),
   );
 
@@ -485,7 +504,8 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       refreshProviderSnapshot,
       homeDir,
       envStorePath,
-      environment,
+      environmentOf,
+      environmentChanges,
       keptSignInsPath,
       projectSigners,
       turnAuthFailures,
@@ -509,6 +529,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
         recheckNow: () => Effect.void,
         check: checkAgent(latest, () => Effect.void),
         awaitCheck: () => Effect.void,
+        rowOn: () => Effect.succeed(undefined),
         invalidatePendingMark: () => Effect.void,
       } satisfies ZeropsAgentAuth["Service"];
     }
@@ -529,6 +550,17 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       env: undefined,
       lastPublished: undefined,
     });
+
+    /** The store's flags as an agent run on `instanceOf` it finds them. */
+    const readFlags = (
+      agentIds: ReadonlyArray<ZeropsAgentId>,
+      instanceOf: (agentId: ZeropsAgentId) => string,
+    ) =>
+      Effect.filter(agentIds, (agentId) =>
+        Effect.map(environmentOf(instanceOf(agentId)), (environment) =>
+          runsOnProjectToken(agentId, environment),
+        ),
+      ).pipe(Effect.flatMap((carrying) => readZembedEnv(fs, envStorePath, new Set(carrying))));
 
     const credentialPath = (agentId: ZeropsAgentId) =>
       path.join(homeDir, ...agentCredentialSegments(agentId));
@@ -843,7 +875,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
 
     const recomputeEnvStore = Effect.gen(function* () {
       const before = (yield* Ref.get(state)).env;
-      const after = yield* readZembedEnv(fs, envStorePath, environment);
+      const after = yield* readFlags(KNOWN_AGENT_IDS, defaultInstanceIdForAgent);
       yield* Ref.update(state, (current) => ({ ...current, env: after }));
 
       for (const agentId of KNOWN_AGENT_IDS) {
@@ -865,8 +897,9 @@ export const make = (options: ZeropsAgentAuthOptions) =>
         const marking = (yield* Ref.get(state)).markingOAuth[agentId];
         const oauthAppearedExternally = !wasOAuth && isOAuth && !marking;
         if (!wasOAuth && isOAuth && marking) yield* delivered[agentId].complete;
-        const tokenAppeared = !before?.[tokenKey] && !!after?.[tokenKey];
-        if (oauthAppearedExternally || tokenAppeared) {
+        // Gone, the agent's run is on the sign-in on disk, which the last check did not ask about.
+        const tokenMoved = !before?.[tokenKey] !== !after?.[tokenKey];
+        if (oauthAppearedExternally || tokenMoved) {
           yield* requestProviderCheck(agentId, { fromCredential: false });
         }
         // S7 follow-up F2: the platform flag can disappear without this
@@ -893,7 +926,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
     // volume) also gets an initial coalesced provider check.
     // A token already set has no credential file to set its check off, so it starts one here too;
     // the Mate leaves the token's seat pending until that check finishes.
-    const initialEnv = yield* readZembedEnv(fs, envStorePath, environment);
+    const initialEnv = yield* readFlags(KNOWN_AGENT_IDS, defaultInstanceIdForAgent);
     yield* Ref.update(state, (current) => ({ ...current, env: initialEnv }));
     const keptSignIns = yield* readKeptSignIns;
     for (const agentId of KNOWN_AGENT_IDS) {
@@ -996,6 +1029,15 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       );
     }
     yield* runWatcher(envStorePath, path.dirname(envStorePath), recomputeEnvStore);
+    if (environmentChanges !== undefined) {
+      yield* environmentChanges.pipe(
+        Stream.runForEach(() => recomputeEnvStore),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("zerops agent auth: environment changes stopped", { cause }),
+        ),
+        Effect.forkScoped({ startImmediately: true }),
+      );
+    }
 
     // A turn refused for want of a login is the agent's own answer arriving
     // before any check asked for it: re-ask now, so the card stops saying
@@ -1050,6 +1092,14 @@ export const make = (options: ZeropsAgentAuthOptions) =>
       awaitCheck,
       recheckNow,
       check: checkAgent(latest, recheckNow),
+      rowOn: (agentId, instanceId) =>
+        Effect.gen(function* () {
+          const row = (yield* latest).agents.find((agent) => agent.agentId === agentId);
+          if (row === undefined) return undefined;
+          const flags = yield* readFlags([agentId], () => instanceId);
+          const flagToken = !!flags?.[`ZCP_AGENT_TOKEN_${AGENT_OAUTH_SUFFIX[agentId]}`];
+          return { ...row, flagToken, state: computeAgentAuthState({ ...row, flagToken }) };
+        }),
       invalidatePendingMark: (agentId) =>
         Ref.update(state, (current) => ({
           ...current,
@@ -1062,19 +1112,6 @@ export const make = (options: ZeropsAgentAuthOptions) =>
     } satisfies ZeropsAgentAuth["Service"];
   });
 
-/**
- * The layer's real verification collaborator: each agent's own CLI status
- * probe (`ZeropsAgentAuthVerify.verifyAgentAuth`), never the provider
- * registry's probe (see the module header's "How it verifies"). Exported
- * separately from {@link layer} so this composition is directly testable
- * against fake {@link AgentAuthChecks} without standing up
- * `ZeropsCli`/`ProcessRunner` layers.
- */
-const layerVerifyAgentAuth =
-  (checks: AgentAuthChecks) =>
-  (agentId: ZeropsAgentId): Effect.Effect<AgentAuthVerification> =>
-    verifyAgentAuth(agentId, checks);
-
 export const layer = Layer.effect(
   ZeropsAgentAuth,
   Effect.gen(function* () {
@@ -1086,8 +1123,22 @@ export const layer = Layer.effect(
     const bus = yield* ProviderRuntimeEventBus;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const crypto = yield* SecureRandom.SecureRandom;
-    const checks: AgentAuthChecks = {
-      spawn: spawnAgentAuthProbe(processRunner, config.cwd),
+    const settings = yield* ServerSettingsService;
+    const environmentOf: ZeropsAgentAuthOptions["environmentOf"] = (instanceId) =>
+      settings.getSettings.pipe(
+        Effect.map(({ providerInstances: configured }) =>
+          instanceProcessEnvironment(
+            instanceId,
+            configured[ProviderInstanceId.make(instanceId)]?.environment,
+          ),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("zerops agent auth: instance environment not read", { cause }).pipe(
+            Effect.as({}),
+          ),
+        ),
+      );
+    const checks: Omit<AgentAuthChecks, "spawn"> = {
       codexAccount: readCodexAccountAuth({ cwd: config.cwd }).pipe(
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       ),
@@ -1099,14 +1150,23 @@ export const layer = Layer.effect(
 
     return yield* make({
       agentFlag,
-      refreshProviderAuth: layerVerifyAgentAuth(checks),
+      // Asked on what the agent's own run gets: a Settings row may blank or bring its credential.
+      refreshProviderAuth: (agentId) =>
+        environmentOf(defaultInstanceIdForAgent(agentId)).pipe(
+          Effect.flatMap((environment) =>
+            verifyAgentAuth(agentId, {
+              ...checks,
+              spawn: spawnAgentAuthProbe(processRunner, config.cwd, environment),
+            }),
+          ),
+        ),
       reconcileProviderAuth: providerInstances.reconcileAgentAuth,
       refreshProviderSnapshot: providerInstances.refreshAgent,
       homeDir: config.homeDir,
       // Outside a Zerops container the feed is off and reads no store.
       envStorePath: config.zerops?.envStorePath ?? "",
-      // The drivers hand their agents this same environment (`mergeProviderInstanceEnvironment`).
-      environment: process.env,
+      environmentOf,
+      environmentChanges: settings.streamChanges,
       keptSignInsPath: (yield* Path.Path).join(config.stateDir, "agent-sign-ins-verified.json"),
       projectSigners,
       turnAuthFailures: bus.events.pipe(

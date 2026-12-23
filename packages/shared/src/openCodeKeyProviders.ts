@@ -279,7 +279,9 @@ export function openCodeKeyIsSet(
   provider: OpenCodeKeyProvider,
 ): boolean {
   const variable = keyVariableOf(instance, provider);
-  return variable !== undefined && (variable.valueRedacted === true || variable.value.length > 0);
+  return (
+    variable !== undefined && (variable.valueRedacted === true || variable.value.trim() !== "")
+  );
 }
 
 /** The key the instance holds for the provider, where it holds the value (the server's own read). */
@@ -288,7 +290,7 @@ export function openCodeKeyValue(
   provider: OpenCodeKeyProvider,
 ): string | undefined {
   const value = keyVariableOf(instance, provider)?.value;
-  return value === undefined || value.length === 0 ? undefined : value;
+  return value === undefined || value.trim() === "" ? undefined : value;
 }
 
 function withEnvironment(
