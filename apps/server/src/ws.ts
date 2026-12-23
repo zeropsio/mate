@@ -26,7 +26,6 @@ import {
   type ServerProvider,
   SessionSubject,
   WS_METHODS,
-  WsRpcGroup,
   zeropsSubjectOf,
 } from "@t3tools/contracts";
 import { HttpRouter, HttpServerRequest, HttpServerRespondable } from "effect/http";
@@ -95,7 +94,11 @@ import { CrewEngine } from "./zerops/crew/CrewEngine.ts";
 import { registerCrewRpc } from "./zerops/crew/registerCrewRpc.ts";
 import { MateEngine } from "./engine/MateEngine.ts";
 import { currentProviderThread } from "./engineSessionDirectory.ts";
-import { engineStreamWindows, registerEngineRpc } from "./engine/registerEngineRpc.ts";
+import {
+  engineStreamWindows,
+  registerEngineRpc,
+  ServedWsRpcGroup,
+} from "./engine/registerEngineRpc.ts";
 import { registerZeropsRpc } from "./zerops/registerZeropsRpc.ts";
 import { registerDesignRpc } from "./zerops/design/registerDesignRpc.ts";
 import * as DesignsModule from "./zerops/design/Designs.ts";
@@ -143,7 +146,7 @@ const makeWsRpcLayer = (
   /** Returns once the caller no longer reaches the work door. */
   callerReachLost: (door: "work") => Effect.Effect<void>,
 ) =>
-  WsRpcGroup.toLayer(
+  ServedWsRpcGroup.toLayer(
     Effect.gen(function* () {
       const currentSessionId = currentSession.sessionId;
       const projectionSnapshotQuery = yield* ProjectionSnapshotQuery.ProjectionSnapshotQuery;
@@ -245,7 +248,7 @@ const makeWsRpcLayer = (
         openings,
       });
 
-      return WsRpcGroup.of({
+      return ServedWsRpcGroup.of({
         ...registerOrchestrationRpc({ projectionSnapshotQuery }),
         [WS_METHODS.engineGetArchivedShellSnapshot]: (input) =>
           mateEngine.wire.readArchived(input.protocol).pipe(
@@ -482,7 +485,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
       const { protocol, httpEffect } = yield* RpcServer.makeProtocolWithHttpEffectWebsocket;
       // Terminal output and a conversation's opening run ahead of the client's acks, each inside
       // its window, so a chunk of theirs no longer costs a round trip.
-      yield* RpcServer.make(WsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
+      yield* RpcServer.make(ServedWsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
         Effect.provideService(
           RpcServer.Protocol,
           withStreamWindows(timing.over(protocol), {

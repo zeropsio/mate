@@ -61,7 +61,7 @@ const startIn = (providerTurnId: string, n: number) =>
     turn: providerTurnId as TurnHandle,
   });
 
-// witness: apps/server/src/engine/store/conversationProjections.ts | : sql`DELETE FROM engine_filed_turn WHERE provider_turn_id = ${event.providerTurnId}`, → : Effect.void,
+// witness: apps/server/src/engine/store/conversationProjections.ts | : sql`DELETE FROM engine_filed_turn WHERE provider_turn_id = ${event.providerTurnId}`.pipe( → : Effect.void.pipe(
 it.effect(
   "RS-TURNRUN: A provider turn's run is the one run that took it last: the run whose own turn it is, else the run it was filed under, and a message that went into a filed turn takes it from that run, also when both have ended and the run it was filed under came after; breaks: a lease or a card from the turn Bo's message ran in lands on the run whose finished work the turn took up",
   () =>

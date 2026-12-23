@@ -1,0 +1,157 @@
+import { expect, it } from "@effect/vitest";
+import {
+  type ConversationAgent,
+  EngineConversationFrame,
+  ENGINE_WIRE_BUDGETS,
+  MATE_ENGINE_PROTOCOLS,
+  ProviderInstanceId,
+  RequestId,
+  RunId,
+  ZeropsUserId,
+  zeropsSubjectOf,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
+import { ServedConversationFrame } from "./sentWindow.ts";
+
+const agent: ConversationAgent = {
+  instanceId: ProviderInstanceId.make("claude"),
+  driver: "claudeAgent",
+  model: "test-model",
+  profile: { kind: "mate" },
+};
+const caller = {
+  subject: zeropsSubjectOf(ZeropsUserId.make("ana")),
+  environmentId: "env",
+  epoch: 1,
+};
+
+/** The frames as they leave the server. */
+const leaves = Schema.encodeUnknownEffect(
+  Schema.toCodecJson(Schema.NonEmptyArray(ServedConversationFrame)),
+);
+/** The frames as a client reads them. */
+const reads = Schema.decodeUnknownEffect(
+  Schema.toCodecJson(Schema.NonEmptyArray(EngineConversationFrame)),
+);
+
+const inWorld = Effect.gen(function* () {
+  const world = yield* makeEngineWorld({ driver: "claudeAgent" });
+  yield* world.boot;
+  const engine = yield* world.engine;
+  yield* engine.assignAgent(mate, agent);
+  const subscribe = engine.wire.subscribe(
+    { conversationId: mate, protocol: MATE_ENGINE_PROTOCOLS.at(-1)! },
+    caller,
+  );
+  /** An opening up to `synchronized`: its snapshot as it leaves. */
+  const opens = Effect.gen(function* () {
+    const frames = yield* subscribe.pipe(
+      Stream.takeUntil((frame) => frame.type === "synchronized"),
+      Stream.runCollect,
+    );
+    const sent = yield* leaves(frames);
+    yield* reads(sent);
+    return (sent as ReadonlyArray<Record<string, unknown>>).find(
+      (frame) => frame.type === "snapshot",
+    )!;
+  });
+  const forget = world.within(
+    Effect.flatMap(SqlClient.SqlClient, (sql) => sql`DELETE FROM engine_run_sent`),
+  );
+  const kept = world.within(
+    Effect.flatMap(
+      SqlClient.SqlClient,
+      (sql) => sql<{ readonly run_id: string }>`SELECT run_id FROM engine_run_sent ORDER BY 1`,
+    ),
+  );
+  return { world, subscribe, opens, forget, kept };
+});
+
+// witness: apps/server/src/engine/store/runTally.ts | yield* dropSentRun(sql, run); → yield* Effect.void;
+it.effect(
+  "EW-RUN-SENT: A finished run is kept as it is sent, and an opening after anything of it changed sends the window its records make now; breaks: a conversation opens on background work still running, an ask still open or a drawn screen missing, though the record has it",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens, forget, kept } = yield* inWorld;
+      yield* world.tell({ _tag: "Send", text: "Build the menu." });
+      const { work, ask } = yield* world.agent((provider, thread) =>
+        Effect.gen(function* () {
+          yield* provider.say(thread, "On it.");
+          yield* provider.write(thread, "src/menu.ts", "export {}");
+          yield* provider.zerops(thread, "zerops_browser", { url: "https://a.b" }, "look", "ok");
+          const work = yield* provider.startWork(thread);
+          const ask = yield* provider.ask(thread, "message-question");
+          yield* provider.say(thread, "Done.");
+          yield* provider.finish(thread);
+          return { work, ask };
+        }),
+      );
+      const first = yield* opens;
+      const finished = yield* kept;
+      expect(finished).toHaveLength(1);
+      expect(yield* opens).toEqual(first);
+
+      const run = RunId.make(finished[0]!.run_id);
+      const [request] = yield* world.requests;
+      expect(request, ask).toBeDefined();
+      const changes = [
+        [
+          "dismiss",
+          world.tell({ _tag: "Dismiss", requestId: RequestId.make(request!.request_id) }),
+        ],
+        ["work ends", world.agent((provider, thread) => provider.endWork(thread, work))],
+        ["another run", world.tell({ _tag: "Send", text: "And the footer." })],
+        ["stopped", world.tell({ _tag: "Stop" })],
+      ] as const;
+      let before = first;
+      for (const [change, act] of changes) {
+        yield* act;
+        const after = yield* opens;
+        yield* forget;
+        expect(after, change).toEqual(yield* opens);
+        expect(after, change).not.toEqual(before);
+        before = after;
+      }
+      expect((before.runs as ReadonlyArray<{ readonly id: string }>).map(({ id }) => id)).toContain(
+        run,
+      );
+      expect(JSON.stringify(before).length).toBeLessThan(ENGINE_WIRE_BUDGETS.snapshotBytes);
+    }),
+);
+
+// witness: apps/server/src/engine/wire/EngineWire.ts | keyToItem.set(row.live_key, row.item_id as ItemId); → continue;
+it.effect(
+  "EW-OPEN-WRITING: A conversation opened while its answer is being written sends its messages first and goes on with the answer's text; breaks: an answer opened half written stays at what it held, or opens under a second message",
+  () =>
+    Effect.gen(function* () {
+      const { world, subscribe } = yield* inWorld;
+      yield* world.tell({ _tag: "Send", text: "Tell me a story." });
+      yield* world.agent((provider, thread) => provider.stream(thread, "a1", "Once upon "));
+      const frames: Array<Record<string, unknown>> = [];
+      const reading = yield* subscribe.pipe(
+        Stream.runForEach((frame) => Effect.sync(() => frames.push({ ...frame }))),
+        Effect.forkChild,
+      );
+      yield* world.settle;
+      yield* world.agent((provider, thread) => provider.stream(thread, "a1", "a time"));
+      yield* world.advance(1_000);
+      yield* Fiber.interrupt(reading);
+      const types = frames.map(({ type }) => type);
+      expect(types.slice(0, 3)).toEqual(["snapshot", "context.cleared", "synchronized"]);
+      const note = (
+        frames[0]!["sent"] as {
+          readonly items: ReadonlyArray<{ readonly id: string; readonly kind: string }>;
+        }
+      ).items.find((item) => item.kind === "note");
+      expect(frames.slice(3)).toEqual([
+        { type: "live.open", itemId: note!.id, stream: "text", text: "Once upon " },
+        { type: "live.append", itemId: note!.id, stream: "text", offset: 10, text: "a time" },
+      ]);
+    }),
+);

@@ -45,6 +45,7 @@ import { ServerConfig } from "../../config.ts";
 import { callRecord } from "../../spi/callRecord.ts";
 import type { EventDraft } from "../domain/command.ts";
 import { EngineStore } from "../store/EngineStore.ts";
+import { dropSentRun } from "../store/runSent.ts";
 import { tallyItem } from "../store/runTally.ts";
 import { keepPictures } from "./pictures.ts";
 import { readV1Thread, v1EventThreads, workspaceRootOf, type V1Thread } from "./V1Events.ts";
@@ -177,7 +178,7 @@ const projectImported = (sql: SqlClient.SqlClient, event: ImportedEvent) => {
           ${e.happenedAt}, ${e.ask.kind}, ${JSON.stringify(e.ask)}, 0, ${e.state},
           ${JSON.stringify(e.principal)}, ${e.answer === undefined ? null : JSON.stringify(e.answer)}
         )
-      `.pipe(Effect.asVoid);
+      `.pipe(Effect.andThen(dropSentRun(sql, e.runId)), Effect.asVoid);
     default:
       return Effect.void;
   }

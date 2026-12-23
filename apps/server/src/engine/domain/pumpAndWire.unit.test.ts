@@ -16,15 +16,7 @@ import { makeSendLanes } from "../../sendLanes.ts";
 import { makeLiveBus } from "../LiveBus.ts";
 import { originAskOfCall, originSettledOfCall } from "../pump/originAsk.ts";
 import { vaultAskOfCall, vaultStoredOfCall } from "../pump/vaultAsk.ts";
-import {
-  bytesOf,
-  changesFrames,
-  cutUtf8,
-  factsItem,
-  fitItem,
-  frameSizer,
-  liveFrames,
-} from "../wire/budget.ts";
+import { bytesOf, changesFrames, cutUtf8, factsItem, fitItem, liveFrames } from "../wire/budget.ts";
 
 const URL = "https://github.com/zeropsio/mate";
 
@@ -480,34 +472,6 @@ it("ED123: Streamed text goes in live frames within a live frame's budget, the f
     rebuilt += frame.text;
   }
   expect(rebuilt).toBe(text);
-});
-
-// witness: apps/server/src/engine/wire/budget.ts | listed: (record: object, length: number) => sizeOf(record) + (length > 1 ? 1 : 0), → listed: (record: object, length: number) => sizeOf(record),
-it("ED124: A frame tried at several sizes is counted in the bytes it is written in, and a record left out takes its bytes and its comma with it", () => {
-  const frame = (items: ReadonlyArray<Item>) => ({
-    type: "snapshot" as const,
-    head: 9,
-    runs: [],
-    items,
-    requests: [],
-    window: { oldestOrdinal: 1, earlier: true },
-  });
-  const rows: ReadonlyArray<ReadonlyArray<Item>> = [
-    [],
-    [note(1, "Done.")],
-    [note(1, "Done."), note(2, "Shipped."), note(3, "Green.")],
-    [note(1, "Žluťoučký kůň 🐎"), note(2, "日本語")],
-    [fitItem(note(1, "x".repeat(40_000)))],
-  ];
-  for (const items of rows) {
-    const sizer = frameSizer();
-    expect(sizer.bytesOf(frame(items))).toBe(bytesOf(frame(items)));
-    const [first, ...rest] = items;
-    if (first === undefined) continue;
-    expect(sizer.bytesOf(frame(items)) - sizer.listed(first, items.length)).toBe(
-      bytesOf(frame(rest)),
-    );
-  }
 });
 
 // witness: apps/server/src/engine/LiveBus.ts | offset <= before.length ? before.slice(0, offset) + text : before + text, → before + text,

@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import type { RunDrawn } from "../domain/state.ts";
+import { dropSentRun } from "./runSent.ts";
 
 export interface RunTally {
   readonly items: number;
@@ -38,13 +39,6 @@ export interface RunTally {
    * (`RunDrew`): the one count here that no item gives.
    */
   readonly drew?: ReadonlyArray<RunDrawn>;
-  /** How many changes of its items it has folded: what its kept `cards` were read at. */
-  readonly rev: number;
-  /**
-   * What its closed card draws from (`RunSummary.cards`), kept by the wire once it read them
-   * (`records.keepCards`) and gone with the next change of one of its items.
-   */
-  readonly cards?: unknown;
 }
 
 export const EMPTY_TALLY: RunTally = {
@@ -55,7 +49,6 @@ export const EMPTY_TALLY: RunTally = {
   editPaths: {},
   unnamedEdits: 0,
   answer: null,
-  rev: 0,
 };
 
 /** An item as stored in `engine_item`. */
@@ -200,9 +193,7 @@ export const tallied = (
 ): { readonly tally: RunTally; readonly answerLost: boolean } => {
   const was = before === undefined ? undefined : contributionOf(before);
   const now = contributionOf(after);
-  // Any change of its items reads its closed card again.
-  const { cards: _read, ...current } = tally;
-  let next: RunTally = { ...current, rev: tally.rev + 1 };
+  let next = tally;
   if (was !== undefined) next = withContribution(next, was, -1);
   next = withContribution(next, now, 1);
   if (before === undefined)
@@ -221,9 +212,6 @@ export const tallied = (
 /** A run's tally as it is stored. */
 export const tallyText = (tally: RunTally): string => JSON.stringify(tally);
 
-/** A run's closed cards as its tally keeps them. */
-export const cardsText = (cards: unknown): string => JSON.stringify(cards);
-
 /** A run's tally as stored; none stored is an empty run. */
 export const tallyOf = (json: string | null | undefined): RunTally =>
   json === null || json === undefined
@@ -232,7 +220,8 @@ export const tallyOf = (json: string | null | undefined): RunTally =>
 
 /**
  * Folds one item's change into its run's tally, in the caller's transaction: called before the
- * item's own row is written, so the row as it was is its old contribution.
+ * item's own row is written, so the row as it was is its old contribution. The run's sent form
+ * (`runSent.ts`) goes with it.
  */
 export const tallyItem = (
   sql: SqlClient.SqlClient,
@@ -250,6 +239,7 @@ export const tallyItem = (
     const run = before?.run_id ?? runId;
     const written = after(before);
     if (run === null || written === undefined) return;
+    yield* dropSentRun(sql, run);
     const [stored] = yield* sql<{ readonly tally_json: string }>`
       SELECT tally_json FROM engine_run_tally WHERE run_id = ${run}
     `;
@@ -284,8 +274,7 @@ export const tallyDrew = (
     const [stored] = yield* sql<{ readonly tally_json: string }>`
       SELECT tally_json FROM engine_run_tally WHERE run_id = ${runId}
     `;
-    // What the closed card was read at is read again: it shows what the run drew.
-    const { cards: _read, ...tally } = tallyOf(stored?.tally_json);
+    const tally = tallyOf(stored?.tally_json);
     yield* sql`
       INSERT INTO engine_run_tally (run_id, conversation_id, tally_json)
       VALUES (${runId}, ${conversationId}, ${tallyText({ ...tally, drew })})

@@ -8,6 +8,7 @@
  * The shape is read from the state's TypeScript type, followed through every type it holds.
  */
 import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import {
   API,
@@ -30,6 +31,29 @@ const stateShapeOwners = {
 } as const;
 
 const OWNER_KINDS_MODULE = "packages/contracts/src/engine.ts";
+
+/**
+ * What a finished run kept as it is sent (`engine/wire/sentRuns.ts`) is made of: the records it
+ * carries, and the code that reads, cuts and encodes them. A comment moved there makes the runs
+ * again too, once each, which costs an opening some milliseconds.
+ */
+const sentRunRecords = [
+  { module: "packages/contracts/src/engineWire.ts", record: "RunRecord" },
+  { module: OWNER_KINDS_MODULE, record: "Item" },
+  { module: OWNER_KINDS_MODULE, record: "Request" },
+] as const;
+const sentRunCode = [
+  "apps/server/src/engine/read/runState.ts",
+  "apps/server/src/engine/store/runTally.ts",
+  "apps/server/src/engine/wire/budget.ts",
+  "apps/server/src/engine/wire/records.ts",
+  "apps/server/src/engine/wire/sentRuns.ts",
+  "apps/server/src/engine/wire/sentWindow.ts",
+  "packages/client-runtime/src/zerops/cards/payloads.ts",
+  "packages/client-runtime/src/zerops/model/operations.ts",
+  "packages/contracts/src/engine.ts",
+  "packages/contracts/src/engineWire.ts",
+] as const;
 
 /**
  * One canonical text per type: each object's keys sorted with their optionality and types, union
@@ -83,8 +107,9 @@ function shapeReader(checker: Checker) {
 }
 
 /**
- * Each owner kind's state shape hash, from the server's own TypeScript project. Fails when an owner
- * kind of `OWNER_KINDS` has no state listed here, so no build ships a kind without its hash.
+ * Each owner kind's state shape hash, and `sentRun`, a sent run's, from the server's own TypeScript
+ * project. Fails when an owner kind of `OWNER_KINDS` has no state listed here, so no build ships a
+ * kind without its hash.
  */
 export function stateShapeHashes(root: string): Readonly<Record<string, string>> {
   const api = new API({ cwd: root });
@@ -118,15 +143,22 @@ export function stateShapeHashes(root: string): Readonly<Record<string, string>>
         `OWNER_KINDS (${OWNER_KINDS_MODULE}) and the states of scripts/lib/state-shapes.ts differ: ${JSON.stringify(kinds)} against ${JSON.stringify(listed)}`,
       );
     const shapeOf = shapeReader(checker);
-    return Object.fromEntries(
-      Object.entries(stateShapeOwners).map(([kind, { module, state }]) => [
-        kind,
-        NodeCrypto.createHash("sha256")
-          .update(shapeOf(checker.getDeclaredTypeOfSymbol(exportOf(module, state))))
-          .digest("hex")
-          .slice(0, 16),
+    const shapeIn = (module: string, name: string) =>
+      shapeOf(checker.getDeclaredTypeOfSymbol(exportOf(module, name)));
+    const hashOf = (texts: ReadonlyArray<string>) =>
+      NodeCrypto.createHash("sha256").update(texts.join("\n")).digest("hex").slice(0, 16);
+    return {
+      ...Object.fromEntries(
+        Object.entries(stateShapeOwners).map(([kind, { module, state }]) => [
+          kind,
+          hashOf([shapeIn(module, state)]),
+        ]),
+      ),
+      sentRun: hashOf([
+        ...sentRunRecords.map(({ module, record }) => shapeIn(module, record)),
+        ...sentRunCode.map((path) => NodeFS.readFileSync(NodePath.join(root, path), "utf8")),
       ]),
-    );
+    };
   } finally {
     api.close();
   }

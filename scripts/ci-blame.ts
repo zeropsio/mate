@@ -36,7 +36,7 @@ export const checkJobIds = [
   "check_openings",
   "t1",
 ] as const;
-export const checkJobNames = checkJobIds.map((id) => jobNames[id]);
+const checkJobNames = checkJobIds.map((id) => jobNames[id]);
 
 export interface WorkflowRun {
   readonly id: number;
@@ -52,8 +52,9 @@ interface WorkflowJob {
 }
 
 /**
- * A release needs a completed run with every required job (`checkJobNames`) green.
- * The run's conclusion includes informative jobs. Release Smoke also refuses skipped required jobs.
+ * A release needs a completed run whose Release Smoke is green: it demands every job the run's own
+ * workflow required, so a run older than a job is judged by the jobs it had. `checkJobNames` only
+ * names what is red. The run's conclusion includes informative jobs.
  */
 function ciRefusal(
   run: WorkflowRun,
@@ -61,13 +62,13 @@ function ciRefusal(
 ): string | undefined {
   if (run.status !== "completed") return `source ${run.head_sha} main CI is still ${run.status}`;
   const jobs = readJobs();
-  const red = checkJobNames.flatMap((name) => {
+  if (jobs.some((job) => job.name === jobNames.release_smoke && job.conclusion === "success"))
+    return undefined;
+  const red = [...checkJobNames, jobNames.release_smoke].flatMap((name) => {
     const conclusion = jobs.find((job) => job.name === name)?.conclusion;
     return conclusion === "success" ? [] : [`${name} ${conclusion ?? "missing"}`];
   });
-  return red.length === 0
-    ? undefined
-    : `source ${run.head_sha} main CI has required jobs not green: ${red.join(", ")}`;
+  return `source ${run.head_sha} main CI has required jobs not green: ${red.join(", ")}`;
 }
 
 type GitHubApi = <T>(endpoint: string, jq?: string) => T;

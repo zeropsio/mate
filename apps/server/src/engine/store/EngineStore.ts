@@ -23,7 +23,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import {
   CommandResult,
   ENGINE_EVENT_VERSION,
@@ -37,25 +36,17 @@ import {
 import type { Command, EventDraft } from "../domain/command.ts";
 import { conversationDomain } from "../conversationDomain.ts";
 import { readTaskTake } from "./takenTaskHolds.ts";
+import { builtShape } from "./builtShapes.ts";
+import { dropSentRunOfItem } from "./runSent.ts";
 import type { ConversationState } from "../domain/state.ts";
 import type { Domain, OwnerDecision, OwnerEnvelope, OwnerEvent } from "../owners.ts";
 import { ServerCommandReadiness } from "../../spi/serverCommandReadiness.ts";
-
-/**
- * Each owner kind's state shape hash, which the server's build writes into its bundle
- * (`scripts/lib/state-shapes.ts`, `apps/server/vite.config.ts`). Run from source, nothing wrote
- * it: the shape is this process's own, so no snapshot written by other code is read.
- */
-declare const __MATE_STATE_SHAPES__: Readonly<Record<string, string>>;
-const builtShapes: Readonly<Record<string, string>> =
-  typeof __MATE_STATE_SHAPES__ === "undefined" ? {} : __MATE_STATE_SHAPES__;
-const processShape = `source-${SecureRandom.uuidV4Unsafe()}`;
 
 /** The key of the snapshots an owner kind reads and writes: its state's shape and its epoch. */
 export const snapshotKey = (domain: {
   readonly kind: OwnerKind;
   readonly stateEpoch: string;
-}): string => `${builtShapes[domain.kind] ?? processShape}/${domain.stateEpoch}`;
+}): string => `${builtShape(domain.kind)}/${domain.stateEpoch}`;
 
 /** The record could not be read or written, or held a row this build cannot decode. */
 export class EngineStoreError extends Schema.TaggedError<EngineStoreError>()("EngineStoreError", {
@@ -450,6 +441,7 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
           INSERT INTO engine_item_detail (item_id, body) VALUES (${detail.itemId}, ${detail.body})
           ON CONFLICT (item_id) DO UPDATE SET body = excluded.body
         `;
+        yield* dropSentRunOfItem(sql, detail.itemId);
       }
       for (const kept of step.data ?? []) {
         yield* sql`

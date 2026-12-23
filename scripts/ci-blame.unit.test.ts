@@ -1,15 +1,12 @@
 import { expect, it } from "vite-plus/test";
 import recording from "./__fixtures__/release-ci.json" with { type: "json" };
-import { checkJobNames, newestGreen, releaseVerdict } from "./ci-blame.ts";
+import { newestGreen, releaseVerdict } from "./ci-blame.ts";
 
 const responses: Readonly<Record<string, unknown>> = recording.responses;
 
 function recordedApi<T>(endpoint: string): T {
   const response = responses[endpoint];
   if (response === undefined) throw new Error(`unrecorded GitHub response for ${endpoint}`);
-  // The recorded runs are older than this job.
-  if (endpoint.includes("/jobs?"))
-    return [...(response as unknown[]), { name: "Check Openings", conclusion: "success" }] as T;
   return response as T;
 }
 
@@ -49,10 +46,7 @@ it("GA-WEB-NEWEST-GREEN: A web release started by an older commit's CI releases 
   const api = <T>(endpoint: string): T => {
     const jobs = /\/runs\/(\d+)\/jobs/u.exec(endpoint);
     if (jobs)
-      return checkJobNames.map((name) => ({
-        name,
-        conclusion: jobs[1] === "3" ? "failure" : "success",
-      })) as T;
+      return [{ name: "Release Smoke", conclusion: jobs[1] === "3" ? "failure" : "success" }] as T;
     const one = /\/runs\/(\d+)$/u.exec(endpoint);
     return (one ? runs.find((run) => String(run.id) === one[1]) : { workflow_runs: runs }) as T;
   };

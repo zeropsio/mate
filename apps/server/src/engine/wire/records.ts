@@ -25,7 +25,8 @@ import {
 
 import { ITEM_TEXT_LIMIT } from "../pump/toCore.ts";
 import { turnStateOf } from "../read/runState.ts";
-import { cardsText, EMPTY_TALLY, tallyOf, type RunTally } from "../store/runTally.ts";
+import { dropSentRunOfItem } from "../store/runSent.ts";
+import { EMPTY_TALLY, tallyOf, type RunTally } from "../store/runTally.ts";
 
 const decodeRun = Schema.decodeUnknownEffect(RunRecord);
 const decodeItem = Schema.decodeUnknownEffect(Item);
@@ -469,7 +470,44 @@ export const makeRecords = Effect.gen(function* () {
       oldestOrdinal,
       earlier: oldestOrdinal !== null && all.some((group) => group.ordinal < oldestOrdinal),
     };
-    return { runIds: picked.flatMap((group) => group.runs), window };
+    return { groups: picked, runIds: picked.flatMap((group) => group.runs), window };
+  };
+
+  /** The runs' asks, those still open left out. */
+  const settledRequests = (conversation: ConversationId, runIds: ReadonlyArray<string>) =>
+    runIds.length === 0
+      ? Effect.succeed([])
+      : sql<RequestRow>`
+          SELECT * FROM engine_request
+          WHERE conversation_id = ${conversation} AND ${sql.in("run_id", runIds)}
+            AND state != 'open'
+          ORDER BY seq
+        `;
+
+  /**
+   * What a window shows of a run whatever its state: a person's messages, crew cards, asks,
+   * published pages and the answer. By the runs' items (`+conversation_id`, as `runsById`), never
+   * a scan of every item.
+   */
+  const shownItems = (
+    conversation: ConversationId,
+    runIds: ReadonlyArray<string>,
+    runs: ReadonlyArray<RunRecord>,
+  ) => {
+    const answers = runs.flatMap((run) =>
+      run.summary.answerItemId === null ? [] : [run.summary.answerItemId],
+    );
+    return runIds.length === 0
+      ? Effect.succeed([])
+      : sql<ItemRow>`
+          SELECT * FROM engine_item WHERE +conversation_id = ${conversation}
+            AND ${sql.in("run_id", runIds)}
+            AND (kind IN ('person', 'request')
+              OR (kind = 'note' AND json_extract(body_json, '$.card') IS NOT NULL)
+              OR (kind = 'call' AND json_extract(body_json, '$.result.page') IS NOT NULL)
+              ${answers.length === 0 ? sql`` : sql`OR ${sql.in("item_id", answers)}`})
+          ORDER BY opened_seq
+        `;
   };
 
   /**
@@ -490,42 +528,41 @@ export const makeRecords = Effect.gen(function* () {
    * A narrower window holds exactly what reading it alone would: each record is there for a run
    * it holds, a job the band draws, an open request, or its oldest run's floor, and each run's
    * summary is its own.
+   *
+   * The `finished` runs are held by the caller in their wire form (`sentRuns.ts`), with their
+   * messages, asks and pages (`ownOf`): they are not read here, and only place the rest.
    */
   const windowsOf = (
     conversation: ConversationId,
     runIds: ReadonlyArray<string>,
     pinned: ReadonlyArray<string> = [],
+    finished: ReadonlyArray<{
+      readonly id: string;
+      readonly ordinal: number;
+      readonly seq: number;
+      readonly wokenBy: ReadonlyArray<string>;
+    }> = [],
   ) =>
     Effect.gen(function* () {
-      const runs = yield* runsById(conversation, runIds);
-      const answers = runs.flatMap((run) =>
-        run.summary.answerItemId === null ? [] : [run.summary.answerItemId],
-      );
+      const heldIds = new Set(finished.map((run) => run.id));
+      const readIds = runIds.filter((id) => !heldIds.has(id));
+      const runs = yield* runsById(conversation, readIds);
+      /** Every run of the window, read or held, by its place. */
+      const placed = [
+        ...finished,
+        ...runs.map((run) => ({
+          id: run.id as string,
+          ordinal: run.ordinal,
+          seq: run.seq,
+          wokenBy: run.trigger.kind === "wake" ? (run.trigger.wokenBy ?? []) : [],
+        })),
+      ].sort((a, b) => a.ordinal - b.ordinal);
       const openRequests = yield* sql<RequestRow>`
         SELECT * FROM engine_request WHERE conversation_id = ${conversation} AND state = 'open'
         ORDER BY seq
       `;
-      const runRequests =
-        runIds.length === 0
-          ? []
-          : yield* sql<RequestRow>`
-              SELECT * FROM engine_request
-              WHERE conversation_id = ${conversation} AND ${sql.in("run_id", runIds)}
-                AND state != 'open'
-              ORDER BY seq
-            `;
-      // By the runs' items (`+conversation_id`, as `runsById`), never a scan of every item.
-      const shown =
-        runIds.length === 0
-          ? []
-          : yield* sql<ItemRow>`
-              SELECT * FROM engine_item WHERE +conversation_id = ${conversation}
-                AND ${sql.in("run_id", runIds)}
-                AND (kind IN ('person', 'request')
-                  OR (kind = 'note' AND json_extract(body_json, '$.card') IS NOT NULL)
-                  OR (kind = 'call' AND json_extract(body_json, '$.result.page') IS NOT NULL)
-                  ${answers.length === 0 ? sql`` : sql`OR ${sql.in("item_id", answers)}`})
-            `;
+      const runRequests = yield* settledRequests(conversation, readIds);
+      const shown = yield* shownItems(conversation, readIds, runs);
       const asked =
         openRequests.length === 0
           ? []
@@ -538,9 +575,7 @@ export const makeRecords = Effect.gen(function* () {
       // What woke each run the agent opened itself, by its work's key: that work and the call
       // that started it are the woken run's, sent wherever among the window's runs.
       const wokenRun = new Map<string, string>();
-      for (const run of runs)
-        if (run.trigger.kind === "wake")
-          for (const work of run.trigger.wokenBy ?? []) wokenRun.set(work, run.id);
+      for (const run of placed) for (const work of run.wokenBy) wokenRun.set(work, run.id);
       const wokeWork =
         wokenRun.size === 0
           ? []
@@ -602,7 +637,7 @@ export const makeRecords = Effect.gen(function* () {
         );
       }
       // From the earliest of the runs, whichever a narrower window starts at.
-      const first = runs[0];
+      const first = placed[0];
       const loose =
         first === undefined
           ? []
@@ -646,9 +681,9 @@ export const makeRecords = Effect.gen(function* () {
       return (held: ReadonlyArray<string>, window: EngineWindow) => {
         const holds = new Set(held);
         const kept = runs.filter((run) => holds.has(run.id));
-        const firstKept = kept[0];
-        const keepBeginning = runs.length === 0 || firstKept?.ordinal === 1;
-        const shownItems = allItems.filter(
+        const firstKept = placed.find((run) => holds.has(run.id));
+        const keepBeginning = placed.length === 0 || firstKept?.ordinal === 1;
+        const keptItems = allItems.filter(
           (item) =>
             (item.runId !== null && ofRun.has(item.id) && holds.has(item.runId)) ||
             alive.has(item.id) ||
@@ -662,15 +697,11 @@ export const makeRecords = Effect.gen(function* () {
         );
         return {
           runs: kept,
-          items: shownItems,
+          items: keptItems,
           requests: allRequests.filter(
             (request) => openIds.has(request.id) || holds.has(request.runId),
           ),
           window,
-          /** The long messages whose whole was read beside their record (`withWholeNotes`). */
-          wholes: shownItems.flatMap((item) =>
-            item.kind === "note" && item.text.length >= ITEM_TEXT_LIMIT ? [item.id as string] : [],
-          ),
         };
       };
     });
@@ -716,20 +747,31 @@ export const makeRecords = Effect.gen(function* () {
             ORDER BY at DESC LIMIT ${PAGE_HEIGHTS_KEPT}
           )
         `;
+        yield* dropSentRunOfItem(sql, itemId);
         return true;
       }).pipe(sql.withTransaction),
     pickGroups,
     windowsOf,
+    /** Of these runs, the ones that ended. */
+    endedOf: (runIds: ReadonlyArray<string>) =>
+      runIds.length === 0
+        ? Effect.succeed([])
+        : sql<{ readonly run_id: string }>`
+            SELECT run_id FROM engine_run WHERE ${sql.in("run_id", runIds)} AND state = 'ended'
+          `.pipe(Effect.map((rows) => rows.map((row) => row.run_id))),
     /**
-     * The wholes kept beside these messages' records now: a step can write one with no event of
-     * its own (a message closed again, its body the same, its end longer).
+     * These runs with what a window shows of each whatever else it holds: their messages, crew
+     * cards, asks, published pages and answers.
      */
-    wholeNotes: (ids: ReadonlyArray<string>) =>
-      ids.length === 0
-        ? Effect.succeed(new Map<string, string>())
-        : sql<{ readonly item_id: string; readonly body: string }>`
-            SELECT item_id, body FROM engine_item_detail WHERE ${sql.in("item_id", ids)}
-          `.pipe(Effect.map((rows) => new Map(rows.map((row) => [row.item_id, row.body])))),
+    ownOf: (conversation: ConversationId, runIds: ReadonlyArray<string>) =>
+      Effect.gen(function* () {
+        const runs = yield* runsById(conversation, runIds);
+        return {
+          runs,
+          items: yield* items(yield* shownItems(conversation, runIds, runs)),
+          requests: yield* requests(yield* settledRequests(conversation, runIds)),
+        };
+      }),
     runsById,
     /** How many records changed past a cursor: a resume carries no more than its budget. */
     changedCount: (conversation: ConversationId, after: number) =>
@@ -772,33 +814,6 @@ export const makeRecords = Effect.gen(function* () {
           ),
         };
       }),
-    /** What these runs' tallies keep of their closed cards, and the revision each was read at. */
-    keptCards: (runIds: ReadonlyArray<string>) =>
-      runIds.length === 0
-        ? Effect.succeed(new Map<string, { readonly rev: number; readonly cards: unknown }>())
-        : sql<{ readonly run_id: string; readonly tally_json: string }>`
-            SELECT run_id, tally_json FROM engine_run_tally WHERE ${sql.in("run_id", runIds)}
-          `.pipe(
-            Effect.map(
-              (rows) =>
-                new Map(
-                  rows.map((row) => {
-                    const tally = tallyOf(row.tally_json);
-                    return [row.run_id, { rev: tally.rev, cards: tally.cards }] as const;
-                  }),
-                ),
-            ),
-          ),
-    /**
-     * Keeps a run's closed cards in its tally, unless one of its items changed since its tally was
-     * at `rev`: the next read reads them again.
-     */
-    keepCards: (runId: string, rev: number, cards: unknown) =>
-      sql`
-        UPDATE engine_run_tally
-        SET tally_json = json_set(tally_json, '$.cards', json(${cardsText(cards)}))
-        WHERE run_id = ${runId} AND COALESCE(json_extract(tally_json, '$.rev'), 0) = ${rev}
-      `.pipe(Effect.asVoid),
     /**
      * A run's items, the newest page; `more` when older ones exist before it. After `afterSeq`,
      * the oldest page; `more` when later ones exist. `only: "outcome"`: the items a closed card
@@ -901,11 +916,13 @@ export const makeRecords = Effect.gen(function* () {
         }
       }),
     /**
-     * The keys the live plane names the conversation's open items by, in the order they changed.
+     * The keys the live plane names the items by that were open when the conversation stood at
+     * `head`, in the order they changed: read after a window left, so what opened or closed since
+     * is told by its own event.
      * Read kind by kind (`kinds` walks the kinds the conversation holds, an index seek each) by the
      * items' state: a few open items, never a scan of every item an old conversation holds.
      */
-    openItemKeys: (conversation: ConversationId) =>
+    openItemKeys: (conversation: ConversationId, head: number) =>
       sql<{ readonly item_id: string; readonly live_key: string | null }>`
         WITH RECURSIVE kinds(kind) AS (
           SELECT MIN(kind) FROM engine_item WHERE conversation_id = ${conversation}
@@ -915,12 +932,20 @@ export const makeRecords = Effect.gen(function* () {
             WHERE conversation_id = ${conversation} AND kind > kinds.kind
           ) FROM kinds WHERE kinds.kind IS NOT NULL
         )
-        SELECT i.item_id, json_extract(e.payload_json, '$.key') AS live_key
-        FROM kinds
-        CROSS JOIN engine_item i
-          ON i.conversation_id = ${conversation} AND i.kind = kinds.kind AND i.state = 'open'
-        JOIN engine_event e ON e.conversation_id = i.conversation_id AND e.seq = i.opened_seq
-        ORDER BY i.rev, i.rowid
+        , stood AS (
+          SELECT i.item_id, i.opened_seq, i.rev
+          FROM kinds
+          CROSS JOIN engine_item i
+            ON i.conversation_id = ${conversation} AND i.kind = kinds.kind AND i.state = 'open'
+          WHERE i.opened_seq <= ${head}
+          UNION
+          SELECT item_id, opened_seq, rev FROM engine_item
+          WHERE conversation_id = ${conversation} AND rev > ${head} AND opened_seq <= ${head}
+        )
+        SELECT stood.item_id, json_extract(e.payload_json, '$.key') AS live_key
+        FROM stood
+        JOIN engine_event e ON e.conversation_id = ${conversation} AND e.seq = stood.opened_seq
+        ORDER BY stood.rev, stood.opened_seq
       `,
     /** The stored receipt of a command; none while it is unsettled or was never taken. */
     receipt: (conversation: ConversationId, commandId: string) =>
@@ -930,3 +955,5 @@ export const makeRecords = Effect.gen(function* () {
       `.pipe(Effect.map((rows) => rows[0]?.result_json ?? null)),
   };
 });
+
+export type Records = Effect.Success<typeof makeRecords>;

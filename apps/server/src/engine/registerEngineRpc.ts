@@ -14,16 +14,35 @@ import {
   ENGINE_WIRE_BUDGETS,
   WS_METHODS,
   type EnvironmentAuthorizationError,
-  type WsRpcGroup,
+  WsRpcGroup,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
+import * as RpcSchema from "effect/rpc/RpcSchema";
 
 import type { StreamWindows } from "../RpcStreamWindow.ts";
 import type { MateEngineService } from "./MateEngine.ts";
 import type { WireCaller } from "./wire/EngineWire.ts";
+import { ServedConversationFrame } from "./wire/sentWindow.ts";
+
+const contractConversationRpc = WsRpcGroup.requests.get(
+  WS_METHODS.subscribeEngineConversation,
+) as Rpc.ExtractTag<
+  RpcGroup.Rpcs<typeof WsRpcGroup>,
+  typeof WS_METHODS.subscribeEngineConversation
+>;
+
+/**
+ * The RPCs as this server answers them: the contract's, a conversation's frames also in the form
+ * its window is kept in (`ServedConversationFrame`). What leaves on the socket is the contract's.
+ */
+export const ServedWsRpcGroup = WsRpcGroup.omit(WS_METHODS.subscribeEngineConversation).add(
+  contractConversationRpc.setSuccess(
+    RpcSchema.Stream(ServedConversationFrame, contractConversationRpc.successSchema.error),
+  ),
+);
 
 type EngineRpcTag =
   | typeof WS_METHODS.subscribeEngineConversation
@@ -44,9 +63,9 @@ type EngineRpcTag =
   | typeof WS_METHODS.engineSetRuntimeMode
   | typeof WS_METHODS.engineAssignAgent;
 
-type EngineRpc = Extract<RpcGroup.Rpcs<typeof WsRpcGroup>, { readonly _tag: EngineRpcTag }>;
+type EngineRpc = Extract<RpcGroup.Rpcs<typeof ServedWsRpcGroup>, { readonly _tag: EngineRpcTag }>;
 
-/** The handler function types `WsRpcGroup.of({...})` expects for exactly these tags. */
+/** The handler function types `ServedWsRpcGroup.of({...})` expects for exactly these tags. */
 type EngineRpcHandlers = {
   readonly [Current in EngineRpc as Current["_tag"]]: Rpc.ToHandlerFn<Current, never>;
 };

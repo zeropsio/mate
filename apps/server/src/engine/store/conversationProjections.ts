@@ -11,6 +11,7 @@ import type { KnownEngineEvent, RunId } from "@t3tools/contracts";
 
 import { messageAbout, runAbout, type ConversationState, type RunRecord } from "../domain/state.ts";
 import { releaseTaskTake } from "./takenTaskHolds.ts";
+import { dropSentRun, dropSentRunOfRequest } from "./runSent.ts";
 import { tallyDrew, tallyItem } from "./runTally.ts";
 
 const json = (value: unknown): string | null => (value === null ? null : JSON.stringify(value));
@@ -54,7 +55,7 @@ const upsertRun = (
       started_at = excluded.started_at, ended_at = excluded.ended_at,
       unresponsive_since = excluded.unresponsive_since, agent_json = excluded.agent_json,
       about_json = excluded.about_json
-  `.pipe(Effect.asVoid);
+  `.pipe(Effect.andThen(dropSentRun(sql, run.id)), Effect.asVoid);
 };
 
 /** Writes what one of a conversation's events changes in its projections. */
@@ -98,7 +99,9 @@ const projectWith = (
       return Effect.andThen(
         event.providerTurnId === null
           ? Effect.void
-          : sql`DELETE FROM engine_filed_turn WHERE provider_turn_id = ${event.providerTurnId}`,
+          : sql`DELETE FROM engine_filed_turn WHERE provider_turn_id = ${event.providerTurnId}`.pipe(
+              Effect.asVoid,
+            ),
         upsertRun(sql, state, event.runId, event.seq),
       );
     case "TaskTakeReleased":
@@ -191,7 +194,7 @@ const projectWith = (
           ${event.ask.kind}, ${JSON.stringify(event.ask)}, ${event.answerable ? 1 : 0}, 'open',
           ${JSON.stringify(event.principal)}
         )
-      `.pipe(Effect.asVoid);
+      `.pipe(Effect.andThen(dropSentRun(sql, event.runId)), Effect.asVoid);
     case "RequestAnswered":
       return sql`
         UPDATE engine_request SET state = 'answered', rev = ${event.seq},
@@ -209,18 +212,18 @@ const projectWith = (
             ...(event.taskIds === undefined ? {} : { taskIds: event.taskIds }),
           })}
         WHERE request_id = ${event.requestId}
-      `.pipe(Effect.asVoid);
+      `.pipe(Effect.andThen(dropSentRunOfRequest(sql, event.requestId)), Effect.asVoid);
     case "RequestReopened":
       return sql`
         UPDATE engine_request SET state = 'open', answerable = 1, answer_json = NULL,
           rev = ${event.seq}
         WHERE request_id = ${event.requestId}
-      `.pipe(Effect.asVoid);
+      `.pipe(Effect.andThen(dropSentRunOfRequest(sql, event.requestId)), Effect.asVoid);
     case "RequestClosed":
       return sql`
         UPDATE engine_request SET state = ${event.state}, answerable = 0, rev = ${event.seq}
         WHERE request_id = ${event.requestId} AND state IN ('open', 'answered')
-      `.pipe(Effect.asVoid);
+      `.pipe(Effect.andThen(dropSentRunOfRequest(sql, event.requestId)), Effect.asVoid);
     case "SessionOpened":
       return sql`
         INSERT INTO engine_session (
