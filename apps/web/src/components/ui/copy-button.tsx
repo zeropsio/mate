@@ -19,6 +19,7 @@ function CopyButton({
   disabled = false,
   size = "icon-sm",
   className,
+  onCopy,
 }: {
   /**
    * The text copied; `null` while it is read: the press waits, disabled. A function is read only
@@ -31,8 +32,13 @@ function CopyButton({
   /** `icon-xs`: beside the 24 px presses of a dense line (a change's sites). */
   readonly size?: "icon-xs" | "icon-sm";
   readonly className?: string;
+  /** Told once the text is on the clipboard: where copying is a step of something larger. */
+  readonly onCopy?: (() => void) | undefined;
 }) {
-  const { copyToClipboard, isCopied } = useCopyToClipboard({ target: label });
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    target: label,
+    ...(onCopy === undefined ? {} : { onCopy }),
+  });
   return (
     <Button
       aria-label={isCopied ? "Copied" : `Copy ${label}`}

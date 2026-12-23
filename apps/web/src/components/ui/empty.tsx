@@ -198,7 +198,7 @@ function EmptyState({
           </p>
         </div>
         {action === undefined || action === null ? null : (
-          <div className="flex flex-col items-center gap-3" data-slot="empty-content">
+          <div className="flex max-w-full flex-col items-center gap-3" data-slot="empty-content">
             {action}
           </div>
         )}

@@ -30,9 +30,10 @@ function CopyLine({
   placeholder,
   wrap = false,
   size = "md",
+  onCopy,
   className,
   ...props
-}: Omit<ComponentProps<"div">, "children"> & {
+}: Omit<ComponentProps<"div">, "children" | "onCopy"> & {
   readonly value: string | null;
   /** What Copy copies, after "Copy": "the command", "the payload URL". */
   readonly label: string;
@@ -42,6 +43,8 @@ function CopyLine({
   readonly wrap?: boolean;
   /** `lg`: a code typed by hand elsewhere, at the title step. */
   readonly size?: "md" | "lg";
+  /** Told once Copy put the value on the clipboard: where copying is a step of something larger. */
+  readonly onCopy?: (() => void) | undefined;
 }) {
   if (value === null && placeholder !== undefined) {
     return (
@@ -84,7 +87,7 @@ function CopyLine({
           value
         )}
       </code>
-      <CopyButton label={label} value={value} />
+      <CopyButton label={label} onCopy={onCopy} value={value} />
     </div>
   );
 }
