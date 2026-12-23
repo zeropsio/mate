@@ -191,9 +191,9 @@ export type HqSubscription = typeof HqSubscription.Type;
  */
 export const HQ_STREAM_FRAME_SCOPES = 128;
 /**
- * A conversation open the web timed (`opened`): a page's first load (`cold`) or reload
- * (`warm`), and in the page a conversation whose Mate it never linked (`first`), linked before
- * (`back`) or still holds linked (`held`).
+ * An opening the web timed (`opened`): a document's first load (`cold`) or reload (`warm`), and
+ * in the document a page whose Mate (for a page that is no conversation, whose organization) it
+ * never linked (`first`), linked before (`back`) or still holds linked (`held`).
  */
 export const HqOpenKind = Schema.Literals(["cold", "warm", "first", "back", "held"]);
 
@@ -254,9 +254,21 @@ export const HqStreamRequest = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("opened"),
-    projectId: Schema.String,
+    /** Left out on a page that is no conversation, which names its `route`. */
+    projectId: Schema.optionalKey(Schema.String),
+    /** The route's pattern, never the address with its ids. */
+    route: Schema.optionalKey(Schema.String),
+    build: Schema.optionalKey(Schema.String),
+    visit: Schema.optionalKey(Schema.Literals(["first", "updated", "returning"])),
+    phone: Schema.optionalKey(Schema.Boolean),
     kind: HqOpenKind,
     ms: Schema.Number,
+    drawMs: Schema.optionalKey(Schema.Number),
+    menuMs: Schema.optionalKey(Schema.Number),
+    hqAsks: Schema.optionalKey(Schema.Number),
+    zeropsAsks: Schema.optionalKey(Schema.Number),
+    mateAsks: Schema.optionalKey(Schema.Number),
+    files: Schema.optionalKey(Schema.Number),
     ticketMs: Schema.optionalKey(Schema.Number),
     dialMs: Schema.optionalKey(Schema.Number),
     syncMs: Schema.optionalKey(Schema.Number),

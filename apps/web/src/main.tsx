@@ -4,6 +4,7 @@ import { createBrowserHistory } from "@tanstack/react-router";
 
 import "./index.css";
 
+import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { configureZeropsGui } from "@t3tools/client-runtime/zerops/gui";
 
 import { isElectron } from "./env";
@@ -39,7 +40,7 @@ githubReturn();
 const router = getRouter(createBrowserHistory());
 // What breaks from here on is told to HQ's log, with nothing of what a person wrote.
 hearBrowserErrors(() => router.state.matches.at(-1)?.routeId);
-// Each conversation open, timed from here to its painted messages, for HQ's open line.
+// Each opening of a page, timed to the first paint of its words, for HQ's open line.
 markOpens(router);
 
 // A dev server serves code as its modules, one request each, on the page's one connection: there it
@@ -75,6 +76,7 @@ const root = document.getElementById("root") as HTMLElement;
 keepBootFrame(root);
 rememberBootPageOnLeave();
 
+openTiming.mark({ kind: "draw" });
 ReactDOM.createRoot(root, { onCaughtError: hearCaughtRender }).render(
   <React.StrictMode>
     <AppRoot router={router} />

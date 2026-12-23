@@ -54,6 +54,17 @@ export async function kitRenderArguments(root: string, browserOverride: string |
   return [executable, ...(await statePaths(NodePath.join(root, "apps/web/src/design")))];
 }
 
+/** A file of the built web client with its content type; none where the build has none. */
+export async function distFile(path: string) {
+  const file = NodePath.resolve(dist, `.${path === "/" ? "/index.html" : path}`);
+  const body = file.startsWith(dist + NodePath.sep)
+    ? await NodeFSP.readFile(file).catch(() => undefined)
+    : undefined;
+  return body === undefined
+    ? undefined
+    : { body, type: mimeTypes[NodePath.extname(file)] ?? "application/octet-stream" };
+}
+
 function distServer() {
   return NodeHttp.createServer(async (request, response) => {
     let path: string;
@@ -68,23 +79,17 @@ function distServer() {
       path.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
     );
     response.setHeader("X-Content-Type-Options", "nosniff");
-    const file = NodePath.resolve(dist, `.${path === "/" ? "/index.html" : path}`);
-    const body = file.startsWith(dist + NodePath.sep)
-      ? await NodeFSP.readFile(file).catch(() => undefined)
-      : undefined;
-    if (body === undefined) {
+    const file = await distFile(path);
+    if (file === undefined) {
       response.writeHead(404).end();
       return;
     }
-    response.setHeader(
-      "Content-Type",
-      mimeTypes[NodePath.extname(file)] ?? "application/octet-stream",
-    );
-    response.end(body);
+    response.setHeader("Content-Type", file.type);
+    response.end(file.body);
   });
 }
 
-function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+export function until<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   const cancelled = Promise.withResolvers<never>();
   const abort = () => cancelled.reject(signal.reason);
   if (signal.aborted) abort();
@@ -126,6 +131,12 @@ interface RemoteValue {
   value?: unknown;
 }
 
+/** What a page's session says; the listener reads the methods it knows. */
+export interface PageEvent {
+  readonly method: string;
+  readonly params: unknown;
+}
+
 type RuntimeEvent =
   | { method: "Runtime.bindingCalled"; params: { name: string; payload: string } }
   | { method: "Runtime.consoleAPICalled"; params: { type: string; args: RemoteValue[] } }
@@ -140,13 +151,13 @@ interface Reply {
   error?: { message: string };
 }
 
-class DevTools {
+export class DevTools {
   readonly socket: WebSocket;
   readonly opened = Promise.withResolvers<void>();
   readonly signal: AbortSignal;
   private nextId = 0;
   private readonly replies = new Map<number, (reply: Reply) => void>();
-  private readonly pages = new Map<string, (event: RuntimeEvent) => void>();
+  private readonly pages = new Map<string, (event: PageEvent) => void>();
 
   constructor(url: string, browser: AbortSignal) {
     const connection = new AbortController();
@@ -160,7 +171,7 @@ class DevTools {
       connection.abort(new Error("Chrome DevTools WebSocket closed")),
     );
     this.socket.addEventListener("message", ({ data }) => {
-      const message = JSON.parse(data as string) as Reply | (RuntimeEvent & { sessionId: string });
+      const message = JSON.parse(data as string) as Reply | (PageEvent & { sessionId: string });
       if ("id" in message) this.replies.get(message.id)?.(message);
       else this.pages.get(message.sessionId)?.(message);
     });
@@ -186,7 +197,7 @@ class DevTools {
     }
   }
 
-  observe(sessionId: string, listener: (event: RuntimeEvent) => void) {
+  observe(sessionId: string, listener: (event: PageEvent) => void) {
     this.pages.set(sessionId, listener);
     return () => this.pages.delete(sessionId);
   }
@@ -255,7 +266,8 @@ async function visit(
   const mounted = Promise.withResolvers<boolean>();
   let firstError: string | undefined;
   let currentDocument = false;
-  const leave = devTools.observe(sessionId, (event) => {
+  const leave = devTools.observe(sessionId, (said) => {
+    const event = said as RuntimeEvent;
     // The injected script runs before page scripts, so old-page events cannot count for this URL.
     if (event.method === "Runtime.bindingCalled" && event.params.name === binding) {
       if (event.params.payload) currentDocument = event.params.payload === url;
@@ -311,10 +323,15 @@ async function sweep(devTools: DevTools, origin: string, paths: string[]) {
   return errors;
 }
 
-async function render(executable: string, origin: string, paths: string[]) {
-  const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "mate-kit-render-"));
+/** One headless Chrome on a profile of its own for `run`, closed and its profile removed after. */
+export async function withBrowser<T>(
+  executable: string,
+  run: (devTools: DevTools) => Promise<T>,
+  flags: readonly string[] = [],
+): Promise<T> {
+  const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "mate-test-browser-"));
   const browser = new AbortController();
-  const stop = () => browser.abort(new Error("Kit render interrupted"));
+  const stop = () => browser.abort(new Error("Interrupted"));
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   process.once("SIGHUP", stop);
@@ -332,6 +349,7 @@ async function render(executable: string, origin: string, paths: string[]) {
       "--disable-background-timer-throttling",
       "--disable-renderer-backgrounding",
       "--disable-backgrounding-occluded-windows",
+      ...flags,
       "about:blank",
     ],
     { stdio: ["ignore", "ignore", "pipe"] },
@@ -352,10 +370,10 @@ async function render(executable: string, origin: string, paths: string[]) {
       await until(devTools.opened.promise, AbortSignal.any([startup, devTools.signal]));
     } catch (error) {
       if (deadline.aborted && error === deadline.reason)
-        throw new Error("Chrome DevTools did not open within 10 s");
+        throw new Error("Chrome DevTools did not open within 10 s", { cause: error });
       throw error;
     }
-    return await sweep(devTools, origin, paths);
+    return await run(devTools);
   } finally {
     const force = setTimeout(() => chrome.kill("SIGKILL"), 1_000);
     if (devTools === undefined) chrome.kill();
@@ -386,8 +404,9 @@ async function main(args: readonly string[]) {
     });
     const address = server.address();
     if (address === null || typeof address === "string") throw new Error("No kit render HTTP port");
+    const origin = `http://127.0.0.1:${address.port}`;
     const pages = [signedOutApp, ...paths];
-    const errors = await render(executable, `http://127.0.0.1:${address.port}`, pages);
+    const errors = await withBrowser(executable, (devTools) => sweep(devTools, origin, pages));
     for (const [index, path] of pages.entries()) {
       const error = errors.get(index);
       const page = path === signedOutApp ? "sign-in (the app signed out)" : path;

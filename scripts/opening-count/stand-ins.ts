@@ -1,0 +1,165 @@
+/**
+ * HQ, Zerops and a Mate as the openings count meets them: each answers from `recording.json`, in a
+ * made-up organisation once or ten times as large. An id carries which copy of the organisation's
+ * projects it belongs to (`public-form.ts` writes `00`, or `ff` for what every copy shares), so a
+ * question about one copy's project is the recorded one, and its answer is that copy's.
+ */
+import {
+  AUTO_UPDATE_POLICY_PROTOCOL,
+  APP_WORK_PROTOCOL,
+  HQ_NAVIGATION_PROTOCOL,
+} from "../../packages/shared/src/hqStream.ts";
+import { AGENT_USAGE_REPORT_PROTOCOL } from "../../packages/contracts/src/agentUsage.ts";
+import { type Question, type Recording, sameQuestion } from "./recording.ts";
+
+type Json = Record<string, unknown>;
+
+const copyMark = /(00000000-0000-4000-8000-|Openings)(\d\d)(?=\d{10})/gu;
+/** The one copy a text is about; null when it is about none, or about several. */
+const copyIn = (text: string) => {
+  const copies = new Set([...text.matchAll(copyMark)].map(([, , copy]) => copy!));
+  return copies.size === 1 ? [...copies][0]! : null;
+};
+/** A question naming every copy's projects names the first copy's alone, as a small organisation does. */
+const withoutRepeats = (_: string, value: any) => {
+  if (Array.isArray(value))
+    return [...new Map(value.map((one) => [JSON.stringify(one), one])).values()];
+  return value?.operator === "in" && value.value.length === 1
+    ? { ...value, operator: "eq", value: value.value[0] }
+    : value;
+};
+const inCopy = <T>(value: T, copy: string): T =>
+  value === undefined || copy === "00"
+    ? value
+    : (JSON.parse(JSON.stringify(value).replace(copyMark, (_, head) => head + copy)) as T);
+const inFirst = (text: string) => text.replace(copyMark, (_, head) => `${head}00`);
+
+/** The second organisation of the made-up person: the same one under another id. */
+export const otherOrganisation = "Openingsff999999999999";
+
+export interface Answer {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+export function standIns(recording: Recording, size: number) {
+  const copies = Array.from({ length: size }, (_, index) => String(index).padStart(2, "0"));
+  const answers = new Map(recording.answers.map((one) => [sameQuestion(one), one]));
+  const scopes = new Map(
+    recording.scopes.map(({ scope, frames }) => [sameQuestion({ ask: scope }), frames]),
+  );
+  /**
+   * A project's own list where only the whole organisation's was recorded: which of the two a page
+   * reads depends on which answer comes first.
+   */
+  const ofProject = (path: string) => {
+    const [, project, family] = /\/project\/([^/]+)\/([^/?]+)\?/u.exec(inFirst(own(path))) ?? [];
+    const whole = recording.answers.find(({ path: known }) =>
+      known.endsWith(`/public/${family}/search`),
+    );
+    if (whole === undefined) return undefined;
+    const items = (whole.answer as { readonly items: readonly Json[] }).items.filter(
+      (item) => item["projectId"] === project,
+    );
+    return { status: 200, answer: { items, totalHits: items.length, limit: 500, offset: 0 } };
+  };
+  const own = (text: string) => text.replaceAll(otherOrganisation, recording.organisation);
+  /** An answer about the whole organisation, holding every copy of what is a project's. */
+  const grown = (value: unknown): unknown => {
+    if (Array.isArray(value))
+      return value.flatMap((one) =>
+        JSON.stringify(one).search(copyMark) < 0
+          ? [grown(one)]
+          : copies.map((copy) => inCopy(one, copy)),
+      );
+    if (typeof value !== "object" || value === null) return value;
+    const said = Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, grown(inner)]),
+    );
+    for (const [total, list] of [
+      ["totalHits", said["items"]],
+      ["total", said["list"]],
+      ["count", said["list"]],
+    ] as const)
+      if (total in said && Array.isArray(list)) said[total] = list.length;
+    return said;
+  };
+  const answered = (value: unknown, asked: string): unknown => {
+    const copy = copyIn(asked);
+    const said = copy === null ? grown(value) : inCopy(value, copy);
+    return asked.includes(otherOrganisation)
+      ? (JSON.parse(
+          JSON.stringify(said).replaceAll(recording.organisation, otherOrganisation),
+        ) as unknown)
+      : said;
+  };
+  return {
+    /** HTTP: null when nothing was recorded for the question. */
+    http: (question: Question, organisation: string): Answer | null => {
+      const { to, path } = question;
+      const asked = JSON.stringify(question);
+      if (to === "hq" && path === "/api/door") {
+        const { orgId } = question.ask as { readonly orgId: string };
+        return {
+          status: 200,
+          body: { session: `session-${orgId}`, expiresAt: laterThan(recording) },
+        };
+      }
+      const one =
+        answers.get(sameQuestion(JSON.parse(inFirst(own(asked)), withoutRepeats) as Question)) ??
+        ofProject(path);
+      if (one === undefined) return null;
+      const body = answered(one.answer, `${asked} ${to === "hq" ? organisation : ""}`);
+      if (path.endsWith("/user/info")) {
+        const person = body as { readonly clientUserList: readonly unknown[] };
+        const second = JSON.parse(
+          JSON.stringify(person.clientUserList)
+            .replaceAll(recording.organisation, otherOrganisation)
+            .replaceAll("Openingsff000000000002", "Openingsff999999999998"),
+        ) as readonly unknown[];
+        return {
+          status: one.status,
+          body: { ...person, clientUserList: [...person.clientUserList, ...second] },
+        };
+      }
+      return { status: one.status, body };
+    },
+    /** One scope of HQ's socket: its frames, null when none was recorded. */
+    scope: (scope: unknown, organisation: string): readonly unknown[] | null => {
+      const asked = JSON.stringify(scope);
+      const frames = scopes.get(sameQuestion({ ask: JSON.parse(inFirst(asked)) as unknown }));
+      if (frames === undefined) return null;
+      return frames.map((frame) => ({
+        ...(answered(frame, `${asked} ${organisation}`) as Json),
+        scope,
+        ...("core" in frame
+          ? {
+              core: {
+                ...(frame["core"] as Json),
+                protocol: HQ_NAVIGATION_PROTOCOL,
+                autoUpdatePolicy: AUTO_UPDATE_POLICY_PROTOCOL,
+                agentUsage: AGENT_USAGE_REPORT_PROTOCOL,
+                appWork: APP_WORK_PROTOCOL,
+              },
+            }
+          : {}),
+      }));
+    },
+    /** One call of a Mate's socket: the replies recorded for its tag. */
+    call: (tag: string): readonly Json[] | null => recording.calls[tag] ?? null,
+  };
+}
+export type StandIns = ReturnType<typeof standIns>;
+
+const laterThan = (recording: Recording) =>
+  new Date(Date.parse(recording.$provenance.recordedAt) + 8 * 3_600_000).toISOString();
+
+export const sessionOf = (recording: Recording) => ({
+  accessToken: "openings",
+  userId: recording.person,
+  expiresAt: laterThan(recording),
+  expiresIn: 8 * 3600,
+  tokenType: "Bearer",
+  twoFAMethods: [],
+  twoFAVerified: true,
+});

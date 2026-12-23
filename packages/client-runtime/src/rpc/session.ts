@@ -27,6 +27,7 @@ import * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Socket from "effect/socket/Socket";
 
+import { openTiming } from "../zerops/openTiming.ts";
 import { extendGrant } from "./grantExtension.ts";
 import { makeWsRpcProtocolClient, type WsRpcProtocolClient } from "./protocol.ts";
 import type {
@@ -357,9 +358,11 @@ export const make = Effect.fn("RpcSessionFactory.make")(function* (
         Effect.map((protocol): RpcClient.Protocol["Service"] => ({
           ...protocol,
           send: (clientId, request, transferables) =>
-            socketClosed && request._tag !== "Request"
-              ? Effect.void
-              : protocol.send(clientId, request, transferables),
+            Effect.suspend(() => {
+              if (request._tag === "Request") openTiming.asked("mate");
+              else if (socketClosed) return Effect.void;
+              return protocol.send(clientId, request, transferables);
+            }),
         })),
       ),
     ).pipe(

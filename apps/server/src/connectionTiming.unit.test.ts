@@ -1,0 +1,53 @@
+import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
+import type * as RpcServer from "effect/rpc/RpcServer";
+import { expect, it } from "vite-plus/test";
+
+import { makeConnectionTiming, threadTimesOf } from "./connectionTiming.ts";
+
+// witness: apps/server/src/connectionTiming.ts | if (told || at.yesMs === undefined) return Effect.void; → if (at.yesMs === undefined) return Effect.void;
+it("WS-CONNTIMING: An admitted socket logs one line, as its first conversation's opening was sent or else as it ends: the ticket, HQ's yes and the words in ms since the socket opened, with the thread's work and wait meanwhile, and one HQ refused logs none; breaks: a slow opening on the Mate cannot be told apart from a slow HQ or a busy processor", async () => {
+  const lines: unknown[] = [];
+  const logger = Logger.make(({ message }) => void lines.push(message));
+  let now = 1000;
+  const times = [
+    { workedMs: 10, waitedMs: 1 },
+    { workedMs: 50.4, waitedMs: 8 },
+    { workedMs: 10, waitedMs: 1 },
+    { workedMs: 12, waitedMs: 1 },
+  ];
+  const threadTimes = Effect.sync(() => times.shift() ?? null);
+  const protocol = { send: () => Effect.void } as unknown as RpcServer.Protocol["Service"];
+  const chunk = (type: string) =>
+    ({ _tag: "Chunk", requestId: "1", values: [{ type }] }) as unknown as Parameters<
+      RpcServer.Protocol["Service"]["send"]
+    >[1];
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const timing = yield* makeConnectionTiming(() => now, threadTimes);
+      now = 1020;
+      timing.ticket();
+      now = 1100;
+      timing.yes();
+      const over = timing.over(protocol);
+      yield* over.send(0, chunk("snapshot"));
+      now = 1180;
+      yield* over.send(0, chunk("synchronized"));
+      yield* over.send(0, chunk("synchronized"));
+      yield* timing.ended;
+      const empty = yield* makeConnectionTiming(() => now, threadTimes);
+      empty.ticket();
+      empty.yes();
+      yield* empty.ended;
+      const refused = yield* makeConnectionTiming(() => now, threadTimes);
+      refused.ticket();
+      yield* refused.ended;
+    }).pipe(Effect.provide(Logger.layer([logger]))),
+  );
+  expect(lines).toEqual([
+    ["mate connection", { ticketMs: 20, yesMs: 100, wordsMs: 180, workedMs: 40, waitedMs: 7 }],
+    ["mate connection", { ticketMs: 0, yesMs: 0, workedMs: 2, waitedMs: 0 }],
+  ]);
+  expect(threadTimesOf("1500000000 25000000 812\n")).toEqual({ workedMs: 1500, waitedMs: 25 });
+  expect(threadTimesOf("")).toBeNull();
+});

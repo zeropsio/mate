@@ -1,0 +1,16 @@
+{
+  "overview ×1": { "hq": 10, "zerops": 25, "mate": 0, "files": 18, "elements": 1408 },
+  "overview ×10": { "hq": 6, "zerops": 43, "mate": 0, "files": 18, "elements": 8674 },
+  "project ×1": { "hq": 18, "zerops": 27, "mate": 8, "files": 139, "elements": 1425 },
+  "project ×10": { "hq": 18, "zerops": 45, "mate": 8, "files": 139, "elements": 8434 },
+  "conversation ×1": { "hq": 15, "zerops": 39, "mate": 16, "files": 174, "elements": 1735 },
+  "conversation ×10": { "hq": 15, "zerops": 57, "mate": 16, "files": 174, "elements": 8744 },
+  "press on a Mate ×1": { "hq": 8, "zerops": 12, "mate": 17, "files": 160, "elements": 1735 },
+  "press on a Mate ×10": { "hq": 8, "zerops": 12, "mate": 17, "files": 160, "elements": 8744 },
+  "change of organisation ×1": { "hq": 11, "zerops": 25, "mate": 0, "files": 6, "elements": 1411 },
+  "change of organisation ×10": { "hq": 7, "zerops": 43, "mate": 0, "files": 6, "elements": 8676 },
+  "git ×1": { "hq": 19, "zerops": 29, "mate": 0, "files": 117, "elements": 1862 },
+  "git ×10": { "hq": 118, "zerops": 47, "mate": 0, "files": 117, "elements": 15227 },
+  "settings ×1": { "hq": 6, "zerops": 25, "mate": 0, "files": 119, "elements": 1342 },
+  "settings ×10": { "hq": 6, "zerops": 43, "mate": 0, "files": 119, "elements": 8352 }
+}

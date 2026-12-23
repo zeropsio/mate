@@ -250,7 +250,7 @@ const makeZeropsMateBroker = Effect.fn("clientRuntime.connection.broker.makeZero
     ) {
       const mate = { orgId: target.orgId, projectId: target.projectId };
       const issued = yield* issuer.issue(mate);
-      openTiming.mark({ kind: "ticket", environmentId: target.environmentId });
+      openTiming.mark({ kind: "ticket", environmentId: target.environmentId, ...mate });
       const { httpBaseUrl, socketUrl } = zeropsMateSocketAddress(
         issued.origin,
         presentation.metadata,

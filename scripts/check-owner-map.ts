@@ -26,7 +26,7 @@ const fileRoutePath = /^apps\/web\/src\/routes\/(?!-)[^/]+\.tsx?$/u;
 const cloneTokens = 150;
 const rollingBase = 16_777_619;
 
-const findingKinds = ["exports", "clones"] as const;
+const findingKinds = ["exports", "clones", "hqReads"] as const;
 type FindingKind = (typeof findingKinds)[number];
 type Baseline = Readonly<Record<FindingKind, Readonly<Record<string, number>>>>;
 
@@ -40,6 +40,8 @@ interface Inspection {
   readonly mapProblems: ReadonlyArray<string>;
   readonly exports: ReadonlyMap<string, Finding>;
   readonly clones: ReadonlyMap<string, Finding>;
+  /** What the client asks HQ over HTTP, beside its stream: each path read, by the file that reads it. */
+  readonly hqReads: ReadonlyMap<string, Finding>;
 }
 
 type Parsed = Pick<ReturnType<typeof parseSync>, "program" | "module" | "errors">;
@@ -225,6 +227,27 @@ function sameWindow(match: Window, file: TokenFile, start: number): boolean {
   return true;
 }
 
+const hqClient = "packages/client-runtime/src/zerops/hq/";
+
+/** The questions of one source of HQ's client: its `authorized` calls that name no method. */
+function hqReadsIn(path: string, source: string, program: Program): ReadonlyArray<string> {
+  const reads: string[] = [];
+  new Visitor({
+    CallExpression({ callee, arguments: [address, init] }) {
+      if (callee.type !== "Identifier" || callee.name !== "authorized" || !address) return;
+      if (init !== undefined && /\bmethod\b/u.test(source.slice(init.start, init.end))) return;
+      const named =
+        address.type === "TemplateLiteral"
+          ? address.quasis.map(({ value }) => value.cooked ?? "").join("{}")
+          : address.type === "Literal"
+            ? String(address.value)
+            : source.slice(address.start, address.end);
+      reads.push(named);
+    },
+  }).visit(program);
+  return reads;
+}
+
 function cloneFindings(files: ReadonlyArray<TokenFile>, alphabet: ReadonlyArray<Token>) {
   const index = new Map<number, Match>();
   let leadingFactor = 1;
@@ -286,6 +309,7 @@ export function inspectOwnerMap(
   const answersByPath = new Map<string, ReadonlySet<string>>();
   const pathsByName = new Map<string, string[]>();
   const mapProblems: string[] = [];
+  const hqReads = new Map<string, Finding>();
   const tokenFiles: TokenFile[] = [];
   const alphabet: Token[] = [];
   const tokenIds = new Map<Token, number>();
@@ -308,6 +332,13 @@ export function inspectOwnerMap(
     const { names, answers } = moduleNames(parsed);
     if (owners.has(path)) answersByPath.set(path, answers);
     if (!scanned) continue;
+    if (path.startsWith(hqClient))
+      for (const read of hqReadsIn(path, source, parsed.program)) {
+        const key = `${path} ${read}`;
+        const count = (hqReads.get(key)?.count ?? 0) + 1;
+        const detail = `${path} asks HQ for ${read}, one more question beside its stream. Bring the answer with a scope of the stream (docs/internals/zerops/data-layer.md).`;
+        hqReads.set(key, { count, location: key, detail });
+      }
     for (const name of names) {
       if (name === "Route" && fileRoutePath.test(path)) continue;
       const paths = pathsByName.get(name);
@@ -362,7 +393,7 @@ export function inspectOwnerMap(
         detail: `Duplicate export ${name} in ${definitions.join(", ")}`,
       });
   }
-  return { mapProblems, exports, clones: cloneFindings(tokenFiles, alphabet) };
+  return { mapProblems, exports, clones: cloneFindings(tokenFiles, alphabet), hqReads };
 }
 
 // Raw reads. A raw name is an export a surface could derive an answer from: one of a wire module,
@@ -919,7 +950,7 @@ export function baselineOf(inspection: Inspection): Baseline {
     Object.fromEntries(
       [...inspection[kind].keys()].sort().map((key) => [key, inspection[kind].get(key)!.count]),
     );
-  return { exports: counts("exports"), clones: counts("clones") };
+  return { exports: counts("exports"), clones: counts("clones"), hqReads: counts("hqReads") };
 }
 
 function countFor(entries: Baseline[FindingKind], key: string): number {

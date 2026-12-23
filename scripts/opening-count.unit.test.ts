@@ -1,0 +1,78 @@
+import { expect, it } from "vite-plus/test";
+import { ceilingOf, openingsGrowth } from "./opening-count/ledger.ts";
+import { publicForm } from "./opening-count/public-form.ts";
+import type { Recording } from "./opening-count/recording.ts";
+import { standIns } from "./opening-count/stand-ins.ts";
+
+const overview = { hq: 10, zerops: 25, mate: 0, files: 18, elements: 1400 };
+
+// witness: scripts/opening-count/ledger.ts | (decision !== undefined && decision !== before.decision) → decision !== undefined
+it("GA-OPENINGS: An opening's ceiling rises only with a decision its base line did not carry, and no opening leaves the ledger; breaks: a page asks one more question at every opening and nobody decided it", () => {
+  const base = { overview, git: { ...overview, decision: "d_00000001" } };
+  const more = { ...overview, hq: 11 };
+  expect(openingsGrowth(base, base)).toEqual([]);
+  expect(openingsGrowth({ ...base, overview: { ...overview, hq: 9 } }, base)).toEqual([]);
+  expect(openingsGrowth({ ...base, overview: more }, base)).toHaveLength(1);
+  expect(openingsGrowth({ ...base, overview: { ...more, decision: "d_00000002" } }, base)).toEqual(
+    [],
+  );
+  expect(openingsGrowth({ ...base, git: { ...more, decision: "d_00000001" } }, base)).toHaveLength(
+    1,
+  );
+  expect(openingsGrowth({ git: base.git }, base)).toHaveLength(1);
+});
+
+// witness: scripts/opening-count/ledger.ts | Math.ceil((counts[what] * 11) / 10) → counts[what]
+it("GA-OPENINGS-ROOM: Questions are held to the one, files and elements to a tenth more than counted, and a size that still fits keeps its ceiling; breaks: every change of the build moves a file and needs a decision", () => {
+  const counts = { hq: 9, zerops: 25, mate: 0, files: 100, elements: 1300 };
+  expect(ceilingOf(counts, undefined)).toEqual({ ...counts, files: 110, elements: 1430 });
+  expect(ceilingOf(counts, overview)).toEqual({ ...counts, files: 110, elements: 1400 });
+});
+
+// witness: scripts/opening-count/public-form.ts | catalogue.test(key) ? kept(inner) : of(inner, writtenKeys.test(key)) → of(inner)
+it("GA-OPENINGS-PUBLIC: A recording keeps the source's own words and one made-up id for each real one, and no name, address or id of the real organisation; breaks: the public repository names a customer", () => {
+  const id = "Ab3dEf6hIj9kLm2nOp5qRs";
+  const words = {
+    texts: new Set(["ACTIVE", "Harbour"]),
+    names: new Set(["status", "name", "projectId", "url"]),
+    parts: new Set(["project"]),
+  };
+  const form = publicForm(words);
+  const said = JSON.stringify(
+    form.of([
+      { status: "ACTIVE", name: "Harbour", projectId: id },
+      { url: `/project/${id}/harbour-shop.example` },
+    ]),
+  );
+  expect(said).toContain('"status":"ACTIVE"');
+  expect(said).not.toMatch(/harbour|shop|example/iu);
+  expect(said).not.toContain(id);
+  expect(said.match(/Openings\d{14}/gu)).toEqual(
+    Array.from({ length: 2 }, () => "Openings00000000000001"),
+  );
+});
+
+// witness: scripts/opening-count/stand-ins.ts | const said = copy === null ? grown(value) : inCopy(value, copy); → const said = grown(value);
+it("GA-OPENINGS-COPIES: Ten times as large an organisation answers with every copy of its projects, and a question about one project with that project alone; breaks: the count never sees a page that asks once a project", () => {
+  const project = (copy: string) => `Openings${copy}000000000007`;
+  const ask = (path: string) => ({ to: "hq", method: "GET", path }) as const;
+  const recording: Recording = {
+    $provenance: { recordedAt: "2026-12-23T10:00:00Z" },
+    person: "p",
+    organisation: "Openingsff000000000001",
+    app: "",
+    mate: "",
+    answers: [
+      { ...ask("/projects"), status: 200, answer: { list: [{ id: project("00") }], total: 1 } },
+      { ...ask(`/projects/${project("00")}`), status: 200, answer: [{ id: project("00") }] },
+    ],
+    scopes: [],
+    calls: {},
+  };
+  const organisation = standIns(recording, 10);
+  const whole = organisation.http(ask("/projects"), "")?.body as { list: unknown[]; total: number };
+  expect([whole.list.length, whole.total]).toEqual([10, 10]);
+  expect(organisation.http(ask(`/projects/${project("04")}`), "")?.body).toEqual([
+    { id: project("04") },
+  ]);
+});

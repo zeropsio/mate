@@ -100,6 +100,11 @@ export const FREE_NAMES: ReadonlyArray<FreeName> = [
   { kind: "verb", module: `${WEB}/zerops/useOpenMate.ts`, names: ["useOpenMate"] },
   { kind: "verb", module: `${WEB}/zerops/useMateClaim.ts`, names: ["useMateClaim"] },
   { kind: "verb", module: `${WEB}/zerops/accessChangePress.ts`, names: ["accessChangePress"] },
+  {
+    kind: "verb",
+    module: `${WEB}/zerops/openMarks.ts`,
+    names: ["markOrganization", "openedFrame"],
+  },
 ];
 
 /**

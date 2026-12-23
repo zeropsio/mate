@@ -1,10 +1,9 @@
 /**
- * **openTiming** times each conversation open of the page: from its start (the page's own start for
- * the conversation the page loads on, a door's press for the conversation the Mate's page hands
- * over to, else the route change) to the first paint of its messages,
- * with the Mate's ticket, its dial and the conversation's synchronized history on the way, and
- * tells each finished open once. HQ writes it as its `conversation opened` line
- * (`zeropsio/mate-hq:docs/operations/logging.md`), whose daily query gives open p50 and p90 by kind.
+ * **openTiming** times each opening of a page: from its start (the document's own start, a door's
+ * press, else the route change) to the first paint of its words. A conversation's words are its
+ * messages, with the Mate's ticket, its dial and the synchronized history on the way. Each finished
+ * opening is told once. HQ writes it as its `conversation opened` or `page opened` line
+ * (`zeropsio/mate-hq:spec/live.md`, O1).
  *
  * `openStep` decides on literals; `openTiming` is the page's one timer the marks reach.
  */
@@ -12,192 +11,318 @@ import type { HqOpenKind } from "@t3tools/shared/hqStream";
 
 /** What the timer is told, as it happens; the timer adds the instant. */
 export type OpenMark =
-  /** The page's own start, on the conversation it loads on if any: a first load or a reload. */
-  | { readonly kind: "page"; readonly load: "cold" | "warm"; readonly at: OpenPlace | null }
-  /** The page moved to a conversation, or away from any. */
-  | { readonly kind: "route"; readonly at: OpenPlace | null }
+  /** The document's own start: a first load or a reload. */
+  | { readonly kind: "page"; readonly load: "cold" | "warm"; readonly at: OpenPlace }
+  | { readonly kind: "route"; readonly at: OpenPlace }
+  /** The organization shown; another one than before starts an opening of the page. */
+  | { readonly kind: "organization"; readonly orgId: string }
+  /** The organization's first complete navigation. */
+  | { readonly kind: "menu"; readonly orgId: string }
+  /** The app's code ran and can draw. */
+  | { readonly kind: "draw" }
   /** A door pressed for a Mate that is up, opening its conversation through the Mate's page. */
   | { readonly kind: "door"; readonly projectId: string }
-  | { readonly kind: "ticket"; readonly environmentId: string }
-  | {
-      readonly kind: "connected";
-      readonly environmentId: string;
-      readonly orgId: string;
-      readonly projectId: string;
-    }
+  /** The Mate's page shows a Mate still being born: its wait is a birth, not an opening. */
+  | { readonly kind: "born" }
+  | ({ readonly kind: "ticket" } & MateAt)
+  | ({ readonly kind: "connected" } & MateAt)
   | { readonly kind: "disconnected"; readonly environmentId: string }
-  | { readonly kind: "synchronized"; readonly environmentId: string; readonly threadId: string }
-  | { readonly kind: "paint"; readonly environmentId: string; readonly threadId: string }
-  /** The page went out of sight: an open it was making measures no waiting person. */
-  | { readonly kind: "hidden" };
+  | ({ readonly kind: "synchronized" } & Conversation)
+  /** A conversation's messages were painted. */
+  | ({ readonly kind: "paint" } & Conversation)
+  /** Another page's words were painted. */
+  | { readonly kind: "words"; readonly route: string }
+  /** Out of sight an opening measures no waiting person: none starts and none goes on. */
+  | { readonly kind: "hidden" }
+  | { readonly kind: "shown" };
 
-export type OpenPlace = { readonly environmentId: string; readonly threadId: string };
+type Mate = { readonly orgId: string; readonly projectId: string };
+type MateAt = Mate & { readonly environmentId: string };
+type Conversation = { readonly environmentId: string; readonly threadId: string };
 
-/** One finished open, as HQ's `opened` frame carries it: each leg absent when it was not waited on. */
+export type OpenPlace = {
+  /** The route's pattern, never the address with its ids. */
+  readonly route: string;
+  readonly conversation?: Conversation;
+  /** The route only leads to the page the person asked for, which takes its opening over. */
+  readonly leads?: true;
+};
+
+/** One finished opening; a leg is absent when the opening did not wait on it. */
 export type OpenRecord = {
-  readonly orgId: string;
-  readonly projectId: string;
+  readonly orgId: string | null;
+  readonly projectId?: string;
+  readonly route: string;
   readonly kind: HqOpenKind;
   readonly ms: number;
   readonly ticketMs?: number;
   readonly dialMs?: number;
   readonly syncMs?: number;
+  readonly drawMs?: number;
+  readonly menuMs?: number;
 };
 
-type Mate = { readonly orgId: string; readonly projectId: string };
-
-type Open = OpenPlace & {
+type Open = {
+  readonly place: OpenPlace;
   readonly kind: HqOpenKind;
   readonly start: number;
   readonly ticketAt?: number;
   readonly dialAt?: number;
   readonly syncAt?: number;
+  /** Its words were painted before the page knew whose conversation it is. */
+  readonly paintAt?: number;
 };
 
-/** A press whose conversation the Mate's page names later: its start and the legs on the way. */
-type Door = {
-  readonly projectId: string;
+/** An opening whose page is named later: its start and the legs on the way. */
+type Way = {
+  /** The Mate pressed; null where an address leads on. */
+  readonly projectId: string | null;
   readonly kind: HqOpenKind;
   readonly start: number;
-  /** Each environment's first ticket since the press: which is this Mate's shows at its dial. */
+  /** Each environment's first ticket since the start: which is this Mate's shows with its page. */
   readonly tickets: ReadonlyMap<string, number>;
-  readonly dialAt?: number;
-  /** The first conversation whose history synchronized since the press, which its page hands over to. */
-  readonly synced?: OpenPlace & { readonly at: number };
+  readonly dials: ReadonlyMap<string, number>;
+  /** The first conversation whose history synchronized since the start. */
+  readonly synced?: Conversation & { readonly at: number };
 };
 
 export type OpenTimingState = {
-  /** Where the page is: the conversation shown, or none. */
   readonly at: OpenPlace | null;
-  /** The open being timed, until its paint. */
+  /** The opening being timed, until its words. */
   readonly open: Open | null;
-  /** The door pressed, until the page routes to a conversation or elsewhere. */
-  readonly door: Door | null;
-  /** Each Mate the page reached, by environment, and those linked now. */
-  readonly reached: ReadonlyMap<string, Mate>;
+  readonly way: Way | null;
+  readonly hidden: boolean;
+  /** Each Mate the page got a ticket for, by environment, those it linked and those linked now. */
+  readonly known: ReadonlyMap<string, Mate>;
+  readonly reached: ReadonlySet<string>;
   readonly linked: ReadonlySet<string>;
+  /** The organization shown, and when each one's menu first stood. */
+  readonly orgId: string | null;
+  readonly menus: ReadonlyMap<string, number>;
+  readonly drawAt: number | null;
 };
 
-/** The most an open is timed: HQ takes no open longer (its `opened` frame's bound). */
+/** The most an opening is timed: HQ takes none longer (its `opened` frame's bound). */
 export const OPEN_MAX_MS = 600_000;
 
 export const OPEN_TIMING_START: OpenTimingState = {
   at: null,
   open: null,
-  door: null,
-  reached: new Map(),
+  way: null,
+  hidden: false,
+  known: new Map(),
+  reached: new Set(),
   linked: new Set(),
+  orgId: null,
+  menus: new Map(),
+  drawAt: null,
 };
 
-const samePlace = (a: OpenPlace | null, b: OpenPlace | null) =>
-  a !== null && b !== null && a.environmentId === b.environmentId && a.threadId === b.threadId;
+const sameConversation = (a: Conversation | undefined, b: Conversation | undefined) =>
+  a !== undefined &&
+  b !== undefined &&
+  a.environmentId === b.environmentId &&
+  a.threadId === b.threadId;
 
-/** An open made in the page: its Mate still linked, linked before, or never linked. */
-const inPageKind = (state: OpenTimingState, environmentId: string): HqOpenKind =>
+/** One conversation is one place under each of its addresses; another page is its route. */
+const samePlace = (a: OpenPlace | null, b: OpenPlace) =>
+  a !== null &&
+  (a.conversation === undefined && b.conversation === undefined
+    ? a.route === b.route
+    : sameConversation(a.conversation, b.conversation));
+
+/** An opening made in the page: its Mate still linked, linked before, or never linked. */
+const mateKind = (state: OpenTimingState, environmentId: string): HqOpenKind =>
   state.linked.has(environmentId) ? "held" : state.reached.has(environmentId) ? "back" : "first";
 
-/** The environment the page reached a project's Mate in, if it did. */
+/** For a page that is no conversation the kind speaks of its organization. */
+const pageKind = (state: OpenTimingState): HqOpenKind =>
+  state.orgId !== null && state.menus.has(state.orgId) ? "held" : "first";
+
+/** The environment the page knows a project's Mate in, if it does. */
 function environmentOf(state: OpenTimingState, projectId: string): string | undefined {
-  for (const [environmentId, mate] of state.reached)
+  for (const [environmentId, mate] of state.known)
     if (mate.projectId === projectId) return environmentId;
   return undefined;
 }
 
-/** The open a door started, once the page reaches the conversation of the door's Mate. */
-function fromDoor(state: OpenTimingState, door: Door, place: OpenPlace): Open | null {
-  if (state.reached.get(place.environmentId)?.projectId !== door.projectId) return null;
-  const ticketAt = door.kind === "held" ? door.start : door.tickets.get(place.environmentId);
-  const dialAt = door.kind === "held" ? door.start : door.dialAt;
-  const syncAt = samePlace(door.synced ?? null, place) ? door.synced?.at : undefined;
+function begin(
+  state: OpenTimingState,
+  place: OpenPlace,
+  kind: HqOpenKind,
+  start: number,
+): Pick<OpenTimingState, "open" | "way"> {
+  if (state.hidden) return { open: null, way: null };
+  if (place.leads === true)
+    return {
+      open: null,
+      way: { projectId: null, kind, start, tickets: new Map(), dials: new Map() },
+    };
+  const linked =
+    place.conversation !== undefined && state.linked.has(place.conversation.environmentId);
+  // A Mate linked when the opening starts needs no ticket or dial: both legs are 0.
   return {
-    ...place,
-    kind: door.kind,
-    start: door.start,
+    open: { place, kind, start, ...(linked ? { ticketAt: start, dialAt: start } : {}) },
+    way: null,
+  };
+}
+
+/** The opening a way started, once it reaches its page; null when the page is another's. */
+function fromWay(state: OpenTimingState, way: Way, place: OpenPlace): Open | null {
+  const at = place.conversation;
+  if (at === undefined)
+    return way.projectId === null ? { place, kind: way.kind, start: way.start } : null;
+  const mate = state.known.get(at.environmentId);
+  if (way.projectId !== null && mate !== undefined && mate.projectId !== way.projectId) return null;
+  const held = way.kind === "held";
+  const ticketAt = held ? way.start : way.tickets.get(at.environmentId);
+  const dialAt = held ? way.start : way.dials.get(at.environmentId);
+  const syncAt = sameConversation(way.synced, at) ? way.synced?.at : undefined;
+  return {
+    place,
+    kind: way.kind,
+    start: way.start,
     ...(ticketAt === undefined ? {} : { ticketAt }),
     ...(dialAt === undefined ? {} : { dialAt }),
     ...(syncAt === undefined ? {} : { syncAt }),
   };
 }
 
-function begin(state: OpenTimingState, place: OpenPlace, kind: HqOpenKind, start: number): Open {
-  // A Mate linked when the open starts needs no ticket or dial: both legs are 0.
-  return state.linked.has(place.environmentId)
-    ? { ...place, kind, start, ticketAt: start, dialAt: start }
-    : { ...place, kind, start };
+const leg = (open: Open, at: number | null | undefined, words: number) =>
+  at === undefined || at === null || at > words
+    ? undefined
+    : Math.max(0, Math.round(at - open.start));
+
+/** What an opening was, its words painted at `words`; null for one longer than HQ takes. */
+function recordOf(
+  state: OpenTimingState,
+  open: Open,
+  words: number,
+  mate: Mate | undefined,
+): OpenRecord | null {
+  const ms = Math.round(words - open.start);
+  if (ms > OPEN_MAX_MS) return null;
+  const orgId = mate?.orgId ?? state.orgId;
+  const ticketMs = leg(open, open.ticketAt, words);
+  const dialMs = leg(open, open.dialAt, words);
+  const syncMs = leg(open, open.syncAt, words);
+  const drawMs = leg(open, state.drawAt, words);
+  const menuMs = leg(open, orgId === null ? null : state.menus.get(orgId), words);
+  return {
+    orgId,
+    ...(mate === undefined ? {} : { projectId: mate.projectId }),
+    route: open.place.route,
+    kind: open.kind,
+    ms,
+    ...(ticketMs === undefined ? {} : { ticketMs }),
+    ...(dialMs === undefined ? {} : { dialMs }),
+    ...(syncMs === undefined ? {} : { syncMs }),
+    ...(drawMs === undefined ? {} : { drawMs }),
+    ...(menuMs === undefined ? {} : { menuMs }),
+  };
 }
 
-const leg = (open: Open, at: number | undefined, paint: number) =>
-  at === undefined || at > paint ? undefined : Math.max(0, Math.round(at - open.start));
+/** An opening that ends as its Mate stays unknown is told as its page's, without a project. */
+const unknownMates = (state: OpenTimingState): OpenRecord | null =>
+  state.open?.paintAt === undefined
+    ? null
+    : recordOf(state, state.open, state.open.paintAt, undefined);
 
-/** One mark at an instant (ms since the page's start): the next state and the open it finished. */
+const firstAt = (at: ReadonlyMap<string, number>, key: string, now: number) =>
+  at.has(key) ? at : new Map(at).set(key, now);
+
+/** One mark at an instant (ms since the document's start): the next state and the opening it ended. */
 export function openStep(
   state: OpenTimingState,
   mark: OpenMark,
   now: number,
 ): { readonly state: OpenTimingState; readonly told: OpenRecord | null } {
   const same = { state, told: null };
-  const open = state.open;
+  const { open, way } = state;
   switch (mark.kind) {
     case "page":
       return {
-        state: {
-          ...state,
-          at: mark.at,
-          open: mark.at === null ? null : begin(state, mark.at, mark.load, 0),
-        },
+        state: { ...state, at: mark.at, ...begin(state, mark.at, mark.load, 0) },
         told: null,
       };
     case "route": {
       if (samePlace(state.at, mark.at)) return same;
-      // The Mate's own page a door passes keeps the door; any conversation ends it.
-      if (mark.at === null) return { state: { ...state, at: null, open: null }, told: null };
-      const doored = state.door === null ? null : fromDoor(state, state.door, mark.at);
+      const told = unknownMates(state);
+      // The Mate's own page a press passes keeps the press.
+      if (mark.at.leads === true && way !== null)
+        return { state: { ...state, at: mark.at, open: null }, told };
+      const led = way === null ? null : fromWay(state, way, mark.at);
+      if (led !== null) return { state: { ...state, at: mark.at, open: led, way: null }, told };
+      const at = mark.at.conversation;
+      const kind = at === undefined ? pageKind(state) : mateKind(state, at.environmentId);
+      return { state: { ...state, at: mark.at, ...begin(state, mark.at, kind, now) }, told };
+    }
+    case "organization": {
+      if (state.orgId === mark.orgId) return same;
+      const next = { ...state, orgId: mark.orgId };
+      const page = state.at;
+      if (state.orgId === null || page === null || page.conversation !== undefined)
+        return { state: next, told: null };
+      const kind = state.menus.has(mark.orgId) ? "back" : "first";
       return {
-        state: {
-          ...state,
-          at: mark.at,
-          door: null,
-          open: doored ?? begin(state, mark.at, inPageKind(state, mark.at.environmentId), now),
-        },
+        state:
+          open === null
+            ? { ...next, ...begin(next, page, kind, now) }
+            : { ...next, open: { ...open, kind } },
         told: null,
       };
     }
+    case "menu":
+      return state.menus.has(mark.orgId)
+        ? same
+        : { state: { ...state, menus: firstAt(state.menus, mark.orgId, now) }, told: null };
+    case "draw":
+      return { state: { ...state, drawAt: now }, told: null };
     case "door": {
+      if (state.hidden) return same;
       const environmentId = environmentOf(state, mark.projectId);
-      const kind = environmentId === undefined ? "first" : inPageKind(state, environmentId);
-      const door = { projectId: mark.projectId, kind, start: now, tickets: new Map() };
-      return { state: { ...state, open: null, door }, told: null };
-    }
-    case "ticket": {
-      const door = state.door;
-      const doorTicket =
-        door === null || door.tickets.has(mark.environmentId)
-          ? door
-          : { ...door, tickets: new Map(door.tickets).set(mark.environmentId, now) };
-      if (open === null || open.environmentId !== mark.environmentId || open.ticketAt !== undefined)
-        return doorTicket === door ? same : { state: { ...state, door: doorTicket }, told: null };
-      return {
-        state: { ...state, door: doorTicket, open: { ...open, ticketAt: now } },
-        told: null,
-      };
-    }
-    case "connected": {
-      const reached = new Map(state.reached).set(mark.environmentId, {
-        orgId: mark.orgId,
+      const kind = environmentId === undefined ? "first" : mateKind(state, environmentId);
+      const pressed: Way = {
         projectId: mark.projectId,
-      });
-      const linked = new Set(state.linked).add(mark.environmentId);
-      const dialed =
-        open !== null && open.environmentId === mark.environmentId && open.dialAt === undefined
-          ? { ...open, dialAt: now }
-          : open;
-      const door =
-        state.door !== null &&
-        state.door.projectId === mark.projectId &&
-        state.door.dialAt === undefined
-          ? { ...state.door, dialAt: now }
-          : state.door;
-      return { state: { ...state, reached, linked, open: dialed, door }, told: null };
+        kind,
+        start: now,
+        tickets: new Map(),
+        dials: new Map(),
+      };
+      return { state: { ...state, open: null, way: pressed }, told: unknownMates(state) };
+    }
+    case "born":
+      return way === null ? same : { state: { ...state, way: null }, told: null };
+    case "ticket":
+    case "connected": {
+      const { environmentId, orgId, projectId } = mark;
+      const mate = { orgId, projectId };
+      const known = new Map(state.known).set(environmentId, mate);
+      const connected = mark.kind === "connected";
+      const next: OpenTimingState = {
+        ...state,
+        known,
+        ...(connected
+          ? {
+              reached: new Set(state.reached).add(environmentId),
+              linked: new Set(state.linked).add(environmentId),
+            }
+          : {}),
+        way:
+          way === null
+            ? null
+            : connected
+              ? { ...way, dials: firstAt(way.dials, environmentId, now) }
+              : { ...way, tickets: firstAt(way.tickets, environmentId, now) },
+      };
+      if (open === null || open.place.conversation?.environmentId !== environmentId)
+        return { state: next, told: null };
+      if (open.paintAt !== undefined)
+        return { state: { ...next, open: null }, told: recordOf(next, open, open.paintAt, mate) };
+      const timed = connected
+        ? { ...open, dialAt: open.dialAt ?? now }
+        : { ...open, ticketAt: open.ticketAt ?? now };
+      return { state: { ...next, open: timed }, told: null };
     }
     case "disconnected": {
       if (!state.linked.has(mark.environmentId)) return same;
@@ -206,59 +331,109 @@ export function openStep(
       return { state: { ...state, linked }, told: null };
     }
     case "synchronized":
-      if (state.door !== null && state.door.synced === undefined) {
+      if (way !== null && way.synced === undefined) {
         const synced = { environmentId: mark.environmentId, threadId: mark.threadId, at: now };
-        return { state: { ...state, door: { ...state.door, synced } }, told: null };
+        return { state: { ...state, way: { ...way, synced } }, told: null };
       }
-      if (!samePlace(open, mark) || open === null || open.syncAt !== undefined) return same;
+      if (open === null || !sameConversation(open.place.conversation, mark)) return same;
+      if (open.syncAt !== undefined) return same;
       return { state: { ...state, open: { ...open, syncAt: now } }, told: null };
     case "paint": {
-      if (!samePlace(open, mark) || open === null) return same;
-      const mate = state.reached.get(open.environmentId);
-      const ms = Math.round(now - open.start);
-      const done = { ...state, open: null };
-      // An open of no Mate the page reached names no project; a longer one HQ does not take.
-      if (mate === undefined || ms > OPEN_MAX_MS) return { state: done, told: null };
-      const ticketMs = leg(open, open.ticketAt, now);
-      const dialMs = leg(open, open.dialAt, now);
-      const syncMs = leg(open, open.syncAt, now);
-      return {
-        state: done,
-        told: {
-          ...mate,
-          kind: open.kind,
-          ms,
-          ...(ticketMs === undefined ? {} : { ticketMs }),
-          ...(dialMs === undefined ? {} : { dialMs }),
-          ...(syncMs === undefined ? {} : { syncMs }),
-        },
-      };
+      if (open === null || open.paintAt !== undefined) return same;
+      if (!sameConversation(open.place.conversation, mark)) return same;
+      const mate = state.known.get(mark.environmentId);
+      if (mate === undefined)
+        return { state: { ...state, open: { ...open, paintAt: now } }, told: null };
+      return { state: { ...state, open: null }, told: recordOf(state, open, now, mate) };
     }
+    case "words":
+      if (open === null || open.place.conversation !== undefined) return same;
+      if (open.place.route !== mark.route) return same;
+      return { state: { ...state, open: null }, told: recordOf(state, open, now, undefined) };
     case "hidden":
-      return open === null && state.door === null
-        ? same
-        : { state: { ...state, open: null, door: null }, told: null };
+      return {
+        state: { ...state, hidden: true, open: null, way: null },
+        told: unknownMates(state),
+      };
+    case "shown":
+      return state.hidden ? { state: { ...state, hidden: false }, told: null } : same;
   }
 }
 
-/** The opens finished while nobody listened, kept for the first listener; older ones go. */
-const UNTOLD_MAX = 8;
+/** Whom an opening asks: HQ, Zerops, a Mate, or the web for one of its files. */
+export type OpenAsked = "hq" | "zerops" | "mate" | "file";
 
-export function makeOpenTiming(now: () => number) {
+/** What an opening asked before its words, as HQ's `opened` frame names it. */
+export type OpenAsks = {
+  readonly hqAsks: number;
+  readonly zeropsAsks: number;
+  readonly mateAsks: number;
+  readonly files: number;
+};
+
+/** The openings finished while nobody listened, kept for the first listener; older ones go. */
+const UNTOLD_MAX = 8;
+/** The questions kept for an opening's count; older ones go. */
+const ASKS_MAX = 4_000;
+/** The most HQ takes of one count (its `opened` frame's bound): above it HQ closes the socket. */
+const COUNT_MAX = 100_000;
+/** A request is known to the browser's list once answered: the count waits this long for the last ones. */
+const COUNT_AFTER_MS = 1_000;
+
+export function makeOpenTiming(
+  now: () => number,
+  // @effect-diagnostics-next-line globalTimers:off -- the page's own clock, no Effect runtime.
+  later: (then: () => void, ms: number) => void = (then, ms) => void setTimeout(then, ms),
+) {
   let state = OPEN_TIMING_START;
-  let listener: ((record: OpenRecord) => void) | null = null;
-  const untold: OpenRecord[] = [];
+  let listener: ((record: OpenRecord & OpenAsks) => void) | null = null;
+  const untold: Array<OpenRecord & OpenAsks> = [];
+  let asks: Array<{ readonly who: OpenAsked; readonly at: number; readonly times: number }> = [];
+  const countOf = (who: OpenAsked, from: number, to: number) =>
+    asks.reduce(
+      (sum, ask) =>
+        ask.who === who && ask.at >= from && ask.at <= to
+          ? Math.min(sum + ask.times, COUNT_MAX)
+          : sum,
+      0,
+    );
+  const tell = (record: OpenRecord, words: number) => {
+    const from = words - record.ms - 1;
+    const counted = {
+      ...record,
+      hqAsks: countOf("hq", from, words),
+      zeropsAsks: countOf("zerops", from, words),
+      mateAsks: countOf("mate", from, words),
+      files: countOf("file", from, words),
+    };
+    if (listener !== null) return listener(counted);
+    untold.push(counted);
+    if (untold.length > UNTOLD_MAX) untold.shift();
+  };
   return {
     mark: (mark: OpenMark) => {
-      const next = openStep(state, mark, now());
+      const at = now();
+      const words = state.open?.paintAt ?? at;
+      const next = openStep(state, mark, at);
       state = next.state;
-      if (next.told === null) return;
-      if (listener !== null) return listener(next.told);
-      untold.push(next.told);
-      if (untold.length > UNTOLD_MAX) untold.shift();
+      const { told } = next;
+      if (told === null) return;
+      // A page going away has no later.
+      if (mark.kind === "hidden") tell(told, words);
+      else later(() => tell(told, words), COUNT_AFTER_MS);
     },
-    /** The one listener the finished opens go to, those kept first; it returns its release. */
-    tell: (to: (record: OpenRecord) => void) => {
+    /** Questions the page asked at an instant of its own clock, now by default. */
+    asked: (who: OpenAsked, times = 1, at = now()) => {
+      asks.push({ who, at, times });
+      if (asks.length > ASKS_MAX) asks = asks.slice(-ASKS_MAX / 2);
+    },
+    /** The route whose words the timer waits for; null while it waits for none of a page's. */
+    waitsFor: (): string | null =>
+      state.open === null || state.open.place.conversation !== undefined
+        ? null
+        : state.open.place.route,
+    /** The one listener the finished openings go to, those kept first; it returns its release. */
+    tell: (to: (record: OpenRecord & OpenAsks) => void) => {
       listener = to;
       for (const record of untold.splice(0)) to(record);
       return () => {
@@ -268,5 +443,5 @@ export function makeOpenTiming(now: () => number) {
   };
 }
 
-/** The page's timer: instants on the page's own clock, its start at 0. */
+/** The page's timer: instants on the document's own clock, its start at 0. */
 export const openTiming = makeOpenTiming(() => performance.now());

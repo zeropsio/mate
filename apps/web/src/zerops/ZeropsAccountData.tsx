@@ -48,6 +48,7 @@ import {
 import { hqWritesOf } from "./hqWrites";
 import { useMateResultsSeen } from "./mateAttentionLinks";
 import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
+import { markOrganization, openedFrame } from "./openMarks";
 import { useZeropsSession, type ZeropsSessionValue } from "./ZeropsSessionProvider";
 
 import { AccountDataContext, AccountStoreContext } from "./accountData";
@@ -184,12 +185,18 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
   );
   // What the person saw of each Mate's results, to HQ.
   useMateResultsSeen(store, orgId, observation.seen);
-  // Each conversation open the page timed, to the HQ of the organization its Mate is in.
+  useEffect(
+    () => (orgId === null ? undefined : markOrganization(registry, orgId)),
+    [orgId, registry],
+  );
+  // Each opening the page timed, to the HQ of its organization.
   useEffect(
     () =>
-      openTiming.tell(({ orgId: openOrg, ...open }) => {
-        if (openOrg === orgId) observation.opened(open);
-      }),
+      orgId === null
+        ? undefined
+        : openTiming.tell((open) => {
+            if (open.orgId === null || open.orgId === orgId) observation.opened(openedFrame(open));
+          }),
     [observation, orgId],
   );
   // The operations are built here, over the store this mount owns: no screen reaches its writer.

@@ -107,6 +107,7 @@ import * as SessionStore from "./auth/SessionStore.ts";
 import { awaitSessionEnd } from "./auth/sessionLifetime.ts";
 import { failEnvironmentCredentialRejected, failEnvironmentInternal } from "./auth/http.ts";
 import * as ProcessRunner from "./processRunner.ts";
+import { makeConnectionTiming } from "./connectionTiming.ts";
 
 const isClientSurface = Schema.is(ClientSurface);
 const MAX_CLIENT_APP_VERSION_LENGTH = 64;
@@ -374,6 +375,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
     const connectionEnded = yield* Deferred.make<void>();
     let rpcRequest = request;
     let handle: string | undefined;
+    const timing = yield* makeConnectionTiming();
     let session: EnvironmentAuth.AuthenticatedSession;
     if (config.zerops !== undefined) {
       if (Option.isNone(connections)) return HttpServerResponse.empty({ status: 503 });
@@ -403,6 +405,7 @@ export const websocketRpcRouteLayer = HttpRouter.add(
               : new TextDecoder().decode(first.value[0]),
           ).pipe(Effect.orElseSucceed(() => undefined))
         : undefined;
+      timing.ticket();
       const registry = connections.value;
       const terminals = yield* TerminalManager.TerminalManager;
       const admitted = yield* registry.admit(
@@ -423,6 +426,8 @@ export const websocketRpcRouteLayer = HttpRouter.add(
           .pipe(Effect.ignore);
         return HttpServerResponse.empty();
       }
+      timing.yes();
+      yield* Effect.addFinalizer(() => timing.ended);
       const { connection } = admitted;
       yield* Effect.addFinalizer(() =>
         terminals.closeOpenedBy(AuthSessionId.make(connection.connectionId)).pipe(Effect.asVoid),
@@ -480,7 +485,10 @@ export const websocketRpcRouteLayer = HttpRouter.add(
       yield* RpcServer.make(WsRpcGroup, WS_RPC_SERVER_OPTIONS).pipe(
         Effect.provideService(
           RpcServer.Protocol,
-          withStreamWindows(protocol, { ...terminalOutputWindows, ...engineStreamWindows }),
+          withStreamWindows(timing.over(protocol), {
+            ...terminalOutputWindows,
+            ...engineStreamWindows,
+          }),
         ),
         Effect.provide(
           Layer.merge(

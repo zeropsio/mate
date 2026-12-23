@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { HqError, type HqApi } from "../../zerops/hq/client.ts";
+import { openTiming } from "../../zerops/openTiming.ts";
 import type { PlatformSignals } from "../../zerops/knowledge/signals.ts";
 import type { StreamFault } from "../streamMachine.ts";
 import { accessEnded, SESSION_REFUSED_WORDS } from "../../zerops/hq/accessEnded.ts";
@@ -142,6 +143,7 @@ export function makeHqWire(
           (held) => Effect.sync(() => held.close()),
         );
         yield* socketCreated;
+        if (socket.navigationAsked === true) openTiming.asked("hq");
         yield* Deferred.await(opened);
         yield* listenForWireWake(wakes, () => {
           Queue.failCauseUnsafe(
@@ -151,7 +153,12 @@ export function makeHqWire(
         });
         return {
           messages: Stream.fromQueue(messages),
-          send: (request) => Effect.sync(() => socket.send(encodeRequest(request))),
+          send: (request) =>
+            Effect.sync(() => {
+              if (request.type === "subscribe" || request.type === "retry")
+                openTiming.asked("hq", request.scopes?.length ?? 1);
+              socket.send(encodeRequest(request));
+            }),
           ...(socket.navigationAsked === true ? { navigationAsked: true as const } : {}),
         };
       }),

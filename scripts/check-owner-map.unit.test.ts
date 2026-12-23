@@ -18,7 +18,7 @@ import { githubRatchetRevision, heldSteps, ratchetGrowsOf } from "./lib/github-r
 
 const place = "apps/web/src/place.ts";
 const project = "packages/client-runtime/src/project.ts";
-const empty = { exports: {}, clones: {} };
+const empty = { exports: {}, clones: {}, hqReads: {} };
 
 const releaseTarget = `
 export function rollBackTarget(id: number): number;
@@ -419,4 +419,17 @@ it("GA-MERGED-INTO: A pull request is held to the main its merge commit merges i
   expect(githubRatchetRevision(pull, "origin/main", [main!, head!])).toBe(main);
   expect(githubRatchetRevision(pull, "origin/main", [before!])).toBe(opened);
   expect(githubRatchetRevision({ before: before! }, "origin/main", [main!, head!])).toBe(before);
+});
+
+// witness: scripts/check-owner-map.ts | if (init !== undefined && /\bmethod\b/u.test(source.slice(init.start, init.end))) return; → if (init !== undefined) return;
+it("GA-HQ-READS: One more question the client asks HQ beside its stream is refused, a write is not; breaks: a part of a page asks HQ by itself and every opening waits for it", () => {
+  const client = "packages/client-runtime/src/zerops/hq/client.ts";
+  const asks = (...calls: ReadonlyArray<string>) =>
+    inspectOwnerMap([], new Map([[client, calls.join("\n")]]), []);
+  const base = baselineOf(asks("authorized(`/orgs/${org}/board`);"));
+  const board = "authorized(`/orgs/${id}/board`);";
+  expect(checkOwnerMap(asks(board), base)).toEqual([]);
+  expect(checkOwnerMap(asks(board, 'authorized("/orgs", { method: "POST" });'), base)).toEqual([]);
+  expect(checkOwnerMap(asks(board, 'authorized("/people", { signal });'), base)).toHaveLength(1);
+  expect(checkOwnerMap(asks(board, board), base)).toHaveLength(1);
 });

@@ -867,6 +867,7 @@ export {
 } from "./reads.ts";
 export { zeropsAccessToken } from "./adapters/hqAccessToken.ts";
 export { mateTicketIssuer } from "./adapters/hqMateTicket.ts";
+export type { HqOpened } from "./adapters/hq.ts";
 export { supportEntry, supportEntryOf, type SupportEntry } from "./adapters/hqSupport.ts";
 export {
   webFailureKindOf,

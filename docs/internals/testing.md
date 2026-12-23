@@ -43,12 +43,22 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   default report.
 - The owner map check counts duplicate client exports, clones and raw reads at HEAD and at the
   merge base, by HEAD's own rules: a count above the base's is refused, and nothing is stored, so a
-  removed duplicate needs no bookkeeping.
+  removed duplicate needs no bookkeeping. It counts each path HQ's client reads beside HQ's stream
+  the same way, so a part of a page that asks HQ by itself is refused.
   The clone check uses literal design state ids to distinguish rows in the kit's state manifests.
 - `scripts/data-paths-ledger.json` lists each gesture's crossings (engineering rules §2) and
   `scripts/check-data-paths.ts` holds it: a line grows only with a decision id of its own, and a
   change that removes a crossing lowers its line. The gesture's T1 case (`case`) compares what the
   gesture sends with its lines.
+- `scripts/openings-ledger.json` holds what each opening may ask of HQ, Zerops and a Mate, and the
+  files and elements it may take. `scripts/opening-count.ts` opens the built app in CI on main, on
+  recorded answers, in a made-up organization once and ten times as large. A count above its ceiling
+  is red and holds back the web's release, and so is an opening that does not tell HQ its line.
+  After `vp build` in `apps/web`, `node scripts/opening-count.ts` counts on a laptop and `--write`
+  lowers the ceilings; `OPENING_SHOT=<path>` keeps a picture of each opening. `scripts/check-openings-ledger.ts`
+  refuses a ceiling that rises without a `decision` of its own.
+  When a page asks a question the recording has no answer to, record again as the head of
+  `scripts/opening-count/record.ts` says.
 
 - `apps/web/src/components/zerops/project/` and the project page's projection are units: their
   behaviour is held by T1 cases.

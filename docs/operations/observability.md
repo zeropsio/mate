@@ -27,8 +27,13 @@ Read all runs' p50 and p90 with `mate trace summary`.
 Each conversation subscription is one `engine.open` span in the server trace, from its subscribe to
 its `synchronized` frame: the Mate's share of an open. `engine.open.from` is `resume` (changes
 since the client's cursor) or `snapshot`, and `engine.open.reset` names why a cursor was not resumed.
+Around it stands the connection: for each socket HQ admitted, the server logs one `mate connection`
+line at the first conversation sent, or at the socket's end. From the socket's opening it says when
+the ticket was in (`ticketMs`), when HQ said yes (`yesMs`) and when the conversation left (`wordsMs`).
+`workedMs` and `waitedMs` say how long the server's thread ran meanwhile and how long it waited for a
+processor.
 The whole open, as the person waits for it, is the web's: each one it times goes to HQ as one
-`conversation opened` line (`zeropsio/mate-hq:docs/operations/logging.md`), whose daily query gives
+`conversation opened` line, and an opening of any other page as one `page opened` line (`zeropsio/mate-hq:docs/operations/logging.md`), whose daily query gives
 open p50 and p90 by kind.
 
 ```sh

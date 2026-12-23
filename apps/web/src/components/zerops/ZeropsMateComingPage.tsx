@@ -11,6 +11,7 @@ import {
   type MateDeletion,
   type MateBirthRead,
 } from "@t3tools/client-runtime/data";
+import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { ConversationOpeningWaits } from "../chat/ConversationOpeningStage";
 import { MateAppBarStandIn } from "../chat/appBar/MateAppBar";
 import { useAtomValue } from "@effect/atom-react";
@@ -238,6 +239,10 @@ export function ZeropsMateComingPage({
   const birth = mateBirthReadOf(births, projectId);
   const stopped = birth.kind === "open" && sharedBirthPresentation(birth.birth).stopped;
   useMateScreenLease(holdScreenLease && !stopped ? projectId : null);
+  const born = birth.kind === "open";
+  useEffect(() => {
+    if (born) openTiming.mark({ kind: "born" });
+  }, [born]);
   // A setup under way is the Mate's own page, whoever runs it — HQ too; only one HQ stopped is the
   // birth's own card, with what it needs. One whose container is in trouble is the Mate's own
   // page, with its own verbs.

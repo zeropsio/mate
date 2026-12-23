@@ -1125,6 +1125,13 @@ const gateStageTable = {
   ],
   // Growth is compared with main's last green commit there, so it stays red until it is gone.
   "data-paths": ciOnly((): GateStage[] => [nodeCheck("data paths", "scripts/check-data-paths.ts")]),
+  "openings-ledger": (c: StageContext): GateStage[] => [
+    nodeCheck(
+      "openings ledger",
+      "scripts/check-openings-ledger.ts",
+      c.ci ? [] : ["--base", c.comparison!],
+    ),
+  ],
   "runtime-cycles": ciOnly((): GateStage[] => [
     nodeCheck("runtime cycle ratchet", "scripts/check-runtime-cycles.ts"),
   ]),
@@ -1165,6 +1172,7 @@ const gateStageTable = {
     // Kit render drives Chrome for Testing, which a fresh CI runner lacks; a cached one is kept.
     nodeCheck("test browser", "apps/web/test/testBrowser.ts"),
     nodeCheck(kitRenderName, kitRenderScript),
+    nodeCheck("openings count", "scripts/opening-count.ts"),
   ]),
   t1: ciOnly((): GateStage[] => [nodeCheck("t1", "scripts/t1.ts")]),
   "unit-witness-replay": (c: StageContext): GateStage[] =>
