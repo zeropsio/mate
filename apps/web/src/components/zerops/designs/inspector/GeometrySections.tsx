@@ -9,21 +9,23 @@ import {
   AlignStartVerticalIcon,
   ArrowDownIcon,
   ArrowRightIcon,
+  ChevronDownIcon,
   Columns3Icon,
-  CropIcon,
   LayoutGridIcon,
   MoveHorizontalIcon,
+  MoveVerticalIcon,
   PinIcon,
   RotateCwIcon,
   ScanIcon,
-  SquareDashedIcon,
   SquareIcon,
+  SquareRoundCornerIcon,
   StretchHorizontalIcon,
   WrapTextIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { use, useState, type ReactNode } from "react";
 
-import { Dot } from "~/components/ui/dot";
+import { Button } from "~/components/ui/button";
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/components/ui/menu";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
@@ -58,12 +60,14 @@ import {
   type Sizing,
 } from "./inspector.logic";
 import {
-  ChoiceSelect,
   Choices,
   IconPress,
+  InspectorLooksOnly,
   InspectorRow,
   InspectorSection,
   NumberProp,
+  PlainValue,
+  SwitchRow,
   TogglePress,
   type InspectorHands,
 } from "./InspectorParts";
@@ -96,11 +100,65 @@ const editAll = (hands: InspectorHands, edits: ReadonlyArray<ScreenEdit>) => {
   for (const edit of edits) hands.edit(edit);
 };
 
-export function PositionSection({ hands }: { readonly hands: InspectorHands }) {
+/**
+ * How a size is kept, at its field's end: the word where it fills or hugs, none where the number
+ * itself is the size; a press on it offers the three.
+ */
+function SizingPress({ hands, axis }: { readonly hands: InspectorHands; readonly axis: Axis }) {
+  const { elements, mayEdit } = hands;
+  const looks = use(InspectorLooksOnly);
+  const sizing = sharedOf(elements, (element) => sizingOf(element, axis));
+  const word = SIZINGS.find((each) => each.value === sizing)?.label ?? "Mixed";
+  // One who only looks reads how the size is kept as a quiet word after its number.
+  if (looks) {
+    return sizing === "fixed" ? null : <span className="ps-1.5 text-muted-foreground">{word}</span>;
+  }
+  return (
+    <Menu>
+      <MenuTrigger
+        disabled={!mayEdit}
+        render={
+          <Button
+            aria-label={axis === "width" ? "Width resizing" : "Height resizing"}
+            size="2xs"
+            variant="ghost-muted"
+          />
+        }
+      >
+        {sizing === "fixed" ? null : word}
+        <ChevronDownIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuRadioGroup
+          onValueChange={(next: unknown) => {
+            const picked = SIZINGS.find((each) => each.value === next);
+            if (picked !== undefined) hands.edit(sizingEdit(elements, axis, picked.value));
+          }}
+          value={sizing}
+        >
+          {SIZINGS.map((each) => (
+            <MenuRadioItem key={each.value} value={each.value}>
+              {each.label}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+export function PositionSection({
+  hands,
+  corners = true,
+}: {
+  readonly hands: InspectorHands;
+  /** False for what has no corners of its own to round: a drawn path. */
+  readonly corners?: boolean;
+}) {
   const { elements, mayEdit } = hands;
   const free = elements.every(isPlacedFreely);
   const inLayout = elements.some((element) => element.parent !== null);
-  const sizing = (axis: Axis) => sharedOf(elements, (element) => sizingOf(element, axis));
+  const radius = useSides(hands, "corners");
   const place = (axis: "x" | "y") => (
     <NumberProp
       disabled={!free}
@@ -111,30 +169,21 @@ export function PositionSection({ hands }: { readonly hands: InspectorHands }) {
       read={(element) => `${placeOf(element)[axis]}px`}
     />
   );
+  const size = (axis: Axis) => (
+    <NumberProp
+      after={<SizingPress axis={axis} hands={hands} />}
+      hands={hands}
+      label={axis === "width" ? "W" : "H"}
+      min={0}
+      name={axis === "width" ? "Width" : "Height"}
+      property={axis}
+      read={(element) => `${Math.round(element.box[axis] * 100) / 100}px`}
+      variables="length"
+    />
+  );
   return (
-    <InspectorSection title="Position">
-      <InspectorRow acts row="position.align" label="Align">
-        <span className="flex w-full justify-between">
-          {(["x", "y"] as const).flatMap((axis) =>
-            ALIGN_TO.map((to: AlignTo, index) => {
-              const edits = alignEdits(elements, axis, to);
-              return (
-                <IconPress
-                  disabled={!mayEdit || edits === null}
-                  icon={ALIGN_ICONS[axis][index]}
-                  key={`${axis}-${to}`}
-                  name={ALIGN_NAMES[axis][index] ?? to}
-                  onPress={() => edits !== null && editAll(hands, edits)}
-                  reason="Its parent's layout places it along this way"
-                />
-              );
-            }),
-          )}
-        </span>
-      </InspectorRow>
-      <InspectorRow label="Place">
-        {place("x")}
-        {place("y")}
+    <InspectorSection
+      actions={
         <TogglePress
           disabled={!mayEdit || !inLayout}
           icon={<PinIcon />}
@@ -142,40 +191,37 @@ export function PositionSection({ hands }: { readonly hands: InspectorHands }) {
           onPressedChange={(pressed) => editAll(hands, freePlacementEdits(elements, pressed))}
           pressed={free}
         />
-      </InspectorRow>
-      <InspectorRow row="position.size" label="Size">
-        <NumberProp
-          hands={hands}
-          label="W"
-          min={0}
-          name="Width"
-          property="width"
-          read={(element) => `${Math.round(element.box.width * 100) / 100}px`}
-          variables="length"
-        />
-        <NumberProp
-          hands={hands}
-          label="H"
-          min={0}
-          name="Height"
-          property="height"
-          read={(element) => `${Math.round(element.box.height * 100) / 100}px`}
-          variables="length"
-        />
-      </InspectorRow>
-      <InspectorRow label="Resizing">
-        {(["width", "height"] as const).map((axis) => (
-          <ChoiceSelect
-            choices={SIZINGS}
-            disabled={!mayEdit}
-            key={axis}
-            name={axis === "width" ? "Width resizing" : "Height resizing"}
-            onChoose={(next) => hands.edit(sizingEdit(elements, axis, next))}
-            value={sizing(axis)}
-          />
+      }
+      title="Position"
+    >
+      <InspectorRow acts row="position.align">
+        {(["x", "y"] as const).map((axis) => (
+          <span className="grid grid-cols-3 justify-items-center" key={axis}>
+            {ALIGN_TO.map((to: AlignTo, index) => {
+              const edits = alignEdits(elements, axis, to);
+              return (
+                <IconPress
+                  disabled={!mayEdit || edits === null}
+                  icon={ALIGN_ICONS[axis][index]}
+                  key={to}
+                  name={ALIGN_NAMES[axis][index] ?? to}
+                  onPress={() => edits !== null && editAll(hands, edits)}
+                  reason="Its parent's layout places it along this way"
+                />
+              );
+            })}
+          </span>
         ))}
       </InspectorRow>
-      <InspectorRow label="Rotation">
+      <InspectorRow>
+        {place("x")}
+        {place("y")}
+      </InspectorRow>
+      <InspectorRow row="position.size">
+        {size("width")}
+        {size("height")}
+      </InspectorRow>
+      <InspectorRow>
         <NumberProp
           hands={hands}
           label={<RotateCwIcon />}
@@ -185,9 +231,16 @@ export function PositionSection({ hands }: { readonly hands: InspectorHands }) {
             const rotate = element.computed.rotate ?? "none";
             return rotate === "none" ? "0deg" : rotate;
           }}
+          rest="0deg"
           unit="deg"
         />
+        {corners ? (
+          <span className="min-w-0" data-row="corners.radius">
+            {radius.all}
+          </span>
+        ) : null}
       </InspectorRow>
+      {corners && radius.each ? <InspectorRow>{radius.four}</InspectorRow> : null}
     </InspectorSection>
   );
 }
@@ -215,9 +268,10 @@ export function LayoutSection({
   const { elements, mayEdit } = hands;
   const mode = sharedOf(elements, layoutOf);
   const laidOut = mode !== null && mode !== "none";
+  const padding = useSides(hands, "padding");
   return (
     <InspectorSection title="Layout">
-      <InspectorRow row="layout.flow" label="Flow">
+      <InspectorRow row="layout.flow">
         <Choices
           choices={LAYOUTS}
           disabled={!mayEdit}
@@ -227,27 +281,10 @@ export function LayoutSection({
         />
       </InspectorRow>
       {laidOut ? (
-        <>
-          <InspectorRow label="Align">
-            <AlignmentPad hands={hands} mode={mode} />
-            <span className="min-w-0 flex-1" />
-            {mode === "grid" ? null : (
-              <span className="self-end">
-                <TogglePress
-                  disabled={!mayEdit}
-                  icon={<StretchHorizontalIcon />}
-                  name="Space between"
-                  onPressedChange={(pressed) => {
-                    const first = elements[0];
-                    if (first === undefined) return;
-                    hands.edit(padEdit(elements, mode, padOf(first), pressed));
-                  }}
-                  pressed={elements.every(spacesBetween)}
-                />
-              </span>
-            )}
-          </InspectorRow>
-          <InspectorRow row="layout.gap" label="Gap">
+        // The pad is as tall as the two fields beside it: where the children stand, and how far apart.
+        <div className="grid grid-cols-2 gap-x-2">
+          <AlignmentPad hands={hands} mode={mode} />
+          <div className="flex min-w-0 flex-col gap-1.5" data-row="layout.gap">
             <NumberProp
               hands={hands}
               label={<MoveHorizontalIcon />}
@@ -258,6 +295,7 @@ export function LayoutSection({
                 const gap = element.computed["column-gap"] ?? "0px";
                 return gap === "normal" ? "0px" : gap;
               }}
+              rest="0px"
               variables="length"
               write={(value) =>
                 styleEdit(elements, { gap: value, "row-gap": null, "column-gap": null })
@@ -280,32 +318,54 @@ export function LayoutSection({
                   })
                 }
               />
-            ) : null}
-          </InspectorRow>
-        </>
-      ) : null}
-      {mode !== null ? <SidesRow hands={hands} kind="padding" /> : null}
-      {mode !== null ? (
-        <InspectorRow label="Clip">
-          {/* What reaches past the element's edges is cut off there, as a frame clips. */}
-          <TogglePress
-            disabled={!mayEdit}
-            icon={<CropIcon />}
-            name="Clip content"
-            onPressedChange={(pressed) =>
-              hands.edit(styleEdit(elements, { overflow: pressed ? "hidden" : null }))
-            }
-            pressed={elements.every((element) =>
-              /^(?:hidden|clip)/u.test(element.computed["overflow"] ?? ""),
+            ) : (
+              <span className="flex h-7 items-center">
+                <TogglePress
+                  disabled={!mayEdit}
+                  icon={<StretchHorizontalIcon />}
+                  name="Space between"
+                  onPressedChange={(pressed) => {
+                    const first = elements[0];
+                    if (first === undefined) return;
+                    hands.edit(padEdit(elements, mode, padOf(first), pressed));
+                  }}
+                  pressed={elements.every(spacesBetween)}
+                />
+              </span>
             )}
-          />
+          </div>
+        </div>
+      ) : null}
+      {mode !== null ? (
+        <InspectorRow above="Padding" end={padding.toggle}>
+          {padding.each ? padding.four : padding.pair}
         </InspectorRow>
+      ) : null}
+      {mode !== null ? (
+        // What reaches past the element's edges is cut off there, as a frame clips.
+        <SwitchRow
+          disabled={!mayEdit}
+          name="Clip content"
+          on={elements.every((element) =>
+            /^(?:hidden|clip)/u.test(element.computed["overflow"] ?? ""),
+          )}
+          onChange={(on) => hands.edit(styleEdit(elements, { overflow: on ? "hidden" : null }))}
+        />
       ) : null}
     </InspectorSection>
   );
 }
 
-/** The 3 × 3 pad: where the children stand along and across the layout. */
+const PAD_ROWS = ["top", "middle", "bottom"] as const;
+const PAD_COLUMNS = ["left", "centre", "right"] as const;
+const PAD_ENDS = ["items-start", "items-center", "items-end"] as const;
+/** The three children the chosen place draws, of unlike lengths so their standing reads. */
+const PAD_BARS = [8, 12, 6] as const;
+
+/**
+ * The 3 × 3 pad: where the children stand along and across the layout. The chosen place is a
+ * small picture of them, three bars standing the way they will; the others are quiet points.
+ */
 function AlignmentPad({
   hands,
   mode,
@@ -314,42 +374,67 @@ function AlignmentPad({
   readonly mode: LayoutMode;
 }) {
   const { elements, mayEdit } = hands;
+  const looks = use(InspectorLooksOnly);
   const cell = sharedOf(elements, (element) => {
     const at = padOf(element);
     return `${at.x}${at.y}`;
   });
   const between = elements.every(spacesBetween);
-  const rows = ["top", "middle", "bottom"] as const;
-  const columns = ["left", "centre", "right"] as const;
+  // Children of a row stand side by side: bars of unlike heights; of a column or a grid, one
+  // under the other: bars of unlike lengths.
+  const across = mode === "row" || mode === "wrap";
+  const nameOf = (x: number, y: number) => {
+    const row = PAD_ROWS[y]!;
+    const column = PAD_COLUMNS[x]!;
+    return y === 1 && x === 1
+      ? "Centre"
+      : y === 1
+        ? `Middle ${column}`
+        : `${row[0]!.toUpperCase()}${row.slice(1)} ${column === "centre" ? "" : column}`.trim();
+  };
+  const choose = (x: number, y: number) =>
+    hands.edit(padEdit(elements, mode, { x: x as 0 | 1 | 2, y: y as 0 | 1 | 2 }, between));
+  if (looks) {
+    return (
+      <PlainValue>{cell === null ? "Mixed" : nameOf(Number(cell[0]), Number(cell[1]))}</PlainValue>
+    );
+  }
   return (
     <ToggleGroup
       aria-label="Where the children stand"
-      className="grid shrink-0 grid-cols-3"
+      className="grid w-full grid-cols-3"
       disabled={!mayEdit}
       onValueChange={(values: ReadonlyArray<unknown>) => {
         const picked = values[0];
-        if (typeof picked !== "string") return;
-        const x = Number(picked[0]) as 0 | 1 | 2;
-        const y = Number(picked[1]) as 0 | 1 | 2;
-        hands.edit(padEdit(elements, mode, { x, y }, between));
+        if (typeof picked === "string") choose(Number(picked[0]), Number(picked[1]));
       }}
+      size="pad"
       value={cell === null ? [] : [cell]}
+      variant="dense"
     >
-      {rows.flatMap((row, y) =>
-        columns.map((column, x) => {
+      {PAD_ROWS.flatMap((_, y) =>
+        PAD_COLUMNS.map((__, x) => {
           const id = `${x}${y}`;
-          const name =
-            y === 1 && x === 1
-              ? "Centre"
-              : y === 1
-                ? `Middle ${column}`
-                : `${row[0]!.toUpperCase()}${row.slice(1)} ${column === "centre" ? "" : column}`.trim();
           return (
             <Tooltip key={id}>
-              <TooltipTrigger render={<ToggleGroupItem aria-label={name} value={id} />}>
-                {cell === id ? <Dot size="md" tone="current" /> : <Dot size="sm" tone="neutral" />}
+              <TooltipTrigger render={<ToggleGroupItem aria-label={nameOf(x, y)} value={id} />}>
+                {cell === id ? (
+                  <span
+                    className={`flex gap-0.5 ${across ? `h-3 ${PAD_ENDS[y]!}` : `w-3 flex-col ${PAD_ENDS[x]!}`}`}
+                  >
+                    {PAD_BARS.map((length) => (
+                      <span
+                        className="rounded-full bg-current"
+                        key={length}
+                        style={across ? { width: 2, height: length } : { height: 2, width: length }}
+                      />
+                    ))}
+                  </span>
+                ) : (
+                  <span className="size-0.75 rounded-full bg-current opacity-60" />
+                )}
               </TooltipTrigger>
-              <TooltipPopup>{name}</TooltipPopup>
+              <TooltipPopup>{nameOf(x, y)}</TooltipPopup>
             </Tooltip>
           );
         }),
@@ -385,7 +470,7 @@ const SIDES = {
       "border-bottom-left-radius",
     ],
     name: "Radius",
-    icon: <SquareDashedIcon />,
+    icon: <SquareRoundCornerIcon />,
     apart: "Radius per corner",
     each: [
       ["Top left", "↖"],
@@ -417,16 +502,12 @@ const SIDES = {
 } as const;
 
 /**
- * Padding, corners or a stroke's width: one field while every side is the same, two (padding:
- * vertical and horizontal), or one per side once the person asks for it or the file has them.
+ * Padding, corners or a stroke's width, as the fields a section lays on its grid: `all` one field
+ * for every side (Mixed where they differ) with the per-side press at its end, `pair` padding's
+ * two (across and up and down), `four` one per side, shown while `each` holds: once the person
+ * asks for it or the file has them.
  */
-export function SidesRow({
-  hands,
-  kind,
-}: {
-  readonly hands: InspectorHands;
-  readonly kind: "padding" | "corners" | "stroke";
-}) {
+export function useSides(hands: InspectorHands, kind: "padding" | "corners" | "stroke") {
   const { elements, mayEdit } = hands;
   const read = SIDES[kind].read;
   const write = SIDES[kind].write;
@@ -458,7 +539,22 @@ export function SidesRow({
     return write(elements, next);
   };
   const words = SIDES[kind];
-  const field = (indexes: ReadonlyArray<number>, name: string, label: ReactNode, at: number) => (
+  const toggle = (
+    <TogglePress
+      disabled={!mayEdit || (each && !apart)}
+      icon={<ScanIcon />}
+      name={words.apart}
+      onPressedChange={setApart}
+      pressed={each}
+    />
+  );
+  const field = (
+    indexes: ReadonlyArray<number>,
+    name: string,
+    label: ReactNode,
+    at: number,
+    whole: boolean,
+  ) => (
     <NumberProp
       hands={hands}
       key={name}
@@ -467,6 +563,8 @@ export function SidesRow({
       name={name}
       property={words.property}
       read={(element) => read(element)[at] ?? "0px"}
+      rest="0px"
+      {...(whole && kind !== "padding" ? { after: toggle, mixed: each && shape !== "one" } : {})}
       {...(kind === "corners"
         ? {
             keywords: ["full"],
@@ -475,7 +573,7 @@ export function SidesRow({
             ),
           }
         : {})}
-      {...(each || kind === "stroke" ? {} : { variables: "length" as const })}
+      {...(!whole || kind === "stroke" ? {} : { variables: "length" as const })}
       {...(oneVariable === null || elements[0] === undefined
         ? {}
         : {
@@ -490,32 +588,14 @@ export function SidesRow({
       write={setAt(indexes)}
     />
   );
-  const fields = each
-    ? words.each.map(([name, label], index) => field([index], name, label, index))
-    : kind === "padding" && shape === "two"
-      ? [field([0, 2], "Vertical", "V", 0), field([1, 3], "Horizontal", "H", 1)]
-      : [field([0, 1, 2, 3], words.name, words.icon, 0)];
-  const toggle = (
-    <TogglePress
-      disabled={!mayEdit || (each && !apart)}
-      icon={<ScanIcon />}
-      name={words.apart}
-      onPressedChange={setApart}
-      pressed={each}
-    />
-  );
-  return (
-    <InspectorRow row="corners.radius" label={words.name}>
-      {each ? <span className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">{fields}</span> : fields}
-      {toggle}
-    </InspectorRow>
-  );
-}
-
-export function CornersSection({ hands }: { readonly hands: InspectorHands }) {
-  return (
-    <InspectorSection title="Corners">
-      <SidesRow hands={hands} kind="corners" />
-    </InspectorSection>
-  );
+  return {
+    each,
+    toggle,
+    all: field([0, 1, 2, 3], words.name, words.icon, 0, true),
+    pair: [
+      field([1, 3], "Horizontal padding", <MoveHorizontalIcon />, 1, true),
+      field([0, 2], "Vertical padding", <MoveVerticalIcon />, 0, true),
+    ],
+    four: words.each.map(([name, label], index) => field([index], name, label, index, false)),
+  };
 }

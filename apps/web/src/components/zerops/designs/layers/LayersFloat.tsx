@@ -1,29 +1,23 @@
 /**
- * The design's contents (its layers, its components, its variables) docked at the
- * canvas's left edge while the person has them open. The screens stand still as the column comes
- * and goes: it takes the room at the edge, and a fit keeps to the room that is left (`insetLeft`).
+ * The design's contents (its layers, its components, its variables) as a card under the canvas's
+ * left bar while the person has them open. The screens stand still as the card comes and goes, and
+ * a fit keeps to the room it leaves (`insetLeft`).
  * Dragged by its far edge it grows as wide as its names need, and is as wide the next time.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 
+import { Card } from "~/components/ui/card";
+
+import { CARD_EDGE, CARD_TOP } from "../canvas/cards";
 import { useSlide } from "../canvas/useSlide";
 import { useDesignSession } from "../designSession";
 import { SystemColumn } from "../system/SystemColumn";
 
 const WIDTH = { least: 240, most: 560, first: 260 } as const;
 
-/**
- * One row the height of the room, so a long list scrolls inside it; one column of the width it was
- * dragged to, so what stands in it gives way (a variable's two values) and never runs over the canvas.
- */
-const ONE_CELL = {
-  gridTemplateColumns: "minmax(0, 1fr)",
-  gridTemplateRows: "minmax(0, 1fr)",
-} as const;
-
-/** `folded`: a canvas too narrow for both columns shows the inspector in its place for now. */
+/** `folded`: a canvas too narrow for both cards shows the inspector in its place for now. */
 export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
   const shown = useDesignSession((s) => s.layersOpen) && !folded;
   const setInsetLeft = useDesignSession((s) => s.setInsetLeft);
@@ -34,10 +28,14 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
     maxWidth: WIDTH.most,
     edge: "right",
   });
+  // A page may need more than the width it was dragged to (three themes' values): it opens as
+  // wide as that while the page shows, and goes back with the page.
+  const [need, setNeed] = useState(0);
+  const wide = Math.max(width, need);
   useEffect(() => {
     // The screens stand still: the next fit keeps to the room that is left.
-    setInsetLeft(shown ? width : 0);
-  }, [shown, width, setInsetLeft]);
+    setInsetLeft(shown ? wide + CARD_EDGE : 0);
+  }, [shown, wide, setInsetLeft]);
   useEffect(() => () => setInsetLeft(0), [setInsetLeft]);
   // Opened by a key (⌥1) the list takes the keyboard from the canvas, and gives it back on closing.
   const float = useRef<HTMLDivElement>(null);
@@ -57,7 +55,7 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
   if (!slide.mounted) return null;
   return (
     <div
-      className="absolute inset-y-0 left-0 grid max-w-[calc(100%-1.5rem)] border-e border-rule bg-background"
+      className="absolute flex max-w-[calc(100%-1.5rem)] flex-col"
       data-canvas-chrome
       data-layers
       inert={!shown}
@@ -66,9 +64,17 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
         float.current = element;
         slide.ref.current = element;
       }}
-      style={{ ...ONE_CELL, width, ...slide.style }}
+      style={{
+        top: CARD_TOP,
+        left: CARD_EDGE,
+        maxHeight: `calc(100% - ${String(CARD_TOP + CARD_EDGE)}px)`,
+        width: wide,
+        ...slide.style,
+      }}
     >
-      <SystemColumn />
+      <Card className="min-h-0" variant="float">
+        <SystemColumn onWidth={setNeed} />
+      </Card>
       <div
         aria-label="Width of the layers"
         aria-orientation="vertical"

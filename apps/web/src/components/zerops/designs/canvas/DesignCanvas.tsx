@@ -1,7 +1,7 @@
 /**
  * A design drawn on an endless canvas: every screen in its own frame, placed as `design.json` says,
- * with its two columns (the layers at the left, the properties a host hands in at the right) docked
- * at its edges, and the tools at the bottom. The canvas
+ * with its two cards under its two bars (the layers at the left, the properties a host hands in at
+ * the right) and the tools at the bottom. The canvas
  * holds no copy of the files: its session (`designSession.ts`) shows the source's, with the
  * person's own edits laid over until they are written.
  */
@@ -80,6 +80,7 @@ import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasSheet, SheetValues } from "./CanvasSheet";
 import { AskPress } from "./AskPress";
 import { HeadActs, HeadMore } from "./HeadActs";
+import { CARD_EDGE, CARD_TOP } from "./cards";
 import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, UndoPresses, ZoomMenu } from "./CanvasToolbar";
@@ -122,7 +123,7 @@ export interface DesignCanvasProps {
    * version the Mate's server carries, so a screen looks as an agent's picture of it does.
    */
   readonly tailwindUrl?: string;
-  /** The column at the right: the inspector, reading the same session. */
+  /** The card at the right: the inspector, reading the same session. */
   readonly inspector?: ReactNode;
   /**
    * ⌘K: ask the Mate about what is selected. With `words`, they follow the chip in the composer,
@@ -433,9 +434,9 @@ function CanvasStage({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [stage]);
-  // Wide enough for the properties beside the screens: the columns dock at the canvas's edges.
+  // Wide enough for the properties beside the screens: both cards stand over the canvas.
   // Narrower, the one in use is a sheet at the foot.
-  const roomForOne = stageWidth >= COLUMNS_DOCK_FROM;
+  const roomForOne = stageWidth >= CARDS_STAND_FROM;
   const selected = useDesignSession((s) => s.selection.kind !== "none");
   // The properties stand at the right, always: selecting changes what they say, never whether
   // they are there. Only the person's own press hides them, and that is remembered.
@@ -513,7 +514,7 @@ function CanvasStage({
     listUp.current = sheet === "list" && sheetUp;
   }, [sheet, sheetUp]);
   const footRoom = useDesignSession((s) => s.insetBottom);
-  // What the columns took before this render: more now means one comes, less that one goes.
+  // What the cards took before this render: more now means one comes, less that one goes.
   const footInsets = useRef(0);
   useEffect(() => {
     footInsets.current = insetLeft + insetRight;
@@ -778,10 +779,7 @@ function CanvasStage({
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
       ) : null}
-      <div
-        className="absolute top-3 empty:hidden"
-        style={{ left: insetLeft + 12, ...slideWith(insetLeft > 0, ["left"]) }}
-      >
+      <div className="absolute top-3 empty:hidden" style={{ left: 12 }}>
         {past ? (
           // An earlier state looked at: the corner is its own bar, back to now first.
           past
@@ -794,7 +792,7 @@ function CanvasStage({
                 </Button>
               </Tip>
             ) : null}
-            {/* Each of the column's three pages has its own press: it opens that page, and closes it
+            {/* Each of the left card's three pages has its own press: it opens that page, and closes it
                 again. No press ever opens another page than the one it names. */}
             {open
               ? COLUMN_PAGES.map((each) => {
@@ -837,8 +835,15 @@ function CanvasStage({
       {!past && open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <PropertiesColumn
-          acts={<HeadActs onBuild={onBuild} phone={phone} picture={picture} />}
-          more={<HeadMore onBuild={onBuild} />}
+          acts={<HeadActs onBuild={onBuild} phone={phone} />}
+          // A picture's one press is a sign: it stands on the name's line, so an element's head
+          // is as tall as any other's and nothing under it moves from one selection to the next.
+          more={
+            <>
+              {picture}
+              <HeadMore onBuild={onBuild} />
+            </>
+          }
           shown={propertiesShown}
         >
           {inspector}
@@ -874,7 +879,13 @@ function CanvasStage({
           label="Inspector"
           line={
             <>
-              <SelectionName />
+              {/* The same head as the column's: where the thing stands, over its name. */}
+              <span className="flex min-w-0 flex-1 flex-col justify-center">
+                <WhereIAm />
+                <span className="flex min-w-0">
+                  <SelectionName />
+                </span>
+              </span>
               {versions ? <KeepVersion /> : <SheetValues onUp={() => setSheetUp(true)} />}
             </>
           }
@@ -882,7 +893,8 @@ function CanvasStage({
           onUp={setSheetUp}
           up={sheetUp}
         >
-          <div className="flex shrink-0 items-center justify-end gap-1 border-b border-rule px-1.5 py-1.5 empty:hidden">
+          {/* What can be done with it, as under the column's name; nothing where there is none. */}
+          <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
             <HeadActs onBuild={onBuild} phone={phone} picture={picture} />
           </div>
           {inspector}
@@ -891,8 +903,9 @@ function CanvasStage({
       <div
         className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2"
         style={{
-          left: insetLeft,
-          right: insetRight,
+          // In the canvas's middle, where they never move; on a narrow one between the cards.
+          left: stageWidth >= TOOLS_STAY_FROM ? 0 : insetLeft,
+          right: stageWidth >= TOOLS_STAY_FROM ? 0 : insetRight,
           // The tools stand in the middle of the room the columns leave, and go there with them.
           ...slideWith(insetLeft + insetRight > footInsets.current, ["translate", "left", "right"]),
           ...(sheet === null ? {} : { translate: `0 ${String(-footRoom)}px` }),
@@ -949,12 +962,14 @@ function Standing({
   );
 }
 
-/** The properties column's width, and the canvas's room beside a column. */
+/** The properties card's width. */
 const INSPECTOR_ROOM = 264;
+/** From this width of the canvas the tools stand clear of both cards in its middle. */
+const TOOLS_STAY_FROM = 980;
 /** What the column is wider by under a finger (its fields type at 16 px there). */
 const INSPECTOR_FINGER_MORE = 44;
 
-/** The column's pages, as its own switch and the sheet's head name them. */
+/** The left card's pages, as their presses and the sheet's head name them. */
 const COLUMN_PAGES = [
   { page: "layers", name: "Layers", Icon: LayersIcon },
   { page: "components", name: "Components", Icon: ComponentIcon },
@@ -966,8 +981,8 @@ const leftOf = (element: HTMLElement): number =>
   element.offsetLeft +
   (element.offsetParent instanceof HTMLElement ? leftOf(element.offsetParent) : 0);
 
-/** The least canvas width at which the columns dock at its edges; under it they are sheets. */
-const COLUMNS_DOCK_FROM = 900;
+/** The least canvas width at which the cards stand over it; under it they are sheets. */
+const CARDS_STAND_FROM = 900;
 
 /**
  * Everything about what is selected, docked at the canvas's right edge while the person has it
@@ -993,19 +1008,24 @@ function PropertiesColumn({
   // wider by as much, or "1D1713" reads "1D171".
   const coarse = useMediaQuery("(pointer: coarse)");
   useEffect(() => {
-    setInsetRight(shown ? INSPECTOR_ROOM + (coarse ? INSPECTOR_FINGER_MORE : 0) : 0);
+    setInsetRight(shown ? INSPECTOR_ROOM + CARD_EDGE + (coarse ? INSPECTOR_FINGER_MORE : 0) : 0);
   }, [coarse, shown, setInsetRight]);
   useEffect(() => () => setInsetRight(0), [setInsetRight]);
   const slide = useSlide(shown, "right");
   if (!slide.mounted) return null;
   return (
     <div
-      className="absolute inset-y-0 right-0 flex w-66 flex-col border-s border-rule bg-background pointer-coarse:w-77"
+      className="absolute flex w-66 flex-col pointer-coarse:w-77"
       data-canvas-chrome
       inert={!shown}
       onTransitionEnd={slide.onTransitionEnd}
       ref={slide.ref}
-      style={slide.style}
+      style={{
+        top: CARD_TOP,
+        right: CARD_EDGE,
+        maxHeight: `calc(100% - ${String(CARD_TOP + CARD_EDGE)}px)`,
+        ...slide.style,
+      }}
       // A field left by Enter or Escape gives the keys back to the canvas: the next arrow nudges.
       onBlur={(event) => {
         if (event.relatedTarget !== null) return;
@@ -1014,17 +1034,20 @@ function PropertiesColumn({
           ?.focus({ preventScroll: true });
       }}
     >
-      {/* Its head: where the thing stands, its name, whole, and under it what can be done with
+      <Card className="min-h-0" variant="float">
+        {/* Its head: where the thing stands, its name, whole, and under it what can be done with
           it. */}
-      <header className="flex shrink-0 flex-col gap-1 border-b border-rule px-3.5 py-2.5">
-        {selected ? <WhereIAm /> : null}
-        <div className="flex min-h-6 items-center gap-1">
-          {selected ? <SelectionName /> : <DesignName />}
-          {selected ? more : null}
-        </div>
-        {selected ? acts : null}
-      </header>
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        <header className="flex shrink-0 flex-col gap-1 border-b border-rule px-3 py-2.5">
+          {selected ? <WhereIAm /> : null}
+          <div className="flex h-7 items-center gap-1">
+            {selected ? <SelectionName /> : <DesignName />}
+            {/* Its sign ends on the line every field under it ends on. */}
+            {selected ? <span className="-me-1.25 flex shrink-0">{more}</span> : null}
+          </div>
+          {selected ? acts : null}
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </Card>
     </div>
   );
 }

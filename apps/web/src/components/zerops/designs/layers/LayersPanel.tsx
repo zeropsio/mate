@@ -16,6 +16,7 @@ import { partFileOf, partNameOf, readPart } from "@t3tools/shared/design/parts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 
 import { Button } from "~/components/ui/button";
+import { FieldBar } from "~/components/ui/field-bar";
 import { EmptyState } from "~/components/ui/empty";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
@@ -95,10 +96,11 @@ function FindRow({ layers }: { readonly layers: LayersStore }) {
   }, [finding]);
   const narrowed = filter.kinds.size > 0 || filter.onlySelected || everything;
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5">
+    <FieldBar className="mx-3 mt-1.5 mb-2 w-auto shrink-0" holds="find">
       <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
       <Input
         aria-label="Find a layer"
+        className="min-w-0 flex-1"
         onChange={(event) => layers.getState().setFind(event.target.value)}
         onKeyDown={(event) => {
           // The column's own key closes it from here too; every other key is typed.
@@ -121,7 +123,7 @@ function FindRow({ layers }: { readonly layers: LayersStore }) {
         }}
         placeholder="Find a layer"
         ref={field}
-        size="sm"
+        size="field"
         type="search"
         unstyled
         value={filter.find}
@@ -183,7 +185,7 @@ function FindRow({ layers }: { readonly layers: LayersStore }) {
           ) : null}
         </MenuPopup>
       </Menu>
-    </div>
+    </FieldBar>
   );
 }
 

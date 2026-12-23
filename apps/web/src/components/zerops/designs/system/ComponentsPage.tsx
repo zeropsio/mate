@@ -22,6 +22,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { FieldBar } from "~/components/ui/field-bar";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
 import { Kbd } from "~/components/ui/kbd";
@@ -185,7 +186,7 @@ export function ComponentsPage() {
   const naming = renaming ?? (made !== null && !answered.has(made) ? justMade : null);
   const [find, setFind] = useState("");
   const [bringing, setBringing] = useState(false);
-  const head = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLSpanElement>(null);
 
   const pageFiles = useMemo(() => pageFilesOf(files), [files]);
   const partTexts = pageFiles.parts;
@@ -318,10 +319,11 @@ export function ComponentsPage() {
   const nothing = parts.length === 0 && libraryParts.length === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5" ref={head}>
+      <FieldBar className="mx-3 mt-1.5 mb-2 w-auto shrink-0" holds="find" ref={head}>
         <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
         <Input
           aria-label="Find a component"
+          className="min-w-0 flex-1"
           onChange={(event) => setFind(event.target.value)}
           onKeyDown={(event) => {
             // Typed words stay in the field: the canvas's keys are letters too.
@@ -329,7 +331,7 @@ export function ComponentsPage() {
             if (event.key === "Escape") setFind("");
           }}
           placeholder="Find a component"
-          size="sm"
+          size="field"
           type="search"
           unstyled
           value={find}
@@ -337,7 +339,7 @@ export function ComponentsPage() {
         <span className="ms-auto flex shrink-0">
           <AddMenu mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />
         </span>
-      </div>
+      </FieldBar>
       <BringInFromApp anchor={head} onOpenChange={setBringing} open={bringing} />
       {nothing ? (
         <NoComponents mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />

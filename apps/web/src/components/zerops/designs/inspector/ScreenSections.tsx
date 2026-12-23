@@ -21,6 +21,7 @@ import {
   CornerDownRightIcon,
   DiamondIcon,
   EllipsisIcon,
+  MonitorIcon,
   PlusIcon,
   CopyCheckIcon,
   Undo2Icon,
@@ -160,6 +161,12 @@ export function ScreenSection({
       {...(axis === "height" ? { from: Math.round(body.box.height) } : {})}
     />
   );
+  const themeChoices = [
+    { value: BASE_THEME, label: "Base" },
+    ...themes.map((each) => ({ value: each, label: partWords(each) })),
+  ];
+  const setTheme = (next: string) =>
+    hands.edit(attributeEdit([body], "data-theme", next === BASE_THEME ? null : next));
   return (
     <InspectorSection title="Screen">
       <InspectorRow label="Name">
@@ -170,7 +177,7 @@ export function ScreenSection({
           value={head.title}
         />
       </InspectorRow>
-      <InspectorRow row="screen.device" label="Device">
+      <InspectorRow row="screen.device">
         <ChoiceSelect
           choices={[
             ...SCREEN_PRESETS.map((each) => ({
@@ -191,34 +198,37 @@ export function ScreenSection({
               ...(head.height === null ? {} : { height: picked.height }),
             });
           }}
+          sign={<MonitorIcon />}
           value={preset?.id ?? CUSTOM}
         />
       </InspectorRow>
-      <InspectorRow label="Size">
+      <InspectorRow>
         {size("width")}
         {size("height")}
       </InspectorRow>
-      <InspectorRow row="screen.theme" label="Theme">
-        {themes.length === 0 ? (
-          <Text variant="meta">The design has one theme</Text>
-        ) : (
+      {themes.length === 0 ? null : themes.length < 3 ? (
+        // Two or three themes are a choice seen whole; more are a list behind one field.
+        <InspectorRow label="Theme" row="screen.theme">
           <Choices
-            choices={[
-              { value: BASE_THEME, label: "Base" },
-              ...themes.map((each) => ({
-                value: each,
-                label: partWords(each),
-              })),
-            ]}
+            choices={themeChoices}
             disabled={!mayEdit}
             name="Theme"
-            onChoose={(next) =>
-              hands.edit(attributeEdit([body], "data-theme", next === BASE_THEME ? null : next))
-            }
+            onChoose={setTheme}
             value={theme ?? BASE_THEME}
           />
-        )}
-      </InspectorRow>
+        </InspectorRow>
+      ) : (
+        <InspectorRow row="screen.theme">
+          <ChoiceSelect
+            choices={themeChoices}
+            disabled={!mayEdit}
+            name="Theme"
+            onChoose={setTheme}
+            value={theme ?? BASE_THEME}
+            word="Theme"
+          />
+        </InspectorRow>
+      )}
     </InspectorSection>
   );
 }

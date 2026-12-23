@@ -1,19 +1,18 @@
 /**
- * A column that slides in from the canvas's edge and out to it again, and everything that makes
- * room for it (the corner beside it, the tools at the foot), on one curve and one time: 220 ms in,
- * 160 ms out, on the strong ease-out. It moves by transform alone; a second press on the way turns
- * it round from where it is, since both ways are one transition. With reduced motion it stands or
- * is gone at once.
+ * A card that opens from under its bar and goes back to it, and on a narrow canvas the tools that
+ * make room for it, on one curve and one time: 180 ms in, 120 ms out, on the strong ease-out. It
+ * moves by transform and opacity alone; a second press on the way turns it round from where it is,
+ * since both ways are one transition. With reduced motion it stands or is gone at once.
  */
 import { MOTION } from "@t3tools/shared/brand";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
-const SLIDE_IN_MS = 220;
-const SLIDE_OUT_MS = 160;
+const SLIDE_IN_MS = 180;
+const SLIDE_OUT_MS = 120;
 
-/** How what stands beside a column follows it: the same time and curve, for the properties named. */
+/** How what stands beside a card follows it: the same time and curve, for the properties named. */
 export const slideWith = (shown: boolean, properties: ReadonlyArray<string>): CSSProperties =>
   prefersReducedMotion()
     ? {}
@@ -27,12 +26,12 @@ export const slideWith = (shown: boolean, properties: ReadonlyArray<string>): CS
       };
 
 /**
- * `mounted`: the column is in the page, also while it leaves. `style` holds it at its edge or in
- * its place; `ref` and `onTransitionEnd` go on its element.
+ * `mounted`: the card is in the page, also while it leaves. `style` holds it on its way or in its
+ * place; `ref` and `onTransitionEnd` go on its element.
  */
 export function useSlide(
   shown: boolean,
-  edge: "left" | "right",
+  corner: "left" | "right",
 ): {
   readonly mounted: boolean;
   readonly ref: RefObject<HTMLDivElement | null>;
@@ -53,19 +52,20 @@ export function useSlide(
       setInPlace(false);
       return;
     }
-    // It stands at its edge for one layout before it moves, so the way in is a transition.
+    // It stands where it starts for one layout before it moves, so the way in is a transition.
     ref.current?.getBoundingClientRect();
     setInPlace(true);
   }, [shown, mounted]);
-  const away = edge === "left" ? "-100%" : "100%";
   return {
     mounted: still ? shown : mounted,
     ref,
     style: still
       ? {}
       : {
-          transform: `translateX(${inPlace ? "0" : away})`,
-          ...slideWith(shown, ["transform"]),
+          transformOrigin: `top ${corner}`,
+          transform: inPlace ? "none" : "translateY(-6px) scale(0.98)",
+          opacity: inPlace ? 1 : 0,
+          ...slideWith(shown, ["transform", "opacity"]),
         },
     onTransitionEnd: (event) => {
       if (event.target === event.currentTarget && !shown) setMounted(false);

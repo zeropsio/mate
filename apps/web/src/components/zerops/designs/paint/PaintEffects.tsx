@@ -16,10 +16,10 @@ import { MinusIcon, PlusIcon, SlidersHorizontalIcon } from "lucide-react";
 import { useContext, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { FieldBar, FieldBarPress } from "~/components/ui/field-bar";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
-import { SelectButton } from "~/components/ui/select";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -242,29 +242,33 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
         <PlainValue>{value.replace(/px$/u, "")}</PlainValue>
       </InspectorRow>
     ) : (
-      <InspectorRow key={key} label={label}>
-        <ScrubField
-          disabled={!mayEdit}
-          label={null}
-          min={0}
-          name={label}
-          onCommit={(next) => onCommit(Number.parseFloat(next))}
-          {...(onPreview === null
-            ? {}
-            : {
-                onPreview: (next: string | null) =>
-                  onPreview(next === null ? null : Number.parseFloat(next)),
-              })}
-          value={value}
-          {...(options.max === undefined ? {} : { max: options.max })}
-          {...(options.unit === undefined ? {} : { unit: options.unit })}
-        />
-        <IconPress
-          disabled={!mayEdit}
-          icon={<MinusIcon />}
-          name={`Remove the ${label.toLowerCase()}`}
-          onPress={onRemove}
-        />
+      <InspectorRow key={key}>
+        <FieldBar>
+          <span className="shrink-0 ps-2 text-muted-foreground">{label}</span>
+          <ScrubField
+            bare
+            disabled={!mayEdit}
+            label={null}
+            min={0}
+            name={label}
+            onCommit={(next) => onCommit(Number.parseFloat(next))}
+            {...(onPreview === null
+              ? {}
+              : {
+                  onPreview: (next: string | null) =>
+                    onPreview(next === null ? null : Number.parseFloat(next)),
+                })}
+            value={value}
+            {...(options.max === undefined ? {} : { max: options.max })}
+            {...(options.unit === undefined ? {} : { unit: options.unit })}
+          />
+          <IconPress
+            disabled={!mayEdit}
+            icon={<MinusIcon />}
+            name={`Remove the ${label.toLowerCase()}`}
+            onPress={onRemove}
+          />
+        </FieldBar>
       </InspectorRow>
     );
 
@@ -345,8 +349,20 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
       {same === null
         ? null
         : shadows.map((shadow, index) => (
-            <InspectorRow key={`shadow-${index}`} label={shadow.inset ? "Inner" : "Shadow"}>
+            <InspectorRow
+              key={`shadow-${index}`}
+              {...(mayEdit ? {} : { label: shadow.inset ? "Inner" : "Shadow" })}
+            >
               <ShadowProp
+                word={shadow.inset ? "Inner" : "Shadow"}
+                end={
+                  <IconPress
+                    disabled={!mayEdit}
+                    icon={<MinusIcon />}
+                    name={`Remove the ${shadow.inset ? "inner shadow" : "shadow"}`}
+                    onPress={() => putShadows(shadows.filter((_, at) => at !== index))}
+                  />
+                }
                 disabled={!mayEdit}
                 hands={hands}
                 onSet={(next, final) => {
@@ -355,12 +371,6 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
                   else previewShadows(all);
                 }}
                 shadow={shadow}
-              />
-              <IconPress
-                disabled={!mayEdit}
-                icon={<MinusIcon />}
-                name={`Remove the ${shadow.inset ? "inner shadow" : "shadow"}`}
-                onPress={() => putShadows(shadows.filter((_, at) => at !== index))}
               />
             </InspectorRow>
           ))}
@@ -415,14 +425,16 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
         ? null
         : shown.map((effect) => (
             <div className="contents" key={effect.id}>
-              <InspectorRow label={effect.name}>
-                <span className="flex-1" />
-                <IconPress
-                  disabled={!mayEdit}
-                  icon={<MinusIcon />}
-                  name={`Remove the ${effect.name.toLowerCase()}`}
-                  onPress={() => removeEffect(effect)}
-                />
+              <InspectorRow>
+                <FieldBar>
+                  <span className="min-w-0 flex-1 truncate ps-2">{effect.name}</span>
+                  <IconPress
+                    disabled={!mayEdit}
+                    icon={<MinusIcon />}
+                    name={`Remove the ${effect.name.toLowerCase()}`}
+                    onPress={() => removeEffect(effect)}
+                  />
+                </FieldBar>
               </InspectorRow>
               <CodeInputs
                 elements={elements}
@@ -444,72 +456,85 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
             </div>
           ))}
       {same === null || fade === null ? null : (
-        <InspectorRow label="Fade">
-          <ChoiceSelect
-            choices={FADE_SIDES.map((side) => ({ value: side, label: SIDE_NAMES[side] }))}
-            disabled={!mayEdit}
-            name="Fade toward"
-            onChoose={(side) =>
-              hands.edit(styleEdit(elements, { "mask-image": writeFade({ ...fade, side }) }))
-            }
-            value={fade.side}
-          />
-          <span className="w-14 shrink-0">
-            <ScrubField
+        <InspectorRow>
+          <FieldBar>
+            <span className="shrink-0 ps-2 text-muted-foreground">Fade</span>
+            <span className="min-w-0 flex-1">
+              <ChoiceSelect
+                bare
+                choices={FADE_SIDES.map((side) => ({ value: side, label: SIDE_NAMES[side] }))}
+                disabled={!mayEdit}
+                name="Fade toward"
+                onChoose={(side) =>
+                  hands.edit(styleEdit(elements, { "mask-image": writeFade({ ...fade, side }) }))
+                }
+                value={fade.side}
+              />
+            </span>
+            <span className="w-11 shrink-0">
+              <ScrubField
+                bare
+                disabled={!mayEdit}
+                label={null}
+                max={99}
+                min={0}
+                name="Fade begins at"
+                onCommit={(value) =>
+                  hands.edit(
+                    styleEdit(elements, {
+                      "mask-image": writeFade({ ...fade, from: Number.parseFloat(value) }),
+                    }),
+                  )
+                }
+                onPreview={(value) =>
+                  hands.preview(
+                    value === null
+                      ? null
+                      : styleEdit(elements, {
+                          "mask-image": writeFade({ ...fade, from: Number.parseFloat(value) }),
+                        }),
+                  )
+                }
+                unit="%"
+                value={`${Math.round(fade.from)}%`}
+              />
+            </span>
+            <IconPress
               disabled={!mayEdit}
-              label={null}
-              max={99}
-              min={0}
-              name="Fade begins at"
-              onCommit={(value) =>
-                hands.edit(
-                  styleEdit(elements, {
-                    "mask-image": writeFade({ ...fade, from: Number.parseFloat(value) }),
-                  }),
-                )
-              }
-              onPreview={(value) =>
-                hands.preview(
-                  value === null
-                    ? null
-                    : styleEdit(elements, {
-                        "mask-image": writeFade({ ...fade, from: Number.parseFloat(value) }),
-                      }),
-                )
-              }
-              unit="%"
-              value={`${Math.round(fade.from)}%`}
+              icon={<MinusIcon />}
+              name="Remove the fade"
+              onPress={() => hands.edit(styleEdit(elements, { "mask-image": null }))}
             />
-          </span>
-          <IconPress
-            disabled={!mayEdit}
-            icon={<MinusIcon />}
-            name="Remove the fade"
-            onPress={() => hands.edit(styleEdit(elements, { "mask-image": null }))}
-          />
+          </FieldBar>
         </InspectorRow>
       )}
       {same === null || clip === null ? null : (
-        <InspectorRow label="Clip">
-          <ChoiceSelect
-            choices={[
-              ...CLIP_SHAPES.map((shape) => ({ value: shape.value, label: shape.label })),
-              ...(clip === "custom" ? [{ value: "custom" as const, label: "As written" }] : []),
-            ]}
-            disabled={!mayEdit}
-            name="Clip shape"
-            onChoose={(value) => {
-              const shape = CLIP_SHAPES.find((each) => each.value === value);
-              if (shape) hands.edit(styleEdit(elements, { "clip-path": shape.css }));
-            }}
-            value={clip}
-          />
-          <IconPress
-            disabled={!mayEdit}
-            icon={<MinusIcon />}
-            name="Remove the clip"
-            onPress={() => hands.edit(styleEdit(elements, { "clip-path": null }))}
-          />
+        <InspectorRow>
+          <FieldBar>
+            <span className="shrink-0 ps-2 text-muted-foreground">Clip</span>
+            <span className="min-w-0 flex-1">
+              <ChoiceSelect
+                bare
+                choices={[
+                  ...CLIP_SHAPES.map((shape) => ({ value: shape.value, label: shape.label })),
+                  ...(clip === "custom" ? [{ value: "custom" as const, label: "As written" }] : []),
+                ]}
+                disabled={!mayEdit}
+                name="Clip shape"
+                onChoose={(value) => {
+                  const shape = CLIP_SHAPES.find((each) => each.value === value);
+                  if (shape) hands.edit(styleEdit(elements, { "clip-path": shape.css }));
+                }}
+                value={clip}
+              />
+            </span>
+            <IconPress
+              disabled={!mayEdit}
+              icon={<MinusIcon />}
+              name="Remove the clip"
+              onPress={() => hands.edit(styleEdit(elements, { "clip-path": null }))}
+            />
+          </FieldBar>
         </InspectorRow>
       )}
     </InspectorSection>
@@ -519,11 +544,16 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
 /** A shadow's swatch and offsets; its press opens all of it: offsets, blur, spread, colour. */
 function ShadowProp({
   hands,
+  word,
+  end,
   shadow,
   disabled,
   onSet,
 }: {
   readonly hands: InspectorHands;
+  /** What it is, in quiet ink at its bar's start, and the bar's own press at its end. */
+  readonly word: string;
+  readonly end: ReactNode;
   readonly shadow: Shadow;
   readonly disabled: boolean;
   readonly onSet: (shadow: Shadow, final: boolean) => void;
@@ -553,42 +583,43 @@ function ShadowProp({
     />
   );
   return (
-    <Popover
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) hands.preview(null);
-      }}
-      open={open}
-    >
-      <PopoverTrigger
-        disabled={disabled}
-        render={<SelectButton icon={null} size="field" variant="flat" />}
+    <FieldBar>
+      <span className="shrink-0 ps-2 text-muted-foreground">{word}</span>
+      <Popover
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) hands.preview(null);
+        }}
+        open={open}
       >
-        <ColorSwatch value={shadow.color} />
-        <span className="min-w-0 flex-1 truncate tabular-nums">
-          {shadow.x}, {shadow.y} · {shadow.blur}
-        </span>
-        <SlidersHorizontalIcon />
-      </PopoverTrigger>
-      <PopoverPopup align="end" side="left" sideOffset={12}>
-        <div className="flex w-60 flex-col gap-3">
-          <div className="grid grid-cols-2 gap-1.5">
-            {field("x", "X offset", "X")}
-            {field("y", "Y offset", "Y")}
-            {field("blur", "Blur", "B")}
-            {field("spread", "Spread", "S")}
+        <PopoverTrigger disabled={disabled} render={<FieldBarPress aria-label={word} />}>
+          <ColorSwatch value={shadow.color} />
+          <span className="min-w-0 flex-1 truncate tabular-nums">
+            {shadow.x}, {shadow.y} · {shadow.blur}
+          </span>
+          <SlidersHorizontalIcon />
+        </PopoverTrigger>
+        <PopoverPopup align="end" side="left" sideOffset={12}>
+          <div className="flex w-60 flex-col gap-3">
+            <div className="grid grid-cols-2 gap-1.5">
+              {field("x", "X offset", "X")}
+              {field("y", "Y offset", "Y")}
+              {field("blur", "Blur", "B")}
+              {field("spread", "Spread", "S")}
+            </div>
+            <ColorPicker
+              onValueChange={(color) => onSet({ ...shadow, color }, false)}
+              onValueCommit={(color) => onSet({ ...shadow, color }, true)}
+              swatches={[
+                { label: "In this design", colors: hands.usedColors.map((value) => ({ value })) },
+              ]}
+              value={shadow.color}
+            />
           </div>
-          <ColorPicker
-            onValueChange={(color) => onSet({ ...shadow, color }, false)}
-            onValueCommit={(color) => onSet({ ...shadow, color }, true)}
-            swatches={[
-              { label: "In this design", colors: hands.usedColors.map((value) => ({ value })) },
-            ]}
-            value={shadow.color}
-          />
-        </div>
-      </PopoverPopup>
-    </Popover>
+        </PopoverPopup>
+      </Popover>
+      {end}
+    </FieldBar>
   );
 }
 

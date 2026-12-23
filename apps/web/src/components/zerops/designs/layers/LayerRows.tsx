@@ -27,7 +27,7 @@ import type { LayerRow } from "./outline";
 import { useScreenStill, type ScreenStill } from "./screenStills";
 
 /** Where a row's content starts at depth 0, and how wide its chevron's seat is. */
-export const ROW_START = 4;
+export const ROW_START = 8;
 export const CHEVRON = 20;
 
 export interface RowActs {
@@ -129,6 +129,19 @@ function NameField({ row, acts }: Pick<RowProps, "row" | "acts">) {
 }
 
 /**
+ * A row's ground, selected, under the pointer or around what is selected: a rounded bar inside the
+ * column's margins, as a field of the properties is, never a band from edge to edge.
+ */
+function RowGround(props: Pick<RowProps, "selected" | "lit" | "row">) {
+  return (
+    <span
+      aria-hidden
+      className={`pointer-events-none absolute inset-x-1.5 inset-y-0 -z-10 rounded-control transition-colors duration-150 ease-out ${ground(props)}`}
+    />
+  );
+}
+
+/**
  * A hand's tint over a row it just wrote in, on a layer of its own between the row's ground and
  * its words: it comes and goes slowly, while the ground under the pointer follows it at once.
  */
@@ -171,7 +184,7 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
       aria-expanded={row.hasChildren ? row.open : undefined}
       aria-level={row.depth + 1}
       aria-selected={selected}
-      className={`group/row absolute inset-x-0 isolate flex items-center gap-1.5 pe-1.5 transition-colors duration-150 ease-out ${ground(props)} ${props.taking ? "inset-ring inset-ring-info" : ""} ${props.arriving ? "animate-arrive motion-reduce:animate-none" : ""}`}
+      className={`group/row absolute inset-x-0 isolate flex items-center gap-1.5 pe-3 ${props.taking ? "inset-ring inset-ring-info" : ""} ${props.arriving ? "animate-arrive motion-reduce:animate-none" : ""}`}
       data-row={row.key}
       role="treeitem"
       style={{
@@ -180,6 +193,7 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
         paddingInlineStart: ROW_START + row.depth * INDENT,
       }}
     >
+      <RowGround {...props} />
       <Glow tint={props.glow} />
       <Guides depth={row.depth} />
       <span
@@ -253,7 +267,7 @@ function RowName({
 }) {
   const name = (
     <span
-      className={`min-w-0 flex-1 overflow-hidden text-caption whitespace-nowrap mask-r-from-90% ${row.kind === "component" ? "font-medium text-component" : structure ? "font-medium text-foreground" : "text-foreground/80"}`}
+      className={`min-w-0 flex-1 overflow-hidden text-caption whitespace-nowrap mask-r-from-90% ${row.kind === "component" ? "font-medium text-component" : structure ? "font-medium text-foreground" : "text-muted-foreground"}`}
       data-row-name
     />
   );
@@ -370,15 +384,12 @@ export const ScreenRow = memo(function ScreenRow(props: RowProps & { readonly pi
       aria-expanded={row.hasChildren ? row.open : undefined}
       aria-level={row.depth + 1}
       aria-selected={selected}
-      className={`group/row isolate flex items-center gap-1.5 pe-2 transition-colors duration-150 ease-out ${props.pinned ? "bg-popover" : ""} ${props.taking ? "inset-ring inset-ring-info" : ""}`}
+      className={`group/row isolate flex items-center gap-1.5 pe-3 ${props.pinned ? "bg-popover" : ""} ${props.taking ? "inset-ring inset-ring-info" : ""}`}
       data-row={row.key}
       role="treeitem"
       style={{ height: row.height, paddingInlineStart: ROW_START + row.depth * INDENT }}
     >
-      <span
-        aria-hidden
-        className={`pointer-events-none absolute inset-0 -z-10 transition-colors duration-150 ease-out ${ground(props)}`}
-      />
+      <RowGround {...props} />
       <Glow tint={props.glow} />
       <span className="relative flex min-w-0 flex-1 items-center gap-1.5">
         <Chevron acts={acts} row={row} />

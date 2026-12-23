@@ -104,17 +104,17 @@ it("INS-LAYOUT-TURN: A row turned into a column keeps its children as they stood
   });
 });
 
-// witness: apps/web/src/components/zerops/designs/inspector/inspector.logic.ts | const lead: InspectorSectionId = sections.includes("type") → const lead: InspectorSectionId = sections.includes("stroke")
-it("INS-SECTIONS-LEAD: One thing in hand opens its column with what it is made of, the group its bar shows: a text its type, a thing that lays out its own its layout, a picture or a plain box its fill; where it stands comes second, and several things open with where they stand.", () => {
+// witness: apps/web/src/components/zerops/designs/inspector/inspector.logic.ts | sections.push("position"); → sections.push("layer");
+it("INS-SECTIONS-ORDER: Whatever is in hand, a text, a thing that lays out its own, a plain box, a picture or several, its column opens with where it stands, so its place and size are read at the same spot from one selection to the next.", () => {
   const of = (tag: string, text: string | null, display: string): InspectedElement => {
     const base = element({ display }, {});
     return { ...base, node: { ...base.node, tag, text } };
   };
   const sections = (...elements: ReadonlyArray<InspectedElement>) =>
     inspectorSections({ kind: "elements", elements, nodes: new Map(), card: null }, []);
-  expect(sections(of("h1", "Plants", "block")).slice(0, 2)).toEqual(["type", "position"]);
-  expect(sections(of("div", null, "flex")).slice(0, 3)).toEqual(["layout", "position", "fill"]);
-  expect(sections(of("div", null, "block")).slice(0, 3)).toEqual(["fill", "position", "layout"]);
-  expect(sections(of("img", null, "block")).slice(0, 2)).toEqual(["fill", "position"]);
+  expect(sections(of("h1", "Plants", "block")).slice(0, 2)).toEqual(["position", "type"]);
+  expect(sections(of("div", null, "flex")).slice(0, 3)).toEqual(["position", "layout", "fill"]);
+  expect(sections(of("div", null, "block")).slice(0, 3)).toEqual(["position", "layout", "fill"]);
+  expect(sections(of("img", null, "block")).slice(0, 2)).toEqual(["position", "fill"]);
   expect(sections(of("h1", "A", "block"), of("h1", "B", "block"))[0]).toBe("position");
 });

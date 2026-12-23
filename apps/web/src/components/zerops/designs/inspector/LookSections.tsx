@@ -9,6 +9,8 @@ import {
   AlignLeftIcon,
   AlignRightIcon,
   ALargeSmallIcon,
+  BlendIcon,
+  ContrastIcon,
   CaseLowerIcon,
   CaseSensitiveIcon,
   CaseUpperIcon,
@@ -23,6 +25,8 @@ import {
   StrikethroughIcon,
   UnderlineIcon,
   DiamondIcon,
+  UnfoldHorizontalIcon,
+  UnfoldVerticalIcon,
   UnlinkIcon,
 } from "lucide-react";
 
@@ -64,7 +68,7 @@ import {
 } from "./InspectorParts";
 import { FontSelect } from "../fonts/FontSelect";
 import type { InspectedElement } from "./inspector.logic";
-import { SidesRow } from "./GeometrySections";
+import { useSides } from "./GeometrySections";
 import { shapePoints } from "../canvas/geometry";
 import { WordsFollowPress, WordsFollowRow } from "./WordsFollow";
 
@@ -139,7 +143,7 @@ export function TypeSection({
   return (
     <InspectorSection actions={<WordsFollowPress hands={hands} />} title="Type">
       <WordsFollowRow hands={hands} />
-      <InspectorRow row="type.font" label="Font">
+      <InspectorRow row="type.font">
         <FontSelect
           fonts={fonts}
           mayEdit={mayEdit}
@@ -148,7 +152,7 @@ export function TypeSection({
           value={font}
         />
       </InspectorRow>
-      <InspectorRow label="Weight">
+      <InspectorRow>
         <ChoiceSelect
           choices={[
             // The design's weights first, as the fonts list its font variables.
@@ -168,26 +172,25 @@ export function TypeSection({
               : (element.computed["font-weight"] ?? "400");
           })}
         />
+        <span className="min-w-0" data-row="type.size">
+          <NumberProp
+            hands={hands}
+            label={null}
+            min={1}
+            name="Size"
+            property="font-size"
+            variables="length"
+            write={(value) =>
+              styleEdit(elements, { "font-size": value, ...followingLeading(elements) })
+            }
+          />
+        </span>
       </InspectorRow>
-      {/* A row of its own: a weight reads whole ("Regular"), a size's own name beside its Detach. */}
-      <InspectorRow row="type.size" label="Size">
-        <NumberProp
-          hands={hands}
-          label={null}
-          min={1}
-          name="Size"
-          property="font-size"
-          variables="length"
-          write={(value) =>
-            styleEdit(elements, { "font-size": value, ...followingLeading(elements) })
-          }
-        />
-      </InspectorRow>
-      <InspectorRow label="Spacing">
+      <InspectorRow>
         <NumberProp
           hands={hands}
           keywords={["normal"]}
-          label="↕"
+          label={<UnfoldVerticalIcon />}
           min={0}
           name="Line height"
           property="line-height"
@@ -196,16 +199,17 @@ export function TypeSection({
         <NumberProp
           hands={hands}
           keywords={["normal"]}
-          label={<SpaceIcon />}
+          label={<UnfoldHorizontalIcon />}
           name="Letter spacing"
           property="letter-spacing"
           read={(element) => {
             const value = element.computed["letter-spacing"] ?? "normal";
             return value === "normal" ? "0px" : value;
           }}
+          rest="0px"
         />
       </InspectorRow>
-      <InspectorRow row="type.align" label="Align">
+      <InspectorRow row="type.align">
         <Choices
           choices={TEXT_ALIGNS}
           disabled={!mayEdit}
@@ -215,8 +219,6 @@ export function TypeSection({
           }
           value={TEXT_ALIGNS.find((choice) => choice.value === align)?.value ?? null}
         />
-      </InspectorRow>
-      <InspectorRow label="Case">
         <Choices
           choices={CASES}
           disabled={!mayEdit}
@@ -230,8 +232,7 @@ export function TypeSection({
           })}
         />
       </InspectorRow>
-      {/* A row of its own: beside the four cases, the two lines hung off the panel's edge. */}
-      <InspectorRow label="Lines">
+      <InspectorRow>
         <Choices
           choices={TEXT_LINES}
           disabled={!mayEdit}
@@ -251,8 +252,9 @@ export function TypeSection({
                   : "none"
           }
         />
+        <span />
       </InspectorRow>
-      <InspectorRow row="type.colour" label="Colour">
+      <InspectorRow row="type.colour">
         <ColorProp hands={hands} name="Text colour" property="color" />
       </InspectorRow>
       {contrast === null || contrast.passes ? null : (
@@ -299,7 +301,7 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
     <>
       {shapes.length === elements.length ? <ShapeRows hands={hands} /> : null}
       <InspectorSection title="Line">
-        <InspectorRow label="Colour">
+        <InspectorRow>
           <ColorProp
             hands={hands}
             name="Line colour"
@@ -307,8 +309,19 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
             write={(value) => styleEdit(elements, { stroke: value })}
           />
         </InspectorRow>
-        <InspectorRow label="Width">
+        <InspectorRow>
           <NumberProp
+            after={
+              <TogglePress
+                disabled={!mayEdit}
+                icon={<SeparatorHorizontalIcon />}
+                name="Dashed"
+                onPressedChange={(pressed) =>
+                  hands.edit(styleEdit(elements, { "stroke-dasharray": pressed ? "6 4" : null }))
+                }
+                pressed={dashed}
+              />
+            }
             hands={hands}
             label={<MinusIcon />}
             min={0}
@@ -316,19 +329,11 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
             property="stroke-width"
             write={(value) => styleEdit(elements, { "stroke-width": value })}
           />
-          <TogglePress
-            disabled={!mayEdit}
-            icon={<SeparatorHorizontalIcon />}
-            name="Dashed"
-            onPressedChange={(pressed) =>
-              hands.edit(styleEdit(elements, { "stroke-dasharray": pressed ? "6 4" : null }))
-            }
-            pressed={dashed}
-          />
+          <span />
         </InspectorRow>
         {dashed ? (
           // A dash and the gap after it, as a design tool sets them; the line repeats the pair.
-          <InspectorRow label="Dash">
+          <InspectorRow>
             <NumberProp
               hands={hands}
               label="—"
@@ -377,7 +382,7 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
         title="Fill"
       >
         {filled ? (
-          <InspectorRow label="Colour">
+          <InspectorRow>
             <ColorProp
               hands={hands}
               name="Fill colour"
@@ -430,7 +435,7 @@ function ShapeRows({ hands }: { readonly hands: InspectorHands }) {
     );
   return (
     <InspectorSection title="Shape">
-      <InspectorRow label="Corners">
+      <InspectorRow>
         <ScrubField
           disabled={!mayEdit}
           label={<HexagonIcon />}
@@ -441,9 +446,7 @@ function ShapeRows({ hands }: { readonly hands: InspectorHands }) {
           unit=""
           value={corners}
         />
-      </InspectorRow>
-      {stars ? (
-        <InspectorRow label="Inner">
+        {stars ? (
           <ScrubField
             disabled={!mayEdit}
             label={<StarIcon />}
@@ -454,8 +457,10 @@ function ShapeRows({ hands }: { readonly hands: InspectorHands }) {
             unit="%"
             value={inner === null ? null : `${Math.round(Number(inner) * 100)}%`}
           />
-        </InspectorRow>
-      ) : null}
+        ) : (
+          <span />
+        )}
+      </InspectorRow>
     </InspectorSection>
   );
 }
@@ -463,6 +468,7 @@ function ShapeRows({ hands }: { readonly hands: InspectorHands }) {
 export function StrokeSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
   const has = elements.every(hasStroke);
+  const width = useSides(hands, "stroke");
   return (
     <InspectorSection
       actions={
@@ -484,7 +490,7 @@ export function StrokeSection({ hands }: { readonly hands: InspectorHands }) {
     >
       {has ? (
         <>
-          <InspectorRow label="Colour">
+          <InspectorRow>
             <ColorProp
               hands={hands}
               name="Stroke colour"
@@ -492,8 +498,8 @@ export function StrokeSection({ hands }: { readonly hands: InspectorHands }) {
               write={(value) => styleEdit(elements, { "border-color": value })}
             />
           </InspectorRow>
-          <SidesRow hands={hands} kind="stroke" />
-          <InspectorRow label="Style">
+          <InspectorRow>
+            {width.all}
             <ChoiceSelect
               choices={STROKE_STYLES}
               disabled={!mayEdit}
@@ -505,6 +511,7 @@ export function StrokeSection({ hands }: { readonly hands: InspectorHands }) {
               })}
             />
           </InspectorRow>
+          {width.each ? <InspectorRow>{width.four}</InspectorRow> : null}
         </>
       ) : null}
     </InspectorSection>
@@ -561,9 +568,9 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
       title="Layer"
     >
       {shownBy === null ? null : (
-        <InspectorRow label="Shown">
+        <InspectorRow>
           <Text className="min-w-0 flex-1" truncate variant="meta">
-            While {tokenLabel(shownBy)} is on
+            Shown while {tokenLabel(shownBy)} is on
           </Text>
           <IconPress
             disabled={!mayEdit}
@@ -573,30 +580,29 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
           />
         </InspectorRow>
       )}
-      <InspectorRow label="Opacity">
-        <span className="w-16 shrink-0">
-          <NumberProp
-            hands={hands}
-            label={null}
-            max={100}
-            min={0}
-            name="Opacity"
-            property="opacity"
-            read={(element) =>
-              `${Math.round(Number.parseFloat(element.computed.opacity ?? "1") * 100)}%`
-            }
-            unit="%"
-            variables="number"
-            write={(value): ScreenEdit => {
-              // A number variable is its fraction already: written as it is.
-              if (value.startsWith("var(")) return styleEdit(elements, { opacity: value });
-              const percent = Number.parseFloat(value);
-              return styleEdit(elements, {
-                opacity: percent >= 100 ? null : String(percent / 100),
-              });
-            }}
-          />
-        </span>
+      <InspectorRow>
+        <NumberProp
+          hands={hands}
+          label={<ContrastIcon />}
+          max={100}
+          min={0}
+          name="Opacity"
+          property="opacity"
+          read={(element) =>
+            `${Math.round(Number.parseFloat(element.computed.opacity ?? "1") * 100)}%`
+          }
+          rest="100%"
+          unit="%"
+          variables="number"
+          write={(value): ScreenEdit => {
+            // A number variable is its fraction already: written as it is.
+            if (value.startsWith("var(")) return styleEdit(elements, { opacity: value });
+            const percent = Number.parseFloat(value);
+            return styleEdit(elements, {
+              opacity: percent >= 100 ? null : String(percent / 100),
+            });
+          }}
+        />
         <ChoiceSelect
           choices={BLEND_MODES.map((mode) => ({
             value: mode,
@@ -607,6 +613,8 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
           onChoose={(mode) =>
             hands.edit(styleEdit(elements, { "mix-blend-mode": mode === "normal" ? null : mode }))
           }
+          rest="normal"
+          sign={<BlendIcon />}
           value={sharedOf(elements, (element) => {
             const mode = element.computed["mix-blend-mode"] ?? "normal";
             return BLEND_MODES.find((each) => each === mode) ?? "normal";
@@ -614,7 +622,7 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
         />
       </InspectorRow>
       {hands.themes.length === 0 ? null : (
-        <InspectorRow label="Theme">
+        <InspectorRow>
           <ChoiceSelect
             choices={[
               { value: SCREENS_THEME, label: "Same as the screen" },
@@ -627,6 +635,8 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
                 attributeEdit(elements, "data-theme", theme === SCREENS_THEME ? null : theme),
               )
             }
+            rest={SCREENS_THEME}
+            word="Theme"
             value={sharedOf(
               elements,
               (element) => element.node.attributes.get("data-theme") ?? SCREENS_THEME,

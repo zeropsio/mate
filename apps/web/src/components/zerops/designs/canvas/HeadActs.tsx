@@ -25,8 +25,8 @@ export function HeadActs({
   /** Asks the Mate for what is selected as a page of the app; absent where nothing builds. */
   readonly onBuild: (() => void) | undefined;
   readonly phone: PhonePageAsk | null;
-  /** The picture press, for a picture or an empty box. */
-  readonly picture: ReactNode;
+  /** The picture press, for a picture or an empty box, where it has no seat on the name's line. */
+  readonly picture?: ReactNode;
 }) {
   const store = useDesignSessionStore();
   const screen = useDesignSession(

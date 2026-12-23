@@ -52,7 +52,6 @@ import {
   type PlacedHand,
 } from "../designSession";
 import { firstSheetPlace, nothingDrawn, waitingOnSheet } from "../canvas/firstSheet";
-import { slideWith } from "../canvas/useSlide";
 import { changedLately } from "../people/changedLately";
 import { Pointer, type PointerMotion } from "../people/Pointer";
 import type { DesignHand } from "../source";
@@ -995,7 +994,6 @@ function DrawingNow({
   const store = useDesignSessionStore();
   const following = useDesignSession((s) => s.following);
   const follow = useDesignSession((s) => s.follow);
-  const inset = useDesignSession((s) => s.insetRight);
   const nameOf = useDesignSession((s) => s.screenName);
   // Each who keeps the seat it first took, waiting or drawing: its first write never moves it.
   const [seats] = useState(() => new Map<string, number>());
@@ -1032,11 +1030,7 @@ function DrawingNow({
     });
   };
   return (
-    <div
-      className="pointer-events-auto absolute top-3"
-      data-canvas-chrome
-      style={{ right: 12 + inset, ...slideWith(inset > 0, ["right"]) }}
-    >
+    <div className="pointer-events-auto absolute top-3" data-canvas-chrome style={{ right: 12 }}>
       <Toolbar aria-label="Who is here, and the view" size="stage">
         {lately}
         {people}

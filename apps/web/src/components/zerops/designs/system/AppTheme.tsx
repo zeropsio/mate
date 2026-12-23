@@ -21,11 +21,12 @@ import {
   type ThemeDifference,
 } from "@t3tools/shared/design/tokens";
 import { wroteAppFile } from "@t3tools/shared/design/model";
-import { countWords, oneOrMany } from "@t3tools/shared/listWords";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { buildThemeAsk } from "../asks";
 import { useCanvasAsk } from "../canvas/canvasAsk";
@@ -194,7 +195,7 @@ export function AppTheme({ read }: { readonly read: AppThemeRead }) {
       : side === null
         ? `The same as your app's ${fileName(found.file)}.`
         : side === "unseen"
-          ? `${countWords(differences.length, "value")} differ from your app's ${fileName(found.file)}`
+          ? `${String(differences.length)} ${oneOrMany(differences.length, "differs", "differ")} from your app`
           : side === "here"
             ? `${String(buildCount)} changed here`
             : side === "app"
@@ -223,10 +224,15 @@ export function AppTheme({ read }: { readonly read: AppThemeRead }) {
           value={found.file}
         />
       ) : null}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <Text className="min-w-0" truncate variant="meta">
-          {words}
-        </Text>
+      {/* One quiet line under the find field, its press at the line's end. */}
+      <div className="flex min-h-7 min-w-0 items-center gap-x-2">
+        {/* The file is named under the pointer: the line keeps to what differs. */}
+        <Tooltip>
+          <TooltipTrigger render={<Text className="min-w-0 flex-1" truncate variant="meta" />}>
+            {words}
+          </TooltipTrigger>
+          <TooltipPopup>{`Your app's ${fileName(found.file)}`}</TooltipPopup>
+        </Tooltip>
         {mayEdit && css !== null && toBring.length > 0 ? (
           <Button
             onClick={() => bringInAppTheme(store, found.file, css, toBring)}

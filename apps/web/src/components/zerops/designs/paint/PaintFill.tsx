@@ -45,6 +45,7 @@ import {
 } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { FieldBar, FieldBarPress } from "~/components/ui/field-bar";
 import { SelectButton } from "~/components/ui/select";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { Text } from "~/components/ui/text";
@@ -283,40 +284,36 @@ export function PaintFill({ hands }: { readonly hands: InspectorHands }) {
             <Text variant="meta">Mixed: each has its own shader</Text>
           ) : shaderFile !== "" ? (
             <>
-              <InspectorRow label="Shader">
-                <Popover>
-                  <PopoverTrigger
-                    disabled={!mayEdit}
-                    render={
-                      <Button
-                        className="min-w-0 flex-1 justify-start"
-                        size="xs"
-                        variant="secondary"
+              <InspectorRow>
+                <FieldBar>
+                  <Popover>
+                    <PopoverTrigger
+                      disabled={!mayEdit}
+                      render={<FieldBarPress aria-label="Shader" />}
+                    >
+                      <SparklesIcon />
+                      <span className="truncate">
+                        {shader?.head.name ?? `${shaderFile} is missing`}
+                      </span>
+                    </PopoverTrigger>
+                    <PopoverPopup align="end" side="left" sideOffset={12}>
+                      <ShaderGallery
+                        current={
+                          SHADER_GALLERY.find((each) => galleryFile(each.id) === shaderFile)?.id ??
+                          null
+                        }
+                        onPick={pickShader}
+                        tokens={hands.tokens}
                       />
-                    }
-                  >
-                    <SparklesIcon />
-                    <span className="truncate">
-                      {shader?.head.name ?? `${shaderFile} is missing`}
-                    </span>
-                  </PopoverTrigger>
-                  <PopoverPopup align="end" side="left" sideOffset={12}>
-                    <ShaderGallery
-                      current={
-                        SHADER_GALLERY.find((each) => galleryFile(each.id) === shaderFile)?.id ??
-                        null
-                      }
-                      onPick={pickShader}
-                      tokens={hands.tokens}
-                    />
-                  </PopoverPopup>
-                </Popover>
-                <IconPress
-                  disabled={!mayEdit}
-                  icon={<MinusIcon />}
-                  name="Remove the shader"
-                  onPress={() => putCode(SHADER_ATTRIBUTE, null, null, shader?.head.inputs ?? [])}
-                />
+                    </PopoverPopup>
+                  </Popover>
+                  <IconPress
+                    disabled={!mayEdit}
+                    icon={<MinusIcon />}
+                    name="Remove the shader"
+                    onPress={() => putCode(SHADER_ATTRIBUTE, null, null, shader?.head.inputs ?? [])}
+                  />
+                </FieldBar>
               </InspectorRow>
               <CodeInputs
                 elements={elements}
@@ -549,6 +546,13 @@ function FillLayers({
           </Menu>
         ) : undefined
       }
+      holds={
+        layers.length > 0 ||
+        base ||
+        pictures ||
+        same === null ||
+        (shader !== null && shader !== undefined)
+      }
       title="Fill"
     >
       <Popover onOpenChange={setGalleryOpen} open={galleryOpen}>
@@ -567,7 +571,7 @@ function FillLayers({
       {shader}
       {pictures ? (
         <>
-          <InspectorRow label="Picture">
+          <InspectorRow>
             <PictureChoice
               disabled={!mayEdit}
               file={sharedOf(elements, (element) => element.node.attributes.get("src") ?? "")}
@@ -582,7 +586,7 @@ function FillLayers({
             />
           </InspectorRow>
           {screen === null ? null : <PictureCrop hands={hands} screen={screen} />}
-          <InspectorRow row="fill.fit" label="Fit">
+          <InspectorRow above="Fit" row="fill.fit">
             <Choices
               choices={OBJECT_FITS}
               disabled={!mayEdit}
@@ -615,13 +619,19 @@ function FillLayers({
         />
       ))}
       {base ? (
-        <InspectorRow label="Colour">
-          <ColorProp hands={hands} name="Fill colour" property="background-color" />
-          <IconPress
-            disabled={!mayEdit}
-            icon={<MinusIcon />}
-            name="Remove the colour"
-            onPress={() => hands.edit(styleEdit(elements, { "background-color": null }))}
+        <InspectorRow>
+          <ColorProp
+            end={
+              <IconPress
+                disabled={!mayEdit}
+                icon={<MinusIcon />}
+                name="Remove the colour"
+                onPress={() => hands.edit(styleEdit(elements, { "background-color": null }))}
+              />
+            }
+            hands={hands}
+            name="Fill colour"
+            property="background-color"
           />
         </InspectorRow>
       ) : null}
@@ -669,7 +679,7 @@ function FillRow({
   // One who only looks reads the fill as it is written down.
   if (held) {
     return (
-      <InspectorRow row="fill.layer" label={label}>
+      <InspectorRow row="fill.layer">
         <PlainValue label={<ColorSwatch value={fillSwatch(layer.fill)} />}>
           {describe(layer.fill)}
           {opacity === null || opacity >= 1 ? "" : ` · ${String(Math.round(opacity * 100))}%`}
@@ -678,100 +688,103 @@ function FillRow({
     );
   }
   return (
-    <InspectorRow row="fill.layer" label={label}>
-      {/* While its editor is open, the fill's own handles stand on the element. */}
-      {active && screen !== null && only !== undefined && !held ? (
-        <FillHandles
-          fill={layer.fill}
-          node={only.node.id}
-          onSet={(fill, final) => replace({ ...layer, fill }, final)}
-          screen={screen}
-        />
-      ) : null}
-      <Popover
-        onOpenChange={(open) => {
-          // Its handles stay on the element once its editor closes: a press on one closes it.
-          if (open) onActivate();
-          else hands.preview(null);
-        }}
-      >
-        <PopoverTrigger
-          disabled={held || layer.fill.kind === "other"}
-          render={<Button className="min-w-0 flex-1 justify-start" size="xs" variant="secondary" />}
-        >
-          <ColorSwatch value={fillSwatch(layer.fill)} />
-          <span className="truncate">{describe(layer.fill)}</span>
-        </PopoverTrigger>
-        <PopoverPopup align="end" side="left" sideOffset={12}>
-          <FillEditor
-            assets={assets}
+    <InspectorRow row="fill.layer">
+      <FieldBar>
+        {/* While its editor is open, the fill's own handles stand on the element. */}
+        {active && screen !== null && only !== undefined && !held ? (
+          <FillHandles
             fill={layer.fill}
-            hands={hands}
+            node={only.node.id}
             onSet={(fill, final) => replace({ ...layer, fill }, final)}
+            screen={screen}
           />
-        </PopoverPopup>
-      </Popover>
-      {/* A picture has no opacity of its own in CSS: its row keeps the room and shows none. */}
-      <span className="w-14 shrink-0">
-        {opacity === null ? null : (
-          <ScrubField
-            disabled={held}
-            label={null}
-            max={100}
-            min={0}
-            name={`${fillName(layer.fill)} opacity`}
-            onCommit={(value) =>
-              replace({ ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) })
-            }
-            onPreview={(value) =>
-              value === null
-                ? hands.preview(null)
-                : replace(
-                    { ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) },
-                    false,
-                  )
-            }
-            unit="%"
-            value={`${Math.round(opacity * 100)}%`}
-          />
-        )}
-      </span>
-      <Menu>
-        <MenuTrigger
-          disabled={held}
-          render={
-            <Button aria-label={`${fillName(layer.fill)}: more`} size="icon-xs" variant="ghost" />
-          }
+        ) : null}
+        <Popover
+          onOpenChange={(open) => {
+            // Its handles stay on the element once its editor closes: a press on one closes it.
+            if (open) onActivate();
+            else hands.preview(null);
+          }}
         >
-          <EllipsisIcon />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuRadioGroup
-            onValueChange={(blend) => replace({ ...layer, blend: String(blend) })}
-            value={layer.blend}
+          <PopoverTrigger
+            disabled={held || layer.fill.kind === "other"}
+            render={<FieldBarPress aria-label={label} />}
           >
-            <MenuGroupLabel>Blend</MenuGroupLabel>
-            {BLEND_MODES.map((mode) => (
-              <MenuRadioItem key={mode} value={mode}>
-                {BLEND_NAMES(mode)}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-          <MenuSeparator />
-          <MenuItem disabled={index === 0} onClick={() => move(-1)}>
-            <ArrowUpIcon />
-            Move up
-          </MenuItem>
-          <MenuItem disabled={index === layers.length - 1} onClick={() => move(1)}>
-            <ArrowDownIcon />
-            Move down
-          </MenuItem>
-          <MenuItem onClick={() => onSet(layers.filter((_, at) => at !== index))}>
-            <MinusIcon />
-            Remove
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+            <ColorSwatch value={fillSwatch(layer.fill)} />
+            <span className="truncate">{describe(layer.fill)}</span>
+          </PopoverTrigger>
+          <PopoverPopup align="end" side="left" sideOffset={12}>
+            <FillEditor
+              assets={assets}
+              fill={layer.fill}
+              hands={hands}
+              onSet={(fill, final) => replace({ ...layer, fill }, final)}
+            />
+          </PopoverPopup>
+        </Popover>
+        {/* A picture has no opacity of its own in CSS: its row keeps the room and shows none. */}
+        <span className="w-11 shrink-0">
+          {opacity === null ? null : (
+            <ScrubField
+              bare
+              disabled={held}
+              label={null}
+              max={100}
+              min={0}
+              name={`${fillName(layer.fill)} opacity`}
+              onCommit={(value) =>
+                replace({ ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) })
+              }
+              onPreview={(value) =>
+                value === null
+                  ? hands.preview(null)
+                  : replace(
+                      { ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) },
+                      false,
+                    )
+              }
+              unit="%"
+              value={`${Math.round(opacity * 100)}%`}
+            />
+          )}
+        </span>
+        <Menu>
+          <MenuTrigger
+            disabled={held}
+            render={
+              <Button aria-label={`${fillName(layer.fill)}: more`} size="icon-xs" variant="ghost" />
+            }
+          >
+            <EllipsisIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuRadioGroup
+              onValueChange={(blend) => replace({ ...layer, blend: String(blend) })}
+              value={layer.blend}
+            >
+              <MenuGroupLabel>Blend</MenuGroupLabel>
+              {BLEND_MODES.map((mode) => (
+                <MenuRadioItem key={mode} value={mode}>
+                  {BLEND_NAMES(mode)}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+            <MenuSeparator />
+            <MenuItem disabled={index === 0} onClick={() => move(-1)}>
+              <ArrowUpIcon />
+              Move up
+            </MenuItem>
+            <MenuItem disabled={index === layers.length - 1} onClick={() => move(1)}>
+              <ArrowDownIcon />
+              Move down
+            </MenuItem>
+            <MenuItem onClick={() => onSet(layers.filter((_, at) => at !== index))}>
+              <MinusIcon />
+              Remove
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </FieldBar>
     </InspectorRow>
   );
 }

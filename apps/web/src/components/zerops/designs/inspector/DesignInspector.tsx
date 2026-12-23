@@ -9,10 +9,9 @@ import { Fragment, type ReactNode } from "react";
 
 import type { FileChange } from "../designSession";
 import { EmptyState } from "~/components/ui/empty";
-import { List } from "~/components/ui/list";
 import { ScrollArea } from "~/components/ui/scroll-area";
 
-import { CornersSection, LayoutSection, PositionSection } from "./GeometrySections";
+import { LayoutSection, PositionSection } from "./GeometrySections";
 import {
   inspectorSections,
   partOf,
@@ -160,7 +159,7 @@ export function DesignInspector(props: DesignInspectorProps) {
         );
       }
       case "position":
-        return <PositionSection hands={hands} key={name} />;
+        return <PositionSection corners={!sections.includes("path")} hands={hands} key={name} />;
       case "layout":
         return (
           <LayoutSection
@@ -181,8 +180,6 @@ export function DesignInspector(props: DesignInspectorProps) {
         return <StrokeSection hands={hands} key={name} />;
       case "path":
         return <PathSection hands={hands} key={name} />;
-      case "corners":
-        return <CornersSection hands={hands} key={name} />;
       case "effects":
         return <Fragment key={name}>{props.slot("effects", hands)}</Fragment>;
       case "layer":
@@ -205,20 +202,20 @@ export function DesignInspector(props: DesignInspectorProps) {
         ) : (
           <ScrollArea className="min-h-0 flex-1">
             <InspectorLooksOnly value={!props.mayEdit}>
-              <List>
+              <div className="flex flex-col">
                 {props.design}
                 {props.exportSection}
-              </List>
+              </div>
             </InspectorLooksOnly>
           </ScrollArea>
         )
       ) : (
         <ScrollArea className="min-h-0 flex-1" key={key}>
           <InspectorLooksOnly value={!props.mayEdit}>
-            <List>
+            <div className="flex flex-col">
               {sections.map(section)}
               {props.exportSection}
-            </List>
+            </div>
           </InspectorLooksOnly>
         </ScrollArea>
       )}

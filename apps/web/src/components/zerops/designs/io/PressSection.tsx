@@ -66,32 +66,36 @@ export function PressSection() {
 
   return (
     <InspectorSection title="Prototype">
-      <InspectorRow label="On press">
+      <InspectorRow>
         <ChoiceSelect
           choices={KINDS}
           disabled={!mayEdit}
           name="On press"
+          word="On press"
           onChoose={choose}
+          rest="none"
           value={kind}
         />
       </InspectorRow>
       {press?.kind === "go" || press?.kind === "open" ? (
-        <InspectorRow label="Screen">
+        <InspectorRow>
           <ChoiceSelect
             choices={others.map((file) => ({ value: file, label: titleOf(file) }))}
             disabled={!mayEdit}
             name="Screen"
+            word="Screen"
             onChoose={(file) => set({ ...press, screen: file })}
             value={target}
           />
         </InspectorRow>
       ) : null}
       {press !== null ? (
-        <InspectorRow label="Motion">
+        <InspectorRow>
           <ChoiceSelect
             choices={MOTIONS}
             disabled={!mayEdit}
             name="Motion"
+            word="Motion"
             onChoose={(next) => set({ ...press, motion: next })}
             value={motion}
           />

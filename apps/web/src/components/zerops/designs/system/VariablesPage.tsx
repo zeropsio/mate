@@ -18,12 +18,13 @@ import {
 import { partWords } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { FieldBar } from "~/components/ui/field-bar";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { Dot } from "~/components/ui/dot";
-import { ratioWords } from "~/components/ui/color.logic";
+import { formatColor, parseColor, ratioWords } from "~/components/ui/color.logic";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
 import {
@@ -96,7 +97,12 @@ const previewVariable = (
   }
 };
 
-export function VariablesPage() {
+export function VariablesPage({
+  onWidth,
+}: {
+  /** How wide the column must be for this page's themes; 0 when the width it has will do. */
+  readonly onWidth?: (width: number) => void;
+}) {
   const store = useDesignSessionStore();
   const themeText = useDesignSession((s) => s.files.get(THEME_FILE)?.text ?? null);
   const mayEdit = useDesignSession((s) => s.mayEdit);
@@ -123,7 +129,7 @@ export function VariablesPage() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [addingTheme, setAddingTheme] = useState<string | null | false>(false);
   const [find, setFind] = useState("");
-  const head = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLSpanElement>(null);
   const found = (token: DesignToken) =>
     find.trim() === "" ||
     variableWords(token.name).toLowerCase().includes(find.trim().toLowerCase());
@@ -151,6 +157,11 @@ export function VariablesPage() {
             )),
       ];
   const screenAxes = useDesignSession((s) => s.screenAxes);
+  const themeCount = columns.length;
+  useEffect(() => {
+    onWidth?.(variablesWidth(themeCount));
+    return () => onWidth?.(0);
+  }, [onWidth, themeCount]);
   /** Whether the screens show a column's key: every value it names is the one shown. */
   const showing = (key: string | null) => {
     if (key === null) {
@@ -237,10 +248,11 @@ export function VariablesPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5" ref={head}>
+      <FieldBar className="mx-3 mt-1.5 mb-2 w-auto shrink-0" holds="find" ref={head}>
         <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
         <Input
           aria-label="Find a variable"
+          className="min-w-0 flex-1"
           onChange={(event) => setFind(event.target.value)}
           onKeyDown={(event) => {
             // Typed words stay in the field: the canvas's keys are letters too.
@@ -248,7 +260,7 @@ export function VariablesPage() {
             if (event.key === "Escape") setFind("");
           }}
           placeholder="Find a variable"
-          size="sm"
+          size="field"
           type="search"
           unstyled
           value={find}
@@ -295,7 +307,7 @@ export function VariablesPage() {
           </Menu>
           <VariablesInOut anchor={head} />
         </span>
-      </div>
+      </FieldBar>
       <AppTheme read={appTheme} />
       {manyAxes ? (
         <div className="flex h-7 shrink-0 items-center gap-1 px-3">
@@ -320,9 +332,7 @@ export function VariablesPage() {
       ) : null}
       {/* The themes, one column each: a press shows the screens in it. */}
       <div className="flex h-7 shrink-0 items-center gap-1 px-3">
-        <Text className="min-w-0 flex-1" variant="label">
-          Variable
-        </Text>
+        <span className={NAME_COLUMN} />
         {columns.map((theme) => (
           <span className={VALUE_COLUMN} key={theme ?? ""}>
             <Tooltip>
@@ -387,15 +397,15 @@ export function VariablesPage() {
           </EmptyState>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1 pb-3">
           {shownTokens.length === 0 && shownLibrary.length === 0 ? (
             <EmptyState size="line">No variable is called that.</EmptyState>
           ) : null}
           {groupedTokens(shownTokens).map((group) => (
             <section aria-label={group.label} className="flex flex-col" key={group.kind}>
-              <div className="flex h-7 items-center">
-                <Text variant="label">{group.label}</Text>
-              </div>
+              <h3 className="flex h-7 items-center font-semibold text-caption text-foreground">
+                {group.label}
+              </h3>
               {group.tokens.map((token) => (
                 <VariableRow
                   app={appDifferences.get(token.name) ?? NO_DIFFERENCES}
@@ -455,7 +465,7 @@ function LibraryVariableRow({
   return (
     <div className="flex min-h-7 min-w-0 items-center gap-1">
       <TooltipWhole
-        render={<Text className="min-w-0 flex-1" truncate variant="note" />}
+        render={<Text className={NAME_COLUMN} truncate variant="note" />}
         whole={variableWords(token.name)}
       >
         {variableWords(token.name)}
@@ -524,6 +534,76 @@ function VariableRow({
     (each) =>
       each.kind === token.kind && each.name !== token.name && !leadsTo(tokens, each, token.name),
   );
+  // A value no theme changes is said once, across the themes' columns: a font's name whole, where
+  // each theme's column would cut the same words twice.
+  const unset = columns.filter(
+    (theme): theme is string => theme !== null && token.themes[theme] === undefined,
+  );
+  const once = columns.length > 1 && columns[0] === null && unset.length === columns.length - 1;
+  const menu = (
+    <Menu>
+      <MenuTrigger
+        disabled={!mayEdit}
+        render={
+          <Button
+            aria-label={`${variableWords(token.name)}: more`}
+            size="icon-2xs"
+            variant="ghost-muted"
+          />
+        }
+      >
+        <EllipsisIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuItem onClick={onStartRename}>Rename</MenuItem>
+        {/* Said once across the themes: a theme takes a value of its own from here. */}
+        {once
+          ? unset.map((theme) => (
+              <MenuItem
+                key={theme}
+                onClick={() =>
+                  store.getState().changeDesign({
+                    files: [valueChange(token.name, theme, token.value)],
+                  })
+                }
+              >
+                Its own value in {keyWords(theme)}
+              </MenuItem>
+            ))
+          : null}
+        {pointable.length === 0 ? null : (
+          <MenuSub>
+            <MenuSubTrigger>Point at another</MenuSubTrigger>
+            <MenuSubPopup>
+              {pointable.map((each) => (
+                <MenuItem
+                  key={each.name}
+                  onClick={() =>
+                    store.getState().changeDesign({
+                      files: [valueChange(token.name, null, `var(${each.name})`)],
+                    })
+                  }
+                >
+                  {variableWords(each.name)}
+                </MenuItem>
+              ))}
+            </MenuSubPopup>
+          </MenuSub>
+        )}
+        <MenuItem onClick={onRemove} variant="destructive">
+          {uses === 0 ? (
+            "Delete"
+          ) : (
+            <MenuItemText
+              description={`Its ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} its value`}
+              descriptionId={`${token.name}-delete`}
+              label="Delete"
+            />
+          )}
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
   return (
     <div className="group/row flex min-h-7 min-w-0 items-center gap-1">
       {renaming ? (
@@ -543,7 +623,7 @@ function VariableRow({
           size="field"
         />
       ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-0.5">
+        <span className={`${NAME_COLUMN} flex items-center gap-0.5`}>
           <TooltipWhole
             render={
               <span
@@ -556,9 +636,15 @@ function VariableRow({
             {variableWords(token.name)}
           </TooltipWhole>
           <AppSideMark differences={app} name={token.name} />
+          {/* Its menu shows under the pointer, as a layer's eye does; under a finger from the
+              start. It stands with the name, so every value ends on the column's own line, and
+              takes no room at rest, so the name has its whole column. */}
+          <span className="ms-auto hidden shrink-0 group-hover/row:flex group-focus-within/row:flex has-data-popup-open:flex pointer-coarse:flex">
+            {menu}
+          </span>
         </span>
       )}
-      {columns.map((theme) => (
+      {(once ? [null] : columns).map((theme) => (
         <span className={`${VALUE_COLUMN} gap-0.5`} key={theme ?? ""}>
           <VariableCell
             mayEdit={mayEdit}
@@ -572,65 +658,37 @@ function VariableRow({
           />
         </span>
       ))}
-      {/* Its menu shows under the pointer, as a layer's eye does; under a finger from the start. */}
-      <span className="flex opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-        <Menu>
-          <MenuTrigger
-            disabled={!mayEdit}
-            render={
-              <Button
-                aria-label={`${variableWords(token.name)}: more`}
-                size="icon-2xs"
-                variant="ghost-muted"
-              />
-            }
-          >
-            <EllipsisIcon />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={onStartRename}>Rename</MenuItem>
-            {pointable.length === 0 ? null : (
-              <MenuSub>
-                <MenuSubTrigger>Point at another</MenuSubTrigger>
-                <MenuSubPopup>
-                  {pointable.map((each) => (
-                    <MenuItem
-                      key={each.name}
-                      onClick={() =>
-                        store.getState().changeDesign({
-                          files: [valueChange(token.name, null, `var(${each.name})`)],
-                        })
-                      }
-                    >
-                      {variableWords(each.name)}
-                    </MenuItem>
-                  ))}
-                </MenuSubPopup>
-              </MenuSub>
-            )}
-            <MenuItem onClick={onRemove} variant="destructive">
-              {uses === 0 ? (
-                "Delete"
-              ) : (
-                <MenuItemText
-                  description={`Its ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} its value`}
-                  descriptionId={`${token.name}-delete`}
-                  label="Delete"
-                />
-              )}
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      </span>
     </div>
   );
 }
 
 /**
- * A theme's column: 64 px at least, growing with the panel to 128 px, so a wide column shows a
- * font's name and an uneven length whole; the header and the rows share it.
+ * A variable's name stands in a column of its own width whatever the themes' count, so the first
+ * value starts at one place with one theme and with three; it widens a little with the column.
  */
-const VALUE_COLUMN = "flex min-w-16 max-w-32 flex-1 basis-0 items-center";
+const NAME_COLUMN = "w-[clamp(5.25rem,32%,10rem)] min-w-0 shrink-0";
+/** A theme's column: the rest of the row, shared evenly; the header and the rows share it. */
+const VALUE_COLUMN = "flex min-w-0 flex-1 basis-0 items-center";
+/** The least a theme's column is: a swatch and a colour's six characters. */
+const VALUE_LEAST = 72;
+/**
+ * How wide the column must be for its themes' values to be read whole: two fit the width it has
+ * from the start; from three on it opens wider, by a value's least width for each.
+ */
+const variablesWidth = (themes: number): number =>
+  themes < 3 ? 0 : 24 + Math.ceil(((VALUE_LEAST + 4) * themes) / 0.68);
+
+/** A colour as its cell says it: six characters, or the variable it points at. */
+const colourWords = (value: string): string => {
+  const pointed = /^var\((--[^)]+)\)$/u.exec(value.trim());
+  if (pointed) return variableWords(pointed[1]!);
+  const parsed = parseColor(value);
+  return parsed === null
+    ? value
+    : formatColor({ ...parsed, a: 1 }, "hex")
+        .slice(1)
+        .toUpperCase();
+};
 
 /** The blocks where two axes meet, as a page of the axis switch. */
 const MEETINGS = "+";
@@ -744,9 +802,22 @@ function VariableCell({
       >
         <PopoverTrigger
           disabled={!mayEdit}
-          render={<Button aria-label={`${name}: ${value}`} size="icon-xs" variant="ghost" />}
+          render={
+            <Button
+              aria-label={`${name}: ${value}`}
+              className="w-full min-w-0 shrink justify-start"
+              size="2xs"
+              variant="ghost"
+            />
+          }
         >
           <ColorSwatch value={value === "" ? "transparent" : value} />
+          {/* Its six characters beside it; a theme that sets none says the base's, quietly. */}
+          <span
+            className={`min-w-0 truncate font-mono text-2xs ${own === null ? "text-muted-foreground" : "text-foreground"}`}
+          >
+            {colourWords(value)}
+          </span>
         </PopoverTrigger>
         <PopoverPopup align="start" side="right" sideOffset={12}>
           <ColorPicker
@@ -780,6 +851,7 @@ function VariableCell({
         name={name}
         onCommit={set}
         onPreview={preview}
+        quiet={own === null}
         unit={token.kind === "number" ? "" : "px"}
         value={value}
       />

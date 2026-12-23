@@ -1,6 +1,7 @@
 /**
- * The rows every inspector section is built of: a section with its head, a row with its label in
- * the one label column, presses with tooltips, and numbers and colours that may be variables.
+ * The parts every inspector section is built of: a section with its title line, a row on the
+ * column's one grid of two halves, presses with tooltips, and numbers, choices and colours that
+ * may be variables.
  */
 import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
 import { DiamondIcon, UnlinkIcon } from "lucide-react";
@@ -17,19 +18,19 @@ import {
 import { Button } from "~/components/ui/button";
 
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
+import { FieldBar, FieldBarInput, FieldBarPress } from "~/components/ui/field-bar";
 import { colorFormatOf, formatColor, parseColor, typedColor } from "~/components/ui/color.logic";
-import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrubField } from "~/components/ui/scrub-field";
 import {
   Select,
-  SelectButton,
   SelectItem,
   SelectPopup,
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
@@ -93,47 +94,64 @@ export function InspectorSection({
   title,
   actions,
   children,
+  holds,
 }: {
   readonly title: string;
   /** Presses at the head's end: add, remove, a mode. */
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
+  /** Whether it holds anything to read, where its children alone do not say (a popover's anchor). */
+  readonly holds?: boolean;
 }) {
   const looks = use(InspectorLooksOnly);
-  // A section that holds nothing yet (no fill, no stroke) is its title row alone: the seat of its
-  // add. One who only looks has nothing to read there, and no such row.
-  const empty = Children.toArray(children).length === 0;
+  // A section that holds nothing yet (no fill, no stroke) is its title line alone, in quiet ink:
+  // the seat of its add. One who only looks has nothing to read there, and no such line.
+  const empty = holds === undefined ? Children.toArray(children).length === 0 : !holds;
   if (looks && empty) return null;
   return (
     <section
       aria-label={title}
-      className={`flex flex-col gap-1.5 ps-3 pe-2.5 ${empty ? "py-1.5" : "pt-2.5 pb-3.5"}`}
+      // One hairline inside the margins parts two groups; neighbours that hold nothing close up
+      // into one short list with none between them.
+      className={`relative flex flex-col px-3 not-first:before:absolute not-first:before:inset-x-3 not-first:before:top-0 not-first:before:border-rule not-first:before:border-t ${
+        empty ? "py-1 [[data-empty]+&]:-mt-2 [[data-empty]+&]:before:hidden" : "pt-2 pb-3.5"
+      }`}
+      data-empty={empty ? "" : undefined}
     >
       <header className="flex h-7 items-center justify-between gap-2">
-        <h3 className="font-semibold text-foreground text-line">{title}</h3>
+        <h3
+          className={`truncate text-caption ${empty ? "font-medium text-muted-foreground" : "font-semibold text-foreground"}`}
+        >
+          {title}
+        </h3>
         {actions === undefined || looks ? null : (
-          <span className="flex items-center gap-0.5">{actions}</span>
+          // A press's sign ends on the line every field ends on.
+          <span className="-me-1.25 flex shrink-0 items-center gap-0.5">{actions}</span>
         )}
       </header>
-      {children}
+      {empty ? children : <div className="flex flex-col gap-1.5">{children}</div>}
     </section>
   );
 }
 
 /**
- * A row: its label in the one label column, its controls in the rest, and one seat at its end for
- * a row's own press (a pin, a detach, per side, remove). The seat stands in every row, taken or
- * not, so the fields of every row end on one line. A row's last control that is an `IconPress`, a
- * `TogglePress` or an icon's `Menu` (a fill's ···) takes the seat by itself; `end` names another.
+ * A row on the column's one grid of two halves. Its controls stand across it: one is the whole
+ * width, two are the halves, four are quarters. `label` is a word before a field, in the first
+ * half, for what has no sign anybody knows (a component's own choice); `above` a word over the
+ * row (Padding), with the row's own press at that line's end. A row's last control that is an
+ * `IconPress`, a `TogglePress` or an icon's `Menu` is such a press: without a word above, it
+ * takes a seat at the row's end and the fields give way, in that row alone.
  */
 export function InspectorRow({
   label,
+  above,
   children,
   end,
   row,
   acts = false,
 }: {
-  readonly label: string;
+  readonly label?: string;
+  readonly above?: string;
   /** Its id, where a key or ⌘P finds it (`focusProperty`). */
   readonly row?: string;
   readonly children: ReactNode;
@@ -144,30 +162,80 @@ export function InspectorRow({
   const looks = use(InspectorLooksOnly);
   const items = Children.toArray(children);
   const last = items.at(-1);
-  // A press alone in its row stays where its controls start (Clip); beside others it takes the seat.
+  // A press alone in its row stays where its controls start; beside others it is the row's own.
   const seated =
     end === undefined &&
     items.length > 1 &&
     isValidElement(last) &&
     (last.type === IconPress || last.type === TogglePress || last.type === Menu);
   const controls = seated ? items.slice(0, -1) : items;
+  const press = looks ? null : seated ? last : (end ?? null);
   if (looks && acts) return null;
+  const fields = `repeat(${String(Math.max(controls.length, 1))}, minmax(0, 1fr))`;
   return (
-    <div
-      className="grid min-h-7 grid-cols-[3.5rem_minmax(0,1fr)_1.5rem] items-center gap-x-1.5 has-[>[data-controls]:empty]:hidden"
+    <div className="flex flex-col has-[>[data-controls]:empty]:hidden" data-row={row}>
+      {above === undefined ? null : (
+        <div className="flex h-5.5 items-center justify-between gap-2">
+          <Text truncate variant="meta">
+            {above}
+          </Text>
+          {press === null ? null : <span className="-me-1.25 flex shrink-0">{press}</span>}
+        </div>
+      )}
+      {label === undefined ? (
+        <div
+          className="grid min-h-7 items-center gap-x-2"
+          data-controls
+          style={{
+            gridTemplateColumns: above === undefined && press !== null ? `${fields} auto` : fields,
+          }}
+        >
+          {controls}
+          {above === undefined && press !== null ? (
+            <span className="-me-1.25 flex">{press}</span>
+          ) : null}
+        </div>
+      ) : (
+        <div className="grid min-h-7 grid-cols-2 items-center gap-x-2">
+          <TooltipWhole render={<Text truncate variant="meta" />} whole={label}>
+            {label}
+          </TooltipWhole>
+          <div className="flex min-w-0 items-center gap-1" data-controls>
+            {controls}
+            {above === undefined && press !== null ? (
+              <span className="-me-1.25 flex shrink-0">{press}</span>
+            ) : null}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A choice of yes or no that no sign says: its words, and a switch at the line's end. */
+export function SwitchRow({
+  name,
+  on,
+  onChange,
+  disabled = false,
+  row,
+}: {
+  readonly name: string;
+  readonly on: boolean;
+  readonly onChange: (on: boolean) => void;
+  readonly disabled?: boolean;
+  readonly row?: string;
+}) {
+  // One who only looks reads it where it is on; what is off is not said.
+  if (use(InspectorLooksOnly)) return on ? <PlainValue>{name}</PlainValue> : null;
+  return (
+    <label
+      className="flex h-7 cursor-pointer items-center justify-between gap-2 text-caption text-foreground"
       data-row={row}
     >
-      <Text className="pe-0.5" truncate variant="meta">
-        {label}
-      </Text>
-      <div className="flex min-w-0 items-center gap-1.5" data-controls>
-        {controls}
-      </div>
-      {/* The seat is a press's: one who only looks keeps the room, so values end on one line. */}
-      <span className="flex size-6 items-center justify-center">
-        {looks ? null : seated ? last : end}
-      </span>
-    </div>
+      {name}
+      <Switch checked={on} disabled={disabled} onCheckedChange={onChange} />
+    </label>
   );
 }
 
@@ -273,6 +341,7 @@ export function Choices<Value extends string>({
       aria-label={name}
       className="w-full"
       disabled={disabled}
+      variant="dense"
       onValueChange={(values: ReadonlyArray<unknown>) => {
         const picked = choices.find((choice) => choice.value === values[0]);
         if (picked !== undefined) onChoose(picked.value);
@@ -312,16 +381,28 @@ export function ChoiceSelect<Value extends string>({
   choices,
   onChoose,
   disabled = false,
+  sign,
+  word,
+  rest,
+  bare = false,
 }: {
   readonly name: string;
   readonly value: Value | null;
   readonly choices: ReadonlyArray<{ readonly value: Value; readonly label: string }>;
   readonly onChoose: (value: Value) => void;
   readonly disabled?: boolean;
+  /** A sign anybody knows, inside the field before the choice, its name in a tooltip. */
+  readonly sign?: ReactNode;
+  /** A word inside the field before the choice, in quiet ink, where no sign is known (Theme). */
+  readonly word?: string;
+  /** The choice it rests at (Normal, Nothing): it reads in quiet ink, any other in full ink. */
+  readonly rest?: Value;
+  /** It stands inside a `FieldBar` (an export's scale and format): no ground of its own. */
+  readonly bare?: boolean;
 }) {
   if (use(InspectorLooksOnly)) {
     return (
-      <PlainValue>
+      <PlainValue label={sign ?? word}>
         {value === null
           ? "Mixed"
           : (choices.find((choice) => choice.value === value)?.label ?? value)}
@@ -337,14 +418,35 @@ export function ChoiceSelect<Value extends string>({
       }}
       value={value}
     >
-      <SelectTrigger aria-label={name} size="field" variant="flat">
-        <SelectValue placeholder="Mixed">
-          {(picked: unknown) =>
-            picked === null
-              ? "Mixed"
-              : (choices.find((choice) => choice.value === picked)?.label ?? String(picked))
-          }
-        </SelectValue>
+      <SelectTrigger aria-label={name} size="field" variant={bare ? "bare" : "flat"}>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {sign === undefined ? null : (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="-ms-0.5 flex shrink-0 text-muted-foreground [&_svg]:size-3.5" />
+                }
+              >
+                {sign}
+              </TooltipTrigger>
+              <TooltipPopup>{name}</TooltipPopup>
+            </Tooltip>
+          )}
+          {word === undefined ? null : (
+            <span className="shrink-0 text-muted-foreground">{word}</span>
+          )}
+          <span
+            className={`min-w-0 flex-1 truncate ${rest !== undefined && value === rest ? "text-muted-foreground" : ""}`}
+          >
+            <SelectValue placeholder="Mixed">
+              {(picked: unknown) =>
+                picked === null
+                  ? "Mixed"
+                  : (choices.find((choice) => choice.value === picked)?.label ?? String(picked))
+              }
+            </SelectValue>
+          </span>
+        </span>
       </SelectTrigger>
       <SelectPopup>
         {choices.map((choice) => (
@@ -409,7 +511,11 @@ const ownVariableOf = (hands: InspectorHands, property: InspectedProperty): stri
     : null;
 };
 
-/** A value set to a variable: its name, a press to pick another, and one to detach it. */
+/**
+ * A value set to a variable, as one field: the variable's mark in the seat of the value's own
+ * sign, so its name has the field's whole room, then the name (a press to pick another), and at
+ * the field's end, under the pointer or in hand, the press that lets it go.
+ */
 function VariableValue({
   name,
   tokens,
@@ -417,6 +523,7 @@ function VariableValue({
   disabled,
   onPick,
   onDetach,
+  bare = false,
 }: {
   readonly name: string;
   readonly tokens: ReadonlyArray<DesignToken>;
@@ -424,6 +531,8 @@ function VariableValue({
   readonly disabled: boolean;
   readonly onPick: (token: DesignToken) => void;
   readonly onDetach: () => void;
+  /** Inside another field's bar (a colour's): no ground of its own. */
+  readonly bare?: boolean;
 }) {
   if (use(InspectorLooksOnly)) {
     return (
@@ -441,36 +550,32 @@ function VariableValue({
     );
   }
   return (
-    <span className="flex w-full min-w-0 items-center gap-0.5">
+    <FieldBar bare={bare} className="group/variable">
       <VariableMenu
         onPick={onPick}
         tokens={tokens}
         trigger={
           <TooltipWhole
-            render={
-              <MenuTrigger
-                disabled={disabled}
-                render={<SelectButton icon={null} size="field" variant="flat" />}
-              />
-            }
+            render={<MenuTrigger disabled={disabled} render={<FieldBarPress flush />} />}
             whole={tokenLabel(name)}
           >
-            {swatch === undefined ? (
-              <DiamondIcon aria-hidden className="size-3 shrink-0 text-info" />
-            ) : (
-              <ColorSwatch value={swatch} />
-            )}
+            {/* The press parts its mark and its name by 6 px; the seat's own half is taken back. */}
+            <span className={`flex shrink-0 justify-center text-info ${bare ? "" : "-me-1.5 w-6"}`}>
+              <DiamondIcon aria-hidden className="size-3" />
+            </span>
             <span className="truncate">{tokenLabel(name)}</span>
           </TooltipWhole>
         }
       />
-      <IconPress
-        disabled={disabled}
-        icon={<UnlinkIcon />}
-        name="Detach the variable"
-        onPress={onDetach}
-      />
-    </span>
+      <span className="hidden shrink-0 group-focus-within/variable:flex group-hover/variable:flex pointer-coarse:flex">
+        <IconPress
+          disabled={disabled}
+          icon={<UnlinkIcon />}
+          name="Detach the variable"
+          onPress={onDetach}
+        />
+      </span>
+    </FieldBar>
   );
 }
 
@@ -504,6 +609,12 @@ export interface NumberPropProps {
   readonly write?: (value: string) => ScreenEdit;
   /** What letting go of its variable writes; its first measure by default. */
   readonly detach?: () => ScreenEdit;
+  /** The value it rests at (`0deg`, `100%`): shown in quiet ink, so what is set stands out. */
+  readonly rest?: string;
+  /** What always stands at the field's end: how a size is kept. */
+  readonly after?: ReactNode;
+  /** The one selected thing itself holds several values here (its corners differ): it says Mixed. */
+  readonly mixed?: boolean;
 }
 
 /** A number of the selection, Mixed where it differs, scrubbed with a preview, or a variable. */
@@ -523,6 +634,9 @@ export function NumberProp({
   read,
   write,
   detach,
+  rest,
+  after,
+  mixed = false,
 }: NumberPropProps) {
   const { elements } = hands;
   const looks = use(InspectorLooksOnly);
@@ -547,8 +661,17 @@ export function NumberProp({
     );
   }
   const from = start ?? Number.parseFloat(elements[0]?.computed[property] ?? "");
-  const shown = sharedOf(elements, read ?? ((element) => lengthOf(element, property)));
-  if (looks) return <PlainValue label={label}>{plainLength(shown, unit)}</PlainValue>;
+  const shown = mixed
+    ? null
+    : sharedOf(elements, read ?? ((element) => lengthOf(element, property)));
+  if (looks) {
+    return (
+      <PlainValue label={label}>
+        {plainLength(shown, unit)}
+        {after}
+      </PlainValue>
+    );
+  }
   return (
     <ScrubField
       disabled={held}
@@ -557,10 +680,12 @@ export function NumberProp({
           <VariableMenu onPick={pick} tokens={tokens} trigger={variableTrigger} />
         )
       }
+      after={after}
       label={label}
       name={name}
       onCommit={(value) => hands.edit(set(value))}
       onPreview={(value) => hands.preview(value === null ? null : set(value))}
+      quiet={rest !== undefined && shown === rest}
       unit={unit}
       value={shown}
       {...(keywords === undefined ? {} : { keywords })}
@@ -573,19 +698,22 @@ export function NumberProp({
 }
 
 /**
- * A colour of the selection: its swatch opens the picker, then its hex and its opacity. A
- * variable shows by name. Several selected with different colours say Mixed.
+ * A colour of the selection, as one bar across the row: its swatch opens the picker, then its
+ * six characters, and its opacity at the bar's end. A variable shows by name. Several selected
+ * with different colours say Mixed. `end` is the bar's own press (a stroke's per side).
  */
 export function ColorProp({
   hands,
   property,
   name,
   write,
+  end,
 }: {
   readonly hands: InspectorHands;
   readonly property: InspectedProperty;
   readonly name: string;
   readonly write?: (value: string) => ScreenEdit;
+  readonly end?: ReactNode;
 }) {
   const { elements } = hands;
   const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
@@ -694,9 +822,10 @@ export function ColorProp({
   }
   if (variable !== null) {
     return (
-      <span className="flex w-full min-w-0 items-center gap-0.5">
+      <FieldBar>
         {picker}
         <VariableValue
+          bare
           disabled={held}
           name={variable}
           onDetach={() => {
@@ -705,24 +834,24 @@ export function ColorProp({
           onPick={(token) => hands.edit(set(`var(${token.name})`))}
           tokens={colorTokens}
         />
-      </span>
+        {end}
+      </FieldBar>
     );
   }
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-1">
+    <FieldBar>
       {picker}
       {/* A colour always shows its six characters; its opacity gives way first. */}
-      <span className="flex min-w-16 flex-1">
-        <ColorText
-          disabled={held}
-          key={value ?? ""}
-          name={name}
-          onCommit={(next) => hands.edit(set(next))}
-          value={value}
-        />
-      </span>
-      <span className="w-12 shrink-0">
+      <ColorText
+        disabled={held}
+        key={value ?? ""}
+        name={name}
+        onCommit={(next) => hands.edit(set(next))}
+        value={value}
+      />
+      <span className="w-11 shrink-0">
         <ScrubField
+          bare
           disabled={held || parsed === null}
           label={null}
           max={100}
@@ -734,11 +863,13 @@ export function ColorProp({
             // A hex, as every colour the person writes: the page computes most as `oklch(…)`.
             hands.edit(set(formatColor({ ...parsed, a: alpha }, "hex")));
           }}
+          quiet={parsed !== null && parsed.a === 1}
           unit="%"
           value={parsed === null ? null : `${Math.round(parsed.a * 100)}%`}
         />
       </span>
-    </span>
+      {end === undefined ? <span className="w-0.5 shrink-0" /> : end}
+    </FieldBar>
   );
 }
 
@@ -779,8 +910,9 @@ function ColorText({
     onCommit(formatColor({ ...next, a: parsed?.a ?? next.a }, colorFormatOf(typed)));
   };
   return (
-    <Input
+    <FieldBarInput
       aria-label={name}
+      className="min-w-16"
       disabled={disabled}
       font="mono"
       onBlur={commit}
@@ -795,8 +927,6 @@ function ColorText({
         }
       }}
       placeholder={value === null ? "Mixed" : undefined}
-      size="field"
-      spellCheck={false}
       value={draft ?? shown}
     />
   );
