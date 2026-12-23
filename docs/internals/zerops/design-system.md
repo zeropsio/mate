@@ -351,7 +351,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   a glyph in a row of glyphs; a name or an address inside a sentence (`InlineButton`, blue and underlined);
   a title or a name that opens what it names, its › right behind it at rest, never only on hover
   (`NameDoor`, `OpensSign`); a value in a table's cell, changed in place (`cell`); a press alone in a `Toolbar`,
-  whose bar is its edge. What is no press has no edge: people press a boxed word.
+  whose bar is its edge; the menu's own presses (`sidebar`, `InlineButton` `muted`), which repeat down its
+  list, where a box on each outweighs the Mates. A Mate's row there holds no press its page has.
+  What is no press has no edge: people press a boxed word.
 - A row that waits on the person carries its verb as a `Button` at its end; the state's words alone
   ("Ready to accept") are read as a note.
 - An action is a `Button`: `primary` for the one next step, `secondary` beside it, `ghost` for

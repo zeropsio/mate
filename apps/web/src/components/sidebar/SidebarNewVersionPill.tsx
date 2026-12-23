@@ -23,7 +23,7 @@ export function SidebarNewVersionPill() {
         app === null ? window.location.reload() : window.desktopBridge?.restartToUpdate()
       }
       size="sm"
-      variant="ghost"
+      variant="sidebar"
     >
       <RefreshCwIcon aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate text-start">{words.title}</span>

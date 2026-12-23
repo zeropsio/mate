@@ -1,4 +1,3 @@
-import { InlineFold } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Atom } from "effect/reactivity";
 import {
@@ -93,7 +92,7 @@ import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { WorkCount } from "../ui/stops";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
 import { MateDot } from "./MateDot";
@@ -1770,16 +1769,17 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           {onShowPlatformProjects === undefined ? null : (
             <>
               <span aria-hidden="true">·</span>
-              <InlineFold
+              <InlineButton
                 aria-expanded={showPlatformProjects}
                 data-zerops-surface="sidebar-platform-projects-toggle"
                 onClick={() => {
                   setPlatformMotion(showPlatformProjects ? "closing" : "opening");
                   onShowPlatformProjects(!showPlatformProjects);
                 }}
+                tone="muted"
               >
                 {showPlatformProjects ? "Hide" : "Show"}
-              </InlineFold>
+              </InlineButton>
             </>
           )}
         </span>
@@ -1859,9 +1859,13 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             >
               <span className="truncate">{`${String(hiddenMates)} ${oneOrMany(hiddenMates, "Mate", "Mates")} hidden`}</span>
               <span aria-hidden="true">·</span>
-              <InlineFold data-zerops-surface="sidebar-show-everyone" onClick={onShowEveryone}>
+              <InlineButton
+                data-zerops-surface="sidebar-show-everyone"
+                onClick={onShowEveryone}
+                tone="muted"
+              >
                 Show everyone
-              </InlineFold>
+              </InlineButton>
             </span>
           )}
           {platformSection}
