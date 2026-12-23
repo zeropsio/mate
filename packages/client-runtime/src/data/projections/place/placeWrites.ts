@@ -29,6 +29,7 @@ import {
 import { sameValue } from "../equal.ts";
 import { operationEnd } from "../operationEnd.ts";
 import type { ProjectKey } from "../processes.ts";
+import { PROJECT_PORTS_LISTING } from "../../families/publicPortRouting.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 
 /** A write that ended without doing what it was for, as its end says it. */
@@ -214,5 +215,8 @@ export const writesOfPlace: Projection<ProjectKey, PlaceWrites> = {
   equals: sameValue,
   // It draws the place, so it holds what the place is read from: a page opened by its link alone
   // (a phone, no menu beside it) reads its own facts.
-  demand: (read, key) => addressesOfPlace.demand?.(read, key) ?? [],
+  demand: (read, key) => [
+    ...(addressesOfPlace.demand?.(read, key) ?? []),
+    { family: "publicPortRouting", listing: PROJECT_PORTS_LISTING, ownerId: key.projectId },
+  ],
 };

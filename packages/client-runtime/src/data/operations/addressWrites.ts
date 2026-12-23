@@ -14,7 +14,11 @@
  * @module data/operations/addressWrites
  */
 import type { ZeropsPortRoutingWrite } from "../../zerops/api/routing.ts";
-import { portRoutingsScope, type PublicPortRoutingValue } from "../families/publicPortRouting.ts";
+import {
+  PROJECT_PORTS_LISTING,
+  projectPortsScope,
+  type PublicPortRoutingValue,
+} from "../families/publicPortRouting.ts";
 import { PROJECT_ROUTINGS_LISTING } from "../families/publicRouting.ts";
 import type { OperationReceipt, ScopeKey } from "../model.ts";
 import { drawnRouting, projectRoutings } from "../projections/place/applicationPlaces.ts";
@@ -80,6 +84,8 @@ type AddressKind =
 
 /** The kinds whose writes are the project's domain routings. */
 const DOMAIN_KINDS: ReadonlySet<AddressKind> = new Set(["add-domain", "remove-domain"]);
+/** The kinds whose writes are the project's open ports. */
+const PORT_KINDS: ReadonlySet<AddressKind> = new Set(["open-port", "change-port", "close-port"]);
 
 type Rows<V> = ReadonlyArray<{ readonly id: string; readonly value: V }>;
 
@@ -92,15 +98,16 @@ function routingsIn(read: ProjectionReads, orgId: string, projectId: string) {
   return routings.kind === "read" && routings.complete ? routings.rows : null;
 }
 
-/** The project's ports as the organization's complete listing holds them; `null` while it doesn't. */
+/** The project's ports as its complete listing holds them; `null` while it is not complete. */
 function portsIn(
   read: ProjectionReads,
   orgId: string,
   projectId: string,
 ): Rows<PublicPortRoutingValue> | null {
-  if (read.coverage(portRoutingsScope(orgId)) !== "complete") return null;
+  const listing = read.members(projectPortsScope(orgId, projectId));
+  if (listing.coverage !== "complete") return null;
   const rows: { id: string; value: PublicPortRoutingValue }[] = [];
-  for (const id of read.index("portRoutingProject", projectId)) {
+  for (const id of listing.ids) {
     const fact = read.fact("publicPortRouting", id);
     if (fact.kind === "known") rows.push({ id, value: fact.value });
   }
@@ -232,7 +239,7 @@ const SHOWS: {
     return removal(
       `address:gone:${intent.portRoutingId}`,
       fact,
-      leftListing(read, [portRoutingsScope(intent.orgId)], intent.portRoutingId),
+      leftListing(read, [projectPortsScope(intent.orgId, intent.projectId)], intent.portRoutingId),
     );
   },
   "request-ipv4": (read, intent) => {
@@ -332,10 +339,14 @@ function addressKind<K extends AddressKind>(kind: K): OperationKind<K> {
       followsProcess(receipt) ? ownRow(kind, intent, projectOf(intent)) : null,
     observedIn: (intent, receipt) => {
       if (followsProcess(receipt)) return historyHolding(projectOf(intent), receipt);
-      // The organization's routings are its navigation, always read; the project's own listing
-      // is what a viewer refused them reads, held while no screen does.
-      return DOMAIN_KINDS.has(kind) && receipt.outcome.kind === "pending"
-        ? { family: "publicRouting", listing: PROJECT_ROUTINGS_LISTING, ownerId: projectOf(intent) }
+      if (receipt.outcome.kind !== "pending") return null;
+      // Held while no screen holds them. The organization's domain routings are its navigation;
+      // the project's own listing is what a viewer refused them reads.
+      const ownerId = projectOf(intent);
+      if (DOMAIN_KINDS.has(kind))
+        return { family: "publicRouting", listing: PROJECT_ROUTINGS_LISTING, ownerId };
+      return PORT_KINDS.has(kind)
+        ? { family: "publicPortRouting", listing: PROJECT_PORTS_LISTING, ownerId }
         : null;
     },
     effectHandles: (read, intent) => shows(read, intent)?.shown ?? null,

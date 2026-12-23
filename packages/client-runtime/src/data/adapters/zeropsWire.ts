@@ -173,19 +173,14 @@ export function makeZeropsWire(options: {
         ({ user, atMs }) => ({ body: user, atMs }),
       );
     },
-    rest: {
-      post: (path, body) =>
-        request(path, { method: "POST", body }).pipe(Effect.mapError(({ fault }) => fault)),
-    },
     // The session's REST client alone: no web-socket login, no receiver.
     read: get,
-    open: Effect.fn(function* (loggedIn) {
+    open: Effect.fn(function* () {
       const id = yield* receiverId;
       const { webSocketToken } = yield* Effect.tryPromise({
         try: (signal) => client.exchangeWebSocketToken(signal),
         catch: zeropsFault,
       });
-      loggedIn();
       const frames = yield* Queue.unbounded<unknown, StreamFault>();
       const greeted = yield* Deferred.make<void, StreamFault>();
       const pongs = yield* Queue.sliding<void>(1);

@@ -24,6 +24,7 @@ import {
   type FactKey,
   type Family,
   type FamilyValues,
+  type LinkKey,
   type OperationRecord,
   type PublicRead,
   type ReadKey,
@@ -31,7 +32,7 @@ import {
   type StreamKey,
 } from "./model.ts";
 import { reduceAccount, streamOf, type AccountInput, type RuntimeDirective } from "./reducer.ts";
-import { graceSince, STREAM_POLICY, type StreamState } from "./streamMachine.ts";
+import { graceSince, STREAM_POLICY, streamTrouble, type StreamState } from "./streamMachine.ts";
 
 /** A stream's fields a reader may follow alone, so that its other steps do not re-derive it. */
 type StreamField = "phase" | "demanded" | "fault";
@@ -78,6 +79,11 @@ export interface ProjectionReads {
    * listing — that names this owner, or `null`: what reads them together covers each of them.
    */
   readonly covering: (prefix: string, ownerId: string) => ScopeKey | null;
+  /**
+   * The link's scopes a reader holds whose reads failed at least twice in a row, past their grace
+   * (`streamTrouble`), whichever they are: what says a source answers nothing it is asked.
+   */
+  readonly unanswered: (link: LinkKey) => ReadonlyArray<ScopeKey>;
   /**
    * Another projection's answer for a key, as the account holds it: derived once for every reader
    * of that key, and again only when what it reads changes. A projection built from others reads
@@ -246,6 +252,8 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
       return state.hqDeliveries.get(rest)?.cursor;
     case "covering":
       return coveringScope(state, rest);
+    case "unanswered":
+      return unansweredScopes(state, rest as LinkKey);
     default:
       return publicRead(state.facts.get(key as FactKey), head as Family);
   }
@@ -271,11 +279,33 @@ function coveringScope(state: AccountState, key: string): ScopeKey | null {
   return found;
 }
 
+const NO_SCOPES: ReadonlyArray<ScopeKey> = [];
+
+function unansweredScopes(state: AccountState, link: LinkKey): ReadonlyArray<ScopeKey> {
+  let found: ScopeKey[] | null = null;
+  for (const [key, stream] of state.streams)
+    if (
+      stream.failures >= 2 &&
+      stream.demanded &&
+      stream.parent === link &&
+      streamTrouble(stream) === "retrying"
+    )
+      (found ??= []).push(key as ScopeKey);
+  return found ?? NO_SCOPES;
+}
+
 /** Whether a changed scope's coverage or stream can change what a `covering:` read answers. */
 function coveringChanged(changed: ReadonlySet<ReadKey>, coveringKey: string): boolean {
   const prefix = `${coveringKey.slice("covering:".length, coveringKey.lastIndexOf("|"))}:`;
   for (const key of changed)
     if (key.startsWith(`coverage:${prefix}`) || key.startsWith(`stream:${prefix}`)) return true;
+  return false;
+}
+
+/** Whether a stream of an `unanswered:` read's link moved. */
+function unansweredChanged(changed: ReadonlySet<ReadKey>, unansweredKey: string): boolean {
+  const prefix = `stream:${unansweredKey.slice("unanswered:".length)}:`;
+  for (const key of changed) if (key.startsWith(prefix)) return true;
   return false;
 }
 
@@ -298,6 +328,7 @@ function readsOf(
     operation: (requestId) => read(`operation:${requestId}`),
     delivery: (key) => read(`hq-delivery:${key}`),
     covering: (prefix, ownerId) => read(`covering:${prefix}|${ownerId}`),
+    unanswered: (link) => read(`unanswered:${link}`),
     derived: derived ?? ((projection, key) => projection.derive(reads, key)),
   };
   return reads;
@@ -309,7 +340,7 @@ export const readsOfState = (state: AccountState): ProjectionReads =>
 /**
  * The state's own entry a read key answers from: the reducer replaces an entry it changes and
  * keeps every other, so the same entry is the same answer. A `covering:` read looks at every
- * scope, so its entry is the whole membership map.
+ * scope, so its entry is the whole membership map; an `unanswered:` read's is every stream.
  */
 function entryOf(state: AccountState, key: ReadKey): unknown {
   const at = key.indexOf(":");
@@ -329,6 +360,8 @@ function entryOf(state: AccountState, key: ReadKey): unknown {
       return state.hqDeliveries.get(rest);
     case "covering":
       return state.memberships;
+    case "unanswered":
+      return state.streams;
     default:
       return state.facts.get(key as FactKey);
   }
@@ -372,12 +405,15 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
   const cells = new Map<ReadKey, Atom.Writable<unknown>>();
   /** The `covering:` cells, answered again when a scope under their prefix changes coverage. */
   const coveringCells = new Set<ReadKey>();
+  /** The `unanswered:` cells, answered again when a stream of their link moves. */
+  const unansweredCells = new Set<ReadKey>();
   const cell = <T>(key: ReadKey): Atom.Writable<T> => {
     let atom = cells.get(key);
     if (atom === undefined) {
       atom = Atom.keepAlive(Atom.make(valueOf(state, key)));
       cells.set(key, atom);
       if (key.startsWith("covering:")) coveringCells.add(key);
+      if (key.startsWith("unanswered:")) unansweredCells.add(key);
     }
     return atom as Atom.Writable<T>;
   };
@@ -434,6 +470,8 @@ export function makeAccountStore(registry: AtomRegistry.AtomRegistry): AccountSt
       }
       for (const key of coveringCells)
         if (coveringChanged(changed, key)) registry.set(cells.get(key)!, valueOf(state, key));
+      for (const key of unansweredCells)
+        if (unansweredChanged(changed, key)) registry.set(cells.get(key)!, valueOf(state, key));
     });
     for (const listener of [...listeners]) listener();
   };

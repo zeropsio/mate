@@ -13,7 +13,7 @@ export interface WireRequest {
   readonly method: "POST" | "GET";
   readonly path: string;
   readonly body?: Readonly<Record<string, unknown>>;
-  /** Sent over the session's REST client, with no receiver open (`ZeropsWire.rest`, `ZeropsWire.read`). */
+  /** Sent over the session's REST client, with no receiver open (`ZeropsWire.read`). */
   readonly rest?: true;
 }
 
@@ -37,11 +37,7 @@ interface FixtureWire {
 export function fixtureWire(
   answer: (request: WireRequest) => Effect.Effect<unknown, StreamFault>,
   options: Pick<ZeropsWire, "held"> & {
-    /** Offers the session's REST reads beside the receiver. */
-    readonly rest?: boolean;
-    /** The receiver's web-socket login. */
-    readonly login?: Effect.Effect<void>;
-    /** The receiver's socket and its greeting, after its login. */
+    /** The receiver's login, socket and greeting. */
     readonly opening?: Effect.Effect<void>;
   } = {},
 ): FixtureWire {
@@ -72,18 +68,6 @@ export function fixtureWire(
       ),
     wire: {
       ...(options.held === undefined ? {} : { held: options.held }),
-      ...(options.rest === true
-        ? {
-            rest: {
-              post: (path, body) =>
-                Effect.suspend(() => {
-                  const request: WireRequest = { method: "POST", path, body, rest: true };
-                  requests.push(request);
-                  return answer(request);
-                }),
-            },
-          }
-        : {}),
       read: (path) =>
         Effect.suspend(() => {
           const request: WireRequest = { method: "GET", path, rest: true };
@@ -93,9 +77,7 @@ export function fixtureWire(
             StreamFault
           >;
         }),
-      open: Effect.fn(function* (loggedIn) {
-        if (options.login !== undefined) yield* options.login;
-        loggedIn();
+      open: Effect.fn(function* () {
         if (options.opening !== undefined) yield* options.opening;
         opens += 1;
         const queue = yield* Queue.unbounded<unknown, StreamFault>();

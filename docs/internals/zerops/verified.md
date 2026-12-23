@@ -48,7 +48,7 @@ the dependent code are not repeated here.
   ```
 
 - **A public port routing search requires its organization filter too** (2026-10-14).
-  Dependency: `packages/client-runtime/src/data/families/publicPortRouting.ts` (`organization`).
+  Dependency: `packages/client-runtime/src/data/families/publicPortRouting.ts` (`PROJECT_PORTS_LISTING`).
   The same pair of commands against `$API/public-port-routing/search`: the filtered one lists, the
   unfiltered one answers `invalidUserInputWithText`.
 

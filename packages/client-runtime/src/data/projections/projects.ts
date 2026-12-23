@@ -14,6 +14,8 @@ import { projectsScope, type ProjectValue } from "../families/project.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 import { scopeFreshness } from "./freshness.ts";
+import { hqLinkOf } from "./hqLink.ts";
+import { zeropsSilent } from "./zeropsSilent.ts";
 import type { ScopeFreshness } from "../../zerops/scopeFreshness.ts";
 
 /** Where the roster's read stands: not asked for, its first baseline under way, or read. */
@@ -61,6 +63,11 @@ export const organizationProjects: Projection<string, OrganizationProjects> = {
       read: baselined ? "read" : phase === "idle" || phase === "paused" ? "unread" : "reading",
       complete: baselined && !unreadRows && unverified.length === 0,
       ...freshness,
+      // Its registration goes through Zerops' search, which nobody waits for: failing alone, it is
+      // no outage while HQ and Zerops' own reads answer.
+      reconnecting:
+        freshness.reconnecting &&
+        (hqLinkOf(read, orgId).kind !== "live" || read.derived(zeropsSilent, orgId)),
     };
   },
   equals: sameValue,

@@ -57,7 +57,7 @@ it("PJ4: A project's stop is said in the Zerops GUI's own thresholds, then in ho
 
 /** Client-status frames as Zerops sends them: an old promo credit listed beside the current one. */
 const statusRow = (id: string, promoCredit: number, clientId = ORG) =>
-  clientStatusFamily.zerops!.decode({
+  clientStatusFamily.zeropsQuery!.decode({
     _version: 1,
     id,
     clientId,
@@ -231,7 +231,7 @@ const stopsWith = () => {
       revision: { kind: "zerops", version: null },
     }) as Row;
   const statusOf = (id: string, projectId: string, lifetimeScore: number) => {
-    const decoded = projectStatusFamily.zerops!.decode({
+    const decoded = projectStatusFamily.zeropsQuery!.decode({
       _version: 1,
       id,
       projectId,

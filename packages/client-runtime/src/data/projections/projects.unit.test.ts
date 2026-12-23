@@ -1,8 +1,15 @@
 import { expect, it } from "vite-plus/test";
 
-import { liveZerops, ORG } from "../__fixtures__/account.ts";
+import { graceOver, liveScopes, liveZerops, ORG } from "../__fixtures__/account.ts";
+import { hqAppsScope } from "../families/hqNavigation.ts";
 import { projectsScope } from "../families/project.ts";
-import { emptyAccount, type AccountState } from "../model.ts";
+import {
+  emptyAccount,
+  linkKeys,
+  type AccountState,
+  type LinkKey,
+  type ScopeKey,
+} from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
 import { organizationProjects, projectGone } from "./projects.ts";
@@ -50,4 +57,24 @@ it("PJ36: A project taken from the viewer is withheld, never claimed deleted, an
   expect(
     gone(apply(live(), [{ kind: "access", family: "project", id: "a", access: "denied" }])),
   ).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/projects.ts | (hqLinkOf(read, orgId).kind !== "live" || → (true ||
+it("PJ-SEARCH-ALONE: The roster's registration failing is no outage while HQ answers, and is one once HQ is away too; breaks: the projects page says Reconnecting… and a Mate's link waits for Zerops whenever only its search is slow", () => {
+  const late = { outcome: "transient", message: "v-late" } as const;
+  const faulted = (state: AccountState, key: LinkKey | ScopeKey) => {
+    const failed = apply(state, [
+      { kind: "stream", key, now: 0, event: { kind: "fault", fault: late, jitter: 0 } },
+    ]);
+    return apply(failed, graceOver(failed));
+  };
+  const reconnecting = (state: AccountState) =>
+    organizationProjects.derive(readsOfState(state), ORG).reconnecting;
+  const hq = liveScopes(linkKeys.hq(ORG), [
+    { scope: hqAppsScope(ORG), via: "zerops-realtime", members: [], rows: [] },
+  ]);
+  const searchless = faulted(apply(live(), hq), SCOPE);
+  expect(organizationProjects.derive(readsOfState(searchless), ORG).live).toBe(false);
+  expect(reconnecting(searchless)).toBe(false);
+  expect(reconnecting(faulted(searchless, linkKeys.hq(ORG)))).toBe(true);
 });

@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { AtomRegistry } from "effect/reactivity";
 import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 
-import { fixtureOrganization } from "../__fixtures__/account.ts";
+import { fixtureOrganization, graceOver } from "../__fixtures__/account.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
 import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
@@ -17,23 +17,26 @@ import { projectsScope, ROUTE_PROJECT } from "../families/project.ts";
 import {
   PROJECT_SERVICES,
   PROJECTS_SERVICES,
+  projectServicesScope,
   ROUTE_SERVICE,
   ROUTE_SERVICES,
   servicesScope,
 } from "../families/service.ts";
 import { serviceVariablesScope } from "../families/serviceVariables.ts";
-import { linkKeys } from "../model.ts";
+import { hqAppsScope } from "../families/hqNavigation.ts";
+import { linkKeys, type LinkKey, type ScopeKey } from "../model.ts";
 import { mateArrival } from "../projections/mateArrival.ts";
 import { mateRecovery } from "../projections/mateRecovery.ts";
 import { platformMembership } from "../projections/platformCapabilities.ts";
 import { platformInventory } from "../projections/platformInventory.ts";
+import { zeropsSilent } from "../projections/zeropsSilent.ts";
 import { projectsGrants } from "../projections/projectGrants.ts";
 import { projectContainers, projectServices } from "../projections/services.ts";
 import { organizationProjects } from "../projections/projects.ts";
 import { accountReadsAtom } from "../reads.ts";
 import { factOf, streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
-import type { StreamFault } from "../streamMachine.ts";
+import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
 import type { ZeropsUser } from "../../zerops/api/account.ts";
 import { AccountEpoch } from "../../zerops/data/types.ts";
@@ -106,46 +109,43 @@ it.effect(
       const registry = AtomRegistry.make();
       const store = makeAccountStore(registry);
       const organization = fixtureOrganization(ORG);
-      const fixture = fixtureWire(
-        (request) => {
-          switch (request.path) {
-            case PROJECT_SEARCH:
-            case "/service-stack/search":
-              return Effect.never;
-            case "/project/v33":
-              return Effect.succeed({
-                status: 200,
-                body: {
-                  id: "v33",
-                  name: "Shop",
-                  clientId: ORG,
-                  status: "ACTIVE",
-                  publicZone: "shop.prg1-zerops.zone",
-                  zeropsSubdomainHost: "shop",
-                },
-              });
-            case "/project/v33/service-stack?limit=500":
-              return Effect.succeed({
-                status: 200,
-                body: {
-                  list: [
-                    {
-                      id: "v243",
-                      name: "renamed",
-                      status: "ACTIVE",
-                      base: "zcp@1",
-                      subdomainAccess: true,
-                      ports: [{ port: 8080 }],
-                    },
-                  ],
-                },
-              });
-            default:
-              return platform(() => ({ items: [] }))(request);
-          }
-        },
-        { rest: true, login: Effect.never },
-      );
+      const fixture = fixtureWire((request) => {
+        switch (request.path) {
+          case PROJECT_SEARCH:
+          case "/service-stack/search":
+            return Effect.never;
+          case "/project/v33":
+            return Effect.succeed({
+              status: 200,
+              body: {
+                id: "v33",
+                name: "Shop",
+                clientId: ORG,
+                status: "ACTIVE",
+                publicZone: "shop.prg1-zerops.zone",
+                zeropsSubdomainHost: "shop",
+              },
+            });
+          case "/project/v33/service-stack?limit=500":
+            return Effect.succeed({
+              status: 200,
+              body: {
+                list: [
+                  {
+                    id: "v243",
+                    name: "renamed",
+                    status: "ACTIVE",
+                    base: "zcp@1",
+                    subdomainAccess: true,
+                    ports: [{ port: 8080 }],
+                  },
+                ],
+              },
+            });
+          default:
+            return platform(() => ({ items: [] }))(request);
+        }
+      });
       const { fiber, link } = yield* running(store, fixture);
       registry.set(accountReadsAtom, {
         data: store.data,
@@ -217,7 +217,7 @@ it.effect(
           request.path.startsWith("/project/v33")
             ? Effect.never
             : platform(() => ({ items: [] }))(request),
-        { rest: true, login: Effect.never },
+        { opening: Effect.never },
       );
       const { fiber, link } = yield* running(store, fixture);
       registry.set(accountReadsAtom, {
@@ -290,8 +290,7 @@ it.effect(
       const fixture = fixtureWire(
         platform(() => ({ items: [] })),
         {
-          rest: true,
-          login: Effect.never,
+          opening: Effect.never,
         },
       );
       const { fiber, link } = yield* running(store, fixture);
@@ -367,8 +366,7 @@ it.effect(
       const fixture = fixtureWire(
         platform(() => ({ items: [] })),
         {
-          rest: true,
-          login: Effect.never,
+          opening: Effect.never,
         },
       );
       const { fiber, link } = yield* running(store, fixture);
@@ -454,15 +452,23 @@ it.effect(
       expect(registry.get(accountReadsAtom)?.viewer).toBeUndefined();
       const receiver = yield* Deferred.make<void>();
       const fixture = fixtureWire(
-        platform((path) => ({
-          items:
-            path === PROJECT_SEARCH
-              ? [{ id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 }]
-              : [],
-        })),
+        platform(
+          () => ({ items: [] }),
+          (path) =>
+            path === `/client/${ORG}/project?limit=2000`
+              ? {
+                  status: 200,
+                  body: {
+                    total: 1,
+                    list: [
+                      { userRoles: [], id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE" },
+                    ],
+                  },
+                }
+              : { status: 403, body: null },
+        ),
         {
-          rest: true,
-          login: Deferred.await(receiver),
+          opening: Deferred.await(receiver),
         },
       );
       const { fiber, link } = yield* running(store, fixture, {
@@ -1047,44 +1053,50 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | if (first !== undefined) yield* Fiber.await(first); → if (first !== undefined) yield* Fiber.interrupt(first);
 it.effect(
-  "AD-FIRST-READ: A listing read over REST while the receiver's login hangs is answered, never cut, when the receiver opens, and its registration asks only after it; breaks: a slow listing is stopped and asked again beside a receiver that opened late",
+  "AD-FIRST-READ: The plain project list under way while the receiver opens is answered, never cut, and the projects' registration asks only after it; breaks: a slow list is stopped and asked for again beside a receiver that opened late",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
       const login = yield* Deferred.make<void>();
       const first = yield* Deferred.make<void>();
       let cut = 0;
-      const listed = platform((path) => ({
-        items:
-          path === PROJECT_SEARCH
-            ? [{ id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 }]
-            : [],
-      }));
+      const shop = { id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", userRoles: [] };
+      const listed = platform(
+        (path) => ({ items: path === PROJECT_SEARCH ? [{ ...shop, _version: 1 }] : [] }),
+        () => ({ status: 200, body: { total: 1, list: [shop] } }),
+      );
       const fixture = fixtureWire(
         (request) =>
-          request.rest === true && request.path === PROJECT_SEARCH
+          request.path === `/client/${ORG}/project?limit=2000`
             ? Deferred.await(first).pipe(
                 Effect.andThen(listed(request)),
                 Effect.onInterrupt(() => Effect.sync(() => void (cut += 1))),
               )
             : listed(request),
-        { rest: true, login: Deferred.await(login) },
+        { opening: Deferred.await(login) },
       );
-      const { fiber } = yield* running(store, fixture);
-      const asked = () =>
-        fixture.requests.filter(
-          ({ path, body }) => path === PROJECT_SEARCH && body?.wsOutputType !== "updateStream",
-        ).length;
+      const { fiber } = yield* running(store, fixture, {
+        id: ZeropsUserId.make("person"),
+        email: "person@example.test",
+        clientUserList: [
+          {
+            id: "member",
+            clientId: ORG,
+            roleCode: "OWNER",
+            status: "ACTIVE",
+            canCreateProjects: true,
+          },
+        ],
+      });
+      const searched = () => fixture.requests.filter(({ path }) => path === PROJECT_SEARCH).length;
       yield* TestClock.adjust(1_000);
-      yield* settle;
-      expect(asked()).toBe(1);
       yield* Deferred.succeed(login, undefined);
       yield* settle;
-      expect(asked()).toBe(1);
+      expect(searched()).toBe(0);
       yield* Deferred.succeed(first, undefined);
       yield* settle;
       expect(cut).toBe(0);
-      expect(asked()).toBe(2);
+      expect(searched()).toBe(2);
       expect(streamOf(store.state(), projectsScope(ORG)).phase).toBe("live");
       yield* Fiber.interrupt(fiber);
     }),
@@ -1142,7 +1154,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | navigationPhase !== "live" && → navigationPhase === "live" &&
+// witness: packages/client-runtime/src/data/projections/projectGrants.ts | read.stream(projectsScope(orgId)).phase === "live" → stream.phase === "live"
 it.effect(
   "AD-PLAIN-PEOPLE: While the plain list stands and Zerops has not taken up the projects' changes, who reaches a project on screen is still being read, after a dropped connection too; breaks: someone taken off the app while the page opened, or while the laptop slept, is let into the production set up from it",
   () =>
@@ -1192,7 +1204,7 @@ it.effect(
         return [state.fact("project", "p1").kind, read?.grants?.[0]?.roleCode, read?.status];
       };
       yield* settle;
-      expect(seen()).toEqual(["known", undefined, "loading"]);
+      expect(seen()).toEqual(["known", "OWNER", "loading"]);
       roleCode = "ADMIN";
       yield* Deferred.succeed(taken, undefined);
       yield* settle;
@@ -1200,7 +1212,7 @@ it.effect(
       taken = yield* Deferred.make<void>();
       roleCode = "NO_ACCESS";
       yield* reopened(store, fixture);
-      expect(seen()).toEqual(["known", "ADMIN", "loading"]);
+      expect(seen()).toEqual(["known", "NO_ACCESS", "loading"]);
       yield* Deferred.succeed(taken, undefined);
       yield* settle;
       expect(seen()).toEqual(["known", "NO_ACCESS", "ready"]);
@@ -1381,23 +1393,143 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | loggedIn ? Effect.sleep(SLOW_RECEIVER_MS) : Effect.void → loggedIn ? Effect.void : Effect.void
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | for (const registration of registrations.filter((entry) => entry.scope === scope)) { → for (const registration of registrations) {
 it.effect(
-  "AD-LOGGED-IN: A receiver whose login answered is waited for one step more before its listings are read over REST beside it; breaks: a tab busy for a second at its open asks for every listing twice",
+  "AD-ONE-SET: A receiver that opens late has each listing asked once, only when it is open, and the plain project list meanwhile; breaks: a tab whose socket logs in slowly asks Zerops for every listing twice",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
+      const receiver = yield* Deferred.make<void>();
       const fixture = fixtureWire(
         platform(() => ({ items: [] })),
-        { rest: true, opening: Effect.never },
+        { opening: Deferred.await(receiver) },
       );
       const { fiber } = yield* running(store, fixture);
-      yield* TestClock.adjust(1_000);
+      const searches = () => fixture.requests.filter(({ path }) => path.endsWith("/search"));
+      yield* TestClock.adjust(3_000);
       yield* settle;
-      expect(fixture.requests).toEqual([]);
-      yield* TestClock.adjust(1_000);
+      expect(searches()).toEqual([]);
+      yield* Deferred.succeed(receiver, undefined);
       yield* settle;
-      expect(fixture.requests.some(({ path }) => path === PROJECT_SEARCH)).toBe(true);
+      const asked = searches().map(({ path, body }) => `${path} ${String(body?.wsOutputType)}`);
+      expect(asked.length).toBeGreaterThan(0);
+      expect(new Set(asked).size).toBe(asked.length);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (stands && role === "updates") continue; → if (false) continue;
+it.effect(
+  "AD-ALONE: A search Zerops fails is retried by itself under the updates already registered, while every other list stands; breaks: one late search takes the whole organization's lists down with it, and each retry asks for all of them again",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      let failing = true;
+      const fixture = fixtureWire((request) =>
+        failing && request.path === SERVICE_SEARCH && request.body?.wsOutputType === "listStream"
+          ? Effect.fail({ outcome: "transient", message: "v-search-late" })
+          : platform(() => ({ items: [] }))(request),
+      );
+      const { fiber } = yield* running(store, fixture);
+      const phase = (scope: ReturnType<typeof servicesScope>) =>
+        streamOf(store.state(), scope).phase;
+      expect(streamOf(store.state(), linkKeys.zerops(ORG)).phase).toBe("live");
+      expect(phase(projectsScope(ORG))).toBe("live");
+      expect(phase(servicesScope(ORG))).toBe("recovering");
+      const before = fixture.requests.length;
+      failing = false;
+      yield* TestClock.adjust(5_000);
+      yield* settle;
+      expect(phase(servicesScope(ORG))).toBe("live");
+      expect(
+        fixture.requests.slice(before).map(({ path, body }) => [path, body?.wsOutputType]),
+      ).toEqual([[SERVICE_SEARCH, "listStream"]]);
+      expect(fixture.opens()).toBe(1);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/demand.ts | { sort: NEWEST_FIRST, limit: spec.zerops.updatesNewest } → { sort: [] }
+it.effect(
+  "AD-NO-ROWS: No update registration asks for rows, and the one over processes is registered over the newest; breaks: an opening downloads lists it throws away, or hears nothing of a process started now",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const fixture = fixtureWire(platform(() => ({ items: [] })));
+      const { fiber } = yield* running(store, fixture);
+      const updates = fixture.requests.filter(({ body }) => body?.wsOutputType === "updateStream");
+      expect(updates.length).toBeGreaterThan(0);
+      expect(updates.filter(({ body }) => body?.disableOutput !== true)).toEqual([]);
+      expect(updates.find(({ path }) => path === "/process/search")?.body).toMatchObject({
+        sort: [{ name: "created", ascending: false }],
+        limit: 200,
+      });
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | const details = yield* Effect.forkIn(observeForever, attemptScope); → const details = yield* Effect.forkIn(Effect.andThen(Deferred.await(navigationReady.get(projectsScope(orgId))!), observeForever), attemptScope);
+it.effect(
+  "AD-DEAD-SEARCH: While Zerops answers no search at all, its link is live and a detail is read by its id; breaks: a bad hour of the search leaves an address or a release waiting for lists it does not read",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const service = { id: "v2", projectId: "v3", name: "v4", status: "ACTIVE", _version: 1 };
+      const fixture = fixtureWire((request) =>
+        request.method === "POST"
+          ? Effect.never
+          : Effect.succeed(
+              request.path === "/service-stack/v2"
+                ? { status: 200, body: service }
+                : { status: 403, body: null },
+            ),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "service", listing: "service", ownerId: "v2" });
+      yield* settle;
+      expect(streamOf(store.state(), linkKeys.zerops(ORG)).phase).toBe("live");
+      expect(readsOfState(store.state()).fact("service", "v2").kind).toBe("known");
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/zeropsSilent.ts | readById(scope) || → true ||
+it.effect(
+  "AD-SILENT: Zerops is said not to answer once a read by id a screen holds failed twice while HQ answers, never for its search and never while HQ is away too; breaks: the menu says Zerops is down whenever its search is slow or the person is offline",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const late = { outcome: "transient", message: "v-late" } as const;
+      const fixture = fixtureWire((request) =>
+        request.path === SERVICE_SEARCH || request.path.startsWith("/project/p1/service-stack")
+          ? Effect.fail(late)
+          : platform(() => ({ items: [] }))(request),
+      );
+      const hq = (key: ScopeKey | LinkKey, event: StreamEvent) =>
+        store.dispatch({ kind: "stream", key, now: 0, event });
+      for (const key of [linkKeys.hq(ORG), hqAppsScope(ORG)]) {
+        hq(key, { kind: "demand", demanded: true });
+        hq(key, { kind: "attempt" });
+        hq(key, { kind: "handshake" });
+        hq(key, { kind: "baseline-committed" });
+      }
+      const said = () => zeropsSilent.derive(readsOfState(store.state()), ORG);
+      const { fiber, link } = yield* running(store, fixture);
+      yield* TestClock.adjust(60_000);
+      yield* settle;
+      const graceEnds = () => graceOver(store.state()).forEach((input) => store.dispatch(input));
+      graceEnds();
+      expect(streamOf(store.state(), servicesScope(ORG)).failures).toBeGreaterThan(1);
+      expect(said()).toBe(false);
+      link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
+      yield* settle;
+      expect(said()).toBe(false);
+      yield* TestClock.adjust(60_000);
+      yield* settle;
+      graceEnds();
+      expect(said()).toBe(true);
+      hq(linkKeys.hq(ORG), { kind: "fault", fault: late, jitter: 0 });
+      expect(said()).toBe(false);
       yield* Fiber.interrupt(fiber);
     }),
 );
@@ -1476,7 +1608,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/zerops.ts | plainPathOf(scope) === undefined && → true &&
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | (detail?.zerops.path?.(owner) ?? "") → ""
 it.effect(
   "AD-PLAINLIST: A project's services stand from their plain read while every search hangs; breaks: a place or a vault waits seconds for Zerops' search",
   () =>
@@ -1485,6 +1617,24 @@ it.effect(
       link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
       yield* settle;
       expect(serviceNames(store, "p1")).toEqual(["api"]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | verified ?? (owed ? undefined : yield* takenAhead(scope)); → verified;
+it.effect(
+  "AD-SERVICES-ONCE: A project's services read ahead for its Mate's page are its listing's first read; breaks: opening a Mate asks Zerops for the same services twice at once",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, fiber, link, store } = yield* servicesListed(false);
+      link.demandDetail({ family: "service", listing: ROUTE_SERVICES, ownerId: "p1" });
+      link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
+      yield* settle;
+      expect(
+        fixture.requests.filter(({ path }) => path.startsWith("/project/p1/service-stack")),
+      ).toMatchObject([{ rest: true }]);
+      expect(serviceNames(store, "p1")).toEqual(["api"]);
+      expect(streamOf(store.state(), projectServicesScope(ORG, "p1")).phase).toBe("live");
       yield* Fiber.interrupt(fiber);
     }),
 );

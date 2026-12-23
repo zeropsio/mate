@@ -6,8 +6,8 @@
  * `refusal` says it, and the link reads live. HQ being away is a fact about this link, never
  * evidence about a Mate: what HQ said stands until a live HQ says otherwise.
  *
- * Only the menu's header says it, and only past {@link HQ_AWAY_BUDGET_MS}, longer than a deploy:
- * shorter, nothing on screen changes. A write goes by HQ's stream alone ({@link hqLineOf}), never
+ * Only the menu's header says it, and only past {@link HQ_AWAY_BUDGET_MS}: shorter, nothing on
+ * screen changes. A write goes by HQ's stream alone ({@link hqLineOf}), never
  * by the navigation: while the stream is lost it is answered at once ({@link hqAwayAnswer}). A link that has not answered here yet is not
  * away: HQ's HTTP API answers without the stream, so a write pressed before it first answers is
  * sent, and an outage then shows as that send's own fault.
@@ -28,10 +28,6 @@ export type HqLink =
 const LIVE: HqLink = { kind: "live" };
 
 /**
- * How long HQ may be away before the menu says so: a restart (an HQ deploy, 34–50 s) gets a
- * deploy's span with room; a link lost any other way is said sooner.
- */
-/**
  * Whether HQ's first answer is failing: the link is not live and it or the navigation keeps failing
  * past a first try's grace (`streamTrouble`). The menu's `unreachable` and the navigation's are this
  * one word, so a surface waiting on HQ's first answer stops waiting when the menu says HQ is away.
@@ -44,7 +40,12 @@ export function hqFirstAnswerFailing(read: ProjectionReads, orgId: string): bool
   );
 }
 
-export const HQ_AWAY_BUDGET_MS = { restarting: 120_000, unreachable: 30_000 } as const;
+/**
+ * How long HQ may be away before the menu says so: a restart (an HQ deploy, 34–50 s) gets a
+ * deploy's span with room; a link lost any other way is said past a blink, since what stands
+ * meanwhile may be old.
+ */
+export const HQ_AWAY_BUDGET_MS = { restarting: 120_000, unreachable: 5_000 } as const;
 
 export function hqLinkOf(read: ProjectionReads, orgId: string): HqLink {
   const link = read.stream(linkKeys.hq(orgId));

@@ -47,7 +47,7 @@ import type { ServiceValue } from "../../../zerops/projectServices.ts";
 import { hqAppsScope, knownStructure, knownAppDeploys } from "../../families/hqNavigation.ts";
 import { projectsScope } from "../../families/project.ts";
 import {
-  portRoutingsScope,
+  projectPortsScope,
   type PublicPortRoutingValue,
 } from "../../families/publicPortRouting.ts";
 import {
@@ -465,12 +465,12 @@ function portsOf(
   names: ReadonlyMap<string, string>,
   ips: PlaceIps,
 ): Pick<PlaceAddresses, "portsState" | "ports"> {
-  const scope = portRoutingsScope(orgId);
+  const scope = projectPortsScope(orgId, projectId);
   if (scopeFreshness(read, scope).unavailableReason !== undefined)
     return { portsState: "failed", ports: [] };
   if (read.coverage(scope) === "unknown") return { portsState: "reading", ports: [] };
   const rows: { id: string; value: PublicPortRoutingValue }[] = [];
-  for (const id of read.index("portRoutingProject", projectId)) {
+  for (const id of read.members(scope).ids) {
     const fact = read.fact("publicPortRouting", id);
     if (fact.kind === "known") rows.push({ id, value: fact.value });
   }

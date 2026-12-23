@@ -1,11 +1,12 @@
 /**
  * Zerops public port routings: each port a project opens straight to the internet on its own IP
- * address (a database client's way in), with who may connect. Observed by one registration pair
- * for the whole organization, as the domain routings are: the `listStream` hears a port opened or
- * gone, the `updateStream` its changes.
+ * address (a database client's way in), with who may connect. One project's, observed by a filtered
+ * registration pair while its Addresses page or a port write needs them: the `listStream` hears a
+ * port opened or gone, the `updateStream` its changes. Zerops has no plain read of them
+ * (`GET /project/{id}/public-port-routing` answers 404, 2026-12-23).
  *
- * The organization's search is refused to a viewer without organization read (as the domain
- * routings' is, read 2026-10-14): that refusal is this scope's alone.
+ * The search is refused to a viewer without organization read (as the domain routings' is, read
+ * 2026-10-14): that refusal is this listing's alone.
  *
  * @module data/families/publicPortRouting
  */
@@ -13,7 +14,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import type { FamilySpec } from "./spec.ts";
 
 /** One open port as its row says it. */
 export interface PublicPortRoutingValue {
@@ -56,24 +57,15 @@ const Row = Schema.Struct({
 });
 const decodeRow = Schema.decodeUnknownOption(Row);
 
-const organization = (orgId: string) => [{ name: "clientId", operator: "eq", value: orgId }];
+/** What a surface demands for one project's open ports. */
+export const PROJECT_PORTS_LISTING = "projectPorts";
 
 export const publicPortRoutingFamily: FamilySpec<"publicPortRouting"> = {
   family: "publicPortRouting",
   authority: "zerops",
-  scope: { source: "zerops", suffix: "portRoutings", leaving: "removed", demand: "navigation" },
-  indexes: [
-    /** The ports each project opens: one that left the listing opens none. */
-    {
-      name: "portRoutingProject",
-      keyOf: (value, listed) => (listed === "member" ? (value.projectId ?? null) : null),
-    },
-  ],
+  scope: { source: "zerops", suffix: "portRoutings", leaving: "removed", demand: "detail" },
   zerops: {
     entity: "public-port-routing",
-    membership: ({ orgId }) => organization(orgId),
-    updates: ({ orgId }) => organization(orgId),
-    refusedAlone: true,
     decode: (raw) =>
       Option.match(decodeRow(raw), {
         onNone: () => null,
@@ -95,7 +87,20 @@ export const publicPortRoutingFamily: FamilySpec<"publicPortRouting"> = {
         }),
       }),
   },
+  details: [
+    {
+      suffix: PROJECT_PORTS_LISTING,
+      leaving: "removed",
+      zerops: {
+        subscription: ({ orgId, ownerId }) => [
+          { name: "clientId", operator: "eq", value: orgId },
+          { name: "projectId", operator: "eq", value: ownerId },
+        ],
+      },
+    },
+  ],
 };
 
-export const portRoutingsScope = (orgId: string): ScopeKey =>
-  scopeOf(publicPortRoutingFamily, orgId);
+/** One project's open ports: every member of it is one. */
+export const projectPortsScope = (orgId: string, projectId: string): ScopeKey =>
+  `zerops:${orgId}:${PROJECT_PORTS_LISTING}:${projectId}`;

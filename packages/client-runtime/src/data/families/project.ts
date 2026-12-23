@@ -205,6 +205,7 @@ export const projectFamily: FamilySpec<"project"> = {
       suffix: "project",
       leaving: "absent-unverified",
       member: true,
+      beyondListing: true,
       zerops: {
         path: ({ ownerId }) => `/project/${encodeURIComponent(ownerId ?? "")}`,
         items: (answer) =>

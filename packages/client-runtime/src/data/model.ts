@@ -314,4 +314,5 @@ export type ReadKey =
   | `stream:${StreamKey}`
   | `operation:${string}`
   | `hq-delivery:${string}`
-  | `covering:${string}`;
+  | `covering:${string}`
+  | `unanswered:${LinkKey}`;

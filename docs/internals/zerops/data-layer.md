@@ -38,8 +38,9 @@ transport failure and elapsed time prove neither.
 Adapters normalize source evidence; the reducer alone admits and orders it. Commit a baseline
 atomically, then admit newer input buffered while it was read. Fence obsolete attempts and closed
 account lifetimes. Scope a damaged or refused read to the evidence it affects. A scope is current
-by its own baseline on an open connection; another scope still reading on that connection holds
-nothing back. Keep known values
+by its own baseline on an open connection; another scope still reading, or failing, on that connection
+holds nothing back: each of the organization's lists is registered and tried again alone, and a read
+by id waits for none of them, since Zerops' search is late by nature. Keep known values
 through transient failures; withhold protected values when access is unverified and purge them on
 an authoritative denial.
 Whole-value replacement requires complete evidence for that identity; partial input preserves
@@ -52,8 +53,10 @@ empty or wrong. Hold detail only while a consumer or an accepted operation
 needs it; share demand and release it at the last holder, at the end of the turn it let go in: a
 view rebuilt by an answer holds again in that turn, and what it held is not read again. One
 question has one read: a project's own listing is not asked while a demanded listing of several
-projects covers it, and a connection opening waits for a list's first read instead of cutting it
-off. A view's demand opens when the view is
+projects covers it, a connection opening waits for a list's first read instead of cutting it
+off, and what the route read ahead is the first read of the listing that takes it over; that listing is
+read once more when its registrations stand, for what changed in between. A registration asks for no
+rows where another read is the baseline. A view's demand opens when the view is
 shown and never while it is only rendered: React may hold a render or throw it away. Forgetting returns released detail to
 unknown; it never claims deletion. The last release forgets detail unless its family declares it
 kept for reuse (a return, a remount, a sampled freshness); the account's end forgets the rest.
@@ -104,7 +107,10 @@ detail demand for the same ID cannot start another read.
 
 The viewer's link to an organization's HQ is one value, derived once (`hqLink`): live, restarting since
 (the stream ended as planned and the next did not open), or unreachable since. The menu's header says
-it, and only past its budget (longer than an HQ deploy); a route waiting on HQ quotes the same line.
+it, and only past its budget: longer than an HQ deploy where HQ ended the stream as planned, 5 s where it
+was lost, since what stands meanwhile may be old. A route waiting on HQ quotes the same line.
+The account line says Zerops isn't answering only when a read by id a screen holds failed twice while
+HQ's link is live (`zeropsSilent`); a failing search is never said there.
 No other surface reads HQ's stream status to decide what it draws of what HQ said; only HQ's refusal,
 its own answer, is said at once. HQ being away is never evidence about a Mate: a row keeps what HQ last
 said, and changes only on an affirmative observation (a live HQ's verdict, the Mate's own socket).

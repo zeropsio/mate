@@ -2380,7 +2380,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     restricted: ["derivePublicRoutes"],
     inputs: {
       reader: `${PROJECTIONS}/place/applicationPlaces.ts`,
-      families: ["publicRouting", "routingProject", "publicPortRouting", "portRoutingProject"],
+      families: ["publicRouting", "routingProject", "publicPortRouting"],
       fields: ["service.subdomainAccess"],
     },
     wireTypes: [

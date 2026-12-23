@@ -625,7 +625,7 @@ export function ZeropsGitPage() {
       : codeStandingSentence(selectedApp?.name ?? "Project", selectedStanding.standing);
   const readAgain = () => {
     retryAccount?.();
-    if (inventory?.error || accountTrouble?.trouble) accountTrouble?.retry();
+    accountTrouble?.retry();
   };
   const openChange = (appId: string, number: number) => {
     void navigate({

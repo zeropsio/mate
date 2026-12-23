@@ -89,6 +89,7 @@ export const processFamily: FamilySpec<"process"> = {
       notBalancer,
     ],
     updates: ({ orgId }) => [organization(orgId), notBalancer],
+    updatesNewest: 200,
     decode: (raw) => {
       const value = readActivityProcess(raw);
       return value === undefined ? null : { id: value.id, value, version: versionOf(raw) };

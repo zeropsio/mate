@@ -10,7 +10,6 @@ import {
   type HqAppValue,
   type HqStructureValue,
 } from "../families/hqNavigation.ts";
-import { portRoutingsScope } from "../families/publicPortRouting.ts";
 import {
   routingsAheadScope,
   routingsScope,
@@ -655,7 +654,6 @@ const kanboard = (outside?: { readonly address: string | null }): ReadonlyArray<
     ...routings({
       r1: serving("prod", "prod-kanboard", 4001, "kanboard-84d8-4001.prg1.zerops.app", false),
     }),
-    ...baselined(portRoutingsScope(ORG), []),
     ...navigated(app, {
       createdAt: "2026-12-01T23:28:00Z",
       contents: { empty: false, deletingProjectIds: [] },
@@ -828,7 +826,6 @@ it("PJ26: A domain may point only at a web port, and only a port the service may
       ],
     }),
     ...routings({}),
-    ...baselined(portRoutingsScope(ORG), []),
   ];
   const shown = placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), {
     orgId: ORG,
@@ -897,7 +894,6 @@ const shop = ({
       services: [...parts("shop-prod", production), ...parts("shop-stage", stage)],
     }),
     ...routings(serves),
-    ...baselined(portRoutingsScope(ORG), []),
     ...navigated(app, structure),
   ];
 };

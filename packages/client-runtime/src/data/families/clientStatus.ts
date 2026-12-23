@@ -1,10 +1,10 @@
 /**
- * Zerops' word that an organization's balance moved (`client-status`, listed and pushed for the
- * organization, as the Zerops GUI observes it): read by no screen, only as the signal to read the
- * balance again (`organizationBalance`'s `refreshOn`). Its rows are no balance: Zerops lists more
+ * Zerops' word that an organization's balance moved (`client-status`, observed for the organization
+ * as the Zerops GUI does, only while its balance is shown): read by no screen, only as the signal to
+ * read the balance again (`organizationBalance`'s `refreshOn`). Its rows are no balance: Zerops lists more
  * than one row per organization, an old promo credit beside the current one, under their own ids,
  * in no promised order (measured 2026-12-11: two rows, their `_version` equal),
- * and a charge pushes the whole row under a new id, then lists it in and the old one out.
+ * and a charge pushes the whole row under a new id.
  *
  * @module data/families/clientStatus
  */
@@ -44,11 +44,15 @@ const decodeFrame = Schema.decodeUnknownOption(Frame);
 export const clientStatusFamily: FamilySpec<"clientStatus"> = {
   family: "clientStatus",
   authority: "zerops",
-  scope: { source: "zerops", suffix: "client-status", leaving: "removed", demand: "navigation" },
-  zerops: {
-    entity: "client-status",
-    membership: ({ orgId }) => [{ name: "clientId", operator: "eq", value: orgId }],
-    updates: ({ orgId }) => [{ name: "clientId", operator: "eq", value: orgId }],
+  scope: { source: "zerops", suffix: "client-status", leaving: "removed", demand: "detail" },
+  zeropsQuery: {
+    path: "/client-status/search",
+    body: ({ orgId }) => ({
+      search: [{ name: "clientId", operator: "eq", value: orgId }],
+      sort: [],
+      wsOutputType: "updateStream",
+    }),
+    frames: "rows",
     decode: (raw) =>
       Option.match(decodeFrame(raw), {
         onNone: () => null,
@@ -62,13 +66,12 @@ export const clientStatusFamily: FamilySpec<"clientStatus"> = {
           version: null,
         }),
       }),
-    // A member Zerops shows no finances to keeps everything else, however Zerops refuses them.
-    refusedAlone: "any-refusal",
   },
 };
 
-export const clientStatusScope = (orgId: string): ScopeKey => scopeOf(clientStatusFamily, orgId);
+export const clientStatusScope = (orgId: string): ScopeKey =>
+  scopeOf(clientStatusFamily, orgId, orgId);
 
-/** Whether a row pushed or let go says the organization's balance moved. */
+/** Whether a pushed row says the organization's balance moved. */
 export const balanceMoved = (orgId: string, row: Row): boolean =>
   row.family === "clientStatus" && row.value.organizationId === orgId;

@@ -3,12 +3,13 @@
  * (`families/project.ts`): read only while a screen holds that row's detail
  * (`{ family: "project", listing: "project" }`), since a listing row names at most the viewer's.
  * Retained grants stay visible while the row is read again; `status` says whether a read is under
- * way, answered or failed — never the absence of grants.
+ * way, answered or failed — never the absence of grants. An own row read before Zerops took up the
+ * projects' changes may lack one, so none is ready until the projects' own scope is live.
  *
  * @module data/projections/projectGrants
  */
 import { detailScopeOf } from "../demand.ts";
-import type { ProjectValue } from "../families/project.ts";
+import { projectsScope, type ProjectValue } from "../families/project.ts";
 import type { StreamKey } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
@@ -17,7 +18,7 @@ export interface ProjectGrantsRead {
   /** Everybody's grants as the own row last named them; `undefined` until one did. */
   readonly grants: ProjectValue["userRoles"];
   /**
-   * `ready` once the held own row answered; `failed` while its read faults, or its owner refused
+   * `ready` once the held own row answered while its changes are followed; `failed` while its read faults, or its owner refused
    * or withheld it.
    */
   readonly status: "loading" | "ready" | "failed";
@@ -47,8 +48,7 @@ export const projectsGrants: Projection<
           case "withheld":
             break;
         }
-        // A link opening again keeps the fault it lost its socket with until every family of it is
-        // listed: this project's own row answers sooner.
+        // A link opening again keeps the fault it lost its socket with until its receiver is open.
         const linkDown =
           link !== null &&
           link.fault !== null &&
@@ -67,7 +67,9 @@ export const projectsGrants: Projection<
             grants,
             status: failing
               ? "failed"
-              : grants !== undefined && stream.phase === "live"
+              : grants !== undefined &&
+                  stream.phase === "live" &&
+                  read.stream(projectsScope(orgId)).phase === "live"
                 ? "ready"
                 : "loading",
           },

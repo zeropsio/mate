@@ -292,13 +292,23 @@ export const creditReadGenerationAtom = Atom.family((orgId: string) =>
 
 /**
  * The organization's balance is read while anything showing it is observed: billing answers it once,
- * and again on each word of its change.
+ * and again on each word of its change, which Zerops is heard for meanwhile.
  */
 const balanceDemandAtom = Atom.family((orgId: string) =>
   Atom.make((get) => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId !== orgId) return;
     get.onObserved(() => account.demandDetail({ family: "organizationBalance", ownerId: orgId }));
+    get.onObserved(() => account.demandDetail({ family: "clientStatus", ownerId: orgId }));
+  }),
+);
+
+/** How long the organization's projects last on its credit, observed while a reader shows it. */
+const projectStatusDemandAtom = Atom.family((orgId: string) =>
+  Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId !== orgId) return;
+    get.onObserved(() => account.demandDetail({ family: "projectStatus", ownerId: orgId }));
   }),
 );
 
@@ -323,6 +333,7 @@ export const organizationBillingAtom = Atom.family((orgId: string) =>
     const account = get(accountReadsAtom);
     if (account === null || account.orgId !== orgId) return BILLING_READING;
     get(balanceDemandAtom(orgId));
+    get(projectStatusDemandAtom(orgId));
     return get(account.data.project(organizationBilling, orgId));
   }).pipe(Atom.withLabel(`data:organization-billing:${orgId}`)),
 );
@@ -337,6 +348,7 @@ export const projectsCreditAtom = Atom.family((projectIds: string) =>
   Atom.make((get): ProjectCredit => {
     const account = get(accountReadsAtom);
     if (account === null || account.orgId === null || projectIds === "") return NO_PROJECT_CREDIT;
+    get(projectStatusDemandAtom(account.orgId));
     const ids = projectIds.split(",").sort();
     return get(account.data.project(projectsCredit, { orgId: account.orgId, projectIds: ids }));
   }).pipe(Atom.withLabel(`data:projects-credit:${projectIds}`)),

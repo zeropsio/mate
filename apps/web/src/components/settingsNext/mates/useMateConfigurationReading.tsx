@@ -12,7 +12,6 @@ import { useMateRow } from "~/zerops/useMateRow";
 import { mateNoComputer } from "../../zerops/useMateSetUpPress";
 import { projectMates, type ProjectMate } from "@t3tools/client-runtime/data/projections/mate";
 import { mateWorkMarks, type MateWorkMark } from "@t3tools/client-runtime/data/projections/work";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import type { MateSignInStanding } from "@t3tools/client-runtime/zerops/mateSignIn";
 import {
   mateComingChip,
@@ -50,6 +49,9 @@ import { useHeldZeropsDetailCandidates } from "~/zerops/useZeropsCandidates";
 
 import { isComingMate, settingsMateRowReading } from "./mates.logic";
 
+/** A project's held row (`useHeldCandidate`); undefined where none is held. */
+type HeldCandidate = ReturnType<typeof useHeldCandidate>;
+
 type ConfigurationStatus = {
   readonly connection: MateConnection | undefined;
   /** Up as the Mate's row says it (`mateRow.up`). */
@@ -83,7 +85,7 @@ const NO_WORK_MARKS = Atom.make<Readonly<Record<string, MateWorkMark>>>({});
 /** The Mate's state, on its page and on its rows: never its Work, which its rows' marks say. */
 function useSettingsMateState(
   projectId: string,
-  candidate: ZeropsCandidate | undefined,
+  candidate: HeldCandidate,
   name: string,
   signIn: MateSignInStanding,
   configuration?: ConfigurationStatus,
@@ -168,7 +170,7 @@ function useSettingsMateState(
 export function useMateConfigurationReading(
   member: ProjectMate,
   projectId: string,
-  candidate: ZeropsCandidate | undefined,
+  candidate: HeldCandidate,
   environmentId: EnvironmentId | undefined,
   organization: string | undefined,
   { page = false }: { readonly page?: boolean } = {},
@@ -180,8 +182,8 @@ export function useMateConfigurationReading(
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const pauseTime =
     pausedUntil === undefined ? undefined : formatUpcomingTimestamp(pausedUntil, timestampFormat);
-  const tabOfflineSince = useMateOfflineSince(projectId, candidate?.key);
-  const hqOfflineSince = useMateHqOfflineSince(projectId);
+  const tabOfflineSince = useMateOfflineSince(projectId, candidate?.key, candidate?.presence);
+  const hqOfflineSince = useMateHqOfflineSince(projectId, candidate?.presence);
   const row = useMateRow(projectId);
   const { up } = row;
   // A row says a Mate is away only while it is not up: its page says what this tab's link sees.
@@ -226,7 +228,7 @@ export function useMateConfigurationReading(
 function useSettingsMateRowReading(
   member: ProjectMate,
   projectId: string,
-  candidate: ZeropsCandidate | undefined,
+  candidate: HeldCandidate,
 ) {
   const { name, face, person, chip, version } = useMateConfigurationReading(
     member,
@@ -253,7 +255,7 @@ type MateRowRead =
   | ({
       readonly coming: false;
       /** Its held row, whose menu offers its stopped operation's presses. */
-      readonly candidate: ReturnType<typeof useHeldCandidate>;
+      readonly candidate: HeldCandidate;
     } & ReturnType<typeof useSettingsMateRowReading>)
   | ({ readonly coming: true } & Pick<
       ReturnType<typeof useComingMateReading>,

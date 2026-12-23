@@ -8,7 +8,13 @@
  * @module data/demand
  */
 import { FAMILIES, familySpec } from "./families/index.ts";
-import { scopeOf, type AnyFamilySpec, type ScopeOwner, type SearchTerms } from "./families/spec.ts";
+import {
+  scopeOf,
+  type AnyFamilySpec,
+  type ScopeOwner,
+  type SearchSort,
+  type SearchTerms,
+} from "./families/spec.ts";
 import type { Family, ScopeKey } from "./model.ts";
 
 export interface Registration {
@@ -18,6 +24,9 @@ export interface Registration {
   readonly role: "membership" | "updates";
   readonly path: string;
   readonly search: SearchTerms;
+  readonly sort: ReadonlyArray<SearchSort>;
+  /** A membership's page, or the newest rows an update stream is registered over. */
+  readonly limit?: number;
 }
 
 /**
@@ -115,6 +124,7 @@ export function makeDetailDemands(options: {
 
 /** A whole organization's search: the platform answers up to this many rows in one page. */
 export const ORGANIZATION_SEARCH_LIMIT = 2000;
+const NEWEST_FIRST: ReadonlyArray<SearchSort> = [{ name: "created", ascending: false }];
 
 /** The Zerops registrations for the organization's navigation and the details demanded now. */
 function zeropsRegistrations(
@@ -123,14 +133,23 @@ function zeropsRegistrations(
   details: ReadonlyArray<DetailDemand>,
 ): ReadonlyArray<Registration> {
   const pair = (spec: AnyFamilySpec, owner: ScopeOwner): Registration[] => {
-    if (spec.zerops === undefined) return [];
+    if (spec.zerops?.updates === undefined) return [];
     const scope =
       owner.ownerId === null ? scopeOf(spec, orgId) : scopeOf(spec, orgId, owner.ownerId);
     const path = `/${spec.zerops.entity}/search`;
     // Updates register before membership: an update racing the baseline is caught, never lost.
     const membership = spec.zerops.membership;
     return [
-      { scope, family: spec.family, role: "updates", path, search: spec.zerops.updates(owner) },
+      {
+        scope,
+        family: spec.family,
+        role: "updates",
+        path,
+        search: spec.zerops.updates(owner),
+        ...(spec.zerops.updatesNewest === undefined
+          ? { sort: [] }
+          : { sort: NEWEST_FIRST, limit: spec.zerops.updatesNewest }),
+      },
       ...(membership === undefined
         ? []
         : [
@@ -140,6 +159,8 @@ function zeropsRegistrations(
               role: "membership" as const,
               path,
               search: membership(owner),
+              sort: [],
+              limit: ORGANIZATION_SEARCH_LIMIT,
             },
           ]),
     ];

@@ -32,9 +32,13 @@ function sourceOf(read: ProjectionReads, orgId: string): WorkSource {
   const refusal = [link, running].find((stream) => stream.phase === "refused");
   if (refusal !== undefined) return { kind: "refused", reason: refusalReason(refusal) };
   if (link.phase === "live" && running.phase === "live") return { kind: "observing" };
-  // Catching up is the streams' own word: a link retrying or repairing its session, a scope an
-  // attempt already registered left stale. The first connect is not.
-  if (CATCHING_UP.has(link.phase) || (running.phase === "stale" && running.generation > 0))
+  // Catching up is the streams' own word: a link or the scope retrying or repairing its session, a
+  // scope an attempt already registered left stale. The first connect is not.
+  if (
+    CATCHING_UP.has(link.phase) ||
+    CATCHING_UP.has(running.phase) ||
+    (running.phase === "stale" && running.generation > 0)
+  )
     return { kind: "catching-up" };
   return { kind: "establishing" };
 }

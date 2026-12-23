@@ -30,15 +30,17 @@ export function ProjectCreditLine({
   /** The surface's own line layout (a card's header, a page's column). */
   readonly className?: string;
 }): JSX.Element | null {
-  const credit = useAtomValue(projectsCreditAtom([...projectIds].sort().join(",")));
+  const readsBilling = mayReadBilling(useZeropsSessionOptional()?.activeOrganization?.roleCode);
+  const credit = useAtomValue(
+    projectsCreditAtom(readsBilling ? [...projectIds].sort().join(",") : ""),
+  );
   const project = useAtomValue(
     credit.stop === null ? NO_PROJECT : listedProjectAtom(credit.stop.projectId),
   );
   const { addCredit } = useCreditOffers();
   const orgId = useAccountDataOptional()?.orgId ?? null;
-  const readsBilling = mayReadBilling(useZeropsSessionOptional()?.activeOrganization?.roleCode);
   const stop = credit.stop;
-  if (!readsBilling || stop === null) return null;
+  if (stop === null) return null;
   return (
     <p
       className={cn(

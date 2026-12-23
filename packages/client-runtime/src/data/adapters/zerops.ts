@@ -1,24 +1,24 @@
 /**
  * Zerops, a fixed source: one receiver per account, organization and renderer
  * carries the organization's navigation registrations (`demand.ts`). An attempt opens the
- * receiver, starts reading frames before it registers anything, then registers each scope —
- * updates first — and commits the membership answer as that scope's baseline. Frames that arrive
- * while a baseline is read are staged by the reducer and replayed after it. A receiver slow to open
- * does not hold the first menu: a family with a `firstRead` is read as the attempt starts, and
- * past {@link SLOW_RECEIVER_MS} each other scope never read yet is read once over REST. The receiver
- * registers the scope once that read ended, never cutting it, and the registration's answer
- * replaces it. After an outage
+ * receiver, starts reading frames before it registers anything, then registers each scope alone:
+ * updates first, then the membership answer commits as that scope's baseline. Frames that arrive
+ * while a baseline is read are staged by the reducer and replayed after it. The link is live once
+ * its receiver is open: a search that fails leaves its own scope to ask again, on the one retry
+ * policy, and holds back no other scope and no read by id. A family with a `firstRead` is read as
+ * the attempt starts, before the receiver opens. After an outage of the socket
  * nothing is replayed by Zerops: the next attempt registers again and its answers are the truth;
  * what went missing meanwhile is not invented.
  *
  * The credential is proven by answers, never by the socket: a socket outlives a revoked token and
  * its pongs go on. A read the attempt makes that answers 401 ends the
- * attempt, and the supervisor repairs the session; a project taken from the viewer ends it too,
+ * attempt, and the supervisor repairs the session; the same scope answering 401 again after that
+ * repair is refused alone. A project taken from the viewer ends it too,
  * for the other scopes never say what it took away: the next attempt registers every scope again
  * and its answers are the truth.
  *
- * The adapter only translates and classifies. It retries only a dropped `firstRead`: an attempt ends
- * by failing, and the supervisor decides what follows.
+ * The adapter only translates and classifies; an attempt ends by failing, and the supervisor
+ * decides what follows.
  *
  * @module data/adapters/zerops
  */
@@ -48,7 +48,13 @@ import {
   viewerMembershipChanged,
   viewerMembershipMissed,
 } from "../families/clientUser.ts";
-import { familySpec, listsAllOf, scopeListing, scopeSpec } from "../families/index.ts";
+import {
+  aheadTakerOf,
+  familySpec,
+  listsAllOf,
+  scopeListing,
+  scopeSpec,
+} from "../families/index.ts";
 import { organizationUserFamily } from "../families/organizationUser.ts";
 import { projectsScope } from "../families/project.ts";
 import { servicesScope } from "../families/service.ts";
@@ -96,8 +102,8 @@ interface ZeropsLink {
 
 /** Today's receiver (socket, web-socket login, REST client) behind the adapter, or a fixture. */
 export interface ZeropsWire {
-  /** Opens a receiver; `loggedIn` runs once its web-socket login answered. */
-  readonly open: (loggedIn: () => void) => Effect.Effect<ZeropsLink, StreamFault, Scope.Scope>;
+  /** Opens a receiver. */
+  readonly open: () => Effect.Effect<ZeropsLink, StreamFault, Scope.Scope>;
   /**
    * The read this session verifies itself with (`/user/info`), answered or still under way: its
    * answer, and when (wall ms).
@@ -105,11 +111,6 @@ export interface ZeropsWire {
   readonly held?: (
     path: string,
   ) => Effect.Effect<{ readonly body: unknown; readonly atMs: number }, StreamFault> | undefined;
-  /**
-   * The session's REST reads, which need no receiver: a first baseline is read here while a slow
-   * receiver still opens ({@link SLOW_RECEIVER_MS}).
-   */
-  readonly rest?: Pick<ZeropsLink, "post">;
   /**
    * A plain REST `GET` on the session's own client, with no receiver opened: what a detail read
    * ahead (`DetailListing.ahead`) is sent over, so the socket's login never holds it back. A 403 or
@@ -120,16 +121,6 @@ export interface ZeropsWire {
   ) => Effect.Effect<{ readonly status: number; readonly body: unknown }, StreamFault>;
 }
 
-/**
- * How long an attempt waits for each step of its receiver — the web-socket login, then the socket —
- * before it reads the organization's first baselines over REST. A healthy step takes well under a
- * few hundred ms; a stalled login has taken 7–10 s, and every listing waited behind it. Past this,
- * reading a listing twice (once now, once as the receiver's registration answer) costs less than
- * an empty menu. A receiver whose login answered is on its way, so a busy tab that hears of both
- * late does not read beside it.
- */
-const SLOW_RECEIVER_MS = 1_000;
-
 /** A plain first read ends here, unanswered: its scope's registration waits for it to end. */
 const PLAIN_READ_LIMIT_MS = 10_000;
 /** How often a plain first read whose connection dropped is asked again, and after how long. */
@@ -139,7 +130,7 @@ const PLAIN_READ_RETRY_MS = 500;
 /**
  * The handshake of the link and of every scope on its receiver: none has a deadline of its own.
  * While the receiver answers its heartbeat, a listing not answered yet is slow, not gone: given up,
- * it would end the attempt and every listing would be asked for again, of a platform already slow.
+ * it would be asked for again, of a platform already slow.
  * The receiver's end, or the request's own failure, ends the wait.
  */
 const ON_OPEN_RECEIVER: StreamEvent = {
@@ -229,6 +220,8 @@ function plainPathOf(scope: ScopeKey) {
 /** How soon a followed member is read again, at least and at most (`DetailListing.follow`). */
 const FOLLOW_MIN_MS = 1_000;
 const FOLLOW_MAX_MS = 10_000;
+/** How long what a read ahead answered still is the first read of the listing taking it over. */
+const AHEAD_ANSWERS_MS = 5_000;
 
 /** Each row its family decodes; a damaged row is refused alone, its neighbours admitted. */
 function rowsOf(family: Family, raw: ReadonlyArray<unknown>): ReadonlyArray<Row> {
@@ -249,13 +242,6 @@ function rowsOf(family: Family, raw: ReadonlyArray<unknown>): ReadonlyArray<Row>
         ];
   });
 }
-
-/** A registration the owner refused to this viewer alone: its scope's, never the link's. */
-interface RefusedAlone {
-  readonly refusedAlone: StreamFault;
-}
-const isRefusedAlone = (answer: unknown): answer is RefusedAlone =>
-  typeof answer === "object" && answer !== null && "refusedAlone" in answer;
 
 const corrupt = (message: string): StreamFault => ({ outcome: "transient", message });
 
@@ -336,6 +322,8 @@ export function zeropsNavigationLink(options: {
         });
       return answer;
     });
+  /** What a read ahead answered for the listing that takes it over (`aheadTakerOf`), and when. */
+  const answeredAhead = new Map<ScopeKey, { readonly body: unknown; readonly atMs: number }>();
   /** Each detail read ahead over plain REST, by scope, while its read is under way. */
   const readingAhead = new Map<
     ScopeKey,
@@ -429,6 +417,11 @@ export function zeropsNavigationLink(options: {
         );
         return;
       }
+      if (answer.status === 200 && detail.aheadOf !== undefined)
+        answeredAhead.set(aheadTakerOf(scope)!, {
+          body: answer.body,
+          atMs: yield* Clock.currentTimeMillis,
+        });
       if (answer.status !== 200 || coveredWhole()) return;
       const listed = items(answer.body, owner);
       if (listed === undefined) return;
@@ -473,6 +466,7 @@ export function zeropsNavigationLink(options: {
   /** Our own write or a push may have moved a sampled value: what was read of it answers no demand. */
   const forgetSample = (scope: ScopeKey) => {
     sampledAt.delete(scope);
+    answeredAhead.delete(scope);
     if (scope === membershipScope) verifying = undefined;
   };
   // The membership the session shows arrives before either the receiver or the REST roster. Commit
@@ -606,54 +600,6 @@ export function zeropsNavigationLink(options: {
   // changed generation of its navigation scope (manual retry / changed input) permits it again.
   const refusedPairs = new Map<ScopeKey, number>();
 
-  /**
-   * A navigation scope never read in this account's lifetime, read once over REST while the
-   * receiver is slow to open. Its answer commits as the scope's first baseline under the
-   * generation it had before the receiver registered anything: the receiver's own registration
-   * waits for this read, then moves the scope to a new generation, and its answer replaces this
-   * one as a fresh baseline would. It never makes a scope live, and a failure says nothing: the
-   * registration is the scope's authority. `null` for a scope that needs no such read.
-   */
-  const readFirstBaseline = (
-    rest: Pick<ZeropsLink, "post">,
-    scope: ScopeKey,
-  ): Effect.Effect<void> | null => {
-    const registration = registrations.find(
-      (entry) => entry.scope === scope && entry.role === "membership",
-    );
-    const { phase, generation } = streamOf(store.state(), scope);
-    if (
-      registration === undefined ||
-      phase === "refused" ||
-      (store.state().memberships.get(scope)?.coverage ?? "unknown") !== "unknown"
-    )
-      return null;
-    return rest
-      .post(registration.path, {
-        search: registration.search,
-        sort: [],
-        limit: ORGANIZATION_SEARCH_LIMIT,
-      })
-      .pipe(
-        Effect.map((answer) => {
-          const list = Option.getOrUndefined(decodeList(answer));
-          if (list === undefined) return;
-          const rows = rowsOf(registration.family, list.items);
-          // Its directives wait for the registration's own baseline, which has a receiver.
-          store.dispatch({
-            kind: "baseline-commit",
-            scope,
-            generation,
-            via: "zerops-read",
-            members: membersOf(list.items),
-            rows,
-            partial: partialAnswer(list.items, rows, list.totalHits),
-          });
-        }),
-        Effect.ignore,
-      );
-  };
-
   /** The viewer's active membership here, as their own `/user/info` says it; `null` without one. */
   const activeViewer = (): FirstReadViewer | null => {
     const user = readsOfState(store.state()).fact("organizationUser", orgId);
@@ -668,8 +614,9 @@ export function zeropsNavigationLink(options: {
 
   /**
    * The plain first read of a navigation scope whose family declares one
-   * (`ZeropsFamilySource.firstRead`), started with the attempt. It commits as
-   * {@link readFirstBaseline} does. `null` if the scope was read before, or if the viewer, who
+   * (`ZeropsFamilySource.firstRead`). Its answer commits under the generation the scope has before
+   * its registration, which waits for this read and whose answer replaces it as a fresh baseline
+   * would. It never makes a scope live, and a failure says nothing. `null` if the scope was read before, or if the viewer, who
    * decides which rows are theirs, is not known.
    */
   const readPlainFirst = (scope: ScopeKey): Effect.Effect<void> | null => {
@@ -713,67 +660,30 @@ export function zeropsNavigationLink(options: {
     );
   };
 
+  /**
+   * The scopes whose last answer was a 401 the session was repaired for: another is about that
+   * scope, not the session (a member without organization read), and repairs nothing.
+   */
+  const unauthorized = new Set<ScopeKey>();
   const attempt = (): Effect.Effect<never, StreamFault, Scope.Scope> =>
     Effect.gen(function* () {
       const attemptScope = yield* Effect.scope;
-      let loggedIn = false;
-      let opened = false;
-      const rest = options.wire.rest;
-      /** Each first baseline read over REST this attempt began, by the scope it reads. */
+      /** Each plain first read this attempt began, by the scope it reads. */
       const firstReads = new Map<ScopeKey, Fiber.Fiber<void>>();
-      const beginFirstRead = (scope: ScopeKey, read: Effect.Effect<void>) =>
-        Effect.map(Effect.forkIn(read, attemptScope), (fiber) => void firstReads.set(scope, fiber));
       yield* Effect.forEach(
         scopes,
         (scope) => {
           const read = readPlainFirst(scope);
-          return read === null ? Effect.void : beginFirstRead(scope, read);
+          return read === null
+            ? Effect.void
+            : Effect.map(
+                Effect.forkIn(read, attemptScope),
+                (fiber) => void firstReads.set(scope, fiber),
+              );
         },
         { discard: true },
       );
-      if (rest !== undefined)
-        yield* Effect.sleep(SLOW_RECEIVER_MS).pipe(
-          Effect.andThen(
-            Effect.suspend(() => (loggedIn ? Effect.sleep(SLOW_RECEIVER_MS) : Effect.void)),
-          ),
-          // Each read takes its scope's generation as it is built, in the same step as this
-          // check: once the receiver opened, its registrations own every scope.
-          Effect.andThen(
-            Effect.suspend(() =>
-              Effect.forEach(
-                opened
-                  ? []
-                  : scopes.flatMap((scope) => {
-                      const read = readFirstBaseline(rest, scope);
-                      if (read === null) return [];
-                      const plain = firstReads.get(scope);
-                      // A plain read still under way is searched for only if it brings no list.
-                      return [
-                        {
-                          scope,
-                          read:
-                            plain === undefined
-                              ? read
-                              : Effect.andThen(
-                                  Fiber.await(plain),
-                                  Effect.suspend(
-                                    () => readFirstBaseline(rest, scope) ?? Effect.void,
-                                  ),
-                                ),
-                        },
-                      ];
-                    }),
-                ({ scope, read }) => beginFirstRead(scope, read),
-                { discard: true },
-              ),
-            ),
-          ),
-          Effect.forkIn(attemptScope),
-        );
-      const link = yield* options.wire.open(() => {
-        loggedIn = true;
-      });
-      opened = true;
+      const link = yield* options.wire.open();
       const signal = (target: LinkKey | ScopeKey, event: StreamEvent) =>
         Effect.map(Clock.currentTimeMillis, (now) =>
           store.dispatch({ kind: "stream", key: target, now, event }),
@@ -782,18 +692,41 @@ export function zeropsNavigationLink(options: {
       // has since replaced carries the old one, and the reducer fences it out.
       const generations = new Map<ScopeKey, number>();
       const generationOf = (scope: ScopeKey) => generations.get(scope) ?? -1;
+      /** Settled once a navigation scope's registration first stands, or is refused. */
       const navigationReady = new Map(scopes.map((scope) => [scope, Deferred.makeUnsafe<void>()]));
+      /** Wakes a navigation scope's own loop (`observeNavigation`), to look whether it is asked. */
+      const asks = new Map(
+        yield* Effect.forEach(scopes, (scope) =>
+          Effect.map(Queue.sliding<void>(1), (queue) => [scope, queue] as const),
+        ),
+      );
+      const askAgain = (scope: ScopeKey) => {
+        const queue = asks.get(scope);
+        if (queue !== undefined) Queue.offerUnsafe(queue, undefined);
+      };
       /** What ends this attempt from its side work: the credential refused, or access changed. */
       const ended = yield* Deferred.make<never, StreamFault>();
       /**
-       * A read beside the frames whose credential no longer passes ends the attempt: the session
-       * and access are the link's. A read that fails transiently is tried again alone; one the
-       * owner refuses is its own.
+       * A read for `scope` that failed. A credential that no longer passes ends the attempt, for the
+       * session is the link's; the same scope answering so again after that repair is refused
+       * alone, as any other refusal is. A transient failure leaves the scope to ask again alone.
        */
-      const sessionEnds = (fault: StreamFault): Effect.Effect<void> =>
-        fault.outcome === "recoverable-session" || fault.outcome === "authoritative-denial"
-          ? Deferred.fail(ended, fault)
-          : Effect.void;
+      const failed = (scope: ScopeKey, fault: StreamFault): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          if (fault.outcome === "recoverable-session" && !unauthorized.has(scope)) {
+            unauthorized.add(scope);
+            return yield* Deferred.fail(ended, fault);
+          }
+          yield* signal(scope, {
+            kind: "fault",
+            fault:
+              fault.outcome === "recoverable-session"
+                ? { outcome: "authoritative-denial", message: fault.message }
+                : fault,
+            jitter: yield* Random.next,
+          });
+          askAgain(scope);
+        });
 
       /**
        * The runtime work a reduction asks for, run beside the frames, never blocking them. A read
@@ -806,15 +739,18 @@ export function zeropsNavigationLink(options: {
         denial: "ends" | "kept" = "ends",
       ): Effect.Effect<void> =>
         Effect.forEach(directives, (directive) => {
-          if (directive.kind === "resolve-rows") return resolveRows(directive.key, directive.ids);
+          if (directive.kind === "resolve-rows")
+            return resolveRows(directive.key, directive.ids).pipe(
+              Effect.catch((fault) => failed(directive.key, fault)),
+            );
           if (directive.kind === "verify-absence")
             return Effect.flatMap(
               verifyUntilDenied(directive.key, directive.ids, denial === "ends"),
               (denied) =>
                 denied && denial === "ends" ? Deferred.fail(ended, ACCESS_CHANGED) : Effect.void,
-            );
+            ).pipe(Effect.catch((fault) => failed(directive.key, fault)));
           return Effect.void;
-        }).pipe(Effect.catch(sessionEnds), Effect.forkIn(attemptScope), Effect.asVoid);
+        }).pipe(Effect.forkIn(attemptScope), Effect.asVoid);
       /**
        * Members gone from a scope, asked about one at a time until the first refusal of access:
        * the viewer's access changed, so the rest are withheld without a read, in one publication.
@@ -924,10 +860,9 @@ export function zeropsNavigationLink(options: {
               asked.some((id) => {
                 const fact = factOf(store.state(), family, id);
                 return fact === undefined || fact.content.kind === "purged";
-              }) &&
-              !(yield* refreshProjectServices())
+              })
             )
-              return;
+              yield* refreshProjectServices();
             const ownerId = scope.split(":").slice(3).join(":");
             const filter = scopeListing(scope).detail?.zerops.subscription?.({
               orgId,
@@ -980,7 +915,10 @@ export function zeropsNavigationLink(options: {
           return status === 403;
         });
 
-      const subscriptions = new Map<string, Registration & { readonly generation: number }>();
+      const subscriptions = new Map<
+        string,
+        Pick<Registration, "scope" | "family" | "role"> & { readonly generation: number }
+      >();
       const dirtyDetails = new Set<ScopeKey>();
       /** Each plainly read listing whose registrations were asked for, and those that stand. */
       const following = new Map<ScopeKey, object>();
@@ -1048,12 +986,7 @@ export function zeropsNavigationLink(options: {
           scopes.filter((navigation) =>
             says(navigation, scopeSpec(navigation).zerops?.refreshOn, null),
           ),
-          (scope) =>
-            rereadMembership(scope).pipe(
-              Effect.catch(sessionEnds),
-              Effect.forkIn(attemptScope),
-              Effect.asVoid,
-            ),
+          (scope) => rereadMembership(scope).pipe(Effect.forkIn(attemptScope), Effect.asVoid),
           { discard: true },
         );
       };
@@ -1074,18 +1007,15 @@ export function zeropsNavigationLink(options: {
       /** Concurrent requests share their read, with one further read if asked during it. */
       const rereading = new Map<
         ScopeKey,
-        { again: boolean; refreshServices: boolean; done: Deferred.Deferred<void, StreamFault> }
+        { again: boolean; refreshServices: boolean; done: Deferred.Deferred<void> }
       >();
       /**
        * Reads a navigation scope's membership again, its answer the scope's baseline under the
        * registrations it has: the frames arriving meanwhile wait behind it. One at a time; a push
-       * asking again meanwhile reads once more after it. A read that cannot finish ends the
-       * attempt, whose next one registers every scope again.
+       * asking again meanwhile reads once more after it. A read that cannot finish is the scope's own
+       * failure (`failed`).
        */
-      const rereadMembership = (
-        scope: ScopeKey,
-        refreshServices = false,
-      ): Effect.Effect<void, StreamFault> =>
+      const rereadMembership = (scope: ScopeKey, refreshServices = false): Effect.Effect<void> =>
         Effect.suspend(() => {
           const current = rereading.get(scope);
           if (current !== undefined) {
@@ -1101,7 +1031,7 @@ export function zeropsNavigationLink(options: {
           const pending = {
             again: false,
             refreshServices,
-            done: Deferred.makeUnsafe<void, StreamFault>(),
+            done: Deferred.makeUnsafe<void>(),
           };
           rereading.set(scope, pending);
           const generation = generationOf(scope);
@@ -1132,9 +1062,8 @@ export function zeropsNavigationLink(options: {
                       !searchLists(before, row.id) &&
                       factOf(store.state(), "project", row.id)?.content.kind !== "purged",
                   ))
-              ) {
-                if (!(yield* refreshProjectServices())) return yield* Effect.fail(ACCESS_CHANGED);
-              }
+              )
+                yield* refreshProjectServices();
               yield* carryOut(
                 store.dispatch({
                   kind: "baseline-commit",
@@ -1153,7 +1082,7 @@ export function zeropsNavigationLink(options: {
             yield* Effect.forkIn(
               Effect.gen(function* () {
                 const result = yield* Effect.exit(
-                  read.pipe(Effect.tapError((fault) => Deferred.fail(ended, fault))),
+                  read.pipe(Effect.catch((fault) => failed(scope, fault))),
                 );
                 if (rereading.get(scope) === pending) rereading.delete(scope);
                 yield* Deferred.done(pending.done, result);
@@ -1164,13 +1093,13 @@ export function zeropsNavigationLink(options: {
           });
         });
       /** A service baseline taken before a grant cannot describe a newly listed project. */
-      const refreshProjectServices = (): Effect.Effect<boolean, StreamFault> =>
-        Effect.gen(function* () {
+      const refreshProjectServices = (): Effect.Effect<void> =>
+        Effect.suspend(() => {
           const services = servicesScope(orgId);
-          yield* Deferred.await(navigationReady.get(services)!);
-          if (streamOf(store.state(), services).phase !== "live") return false;
-          yield* rereadMembership(services);
-          return true;
+          return Effect.andThen(
+            Deferred.await(navigationReady.get(services)!),
+            rereadMembership(services),
+          );
         });
       /** Resolve a returned project beside the baseline, so its service read holds no other row. */
       const baselineRows = (family: Family, rows: ReadonlyArray<Row>): ReadonlyArray<Row> =>
@@ -1197,23 +1126,15 @@ export function zeropsNavigationLink(options: {
         const updates = Option.getOrUndefined(decodeUpdates(data));
         if (updates === undefined) return Effect.void;
         const rows = rowsOf(family, updates.update);
+        const accepted = acceptRows(query.scope, query.generation, rows);
         // A bucket the window did not hold yet joins it: the hour that began.
-        store.dispatch({
-          kind: "rows",
+        const joined = store.dispatch({
+          kind: "membership",
           scope: query.scope,
           generation: query.generation,
-          method: "push",
-          via: "zerops-realtime",
-          rows,
+          delta: { add: rows.map((row) => row.id), remove: [] },
         });
-        return carryOut(
-          store.dispatch({
-            kind: "membership",
-            scope: query.scope,
-            generation: query.generation,
-            delta: { add: rows.map((row) => row.id), remove: [] },
-          }),
-        );
+        return Effect.andThen(accepted, carryOut(joined));
       };
       /** A query's whole answer, or a frame listing it again, as the scope's baseline. */
       const commitQuery = (
@@ -1314,11 +1235,7 @@ export function zeropsNavigationLink(options: {
                   [...addedProjects].some(
                     (id) => factOf(store.state(), "project", id)?.content.kind === "value",
                   )
-                  ? refreshProjectServices().pipe(
-                      Effect.catch(sessionEnds),
-                      Effect.forkIn(attemptScope),
-                      Effect.asVoid,
-                    )
+                  ? refreshProjectServices().pipe(Effect.forkIn(attemptScope), Effect.asVoid)
                   : Effect.void,
               ),
             );
@@ -1333,6 +1250,7 @@ export function zeropsNavigationLink(options: {
         });
 
       yield* signal(key, ON_OPEN_RECEIVER);
+      yield* signal(key, { kind: "baseline-committed" });
       const frames = yield* Effect.forkIn(Stream.runForEach(link.frames, onFrame), attemptScope);
 
       /**
@@ -1517,8 +1435,6 @@ export function zeropsNavigationLink(options: {
               scope,
               family,
               role,
-              path,
-              search,
               get generation() {
                 return generationOf(scope);
               },
@@ -1532,7 +1448,9 @@ export function zeropsNavigationLink(options: {
                     subscriptionName,
                     ...(role === "membership"
                       ? { wsOutputType: "listStream", limit: ORGANIZATION_SEARCH_LIMIT }
-                      : { wsOutputType: "updateStream", disableOutput: true }),
+                      : { wsOutputType: "updateStream" }),
+                    // The plain read is the listing: this answer would be thrown away.
+                    disableOutput: true,
                   })
                 : Effect.succeed(null),
             );
@@ -1553,7 +1471,19 @@ export function zeropsNavigationLink(options: {
           wake();
         });
 
-      const observeDetail = (scope: ScopeKey): Effect.Effect<void, StreamFault> =>
+      /** What the same read, sent ahead, just answered or is about to: the listing's first read. */
+      const takenAhead = (scope: ScopeKey) =>
+        Effect.gen(function* () {
+          for (const [ahead, { fiber }] of readingAhead)
+            if (aheadTakerOf(ahead) === scope && fiber !== null) yield* Fiber.await(fiber);
+          const answered = answeredAhead.get(scope);
+          answeredAhead.delete(scope);
+          return answered !== undefined &&
+            (yield* Clock.currentTimeMillis) - answered.atMs < AHEAD_ANSWERS_MS
+            ? answered
+            : undefined;
+        });
+      const observeDetail = (scope: ScopeKey, owed: boolean): Effect.Effect<void, StreamFault> =>
         Effect.gen(function* () {
           const { spec, detail } = scopeListing(scope);
           const sampled = detail === null ? spec.sampled : undefined;
@@ -1593,8 +1523,6 @@ export function zeropsNavigationLink(options: {
                 generation,
                 family: spec.family,
                 role,
-                path,
-                search,
               });
               const answer = yield* link
                 .post(path, {
@@ -1652,9 +1580,10 @@ export function zeropsNavigationLink(options: {
             session === undefined
               ? undefined
               : Option.getOrUndefined(yield* Effect.option(session));
+          const answered = verified ?? (owed ? undefined : yield* takenAhead(scope));
           const read =
-            verified !== undefined
-              ? Effect.succeed({ status: 200, body: verified.body })
+            answered !== undefined
+              ? Effect.succeed({ status: 200, body: answered.body })
               : sampledSearch !== undefined
                 ? link.post(path, sampledSearch).pipe(Effect.map((body) => ({ status: 200, body })))
                 : detail?.member === true
@@ -1750,7 +1679,9 @@ export function zeropsNavigationLink(options: {
           });
           if (search !== undefined && spec.zerops !== undefined)
             yield* Effect.forkIn(
-              followListing(scope, spec.zerops.entity, search).pipe(Effect.catch(sessionEnds)),
+              followListing(scope, spec.zerops.entity, search).pipe(
+                Effect.catch((fault) => failed(scope, fault)),
+              ),
               attemptScope,
             );
         });
@@ -1766,11 +1697,15 @@ export function zeropsNavigationLink(options: {
       const wakes = yield* Queue.sliding<void>(1);
       const wake = () => Queue.offerUnsafe(wakes, undefined);
       const stopListening = demands.onChange(wake);
-      wakeAttempt = wake;
+      const wakeAll = () => {
+        wake();
+        for (const scope of scopes) askAgain(scope);
+      };
+      wakeAttempt = wakeAll;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           stopListening();
-          if (wakeAttempt === wake) wakeAttempt = null;
+          if (wakeAttempt === wakeAll) wakeAttempt = null;
         }),
       );
       /**
@@ -1815,17 +1750,6 @@ export function zeropsNavigationLink(options: {
           const ahead = scopeListing(scope).detail?.ahead === true;
           // A detail read ahead over plain REST is read outside every attempt (`readAhead`).
           if (ahead && options.wire.read !== undefined) continue;
-          const navigation = scopeOf(scopeListing(scope).spec, orgId);
-          const navigationPhase = streamOf(store.state(), navigation).phase;
-          if (
-            !ahead &&
-            // A listing read plainly waits for no search.
-            plainPathOf(scope) === undefined &&
-            scopes.includes(navigation) &&
-            navigationPhase !== "live" &&
-            navigationPhase !== "refused"
-          )
-            continue;
           const stream = streamOf(store.state(), scope);
           if (stream.phase === "refused") continue;
           // A read that passed its deadline may still hang: its retry does not wait for it, and
@@ -1878,8 +1802,9 @@ export function zeropsNavigationLink(options: {
           owedAfresh.delete(scope);
           // A sample a read under way at the ask still stamped is no read begun after it.
           if (owed !== undefined) forgetSample(scope);
-          yield* observeDetail(scope).pipe(
-            Effect.catch(sessionEnds),
+          yield* observeDetail(scope, owed !== undefined).pipe(
+            Effect.tap(() => Effect.sync(() => unauthorized.delete(scope))),
+            Effect.catch((fault) => failed(scope, fault)),
             Effect.ensuring(
               Effect.sync(() => {
                 owed?.ended();
@@ -1894,114 +1819,139 @@ export function zeropsNavigationLink(options: {
         }
         return wakeAt;
       });
+      /** The navigation registrations standing on this receiver: their frames follow every retry. */
+      const standing = new Set<Registration>();
       /**
-       * Each navigation family opens independently: updates first, then its membership baseline.
-       * A slow family cannot hold back another family or its demanded details. The pair stays in
-       * order: the platform answers a registration once it holds it, so a membership read sent
-       * after the updates registration answered snapshots rows whose later changes that
+       * One navigation scope registered: updates first, then its membership baseline. The pair
+       * stays in order: the platform answers a registration once it holds it, so a membership read
+       * sent after the updates registration answered snapshots rows whose later changes that
        * registration delivers. Sent together, the platform may snapshot first, and a row changed
-       * between the two would keep its old value until it changes again.
+       * between the two would keep its old value until it changes again. A registration that stands
+       * already is not made twice: its membership is read again without the receiver.
        */
-      const registerNavigation = Effect.forEach(
-        scopes,
-        (scope) =>
-          Effect.gen(function* () {
-            // Its first read over REST, still under way, is waited for: its answer stands sooner
-            // than the registration's to the same search, and cut, it would be asked for nothing.
-            const first = firstReads.get(scope);
-            if (first !== undefined) yield* Fiber.await(first);
-            yield* signal(scope, { kind: "attempt" });
-            // A scope refused alone stays so until the person tries again: nothing registers it.
-            if (streamOf(store.state(), scope).phase === "refused") {
-              wake();
-              return;
-            }
-            generations.set(scope, streamOf(store.state(), scope).generation);
-            yield* signal(scope, ON_OPEN_RECEIVER);
-            store.dispatch({ kind: "baseline-begin", scope, generation: generationOf(scope) });
-            const alone = scopeSpec(scope).zerops?.refusedAlone;
-            const refusedAlone = alone === true || alone === "any-refusal";
-            for (const registration of registrations.filter((entry) => entry.scope === scope)) {
-              const subscriptionName = options.makeId();
+      const register = (scope: ScopeKey): Effect.Effect<void, StreamFault> =>
+        Effect.gen(function* () {
+          yield* signal(scope, { kind: "attempt" });
+          // A scope refused alone stays so until the person tries again: nothing registers it.
+          if (streamOf(store.state(), scope).phase === "refused") return;
+          const generation = streamOf(store.state(), scope).generation;
+          generations.set(scope, generation);
+          yield* signal(scope, ON_OPEN_RECEIVER);
+          store.dispatch({ kind: "baseline-begin", scope, generation });
+          for (const registration of registrations.filter((entry) => entry.scope === scope)) {
+            const { role, path, search, sort, limit } = registration;
+            const stands = standing.has(registration);
+            if (stands && role === "updates") continue;
+            const subscriptionName = options.makeId();
+            if (!stands)
               subscriptions.set(subscriptionName, {
                 ...registration,
-                generation: generationOf(scope),
+                get generation() {
+                  return generationOf(scope);
+                },
               });
-              const answer = yield* link
-                .post(registration.path, {
-                  search: registration.search,
-                  sort: [],
-                  receiverId: link.receiverId,
-                  subscriptionName,
-                  ...(registration.role === "membership"
-                    ? { wsOutputType: "listStream", limit: ORGANIZATION_SEARCH_LIMIT }
-                    : { wsOutputType: "updateStream", disableOutput: true }),
-                })
-                .pipe(
-                  Effect.catchIf(
-                    (fault) =>
-                      refusedAlone &&
-                      (fault.outcome === "recoverable-session" ||
-                        fault.outcome === "authoritative-denial" ||
-                        (alone === "any-refusal" && fault.outcome === "definitive-refusal")),
-                    (fault) => Effect.succeed<RefusedAlone>({ refusedAlone: fault }),
-                  ),
-                );
-              if (isRefusedAlone(answer)) {
-                subscriptions.delete(subscriptionName);
-                yield* signal(scope, {
-                  kind: "fault",
-                  fault: { outcome: "authoritative-denial", message: answer.refusedAlone.message },
-                  jitter: 0,
-                });
-                break;
-              }
-              if (registration.role !== "membership") continue;
-              const list = Option.getOrUndefined(decodeList(answer));
-              if (list === undefined)
-                return yield* Effect.fail(corrupt("A baseline answer is malformed."));
-              const rows = rowsOf(registration.family, list.items);
-              // Access found changed here was registered under already: it ends nothing.
-              yield* carryOut(
-                store.dispatch({
-                  kind: "baseline-commit",
-                  scope,
-                  generation: generationOf(scope),
-                  via: "zerops-realtime",
-                  // Membership is every item's id: a damaged row keeps its member and its last value.
-                  members: membersOf(list.items),
-                  rows: baselineRows(registration.family, rows),
-                  partial: partialAnswer(list.items, rows, list.totalHits),
-                }),
-                "kept",
+            const answer = yield* link
+              .post(path, {
+                search,
+                sort,
+                ...(limit === undefined ? {} : { limit }),
+                ...(stands
+                  ? {}
+                  : {
+                      receiverId: link.receiverId,
+                      subscriptionName,
+                      ...(role === "membership"
+                        ? { wsOutputType: "listStream" }
+                        : { wsOutputType: "updateStream", disableOutput: true }),
+                    }),
+              })
+              .pipe(
+                Effect.onError(() => Effect.sync(() => subscriptions.delete(subscriptionName))),
               );
-              yield* signal(scope, { kind: "baseline-committed" });
-              if (scope === membershipsScope) {
-                membershipsListed = true;
-                yield* followMissedMembership();
-              }
-            }
-            // A family observed by its updates alone has no listing to answer: its scope is live
-            // once they are registered, and lists nothing.
-            if (
-              streamOf(store.state(), scope).phase === "baselining" &&
-              !registrations.some((entry) => entry.scope === scope && entry.role === "membership")
-            ) {
+            standing.add(registration);
+            if (role === "updates")
+              for (const detail of demands.scopes())
+                if (
+                  familyOf(detail) === registration.family &&
+                  scopeListing(detail).detail?.beyondListing === true
+                ) {
+                  dirtyDetails.add(detail);
+                  wake();
+                }
+            if (role !== "membership") continue;
+            const list = Option.getOrUndefined(decodeList(answer));
+            if (list === undefined)
+              return yield* Effect.fail(corrupt("A baseline answer is malformed."));
+            const rows = rowsOf(registration.family, list.items);
+            // Access found changed here was registered under already: it ends nothing.
+            yield* carryOut(
               store.dispatch({
                 kind: "baseline-commit",
                 scope,
-                generation: generationOf(scope),
+                generation,
                 via: "zerops-realtime",
-                members: [],
-                rows: [],
-                partial: true,
-              });
-              yield* signal(scope, { kind: "baseline-committed" });
+                // Membership is every item's id: a damaged row keeps its member and its last value.
+                members: membersOf(list.items),
+                rows: baselineRows(registration.family, rows),
+                partial: partialAnswer(list.items, rows, list.totalHits),
+              }),
+              "kept",
+            );
+            if (scope === membershipsScope) {
+              membershipsListed = true;
+              yield* followMissedMembership();
             }
-            wake();
-          }).pipe(Effect.ensuring(Deferred.succeed(navigationReady.get(scope)!, undefined))),
-        { concurrency: "unbounded", discard: true },
-      );
+          }
+          unauthorized.delete(scope);
+          yield* signal(scope, { kind: "baseline-committed" });
+        });
+      /** Until a navigation scope is due to be asked again: its retry's time, or the person's. */
+      const untilAsked = (scope: ScopeKey): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          const asked = Queue.take(asks.get(scope)!);
+          while (true) {
+            const { phase, generation, next } = streamOf(store.state(), scope);
+            if (phase === "connecting" && generation !== generationOf(scope)) return;
+            if (phase !== "recovering" || next.kind !== "retry") {
+              yield* asked;
+              continue;
+            }
+            const wait = next.at - (yield* Clock.currentTimeMillis);
+            if (wait <= 0) return;
+            yield* Effect.raceFirst(asked, Effect.sleep(wait));
+          }
+        });
+      /**
+       * Each navigation scope is registered, and asked again, alone: one slow or failing holds back
+       * neither another scope nor a detail.
+       */
+      const observeNavigation = (scope: ScopeKey): Effect.Effect<never> =>
+        Effect.gen(function* () {
+          // Its plain first read, still under way, is waited for: its answer stands sooner than the
+          // registration's, and cut, it would be asked for nothing.
+          const first = firstReads.get(scope);
+          if (first !== undefined) yield* Fiber.await(first);
+          while (true) {
+            yield* register(scope).pipe(
+              Effect.catch((fault) =>
+                fault.outcome === "recoverable-session" &&
+                scopeSpec(scope).zerops?.refusedAlone === true
+                  ? signal(scope, {
+                      kind: "fault",
+                      fault: { outcome: "authoritative-denial", message: fault.message },
+                      jitter: 0,
+                    })
+                  : failed(scope, fault),
+              ),
+            );
+            const { phase } = streamOf(store.state(), scope);
+            if (phase === "live" || phase === "refused")
+              yield* Deferred.succeed(navigationReady.get(scope)!, undefined);
+            yield* untilAsked(scope);
+            // A list never read is read by its plain path again before its search is.
+            yield* readPlainFirst(scope) ?? Effect.void;
+          }
+        });
       const observeForever = Effect.forever(
         Effect.gen(function* () {
           const wakeAt = yield* observeDemanded;
@@ -2011,12 +1961,11 @@ export function zeropsNavigationLink(options: {
             : Queue.take(wakes);
         }),
       );
-      // Only details with a navigation scope wait for it; independent queries open at once.
+      // Details wait for no navigation scope: a read by id answers whatever the searches do.
       const details = yield* Effect.forkIn(observeForever, attemptScope);
       const projects = projectsScope(orgId);
       const refreshInventory = Deferred.await(navigationReady.get(projects)!).pipe(
         Effect.andThen(rereadMembership(projects, true)),
-        Effect.ignore, // The membership read already reports its fault to the attempt.
         Effect.forkIn(attemptScope),
       );
       const run = Effect.runForkWith(yield* Effect.context());
@@ -2028,12 +1977,10 @@ export function zeropsNavigationLink(options: {
         }),
       );
       yield* Effect.raceAllFirst([
-        Effect.gen(function* () {
-          yield* registerNavigation;
-          yield* signal(key, { kind: "baseline-committed" });
-          wake();
-          return yield* Effect.never;
-        }),
+        Effect.andThen(
+          Effect.forEach(scopes, observeNavigation, { concurrency: "unbounded", discard: true }),
+          Effect.never,
+        ),
         Fiber.join(frames),
         Fiber.join(details),
         Deferred.await(ended),

@@ -362,6 +362,14 @@ export function streamMode(key: string): "realtime" | "sampled" | "once" {
   return sampled.freshMs === null ? "once" : "sampled";
 }
 
+/** Whether a scope is asked of Zerops by id, a plain read of one thing, never its search. */
+export function readById(scope: ScopeKey): boolean {
+  const { spec, detail } = scopeListing(scope);
+  const listed =
+    detail?.setOf === undefined ? detail : scopeListing(`zerops::${detail.setOf}:`).detail;
+  return listed?.zerops.path !== undefined || spec.zeropsReads !== undefined;
+}
+
 /** The family whose members a scope lists. */
 export const scopeSpec = (scope: ScopeKey): AnyFamilySpec => scopeListing(scope).spec;
 

@@ -9,6 +9,7 @@ import { lastKnownMateWords, MATE_AWAY_GRACE_MS } from "./lastKnownMate.logic";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import type { CandidatePresence } from "@t3tools/client-runtime/zerops/projections";
 import { Atom } from "effect/reactivity";
 import {
   accountReadsAtom,
@@ -191,16 +192,24 @@ const mateAwaySinceAtom = Atom.family((key: string) =>
 export function useMateOfflineSince(
   projectId: string | null | undefined,
   key?: string,
+  computer?: CandidatePresence,
 ): string | undefined {
-  const presence = useMateHqOfflineSince(projectId);
+  const presence = useMateHqOfflineSince(projectId, computer);
   const awaySince = useAtomValue(mateAwaySinceAtom(key ?? projectId ?? ""));
   return awaySince === undefined ? presence : new Date(awaySince).toISOString();
 }
 
-/** Since when HQ's presence says a Mate is away, without this tab's own socket. */
-export function useMateHqOfflineSince(projectId: string | null | undefined): string | undefined {
+/**
+ * Since when HQ's presence says a Mate is away, without this tab's own socket. A Mate that has no
+ * computer is away to HQ too: while the services that say so are unread (`presence` unknown), it
+ * is not said to be away.
+ */
+export function useMateHqOfflineSince(
+  projectId: string | null | undefined,
+  computer?: CandidatePresence,
+): string | undefined {
   const presence = useAtomValue(hqMatePresenceAtom(projectId ?? ""));
-  return presence?.online === false ? presence.since : undefined;
+  return presence?.online === false && computer !== "unknown" ? presence.since : undefined;
 }
 
 /**

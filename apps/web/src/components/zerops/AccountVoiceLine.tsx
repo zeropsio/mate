@@ -8,7 +8,11 @@ export function AccountVoiceLine() {
   return (
     <div className={voice === null ? "h-2 shrink-0" : "min-h-10 shrink-0"}>
       {voice === null ? null : (
-        <SidebarAccountLine actions={voice.actions} sentence={voice.sentence} title={voice.title} />
+        <SidebarAccountLine
+          actions={[voice.action]}
+          sentence={voice.sentence}
+          title={voice.title}
+        />
       )}
     </div>
   );

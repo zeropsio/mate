@@ -462,7 +462,7 @@ export {
   type HqPictureKey,
 } from "./families/hqPicture.ts";
 
-export { inventoryStatus, type InventoryStatus } from "./projections/platformInventory.ts";
+export { zeropsSilent } from "./projections/zeropsSilent.ts";
 
 export { changeReadOwner, changeReadId, changeReadRequest } from "./families/hqChangeRead.ts";
 

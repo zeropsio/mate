@@ -1,11 +1,10 @@
 /**
  * How long each of the organization's projects can run on its credit, as Zerops keeps it live
- * (`project-status`, listed and pushed for the organization, as the Zerops GUI observes it):
+ * (`project-status`, observed for the organization as the Zerops GUI does, only while its credit is shown):
  * `lifetimeScore`, the hours until Zerops stops the project for insufficient funds — the GUI warns
  * at 8 hours and at 2 — and the project's own credit limit, where it has one. Zerops states the
  * hours only where they matter: on an organization with credit to spare they are `null`
- * (measured 2026-11-11: 68 rows, every `lifetimeScore` null). A member Zerops shows no finances
- * to is refused this scope alone.
+ * (measured 2026-11-11: 68 rows, every `lifetimeScore` null).
  *
  * Zerops keeps serving the rows of projects it no longer lists (measured 2026-12-11: 173 rows for
  * 74 listed projects, one row each, 99 of projects gone), so a row counts only while its project
@@ -54,17 +53,17 @@ const decodeFrame = Schema.decodeUnknownOption(Frame);
 export const projectStatusFamily: FamilySpec<"projectStatus"> = {
   family: "projectStatus",
   authority: "zerops",
-  scope: { source: "zerops", suffix: "project-status", leaving: "removed", demand: "navigation" },
-  indexes: [
-    {
-      name: STATUS_OF,
-      keyOf: (value, listed) => (listed === "removed" ? null : value.projectId),
-    },
-  ],
-  zerops: {
-    entity: "project-status",
-    membership: ({ orgId }) => [{ name: "clientId", operator: "eq", value: orgId }],
-    updates: ({ orgId }) => [{ name: "clientId", operator: "eq", value: orgId }],
+  scope: { source: "zerops", suffix: "project-status", leaving: "removed", demand: "detail" },
+  indexes: [{ name: STATUS_OF, keyOf: ({ projectId }) => projectId }],
+  zeropsQuery: {
+    path: "/project-status/search",
+    body: ({ orgId }) => ({
+      search: [{ name: "clientId", operator: "eq", value: orgId }],
+      sort: [],
+      limit: 2000,
+      wsOutputType: "updateStream",
+    }),
+    frames: "rows",
     decode: (raw) =>
       Option.match(decodeFrame(raw), {
         onNone: () => null,
@@ -87,11 +86,11 @@ export const projectStatusFamily: FamilySpec<"projectStatus"> = {
           version: _version ?? null,
         }),
       }),
-    refusedAlone: "any-refusal",
   },
 };
 
-export const projectStatusScope = (orgId: string): ScopeKey => scopeOf(projectStatusFamily, orgId);
+export const projectStatusScope = (orgId: string): ScopeKey =>
+  scopeOf(projectStatusFamily, orgId, orgId);
 
 const UNKNOWN: PublicRead<ProjectStatusValue> = { kind: "unknown" };
 

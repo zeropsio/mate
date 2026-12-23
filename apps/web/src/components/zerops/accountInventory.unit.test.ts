@@ -12,9 +12,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 import { inventoryReadAtom } from "~/state/zerops";
 import { useZeropsInventory } from "~/zerops/inventoryContext";
-import { accountTroubleOf } from "~/zerops/inventoryTrouble.logic";
-
-const retry = () => {};
+import { accountFootLine } from "~/zerops/inventoryTrouble.logic";
 
 function Projects() {
   const inventory = useZeropsInventory();
@@ -63,33 +61,20 @@ it("MN171: Without a selected organization, the account inventory is null and a 
   registry.dispose();
 });
 
-// witness: apps/web/src/zerops/inventoryTrouble.logic.ts | const trouble = read.trouble === null ? null : read.trouble === "retrying" ? UNANSWERED : REFUSED; → const trouble = read.trouble === null ? REFUSED : read.trouble === "retrying" ? UNANSWERED : REFUSED;
-it("MN172: A live inventory with no trouble draws no account notice; breaks: a healthy listing says Zerops is not answering.", () => {
-  expect(accountTroubleOf({ live: true, trouble: null }, "Shop", retry)).toEqual({
-    trouble: null,
-    unanswered: false,
-    subject: null,
-    retry,
-  });
+// witness: apps/web/src/zerops/inventoryTrouble.logic.ts | if (!input.unanswered) return null; → // said always
+it("MN172: While Zerops answers, the account line says nothing, a Try now pressed before it answered included; breaks: a healthy account says Zerops is not answering.", () => {
+  expect(accountFootLine({ unanswered: false, attempt: "idle" })).toBeNull();
+  expect(accountFootLine({ unanswered: false, attempt: "still" })).toBeNull();
 });
 
-// witness: apps/web/src/zerops/inventoryTrouble.logic.ts | retrying: true, → retrying: false,
-it("MN173: While the inventory reconnects, the notice names the organization and offers the account's retry; breaks: the notice reports a refusal during recovery.", () => {
-  const recovering = accountTroubleOf({ live: false, trouble: "retrying" }, "Shop", retry);
-  expect(recovering).toMatchObject({
-    trouble: { tryNow: true, retrying: true },
-    unanswered: true,
-    retry,
+// witness: apps/web/src/zerops/inventoryTrouble.logic.ts | input.attempt === "still" ? STILL_UNANSWERED : UNANSWERED → UNANSWERED
+it("MN173: While Zerops answers nothing the account line offers Try now, and once a try did not help says so and offers it again; breaks: a press that changed nothing reads as no press at all.", () => {
+  expect(accountFootLine({ unanswered: true, attempt: "idle" })).toEqual({
+    sentence: "Zerops isn't answering. Trying again…",
+    action: "try-now",
   });
-  expect(recovering.subject).toContain("Shop");
-});
-
-// witness: apps/web/src/zerops/inventoryTrouble.logic.ts | retrying: false, → retrying: true,
-it("MN174: A refused inventory offers the account's retry and does not say the source is still retrying; breaks: a refusal says it will recover by itself.", () => {
-  const refused = accountTroubleOf({ live: false, trouble: "refused" }, "Shop", retry);
-  expect(refused).toMatchObject({
-    trouble: { tryNow: true, retrying: false },
-    unanswered: true,
-    retry,
+  expect(accountFootLine({ unanswered: true, attempt: "still" })).toEqual({
+    sentence: "Still not answering. Trying again…",
+    action: "try-now",
   });
 });

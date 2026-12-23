@@ -17,6 +17,10 @@ import type { ProjectionReads } from "../store.ts";
 import type { StreamFault } from "../streamMachine.ts";
 
 export type SearchTerms = ReadonlyArray<Readonly<Record<string, unknown>>>;
+export interface SearchSort {
+  readonly name: string;
+  readonly ascending: boolean;
+}
 
 /** A Zerops row as a family reads it; `null` for a row it cannot read. */
 interface ZeropsRow<Value> {
@@ -51,8 +55,13 @@ interface ZeropsFamilySource<Value> {
    * pushed row is held as it says.
    */
   readonly membership?: (owner: ScopeOwner) => SearchTerms;
-  /** The `updateStream` of whole rows. */
-  readonly updates: (owner: ScopeOwner) => SearchTerms;
+  /** The `updateStream` of whole rows. Absent: only the family's detail listings are observed. */
+  readonly updates?: (owner: ScopeOwner) => SearchTerms;
+  /**
+   * Registers the updates over this many newest rows. Zerops pushes only rows its registration's
+   * search found, and an entity past its 10,000 found rows (processes) is never heard unordered.
+   */
+  readonly updatesNewest?: number;
   /**
    * A pushed row of another family, or one its membership let go (as it was held), after which the
    * scope's membership is read again: a change Zerops pushes no listing for (an organization
@@ -77,10 +86,8 @@ interface ZeropsFamilySource<Value> {
    * Whether the organization's search may be refused to a viewer who reads the rest of it (a
    * member without organization read answers 401 or 403 there): that refusal is this scope's
    * alone — never the link's, never its session's — until the person tries again.
-   * `any-refusal`: any definitive refusal too (`400`, `404`, `422`), for a scope whose search Zerops
-   * may answer however it refuses a viewer — billing's, whose failure must never cost the rest.
    */
-  readonly refusedAlone?: boolean | "any-refusal";
+  readonly refusedAlone?: true;
   /** The owner's answer to "gone or not yours?" (404 / 403), where leaving the scope asks it. */
   readonly verifyPath?: (id: string) => string;
   /** After the owner's not-found answer for a member, its id never returns. */
@@ -129,8 +136,8 @@ export interface HqFamilySource<Value> {
 /**
  * A detail family Zerops observes as one query for its owner (one project's current use): a
  * registration whose answer is the scope's baseline. Its frames either list the whole scope again
- * (`listing`, `data.items`) or carry the rows that changed (`rows`, `data.update`). Its rows carry
- * no `_version`: each newer answer replaces the one before.
+ * (`listing`, `data.items`) or carry the rows that changed (`rows`, `data.update`). A row
+ * without a `_version` replaces the one before.
  */
 interface ZeropsQuerySource<Value> {
   readonly path: string;
@@ -178,6 +185,11 @@ export interface DetailListing {
    * member reads it again while a screen holds it (`holdStandingDemands`).
    */
   readonly member?: true;
+  /**
+   * The member's own row says what its listing never does (everybody's grants), so nothing else
+   * catches a change made between that read and the listing's registration: it is read again there.
+   */
+  readonly beyondListing?: true;
   /**
    * A member read by its id that has an end (`FamilySpec.ended`): while it is demanded and has not
    * ended it is read again after a fiftieth of the time it was followed, 1 to 10 s, until its end is

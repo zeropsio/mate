@@ -13,8 +13,8 @@ import { knownPresentation, type KnownSurface } from "@t3tools/client-runtime/ze
 
 import {
   accountReadsAtom,
-  inventoryStatus,
   projectsContainersAtom,
+  zeropsSilent,
 } from "@t3tools/client-runtime/data";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { inventoryReadAtom } from "../state/zerops";
@@ -164,21 +164,20 @@ export function useProjectDialog<T>(projectOf: (dialog: T) => string) {
   return state;
 }
 
-const INVENTORY_NOT_LIVE = { live: false, trouble: null };
-const inventoryStatusAtom = Atom.make((get) => {
+const zeropsSilentAtom = Atom.make((get) => {
   const account = get(accountReadsAtom);
   return account === null || account.organization === null
-    ? INVENTORY_NOT_LIVE
-    : get(account.data.project(inventoryStatus, account.organization.organizationId));
+    ? false
+    : get(account.data.project(zeropsSilent, account.organization.organizationId));
 });
 
 export function useAccountTrouble(): AccountTrouble | null {
   const account = useAccountDataOptional();
-  const read = useAtomValue(inventoryStatusAtom);
+  const silent = useAtomValue(zeropsSilentAtom);
   const name = account?.viewer?.name;
   const retry = account?.retry;
   return useMemo(
-    () => (retry === undefined ? null : accountTroubleOf(read, name, retry)),
-    [read, name, retry],
+    () => (retry === undefined ? null : accountTroubleOf(silent, name, retry)),
+    [silent, name, retry],
   );
 }

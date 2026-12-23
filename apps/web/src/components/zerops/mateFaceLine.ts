@@ -147,10 +147,10 @@ export function useMateFaceLine<T extends CandidateRow>({
   });
   const hqPeople = useHqProjectPerson(candidate.project.id);
   const nowMs = useNowMs();
-  const offlineSince = useMateOfflineSince(candidate.project.id, candidate.key);
+  const offlineSince = useMateOfflineSince(candidate.project.id, candidate.key, candidate.presence);
   const awayNowMs = useMateAwayNow(offlineSince);
   // As HQ hears it: this tab's own socket to it comes and goes.
-  const hqOfflineSince = useMateHqOfflineSince(candidate.project.id);
+  const hqOfflineSince = useMateHqOfflineSince(candidate.project.id, candidate.presence);
   const unheardSince = row.up ? undefined : hqOfflineSince;
   const unheardNowMs = useMateAwayNow(unheardSince);
   const notAnswering = unheardSince !== undefined && !mateAwaySettling(unheardSince, unheardNowMs);
