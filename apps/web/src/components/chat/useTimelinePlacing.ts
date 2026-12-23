@@ -195,8 +195,8 @@ export function useTimelinePlacing({
           listReady,
           offBy: target === null ? null : viewport.scrollTop - target,
           elapsedMs: performance.now() - placingSince,
-          rowsReading: rowReads.reading(),
-          rowsSettling: rowReads.settling(),
+          rowsReading: rowReads.reading(viewport, position === undefined),
+          rowsSettling: rowReads.settling(viewport, position === undefined),
         },
         stableFrames,
       );

@@ -364,3 +364,34 @@ it("PJ-TICKET: The ticket a conversation came in on says who writes there before
     beforeHq({ admitted: "operates", empty: true }),
   ]).toEqual(["composer", "read-only", "held", "held"]);
 });
+
+/** The foot while the Mate's agents are still read. */
+const beforeAgents = (input: Partial<Parameters<typeof agentAdmission>[0]>) => {
+  const { footer, canSend, sendWaits } = agentAdmission({
+    environmentId: "env-Ada",
+    instanceId: provider.instanceId,
+    viewerSubject: ZeropsUserId.make("viewer"),
+    read: { state: "reading" } as Known<ZeropsAgentAuthSnapshot>,
+    providers: [provider],
+    mateName: "Ada",
+    empty: false,
+    owner: { mine: true },
+    ...input,
+  });
+  return { footer, canSend, sendWaits };
+};
+
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | : cold && !writesHere → : cold
+it("PJ-WRITESHERE: While a Mate's agents are read, the composer stands where HQ already says the viewer writes, and a send waits for the agents; it is held where HQ names another signer, asks for a sign-in, or the conversation is empty; breaks: a conversation already read stays hidden until the agents answer", () => {
+  const writes = { footer: "composer", canSend: false, sendWaits: true };
+  const held = { footer: "held", canSend: false, sendWaits: true };
+  expect([
+    beforeAgents({}),
+    beforeAgents({ owner: undefined, conversation: { read: true, write: true } }),
+    beforeAgents({ hqSigners: { "claude-code": ZeropsUserId.make("viewer") } }),
+    beforeAgents({ hqSigners: { "claude-code": ZeropsUserId.make("colleague") } }),
+    beforeAgents({ owner: null }),
+    beforeAgents({ empty: true }),
+  ]).toEqual([writes, writes, writes, held, held, held]);
+  expect(beforeAgents({ owner: { mine: false } }).footer).toBe("read-only");
+});

@@ -59,6 +59,7 @@ import React, {
   useState,
   type ComponentProps,
   type ReactNode,
+  type Ref,
 } from "react";
 import type {
   Components,
@@ -1455,9 +1456,12 @@ function PictureRoom({
   room,
   reading,
   alt,
+  placeRef,
   children,
 }: {
   readonly room: ReturnType<typeof useImageRoom>;
+  /** Where it stands (`useTimelineRowReading`). */
+  readonly placeRef?: Ref<HTMLElement>;
   readonly reading: boolean;
   readonly alt: string;
   readonly children?: ReactNode;
@@ -1465,6 +1469,7 @@ function PictureRoom({
   const row = use(MarkdownPictureRowContext);
   return (
     <span
+      ref={placeRef}
       {...(reading
         ? { role: "status", "aria-busy": true, "aria-label": alt || "The picture" }
         : {})}
@@ -1559,9 +1564,12 @@ function OpenableMarkdownImage({
   source,
   block = false,
   roomed,
+  placeRef,
   children,
 }: {
   readonly alt: string;
+  /** Where it stands (`useTimelineRowReading`). */
+  readonly placeRef?: Ref<HTMLElement>;
   /**
    * The picture's address as the message wrote it: a copy gives it back, never the drawn one (a
    * `blob:` or asset address). The picture itself carries it too (`data-markdown-src`).
@@ -1578,6 +1586,7 @@ function OpenableMarkdownImage({
   if (open === null) return children;
   return (
     <Button
+      ref={placeRef as Ref<HTMLButtonElement>}
       aria-label={alt.length > 0 ? `Open ${alt}` : "Open the picture"}
       className={cn(
         // A picture narrower than its room stands on the words' edge, not centred in it.
@@ -1640,7 +1649,9 @@ function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly pa
   // Drawn before its Mate has told its size, it would take its shape under the reader once shown:
   // the conversation is placed out of sight until it has (`useTimelineRowReading`). A row drawn
   // far from the view reads its size too, so it holds the conversation only for that read.
-  useTimelineRowReading(room.width === undefined && (size.kind === "reading" || reading));
+  const placeRef = useRef<HTMLElement>(null);
+  const [place] = useState(() => () => placeRef.current);
+  useTimelineRowReading(room.width === undefined && (size.kind === "reading" || reading), place);
   // A room drawn while its picture was read stays when the read fails, the words that say so in
   // it. Taken down to the words' line after the conversation had shown, two rooms took 236 px
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
@@ -1654,7 +1665,7 @@ function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly pa
   if (url === undefined || unshown === url) {
     // Reserve the size already observed for this conversation occurrence.
     return (
-      <PictureRoom alt={props.alt} reading={reading} room={room}>
+      <PictureRoom alt={props.alt} placeRef={placeRef} reading={reading} room={room}>
         {reading ? null : (
           <ChatMarkdownImageFallback
             alt={props.alt}
@@ -1665,7 +1676,13 @@ function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly pa
     );
   }
   return (
-    <OpenableMarkdownImage alt={props.alt} source={props.source} block roomed={room.openerRoomed}>
+    <OpenableMarkdownImage
+      alt={props.alt}
+      placeRef={placeRef}
+      source={props.source}
+      block
+      roomed={room.openerRoomed}
+    >
       <AssetImage
         src={url}
         alt={props.alt}

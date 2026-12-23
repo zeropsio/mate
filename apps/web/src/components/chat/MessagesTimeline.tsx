@@ -39,6 +39,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { ownListScrolls } from "./timelineEndFollow";
 import { AsPainted } from "./AsPainted";
@@ -130,7 +131,7 @@ import {
   type RowRooms,
   type TimelineRowSharedState,
 } from "./timelineContext";
-import { makeTimelineRowReads, TimelineRowReadsCtx } from "./timelineRowReads";
+import { makeTimelineRowReads, TimelineRowReadsCtx, useRowReadsAt } from "./timelineRowReads";
 import type { DockModel } from "./conversationDock.logic";
 import type { HelperGroup } from "./helperGroups.logic";
 import {
@@ -165,6 +166,29 @@ const EMPTY_TIMELINE_SKILLS: ReadonlyArray<Pick<ServerProviderSkill, "name" | "d
  * pixels in a few frames, and LegendList's own tenth of a viewport lost it.
  */
 const TIMELINE_FOLLOW_THRESHOLD = 1;
+/** The element a row stands in; what the row still reads says where that is (`timelineRowReads`). */
+function TimelineRowRoot({
+  id,
+  wide,
+  children,
+}: {
+  readonly id: string;
+  readonly wide: boolean;
+  readonly children: ReactNode;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [place] = useState(() => () => rootRef.current);
+  return (
+    <div
+      ref={rootRef}
+      className={cn("mx-auto w-full min-w-0 overflow-x-clip", wide ? "max-w-6xl" : "max-w-3xl")}
+      data-timeline-root={id}
+    >
+      <TimelineRowReadsCtx value={useRowReadsAt(place)}>{children}</TimelineRowReadsCtx>
+    </div>
+  );
+}
+
 /** The rows a settle brings that enter one after another: the Mate's words and its background work. */
 function pacedRow(row: MessagesTimelineRow): boolean {
   if (row.kind === "message") return row.message.role === "assistant";
@@ -1133,15 +1157,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // owner, 2026-10-12: "let it go wider").
   const renderItem = useCallback(
     ({ item }: { item: MessagesTimelineRow }) => (
-      <div
-        className={cn(
-          "mx-auto w-full min-w-0 overflow-x-clip",
-          item.kind === "page" ? "max-w-6xl" : "max-w-3xl",
-        )}
-        data-timeline-root={item.id}
-      >
+      <TimelineRowRoot id={item.id} wide={item.kind === "page"}>
         <TimelineRowContent row={item} />
-      </div>
+      </TimelineRowRoot>
     ),
     [],
   );

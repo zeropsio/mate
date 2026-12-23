@@ -121,6 +121,15 @@ export function agentAdmission(input: {
     (input.owner === undefined && (input.conversation?.read !== true || input.empty === true)) ||
     input.read?.state === "unread" ||
     input.read?.state === "reading";
+  // The Mate's agents are read a beat after its messages. HQ already says the viewer writes here —
+  // the Mate is theirs, or their ticket offers it — and names nobody else who signed its agent in,
+  // so the composer stands with the conversation; a send still waits for the agents (`sendWaits`).
+  const writesHere =
+    input.empty !== true &&
+    (input.owner?.mine === true ||
+      (input.conversation?.read === true && input.conversation.write)) &&
+    Object.values(input.hqSigners ?? {}).every((subject) => subject === input.viewerSubject) &&
+    !(input.mateSignIn !== undefined && mateSignInNeeded(input.mateSignIn));
   const signer =
     spent?.agent.authorizedBy?.subject || (spent ? input.hqSigners?.[spent.key] : undefined);
   const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind;
@@ -213,7 +222,11 @@ export function agentAdmission(input: {
     attention,
     providerStatus: admissionProviderStatus(provider, snapshot, input.providers),
     explainsRefusal: admissionExplainsRefusal(attention, input.refusalSource),
-    footer: readOnly ? ("read-only" as const) : cold ? ("held" as const) : ("composer" as const),
+    footer: readOnly
+      ? ("read-only" as const)
+      : cold && !writesHere
+        ? ("held" as const)
+        : ("composer" as const),
     canSend: !readOnly && !cold && !holdsComposer && attention === null,
     // A send that cannot go says why, Send and Enter alike: the composer refuses on it.
     sendBlockReason: refusal ?? held,

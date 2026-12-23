@@ -3046,8 +3046,9 @@ function ConversationView(props: ChatViewProps) {
     zeropsSignInDialog,
   ]);
   const zeropsFooter = watching ? "read-only" : admission.footer;
-  // Who writes here is read after the messages: the conversation's placing waits a moment for it
-  // (`footReading`), so the composer comes in with the conversation. No box stands ahead of it:
+  // Who writes here is mostly HQ's word, in hand before the messages. Where only the Mate's agents
+  // can say it, the conversation's placing waits a moment for them (`footReading`), so the composer
+  // comes in with the conversation. No box stands ahead of it:
   // an empty one stood for as long as a slow Mate took to open, and went before the composer came.
   const admissionPlacement = useAgentAdmissionPlacement(admission.attention);
   const zeropsHeldDraft = useComposerDraftStore((store) =>
