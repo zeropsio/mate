@@ -222,3 +222,36 @@ it("PJ-STAGELACKS-DOWN: A Stage missing a value says that, also when its app is 
   );
   expect(restarting?.state).toBe("restarting");
 });
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | === "UPGRADING" → === "UPGRADED"
+it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over reads as deploying while the platform says its service is Upgrading; the same word with no deploy running stays unknown; breaks: a running Stage that takes a merge says Deploying through its build and then Unknown · app Upgrading until the new version runs", () => {
+  const read = (state: "deploying" | "deployed") => {
+    const stop = { ...deploying, id: "stage", state } satisfies GroupFlowStop;
+    const line = applicationPlaceFacts({
+      flow: {
+        production:
+          state === "deploying"
+            ? { kind: "deploying", stop: deploying, line: "" }
+            : { kind: "live", stop: { ...deploying, state }, line: "" },
+        stages: [stop],
+        creatingStages: [],
+        main: NO_MAIN,
+      },
+      itemOf: () => ({
+        status: "ACTIVE",
+        services: {
+          deployedAt: undefined,
+          statuses: [{ hostname: "app", status: serviceStatusOf("UPGRADING"), runtime: true }],
+        },
+      }),
+      nameOf: ({ name }) => name,
+      deploymentOf: () => undefined,
+      releases: { releasesRead: "answered", releases: [] },
+      releaseFailed: false,
+      untold: [],
+    });
+    return [line.stages?.state, line.production?.state];
+  };
+  expect(read("deploying")).toEqual(["releasing", "releasing"]);
+  expect(read("deployed")).toEqual(["unknown", "unknown"]);
+});

@@ -36,6 +36,7 @@ import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { changesCountWords } from "../../../zerops/projectAttention.ts";
 import { UNTOLD_WORDS } from "../../../zerops/phaseWords.ts";
 import {
+  bareStatus,
   unknownSaying,
   type ProjectStatus,
   type ServiceStatus,
@@ -127,6 +128,19 @@ function stopServing(input: {
     ? { kind: "serving" }
     : { kind: "unknown", blocked: { object: moving.hostname, status: moving.status } };
 }
+
+/**
+ * How a stop stands while a deploy runs on it: its service UPGRADING is that deploy taking over,
+ * the deploy's to say (`stopComing`), never a state nobody can read.
+ */
+const underDeploy = (serving: StopServing, deploying: boolean): StopServing =>
+  deploying &&
+  serving.kind === "unknown" &&
+  serving.blocked !== undefined &&
+  serving.blocked.object !== "project" &&
+  bareStatus(serving.blocked.status as ServiceStatus) === "UPGRADING"
+    ? { kind: "serving" }
+    : serving;
 
 export type ChipLabel = "prod" | "stage";
 
@@ -771,11 +785,14 @@ export function applicationPlaceFacts(input: {
   const { production } = flow;
   const prodStop = "stop" in production ? production.stop : undefined;
   const prodItem = prodStop === undefined ? undefined : itemOf(prodStop.id);
-  const prodServing = servingOf(prodItem);
+  const prodServing = underDeploy(
+    servingOf(prodItem),
+    production.kind === "releasing" || production.kind === "deploying",
+  );
   const stages = flow.stages.map((stop) => ({
     name: nameOf(stop),
     stop,
-    serving: servingOf(itemOf(stop.id)),
+    serving: underDeploy(servingOf(itemOf(stop.id)), stop.state === "deploying"),
   }));
   const prodBuilding = prodStop === undefined ? undefined : buildingOf(deploymentOf(prodStop.id));
   const prodChip = drawnChip(
