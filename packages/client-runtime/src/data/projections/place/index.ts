@@ -5,6 +5,8 @@
  *
  * @module data/projections/place
  */
+import type { ServiceContainers } from "@t3tools/shared/hqRelease";
+
 import type { CanonicalHqEnvironment } from "../../../zerops/hq/environments.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
@@ -391,3 +393,22 @@ export const productionPlace: Projection<
   { readonly orgId: string; readonly appId: string },
   ProductionPlace | undefined
 > = productionPlaceOf;
+
+/**
+ * `place.containers` of Production · the project Production runs in · how many containers HQ set
+ * each service to, with the reason for one; none for any other project, and before HQ says.
+ */
+export const productionContainers: Projection<
+  { readonly orgId: string; readonly appId: string; readonly projectId: string },
+  ReadonlyArray<ServiceContainers> | undefined
+> = {
+  name: "productionContainers",
+  keyOf: ({ orgId, appId, projectId }) => `${orgId}/${appId}/${projectId}`,
+  derive: (read, { orgId, appId, projectId }) => {
+    const production = read.derived(productionPlaceOf, { orgId, appId });
+    return production?.target.kind === "zerops" && production.target.projectId === projectId
+      ? production.release?.containers
+      : undefined;
+  },
+  equals: sameValue,
+};

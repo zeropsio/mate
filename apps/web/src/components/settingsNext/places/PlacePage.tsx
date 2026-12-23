@@ -1,6 +1,7 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   placeSpend,
+  productionContainers,
   type PlaceRowRead,
   type PlaceRowsRead,
   type PlaceSpendRead,
@@ -32,7 +33,6 @@ import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
 import { PartMark } from "~/components/zerops/addresses/PartMark";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useProductionPlace } from "~/zerops/projectFlows";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { usePlaceResources } from "~/zerops/usePlaceResources";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
@@ -62,6 +62,7 @@ import { useStagesBeingRemoved } from "~/components/zerops/system/useStagesBeing
 import type { OpeningPlace } from "@t3tools/client-runtime/zerops";
 
 const READING_SPEND = Atom.make<PlaceSpendRead>({ kind: "reading" });
+const NO_CONTAINERS = Atom.make(undefined);
 
 /**
  * A place's own page (`?tab=places&place=<key>`): its head with its menu, why it failed and the
@@ -158,14 +159,14 @@ function PlaceFacts({
   const addresses = usePlaceAddresses(projectId);
   // A Zerops Stage's own source and rule, as HQ carries them on its environment.
   const stage = useStageRecord(groupId, row?.kind === "stage" ? projectId : undefined);
-  const production = useProductionPlace(row?.kind === "production" ? groupId : undefined);
-  // What HQ set Production's services to, its reason for one container with it.
-  const containers =
-    projectId !== undefined &&
-    production?.target.kind === "zerops" &&
-    production.target.projectId === projectId
-      ? production.release?.containers
-      : undefined;
+  const orgId = useAccountOrgId();
+  const containers = useProjection(
+    productionContainers,
+    row?.kind === "production" && orgId !== null && projectId !== undefined
+      ? { orgId, appId: groupId, projectId }
+      : null,
+    NO_CONTAINERS,
+  );
   const deleteOf = ({ serviceId, name, tierStop }: BandServiceRow) =>
     projectId !== undefined && tierStop?.deletable === true ? (
       <TierStopDelete name={name} projectId={projectId} serviceId={serviceId} />
