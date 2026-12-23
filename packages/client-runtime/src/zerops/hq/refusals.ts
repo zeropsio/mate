@@ -473,6 +473,15 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   release_not_offered: "There is nothing to release right now.",
   changes_not_waiting: "These changes no longer wait for a release: they are live or were dropped.",
   recipient_cannot_release: "Somebody you picked can no longer release. Pick again.",
+  // A page at a public link (`mate-hq spec/artifacts.md`); `artifactRefusalWords` words a link's own.
+  artifact_refused: "The link can't hold this page.",
+  files: "The page could not be sent for its link.",
+  source: "The page's name is too long for a link.",
+  artifact_not_found: "This link is off already.",
+  artifacts_off: "Public links are not set up here.",
+  // People in a room (`mate-hq spec/live.md` § Rooms).
+  too_many_rooms: "This tab shows too many rooms at once. Close one.",
+  room_full: "This room is full.",
 };
 
 /**
