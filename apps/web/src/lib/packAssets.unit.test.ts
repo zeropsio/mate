@@ -15,7 +15,7 @@ it("WL-PACKED: The build packs its own scripts, styles and wasm under their name
   try {
     NodeFS.mkdirSync(assets, { recursive: true });
     NodeFS.mkdirSync(packed, { recursive: true });
-    NodeFS.writeFileSync(NodePath.join(packed, "old-1.js"), "old");
+    NodeFS.writeFileSync(NodePath.join(packed, "old-1.js"), NodeZlib.brotliCompressSync("old"));
     const files = { "app-1.js": "let a;".repeat(500), "app-1.css": "a{}", "vt-1.wasm": "\0asm" };
     for (const [name, text] of Object.entries({ ...files, "font-1.woff2": "f" })) {
       NodeFS.writeFileSync(NodePath.join(assets, name), text);
