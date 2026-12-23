@@ -220,16 +220,22 @@ import {
   ServerSettingsPatch,
 } from "./settings.ts";
 import {
+  DesignBringBackInput,
   DesignCarried,
   DesignCarryInput,
   DesignError,
   DesignEvent,
+  DesignHistory,
   DesignList,
   DesignMoveInput,
   DesignPath,
   DesignPutAssetInput,
   DesignCopyInput,
   DesignCopied,
+  DesignPast,
+  DesignPastInput,
+  DesignBringPageInput,
+  DesignBrought,
   DesignSubscribeInput,
   DesignWriteInput,
   DesignWriteResult,
@@ -259,6 +265,11 @@ export const WS_METHODS = {
   designsMove: "designs.move",
   designsMerge: "designs.merge",
   designsAddToDraft: "designs.addToDraft",
+  designsBringIn: "designs.bringIn",
+  designsHistory: "designs.history",
+  designsPast: "designs.past",
+  designsBringBack: "designs.bringBack",
+  designsBringPage: "designs.bringPage",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -1141,10 +1152,43 @@ const WsDesignsMergeRpc = Rpc.make(WS_METHODS.designsMerge, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Brings a page of the web into a design as a new screen, read by the Mate's own browser. */
+const WsDesignsBringPageRpc = Rpc.make(WS_METHODS.designsBringPage, {
+  payload: DesignBringPageInput,
+  success: DesignBrought,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** Puts a design's newest save in its Draft though that was handed over: it is reviewed again. */
 const WsDesignsAddToDraftRpc = Rpc.make(WS_METHODS.designsAddToDraft, {
   payload: DesignCarryInput,
   success: DesignCarried,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** Brings what the project's main holds newer of a design into it, with what was drawn here. */
+const WsDesignsBringInRpc = Rpc.make(WS_METHODS.designsBringIn, {
+  payload: DesignCarryInput,
+  success: DesignCarried,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignsHistoryRpc = Rpc.make(WS_METHODS.designsHistory, {
+  payload: DesignCarryInput,
+  success: DesignHistory,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignsPastRpc = Rpc.make(WS_METHODS.designsPast, {
+  payload: DesignPastInput,
+  success: DesignPast,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** Makes a design again what it was; what stood before stays in its history. */
+const WsDesignsBringBackRpc = Rpc.make(WS_METHODS.designsBringBack, {
+  payload: DesignBringBackInput,
+  success: Schema.Struct({}),
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
@@ -1381,9 +1425,14 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
   WsDesignsCopyRpc,
+  WsDesignsBringPageRpc,
   WsDesignsMoveRpc,
   WsDesignsMergeRpc,
   WsDesignsAddToDraftRpc,
+  WsDesignsBringInRpc,
+  WsDesignsHistoryRpc,
+  WsDesignsPastRpc,
+  WsDesignsBringBackRpc,
   WsShellOpenInEditorRpc,
   WsAssetsCreateUrlRpc,
   WsAttachmentsCreateUploadUrlRpc,

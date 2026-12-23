@@ -92,6 +92,8 @@ export const DesignSummary = Schema.Struct({
   movable: Schema.optionalKey(Schema.Literal(true)),
   /** It offers its components and variables to the project's other designs (its design.json). */
   isLibrary: Schema.optionalKey(Schema.Literal(true)),
+  /** Its look is a style the project's new designs may start from (its design.json). */
+  isStyle: Schema.optionalKey(Schema.Literal(true)),
 });
 export type DesignSummary = typeof DesignSummary.Type;
 
@@ -106,6 +108,8 @@ export const DesignList = Schema.Struct({
   home: Schema.optionalKey(Schema.String),
   /** Where an agent in this container reads how to draw a design; only it can open the address. */
   guide: Schema.String,
+  /** The Mate's own browser is there, to bring a page of the web into a design. Absent: it is not. */
+  pages: Schema.optionalKey(Schema.Boolean),
 });
 export type DesignList = typeof DesignList.Type;
 
@@ -250,6 +254,35 @@ export const DesignCopied = Schema.Struct({
 });
 export type DesignCopied = typeof DesignCopied.Type;
 
+/**
+ * A page of the web brought into a design as a screen, read by the Mate's own browser at `width`:
+ * the whole page, or the one element `selector` names.
+ */
+export const DesignBringPageInput = Schema.Struct({
+  path: DesignPath,
+  url: TrimmedNonEmptyString.check(Schema.isMaxLength(2048)),
+  width: PositiveInt.check(Schema.isLessThanOrEqualTo(3840)),
+  selector: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+  writer: Schema.optionalKey(DesignWriterName),
+});
+export type DesignBringPageInput = typeof DesignBringPageInput.Type;
+
+/** How a page's bringing ended: its new screen, or why not, said for the person. */
+export const DesignBrought = Schema.Union([
+  Schema.TaggedStruct("brought", {
+    file: DesignFileName,
+    /** Pictures the page showed that could not be copied: they show from their own address. */
+    picturesLeft: NonNegativeInt,
+    /** The page was larger than a screen takes: its end was left out. */
+    cut: Schema.Boolean,
+  }),
+  Schema.TaggedStruct("refused", {
+    reason: Schema.Literals(["no_browser", "address", "busy", "unreadable", "timed_out"]),
+    message: Schema.String,
+  }),
+]);
+export type DesignBrought = typeof DesignBrought.Type;
+
 /** A design found outside the project, to be the project's from now on. */
 export const DesignMoveInput = Schema.Struct({
   path: DesignPath,
@@ -261,11 +294,65 @@ export type DesignMoveInput = typeof DesignMoveInput.Type;
 export const DesignCarryInput = Schema.Struct({ path: DesignPath });
 export type DesignCarryInput = typeof DesignCarryInput.Type;
 
+/** A commit's name, as the history names a state of the design. */
+const DesignStateId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
+
+/**
+ * One sitting of a design's history: its saves close together in time, by hands that met in it. It
+ * is named by its last save, whose state is the design as the sitting left it.
+ */
+export const DesignSitting = Schema.Struct({
+  id: DesignStateId,
+  /** ISO time of its last save, and of its first. */
+  at: Schema.String,
+  from: Schema.String,
+  by: Schema.Array(DesignBy),
+  /** What it touched, by file name, the latest first. */
+  files: Schema.Array(DesignFileName),
+  /** Work that did not stand: somebody else's of the same thing did. */
+  beside: Schema.optionalKey(Schema.Literal(true)),
+});
+export type DesignSitting = typeof DesignSitting.Type;
+
+/** Newest first; the first is the design as it was last saved. */
+export const DesignHistory = Schema.Struct({
+  sittings: Schema.Array(DesignSitting),
+  /** The last save that touched each file, as far back as the history is read. */
+  last: Schema.Array(
+    Schema.Struct({ file: DesignFileName, at: Schema.String, by: Schema.Array(DesignBy) }),
+  ),
+});
+export type DesignHistory = typeof DesignHistory.Type;
+
+/** One earlier state of a design. */
+export const DesignPastInput = Schema.Struct({ path: DesignPath, id: DesignStateId });
+export type DesignPastInput = typeof DesignPastInput.Type;
+
+/**
+ * The design as it was: its text files, and those of its pictures and fonts still in its folder,
+ * which are the ones it has today under their names.
+ */
+export const DesignPast = Schema.Struct({
+  files: Schema.Array(DesignFile),
+  assets: Schema.Array(DesignAsset),
+});
+export type DesignPast = typeof DesignPast.Type;
+
+/** Makes the design again what it was, as a change of the person's: what stood before stays in its history. */
+export const DesignBringBackInput = Schema.Struct({
+  ...DesignPastInput.fields,
+  writer: Schema.optionalKey(DesignWriterName),
+  thread: Schema.optionalKey(ThreadId),
+});
+export type DesignBringBackInput = typeof DesignBringBackInput.Type;
+
 /** What a press did: in main now, on its way there, or in a Draft, by its number. */
 export const DesignCarried = Schema.Union([
   Schema.TaggedStruct("in-main", {}),
   Schema.TaggedStruct("landing", { number: PositiveInt }),
   Schema.TaggedStruct("in-draft", { number: PositiveInt }),
+  /** What main holds newer is in the design now, with what was drawn here. */
+  Schema.TaggedStruct("brought-in", {}),
 ]);
 export type DesignCarried = typeof DesignCarried.Type;
 
