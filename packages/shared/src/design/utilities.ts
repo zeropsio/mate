@@ -161,8 +161,8 @@ const numberOf = (value: string) => {
 
 /**
  * How a design's lengths become pixels and back: what its `1rem` is (its root's font size) and what
- * one spacing step is (its `--spacing`), and the sizes and corners it names itself. Every length a
- * writer puts in a design is written through it, so 900 px stays 900 px whatever the design's root.
+ * one spacing step is (its `--spacing`). Every length a writer puts in a design is written through
+ * it, so 900 px stays 900 px whatever the design's root.
  */
 export interface DesignLengths {
   /** The root's font size, in px: what `1rem` is. */
@@ -171,9 +171,6 @@ export interface DesignLengths {
   readonly step: number;
   /** A length in px, when it is one: `16px`, `1rem`, `0`. */
   readonly px: (value: string) => number | null;
-  /** The design's own font sizes (`--text-*`) and corners (`--radius-*`), by their px. */
-  readonly textNames: ReadonlyMap<number, string>;
-  readonly radiusNames: ReadonlyMap<number, string>;
 }
 
 /** A length in px with `1rem` at `root` px; a bare number only when it is 0. */
@@ -199,18 +196,6 @@ const rootOf = (theme: string): number => {
   return root;
 };
 
-/** A theme's own names in one namespace (`--text-`), by their px; line heights and the like left out. */
-const namesOf = (theme: string, prefix: string, root: number): Map<number, string> => {
-  const names = new Map<number, string>();
-  const pattern = new RegExp(`${prefix}([a-z0-9][\\w.-]*?)\\s*:\\s*([^;}]+)`, "gi");
-  for (const match of theme.matchAll(pattern)) {
-    if (match[1]!.includes("--")) continue;
-    const px = pixelsAt(match[2]!, root);
-    if (px !== null && !names.has(px)) names.set(px, match[1]!);
-  }
-  return names;
-};
-
 let lastLengths: { readonly theme: string | null; readonly lengths: DesignLengths } | null = null;
 
 /** The lengths of the design whose `theme.css` this is; Tailwind's own with none. */
@@ -224,8 +209,6 @@ export const designLengths = (theme: string | null): DesignLengths => {
     root,
     step,
     px: (value) => pixelsAt(value, root),
-    textNames: namesOf(text, "--text-", root),
-    radiusNames: namesOf(text, "--radius-", root),
   };
   lastLengths = { theme, lengths };
   return lengths;
@@ -557,15 +540,14 @@ const radius = (prefix: string, value: string, lengths: DesignLengths) => {
   if (variable?.startsWith("--radius-")) return `${prefix}-${variable.slice(9)}`;
   const px = lengths.px(trimmed);
   if (px !== null && px >= 9999) return `${prefix}-full`;
-  const named = px === null ? undefined : lengths.radiusNames.get(px);
-  return named ? `${prefix}-${named}` : `${prefix}-${arbitrary(trimmed)}`;
+  return `${prefix}-${arbitrary(trimmed)}`;
 };
 
 /**
  * The utilities that set `property` to `value`, plainest first. Most properties take one; a box
  * shorthand with several values (`padding: 8px 16px`) takes one per side it names. Lengths are
- * read and written at the design's own root and step; a size or a corner takes a name only when
- * the design names that very length itself.
+ * read and written at the design's own root and step. A size or a corner is the length typed; a
+ * name (`text-sm`, `rounded-card`) comes only from its variable (`var(--text-sm)`).
  */
 export const utilitiesFor = (
   property: string,
@@ -686,9 +668,7 @@ export const utilitiesFor = (
     case "font-size": {
       const variable = varName(value);
       if (variable?.startsWith("--text-")) return [`text-${variable.slice(7)}`];
-      const px = lengths.px(value);
-      const named = px === null ? undefined : lengths.textNames.get(px);
-      return [named ? `text-${named}` : length("text", value)];
+      return [length("text", value)];
     }
     case "font-weight":
       return [pick("font", FONT_WEIGHTS, value) ?? `font-${arbitrary(value)}`];

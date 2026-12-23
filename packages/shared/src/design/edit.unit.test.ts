@@ -754,7 +754,7 @@ it("DSG-TAILWIND: A style goes into the element's Tailwind classes as the plaine
       "@theme { --spacing: 0.2rem; }",
     ),
     styled('<div class="p-1">', { padding: "20px" }, "html { font-size: 20px; }"),
-    styled('<div class="text-sm">', { "font-size": "14px" }, "@theme { --text-body: 0.875rem; }"),
+    styled('<div class="text-sm">', { "font-size": "14px" }, "@theme { --text-sm: 0.875rem; }"),
   ]).toEqual([
     '<div class="flex p-4 2xl:pl-8 pl-4">',
     '<div class="p-8 md:p-12 hover:pl-2 md:pl-5">',
@@ -767,7 +767,7 @@ it("DSG-TAILWIND: A style goes into the element's Tailwind classes as the plaine
     '<div class="flex">',
     '<div class="w-[900px] p-5">',
     '<div class="p-4">',
-    '<div class="text-body">',
+    '<div class="text-[14px]">',
   ]);
 });
 
