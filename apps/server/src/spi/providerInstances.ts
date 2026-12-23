@@ -106,6 +106,15 @@ export class ProviderInstances extends Context.Service<
     /** The private credential fingerprint from this snapshot’s probe, when the driver identified it. */
     readonly usageCredentialOf: (snapshot: ServerProvider) => Effect.Effect<string | null>;
     readonly changes: Stream.Stream<ReadonlyArray<ServerProvider>>;
+    /**
+     * What a run on the live instance `instanceId` is started with, from the instance that starts it
+     * (`ProviderInstance.processEnvironment`); `undefined`: none lives, or none of it signs an agent in.
+     */
+    readonly processEnvironmentOf: (
+      instanceId: string,
+    ) => Effect.Effect<Readonly<Record<string, string | undefined>> | undefined>;
+    /** An instance was added, removed or built again. */
+    readonly instanceChanges: Stream.Stream<void>;
   }
 >()("t3/spi/providerInstances") {}
 
@@ -199,6 +208,15 @@ export const layer = Layer.effect(
       probes,
       probeChanges,
       changes: registry.streamChanges,
+      processEnvironmentOf: (instanceId) =>
+        instanceRegistry
+          .getInstance(ProviderInstanceId.make(instanceId))
+          .pipe(Effect.map((instance) => instance?.processEnvironment)),
+      instanceChanges: Stream.unwrap(
+        Effect.map(instanceRegistry.subscribeChanges, (changes) =>
+          Stream.fromSubscription(changes),
+        ),
+      ),
     } satisfies ProviderInstances["Service"];
   }),
 );

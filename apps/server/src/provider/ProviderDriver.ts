@@ -77,6 +77,11 @@ export interface ProviderInstance {
   readonly snapshot: ServerProviderShape;
   /** The active credential observed by this probe, kept beside its public snapshot. */
   readonly usageCredentialOf?: (snapshot: ServerProvider) => string | null;
+  /**
+   * What this instance starts its processes with, where a variable in it can sign the agent in.
+   * Secret: it stays in the server's memory.
+   */
+  readonly processEnvironment?: Readonly<Record<string, string | undefined>>;
   readonly snapshotForCwd?: (
     cwd: string,
   ) => Effect.Effect<ProviderWorkspaceSnapshot, ProviderDriverError>;

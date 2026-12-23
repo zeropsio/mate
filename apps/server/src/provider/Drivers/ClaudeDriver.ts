@@ -402,6 +402,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv> = {
           ),
         },
         usageCredentialOf: (snapshot) => credentialObservations.get(snapshot.auth) ?? null,
+        processEnvironment: processEnv,
         invalidateCaches: Cache.invalidateAll(capabilitiesProbeCache),
         snapshotForCwd,
         adapter,
