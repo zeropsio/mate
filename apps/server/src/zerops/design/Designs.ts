@@ -58,7 +58,7 @@ import { HttpServer } from "effect/http";
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as DesignBrowserModule from "./designBrowser.ts";
-import { pageAddress, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
+import { pageAddress, pageName, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
 import {
@@ -75,6 +75,8 @@ import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
 import type { RowSpot } from "@t3tools/shared/design/model";
 import {
   PAGE_PICTURE,
+  facesInSheet,
+  fontsStyle,
   snapshotToHtml,
   type SnapshotNode,
 } from "@t3tools/shared/design/io/snapshot";
@@ -1397,51 +1399,91 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       return refused("busy", "Another page is being read: try again in a moment.");
     }
     if (answer.kind === "timed_out") {
-      return refused("timed_out", "The page took longer than 20 seconds to read. Try again.");
+      return refused("timed_out", "The page took longer than 30 seconds to read. Try again.");
     }
     if (answer.kind === "unreadable") return refused("unreadable", answer.message);
     const page = answer.page;
     const { html, pictures } = snapshotToHtml({ ...page.snapshot, tag: "div" } as SnapshotNode);
-    // Its pictures, six at a time; one its site refuses shows from its own address.
+    // A file the page shows, copied into the design: its name there, or null when it stays away.
+    const copyIn = (url: string, fallback: string) =>
+      browser.picture(url).pipe(
+        Effect.flatMap((fetched) =>
+          fetched.kind === "left"
+            ? Effect.succeed(null)
+            : Effect.result(
+                putAsset(
+                  {
+                    path: input.path,
+                    name: url.startsWith("data:")
+                      ? fallback
+                      : decodeURIComponent(new URL(url).pathname.split("/").at(-1) || fallback),
+                    base64: Buffer.from(fetched.bytes).toString("base64"),
+                  },
+                  by,
+                ),
+              ).pipe(
+                // A file the design refuses (no picture or font by its bytes) stays away.
+                Effect.map((put) => (put._tag === "Success" ? put.success.file : null)),
+              ),
+        ),
+      );
+    // Its pictures, six at a time; one its site refuses shows from its own address, and one the
+    // page drew itself that cannot come is left out.
     const placed = yield* Effect.forEach(
       pictures,
       (url, index) =>
-        index >= PAGE_PICTURES
-          ? Effect.succeed({ name: url, left: true })
-          : browser.picture(url).pipe(
-              Effect.flatMap((fetched) =>
-                fetched.kind === "left"
-                  ? Effect.succeed({ name: url, left: true })
-                  : Effect.result(
-                      putAsset(
-                        {
-                          path: input.path,
-                          name: decodeURIComponent(
-                            new URL(url).pathname.split("/").at(-1) || "picture",
-                          ),
-                          base64: Buffer.from(fetched.bytes).toString("base64"),
-                        },
-                        by,
-                      ),
-                    ).pipe(
-                      // A picture the design refuses (no picture by its bytes) shows from its address.
-                      Effect.map((put) =>
-                        put._tag === "Success"
-                          ? { name: put.success.file, left: false }
-                          : { name: url, left: true },
-                      ),
-                    ),
-              ),
-            ),
+        (index >= PAGE_PICTURES ? Effect.succeed(null) : copyIn(url, "picture")).pipe(
+          Effect.map((file) =>
+            file !== null
+              ? { name: file, left: false }
+              : { name: url.startsWith("data:") ? "" : url, left: true },
+          ),
+        ),
       { concurrency: 6 },
     );
+    // Faces the page could not read itself (another site's stylesheet names them): from the
+    // sheet's own text, fetched here.
+    const wanted = new Set(page.fonts.missing);
+    const found = yield* Effect.forEach(
+      page.fonts.sheets,
+      (sheet) =>
+        browser
+          .picture(sheet)
+          .pipe(
+            Effect.map((fetched) =>
+              fetched.kind === "copied"
+                ? facesInSheet(new TextDecoder().decode(fetched.bytes), sheet, wanted)
+                : [],
+            ),
+          ),
+      { concurrency: 3 },
+    );
+    const sheetFaces = found.flat();
+    const readFonts = {
+      ...page.fonts,
+      faces: [...page.fonts.faces, ...sheetFaces],
+      missing: page.fonts.missing.filter(
+        (family) => !sheetFaces.some((face) => face.family === family),
+      ),
+    };
+    // Its fonts' files the same way; a face whose file cannot come shows in the next one named.
+    const fontUrls = [...new Set(readFonts.faces.flatMap((face) => face.urls))];
+    const fontFiles = new Map(
+      yield* Effect.forEach(
+        fontUrls,
+        (url) => copyIn(url, "font").pipe(Effect.map((file) => [url, file] as const)),
+        { concurrency: 6 },
+      ),
+    );
+    const fonts = fontsStyle(readFonts, (url) => fontFiles.get(url) ?? null);
     const written = html.replace(
       new RegExp(`${PAGE_PICTURE}(\\d+)`, "gu"),
       (_whole, index: string) => placed[Number(index)]?.name ?? "",
     );
-    const text = pageScreenText(page.title, input.width, address, written);
+    const name = pageName(page.title, address);
+    const text = pageScreenText(name, input.width, address, fonts.css, written);
     const stem =
-      (page.title || new URL(address).hostname)
+      name
         .normalize("NFKD")
         .toLowerCase()
         .replace(/[^a-z0-9]+/gu, "-")
@@ -1463,6 +1505,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           _tag: "brought",
           file,
           picturesLeft: placed.filter((entry) => entry.left).length,
+          facesLeft: fonts.left,
           cut: page.cut,
         } satisfies DesignBrought;
       }

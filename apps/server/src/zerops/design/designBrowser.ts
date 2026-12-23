@@ -2,11 +2,13 @@
  * The Mate's own browser reading a page of the web for a design: the container's `agent-browser`
  * CLI, run by this server itself in a session of its own (`design-page`), never through an agent
  * and never through zcp's tool, whose session is `default`. One read at a time, each a single
- * bounded batch (open at the asked width, a moment to settle, our snapshot script, close), and a
+ * bounded batch (open at the asked width, a moment to settle, down the page and back, the
+ * canvases' pictures, our snapshot script, close), and a
  * close after any failure, so no Chrome of ours outlives a read. zcp's recovery kills every Chrome
  * in the container: a read it cuts short ends as unreadable, never as a hang.
  *
- * Its pictures are fetched here too, each bounded and checked to be a picture by its bytes.
+ * Its pictures and font files are fetched here too, each bounded; the design checks each by its
+ * bytes. A picture the page drew itself comes in its own address.
  */
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -16,31 +18,46 @@ import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
-import type { SnapshotNode } from "@t3tools/shared/design/io/snapshot";
-import { snapshotScript } from "@t3tools/shared/design/io/snapshotScript";
+import type { SnapshotFonts, SnapshotNode } from "@t3tools/shared/design/io/snapshot";
+import { canvasScript, snapshotScript } from "@t3tools/shared/design/io/snapshotScript";
 
 import * as ProcessRunner from "../../processRunner.ts";
 
 const SESSION = "design-page";
 /** The whole read, open to close; a page that takes longer is said to have timed out. */
-const READ_BOUND = Duration.seconds(20);
+const READ_BOUND = Duration.seconds(30);
 const CLOSE_BOUND = Duration.seconds(5);
 /** What the batch may print: a large page's snapshot fits, a runaway console does not. */
 const OUTPUT_CAP = 8 * 1024 * 1024;
 /** How long a page is given to draw after it loads (its fonts, its first script's work). */
-const SETTLE_MS = 1500;
+const SETTLE_MS = 1000;
 /** Elements a snapshot takes at most, and how deep. */
 export const SNAPSHOT_LIMIT = 4000;
 const SNAPSHOT_DEPTH = 96;
 const PICTURE_BOUND = Duration.seconds(6);
 const PICTURE_MAX_BYTES = 10 * 1024 * 1024;
 
-/** One batch's commands, as the CLI reads them on its input. */
+/** Windows the read scrolls down, so what a page shows on scrolling (and loads late) is there. */
+const SCROLL_STEPS = 12;
+const SCROLL_PAUSE_MS = 150;
+
+/**
+ * One batch's commands, as the CLI reads them on its input: open at the width, settle, down the
+ * page a window at a time and back to its top, take the canvases' pictures, then the snapshot.
+ */
 export const pageBatch = (url: string, width: number, selector: string | null): string =>
   JSON.stringify([
     ["open", url],
     ["set", "viewport", String(width), "900"],
     ["wait", String(SETTLE_MS)],
+    ...Array.from({ length: SCROLL_STEPS }, () => [
+      ["scroll", "down", "900"],
+      ["wait", String(SCROLL_PAUSE_MS)],
+    ]).flat(),
+    ["eval", "window.scrollTo(0, 0)"],
+    ["wait", "600"],
+    ["eval", canvasScript()],
+    ["wait", "300"],
     ["eval", snapshotScript(selector, SNAPSHOT_LIMIT)],
     ["close"],
   ]);
@@ -50,6 +67,7 @@ export interface PageRead {
   readonly snapshot: SnapshotNode;
   /** The page had more than a snapshot takes. */
   readonly cut: boolean;
+  readonly fonts: SnapshotFonts;
 }
 
 export type PageAnswer =
@@ -80,7 +98,9 @@ export function decodeSnapshot(
   // Only the attributes a screen writes, and an address only of the web or a picture's own data.
   const attributes: Record<string, string> = {};
   for (const [name, entry] of Object.entries(strings(value.attributes))) {
-    if (!["src", "alt", "href", "placeholder", "type"].includes(name)) continue;
+    if (!["src", "alt", "href", "placeholder", "type", "colspan", "rowspan"].includes(name))
+      continue;
+    if ((name === "colspan" || name === "rowspan") && !/^\d{1,3}$/u.test(entry)) continue;
     if ((name === "src" || name === "href") && !/^(https?:|data:image\/)/iu.test(entry)) continue;
     attributes[name] = entry;
   }
@@ -114,7 +134,8 @@ export function readPageAnswer(stdout: string): PageAnswer {
   if (!Array.isArray(steps))
     return { kind: "unreadable", message: "The browser's answer could not be read." };
   const failed = steps.find((step) => isRecord(step) && step.success === false);
-  const evaluated = steps.find(
+  // The snapshot is the batch's last eval; those before it scroll and take canvases.
+  const evaluated = steps.findLast(
     (step) => isRecord(step) && Array.isArray(step.command) && step.command[0] === "eval",
   ) as Record<string, unknown> | undefined;
   if (!evaluated || evaluated.success !== true) {
@@ -144,7 +165,49 @@ export function readPageAnswer(stdout: string): PageAnswer {
       title: typeof read.title === "string" ? read.title.slice(0, 120) : "",
       snapshot,
       cut: read.truncated === true,
+      fonts: decodeFonts(read.fonts),
     },
+  };
+}
+
+const FACES = 24;
+/** A page's fonts as its script answered them, checked: faces of the web only, Google's sheets. */
+export function decodeFonts(value: unknown): SnapshotFonts {
+  const none: SnapshotFonts = { faces: [], imports: [], missing: [], sheets: [] };
+  if (!isRecord(value)) return none;
+  const names = (list: unknown, cap: number) =>
+    (Array.isArray(list) ? list : [])
+      .filter((entry): entry is string => typeof entry === "string" && entry.length <= 200)
+      .slice(0, cap);
+  const faces = (Array.isArray(value.faces) ? value.faces : [])
+    .filter(isRecord)
+    .flatMap((face) => {
+      const urls = names(face.urls, 4);
+      const css = typeof face.css === "string" ? face.css : "";
+      // One face's rule and nothing else; it names no address but its own files, each once, so
+      // the screen, its files copied, asks no other site for anything.
+      const named = [...css.matchAll(/url\("([^"]*)"\)/gu)].map((found) => found[1]);
+      if (
+        typeof face.family !== "string" ||
+        !/^@font-face\s*\{[^{}<]*\}$/u.test(css) ||
+        css.length > 4000 ||
+        css.split("url(").length - 1 !== named.length ||
+        named.length !== urls.length ||
+        named.some((url, index) => url !== urls[index]) ||
+        urls.some((url) => !/^https?:\/\/[^"'()\s]+$/iu.test(url))
+      ) {
+        return [];
+      }
+      return [{ family: face.family.slice(0, 200), css, urls }];
+    })
+    .slice(0, FACES);
+  return {
+    faces,
+    imports: names(value.imports, 4).filter((url) =>
+      /^https:\/\/fonts\.googleapis\.com\/css2?\?[^"'()<>\s]*$/u.test(url),
+    ),
+    missing: names(value.missing, 16),
+    sheets: names(value.sheets, 6).filter((url) => /^https?:\/\/[^"'()<>\s]+$/iu.test(url)),
   };
 }
 
@@ -157,7 +220,7 @@ export interface DesignBrowserShape {
     width: number,
     selector: string | null,
   ) => Effect.Effect<PageAnswer | { readonly kind: "busy" } | { readonly kind: "timed_out" }>;
-  /** A picture's bytes from its address, or why it stays at its address. */
+  /** A picture's (or a font's) bytes from its address, or why it stays at its address. */
   readonly picture: (
     url: string,
   ) => Effect.Effect<
@@ -222,6 +285,8 @@ export const make = Effect.fn("DesignBrowser.make")(function* () {
 
   const left = { kind: "left" } as const;
   const picture: DesignBrowserShape["picture"] = (url) =>
+    url.startsWith("data:") ? Effect.succeed(pictureOfData(url)) : fetched(url);
+  const fetched = (url: string) =>
     Effect.result(
       http.execute(HttpClientRequest.get(url)).pipe(
         Effect.flatMap((response) =>
@@ -245,6 +310,28 @@ export const make = Effect.fn("DesignBrowser.make")(function* () {
 });
 
 export const layer = Layer.effect(DesignBrowser, make());
+
+/** A picture carried in its own address (a canvas's, a page's inline icon): its bytes. */
+export function pictureOfData(
+  url: string,
+): { readonly kind: "copied"; readonly bytes: Uint8Array } | { readonly kind: "left" } {
+  const found = /^data:image\/([a-z0-9.+-]+)(;[a-z0-9=;-]*)?,(.*)$/isu.exec(url);
+  if (!found) return { kind: "left" };
+  const base64 = /;base64/iu.test(found[2] ?? "");
+  let bytes: Uint8Array;
+  try {
+    bytes = new Uint8Array(
+      base64
+        ? Buffer.from(found[3]!, "base64")
+        : Buffer.from(decodeURIComponent(found[3]!), "utf8"),
+    );
+  } catch {
+    return { kind: "left" };
+  }
+  return bytes.length > 0 && bytes.length <= PICTURE_MAX_BYTES
+    ? { kind: "copied", bytes }
+    : { kind: "left" };
+}
 
 /**
  * An address a design may bring in: another site's page over http or https. Not the container's
@@ -271,11 +358,39 @@ export function pageAddress(text: string): string | null {
   return url.href;
 }
 
-/** A brought page's screen file: its title, its width, and what it holds. */
+/**
+ * What a brought page is called: its title without the site's name (`Pricing | Stripe` is
+ * Pricing), and on a site's home the site's own name (`… | Zerops` is Zerops, `Linear – …` is
+ * Linear): the part of the title its address names. At most about forty letters, at a word's
+ * end. A page without a title is its site's address.
+ */
+export function pageName(title: string, address: string): string {
+  const url = new URL(address);
+  const parts = title
+    .split(/\s+[|–—·•]\s+|\s+-\s+/u)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const letters = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/gu, "");
+  const host = letters(url.hostname.replace(/^www\./u, ""));
+  const isSite = (part: string) => letters(part).length > 1 && host.includes(letters(part));
+  const site = parts.length > 1 ? parts.find(isSite) : undefined;
+  const home = url.pathname === "/" || url.pathname === "";
+  const chosen =
+    (home && parts.length > 1
+      ? (site ?? parts.reduce((short, part) => (part.length < short.length ? part : short)))
+      : parts.find((part) => part !== site)) ?? url.hostname.replace(/^www\./u, "");
+  if (chosen.length <= 40) return chosen;
+  const cut = chosen.slice(0, 41);
+  const end = cut.lastIndexOf(" ");
+  return (end > 12 ? cut.slice(0, end) : chosen.slice(0, 40)).replace(/[\s,;:.–-]+$/u, "");
+}
+
+/** A brought page's screen file: its name, its width, its fonts' style, and what it holds. */
 export function pageScreenText(
-  title: string,
+  name: string,
   width: number,
   address: string,
+  style: string,
   html: string,
 ): string {
   const escape = (text: string) =>
@@ -284,5 +399,6 @@ export function pageScreenText(
     .split("\n")
     .map((line) => (line === "" ? line : `  ${line}`))
     .join("\n");
-  return `<!doctype html>\n<title>${escape(title || "Page")}</title>\n<meta name="viewport" content="width=${width}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n<body>\n${body}\n</body>\n`;
+  const fonts = style ? `<style>\n${style.replaceAll("</", "<\\/")}\n</style>\n` : "";
+  return `<!doctype html>\n<title>${escape(name || "Page")}</title>\n<meta name="viewport" content="width=${width}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n${fonts}<body>\n${body}\n</body>\n`;
 }

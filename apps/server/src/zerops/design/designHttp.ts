@@ -10,6 +10,7 @@ import * as NodeModule from "node:module";
 import type { DesignError } from "@t3tools/contracts";
 import { MANIFEST_FILE, neighbourPath, readManifest } from "@t3tools/shared/design/format";
 import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
+import { SHADER_GALLERY } from "@t3tools/shared/design/shaders/gallery";
 import { DESIGN_STYLES, loadDesignStyle } from "@t3tools/shared/design/styles";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -93,6 +94,18 @@ export const designRouteLayer = Layer.unwrap(
           return style === null
             ? HttpServerResponse.text("No such style\n", { status: 404 })
             : HttpServerResponse.jsonUnsafe(style);
+        }
+        if (name === "shaders")
+          return HttpServerResponse.jsonUnsafe(
+            SHADER_GALLERY.map(({ id, name: title, feel }) => ({ id, name: title, feel })),
+          );
+        if (name.startsWith("shaders/")) {
+          const shader = SHADER_GALLERY.find(
+            (candidate) => candidate.id === decodeURIComponent(name.slice("shaders/".length)),
+          );
+          return shader === undefined
+            ? HttpServerResponse.text("No such shader\n", { status: 404 })
+            : HttpServerResponse.text(shader.text, { contentType: "text/plain; charset=utf-8" });
         }
         if (name !== "screen" && name !== "sheet")
           return HttpServerResponse.text("Not Found", { status: 404 });
