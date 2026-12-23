@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { maskSecrets } from "./messagePreview.ts";
+import { maskSecrets, messagePreviewText } from "./messagePreview.ts";
 
 const SECRET = "Zx81marker";
 const M = "••••••";
@@ -91,4 +91,13 @@ describe("secrets in a text that leaves the Mate", () => {
     ])
       expect(maskSecrets(text)).toBe(text);
   });
+});
+
+// witness: packages/shared/src/messagePreview.ts | return quoteWords(contextWords(markdown)) → return quoteWords(markdown)
+it("SH-PREVIEW-CONTEXT: A message's quote in a row leaves out what it carries for its agent and says a pointed-at place as its chip does; breaks: a Mate's row reads \"You: @coffee/home.html:6 Make this…\" or quotes the design's source", () => {
+  expect(
+    messagePreviewText(
+      '@coffee/home.html:6-9 Make it warmer\n\n<design_context>\n- Hero in Home (@coffee/home.html:6-9):\n  Design: app/design/coffee\n  "Hero" in home.html, lines 6-9:\n    <section>\n</design_context>',
+    ),
+  ).toBe("Hero in Home Make it warmer");
 });

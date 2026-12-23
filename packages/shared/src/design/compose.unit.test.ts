@@ -67,3 +67,15 @@ it("DSG-PAGE: The page loads Tailwind with the theme, puts web font imports befo
     '<img src="https://example.test/x.png" data-node="n4">',
   ]);
 });
+
+// witness: packages/shared/src/design/parts.ts | return varying?.choices?.slice(1).map((value) => ({ prop: varying.name, value })) ?? []; → return varying?.choices?.map((value) => ({ prop: varying.name, value })) ?? [];
+it("DSG-CARD: A component's file draws as its card: its own content marked as its file reads it, each prop at its default, then each other variant once, unmarked", () => {
+  const out = compose(parts.get("parts/button.html")!);
+  expect(out.live.body.replace(/\s+/g, " ")).toBe(
+    [
+      '<div> <button class="rounded" data-variant="solid" data-node="n1"><slot name="icon" data-node="n2"></slot><slot data-node="n3">Save</slot></button> </div>',
+      '<div> <button class="rounded" data-variant="ghost">Save</button> </div>',
+    ].join(""),
+  );
+  expect(out.document).toContain('<meta name="viewport" content="width=720">');
+});

@@ -28,6 +28,11 @@ export interface LiveScreen extends Box {
   readonly service: string;
   readonly path: string;
   readonly title: string | null;
+  /**
+   * The screen it was built from (`home.html`): it stands to the right of that screen, which it is
+   * compared with, and moves with it. Null: it stands at its own place.
+   */
+  readonly screen: string | null;
 }
 
 /** A person's or an agent's note, pinned to the canvas or to an element of a screen. */
@@ -39,6 +44,10 @@ export interface DesignNote extends Point {
   /** The screen it is pinned to; x and y are then inside that screen. */
   readonly screen: string | null;
   readonly done: boolean;
+  /** The colour its writer picked (`amber`, `sky`…); null for the first one. */
+  readonly color: string | null;
+  /** A picture in it, a file of the design's `assets/`; null for none. */
+  readonly picture: string | null;
   readonly replies: ReadonlyArray<{
     readonly by: string;
     readonly at: string;
@@ -55,6 +64,8 @@ export interface DesignManifest {
   readonly slides: ReadonlyArray<string>;
   readonly live: ReadonlyArray<LiveScreen>;
   readonly notes: ReadonlyArray<DesignNote>;
+  /** The app's file its theme was brought in from (`app/src/app.css`): what differs is said again later. */
+  readonly appTheme: string | null;
 }
 
 /** What a screen's own `<title>` and `<meta name="viewport">` say. */

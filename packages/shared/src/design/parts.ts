@@ -269,3 +269,49 @@ export const detachInstance = (instance: string, parts: ReadonlyMap<string, stri
     .map((line, index) => (index === 0 || line !== "" ? `${indent}${line}` : line))
     .join("\n");
 };
+
+/**
+ * A component's own content as its card draws it: each `{prop}` at the prop's default, in place,
+ * so every element keeps the node its file reads it as.
+ */
+export const fillDefaults = (content: ParentNode, partText: string): void => {
+  const props = new Map(
+    templateOf(partText).attrs.map((a) => {
+      const prop = propOf(a.name, a.value);
+      return [prop.name.toLowerCase(), prop.fallback] as const;
+    }),
+  );
+  const fill = (parent: ParentNode) => {
+    for (const child of parent.childNodes) {
+      if (child.nodeName === "#text") {
+        (child as TextNode).value = fillProps((child as TextNode).value, props);
+      } else if (isElement(child)) {
+        for (const a of child.attrs) a.value = fillProps(a.value, props);
+        fill(child);
+      }
+    }
+  };
+  fill(content);
+};
+
+/** A component's variants beyond its default: each other choice of its first prop with choices. */
+export const partVariants = (
+  partText: string,
+): ReadonlyArray<{ readonly prop: string; readonly value: string }> => {
+  const varying = templateOf(partText)
+    .attrs.map((a) => propOf(a.name, a.value))
+    .find((prop) => prop.choices !== null);
+  return varying?.choices?.slice(1).map((value) => ({ prop: varying.name, value })) ?? [];
+};
+
+/**
+ * A component's or a prop's name as words a person reads: `bean-card` → `Bean card`, `isOpen` →
+ * `Is open`. The one wording the column, the canvas, the layers and the inspector use.
+ */
+export const partWords = (name: string): string => {
+  const words = name
+    .replace(/[-_]+/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .trim();
+  return words === "" ? name : `${words[0]!.toUpperCase()}${words.slice(1)}`;
+};

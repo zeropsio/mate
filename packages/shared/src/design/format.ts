@@ -31,6 +31,7 @@ export const EMPTY_MANIFEST: DesignManifest = {
   slides: [],
   live: [],
   notes: [],
+  appTheme: null,
 };
 
 type Json = Record<string, unknown>;
@@ -62,6 +63,7 @@ const readLive = (value: unknown): LiveScreen | null => {
     service: value.service,
     path: value.path,
     title: isText(value.title) ? value.title : null,
+    screen: isText(value.screen) ? value.screen : null,
     x: at.x,
     y: at.y,
     width: isNumber(value.width) && value.width > 0 ? value.width : 1440,
@@ -80,6 +82,9 @@ const readNote = (value: unknown): DesignNote | null => {
     at: isText(value.at) ? value.at : "",
     screen: isText(value.screen) ? value.screen : null,
     done: value.done === true,
+    color: isText(value.color) && value.color.trim() !== "" ? value.color : null,
+    picture:
+      isText(value.picture) && value.picture.startsWith(ASSETS_FOLDER) ? value.picture : null,
     x: at.x,
     y: at.y,
     replies: replies.flatMap((reply) =>
@@ -113,6 +118,7 @@ export const readManifest = (text: string | null): DesignManifest => {
     slides: Array.isArray(json.slides) ? json.slides.filter(isText) : [],
     live: Array.isArray(json.live) ? json.live.flatMap((value) => readLive(value) ?? []) : [],
     notes: Array.isArray(json.notes) ? json.notes.flatMap((value) => readNote(value) ?? []) : [],
+    appTheme: isText(json.appTheme) && json.appTheme.trim() !== "" ? json.appTheme : null,
   };
 };
 
@@ -123,8 +129,12 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
     name: next.name ?? undefined,
     places: Object.keys(next.places).length > 0 ? next.places : undefined,
     slides: next.slides.length > 0 ? next.slides : undefined,
-    live: next.live.length > 0 ? next.live : undefined,
+    live:
+      next.live.length > 0
+        ? next.live.map(({ screen, ...page }) => (screen === null ? page : { ...page, screen }))
+        : undefined,
     notes: next.notes.length > 0 ? next.notes : undefined,
+    appTheme: next.appTheme ?? undefined,
   };
   const out: Json = {};
   // The file's own order first, then what it did not have yet.
@@ -172,7 +182,32 @@ export const placeScreens = (input: {
   return new Map(input.screens.map((screen) => [screen.file, placed.get(screen.file)!]));
 };
 
+/** The height of the device a width stands for, as its screen's least height. */
+const DEVICE_HEIGHTS: ReadonlyArray<readonly [width: number, height: number]> = [
+  [1440, 900],
+  [1280, 800],
+  [1024, 768],
+  [768, 1024],
+  [430, 932],
+  [390, 844],
+  [375, 812],
+  [360, 640],
+];
+
+/**
+ * The least height a screen without a height of its own shows: its device's (1440 → 900,
+ * 768 → 1024, 390 → 844), else a landscape page's for a wide width and a phone's for a narrow
+ * one. A half-drawn screen is then a page with room, and does not jump at each write.
+ */
+export const deviceHeight = (width: number): number => {
+  const known = DEVICE_HEIGHTS.find(([each]) => each === width);
+  if (known) return known[1];
+  if (width >= 1024) return Math.round(width * 0.625);
+  if (width >= 600) return Math.round(width * (4 / 3));
+  return Math.round(width * 2.16);
+};
+
 const sizeOf = (head: ScreenHead) => ({
   width: head.width,
-  height: head.height ?? UNMEASURED_SCREEN_HEIGHT,
+  height: head.height ?? deviceHeight(head.width),
 });

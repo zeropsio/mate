@@ -5,7 +5,7 @@
 import { serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { NodeId } from "./model.ts";
-import { expandInstance, partFileOf, partNameOf } from "./parts.ts";
+import { expandInstance, fillDefaults, partFileOf, partNameOf, partVariants } from "./parts.ts";
 import { isElement, readScreenSource } from "./tree.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -53,6 +53,9 @@ export interface ComposedScreen {
   readonly drawnBy: ReadonlyMap<NodeId, string>;
 }
 
+/** A component's card: its own content, then each other variant, side by side. */
+const COMPONENT_CARD_CLASS = "flex flex-wrap items-start gap-10 p-10";
+
 const TAILWIND_IMPORT = /@import\s+(?:url\(\s*)?["']tailwindcss(?:\/[^"']*)?["']/;
 /** An `@import` statement, quoted or `url(…)`, with its media and layers. */
 const CSS_IMPORT = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;/g;
@@ -62,7 +65,20 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const source = readScreenSource(input.text);
   const idOf = new Map<Element, NodeId>();
   for (const [id, element] of source.elements) idOf.set(element, id);
-  const bodyElement = source.elements.get(source.tree.body);
+  const fileRoot = source.elements.get(source.tree.body);
+  // A component's file draws as its card: what its template holds, then its other variants.
+  const component = fileRoot?.tagName === "template" ? fileRoot : null;
+  const documentHtml = source.document.childNodes.find(isElement);
+  const bodyElement: Element | undefined = component
+    ? {
+        nodeName: "body",
+        tagName: "body",
+        attrs: [{ name: "class", value: COMPONENT_CARD_CLASS }],
+        namespaceURI: component.namespaceURI,
+        childNodes: [],
+        parentNode: documentHtml ?? null,
+      }
+    : fileRoot;
   const resolve = resolver(input.assetUrl);
 
   const missing = new Set<string>();
@@ -121,7 +137,44 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     parent.childNodes = next;
   };
 
-  if (bodyElement) {
+  if (component && bodyElement) {
+    const content = (component as DefaultTreeAdapterTypes.Template).content;
+    fillDefaults(content, input.text);
+    const own: Element = {
+      nodeName: "div",
+      tagName: "div",
+      attrs: [],
+      namespaceURI: component.namespaceURI,
+      childNodes: content.childNodes,
+      parentNode: bodyElement,
+    };
+    for (const child of own.childNodes) child.parentNode = own;
+    // The other variants are drawn as instances would be, unmarked: a press on one picks nothing.
+    const variants = partVariants(input.text).map((variant): Element => {
+      const instance: Element = {
+        nodeName: "x-variant",
+        tagName: "x-variant",
+        attrs: [{ name: variant.prop, value: variant.value }],
+        namespaceURI: component.namespaceURI,
+        childNodes: [],
+        parentNode: null,
+      };
+      const holder: Element = {
+        ...instance,
+        nodeName: "div",
+        tagName: "div",
+        attrs: [],
+        parentNode: bodyElement,
+      };
+      holder.childNodes = [...expandInstance(instance, input.text).nodes];
+      for (const child of holder.childNodes) child.parentNode = holder;
+      return holder;
+    });
+    bodyElement.childNodes = [own, ...variants];
+    // The card itself answers for the template: its props are the body's.
+    mark(bodyElement, source.tree.body);
+    draw(bodyElement, { owner: null, parts: [] });
+  } else if (bodyElement) {
     resolveElement(bodyElement, resolve);
     mark(bodyElement, source.tree.body);
     draw(bodyElement, { owner: null, parts: [] });
@@ -131,7 +184,11 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const ownStyles: string[] = [];
   const headKept: string[] = [];
   const html =
-    bodyElement?.parentNode && isElement(bodyElement.parentNode) ? bodyElement.parentNode : null;
+    component !== null
+      ? (documentHtml ?? null)
+      : bodyElement?.parentNode && isElement(bodyElement.parentNode)
+        ? bodyElement.parentNode
+        : null;
   const head = html?.childNodes.find(
     (node): node is Element => isElement(node) && node.tagName === "head",
   );

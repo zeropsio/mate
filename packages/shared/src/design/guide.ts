@@ -16,14 +16,15 @@ design/<name>/            in a working copy, beside the app's code
   home-phone.html
   parts/plan-card.html    a component
   assets/floor.svg        pictures and fonts, referenced relatively: assets/floor.svg
-  design.json             the canvas's: where screens stand, notes
+  home.v2.html            a version of home.html
+  design.json             the canvas's: where screens stand, notes, live pages
 \`\`\`
 
 Never write \`design.json\` places unless the person asks you to arrange the screens; the canvas places new screens itself.
 
 ## A screen
 
-A whole HTML file styled with Tailwind v4 classes. Its \`<title>\` is its name, its \`<meta name="viewport">\` its width; with no height it is as tall as its content.
+A whole HTML file styled with Tailwind v4 classes. Its \`<title>\` is its name, a plain one such as Home or Checkout, never with the product's name before it; its \`<meta name="viewport">\` its width; with no height it is as tall as its content.
 
 \`\`\`html
 <!doctype html>
@@ -88,11 +89,15 @@ Its attributes are the props: \`a | b\` lists choices, the first is the default.
 
 ## Draw in steps the person can watch
 
-1. Skeleton first: write the screen with its big blocks only, each with its \`data-name\` and its rough size, and save.
+1. Frame first: write the screen's head (\`<title>\`, viewport) and its whole frame, every big block with its \`data-name\` and rough size, and save.
 2. Then fill one section at a time, saving after each. Never hold a whole screen back for one final write.
 3. Real words: the product's own names, prices, dates, people and numbers that add up. Never lorem ipsum, "Feature 1", "John Doe" or "Lorem Inc".
 4. Phone and desktop are two screens: \`home.html\` at 1440 and \`home-phone.html\` at 390, each composed for its width.
 5. Pictures: SVG you draw, CSS, or files in \`assets/\`. No pictures from the network.
+
+## Versions
+
+Asked for versions of a screen, draw each as its own file beside it: \`home.v2.html\`, \`home.v3.html\`… \`home.html\` stays as it is and counts as the first. Versions of a new screen: the first is \`pricing.html\`, the others \`pricing.v2.html\`… Title each with the screen's name, " · " and its idea in two or three words: \`Home · Split hero\`. Start one subagent per version, each told its file and its idea, so they draw at once; without subagents, draw them one after another. The person keeps one or several on the canvas: never delete, rename or merge versions yourself.
 
 ## Look before you say it is done
 
@@ -113,7 +118,15 @@ Instead: one strong idea per screen and the style's signature used where it matt
 
 A message may carry a \`<design_context>\` block: the design's folder and, for each screen or element the person pointed at, its file, its lines and its source. Change exactly that: those lines of that file, every other byte as it stands. "This" means what was pointed at. On an instance of a part (\`<x-…>\`), change the instance unless the words mean every use; then change the part. Read the file again before each edit: the person may have changed it by hand. Edit in place; never rewrite a whole file to change a piece of it. If the write fails because the file changed, read it again and make the edit on what stands. Then look at it again.
 
+## Notes
+
+\`design.json\`'s \`notes\` are what people pinned on the canvas: \`{ "id", "text", "by", "screen", "x", "y", "done", "replies": [{ "by", "at", "text" }] }\`. A \`<design_context>\` block may carry one (\`Note note-… in design.json\`) and the element it is pinned to. Do what it asks, then answer in that note's \`replies\`: add \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed, in a sentence>" }\` and change nothing else in the file; \`done\` is the person's. Leave a note of your own (a new \`id\`, its \`screen\`, \`x\` and \`y\` in that screen's pixels) only for something the person must see on the canvas.
+
+## Name what you made
+
+In your answer, name a screen or an element as a link to its file, from the workspace root as the \`<design_context>\` block's folder, with the line an element's start tag stands on: \`[Hero](app/design/checkout/home.html:14)\`, \`[Home](app/design/checkout/home.html)\`. The person presses it to see it on the canvas.
+
 ## From design to code
 
-Asked to build a screen in the app: read the app's framework, components and styles first. Bring the theme's variables into the app's own tokens under the same names, make each part an app component with the same props, and build the page from those. Then take a picture of the built page and of the design's screen at the same width and fix the differences until they match. The design stays in its folder: it is the reference, not code the app loads.
+Asked to build a screen in the app: read the app's framework, components and styles first. Bring the theme's variables into the app's own tokens under the same names, make each part an app component with the same props, and build the page from those. Then take a picture of the built page and of the design's screen at the same width and fix the differences until they match. The design stays in its folder: it is the reference, not code the app loads. When the built page runs, add it to \`design.json\`'s \`live\` beside its screen: \`{ "id": "home-live", "service": "app", "path": "/", "screen": "home.html" }\`.
 `;

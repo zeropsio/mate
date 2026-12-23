@@ -7,6 +7,9 @@ type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
 type ParentNode = DefaultTreeAdapterTypes.ParentNode;
 
+/** How wide a component's card is drawn: room for a few variants side by side. */
+export const COMPONENT_CARD_WIDTH = 720;
+
 /** The width a screen has when its file names none: a desktop page. */
 export const DEFAULT_SCREEN_WIDTH = 1440;
 
@@ -66,6 +69,10 @@ export const readScreenSource = (text: string): ScreenSource => {
   const body = html?.childNodes.find(
     (node): node is Element => isElement(node) && node.tagName === "body",
   );
+  // A component's file: what its template holds reads as the page, the template standing for the
+  // body (its attributes are the component's props). Every other file reads as written.
+  const template = soleTemplate(text, html, body);
+  const root = template ?? body;
 
   const nodes = new Map<NodeId, ScreenNode>();
   const elements = new Map<NodeId, Element>();
@@ -73,13 +80,13 @@ export const readScreenSource = (text: string): ScreenSource => {
   const children = new Map<NodeId, NodeId[]>();
   let next = 0;
 
-  const bodyLocation = body?.sourceCodeLocation;
+  const bodyLocation = root?.sourceCodeLocation;
   const bodyWritten =
     bodyLocation?.startTag !== undefined &&
-    startsTag(text, bodyLocation.startTag.startOffset, "body");
+    startsTag(text, bodyLocation.startTag.startOffset, root!.tagName);
   const bodyRange =
     bodyWritten && bodyLocation
-      ? elementRange(text, body!, bodyLocation)
+      ? elementRange(text, root!, bodyLocation)
       : assumedBodyRange(text, body);
   const bodyId = `n${next++}`;
   children.set(bodyId, []);
@@ -87,14 +94,14 @@ export const readScreenSource = (text: string): ScreenSource => {
     id: bodyId,
     tag: "body",
     parent: null,
-    attributes: body ? attributesOf(body) : new Map<string, string>(),
+    attributes: root ? attributesOf(root) : new Map<string, string>(),
     range: bodyRange.range,
     startTag: bodyRange.startTag,
     endTag: bodyRange.endTag,
   };
-  if (body) elements.set(bodyId, body);
+  if (root) elements.set(bodyId, root);
   if (bodyWritten && bodyLocation)
-    attributeRanges.set(bodyId, attributeRangesOf(body!, bodyLocation));
+    attributeRanges.set(bodyId, attributeRangesOf(root!, bodyLocation));
 
   /** The content of a node, where its children must stand. */
   const contentOf = (node: { startTag: TextRange; endTag: TextRange | null; range: TextRange }) =>
@@ -142,8 +149,11 @@ export const readScreenSource = (text: string): ScreenSource => {
     }
   };
 
-  if (body) {
-    visit(body, {
+  const content: ParentNode | undefined = template
+    ? (template as DefaultTreeAdapterTypes.Template).content
+    : body;
+  if (content) {
+    visit(content, {
       id: bodyId,
       content: contentOf(bodyRange),
       lastEnd: { value: bodyRange.startTag[1] },
@@ -152,8 +162,8 @@ export const readScreenSource = (text: string): ScreenSource => {
   nodes.set(bodyId, {
     ...bodyNode,
     children: children.get(bodyId)!,
-    text: body ? wordsOf(body) : null,
-    typable: body ? typable(body) : true,
+    text: template ? null : body ? wordsOf(body) : null,
+    typable: template ? false : body ? typable(body) : true,
     label: "body",
   });
 
@@ -163,17 +173,64 @@ export const readScreenSource = (text: string): ScreenSource => {
   const ordered = [...nodes.values()].toSorted(
     (a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)),
   );
+  // An element's words: every text inside it, in reading order.
+  const textOf = (parent: ParentNode): string =>
+    parent.childNodes
+      .map((child) =>
+        child.nodeName === "#text"
+          ? (child as DefaultTreeAdapterTypes.TextNode).value
+          : isElement(child) && child.tagName !== "script" && child.tagName !== "style"
+            ? ` ${textOf(child)} `
+            : "",
+      )
+      .join("");
+  const wordsIn = (node: ScreenNode): string => {
+    const element = elements.get(node.id);
+    return element === undefined ? (node.text ?? "") : textOf(element).replace(/\s+/g, " ").trim();
+  };
   for (const node of ordered) {
-    labelled.set(node.id, node.id === bodyId ? node : { ...node, label: labelOf(node) });
+    labelled.set(node.id, node.id === bodyId ? node : { ...node, label: labelOf(node, wordsIn) });
   }
 
   return {
-    tree: { head: readHead(document), body: bodyId, nodes: labelled },
+    tree: {
+      head: template
+        ? { title: "", width: COMPONENT_CARD_WIDTH, height: null }
+        : readHead(document),
+      body: bodyId,
+      nodes: labelled,
+    },
     elements,
     attributeRanges,
     bodyWritten,
     document,
   };
+};
+
+/**
+ * The one `<template>` a file is, when it is nothing else: a component's file (`parts/card.html`).
+ * HTML puts a template first in the file into the head; anything drawn beside it makes the file a
+ * screen.
+ */
+const soleTemplate = (
+  text: string,
+  html: Element | undefined,
+  body: Element | undefined,
+): Element | null => {
+  const bare = text.replace(/<!--[\s\S]*?-->/gu, "").trim();
+  if (!/^<template[\s>]/iu.test(bare) || !/<\/template\s*>$/iu.test(bare)) return null;
+  const head = html?.childNodes.find(
+    (node): node is Element => isElement(node) && node.tagName === "head",
+  );
+  const templates = [...(head?.childNodes ?? []), ...(body?.childNodes ?? [])].filter(
+    (node): node is Element => isElement(node) && node.tagName === "template",
+  );
+  const drawn = (body?.childNodes ?? []).some(
+    (node) =>
+      (isElement(node) && node.tagName !== "template") ||
+      (node.nodeName === "#text" && (node as DefaultTreeAdapterTypes.TextNode).value.trim() !== ""),
+  );
+  return templates.length === 1 && !drawn ? templates[0]! : null;
 };
 
 const startsTag = (text: string, offset: number, tag: string) =>
@@ -317,15 +374,64 @@ const typable = (element: Element): boolean =>
       (INLINE_ELEMENTS.has(child.tagName) && typable(child)),
   );
 
-const labelOf = (node: ScreenNode): string => {
+/** The longest name an element takes from its words, cut at a word with "…" after it. */
+const LABEL_WORDS = 24;
+
+const PLAIN_NAMES: ReadonlyArray<readonly [string, ReadonlySet<string>]> = [
+  ["Picture", new Set(["img", "picture", "svg", "video", "canvas", "image"])],
+  ["Button", new Set(["button"])],
+  ["Link", new Set(["a"])],
+  [
+    "Text",
+    new Set([
+      "p",
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5",
+      "h6",
+      "span",
+      "label",
+      "blockquote",
+      "li",
+      "em",
+      "strong",
+      "b",
+      "i",
+      "small",
+      "figcaption",
+      "code",
+      "pre",
+      "q",
+      "cite",
+      "dt",
+      "dd",
+    ]),
+  ],
+];
+
+const cutWords = (words: string): string => {
+  const line = words.replace(/\s+/g, " ").trim();
+  if (line.length <= LABEL_WORDS) return line;
+  const cut = line.slice(0, LABEL_WORDS + 1);
+  const atWord = cut.lastIndexOf(" ");
+  return `${(atWord > LABEL_WORDS / 2 ? cut.slice(0, atWord) : cut.slice(0, LABEL_WORDS)).replace(/[\s,.;:·–-]+$/u, "")}…`;
+};
+
+/**
+ * What a layers list and a pointing chip call an element: its `data-name`, its part, its words cut
+ * to a short name, or a plain word for what it is (Text, Picture, Button, Link, Box). Never a tag.
+ */
+const labelOf = (node: ScreenNode, wordsIn: (node: ScreenNode) => string): string => {
   const named = node.attributes.get("data-name")?.trim();
   if (named) return named;
   if (node.tag.startsWith("x-")) return node.tag.slice(2);
-  if (node.text) {
-    const line = node.text.replace(/\n/g, " ");
-    return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
-  }
-  return node.tag;
+  const words = wordsIn(node);
+  if (words !== "") return cutWords(words);
+  if (node.tag === "input" && /^(button|submit|reset)$/u.test(node.attributes.get("type") ?? ""))
+    return "Button";
+  return PLAIN_NAMES.find(([, tags]) => tags.has(node.tag))?.[0] ?? "Box";
 };
 
 const readHead = (document: DefaultTreeAdapterTypes.Document): ScreenHead => {

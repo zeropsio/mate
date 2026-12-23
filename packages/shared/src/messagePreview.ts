@@ -54,12 +54,34 @@ export function quoteWords(markdown: string): string {
   });
 }
 
+/** What a message carries for its agent after its words: a terminal's lines, a table, a design's place. */
+const CONTEXT_BLOCK = /\n*<(terminal|data|design)_context>\n([\s\S]*?)\n<\/\1_context>/gu;
+/** A context's head in its block: its name, and the mention its chip stands as in the words. */
+const CONTEXT_HEAD = /^- (.+?) \(@([^\s()]+)\):$/gmu;
+
+/**
+ * A message's words as the person sent them: the context blocks it carries for its agent left out,
+ * each mention said as its chip says it ("@checkout/home.html:6" is "Hero in Home").
+ */
+function contextWords(markdown: string): string {
+  if (!markdown.includes("_context>")) return markdown;
+  const names = new Map<string, string>();
+  for (const [, , block] of markdown.matchAll(CONTEXT_BLOCK)) {
+    for (const [, name, token] of (block ?? "").matchAll(CONTEXT_HEAD))
+      names.set(`@${token}`, name!);
+  }
+  const words = markdown.replace(CONTEXT_BLOCK, "");
+  return names.size === 0
+    ? words
+    : words.replace(/@[^\s()]+/gu, (mention) => names.get(mention) ?? mention);
+}
+
 /**
  * A markdown message as plain words on one line, every one of them: what a
  * preview cuts, and what a search quotes around the words it found.
  */
 export function messageWords(markdown: string): string {
-  return quoteWords(markdown)
+  return quoteWords(contextWords(markdown))
     .replace(FENCE_LINE, "")
     .replace(HORIZONTAL_RULE, "")
     .replace(TABLE_RULE, "")

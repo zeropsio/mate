@@ -1,6 +1,16 @@
 import { expect, it } from "vite-plus/test";
 
-import { addTheme, readTokens, removeTheme, setToken } from "./tokens.ts";
+import {
+  addTheme,
+  bringInTheme,
+  inlineToken,
+  readTokens,
+  removeTheme,
+  renameToken,
+  setToken,
+  themeDifferences,
+  tokenUses,
+} from "./tokens.ts";
 
 const THEME = `@import "tailwindcss";
 
@@ -54,4 +64,36 @@ it("DSG-TOKEN-WRITE: A variable is written in place, added after its rule's last
       "sepia",
     ),
   ).toBe(THEME);
+});
+
+// witness: packages/shared/src/design/tokens.ts | `^(!?-?(?:${tailwind.utilities.map(escapeRegExp).join("|")})-)${escapeRegExp(tailwind.key)}((?:/[^\\s!]+)?!?)$`, → `^(!?-?(?:${tailwind.utilities.map(escapeRegExp).join("|")})-)${escapeRegExp(tailwind.key)}(.*)$`,
+it("DSG-TOKEN-RENAME: A variable renamed follows into its declarations, every var() and every Tailwind class naming it, variants and opacity kept, never into a longer name; deleted, its uses keep its value", () => {
+  const screen = `<body class="bg-brand md:hover:bg-brand/50 text-brand-ink p-4"><p class="!border-t-brand x" style="color: var(--color-brand)">Hi</p></body>`;
+  expect(renameToken(screen, "--color-brand", "--color-primary")).toBe(
+    `<body class="bg-primary md:hover:bg-primary/50 text-brand-ink p-4"><p class="!border-t-primary x" style="color: var(--color-primary)">Hi</p></body>`,
+  );
+  expect(renameToken(THEME, "--color-brand", "--color-primary")).toBe(
+    THEME.replace("--color-brand:", "--color-primary:"),
+  );
+  expect(tokenUses(screen, "--color-brand")).toBe(4);
+  expect(inlineToken(screen, "--color-brand", "#2f6f4f")).toBe(
+    `<body class="bg-[#2f6f4f] md:hover:bg-[#2f6f4f]/50 text-brand-ink p-4"><p class="!border-t-[#2f6f4f] x" style="color: #2f6f4f">Hi</p></body>`,
+  );
+});
+
+// witness: packages/shared/src/design/tokens.ts | return current?.trim() === value.trim() → return current?.trim() !== value.trim()
+it("DSG-TOKEN-APP: An app's stylesheet, its :root and its .dark as a theme, brings in only the values the design states otherwise, and says each one", () => {
+  const app = `:root {\n  --color-brand: oklch(0.6 0.2 250);\n  --color-surface: #fafafa;\n}\n.dark {\n  --color-surface: #000;\n}\n`;
+  expect(themeDifferences(THEME, app)).toEqual([
+    { name: "--color-surface", theme: null, design: "#fff", app: "#fafafa" },
+    { name: "--color-surface", theme: "dark", design: "#0b0b0c", app: "#000" },
+  ]);
+  const brought = bringInTheme(THEME, app);
+  expect(readTokens(brought).tokens.find((token) => token.name === "--color-surface")).toEqual({
+    name: "--color-surface",
+    kind: "color",
+    value: "#fafafa",
+    themes: { dark: "#000" },
+  });
+  expect(themeDifferences(brought, app)).toEqual([]);
 });

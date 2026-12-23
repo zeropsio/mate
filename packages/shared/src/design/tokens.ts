@@ -258,3 +258,236 @@ export const removeTheme = (text: string, theme: string): string => {
   }
   return out;
 };
+
+/** The Tailwind utilities that name a variable of each namespace by its key: `--color-brand` → `bg-brand`. */
+const SIDES = ["", "x", "y", "t", "r", "b", "l", "s", "e"];
+const UTILITIES: Readonly<Record<string, ReadonlyArray<string>>> = {
+  color: [
+    "bg",
+    "text",
+    ...SIDES.map((side) => (side === "" ? "border" : `border-${side}`)),
+    "outline",
+    "ring",
+    "ring-offset",
+    "fill",
+    "stroke",
+    "from",
+    "via",
+    "to",
+    "decoration",
+    "accent",
+    "caret",
+    "divide",
+    "placeholder",
+    "shadow",
+    "inset-shadow",
+    "inset-ring",
+    "drop-shadow",
+  ],
+  radius: [
+    "rounded",
+    ...["t", "r", "b", "l", "s", "e", "tl", "tr", "br", "bl", "ss", "se", "es", "ee"].map(
+      (side) => `rounded-${side}`,
+    ),
+  ],
+  font: ["font"],
+  "font-weight": ["font"],
+  text: ["text"],
+  spacing: [
+    ...["p", "m"].flatMap((box) => SIDES.map((side) => `${box}${side}`)),
+    "gap",
+    "gap-x",
+    "gap-y",
+    "space-x",
+    "space-y",
+    "w",
+    "h",
+    "size",
+    "min-w",
+    "min-h",
+    "max-w",
+    "max-h",
+    "inset",
+    "inset-x",
+    "inset-y",
+    "top",
+    "right",
+    "bottom",
+    "left",
+    "start",
+    "end",
+    "translate-x",
+    "translate-y",
+    "basis",
+  ],
+  shadow: ["shadow"],
+  blur: ["blur"],
+  tracking: ["tracking"],
+  leading: ["leading"],
+};
+
+/** A variable's namespace and key as Tailwind reads them: `--color-brand-ink` → color, brand-ink. */
+const tailwindName = (
+  name: string,
+): { readonly utilities: ReadonlyArray<string>; readonly key: string } | null => {
+  const bare = name.replace(/^--/, "");
+  const namespace = Object.keys(UTILITIES)
+    .filter((each) => bare.startsWith(`${each}-`))
+    .toSorted((a, b) => b.length - a.length)[0];
+  if (namespace === undefined) return null;
+  return { utilities: UTILITIES[namespace]!, key: bare.slice(namespace.length + 1) };
+};
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Each class of each `class="…"` of an HTML text, changed by `change` (null leaves it). */
+const mapClasses = (text: string, change: (utility: string) => string | null): string =>
+  text.replace(
+    /(\sclass\s*=\s*)(["'])([^"']*)\2/giu,
+    (whole, head: string, quote: string, list: string) => {
+      const next = list.replace(/[^\s]+/gu, (token) => {
+        const at = token.lastIndexOf(":");
+        const variants = token.slice(0, at + 1);
+        const changed = change(token.slice(at + 1));
+        return changed === null ? token : `${variants}${changed}`;
+      });
+      return next === list ? whole : `${head}${quote}${next}${quote}`;
+    },
+  );
+
+/** A class naming the variable by its key, split where the key stands: `hover:` aside, `!bg-brand/50`. */
+const classMatcher = (name: string) => {
+  const tailwind = tailwindName(name);
+  if (tailwind === null) return null;
+  const pattern = new RegExp(
+    `^(!?-?(?:${tailwind.utilities.map(escapeRegExp).join("|")})-)${escapeRegExp(tailwind.key)}((?:/[^\\s!]+)?!?)$`,
+  );
+  return (utility: string) => pattern.exec(utility);
+};
+
+const varPattern = (name: string) => new RegExp(`var\\(\\s*${escapeRegExp(name)}(?=\\s*[,)])`, "g");
+const declarationPattern = (name: string) =>
+  new RegExp(`(^|[\\s;{])${escapeRegExp(name)}(?=\\s*:)`, "gm");
+
+/**
+ * A file with a variable renamed: its declarations (in `theme.css`), every `var(--x)`, and every
+ * Tailwind class that names it by its key, when both names are of one namespace (`bg-brand` →
+ * `bg-primary`).
+ */
+export const renameToken = (text: string, from: string, to: string): string => {
+  if (from === to) return text;
+  let out = text
+    .replace(declarationPattern(from), `$1${to}`)
+    .replace(varPattern(from), `var(${to}`);
+  const match = classMatcher(from);
+  const target = tailwindName(to);
+  const source = tailwindName(from);
+  if (
+    match !== null &&
+    target !== null &&
+    source !== null &&
+    target.utilities === source.utilities
+  ) {
+    out = mapClasses(out, (utility) => {
+      const found = match(utility);
+      return found === null ? null : `${found[1]}${target.key}${found[2]}`;
+    });
+  }
+  return out;
+};
+
+/** How many times a file uses a variable: its `var(--x)`s and the classes that name it. */
+export const tokenUses = (text: string, name: string): number => {
+  let count = text.match(varPattern(name))?.length ?? 0;
+  const match = classMatcher(name);
+  if (match !== null) {
+    mapClasses(text, (utility) => {
+      if (match(utility) !== null) count++;
+      return null;
+    });
+  }
+  return count;
+};
+
+/**
+ * A file with a variable's uses written as its value, before the variable goes: `var(--x)` → its
+ * value, `bg-brand` → `bg-[#2f6f4f]`. Its declarations are `setToken`'s to remove.
+ */
+export const inlineToken = (text: string, name: string, value: string): string => {
+  let out = text.replace(
+    new RegExp(`var\\(\\s*${escapeRegExp(name)}\\s*(?:,[^)]*)?\\)`, "g"),
+    value,
+  );
+  const match = classMatcher(name);
+  if (match !== null) {
+    const arbitrary = value.trim().replace(/\s+/g, "_");
+    out = mapClasses(out, (utility) => {
+      const found = match(utility);
+      return found === null ? null : `${found[1]}[${arbitrary}]${found[2]}`;
+    });
+  }
+  return out;
+};
+
+/**
+ * An app's own stylesheet read as a theme: its `@theme`, `:root` and `[data-theme]` blocks as the
+ * design's are, and a theme by class (`.dark { … }`, as shadcn writes it) as `[data-theme="dark"]`.
+ */
+export const readAppTokens = (css: string): ReturnType<typeof readTokens> =>
+  readTokens(css.replace(/(^|\})(\s*)\.([\w-]+)(\s*\{)/g, '$1$2[data-theme="$3"]$4'));
+
+/** A variable whose value the app and the design state differently in one theme (null: the base). */
+export interface ThemeDifference {
+  readonly name: string;
+  readonly theme: string | null;
+  /** null: the design does not have it there. */
+  readonly design: string | null;
+  readonly app: string;
+}
+
+/** What the app's stylesheet says that the design's theme does not, or says otherwise. */
+export const themeDifferences = (design: string, app: string): ReadonlyArray<ThemeDifference> => {
+  const mine = new Map(readTokens(design).tokens.map((token) => [token.name, token]));
+  return readAppTokens(app).tokens.flatMap((token) => {
+    const own = mine.get(token.name);
+    const places: Array<[string | null, string]> = [
+      ...(token.value === "" ? [] : [[null, token.value] as [null, string]]),
+      ...Object.entries(token.themes),
+    ];
+    return places.flatMap(([theme, value]) => {
+      const current =
+        own === undefined ? null : theme === null ? own.value || null : (own.themes[theme] ?? null);
+      return current?.trim() === value.trim()
+        ? []
+        : [{ name: token.name, theme, design: current, app: value }];
+    });
+  });
+};
+
+/** The design's theme with the app's values brought in: each difference written where it stands. */
+export const bringInTheme = (design: string, app: string): string => {
+  let out = design;
+  for (const difference of themeDifferences(design, app)) {
+    if (difference.theme !== null) out = addTheme(out, difference.theme);
+    out = setToken(out, { name: difference.name, theme: difference.theme, value: difference.app });
+  }
+  return out;
+};
+
+/** The files of an app as likely as any to hold its theme: its variables' file, else its Tailwind entry. */
+export const themeCandidates = (paths: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const score = (path: string) => {
+    const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+    if (/node_modules|\/dist\/|\/build\/|\.min\./.test(path)) return 0;
+    if (/^(?:theme|tokens|variables)\.css$/.test(name)) return 5;
+    if (/^(?:globals|app|index|main|styles|tailwind)\.css$/.test(name)) return 4;
+    if (/^tailwind\.config\.(?:js|ts|mjs|cjs)$/.test(name)) return 2;
+    if (name.endsWith(".css")) return 1;
+    return 0;
+  };
+  // Only the likeliest kind is offered: a picker shows where several are as likely, never a reset.
+  const best = Math.max(0, ...paths.map(score));
+  return paths
+    .filter((path) => best > 0 && score(path) === best)
+    .toSorted((a, b) => a.length - b.length || a.localeCompare(b));
+};
