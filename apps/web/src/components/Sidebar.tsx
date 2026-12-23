@@ -488,7 +488,6 @@ export default function Sidebar() {
       onOpenPage={openChiefPage}
       setup={chiefSetupLine}
       shown={zeropsChiefShown}
-      timestampFormat={timestampFormat}
     >
       {(chief) => <SidebarAccount chief={chief} collapsed={collapsed} />}
     </ChiefReading>

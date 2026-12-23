@@ -19,7 +19,6 @@ import { mateArrivingUntil, type MateLineStanding } from "@t3tools/client-runtim
 import { mateSignInAttention, mateSignInLine } from "@t3tools/client-runtime/zerops/mateSignIn";
 import { mateState } from "@t3tools/client-runtime/data/mateState";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { asksPerson } from "@t3tools/shared/threadStatus";
 import { useCallback, useMemo } from "react";
 
@@ -35,7 +34,12 @@ import { mateHasNoContainer } from "@t3tools/client-runtime/zerops/candidates";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useMateRows } from "~/zerops/useMateRows";
 import { useMateSignIn } from "~/zerops/useMateSignIn";
-import { useMateAwayNow, useMateOfflineSince } from "~/zerops/useMenuMateReadings";
+import { mateAwaySettling } from "~/zerops/lastKnownMate.logic";
+import {
+  useMateAwayNow,
+  useMateHqOfflineSince,
+  useMateOfflineSince,
+} from "~/zerops/useMenuMateReadings";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useHqProjectPerson, type ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 
@@ -98,7 +102,6 @@ export function useMateFaceLine<T extends CandidateRow>({
   coming,
   conversationsRead,
   owner,
-  timestampFormat,
   reviewWaits,
   change,
   signInAsked,
@@ -109,7 +112,6 @@ export function useMateFaceLine<T extends CandidateRow>({
   readonly coming: MateComing | undefined;
   readonly conversationsRead: boolean;
   readonly owner: ZeropsMateOwner | undefined;
-  readonly timestampFormat: TimestampFormat;
   readonly reviewWaits: boolean;
   readonly change?: MateLineStanding | undefined;
   /**
@@ -147,6 +149,11 @@ export function useMateFaceLine<T extends CandidateRow>({
   const nowMs = useNowMs();
   const offlineSince = useMateOfflineSince(candidate.project.id, candidate.key);
   const awayNowMs = useMateAwayNow(offlineSince);
+  // As HQ hears it: this tab's own socket to it comes and goes.
+  const hqOfflineSince = useMateHqOfflineSince(candidate.project.id);
+  const unheardSince = row.up ? undefined : hqOfflineSince;
+  const unheardNowMs = useMateAwayNow(unheardSince);
+  const notAnswering = unheardSince !== undefined && !mateAwaySettling(unheardSince, unheardNowMs);
   const stopPress = useStopPress(activity?.threadKey);
   // Its face's watch, and its update restarting it, which its line says.
   const away = useMateAwaySaid(candidate.key);
@@ -165,7 +172,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     coming,
     reviewWaits,
     name,
-    away: { offlineSince, nowMs: awayNowMs, timestampFormat },
+    away: { offlineSince, nowMs: awayNowMs },
     updating: watch.updating,
     crew,
   });
@@ -254,6 +261,7 @@ export function useMateFaceLine<T extends CandidateRow>({
     handOver: mateHandOverOf(candidate.project),
     away,
     stop,
+    notAnswering,
     outsideHq,
     noContainer: row.noContainer || mateHasNoContainer(candidate),
     mine: row.mine === undefined ? undefined : row.actsForViewer,
@@ -277,6 +285,7 @@ export function useMateFaceLine<T extends CandidateRow>({
           ? undefined
           : new Date(ownMoment).toISOString(),
     automated,
+    off: second.off,
   });
   const heldLines = mateRowHeldLines({ second, read: answered });
   // A new ask rises into the row's second line as it is set elsewhere; the ask this browser

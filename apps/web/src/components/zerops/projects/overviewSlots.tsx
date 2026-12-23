@@ -11,6 +11,7 @@ import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/pla
 import { useClientSettings } from "~/hooks/useSettings";
 import { formatUpcomingTimestamp } from "~/timestampFormat";
 import { useSecondsNowMs } from "~/zerops/useNowMs";
+import { MateOffMark } from "../MateOffMark";
 import { SidebarMateAge } from "../SidebarMateAge";
 import type { MateRowSlot } from "../SidebarMateRow.logic";
 import type { PlaceItem } from "~/components/zerops/system/placeItem";
@@ -100,6 +101,8 @@ export function CardMateSlot({
       return <CardClock since={slot.since} />;
     case "paused":
       return <>{formatUpcomingTimestamp(slot.until, timestampFormat)}</>;
+    case "off":
+      return <MateOffMark at={at} off={slot.off} />;
     case "age":
       return <SidebarMateAge at={at} />;
   }

@@ -3,12 +3,7 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 import { FAILED_WORD, NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { personMark } from "./primitives/person.logic";
 import { messagePreviewText } from "@t3tools/shared/messagePreview";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
-import {
-  lastKnownMateWords,
-  mateAwaySettling,
-  mateUnreachableWords,
-} from "../../zerops/lastKnownMate.logic";
+import { mateAwaySettling } from "../../zerops/lastKnownMate.logic";
 import { pullRequestName } from "../../zerops/automatedMate.logic";
 import type { AutomatedKeyState } from "../../zerops/automatedMate.logic";
 import type { WorkState } from "@t3tools/client-runtime/zerops";
@@ -186,9 +181,19 @@ export const comingWaitsOnMaker = (coming: MateComing | undefined): boolean =>
  */
 export type MateRowState = "idle" | "working" | "needs" | "unread" | "failed" | "paused";
 
-/** The right of the name: when it last did something, the run's clock, or when it picks up. */
+/** Its computer is off or out of reach, and that in words: its row's end says so (`mateLineOf`). */
+export interface MateRowOff {
+  readonly kind: "stopped" | "not-answering";
+  readonly said: string;
+}
+
+/**
+ * The right of the name: when it last did something, the run's clock, when it picks up, or that it
+ * is off.
+ */
 export type MateRowSlot =
   | { readonly kind: "age" }
+  | { readonly kind: "off"; readonly off: MateRowOff }
   | { readonly kind: "clock"; readonly since: string }
   | { readonly kind: "paused"; readonly until: string }
   | { readonly kind: "none" };
@@ -267,8 +272,6 @@ export function mateRowView(
   activity: ZeropsAgentActivity | undefined,
   face: MateMarkState,
   name = "The Mate",
-  offlineSince?: string,
-  timestampFormat?: TimestampFormat,
 ): MateRowView {
   if (activity === undefined) {
     const needs = face === "needs";
@@ -333,20 +336,15 @@ export function mateRowView(
     // A run that broke off is said though nobody asked it: a restart cuts a Mate's own run too.
     reply: ask === undefined && state !== "failed" ? undefined : reply,
   });
-  const held = lastKnownMateWords(activity, name, timestampFormat);
-  if (activity.remembered === true && held !== undefined)
+  // Out of reach: its last message, as the row's end says it is off (`MateRowOff`). What it did then,
+  // and when, its page says (`lastKnownMateWords`).
+  if (activity.remembered === true && activity.lastKnown !== undefined) {
+    const text = words === undefined ? null : messagePreviewText(words);
     return {
       ...view(undefined),
-      reply: {
-        kind: "words",
-        text:
-          offlineSince === undefined
-            ? held
-            : `${mateUnreachableWords(name, offlineSince, timestampFormat)} ${held}`,
-        tone: "muted",
-        lastKnown: true,
-      },
+      reply: text === null ? undefined : { kind: "words", text, tone: "muted", lastKnown: true },
     };
+  }
   // A new Mate's first run is the stand-up its person's sign-in sent: while it works, and where
   // it stops, the row says so in the person's words — never the command sent on their behalf.
   // Waiting on them, or done, it is any Mate's row.
@@ -485,7 +483,6 @@ export function mateRowReading(input: {
   readonly offlineSince?: string | undefined;
   /** Now, for how long it has been away (`useMateAwayNow`); absent, it is said at once. */
   readonly nowMs?: number | undefined;
-  readonly timestampFormat?: TimestampFormat | undefined;
   readonly activity: ZeropsAgentActivity | undefined;
   /** Its own change waits on the person's review according to HQ: it needs them. */
   readonly reviewWaits?: boolean;
@@ -521,14 +518,11 @@ function mateRowReadingOf(input: Parameters<typeof mateRowReading>[0]): MateRowV
           pose: input.pose,
         }),
         input.name,
-        undefined,
-        input.timestampFormat,
       ),
       reply: { kind: "words", text: MATE_UPDATING_LINE, tone: "muted" },
     };
   }
-  // Away for less than its grace — a blink, a restart nobody announced — its row says no outage
-  // yet: its last words, at rest, without "isn't answering" or what was last known.
+  // Away for less than its grace — a blink, a restart nobody announced — it is at rest, not away.
   const settling =
     input.offlineSince !== undefined && mateAwaySettling(input.offlineSince, input.nowMs);
   const activity = settling ? withoutLastKnown(input.activity) : input.activity;
@@ -542,8 +536,6 @@ function mateRowReadingOf(input: Parameters<typeof mateRowReading>[0]): MateRowV
       pose: input.pose,
     }),
     input.name,
-    settling ? undefined : input.offlineSince,
-    input.timestampFormat,
   );
 }
 
@@ -931,6 +923,7 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | waiting for its sign-in                    | the sign-in                                 |
  * | at its limit                               | that it is                                  |
  * | its run broke off                          | its card's line (`mateStoppedLine`)         |
+ * | stopped, or not answering                  | its last message; its end says it is off    |
  * | an unsent draft                            | the unsent mark and its words               |
  * | at rest, its change on its way             | that motion, "#3 checking" (`mateMotionLine`) |
  * | the Mate wrote last                        | its words                                   |
@@ -942,6 +935,8 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
 export type MateRowSecond = MateRowLine & {
   /** Its Work where that is broken or asks the reader (`mateDot`): the row's dot. */
   readonly dotStanding?: MateLineStanding | undefined;
+  /** It is off (`MateRowOff`): the row's end says so, whatever its line says. */
+  readonly off?: MateRowOff | undefined;
 };
 
 type MateRowLine =
@@ -1072,8 +1067,10 @@ export function mateRowTime(input: {
   readonly view: Pick<MateRowView, "state" | "slot">;
   readonly at: string | undefined;
   readonly automated: MateAutomationLine | undefined;
+  readonly off?: MateRowOff | undefined;
 }): { readonly slot: MateRowSlot; readonly at: string | undefined } {
-  const { view, at, automated } = input;
+  const { view, at, automated, off } = input;
+  if (off !== undefined) return { slot: { kind: "off", off }, at };
   const { state, slot } = view;
   if (
     automated?.task !== null ||

@@ -78,6 +78,7 @@ import {
   type RailTileMate,
 } from "./SidebarRail.logic";
 import { overviewDoor, PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
+import { SidebarNewVersionPill } from "../sidebar/SidebarNewVersionPill";
 import { RailCreditMark } from "./SidebarCreditLine";
 import { needYouWords, type ProjectsPageAt } from "./SidebarProjectsRow";
 import { ProjectsIcon } from "../Icons";
@@ -792,6 +793,7 @@ export function SidebarRail({
         <div className="relative z-1 flex flex-none flex-col items-center gap-1.5 pt-3 pb-2">
           <RailCreditMark />
           {scope}
+          <SidebarNewVersionPill glyph />
           {create}
           <Tooltip>
             <TooltipTrigger

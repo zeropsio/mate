@@ -48,8 +48,6 @@ import { Dot } from "~/components/ui/dot";
 import { Button } from "~/components/ui/button";
 import {
   Menu,
-  MenuGroup,
-  MenuGroupLabel,
   MenuItem,
   MenuPopup,
   MenuSeparator,
@@ -209,15 +207,15 @@ function BarMateFace({
 }
 
 /**
- * The place the reader stands on, raised with a ⌄: a menu of what is its own (`menu`), then the pages
- * of its Mate's workspace; on a phone the same as a sheet of finger-sized rows. Its name alone where
+ * The place the reader stands on, raised with a ⌄: a menu of what is its own (`menu`), then its
+ * Mate's pages; on a phone the same as a sheet of finger-sized rows. Its name alone where
  * the reader is offered none of them. Any other place on the bar is one press that goes there.
  */
 function PlaceMenu({
   label,
   shrinks = false,
+  joins = false,
   look,
-  mateName,
   menu,
   sheet,
   panelMenu,
@@ -227,8 +225,9 @@ function PlaceMenu({
   readonly label: string;
   /** Its name gives way where the bar is short; else it keeps its width. */
   readonly shrinks?: boolean;
+  /** Its menu's last rows stand in one group with the pages' first (Merged app beside Browser). */
+  readonly joins?: boolean;
   readonly look: (chevron: ReactNode) => ReactNode;
-  readonly mateName: string;
   readonly menu: ((close: () => void) => ReactNode) | null;
   readonly sheet: ((close: () => void) => ReactNode) | null;
   readonly open?: boolean;
@@ -280,11 +279,8 @@ function PlaceMenu({
         {menu === null ? null : menu(close)}
         {panelMenu === null ? null : (
           <>
-            {menu === null ? null : <MenuSeparator />}
-            <MenuGroup>
-              <MenuGroupLabel>{MATE_BAR_WORDS.workspace(mateName)}</MenuGroupLabel>
-              {panelMenu}
-            </MenuGroup>
+            {menu === null || joins ? null : <MenuSeparator />}
+            {panelMenu}
           </>
         )}
       </MenuPopup>
@@ -320,7 +316,7 @@ function MatePlaceMenu({
     <PlaceMenu
       label={own || panelMenu !== null ? MATE_BAR_WORDS.mateMenu(mate.name) : mate.name}
       look={look}
-      mateName={mate.name}
+      joins
       menu={
         !own
           ? null
@@ -331,6 +327,9 @@ function MatePlaceMenu({
                     <SettingsIcon />
                     {MATE_BAR_WORDS.settings(mate.name)}
                   </MenuItem>
+                )}
+                {settings === null || (main === null && panelMenu === null) ? null : (
+                  <MenuSeparator />
                 )}
                 {main === null ? null : (
                   <MenuSub defaultOpen={openMain}>
@@ -643,7 +642,6 @@ export function AppBarView({
                       {chevron}
                     </PlaceSwitchItem>
                   )}
-                  mateName={mate.name}
                   menu={crewmate.menu === null ? null : () => crewmate.menu}
                   open={open === "crewmate"}
                   panelMenu={panelMenu}

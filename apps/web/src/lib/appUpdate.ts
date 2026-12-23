@@ -34,6 +34,6 @@ export function useReadyAppUpdate(): string | null {
 }
 
 export const APP_UPDATE_WORDS = {
-  title: "A new app version is ready",
-  press: "Restart",
+  name: "New version",
+  press: "Restart to get the new Mate. Your Mates keep working.",
 } as const;

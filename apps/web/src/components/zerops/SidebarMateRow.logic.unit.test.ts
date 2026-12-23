@@ -161,6 +161,42 @@ it("MN63: A listed Mate's life, the one its menu row, its find in the jump box a
   }
 });
 
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | : { ...line, off }; → : { kind: "stop", text: off.said, off };
+it("MN-OFF: A Mate that is stopped or does not answer keeps its last message on its row, and its row's end says it is off in its time's place; with no message known its line says the state, and a Mate stopping still says so; breaks: a row reads Stopped where its last message stands, as if the Mate had said it", () => {
+  const said = {
+    kind: "words",
+    text: "Draft #6 is ready.",
+    tone: "muted",
+    lastKnown: true,
+  } as const;
+  const line = (reply: typeof said | undefined, more: Partial<Parameters<typeof mateLineOf>[0]>) =>
+    mateLineOf({
+      view: { state: "idle", reply, slot: { kind: "age" } },
+      askLine: undefined,
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+      ...more,
+    });
+  for (const [off, more] of [
+    ["stopped", { stop: "stopped" }],
+    ["not-answering", { notAnswering: true }],
+  ] as const) {
+    expect(line(said, more)).toMatchObject({ kind: "reply", tone: "muted", off: { kind: off } });
+    expect(line(undefined, more)).toMatchObject({ kind: "stop", off: { kind: off } });
+    expect(
+      mateRowTime({
+        view: { state: "idle", slot: { kind: "age" } },
+        at: "2026-12-04T13:00:00.000Z",
+        automated: undefined,
+        off: line(said, more).off,
+      }).slot,
+    ).toMatchObject({ kind: "off", off: { kind: off } });
+  }
+  expect(line(said, { stop: "stopping" })).toMatchObject({ kind: "stop" });
+  expect(line(said, { stop: "stopping" }).off).toBeUndefined();
+});
+
 // witness: apps/web/src/zerops/mateMoments.logic.ts | if (mateUpdateRunning(live)) return true; → if (mateUpdateRunning(undefined)) return true;
 it("MN-SELFUPDATE: A connected Mate whose release loader says a new version takes over reads updating on its row, its face and its page, an update it took by itself with no press included, and reads so no longer once its loader is idle; breaks: the menu says the Mate runs while it drains and restarts into a new version", () => {
   const word = (phase: "exiting" | "committing" | "idle") => ({

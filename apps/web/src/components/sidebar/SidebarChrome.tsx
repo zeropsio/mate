@@ -7,7 +7,6 @@ import { APP_BASE_NAME } from "../../branding";
 import { MateMark } from "../MateMark";
 import { Button } from "../ui/button";
 import { SidebarFooter, SidebarHeader } from "../ui/sidebar";
-import { SidebarNewVersionPill } from "./SidebarNewVersionPill";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
@@ -90,7 +89,6 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
 }) {
   return (
     <SidebarFooter>
-      <SidebarNewVersionPill />
       <SidebarProviderUpdatePill />
       {children}
     </SidebarFooter>

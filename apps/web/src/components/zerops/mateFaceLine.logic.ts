@@ -23,7 +23,6 @@ import type {
   ProjectMove,
   ZeropsAgentActivity,
 } from "@t3tools/client-runtime/data";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { ThreadStatusKind } from "@t3tools/shared/threadStatus";
 
 import { withStopPress, type StopPress } from "~/zerops/conversationStop.logic";
@@ -45,6 +44,7 @@ import {
   mateTaskLine,
   type MateAutomationLine,
   type MateRowAskLine,
+  type MateRowOff,
   type MateRowSecond,
   type MateRowView,
 } from "./SidebarMateRow.logic";
@@ -70,12 +70,11 @@ export interface MateFaceInputs {
   /** Its own change waits on the reader's review. */
   readonly reviewWaits: boolean;
   readonly name?: string | undefined;
-  /** Since when it has been away, for its line's words (`mateRowReading`); the row's alone. */
+  /** Since when it has been away, for its grace (`mateRowReading`); the row's alone. */
   readonly away?:
     | {
         readonly offlineSince: string | undefined;
         readonly nowMs: number;
-        readonly timestampFormat: TimestampFormat;
       }
     | undefined;
   /** Its update is restarting it, as its link says (`mateUpdating`). */
@@ -174,7 +173,6 @@ export function mateFaceView(facts: MateFaceInputs): MateFaceView {
     connected: facts.row.up,
     offlineSince: facts.away?.offlineSince,
     nowMs: facts.away?.nowMs,
-    timestampFormat: facts.away?.timestampFormat,
     activity: withStopPress(activity, facts.stopPress),
     reviewWaits: facts.reviewWaits,
     mine: facts.row.actsForViewer,
@@ -228,6 +226,8 @@ export function mateLineOf(input: {
   readonly away?: MateAwayWord | undefined;
   /** Where its computer stands in a stop and a start (`mateRow.stop`); absent: it runs. */
   readonly stop?: MateStopStanding | undefined;
+  /** HQ has not heard it for longer than a restart takes. */
+  readonly notAnswering?: boolean | undefined;
   readonly outsideHq: boolean;
   /**
    * It has no computer (`mateRow.noContainer`, HQ's `no_container`, else `mateHasNoContainer`): no
@@ -281,22 +281,53 @@ export function mateLineOf(input: {
     moveLine?.kind === "handover-failed";
   if (moveLine !== undefined && !moveEnded) return moveLine;
   if (input.away !== undefined) return MATE_AWAY_LINE[input.away];
-  // Stopped, nothing it last said stands for it now: its computer's state is its line.
-  const stopLine = mateStopLine(input.stop);
+  // Its computer stopping or starting is on its way; one that is off is not (`offLine`).
+  const stopLine = input.stop === "stopped" ? undefined : mateStopLine(input.stop);
   if (stopLine !== undefined) return stopLine;
   if (input.outsideHq) return { kind: "outside" };
+  const off = mateOff(input);
   // HQ keeps an ended move or restart on its project until the next start there: it is said only
   // at rest, where the Mate has nothing more urgent of its own.
   const restLine = moveEnded && view.state === "idle" ? moveLine : undefined;
-  const line =
+  const said = {
+    ...input,
+    // Off, it takes no sign-in now.
+    askLine: off !== undefined && input.askLine?.kind === "sign-in" ? undefined : input.askLine,
+    restLine,
+  };
+  const line = offLine(
+    off,
     automated === undefined
-      ? mateLastMessage({ ...input, restLine, motion: mateMotionLine(change) })
-      : mateAutomatedSecond({ ...input, automated, restLine });
+      ? mateLastMessage({ ...said, motion: mateMotionLine(change) })
+      : mateAutomatedSecond({ ...said, automated }),
+  );
   // Its Work never takes this line: where it is broken or asks the reader, the row's dot says so
   // (`mateDot`), and its accessible name (`mateRowDotLabel`).
   return change === undefined || mateDot(change, false) === undefined || line.kind === "paused"
     ? line
     : { ...line, dotStanding: change };
+}
+
+/**
+ * The line of a Mate that is off: still its last message, since the row's end says it is off, and a
+ * state in a message's place reads as one ("Stopped", two days ago). Its state's word stands only
+ * where no message is known.
+ */
+function offLine(off: MateRowOff | undefined, line: MateRowSecond): MateRowSecond {
+  if (off === undefined) return line;
+  return line.kind === "none" || line.kind === "paused"
+    ? { kind: "stop", text: off.said, off }
+    : { ...line, off };
+}
+
+/** Whether a Mate is off, and that in the words its card and its page say it in. */
+function mateOff({
+  stop,
+  notAnswering,
+}: Pick<Parameters<typeof mateLineOf>[0], "stop" | "notAnswering">): MateRowOff | undefined {
+  const stopped = stop === "stopped" ? mateStopLine(stop) : undefined;
+  if (stopped?.kind === "stop") return { kind: "stopped", said: stopped.text };
+  return notAnswering === true ? { kind: "not-answering", said: "Not answering" } : undefined;
 }
 
 /**

@@ -8,6 +8,7 @@ import { formatUpcomingTimestamp } from "~/timestampFormat";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateWorkingTime } from "./SidebarMateWorkingTime";
 import { SidebarMateAge } from "./SidebarMateAge";
+import { MateOffMark } from "./MateOffMark";
 import type { MateRowSlot } from "./SidebarMateRow.logic";
 import { TIME_CLASS } from "./MateRowBox";
 
@@ -21,7 +22,8 @@ export type MateSlot<T> =
  * dates its rows — or, while it works, its work left running in the
  * background included, the run's clock counting up in ink (S3: blue is for
  * what clicks, and a running clock is not that); or, paused at a usage
- * limit, when it picks up again. Nothing at all for a Mate nobody has
+ * limit, when it picks up again; or that it is off, whose line under the
+ * name is still its last message. Nothing at all for a Mate nobody has
  * spoken to yet.
  */
 export function MateSlot({
@@ -52,7 +54,9 @@ export function MateSlot({
     setLeaving(shown.kind === "clock" && slot.kind === "none" ? shown.since : undefined);
     setHandedOver(
       (slot.kind === "age" && (shown.kind === "clock" || leaving !== undefined)) ||
-        (shown.kind === "age" && slot.kind === "clock"),
+        (shown.kind === "age" && slot.kind === "clock") ||
+        shown.kind === "off" ||
+        slot.kind === "off",
     );
   } else if (shown.kind === "clock" && slot.kind === "clock" && shown.since !== slot.since) {
     setShown(slot);
@@ -92,6 +96,8 @@ export function MateSlot({
         </Tooltip>
       );
     }
+    case "off":
+      return <MateOffMark at={at} className={cn(TIME_CLASS, fadeIn)} off={slot.off} />;
     case "age":
       return <SidebarMateAge at={at} className={cn(TIME_CLASS, fadeIn)} unseen={unseen} />;
   }

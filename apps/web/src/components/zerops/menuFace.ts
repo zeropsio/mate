@@ -31,6 +31,10 @@ export const FACE_PAINT_EASE = [
   "motion-reduce:[&_:is([data-mate-face-body]_path,[data-mate-face-look]_svg)]:transition-none",
 ].join(" ");
 
+/** A Mate that is off: its own colour stepped back, whole again under the pointer or the keyboard. */
+export const FACE_OFF =
+  "opacity-55 transition-opacity duration-150 ease-out-strong group-hover/row:opacity-100 group-focus-visible/row:opacity-100 motion-reduce:transition-none";
+
 export const FACE_GREY = [
   "[--mate-face-paint:color-mix(in_oklab,var(--zerops-mate-face-ink)_24%,var(--menu-ground,var(--color-sidebar)))]",
   "[&_[data-mate-face-look]_svg]:opacity-45",

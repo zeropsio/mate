@@ -13,7 +13,7 @@ import { cn } from "~/lib/utils";
  * beside it, `ghost` a quieter one, its word in the full ink, lit under the pointer. `destructive` only deletes, stops or acts on Production,
  * `sidebar` is a ghost on the menu's own ground, `send` the composer's
  * message-action ink, `scrim` a ghost on a picture's dark stage, `warning` a count that opens what
- * waits, `bare` a press whose content is its look.
+ * waits, `news` the app's own news on the menu, `bare` a press whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
  * Review, everywhere it stands; 24 px, a step taller on a phone like the kit's xs Select), `2xs` a count on a tile's corner, `lg` only for a page's one hero
  * action; `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
@@ -133,6 +133,8 @@ const controlVariants = cva(
          */
         warning:
           "border-transparent bg-status-attention/10 font-medium text-status-attention-text tabular-nums [:hover,[data-pressed],[data-popup-open]]:bg-status-attention/20",
+        /** The app's own news on the menu (a new version of it), in its capsule's teal. With `shape="round"`. */
+        news: "[--control-icon-color:currentColor] border-transparent bg-capsule font-medium text-sidebar-foreground [:hover,[data-pressed]]:bg-capsule-hover",
         /** Drawn by `bareButtonClassName` instead: none of the control's look applies. */
         bare: "",
       },

@@ -69,7 +69,8 @@ import {
   type MateShapeId,
   type MateTintId,
 } from "@t3tools/shared/brand";
-import { BellOffIcon, BoxIcon, SquareIcon } from "lucide-react";
+import { BellOffIcon, BoxIcon, FolderIcon, SquareIcon, UsersIcon } from "lucide-react";
+import { SidebarLeftOutRow } from "./SidebarProjectsRow";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import {
@@ -92,7 +93,7 @@ import type { SidebarMateActions } from "./mateActions/useSidebarMateActions";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { WorkCount } from "../ui/stops";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
 import { MateDot } from "./MateDot";
@@ -114,7 +115,7 @@ import {
   RowMarksScope,
 } from "./SidebarRowMarks";
 import { MateDeletingLine } from "./SidebarMateDeletingLine";
-import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
+import { FACE_CUT, FACE_CUT_KID, FACE_GREY, FACE_OFF } from "./menuFace";
 import { PlatformProjectRow } from "./SidebarPlatformProjectRow";
 import { useRowDrag } from "./SidebarRowDrag";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -179,6 +180,7 @@ import {
   mateAutomation,
   type MateRowAskLine,
   type MateRowSecond,
+  type MateRowSlot,
   type MateRowState,
   type MateRowView as MateRowReading,
   ownerBadge,
@@ -1567,6 +1569,9 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                 reviewWaits: reviewWaits(leadEntry.item),
                 change: leadStanding,
                 tint: faceOf(leadEntry.item.project).tint,
+                allStopped:
+                  coming.length === 0 &&
+                  ordered.every((entry) => mateFacts[entry.projectId]?.stop === "stopped"),
               }
         }
         mates={mateCount}
@@ -1761,28 +1766,19 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     platformRows.length === 0 ||
     (onShowPlatformProjects === undefined && !showPlatformProjects) ? null : (
       <section className="flex flex-col" data-zerops-platform-projects="true">
-        <span
-          className={`${QUIET_LINE} flex items-center gap-1.5`}
-          data-zerops-surface="sidebar-platform-label"
-        >
-          <span className="truncate">{`${String(platformRows.length)} Platform ${oneOrMany(platformRows.length, "project", "projects")}`}</span>
-          {onShowPlatformProjects === undefined ? null : (
-            <>
-              <span aria-hidden="true">·</span>
-              <InlineButton
-                aria-expanded={showPlatformProjects}
-                data-zerops-surface="sidebar-platform-projects-toggle"
-                onClick={() => {
-                  setPlatformMotion(showPlatformProjects ? "closing" : "opening");
-                  onShowPlatformProjects(!showPlatformProjects);
-                }}
-                tone="muted"
-              >
-                {showPlatformProjects ? "Hide" : "Show"}
-              </InlineButton>
-            </>
-          )}
-        </span>
+        {onShowPlatformProjects === undefined ? null : (
+          <SidebarLeftOutRow
+            data-zerops-surface="sidebar-platform-projects-toggle"
+            icon={<FolderIcon aria-hidden="true" />}
+            onClick={() => {
+              setPlatformMotion(showPlatformProjects ? "closing" : "opening");
+              onShowPlatformProjects(!showPlatformProjects);
+            }}
+            open={showPlatformProjects}
+          >
+            {`${String(platformRows.length)} ${oneOrMany(platformRows.length, "project", "projects")} without a Mate`}
+          </SidebarLeftOutRow>
+        )}
         {showPlatformProjects || platformMotion === "closing" ? (
           <SidebarProjectFold
             motion={platformMotion}
@@ -1851,22 +1847,15 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       {/* What the list leaves out, each on the same quiet line under it, set apart from the
           Mates as one group: the Mates *Mine* hides, then the projects only Platform holds. */}
       {(hiddenMates === 0 || onShowEveryone === undefined) && platformSection === null ? null : (
-        <div className="mt-3 flex flex-col" data-zerops-surface="sidebar-left-out">
+        <div className="mt-6 flex flex-col" data-zerops-surface="sidebar-left-out">
           {hiddenMates === 0 || onShowEveryone === undefined ? null : (
-            <span
-              className={`${QUIET_LINE} flex items-center gap-1.5`}
-              data-zerops-surface="sidebar-hidden-mates"
+            <SidebarLeftOutRow
+              data-zerops-surface="sidebar-show-everyone"
+              icon={<UsersIcon aria-hidden="true" />}
+              onClick={onShowEveryone}
             >
-              <span className="truncate">{`${String(hiddenMates)} ${oneOrMany(hiddenMates, "Mate", "Mates")} hidden`}</span>
-              <span aria-hidden="true">·</span>
-              <InlineButton
-                data-zerops-surface="sidebar-show-everyone"
-                onClick={onShowEveryone}
-                tone="muted"
-              >
-                Show everyone
-              </InlineButton>
-            </span>
+              {`${String(hiddenMates)} more from your team`}
+            </SidebarLeftOutRow>
           )}
           {platformSection}
         </div>
@@ -2004,6 +1993,8 @@ interface GroupLeadInput<T extends RosterCandidate> {
   readonly reviewWaits: boolean;
   readonly change: MateLineStanding | undefined;
   readonly tint: MateTintId;
+  /** Every Mate of the project is stopped: only then its row's end says so. */
+  readonly allStopped: boolean;
 }
 
 /** A group's own first-line words and second line: its name, its lead's time, its lead's words. */
@@ -2031,19 +2022,11 @@ function GroupRowWords<T extends RosterCandidate>({
     coming: lead.coming,
     conversationsRead: lead.conversationsRead,
     owner: lead.owner,
-    timestampFormat,
     reviewWaits: lead.reviewWaits,
     change: lead.change,
   });
-  // Whose words the line says, as a group chat's preview leads a message with its sender: the
-  // person's own words to it, or its own; a crewmate's leads its own (`MateReply`'s `by`). What
-  // waits on the reader is the faces' and Needs you's.
-  const prefix =
-    state.second.kind === "crew"
-      ? undefined
-      : state.second.kind === "ask"
-        ? `${state.name} · `
-        : `${state.name}: `;
+  const slot: MateRowSlot =
+    state.time.slot.kind === "off" && !lead.allStopped ? { kind: "age" } : state.time.slot;
   return (
     <Row
       lineInSubgrid
@@ -2071,7 +2054,7 @@ function GroupRowWords<T extends RosterCandidate>({
             <span className="flex items-center" data-menu-time="">
               <MateSlot
                 at={state.time.at}
-                slot={state.time.slot}
+                slot={slot}
                 unseen={state.view.unseen}
                 timestampFormat={timestampFormat}
                 tint={lead.tint}
@@ -2090,27 +2073,21 @@ function GroupRowWords<T extends RosterCandidate>({
           )
         ) : (
           <span
-            className="text-body leading-5.5 flex min-w-0"
+            className="text-body leading-5.5 block min-w-0"
             data-zerops-surface="sidebar-project-line"
           >
-            {prefix === undefined ? null : (
-              <span className={LINE_LEAD} data-zerops-surface="sidebar-project-lead">
-                {prefix}
-              </span>
-            )}
-            <span className="min-w-0 flex-1">
-              <MateSecondLine
-                projectId={lead.candidate.project.id}
-                groupId={lead.groupId}
-                candidate={lead.candidate}
-                askChanged={state.askChanged}
-                askLine={state.askLine}
-                draftOf={state.draftOf}
-                known={state.known}
-                second={state.second}
-                view={state.view}
-              />
-            </span>
+            <MateSecondLine
+              projectId={lead.candidate.project.id}
+              groupId={lead.groupId}
+              candidate={lead.candidate}
+              askChanged={state.askChanged}
+              askLine={state.askLine}
+              draftOf={state.draftOf}
+              known={state.known}
+              second={state.second}
+              view={state.view}
+              whose={state.name}
+            />
           </span>
         )
       }
@@ -2442,13 +2419,11 @@ export function MenuMateLine<T extends RosterCandidate>({
   candidate,
   coming,
   conversationsRead,
-  timestampFormat,
   children,
 }: {
   readonly candidate: T;
   readonly coming: MateComing | undefined;
   readonly conversationsRead: boolean;
-  readonly timestampFormat: TimestampFormat;
   /** Draws what its reading says: the face's state, and its line where the caller keeps it. */
   readonly children: (read: {
     readonly face: MateMarkState;
@@ -2468,7 +2443,6 @@ export function MenuMateLine<T extends RosterCandidate>({
     coming,
     conversationsRead,
     owner: zeropsMateOwnerOf(person?.owner, viewer),
-    timestampFormat,
     reviewWaits: false,
   });
   return children({
@@ -2591,7 +2565,6 @@ function MateRowView<T extends RosterCandidate>({
     coming,
     conversationsRead,
     owner,
-    timestampFormat,
     reviewWaits,
     change,
   });
@@ -2773,6 +2746,7 @@ function MateRowView<T extends RosterCandidate>({
                 "relative flex",
                 badge !== null && (kid ? FACE_CUT_KID : FACE_CUT),
                 notYours && FACE_GREY,
+                time.slot.kind === "off" && FACE_OFF,
               )}
             >
               {/* Until its socket answers the face stands in idle or asleep, the
@@ -3042,8 +3016,11 @@ function MateSecondLine({
   groupId,
   candidate,
   held = false,
+  whose,
   ...last
 }: {
+  /** On its project's row, the Mate the line is of (`LineOf`). */
+  readonly whose?: string | undefined;
   /** Its last message is still read: the line's place stands for it, never beside a state's words. */
   readonly held?: boolean;
   readonly projectId: string;
@@ -3058,7 +3035,9 @@ function MateSecondLine({
         // below grew by them when its Mate's words were read, a moment after the menu filled.
         <span aria-hidden="true" className="block text-body leading-5.5 h-5.5" />
       ) : null}
-      <MateLastLine {...last} />
+      <LineOf lead={whose === undefined ? undefined : leadOf(whose, last)}>
+        <MateLastLine {...last} />
+      </LineOf>
     </>
   );
   if (last.second.kind === "coming") return rest;
@@ -3069,17 +3048,58 @@ function MateSecondLine({
       candidate={candidate}
       rest={rest}
       render={(line) => (
-        <span
-          className={cn(
-            "block text-body leading-5.5 truncate",
-            line.mark?.tone === "danger" ? "text-status-failed-text" : "text-muted-foreground",
-          )}
-          data-zerops-surface="sidebar-mate-state"
-        >
-          {line.text}
-        </span>
+        <LineOf lead={whose === undefined ? undefined : `${whose} · `}>
+          <span
+            className={cn(
+              "block text-body leading-5.5 truncate",
+              line.mark?.tone === "danger" ? "text-status-failed-text" : "text-muted-foreground",
+            )}
+            data-zerops-surface="sidebar-mate-state"
+          >
+            {line.text}
+          </span>
+        </LineOf>
       )}
     />
+  );
+}
+
+/**
+ * A project's row leads its line with the Mate it is of, as a group chat's preview names a message's
+ * sender: "Lark: " before Lark's own words alone, "Lark · " before a state or the person's words to
+ * it, for a colon makes whatever follows a quote. A crewmate's words lead with the crewmate
+ * (`MateReply`'s `by`). What waits on the reader is the faces' and Needs you's.
+ */
+function leadOf(
+  mate: string,
+  { second, view }: Pick<Parameters<typeof MateLastLine>[0], "second" | "view">,
+): string | undefined {
+  if (
+    second.kind === "crew" ||
+    second.kind === "none" ||
+    (second.off?.kind === "stopped" && second.kind === "stop")
+  )
+    return undefined;
+  const says = second.kind === "reply" && view.reply?.kind === "words" && view.state !== "failed";
+  return says ? `${mate}: ` : `${mate} · `;
+}
+
+/** The lead beside the line it leads. */
+function LineOf({
+  lead,
+  children,
+}: {
+  readonly lead: string | undefined;
+  readonly children: ReactNode;
+}) {
+  if (lead === undefined) return children;
+  return (
+    <span className="flex min-w-0">
+      <span className={LINE_LEAD} data-zerops-surface="sidebar-project-lead">
+        {lead}
+      </span>
+      <span className="min-w-0 flex-1">{children}</span>
+    </span>
   );
 }
 

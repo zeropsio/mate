@@ -6,7 +6,6 @@
  */
 import type { MateComing } from "@t3tools/client-runtime/data";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { ReactNode } from "react";
 
 import { useMenuPerson } from "~/zerops/menuAccount";
@@ -20,7 +19,6 @@ export function ChiefReading<T extends CandidateRow>({
   chief,
   coming,
   conversationsRead,
-  timestampFormat,
   setup,
   currentMate,
   currentPage,
@@ -34,7 +32,6 @@ export function ChiefReading<T extends CandidateRow>({
   readonly chief: T | undefined;
   readonly coming: MateComing | undefined;
   readonly conversationsRead: boolean;
-  readonly timestampFormat: TimestampFormat;
   /** `chiefSetupLine`. */
   readonly setup: "offer" | "running" | "stopped" | null;
   /** The Chief's conversation is open. */
@@ -59,12 +56,7 @@ export function ChiefReading<T extends CandidateRow>({
     });
   }
   return (
-    <MenuMateLine
-      candidate={chief}
-      coming={coming}
-      conversationsRead={conversationsRead}
-      timestampFormat={timestampFormat}
-    >
+    <MenuMateLine candidate={chief} coming={coming} conversationsRead={conversationsRead}>
       {(read) => {
         const line = chiefRowLine({ setup, mate: read });
         const opens = chiefRowOpens({ listed: true, line });

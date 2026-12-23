@@ -4,12 +4,13 @@
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Link } from "@tanstack/react-router";
-import { CirclePlusIcon } from "lucide-react";
+import { ChevronDownIcon, CirclePlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
 import { ProjectsIcon } from "../Icons";
+import { SidebarNewVersionPill } from "../sidebar/SidebarNewVersionPill";
 import { Button } from "../ui/button";
 import { overviewDoor, PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
 
@@ -95,10 +96,16 @@ export function SidebarNewProjectRow({
   /** At the row's end: a phone's way to close the menu. */
   readonly end?: ReactNode;
 }) {
+  const ends = (
+    <>
+      <SidebarNewVersionPill />
+      {end}
+    </>
+  );
   if (onNewProject === undefined)
-    return end === undefined ? null : <div className={LOOK}>{end}</div>;
+    return <div className="flex items-center justify-end gap-1 pe-2.5 empty:hidden">{ends}</div>;
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 pe-2.5">
       <Button
         className="group/new min-w-0 flex-1"
         data-zerops-create="project"
@@ -118,7 +125,49 @@ export function SidebarNewProjectRow({
           <span className="truncate text-emphasis leading-5.5 font-medium">New project</span>
         </span>
       </Button>
-      {end}
+      {ends}
     </div>
+  );
+}
+
+/**
+ * What the list leaves out, under it, on the Mates' own columns: the whole row is the press. With
+ * `open` it unfolds what it names under itself, and its chevron says so.
+ */
+export function SidebarLeftOutRow({
+  icon,
+  open,
+  children,
+  ...press
+}: {
+  readonly icon: ReactNode;
+  readonly open?: boolean;
+  readonly children: ReactNode;
+  readonly onClick: () => void;
+  readonly "data-zerops-surface": string;
+}) {
+  return (
+    <Button
+      aria-expanded={open}
+      className="group/left-out w-full min-w-0 text-start"
+      variant="bare"
+      {...press}
+    >
+      <span
+        className={cn(
+          LOOK,
+          "text-sidebar-muted-foreground transition-colors duration-150 ease-out-strong group-hover/left-out:bg-sidebar-row-hover group-hover/left-out:text-sidebar-foreground group-aria-expanded/left-out:text-sidebar-foreground motion-reduce:transition-none",
+        )}
+      >
+        <RowIcon>{icon}</RowIcon>
+        <span className="min-w-0 flex-1 truncate text-body leading-5.5">{children}</span>
+        {open === undefined ? null : (
+          <ChevronDownIcon
+            aria-hidden="true"
+            className="size-4 flex-none transition-[rotate] duration-200 ease-out-strong group-aria-expanded/left-out:rotate-180 motion-reduce:transition-none"
+          />
+        )}
+      </span>
+    </Button>
   );
 }

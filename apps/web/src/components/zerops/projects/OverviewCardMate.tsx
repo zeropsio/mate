@@ -125,7 +125,6 @@ export function OverviewCardMate({
     coming,
     conversationsRead,
     owner: zeropsMateOwnerOf(people?.owner, viewer),
-    timestampFormat,
     reviewWaits: inReview > 0,
     signInAsked,
     draftWords: true,

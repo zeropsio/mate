@@ -1,6 +1,6 @@
 /**
- * That a newer build than the page's is live: what `newVersion.logic.ts` answers, said by a row at
- * the menu's foot that stands until the person presses it to reload (`SidebarNewVersionPill`). The
+ * That a newer build than the page's is live: what `newVersion.logic.ts` answers, said by a pill at
+ * the end of the menu's last row that stands until the person presses it to reload (`SidebarNewVersionPill`). The
  * page never reloads for it by itself; it does when HQ serves its wire no more (`reloadForWire`),
  * once no words a person typed would be lost by it.
  */
@@ -9,8 +9,8 @@ import { useSyncExternalStore } from "react";
 import { newVersionNotice, wireReload } from "./newVersion.logic";
 
 export const NEW_VERSION_WORDS = {
-  title: "A new version is out",
-  press: "Reload",
+  name: "New version",
+  press: "Reload to get the new Mate. Your Mates keep working.",
 } as const;
 
 /** Whether a newer build is out, for the page's whole life: only a reload ends it. */

@@ -64,7 +64,10 @@ interface RightPanelKindMeta {
 const projectAvailability = (input: RightPanelAvailabilityInput): RightPanelAvailability =>
   input.projectOpen ? "available" : "unavailable";
 
-/** Launcher order: the steady pages first, then those that come and go (Helpers, Crew, Labs). */
+/**
+ * Launcher order: what is made (seen together), what it is made of, then the Mate itself, whose pages
+ * that come and go (Helpers, Crew, Labs) stand last.
+ */
 const RIGHT_PANEL_KIND_META = {
   // The organization's cards, a Chief's alone: its header's Overview opens them too.
   overview: {
@@ -86,14 +89,16 @@ const RIGHT_PANEL_KIND_META = {
     // The site under its Mate bar fills the panel, with no head over it (the owner, 2026-10-18).
     availability: (input) => input.zeropsProject,
   },
-  computer: {
+  // Screens drawn with the Mate, files in its code. A Labs preview, like Express.
+  design: {
     launcher: {
-      label: "Your computers",
-      description: "Let your Mate work on your Mac, PC or Linux machine.",
+      label: "Design",
+      description: "Draw screens with your Mate.",
+      // Data holds D.
       shortcut: null,
       unavailableHint: "Available in a Zerops project.",
     },
-    availability: (input) => input.zeropsProject,
+    availability: (input) => (input.design === true ? input.zeropsProject : "hidden"),
   },
   // What changed in the Mate's code: the files and their diff.
   git: {
@@ -167,6 +172,15 @@ const RIGHT_PANEL_KIND_META = {
     },
     availability: () => "available",
   },
+  computer: {
+    launcher: {
+      label: "Your computers",
+      description: "Let your Mate work on your Mac, PC or Linux machine.",
+      shortcut: null,
+      unavailableHint: "Available in a Zerops project.",
+    },
+    availability: (input) => input.zeropsProject,
+  },
   // How the Mate works and talks in every chat (the owner, 12-13: back in the side panel).
   persona: {
     launcher: {
@@ -211,17 +225,6 @@ const RIGHT_PANEL_KIND_META = {
     // Its own head carries Adobe's mark, and its editor fills the panel with no head over it.
     // A Labs preview: nothing of it shows until the person turns it on (`useExpressOn`).
     availability: (input) => (input.express === true ? "available" : "hidden"),
-  },
-  // Screens drawn with the Mate, files in its code. A Labs preview, like Express.
-  design: {
-    launcher: {
-      label: "Design",
-      description: "Draw screens with your Mate.",
-      // Data holds D.
-      shortcut: null,
-      unavailableHint: "Available in a Zerops project.",
-    },
-    availability: (input) => (input.design === true ? input.zeropsProject : "hidden"),
   },
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;
 

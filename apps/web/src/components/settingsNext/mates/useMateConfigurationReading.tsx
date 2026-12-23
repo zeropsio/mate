@@ -354,6 +354,8 @@ function ListedMateStateLine({
   render,
   rest,
 }: Omit<MateRowStateLineProps, "groupId"> & { readonly member: ProjectMate }) {
-  const { reading } = useSettingsMateRowReading(member, projectId, candidate);
-  return reading.line === undefined ? rest : render(reading.line);
+  const { chip, reading } = useSettingsMateRowReading(member, projectId, candidate);
+  // Off, its row's end says so and its line stays its last message (`mateLineOf`'s `off`).
+  const off = chip.kind === "stopped" || chip.kind === "not-answering";
+  return off || reading.line === undefined ? rest : render(reading.line);
 }

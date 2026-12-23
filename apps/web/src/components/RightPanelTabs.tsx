@@ -10,7 +10,7 @@ import {
   Drama as PersonaIcon,
   Files,
   GitBranch,
-  Globe,
+  AppWindow,
   Laptop,
   Shapes,
   Plus,
@@ -275,7 +275,7 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
     case "agents":
       return Bot;
     case "browser":
-      return Globe;
+      return AppWindow;
     case "computer":
       return Laptop;
     case "data":
@@ -324,12 +324,12 @@ export type SurfacePageStates = Partial<Record<SurfaceAction["kind"], ReactNode>
 
 const given = (node: ReactNode): boolean => node !== undefined && node !== null;
 
-/** Which of the menu's groups a page stands in: the app on show, the work itself, who does it. */
+/** Which of the menu's groups a page stands in: what is seen together, what it is made of, the Mate itself. */
 function surfaceMenuGroup(kind: SurfaceAction["kind"]): "show" | "work" | "mate" {
   switch (kind) {
     case "overview":
     case "browser":
-    case "computer":
+    case "design":
       return "show";
     case "git":
     case "files":
@@ -341,9 +341,9 @@ function surfaceMenuGroup(kind: SurfaceAction["kind"]): "show" | "work" | "mate"
     case "mcp":
     case "persona":
     case "agents":
+    case "computer":
     case "crew":
     case "express":
-    case "design":
       return "mate";
   }
 }
@@ -778,7 +778,7 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
     case "agents":
       return <Bot className="size-4 shrink-0" />;
     case "browser":
-      return <Globe className="size-4 shrink-0" />;
+      return <AppWindow className="size-4 shrink-0" />;
     case "computer":
       return <Laptop className="size-4 shrink-0" />;
     case "data":
