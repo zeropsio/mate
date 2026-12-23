@@ -44,7 +44,9 @@ export function useSettingsAhead(
   const router = useRouter();
   useEffect(() => {
     const ahead = setTimeout(() => {
-      for (const to of pages) void router.loadRouteChunk(router.routesByPath[to]);
+      // A design page's router holds the page it draws alone.
+      for (const to of pages)
+        if (to in router.routesByPath) void router.loadRouteChunk(router.routesByPath[to]);
     }, 200);
     return () => clearTimeout(ahead);
   }, [pages, router]);
