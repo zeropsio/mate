@@ -42,7 +42,10 @@ export function useRightPanelSurfaceOpeners({
       addServicesSurface: opener("services"),
       addPersonaSurface: opener("persona"),
       addExpressSurface: opener("express"),
-      addDesignSurface: opener("design"),
+      // Added, never gone back to: the designs open here stay, and their list stands beside them.
+      addDesignSurface: () => {
+        if (activeThreadRef) useRightPanelStore.getState().addDesign(activeThreadRef);
+      },
     };
   }, [activeThreadRef]);
   return { addFilesSurface, ...plain };

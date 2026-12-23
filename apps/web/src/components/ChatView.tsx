@@ -4579,7 +4579,8 @@ function ConversationView(props: ChatViewProps) {
       if (command === "rightPanel.design") {
         event.preventDefault();
         event.stopPropagation();
-        addDesignSurface();
+        // The key goes back to the design open here; only the tabs' plus adds one beside it.
+        if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "design");
         return;
       }
       if (command === "rightPanel.toggleMaximized") {
@@ -4750,7 +4751,6 @@ function ConversationView(props: ChatViewProps) {
     toggleRightPanelMaximized,
     toggleTerminalVisibility,
     composerRef,
-    addDesignSurface,
   ]);
 
   const queuedMessages = useQueuedMessages(activeThreadKey ?? "");

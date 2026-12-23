@@ -179,6 +179,8 @@ interface RightPanelStoreState {
   keepCopy: (url: string, copy: AddressCopy) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
+  /** The list of designs as a tab of its own, beside every design open here: the one picked opens in its place. */
+  addDesign: (ref: ScopedThreadRef) => void;
   /** One tab per design; the way in (singleton `design`) hands over to the tab it opened. */
   openDesign: (ref: ScopedThreadRef, path: string, name?: string) => void;
   /** Back from a design to the list: its own tab becomes the way in, where it stood. */
@@ -492,6 +494,13 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 }),
               state.byThreadKey,
             ),
+        })),
+      addDesign: (ref) =>
+        set((state) => ({
+          chatOverDesign: withChat(state.chatOverDesign, ref, false),
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, singletonSurface("design")),
+          ),
         })),
       openDesign: (ref, path, name) =>
         set((state) => ({

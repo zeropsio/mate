@@ -233,6 +233,21 @@ it("RP-REVEALSETTLED: Showing a file tab rendered drops the line it was opened a
   expect(fileTab()).toMatchObject({ revealLine: null, revealRequestId: newer.revealRequestId });
 });
 
+// witness: apps/web/src/rightPanelStore.ts | upsertSurface(current, singletonSurface("design")), → current,
+it("RP-DESIGNADD: Design added by the tabs' plus opens the list in a tab beside the designs open there, and the one picked takes the list's place; breaks: with one design open there is no way to a second beside it", () => {
+  const invite = { id: "design:design/invite", kind: "design", path: "design/invite" };
+  openWithPanel({ isOpen: true, activeSurfaceId: invite.id, surfaces: [invite, git] });
+  const ids = () =>
+    useRightPanelStore.getState().byThreadKey[threadKey]?.surfaces.map((surface) => surface.id);
+
+  useRightPanelStore.getState().addDesign(ref);
+  expect(ids()).toEqual([invite.id, git.id, "design"]);
+  expect(useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId).toBe("design");
+
+  useRightPanelStore.getState().openDesign(ref, "design/menu");
+  expect(ids()).toEqual([invite.id, git.id, "design:design/menu"]);
+});
+
 // witness: apps/web/src/rightPanelStore.ts | : { ...current, isOpen: true, activeSurfaceId: had.id }; → : upsertSurface(current, singletonSurface(kind));
 it("RP-DESIGNHAD: The Mate's Design press shows the design this window had open in the conversation, and the list when it had none; breaks: the person lands on the list, or on somebody else's design, instead of the one they were drawing", () => {
   const drawing = { id: "design:design/invite", kind: "design", path: "design/invite" };
