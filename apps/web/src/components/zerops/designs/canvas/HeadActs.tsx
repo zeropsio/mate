@@ -6,11 +6,11 @@
  * line of its own would push everything under the name down each time. With the column hidden the
  * same acts are in the thing's own menu and in ⌘P.
  */
-import { EllipsisIcon, HammerIcon, PlayIcon, SmartphoneIcon } from "lucide-react";
+import { ComponentIcon, EllipsisIcon, HammerIcon, PlayIcon, SmartphoneIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "~/components/ui/menu";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { KeepVersion, useVersionsSelected } from "../versions/KeepVersion";
@@ -78,12 +78,16 @@ export function PhoneSign({ phone }: { readonly phone: PhonePageAsk | null }) {
 }
 
 /**
- * The rest of what can be done with the thing in hand, at its name's end: building a part of a
- * screen as a page of the app. Nothing where there is nothing more.
+ * The rest of what can be done with the thing in hand, at its name's end: making it a component
+ * (as its right press and ⌥⌘K do) and building a part of a screen as a page of the app. Nothing
+ * where there is nothing more.
  */
 export function HeadMore({ onBuild }: { readonly onBuild: (() => void) | undefined }) {
+  const store = useDesignSessionStore();
   const part = useDesignSession((s) => s.selection.kind === "nodes");
-  if (!part || !onBuild) return null;
+  const make = actById("make-component");
+  const makes = useDesignSession((s) => make?.can(s) === true);
+  if (!part || (!onBuild && !makes)) return null;
   return (
     <Menu>
       <Tip label="More">
@@ -92,10 +96,19 @@ export function HeadMore({ onBuild }: { readonly onBuild: (() => void) | undefin
         </MenuTrigger>
       </Tip>
       <MenuPopup align="end" side="bottom">
-        <MenuItem onClick={onBuild}>
-          <HammerIcon aria-hidden />
-          Build this
-        </MenuItem>
+        {make && makes ? (
+          <MenuItem onClick={() => make.run(store, {})}>
+            <ComponentIcon aria-hidden />
+            {make.name}
+            {make.keys ? <MenuShortcut>{make.keys}</MenuShortcut> : null}
+          </MenuItem>
+        ) : null}
+        {onBuild ? (
+          <MenuItem onClick={onBuild}>
+            <HammerIcon aria-hidden />
+            Build this
+          </MenuItem>
+        ) : null}
       </MenuPopup>
     </Menu>
   );

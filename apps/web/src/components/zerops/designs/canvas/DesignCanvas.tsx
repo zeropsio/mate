@@ -707,7 +707,7 @@ function CanvasStage({
   }, [hadView, mostAlive, stage, store, waitsLong, whole]);
 
   const picture = onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null;
-  const phone = usePhonePage(onAsk && ((ask, how) => onAsk(ask, undefined, how)));
+  const phone = usePhonePage(onAsk && ((ask) => onAsk(ask)));
 
   // A screen's versions are chosen first: in hand, their bar is Keep this one, no page controls.
   const versions = useVersionsSelected();
@@ -940,9 +940,6 @@ function CanvasStage({
           {inspector}
         </PropertiesColumn>
       ) : null}
-      <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
-        <BringBackOffers at="head" />
-      </div>
       {sheet === "list" ? (
         <CanvasSheet
           closeLabel="Close the column"
@@ -1017,7 +1014,14 @@ function CanvasStage({
               }),
         }}
       >
-        <BringBackOffers at="foot" />
+        {/* In the middle of a wide canvas it keeps clear of the cards on either side. */}
+        <BringBackOffers
+          room={
+            stageWidth >= TOOLS_STAY_FROM && Number.isFinite(stageWidth)
+              ? stageWidth - 2 * (Math.max(insetLeft, insetRight) + 12)
+              : undefined
+          }
+        />
         <Brought />
         <Notice />
         {open ? (
@@ -2216,8 +2220,12 @@ function useSelectionLooks(store: DesignSessionStore) {
         ask();
         return;
       }
+      // A thing carried by the hand wears the drag's look (its see-through copy): its values are
+      // read again once it is let go, never the drag's into the numbers.
+      if (state.drag?.kind === "move") return;
       const changed =
         state.selection !== previous.selection ||
+        previous.drag?.kind === "move" ||
         (screen !== null && state.files.get(screen) !== previous.files.get(screen)) ||
         (screen !== null && state.boxes.get(screen) !== previous.boxes.get(screen));
       if (!changed) return;

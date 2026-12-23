@@ -7,6 +7,7 @@ import type { DesignSource } from "../source";
 import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/naming";
+import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { listWords } from "@t3tools/shared/listWords";
 
 import type { BringBackOffer } from "../designSession";
@@ -127,6 +128,33 @@ export const sameThingsLine = (whos: ReadonlySet<string>): string => {
   return `You and ${other} changed the same things, and theirs stand.`;
 };
 
+/** A file clashes are in, as it stands and as it would with the overruled one's word. */
+type DesignAside = NonNullable<DesignSource["clashes"]>["asides"][number];
+
+/**
+ * The one line of words that stands one way and was written another: both, for a sentence that
+ * says both. Null where the two differ in more than one line, or in no words at all.
+ */
+function bothWords({ file, theirs, mine }: DesignAside) {
+  if (designFileKind(file) !== "screen") return null;
+  const [stands, lost] = [readScreen(theirs), readScreen(mine)];
+  const lines = [...lost.nodes.values()].filter((node) => node.typable);
+  const followed = followNodes(
+    lost,
+    stands,
+    lines.map((node) => node.id),
+  );
+  const differ = lines.flatMap((node) => {
+    const to = followed.get(node.id);
+    const now = to === undefined ? undefined : stands.nodes.get(to)?.text?.trim();
+    const was = node.text?.trim();
+    return now === undefined || was === undefined || now === was
+      ? []
+      : [{ theirs: now, mine: was }];
+  });
+  return differ.length === 1 ? differ[0]! : null;
+}
+
 /** The file a clash is in: where a screen stands, a note and the design's own settings are its list's. */
 const fileOf = (clash: DesignClash) =>
   clash.of === "place" && clash.tag === undefined ? MANIFEST_FILE : clash.file;
@@ -144,6 +172,8 @@ export function clashWords(
   clashes: ReadonlyArray<DesignClash>,
   nameOf: (screen: string) => string,
   viewer: string | null,
+  /** What each file would hold with the overruled one's word, where the source tells it. */
+  asides: ReadonlyArray<DesignAside> = [],
 ): {
   readonly mine: ReadonlyArray<Overruled>;
   readonly news: string[];
@@ -157,6 +187,14 @@ export function clashWords(
     // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
     const merged = stand.length === 0;
     const who = merged ? "The merged design" : names(stand);
+    const aside = asides.find((one) => one.file === file);
+    // A line both wrote says both words: which of ten headings, and what each made of it.
+    const both =
+      !merged &&
+      aside !== undefined &&
+      here.every((clash) => clash.of === "words" || clash.of === "all")
+        ? bothWords(aside)
+        : null;
     if (viewer !== null && lost.some((one) => one.kind === "person" && one.id === viewer))
       mine.push({
         file,
@@ -165,7 +203,10 @@ export function clashWords(
           ? removalWords(who, here)
           : {
               what,
-              line: `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`,
+              line:
+                both === null
+                  ? `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`
+                  : `${who} wrote “${short(both.theirs)}” · you wrote “${short(both.mine)}”`,
             }),
       });
     else

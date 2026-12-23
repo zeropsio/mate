@@ -475,7 +475,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
           clearTimeout(waiting.get(file));
           waiting.delete(file);
         }
-        const { mine, news } = clashWords(list, state.screenName, state.personId);
+        const { mine, news } = clashWords(list, state.screenName, state.personId, asides);
         // Whoever is overruled is offered their own back; to anybody else it is news.
         for (const { file, ...words } of mine) {
           const change = asides.find((aside) => aside.file === file);

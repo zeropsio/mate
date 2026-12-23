@@ -1,11 +1,12 @@
 /**
  * What did not stand of the person's where somebody else changed the same thing, offered back over
  * the canvas until they answer or it changes again: a sentence lost is never only a line that
- * fades. One card however many there are. It stands at the canvas's foot, and at its head while the
- * foot is where the person works.
+ * fades. One card however many there are, in one place: at the canvas's foot over the tools,
+ * between the cards. While the words being written lie under it, it lets them be seen and stays
+ * where it is (5.10).
  */
 import { XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -19,46 +20,42 @@ import {
 } from "../designSession";
 import { sameThingsLine } from "./clashLines";
 
-/** The room the card takes, px: from the canvas's edge, and from its middle to either side. */
-const ROOM = { height: 200, side: 300 };
-
-/** Whether the element being written in or selected stands where the card would, with the head free. */
-function worksAtFoot(s: DesignSession): boolean {
-  const { editingText, selection, view, viewport } = s;
-  const at =
-    editingText ??
-    (selection.kind === "nodes"
-      ? { screen: selection.screen, node: selection.nodes.at(-1)! }
-      : null);
-  const box = at === null ? undefined : s.boxes.get(at.screen)?.[at.node];
-  const place = at === null ? null : screenBox(s, at.screen);
+/** Whether the words being written stand under the card, both in the canvas's own pixels. */
+function coversWriting(s: DesignSession, card: HTMLElement | null): boolean {
+  const { editingText, view } = s;
+  const stage = card?.closest<HTMLElement>("[role=application]");
+  if (editingText === null || !card || !stage) return false;
+  const box = s.boxes.get(editingText.screen)?.[editingText.node];
+  const place = screenBox(s, editingText.screen);
   if (!box || !place) return false;
+  const [own, from] = [card.getBoundingClientRect(), stage.getBoundingClientRect()];
   const left = view.x + (place.x + box.x) * view.zoom;
   const top = view.y + (place.y + box.y) * view.zoom;
-  const middle = viewport.width / 2;
   return (
-    top > ROOM.height &&
-    top < viewport.height &&
-    top + box.height * view.zoom > viewport.height - ROOM.height &&
-    left < middle + ROOM.side &&
-    left + box.width * view.zoom > middle - ROOM.side
+    left < own.right - from.left &&
+    left + box.width * view.zoom > own.left - from.left &&
+    top < own.bottom - from.top &&
+    top + box.height * view.zoom > own.top - from.top
   );
 }
 
-export function BringBackOffers({ at }: { readonly at: "head" | "foot" }) {
+/** `room`: the most it may be wide, px, where it stands in the middle of a wide canvas. */
+export function BringBackOffers({ room }: { readonly room: number | undefined }) {
+  const card = useRef<HTMLDivElement>(null);
   const offers = useDesignSession((s) => s.offers);
   const brought = useDesignSession((s) => s.brought);
-  const here = useDesignSession(
-    (s) => s.offers.length > 0 && (worksAtFoot(s) ? "head" : "foot") === at,
-  );
-  if (!here) return null;
+  const aside = useDesignSession((s) => coversWriting(s, card.current));
+  if (offers.length === 0) return null;
   const [only] = offers;
   const whos = new Set(offers.map((offer) => offer.who));
   return (
     <div
-      className="pointer-events-auto max-w-140 animate-arrive motion-reduce:animate-none"
+      className="max-w-140 animate-arrive transition-opacity duration-150 data-aside:pointer-events-none data-aside:opacity-0 not-data-aside:pointer-events-auto motion-reduce:animate-none"
+      data-aside={aside ? "" : undefined}
       data-canvas-chrome
+      ref={card}
       role="status"
+      style={room === undefined ? undefined : { maxWidth: `min(35rem, ${String(room)}px)` }}
     >
       <Card variant="float">
         {offers.length === 1 && brought === null ? (

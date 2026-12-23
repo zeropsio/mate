@@ -1,6 +1,7 @@
 /**
  * What Ask offers about the phone page of the screen in hand, read off the session, and the press
- * that asks it. `fresh` while the person changed that screen by hand since its phone page was last
+ * that writes the ask for the person to read and send, as the same offer under a reply does: one
+ * that went off at the press surprised the person who had read the other. `fresh` while the person changed that screen by hand since its phone page was last
  * asked to follow: the head of the properties then carries the offer.
  */
 import { useState } from "react";
@@ -18,9 +19,7 @@ export interface PhonePageAsk {
   readonly ask: () => void;
 }
 
-export function usePhonePage(
-  onAsk: ((ask: PreparedAsk, how: { readonly send: true }) => void) | undefined,
-): PhonePageAsk | null {
+export function usePhonePage(onAsk: ((ask: PreparedAsk) => void) | undefined): PhonePageAsk | null {
   const store = useDesignSessionStore();
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const screen = useDesignSession((s) =>
@@ -48,7 +47,7 @@ export function usePhonePage(
       const state = store.getState();
       if (page.kind === "draw") {
         expectScreens(store, page.screen, [page.screen.replace(/\.(html?)$/iu, "-phone.$1")]);
-        onAsk(phoneTooAsk({ screens: 1 }), { send: true });
+        onAsk(phoneTooAsk({ screens: 1 }));
         return;
       }
       if (changed !== null) setAsked(new Map(asked).set(page.screen, changed));
@@ -59,7 +58,6 @@ export function usePhonePage(
           pages: page.pages,
           part,
         }),
-        { send: true },
       );
     },
   };

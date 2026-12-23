@@ -295,7 +295,14 @@ function ContextMenu({
           focus back over it. */}
       <MenuPopup align="start" anchor={anchor} finalFocus={false} side="bottom" sideOffset={2}>
         {first.length > 0 ? <MenuGroupRows acts={first} first onRun={run} /> : null}
-        {more.length > 0 || copies.length > 0 ? (
+        {/* With no first commands (nothing chosen, the empty canvas) the rest stand in the open:
+            never a lone "More". */}
+        {first.length === 0
+          ? more.map((acts, index) => (
+              <MenuGroupRows acts={acts} first={index === 0} key={acts[0]!.id} onRun={run} />
+            ))
+          : null}
+        {first.length > 0 && (more.length > 0 || copies.length > 0) ? (
           <>
             {first.length > 0 ? <MenuSeparator /> : null}
             <MenuSub>

@@ -3322,9 +3322,12 @@ export function useCanvasHands(
     const giveKeysBack = takeKeys(
       room,
       (event) =>
-        (event.target === stage || canvasHears(stage, event)) &&
-        !(event.code === "Tab" && s().selection.kind === "none") &&
-        actOfKey(event) !== null,
+        // On the canvas itself (or nowhere, while it is in hand) no shortcut is the app's: ⌘B,
+        // ⌘I, ⌘U on a text never open the app's menu or its Usage page, whatever they do here.
+        ((event.target === stage || focusNowhere(event.target)) && withModifier(event)) ||
+        ((event.target === stage || canvasHears(stage, event)) &&
+          !(event.code === "Tab" && s().selection.kind === "none") &&
+          actOfKey(event) !== null),
       () => inHand,
     );
     const letStageGo = holdStage(store, stage);

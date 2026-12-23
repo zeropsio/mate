@@ -428,7 +428,12 @@ export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, p
       ? Math.min(children.length, last + 1 + places)
       : Math.max(0, first - places);
   if (!toEnd && (step > 0 ? last === children.length - 1 : first === 0)) return;
-  session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index });
+  const done = session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index });
+  // A copy moved past the twin it was made from leaves the page's words as they were: what is
+  // chosen still goes where it went, so the next arrow moves it on.
+  if (done && done.selection.length > 0 && done.text === session.files.get(nodes.screen)?.text) {
+    session.select({ kind: "nodes", screen: nodes.screen, nodes: done.selection });
+  }
 }
 
 /** Where the last nudge put what it moved, while their page stands as it left it. */
