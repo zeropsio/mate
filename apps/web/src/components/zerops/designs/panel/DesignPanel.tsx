@@ -16,7 +16,7 @@ import {
   type RefObject,
 } from "react";
 
-import { useDesignDrawers, useDesignsFiles } from "~/zerops/designs/useDesign";
+import { useDesignDrawers, useDesignsRead } from "~/zerops/designs/useDesign";
 import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerops/designList";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -138,7 +138,7 @@ export function DesignPanel(props: DesignPanelProps) {
         : [],
     [list],
   );
-  const lookFiles = useDesignsFiles(environmentId, lookPaths);
+  const lookFiles = useDesignsRead(environmentId, lookPaths);
   const looks = useMemo(
     (): ReadonlyArray<ProjectLook> =>
       lookFiles.flatMap(({ path, files }) => {

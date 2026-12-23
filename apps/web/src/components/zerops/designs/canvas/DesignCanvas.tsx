@@ -34,8 +34,8 @@ import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Toolbar } from "~/components/ui/toolbar";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import {
@@ -589,14 +589,21 @@ function StandingLine({ mate }: { readonly mate: string | undefined }) {
       data-canvas-chrome
     >
       {standing ? (
-        <Tooltip>
-          <TooltipTrigger render={<Toolbar aria-label="How this design stands" size="stage" />}>
+        // A state sign's why opens under a tap as under the pointer: one popover for both.
+        <Popover>
+          <PopoverTrigger
+            delay={150}
+            openOnHover
+            render={<Toolbar aria-label="How this design stands" size="stage" />}
+          >
             <span className="flex h-7 items-center px-2 whitespace-nowrap">
               <Text variant="note">{standing.words}</Text>
             </span>
-          </TooltipTrigger>
-          <TooltipPopup side="bottom">{standing.more}</TooltipPopup>
-        </Tooltip>
+          </PopoverTrigger>
+          <PopoverPopup initialFocus={false} side="bottom" variant="tooltip">
+            {standing.more}
+          </PopoverPopup>
+        </Popover>
       ) : null}
       <LibraryGone />
       {following ? (
@@ -631,7 +638,9 @@ function Notice() {
       role="status"
     >
       <Card variant="float">
-        <span className="px-3 py-2 text-caption text-foreground">{notice.text}</span>
+        <span className="px-3 py-2 text-caption whitespace-pre-line text-foreground">
+          {notice.text}
+        </span>
       </Card>
     </div>
   );

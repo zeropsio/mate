@@ -23,7 +23,7 @@ import {
   useDesignHands,
   useDesigns,
   useDesignRoot,
-  useDesignsFiles,
+  useDesignsRead,
   useDesignWriter,
   useDrawnBy,
 } from "~/zerops/designs/useDesign";
@@ -100,13 +100,14 @@ export function useMentionedDesigns(
   const list = useMemo(() => designListView(read), [read]);
   const known = !reading || list.state !== "known" ? NO_DESIGNS : list.designs;
   const paths = useMemo(() => known.map((design) => design.path), [known]);
-  const files = useDesignsFiles(environmentId, paths);
+  const files = useDesignsRead(environmentId, paths);
   const designs = useMemo(
     () =>
       known.map((design, index) => ({
         path: design.path,
         name: design.name,
         files: files[index]?.files ?? NO_FILES,
+        assets: files[index]?.assets ?? NO_ASSETS,
       })),
     [files, known],
   );
@@ -132,6 +133,7 @@ export function useDesignMentions(
 const NO_DESIGNS: ReadonlyArray<DesignList["designs"][number]> = [];
 const NO_MENTIONS: ReadonlyArray<DesignMention> = [];
 const NO_FILES: DesignSource["files"] = new Map();
+const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
 
 export function useDesignSource(
   environmentId: EnvironmentId,

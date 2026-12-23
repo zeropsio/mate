@@ -38,7 +38,6 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { SelectButton } from "~/components/ui/select";
 import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import {
   attributeEdit,
@@ -432,24 +431,12 @@ export function ComponentSection({
         </div>
       )}
       <div className="flex flex-wrap gap-1.5 pt-1">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                aria-disabled={onGoToComponent === null || undefined}
-                onClick={() => onGoToComponent?.(part.file)}
-                size="xs"
-                variant="secondary"
-              />
-            }
-          >
+        {onGoToComponent === null ? null : (
+          <Button onClick={() => onGoToComponent(part.file)} size="xs" variant="secondary">
             <ArrowUpRightIcon />
             Go to component
-          </TooltipTrigger>
-          <TooltipPopup>
-            {onGoToComponent === null ? "Components are not drawn on the canvas yet" : part.file}
-          </TooltipPopup>
-        </Tooltip>
+          </Button>
+        )}
         <Button
           disabled={!mayEdit}
           onClick={() => onDetach(elements.map((element) => element.node.id))}

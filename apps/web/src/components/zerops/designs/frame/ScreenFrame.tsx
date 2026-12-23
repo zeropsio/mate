@@ -120,7 +120,20 @@ export const ScreenFrame = memo(function ScreenFrame({
       if (from === undefined || to === undefined || from === to) {
         return new Map(nodes.map((node) => [node, node]));
       }
-      return followNodes(treeOfText(from), treeOfText(to), nodes);
+      // An element inside an instance (`n3/n2`) follows its instance; its node in the component
+      // stays as it is.
+      const followed = followNodes(
+        treeOfText(from),
+        treeOfText(to),
+        nodes.map((node) => node.split("/")[0]!),
+      );
+      return new Map(
+        nodes.flatMap((node) => {
+          const [instance, inner] = node.split("/");
+          const now = followed.get(instance!);
+          return now === undefined ? [] : [[node, inner === undefined ? now : `${now}/${inner}`]];
+        }),
+      );
     };
     const nowText = () => store.getState().files.get(screen)?.text;
     /** Names the canvas uses today, as the frame's last page names them. */

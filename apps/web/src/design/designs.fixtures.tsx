@@ -419,6 +419,7 @@ const AT_ITEMS: ReadonlyArray<ComposerCommandItem> = [
       picture: {
         text: CHECKOUT.get("cart.html")?.text ?? "",
         design: { theme: CHECKOUT_THEME, parts: CHECKOUT_PARTS, code: new Map() },
+        assetUrl: () => null,
       },
     },
     label: "Bag",
@@ -445,6 +446,7 @@ const AT_ITEMS: ReadonlyArray<ComposerCommandItem> = [
           "</body>",
         ].join("\n"),
         design: { theme: CHECKOUT_THEME, parts: CHECKOUT_PARTS, code: new Map() },
+        assetUrl: () => null,
       },
     },
     label: "Button",

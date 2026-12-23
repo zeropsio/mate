@@ -503,7 +503,7 @@ function VariableRow({
       each.kind === token.kind && each.name !== token.name && !leadsTo(tokens, each, token.name),
   );
   return (
-    <div className="flex min-h-7 min-w-0 items-center gap-1">
+    <div className="group/row flex min-h-7 min-w-0 items-center gap-1">
       {renaming ? (
         <Input
           aria-label="Variable name"
@@ -547,53 +547,56 @@ function VariableRow({
           />
         </span>
       ))}
-      <Menu>
-        <MenuTrigger
-          disabled={!mayEdit}
-          render={
-            <Button
-              aria-label={`${variableWords(token.name)}: more`}
-              size="icon-2xs"
-              variant="ghost-muted"
-            />
-          }
-        >
-          <EllipsisIcon />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuItem onClick={onStartRename}>Rename</MenuItem>
-          {pointable.length === 0 ? null : (
-            <MenuSub>
-              <MenuSubTrigger>Point at another</MenuSubTrigger>
-              <MenuSubPopup>
-                {pointable.map((each) => (
-                  <MenuItem
-                    key={each.name}
-                    onClick={() =>
-                      store.getState().changeDesign({
-                        files: [valueChange(token.name, null, `var(${each.name})`)],
-                      })
-                    }
-                  >
-                    {variableWords(each.name)}
-                  </MenuItem>
-                ))}
-              </MenuSubPopup>
-            </MenuSub>
-          )}
-          <MenuItem onClick={onRemove} variant="destructive">
-            {uses === 0 ? (
-              "Delete"
-            ) : (
-              <MenuItemText
-                description={`Its ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} its value`}
-                descriptionId={`${token.name}-delete`}
-                label="Delete"
+      {/* Its menu shows under the pointer, as a layer's eye does; under a finger from the start. */}
+      <span className="flex opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-focus-within/row:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+        <Menu>
+          <MenuTrigger
+            disabled={!mayEdit}
+            render={
+              <Button
+                aria-label={`${variableWords(token.name)}: more`}
+                size="icon-2xs"
+                variant="ghost-muted"
               />
+            }
+          >
+            <EllipsisIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem onClick={onStartRename}>Rename</MenuItem>
+            {pointable.length === 0 ? null : (
+              <MenuSub>
+                <MenuSubTrigger>Point at another</MenuSubTrigger>
+                <MenuSubPopup>
+                  {pointable.map((each) => (
+                    <MenuItem
+                      key={each.name}
+                      onClick={() =>
+                        store.getState().changeDesign({
+                          files: [valueChange(token.name, null, `var(${each.name})`)],
+                        })
+                      }
+                    >
+                      {variableWords(each.name)}
+                    </MenuItem>
+                  ))}
+                </MenuSubPopup>
+              </MenuSub>
             )}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+            <MenuItem onClick={onRemove} variant="destructive">
+              {uses === 0 ? (
+                "Delete"
+              ) : (
+                <MenuItemText
+                  description={`Its ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} its value`}
+                  descriptionId={`${token.name}-delete`}
+                  label="Delete"
+                />
+              )}
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </span>
     </div>
   );
 }
@@ -614,20 +617,26 @@ const keyWords = (key: string) => Object.values(themeKeyParts(key)).map(partWord
 function ContrastMark({ pairs }: { readonly pairs: ReturnType<typeof contrastPairs> }) {
   const worst = pairs.toSorted((a, b) => a.ratio - b.ratio)[0];
   if (worst === undefined) return null;
+  // What is wrong is said where it is: the ratio stands, and a tap opens its grounds as a hover does.
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="shrink-0" />}>
-        <Text variant="meta">{ratioWords(worst.ratio).replace(" : 1", "")}</Text>
-      </TooltipTrigger>
-      <TooltipPopup>
+    <Popover>
+      <PopoverTrigger
+        aria-label={`Contrast ${ratioWords(worst.ratio)}, below AA`}
+        delay={150}
+        openOnHover
+        render={<Button size="2xs" variant="ghost" />}
+      >
+        {ratioWords(worst.ratio).replace(" : 1", "")}
+      </PopoverTrigger>
+      <PopoverPopup className="max-w-72" initialFocus={false} variant="tooltip">
         {pairs
           .map(
             (pair) =>
               `On ${variableWords(pair.ground)}: ${ratioWords(pair.ratio)}, text wants ${ratioWords(pair.needs)} (WCAG AA)`,
           )
           .join(". ")}
-      </TooltipPopup>
-    </Tooltip>
+      </PopoverPopup>
+    </Popover>
   );
 }
 

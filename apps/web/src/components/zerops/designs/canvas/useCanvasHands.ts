@@ -9,6 +9,7 @@ import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
+import { partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import { DEFAULT_SCREEN_WIDTH, followNodes, nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -25,6 +26,7 @@ import { COMPONENT_TYPE } from "../system/components.logic";
 import { actById, actForKey, HELD_KEYS, nudge } from "./canvasActs";
 import { offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
 import { componentFieldOf } from "./componentField";
+import { innerElement } from "./instanceSets";
 import { noteAnchorAt } from "./noteAnchor";
 import { pressTargets } from "./presses";
 import { copyScreens, newScreenAt } from "./screenCopies";
@@ -944,6 +946,25 @@ export function useCanvasHands(
           {
             gesture = null;
             void editPath(at.file, path);
+            return;
+          }
+        }
+        // A double press inside an instance already selected types in the component's element there:
+        // the instance alone changes (`instanceSets.ts`).
+        const inner = chain.at(-1)?.inner;
+        if (
+          mode === "deeper" &&
+          inner !== undefined &&
+          wasSelected.includes(node) &&
+          partNameOf(tree.nodes.get(node)?.tag ?? "") !== null &&
+          s().mayEdit
+        ) {
+          const composite = `${node}/${inner.node}`;
+          const found = innerElement(store, at.file, composite);
+          const partTree = found ? s().tree(found.part) : null;
+          if (found && (found.prop !== null || partTree?.nodes.get(found.partNode)?.typable)) {
+            s().setEditingText({ screen: at.file, node: composite });
+            if (gesture === press) gesture = null;
             return;
           }
         }

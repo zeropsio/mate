@@ -13,6 +13,7 @@ import { nodeSource } from "@t3tools/shared/design/tree";
 import { useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
 import { componentFieldOf } from "./componentField";
+import { innerElement, writeInnerWords } from "./instanceSets";
 
 const FONT_PROPERTIES = [
   "font-family",
@@ -160,8 +161,16 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
     const text = session.files.get(screen)?.text;
     const tree = session.tree(screen);
     if (text === undefined || !tree) return;
-    const named = componentFieldOf(text, tree, node);
-    element.appendChild(named ? document.createTextNode(named.value) : wordsOf(text, tree, node));
+    // Inside an instance: the words it shows there, its own or the component's.
+    const inner = innerElement(store, screen, node);
+    const named = inner ? null : componentFieldOf(text, tree, node);
+    element.appendChild(
+      inner
+        ? document.createTextNode(inner.words)
+        : named
+          ? document.createTextNode(named.value)
+          : wordsOf(text, tree, node),
+    );
     element.focus({ preventScroll: true });
     const range = document.createRange();
     range.selectNodeContents(element);
@@ -181,8 +190,11 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
       session.frame(screen)?.post({ kind: "text-edit", node: null, text: plain });
       const text = session.files.get(screen)?.text;
       const tree = session.tree(screen);
-      const named = text === undefined || !tree ? null : componentFieldOf(text, tree, node);
-      if (named === null) session.edit(screen, { kind: "words", node, runs: runsOf(element) });
+      const inner = innerElement(store, screen, node);
+      const named =
+        inner !== null || text === undefined || !tree ? null : componentFieldOf(text, tree, node);
+      if (inner !== null) writeInnerWords(store, screen, inner, plain);
+      else if (named === null) session.edit(screen, { kind: "words", node, runs: runsOf(element) });
       else if (plain !== named.value) {
         session.edit(screen, {
           kind: "attribute",

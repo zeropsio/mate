@@ -10,7 +10,7 @@ import { partWords, readPart } from "@t3tools/shared/design/parts";
 
 import type { PointedDesign } from "../pointed";
 import { variantsScreen } from "../system/components.logic";
-import { designScreens } from "./designFiles";
+import { assetUrlOf, designScreens } from "./designFiles";
 import { screenNameIn } from "../screenName";
 
 /** One thing `@` offers: what it is, its name, and the screen its picture draws. */
@@ -28,6 +28,8 @@ export interface DesignMention {
   readonly picture: {
     readonly text: string;
     readonly design: DesignPageFiles;
+    /** Its pictures' addresses, as the canvas loads them. */
+    readonly assetUrl: (file: string) => string | null;
   } | null;
 }
 
@@ -39,6 +41,7 @@ export interface MentionedDesign {
   readonly path: string;
   readonly name: string;
   readonly files: ReadonlyMap<string, DesignText>;
+  readonly assets: ReadonlyMap<string, { readonly url: string }>;
 }
 
 /**
@@ -60,6 +63,7 @@ export function designMentions(
   };
   designs.forEach((design) => {
     const inputs = designScreens(design.files);
+    const assetUrl = assetUrlOf(design.assets);
     const screens = [...design.files.values()]
       .filter((each) => designFileKind(each.file) === "screen")
       .toSorted((a, b) => a.file.localeCompare(b.file));
@@ -73,7 +77,7 @@ export function designMentions(
         designName: design.name,
         file: null,
         name: design.name,
-        picture: first === undefined ? null : { text: first.text, design: inputs.page },
+        picture: first === undefined ? null : { text: first.text, design: inputs.page, assetUrl },
         rank: designRank * 3,
       });
     if (typed === "") return;
@@ -88,7 +92,7 @@ export function designMentions(
         designName: design.name,
         file: screen.file,
         name,
-        picture: { text: screen.text, design: inputs.page },
+        picture: { text: screen.text, design: inputs.page, assetUrl },
         rank: rank * 3 + 1,
       });
     }
@@ -105,7 +109,7 @@ export function designMentions(
         designName: design.name,
         file: each.file,
         name,
-        picture: { text: variantsScreen(part), design: inputs.page },
+        picture: { text: variantsScreen(part), design: inputs.page, assetUrl },
         rank: rank * 3 + 2,
       });
     }

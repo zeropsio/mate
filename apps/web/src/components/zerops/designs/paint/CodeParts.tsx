@@ -237,15 +237,6 @@ function CodeColor({
 
 // ── The gallery ──────────────────────────────────────────────────────────────────────────────
 
-const FEEL_NAMES: Readonly<Record<string, string>> = {
-  calm: "Calm",
-  organic: "Organic",
-  bold: "Bold",
-  technical: "Technical",
-  retro: "Retro",
-  light: "Light and glass",
-};
-
 /** Tiles are drawn still at this moment of their time, and move only under the pointer. */
 const STILL_TIME = 7.3;
 const TILE = { width: 132, height: 84 } as const;
@@ -343,10 +334,10 @@ export function ShaderGallery({
   return (
     <div className="flex max-h-[min(560px,70vh)] w-[436px] flex-col gap-4 overflow-y-auto">
       {SHADER_FEELS.map((feel) => (
-        <section className="flex flex-col gap-2" key={feel}>
-          <Text variant="heading">{FEEL_NAMES[feel] ?? feel}</Text>
+        <section className="flex flex-col gap-2" key={feel.id}>
+          <Text variant="heading">{feel.name}</Text>
           <div className="grid grid-cols-3 gap-2">
-            {SHADER_GALLERY.filter((shader) => shader.feel === feel).map((shader) => (
+            {SHADER_GALLERY.filter((shader) => shader.feel === feel.id).map((shader) => (
               <Button
                 aria-pressed={current === shader.id}
                 key={shader.id}

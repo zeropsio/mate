@@ -9,8 +9,6 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import type { DesignMention } from "./designMentions";
 import { ScreenPicture } from "./ScreenPicture";
 
-const noAsset = () => null;
-
 /** A row's picture: as tall as its line, a screen's shape. */
 const PICTURE = { width: 36, height: 22 } as const;
 
@@ -22,7 +20,7 @@ export function DesignMentionPicture({ mention }: { readonly mention: DesignMent
     <span className="flex shrink-0">
       <PictureFrame size="mark" style={PICTURE}>
         <ScreenPicture
-          assetUrl={noAsset}
+          assetUrl={mention.picture.assetUrl}
           className="size-full"
           design={mention.picture.design}
           text={mention.picture.text}

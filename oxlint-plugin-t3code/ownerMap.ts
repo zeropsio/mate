@@ -263,7 +263,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useScreenFileActs",
       "useDesignAtRevision",
       "DesignAtRevision",
-      "useDesignsFiles",
+      "useDesignsRead",
       "useWriteDesign",
       // Its move into the project, who the project says drew it, and what git calls the one who draws.
       "useMoveDesign",

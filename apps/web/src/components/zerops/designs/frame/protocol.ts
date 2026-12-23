@@ -84,6 +84,8 @@ export interface HitNode {
   readonly place?: string;
   /** In a component's card, under the point stands this other variant's drawing (`ghost`). */
   readonly variant?: string;
+  /** Inside an instance, the component's element under the point: its node in the component. */
+  readonly inner?: { readonly node: NodeId; readonly box: Box };
 }
 
 /** The parts of an element's computed look the canvas and the inspector read. */
@@ -234,6 +236,11 @@ export function readFrameMessage(data: unknown): FromFrame | null {
           box: entry.box,
           ...(typeof entry.place === "string" ? { place: entry.place } : {}),
           ...(typeof entry.variant === "string" ? { variant: entry.variant } : {}),
+          ...(isRecord(entry.inner) &&
+          typeof entry.inner.node === "string" &&
+          isBox(entry.inner.box)
+            ? { inner: { node: entry.inner.node, box: entry.inner.box } }
+            : {}),
         });
       }
       return { kind: "hit", id: message.id, version: versionOf(message), chain };

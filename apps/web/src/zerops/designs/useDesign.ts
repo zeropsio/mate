@@ -56,19 +56,32 @@ export function useDesigns(environmentId: EnvironmentId | null): MateFeedReading
 const designsRead = Atom.family((id: string) => {
   const [environmentId, paths] = JSON.parse(id) as [string, ReadonlyArray<string>];
   return Atom.make((get) =>
-    paths.map((path) => ({ path, files: get(mateDesignAtom({ environmentId, path })).files })),
+    paths.map((path) => {
+      const read = get(mateDesignAtom({ environmentId, path }));
+      return { path, files: read.files, assets: read.assets };
+    }),
   );
 });
 
 /**
- * Several of the Mate's designs' files at once (the composer's `@`), each held while observed, as
- * `useDesign` holds one; empty while a design is read.
+ * Several of the Mate's designs at once (the composer's `@`, the style wall's own looks), each held
+ * while observed, as `useDesign` holds one: their files and their pictures at the addresses a page
+ * loads them from, as the canvas has them. Empty while a design is read.
  */
-export function useDesignsFiles(
+export function useDesignsRead(
   environmentId: EnvironmentId | null,
   paths: ReadonlyArray<string>,
-): ReadonlyArray<{ readonly path: string; readonly files: ReadonlyMap<string, DesignText> }> {
-  return useAtomValue(designsRead(JSON.stringify([environmentId, paths])));
+): ReadonlyArray<{
+  readonly path: string;
+  readonly files: ReadonlyMap<string, DesignText>;
+  readonly assets: ReadonlyMap<string, DesignAssetEntry>;
+}> {
+  const reads = useAtomValue(designsRead(JSON.stringify([environmentId, paths])));
+  const addresses = useDesignAssetUrls(environmentId);
+  return useMemo(
+    () => reads.map((read) => ({ ...read, assets: addresses([...read.assets.values()]) })),
+    [addresses, reads],
+  );
 }
 
 /** Where the Mate's design paths start (`app/design/checkout` is under it); null until read. */

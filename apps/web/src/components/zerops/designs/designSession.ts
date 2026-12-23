@@ -496,6 +496,8 @@ type PendingOp = {
 
 /** How long the view takes to glide to a place it is asked to show. */
 const GLIDE_MS = 420;
+/** The room a note on the ground takes, about: what a whole design's view keeps it in. */
+const NOTE_ROOM = { width: 240, height: 120 };
 /** How far down the corner bar reaches over the canvas, and the room a screen's name takes. */
 const CORNER_BAR_CLEAR = 64;
 const SCREEN_NAME_HEIGHT = 24;
@@ -629,26 +631,35 @@ export function createDesignSession(
   const store = createStore<DesignSession>()((set, get) => {
     const say = (text: string) => set({ notice: { id: ++noticeId, text } });
 
-    /** Every screen and every page of the running app placed beside them. */
+    /**
+     * Every screen (versions too), every page of the running app and every note on the ground:
+     * what ⇧1 shows and the view that follows holds, one derivation.
+     */
     const wholeDesign = (state: DesignSessionState): Box[] => [
       ...state.screens.flatMap((screen) => screenBox(state, screen) ?? []),
       ...state.livePlaces.values(),
+      ...state.manifest.notes.flatMap((note) =>
+        note.screen === null
+          ? [{ x: note.x, y: note.y, width: NOTE_ROOM.width, height: NOTE_ROOM.height }]
+          : [],
+      ),
     ];
 
     /**
      * The first view of a design, and the view that follows it while the person has not moved it,
      * never past 100 %. While turns draw: the screens they drew, so the drawing is watched, and
-     * when they are too many for about 20 %, the latest that fit. Else the whole design when it
-     * stands at about 12 % or more, else the rows that came last (new rows go under the rest).
+     * when they are too many for about 20 %, the latest that fit. Else the whole design, as ⇧1
+     * shows it; only on opening, when that stands under about 12 %, the rows that came last (new
+     * rows go under the rest).
      */
-    const openingView = (state: DesignSessionState): CanvasView | null => {
+    const openingView = (state: DesignSessionState, opening = false): CanvasView | null => {
       const drawn = turnScreens.flatMap((screen) => screenBox(state, screen) ?? []);
       if (drawn.length > 0) return latestThatFit(drawn.toReversed(), WATCHED_ZOOM);
       const boxes = wholeDesign(state);
       const all = unionBox(boxes);
       if (!all) return null;
       const whole = viewToFit(all, 1);
-      if (options.whole === true || whole.zoom >= READABLE_ZOOM) return whole;
+      if (!opening || options.whole === true || whole.zoom >= READABLE_ZOOM) return whole;
       return latestThatFit(
         boxes.toSorted((a, b) => b.y - a.y || a.x - b.x),
         READABLE_ZOOM,
@@ -1381,7 +1392,7 @@ export function createDesignSession(
       setPerson: (person, personId = null) => set({ person, personId }),
       setMenu: (menu) => set({ menu }),
       openView: () => {
-        const view = openingView(get());
+        const view = openingView(get(), true);
         if (view) set({ view, fitting: true });
       },
       refit: () => {

@@ -432,29 +432,22 @@ function NoComponents(props: {
       </EmptyState>
       {props.mayEdit ? (
         <div className="flex flex-col items-start gap-1">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-disabled={!props.mayMake || undefined}
-                  onClick={() => {
-                    if (props.mayMake) makeComponent(store);
-                  }}
-                  size="xs"
-                  variant="ghost"
-                />
-              }
+          {/* Why it cannot be pressed yet stands beside it, not only under a pointer. */}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Button
+              disabled={!props.mayMake}
+              onClick={() => makeComponent(store)}
+              size="xs"
+              variant="ghost"
             >
               <ComponentIcon aria-hidden />
               Make component
               <Kbd size="sm">⌥⌘K</Kbd>
-            </TooltipTrigger>
-            <TooltipPopup>
-              {props.mayMake
-                ? "The selected element becomes a component, and an instance of it takes its place"
-                : "Select one element on a screen first"}
-            </TooltipPopup>
-          </Tooltip>
+            </Button>
+            {props.mayMake ? null : (
+              <Text variant="note">Select one element on a screen first</Text>
+            )}
+          </span>
           <Menu>
             <MenuTrigger render={<Button size="xs" variant="ghost" />}>
               <LibraryBigIcon aria-hidden />

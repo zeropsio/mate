@@ -103,9 +103,16 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
           : []),
         ...(answer.cut ? ["the page was longer than a screen takes, so its end was left out"] : []),
       ];
+      // A face that could not come is said on a line of its own: the words look different.
+      const faces =
+        answer.facesLeft.length > 0
+          ? `\n${listWords(answer.facesLeft)} could not come along: ${oneOrMany(answer.facesLeft.length, "its", "their")} words show in the page's next font.`
+          : "";
       store
         .getState()
-        .say(notes.length > 0 ? `The page came in; ${listWords(notes)}.` : "The page came in.");
+        .say(
+          `${notes.length > 0 ? `The page came in; ${listWords(notes)}.` : "The page came in."}${faces}`,
+        );
     } catch (error) {
       setRefusal(failureWords(error, "The page could not be brought in."));
     } finally {

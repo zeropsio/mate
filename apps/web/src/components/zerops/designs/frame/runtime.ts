@@ -163,8 +163,17 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     version: number;
   }
 
-  const elementsOf = (node: string) =>
-    Array.from(document.querySelectorAll(`[data-node="${CSS.escape(node)}"]`));
+  // An element inside an instance is named by both: the instance, and its node in the component.
+  const elementsOf = (node: string) => {
+    const [instance, inner] = node.split("/");
+    return Array.from(
+      document.querySelectorAll(
+        inner === undefined
+          ? `[data-node="${CSS.escape(node)}"]`
+          : `[data-node="${CSS.escape(instance!)}"][data-part-node="${CSS.escape(inner)}"]`,
+      ),
+    );
+  };
 
   const boxOf = (elements: Element[]) => {
     let left = Infinity;
@@ -914,7 +923,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   // ── Questions ──────────────────────────────────────────────────────────────────────────────
 
   const hit = (x: number, y: number) => {
-    const chain: Array<{ node: string; box: object; place?: string; variant?: string }> = [];
+    const chain: Array<{
+      node: string;
+      box: object;
+      place?: string;
+      variant?: string;
+      inner?: { node: string; box: object };
+    }> = [];
     // What a hand drags travels under the pointer: the question is what lies beneath it.
     const dragged = [...previewed.keys()];
     const top = document
@@ -942,6 +957,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       current = current.parentElement ? current.parentElement.closest("[data-node]") : null;
     }
     // In a component's card, another variant drawn beside its own: a press there chooses it.
+    // Inside an instance, the element of the component under the point: its node in the component.
+    const inner = top?.closest("[data-part-node]");
+    const deepestNow = chain.at(-1);
+    if (inner && deepestNow && inner.getAttribute("data-node") === deepestNow.node) {
+      const box = boxOf([inner]);
+      if (box) deepestNow.inner = { node: inner.getAttribute("data-part-node") ?? "", box };
+    }
     const holder = top?.closest("[data-card-variant]");
     const variant = holder?.getAttribute("data-card-variant");
     if (holder && variant !== null && variant !== undefined) {

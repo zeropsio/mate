@@ -9,7 +9,7 @@ export const FIXTURE_SHADERS: Readonly<Record<string, string>> = {
 // @input ground color var(--color-paper, #f7f3ee) Ground
 // @input first color var(--color-brand, #ff7a59) First
 // @input second color var(--color-surface, #d9e4ff) Second
-// @input third color #ffd8a8 Third
+// @input third color var(--color-surface, #ffd8a8) Third
 void main() {
   float t = u_time * speed;
   vec2 p = uv * vec2(aspect(), 1.0);
@@ -48,7 +48,7 @@ void main() {
 // @input speed number 0.4 0..2 Speed
 // @input sky color var(--color-ink, #060b1a) Sky
 // @input glow color var(--color-brand, #3ee6b0) Light
-// @input haze color #6a5cff Haze
+// @input haze color var(--color-muted, #6a5cff) Haze
 void main() {
   vec2 p = centered();
   float t = u_time * speed;
@@ -73,7 +73,7 @@ void main() {
 // @input speed number 0.2 0..2 Speed
 // @input top color var(--color-ink, #1b1f4b) Top
 // @input horizon color var(--color-brand, #ff8a5c) Horizon
-// @input sun color #ffd9a0 Sun
+// @input sun color var(--color-surface, #ffd9a0) Sun
 void main() {
   float t = u_time * speed;
   vec2 p = centered();
@@ -89,7 +89,7 @@ void main() {
 // @feel calm
 // @input speed number 0.15 0..1 Speed
 // @input wall color var(--color-paper, #efe9df) Wall
-// @input sun color #fff1cf Light
+// @input sun color var(--color-surface, #fff1cf) Light
 // @input shade color var(--color-muted, #8a8172) Shade
 void main() {
   float t = u_time * speed;
@@ -142,7 +142,7 @@ void main() {
 // @feel light
 // @input speed number 0.5 0..2 Speed
 // @input water color var(--color-brand, #0b6e8a) Water
-// @input light color #e8fbff Light
+// @input light color var(--color-paper, #e8fbff) Light
 void main() {
   vec2 p = centered() * 3.0;
   float t = u_time * speed;

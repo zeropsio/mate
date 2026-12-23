@@ -272,28 +272,49 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
         .map((group) => (
           <div className="flex flex-col gap-1.5" key={group.label}>
             <Text variant="label">{group.label}</Text>
-            <div className="flex flex-wrap gap-1.5">
-              {group.colors.map((swatch) => (
-                <Tooltip key={swatch.value}>
-                  <TooltipTrigger
-                    render={
-                      <button
-                        aria-label={swatch.name ?? swatch.value}
-                        className="cursor-pointer rounded-mark outline-none transition-transform duration-150 ease-out-strong hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => {
-                          say(readHsva(swatch.drawn ?? swatch.value) ?? hsva, swatch.value);
-                          onValueCommit(swatch.value);
-                        }}
-                        type="button"
-                      />
-                    }
+            {group.colors.every((swatch) => swatch.name !== undefined) ? (
+              // Named colours (variables) stand as rows with their names: two alike greens are
+              // told apart by what they are called, under a finger as under a pointer.
+              <div className="-mx-1 flex max-h-48 flex-col overflow-y-auto">
+                {group.colors.map((swatch) => (
+                  <button
+                    className="flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-mark px-1 text-start text-caption outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    key={swatch.value}
+                    onClick={() => {
+                      say(readHsva(swatch.drawn ?? swatch.value) ?? hsva, swatch.value);
+                      onValueCommit(swatch.value);
+                    }}
+                    type="button"
                   >
-                    <ColorSwatch size="md" value={swatch.drawn ?? swatch.value} />
-                  </TooltipTrigger>
-                  <TooltipPopup>{swatch.name ?? swatch.value}</TooltipPopup>
-                </Tooltip>
-              ))}
-            </div>
+                    <ColorSwatch value={swatch.drawn ?? swatch.value} />
+                    <span className="min-w-0 truncate">{swatch.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {group.colors.map((swatch) => (
+                  <Tooltip key={swatch.value}>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          aria-label={swatch.name ?? swatch.value}
+                          className="cursor-pointer rounded-mark outline-none transition-transform duration-150 ease-out-strong hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={() => {
+                            say(readHsva(swatch.drawn ?? swatch.value) ?? hsva, swatch.value);
+                            onValueCommit(swatch.value);
+                          }}
+                          type="button"
+                        />
+                      }
+                    >
+                      <ColorSwatch size="md" value={swatch.drawn ?? swatch.value} />
+                    </TooltipTrigger>
+                    <TooltipPopup>{swatch.value}</TooltipPopup>
+                  </Tooltip>
+                ))}
+              </div>
+            )}
           </div>
         ))}
     </div>
