@@ -5581,12 +5581,12 @@ function ConversationView(props: ChatViewProps) {
                 return designOn ? (
                   <LazyDesignPanel
                     composer={composerRef}
+                    driver={selectedProvider}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
                     mate={pageMateName}
                     onDrawingChange={takeRoomWhile}
                     path={"path" in activeRightPanelSurface ? activeRightPanelSurface.path : null}
                     threadRef={threadRef}
-                    workingFolder={gitCwd ?? null}
                     app={{
                       addresses: browserAddresses,
                       from: appAddressesFrom,

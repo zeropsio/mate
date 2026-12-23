@@ -1,21 +1,33 @@
 /**
- * Who is drawing, on the canvas: a ring in its tint around each screen being written, outside the
- * screen so nothing of it is covered, with one quiet line under it; and in the canvas's corner the
- * faces of everyone drawing now, wherever their screens stand, each a press that follows it. The
- * screen's own title row carries the faces at the screen (`CanvasOverlay`).
+ * Who is drawing, on the canvas, each said once: a ring in the writer's tint around the screen
+ * being written, outside it so nothing is covered, and the writer's face and name where it
+ * writes (at the screen's corner until its first write lands), a press that follows it. In the
+ * canvas's corner stand only the faces of those whose screen is out of view: the way to them.
  */
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import type { Box } from "@t3tools/shared/design/model";
 import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
 
+import { countWords } from "@t3tools/shared/listWords";
+import { SquareIcon } from "lucide-react";
+
 import { Button } from "~/components/ui/button";
+import {
+  Menu,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 
-import { worldBox } from "../canvas/CanvasOverlay";
+import { worldBox } from "../canvas/geometry";
 import {
+  screenBox,
   useDesignSession,
   useDesignSessionStore,
   useScreenBox,
@@ -35,7 +47,12 @@ export function handWho(hand: DesignHand): string {
   return hand.name;
 }
 
-export const HandMarks = memo(function HandMarks() {
+export const HandMarks = memo(function HandMarks({
+  onStop,
+}: {
+  /** Stops a hand's turn, its subagents with it; what it wrote stays. Absent: no stop here. */
+  readonly onStop?: ((hand: DesignHand) => void) | undefined;
+}) {
   const hands = useDesignSession((s) => s.hands);
   const byScreen = useMemo(() => {
     const map = new Map<string, DesignHand[]>();
@@ -47,13 +64,16 @@ export const HandMarks = memo(function HandMarks() {
   }, [hands]);
   return (
     <>
-      {[...byScreen].map(([screen, here]) => (
-        <WritingRing hands={here} key={screen} screen={screen} />
-      ))}
+      {[...byScreen].flatMap(([screen, here]) => {
+        const writing = here.filter((hand) => hand.writing);
+        return writing.length === 0
+          ? []
+          : [<WritingRing hands={writing} key={screen} screen={screen} />];
+      })}
       {[...byScreen].map(([screen, here]) => (
         <HandCursor hand={here[0]!} key={`cursor-${screen}`} screen={screen} />
       ))}
-      <DrawingNow hands={hands} />
+      <DrawingNow hands={hands} onStop={onStop} />
     </>
   );
 });
@@ -77,9 +97,12 @@ function WritingRing({
   };
   return (
     <div className="pointer-events-none absolute top-0 left-0" style={style}>
-      <div className="absolute top-full left-0 pt-3">
-        <Text variant="meta">{copy ? "Being written in another copy" : "Being written"}</Text>
-      </div>
+      {/* The dashed ring alone cannot say which copy: these words tell two alike screens apart. */}
+      {copy ? (
+        <div className="absolute top-full left-0 pt-3">
+          <Text variant="meta">In another copy</Text>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -123,19 +146,44 @@ function HandCursor({ screen, hand }: { readonly screen: string; readonly hand: 
     const timer = setTimeout(() => keepInView(store, hand.id, screen, at), 460);
     return () => clearTimeout(timer);
   }, [at, followed, hand.id, screen, store]);
-  if (!place || !at) return null;
+  if (!place) return null;
   const face = readMateFace(hand.face);
+  // Until its first write lands it waits over the screen's far corner, where a name is looked for.
+  const x = at ? place.x + at.x : place.x + place.width;
+  const y = at ? place.y + at.y + at.height : place.y;
   return (
     <div
       className="pointer-events-none absolute top-0 left-0 transition-[translate] duration-300 ease-out motion-reduce:transition-none"
       style={{
-        translate: `calc(var(--vx) * 1px + ${place.x + at.x}px * var(--vz)) calc(var(--vy) * 1px + ${place.y + at.y + at.height}px * var(--vz))`,
+        translate: `calc(var(--vx) * 1px + ${x}px * var(--vz)) calc(var(--vy) * 1px + ${y}px * var(--vz))`,
       }}
     >
-      <span className="mt-1 flex items-center gap-1 rounded-full bg-popover py-0.5 ps-0.5 pe-2 shadow-xs">
-        <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
-        <Text variant="meta">{hand.name}</Text>
-      </span>
+      <div
+        className={`pointer-events-auto w-fit ${at ? "mt-1" : "-translate-x-full -translate-y-full pb-1"}`}
+        data-canvas-chrome
+      >
+        <Toolbar aria-label={handWho(hand)}>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-pressed={followed}
+                  data-pressed={followed || undefined}
+                  onClick={() => store.getState().follow(followed ? null : hand.id)}
+                  size="xs"
+                  variant="ghost"
+                />
+              }
+            >
+              <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
+              {hand.name}
+            </TooltipTrigger>
+            <TooltipPopup>
+              {followed ? `Stop following ${hand.name}` : `Follow ${hand.name}`}
+            </TooltipPopup>
+          </Tooltip>
+        </Toolbar>
+      </div>
     </div>
   );
 }
@@ -157,21 +205,100 @@ function keepInView(store: DesignSessionStore, hand: string, screen: string, box
   });
 }
 
+/**
+ * Stops drawing: one turn at a time, or every one. A turn is a conversation's, the Mate's own or a
+ * crewmate's: its subagents stop with it, so they stand under it rather than apart. What was
+ * written stays.
+ */
+function StopMenu({
+  hands,
+  onStop,
+}: {
+  readonly hands: ReadonlyArray<DesignHand>;
+  readonly onStop: (hand: DesignHand) => void;
+}) {
+  const turns = new Map<string, { lead: DesignHand; subagents: number }>();
+  for (const hand of hands) {
+    const turn = turns.get(hand.conversation);
+    if (!turn)
+      turns.set(hand.conversation, { lead: hand, subagents: hand.by === "subagent" ? 1 : 0 });
+    else {
+      if (turn.lead.by === "subagent" && hand.by !== "subagent") turn.lead = hand;
+      if (hand.by === "subagent") turn.subagents += 1;
+    }
+  }
+  const whose = (lead: DesignHand) => (lead.by === "subagent" ? (lead.of ?? lead.name) : lead.name);
+  return (
+    <Menu>
+      <MenuTrigger render={<Button aria-label="Stop drawing" size="icon-sm" variant="ghost" />}>
+        <SquareIcon aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        <MenuGroup>
+          <MenuGroupLabel>What is drawn stays</MenuGroupLabel>
+          {[...turns.values()].map(({ lead, subagents }) => (
+            <MenuItem key={lead.conversation} onClick={() => onStop(lead)}>
+              {subagents === 0
+                ? `Stop ${whose(lead)}`
+                : `Stop ${whose(lead)} and ${countWords(subagents, "subagent")}`}
+            </MenuItem>
+          ))}
+          {turns.size > 1 ? (
+            <MenuItem
+              onClick={() => {
+                for (const { lead } of turns.values()) onStop(lead);
+              }}
+            >
+              Stop everyone
+            </MenuItem>
+          ) : null}
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
 /** Everyone drawing now, each a press that follows them. */
-function DrawingNow({ hands }: { readonly hands: ReadonlyArray<DesignHand> }) {
+function DrawingNow({
+  hands,
+  onStop,
+}: {
+  readonly hands: ReadonlyArray<DesignHand>;
+  readonly onStop: ((hand: DesignHand) => void) | undefined;
+}) {
   const following = useDesignSession((s) => s.following);
   const follow = useDesignSession((s) => s.follow);
   const inset = useDesignSession((s) => s.insetRight);
   const titleOf = useDesignSession((s) => s.tree);
-  // One face per who, at the first screen they write.
+  // Which screens are out of view, as one word: a pan re-renders this only when one comes or goes.
+  const away = useDesignSession((s) => {
+    const { view, viewport } = s;
+    const out: string[] = [];
+    for (const hand of s.hands) {
+      const box = screenBox(s, hand.screen);
+      if (!box) continue;
+      const left = view.x + box.x * view.zoom;
+      const top = view.y + box.y * view.zoom;
+      const seen =
+        left < viewport.width - s.insetRight &&
+        left + box.width * view.zoom > s.insetLeft &&
+        top < viewport.height &&
+        top + box.height * view.zoom > 0;
+      if (!seen && !out.includes(hand.screen)) out.push(hand.screen);
+    }
+    return out.join("\n");
+  });
+  // One face per who, at the first screen they write that is out of view.
   const people = useMemo(() => {
+    const screens = new Set(away === "" ? [] : away.split("\n"));
     const seen = new Map<string, DesignHand>();
     for (const hand of hands) {
+      if (!screens.has(hand.screen)) continue;
       const key = `${hand.by}\u0000${hand.of ?? ""}\u0000${hand.name}`;
       if (!seen.has(key)) seen.set(key, hand);
     }
     return [...seen.values()];
-  }, [hands]);
+  }, [hands, away]);
   if (people.length === 0) return null;
   return (
     <div
@@ -179,7 +306,7 @@ function DrawingNow({ hands }: { readonly hands: ReadonlyArray<DesignHand> }) {
       data-canvas-chrome
       style={{ right: 12 + inset }}
     >
-      <Toolbar aria-label="Drawing now">
+      <Toolbar aria-label="Drawing out of view" size="stage">
         {people.map((hand) => {
           const face = readMateFace(hand.face);
           const on = following === hand.id;
@@ -211,6 +338,7 @@ function DrawingNow({ hands }: { readonly hands: ReadonlyArray<DesignHand> }) {
             </Tooltip>
           );
         })}
+        {onStop ? <StopMenu hands={hands} onStop={onStop} /> : null}
       </Toolbar>
     </div>
   );

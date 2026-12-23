@@ -1,19 +1,17 @@
 /**
- * The canvas's tools at the bottom centre: move, scale and hand; frame, rectangle, ellipse, text
- * and note; undo and redo; the zoom; asking the Mate. Each tool's key stands in its tooltip.
+ * The canvas's one bar, at the bottom centre: move and hand; frame, rectangle, ellipse, text and
+ * note; undo and everybody's recent changes; the zoom; asking the Mate. What has a key and is
+ * seldom reached by eye (scale, redo) stays on its key, in ⌘P and in the right-press menu.
  */
 import {
   CircleIcon,
   HistoryIcon,
   FrameIcon,
   HandIcon,
-  MinusIcon,
   MousePointer2Icon,
-  PlusIcon,
-  Redo2Icon,
-  ScalingIcon,
   SquareIcon,
   StickyNoteIcon,
+  PenToolIcon,
   TypeIcon,
   Undo2Icon,
 } from "lucide-react";
@@ -24,7 +22,15 @@ import { agoWords } from "@t3tools/shared/timeWords";
 
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
-import { Menu, MenuGroupLabel, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import {
+  Menu,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuShortcut,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -37,22 +43,20 @@ interface ToolEntry {
   readonly name: string;
   readonly key: string;
   readonly Icon: ComponentType<{ "aria-hidden"?: boolean }>;
-  /** Draws into a screen: not offered to a person who may only look. */
-  readonly writes: boolean;
 }
 
 const SELECT_TOOLS: ReadonlyArray<ToolEntry> = [
-  { tool: "move", name: "Move", key: "V", Icon: MousePointer2Icon, writes: false },
-  { tool: "scale", name: "Scale", key: "K", Icon: ScalingIcon, writes: true },
-  { tool: "hand", name: "Hand", key: "H", Icon: HandIcon, writes: false },
+  { tool: "move", name: "Move", key: "V", Icon: MousePointer2Icon },
+  { tool: "hand", name: "Hand", key: "H", Icon: HandIcon },
 ];
 
 const MAKE_TOOLS: ReadonlyArray<ToolEntry> = [
-  { tool: "frame", name: "Frame", key: "F", Icon: FrameIcon, writes: true },
-  { tool: "rectangle", name: "Rectangle", key: "R", Icon: SquareIcon, writes: true },
-  { tool: "ellipse", name: "Ellipse", key: "O", Icon: CircleIcon, writes: true },
-  { tool: "text", name: "Text", key: "T", Icon: TypeIcon, writes: true },
-  { tool: "note", name: "Note", key: "N", Icon: StickyNoteIcon, writes: true },
+  { tool: "frame", name: "Frame", key: "F", Icon: FrameIcon },
+  { tool: "rectangle", name: "Rectangle", key: "R", Icon: SquareIcon },
+  { tool: "ellipse", name: "Ellipse", key: "O", Icon: CircleIcon },
+  { tool: "text", name: "Text", key: "T", Icon: TypeIcon },
+  { tool: "pen", name: "Pen", key: "P", Icon: PenToolIcon },
+  { tool: "note", name: "Note", key: "N", Icon: StickyNoteIcon },
 ];
 
 export function Tip({
@@ -92,12 +96,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
   const setTool = useDesignSession((s) => s.setTool);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
-  const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
   const undo = useDesignSession((s) => s.undoChange);
-  const redo = useDesignSession((s) => s.redoChange);
-  const zoom = useDesignSession((s) => s.view.zoom);
-  const zoomTo = useDesignSession((s) => s.zoomTo);
-  const fit = useDesignSession((s) => s.fit);
 
   const toolButton = (entry: ToolEntry) => (
     <Tip key={entry.tool} keys={entry.key} label={entry.name}>
@@ -115,87 +114,93 @@ export const CanvasToolbar = memo(function CanvasToolbar({
   );
 
   return (
-    <Toolbar aria-label="Canvas tools" data-canvas-chrome size="md">
-      {SELECT_TOOLS.filter((entry) => mayEdit || !entry.writes).map(toolButton)}
+    <Toolbar aria-label="Canvas tools" data-canvas-chrome size="stage">
+      {SELECT_TOOLS.map(toolButton)}
       {mayEdit ? (
         <>
-          <Separator className="mx-1 h-5" orientation="vertical" />
+          <Separator className="mx-1 h-4" orientation="vertical" />
           {MAKE_TOOLS.map(toolButton)}
           {pageTool}
-          <Separator className="mx-1 h-5" orientation="vertical" />
-          <Tip keys="⌘Z" label="Undo your last change">
-            <Button
-              aria-label="Undo"
-              disabled={!canUndo}
-              onClick={undo}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <Undo2Icon aria-hidden />
-            </Button>
-          </Tip>
-          {/* On a narrow canvas the least used presses go first: zoom's minus and plus, then redo. */}
-          <span className="contents @max-xl:hidden">
-            <Tip keys="⇧⌘Z" label="Redo">
+          {/* A narrow canvas lets go of what has a key first: undo and the recent changes, then the
+              zoom. The tools and Ask stay to the last. */}
+          <span className="contents @max-md:hidden">
+            <Separator className="mx-1 h-4" orientation="vertical" />
+            <Tip keys="⌘Z" label="Undo your last change">
               <Button
-                aria-label="Redo"
-                disabled={!canRedo}
-                onClick={redo}
+                aria-label="Undo"
+                disabled={!canUndo}
+                onClick={undo}
                 size="icon-sm"
                 variant="ghost"
               >
-                <Redo2Icon aria-hidden />
+                <Undo2Icon aria-hidden />
               </Button>
             </Tip>
+            <ChangeHistory />
           </span>
-          <ChangeHistory />
         </>
       ) : null}
-      <Separator className="mx-1 h-5" orientation="vertical" />
-      <span className="contents @max-2xl:hidden">
-        <Tip keys="⌘−" label="Zoom out">
-          <Button
-            aria-label="Zoom out"
-            onClick={() => zoomTo(zoom / 1.5)}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <MinusIcon aria-hidden />
-          </Button>
-        </Tip>
-      </span>
-      <Tip keys="⇧1" label="Zoom to fit">
-        <Button onClick={() => fit()} size="sm" variant="ghost">
-          <span className="inline-block min-w-10 text-center tabular-nums">
-            {Math.round(zoom * 100)}%
-          </span>
-        </Button>
-      </Tip>
-      <span className="contents @max-2xl:hidden">
-        <Tip keys="⌘+" label="Zoom in">
-          <Button
-            aria-label="Zoom in"
-            onClick={() => zoomTo(zoom * 1.5)}
-            size="icon-sm"
-            variant="ghost"
-          >
-            <PlusIcon aria-hidden />
-          </Button>
-        </Tip>
+      <span className="contents @max-sm:hidden">
+        <Separator className="mx-1 h-4" orientation="vertical" />
+        <ZoomMenu />
       </span>
       {onAsk && askLabel ? (
-        <>
-          <Separator className="mx-1 h-5" orientation="vertical" />
+        <span className="ms-1 flex">
           <Tip keys={ASK_KEYS} label="About what is selected">
-            <Button onClick={() => onAsk()} size="sm" variant="ghost">
+            <Button onClick={() => onAsk()} size="sm" variant="primary">
               {askLabel}
             </Button>
           </Tip>
-        </>
+        </span>
       ) : null}
     </Toolbar>
   );
 });
+
+/**
+ * The view's scale, and every way to change it by eye: the bar holds this one press, the keys and
+ * the wheel do the rest.
+ */
+function ZoomMenu() {
+  const zoom = useDesignSession((s) => s.view.zoom);
+  const zoomTo = useDesignSession((s) => s.zoomTo);
+  const fit = useDesignSession((s) => s.fit);
+  const fitSelection = useDesignSession((s) => s.fitSelection);
+  const hasSelection = useDesignSession((s) => s.selection.kind !== "none");
+  return (
+    <Menu>
+      <Tip label="Zoom">
+        <MenuTrigger render={<Button aria-label="Zoom" size="sm" variant="ghost" />}>
+          <span className="inline-block min-w-9 text-center font-normal tabular-nums">
+            {Math.round(zoom * 100)}%
+          </span>
+        </MenuTrigger>
+      </Tip>
+      <MenuPopup align="center" side="top">
+        <MenuItem onClick={() => fit()}>
+          Zoom to fit
+          <MenuShortcut>⇧1</MenuShortcut>
+        </MenuItem>
+        <MenuItem disabled={!hasSelection} onClick={() => fitSelection()}>
+          Zoom to selection
+          <MenuShortcut>⇧2</MenuShortcut>
+        </MenuItem>
+        <MenuItem onClick={() => zoomTo(1)}>
+          Zoom to 100 %<MenuShortcut>⌘0</MenuShortcut>
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem closeOnClick={false} onClick={() => zoomTo(zoom * 2)}>
+          Zoom in
+          <MenuShortcut>⌘+</MenuShortcut>
+        </MenuItem>
+        <MenuItem closeOnClick={false} onClick={() => zoomTo(zoom / 2)}>
+          Zoom out
+          <MenuShortcut>⌘−</MenuShortcut>
+        </MenuItem>
+      </MenuPopup>
+    </Menu>
+  );
+}
 
 /** How many changes the history menu lists, newest first. */
 const HISTORY_SHOWN = 8;

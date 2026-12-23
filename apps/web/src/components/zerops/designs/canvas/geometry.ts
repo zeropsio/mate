@@ -2,9 +2,22 @@
  * The canvas's arithmetic: where a point lies, which element a press picks, where a dragged
  * element lands and what it snaps to. Pure, over boxes the frames measured.
  */
+import type { CSSProperties } from "react";
 import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
 
 import type { CanvasGuide, CanvasSelection, CanvasView } from "../designSession";
+
+/** A world box placed and sized on the stage through the view's variables. */
+export const worldBox = (box: Box): CSSProperties => ({
+  transform: `translate(calc(var(--vx) * 1px + ${box.x}px * var(--vz)), calc(var(--vy) * 1px + ${box.y}px * var(--vz)))`,
+  width: `calc(${box.width}px * var(--vz))`,
+  height: `calc(${box.height}px * var(--vz))`,
+});
+
+/** A world point on the stage, for marks that keep their own size. */
+export const worldPoint = (x: number, y: number): CSSProperties => ({
+  transform: `translate(calc(var(--vx) * 1px + ${x}px * var(--vz)), calc(var(--vy) * 1px + ${y}px * var(--vz)))`,
+});
 
 export const toWorld = (view: CanvasView, point: Point): Point => ({
   x: (point.x - view.x) / view.zoom,
@@ -586,4 +599,110 @@ export function snapResize(
     });
   }
   return { box: moved, guides: guides.slice(0, 8) };
+}
+
+// ── Pen paths ─────────────────────────────────────────────────────────────────────────────────
+
+/** A pen point: absolute, with its curve handles (`PenPoint` of the session). */
+export interface PathPoint {
+  readonly x: number;
+  readonly y: number;
+  readonly in: Point | null;
+  readonly out: Point | null;
+}
+
+const figure = (value: number) => `${Math.round(value * 100) / 100}`;
+
+/**
+ * A path's `d` through the points, less `origin`: a straight line where neither end has a
+ * handle, a cubic curve where one has; closed, back to the first point and `Z`.
+ */
+export function pathData(points: ReadonlyArray<PathPoint>, closed: boolean, origin: Point): string {
+  if (points.length === 0) return "";
+  const at = (p: Point) => `${figure(p.x - origin.x)} ${figure(p.y - origin.y)}`;
+  const segment = (from: PathPoint, to: PathPoint) =>
+    from.out || to.in ? `C ${at(from.out ?? from)} ${at(to.in ?? to)} ${at(to)}` : `L ${at(to)}`;
+  const parts = [`M ${at(points[0]!)}`];
+  for (let index = 1; index < points.length; index += 1) {
+    parts.push(segment(points[index - 1]!, points[index]!));
+  }
+  if (closed && points.length > 1) {
+    const last = points.at(-1)!;
+    const first = points[0]!;
+    if (last.out || first.in) parts.push(segment(last, first));
+    parts.push("Z");
+  }
+  return parts.join(" ");
+}
+
+/** The box a path's points and handles stand in. */
+export function pathBounds(points: ReadonlyArray<PathPoint>): Box {
+  const all = points.flatMap((p) => [p, ...(p.in ? [p.in] : []), ...(p.out ? [p.out] : [])]);
+  return (
+    unionOf(all.map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))) ?? {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+    }
+  );
+}
+
+/**
+ * The points of a path written with absolute M, L, C and Z (as the pen writes them), scaled and
+ * moved by `place`; null for any other path, which the pen does not edit.
+ */
+export function readPathData(
+  d: string,
+  place: { readonly x: number; readonly y: number; readonly scale: number },
+): { readonly points: ReadonlyArray<PathPoint>; readonly closed: boolean } | null {
+  const tokens = d.match(/[MLCZ]|-?\d*\.?\d+(?:e-?\d+)?/giu);
+  if (!tokens || tokens.some((t) => /[a-z]/u.test(t) && !/^[MLCZ]$/u.test(t))) return null;
+  const points: Array<{ x: number; y: number; in: Point | null; out: Point | null }> = [];
+  let closed = false;
+  let index = 0;
+  const number = () => {
+    const value = Number(tokens[index++]);
+    if (!Number.isFinite(value)) throw new Error("not a number");
+    return value;
+  };
+  const point = () => {
+    const x = number();
+    const y = number();
+    return { x: place.x + x * place.scale, y: place.y + y * place.scale };
+  };
+  try {
+    while (index < tokens.length) {
+      const command = tokens[index++];
+      if (command === "M" || command === "L") {
+        if (command === "M" && points.length > 0) return null;
+        points.push({ ...point(), in: null, out: null });
+      } else if (command === "C") {
+        const previous = points.at(-1);
+        if (!previous) return null;
+        // A control standing on its own point is no handle: the pen writes it for a sharp end.
+        const same = (a: Point, b: Point) =>
+          Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01;
+        const out = point();
+        previous.out = same(out, previous) ? null : out;
+        const control = point();
+        const end = point();
+        const handle = same(control, end) ? null : control;
+        const first = points[0]!;
+        // A curve back onto the first point closes the path: its handle is the first point's.
+        if (
+          Math.abs(end.x - first.x) < 0.01 &&
+          Math.abs(end.y - first.y) < 0.01 &&
+          points.length > 1
+        ) {
+          first.in = handle;
+        } else points.push({ ...end, in: handle, out: null });
+      } else if (command === "Z" || command === "z") {
+        closed = true;
+      } else return null;
+    }
+  } catch {
+    return null;
+  }
+  return points.length > 0 ? { points, closed } : null;
 }

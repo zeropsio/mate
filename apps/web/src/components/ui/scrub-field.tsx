@@ -1,11 +1,11 @@
 "use client";
 
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
-import { readTyped, stepped, type FieldRules } from "./scrub-field.logic";
+import { readTyped, restLength, stepped, type FieldRules } from "./scrub-field.logic";
 
 /** Pixels show bare, as design tools write them: `16`, `1.5rem`, `50%`; a bare number typed is px. */
 const shownLength = (value: string | null): string => value?.replace(/(\d)px$/u, "$1") ?? "";
@@ -39,7 +39,8 @@ export interface ScrubFieldProps {
 
 /**
  * A number in a dense property panel (a design's inspector), 28 px tall and as wide as its share
- * of the row, on the segmented track's ground, with no edge until the pointer or the caret is in it. It takes a sum (`100/3`), keeps a
+ * of the row, on the dense field's ground, with no edge until the pointer or the caret is in it.
+ * At rest it reads rounded to one decimal, degrees as `°`; the caret brings the exact value. It takes a sum (`100/3`), keeps a
  * unit as typed (`1.5rem`) and gives a bare number the field's own. Enter or leaving sets it,
  * Escape puts it back; ↑ ↓ step it (⇧ ten steps); dragging the label sideways scrubs it, showing
  * each value through `onPreview` and setting the last one on release.
@@ -60,6 +61,12 @@ export function ScrubField({
   end,
 }: ScrubFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
+  // At rest a figure is rounded for reading; with the caret in it, it is the exact value.
+  const [focused, setFocused] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (focused) field.current?.select();
+  }, [focused]);
   const scrub = useRef<{ x: number; last: string | null } | null>(null);
   const rules: FieldRules = {
     unit,
@@ -101,7 +108,7 @@ export function ScrubField({
   return (
     <span
       className={cn(
-        "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control bg-input/40 text-caption text-foreground tabular-nums outline-none transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring",
+        "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control bg-dense-field text-caption text-foreground tabular-nums outline-none transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring",
         disabled && "pointer-events-none opacity-64",
       )}
       data-slot="scrub-field"
@@ -135,10 +142,11 @@ export function ScrubField({
         )}
         disabled={disabled}
         onBlur={() => {
+          setFocused(false);
           if (draft !== null) commit(draft);
         }}
         onChange={(event) => setDraft(event.target.value)}
-        onFocus={(event) => event.target.select()}
+        onFocus={() => setFocused(true)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -164,13 +172,14 @@ export function ScrubField({
           }
         }}
         placeholder={value === null ? "Mixed" : undefined}
+        ref={field}
         spellCheck={false}
-        value={draft ?? shownLength(value)}
+        value={draft ?? (focused || value === null ? shownLength(value) : restLength(value))}
       />
       {end == null ? null : (
         // Over the value's end, on the field's own ground: showing it moves nothing under the pointer.
         <span className="absolute inset-y-1 end-1 hidden bg-background group-focus-within/scrub:flex group-hover/scrub:flex has-data-popup-open:flex pointer-coarse:flex">
-          <span className="flex items-center bg-input/40">{end}</span>
+          <span className="flex items-center bg-dense-field">{end}</span>
         </span>
       )}
     </span>

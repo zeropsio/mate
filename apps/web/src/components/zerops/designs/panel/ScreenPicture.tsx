@@ -27,6 +27,8 @@ export interface ScreenPictureProps {
   /** Its name, for a screen reader. */
   readonly title: string;
   readonly className?: string;
+  /** Once its page has loaded and it shows. */
+  readonly onDrawn?: () => void;
 }
 
 export function ScreenPicture(props: ScreenPictureProps) {
@@ -101,7 +103,10 @@ export function ScreenPicture(props: ScreenPictureProps) {
                 frame.key <= drawnKey ? "opacity-100" : "opacity-0",
               )}
               key={frame.key}
-              onLoad={() => drawn(frame.key)}
+              onLoad={() => {
+                drawn(frame.key);
+                props.onDrawn?.();
+              }}
               sandbox="allow-scripts"
               srcDoc={frame.document}
               style={{

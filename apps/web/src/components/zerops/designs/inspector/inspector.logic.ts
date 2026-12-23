@@ -224,14 +224,36 @@ export function variableOf(element: InspectedElement, property: string): string 
   return declared === undefined ? null : (VARIABLE.exec(declared.trim())?.[1] ?? null);
 }
 
-/** A length as the field shows it: the file's own words when they are a plain length, else measured. */
+/**
+ * A length as the field shows it: the file's own words (`1.5rem`) while they are the length the
+ * element has, else what it measures. A declared length the element does not have (a reset's
+ * `border-radius: 0` under a class whose own value comes from a variable) never stands in for it.
+ */
 export function lengthOf(element: InspectedElement, property: InspectedProperty): string {
-  const declared = element.declared[property]?.trim();
-  if (declared !== undefined && /^-?[\d.]+(px|rem|em|%)?$/u.test(declared)) return declared;
   const computed = element.computed[property] ?? "";
+  const measured = Number.parseFloat(computed);
+  const declared = /^(-?[\d.]+)(px|rem|em|%)?$/u.exec(element.declared[property]?.trim() ?? "");
+  if (declared !== null) {
+    const number = Number(declared[1]);
+    const unit = declared[2] ?? "";
+    // px and rem can be checked against the measure (rem at the page's 16 px); em and % keep their words.
+    const inPixels = unit === "px" || unit === "" ? number : unit === "rem" ? number * 16 : null;
+    if (inPixels === null || !Number.isFinite(measured) || Math.abs(inPixels - measured) < 0.5) {
+      return `${declared[1]}${unit}`;
+    }
+  }
   if (computed === "normal" || computed === "auto" || computed === "none") return computed;
-  const number = Number.parseFloat(computed);
-  return Number.isFinite(number) ? `${Math.round(number * 100) / 100}px` : computed;
+  return Number.isFinite(measured) ? `${Math.round(measured * 100) / 100}px` : computed;
+}
+
+/** A corner at or above half the element's shorter side reads Full: it is as round as it can be. */
+export const FULL_RADIUS = "Full";
+
+export function cornerOf(element: InspectedElement, property: InspectedProperty): string {
+  const radius = lengthOf(element, property);
+  const pixels = Number.parseFloat(element.computed[property] ?? "");
+  const half = Math.min(element.box.width, element.box.height) / 2;
+  return Number.isFinite(pixels) && half > 0 && pixels >= half ? FULL_RADIUS : radius;
 }
 
 export const styleEdit = (
@@ -553,27 +575,35 @@ export function paddingEdit(
 }
 
 export const cornersOf = (element: InspectedElement): readonly [string, string, string, string] => [
-  lengthOf(element, CORNERS[0]),
-  lengthOf(element, CORNERS[1]),
-  lengthOf(element, CORNERS[2]),
-  lengthOf(element, CORNERS[3]),
+  cornerOf(element, CORNERS[0]),
+  cornerOf(element, CORNERS[1]),
+  cornerOf(element, CORNERS[2]),
+  cornerOf(element, CORNERS[3]),
 ];
+
+/** Full is written as the round value Tailwind calls `rounded-full`. */
+const writtenCorner = (corner: string) => (corner.toLowerCase() === "full" ? "9999px" : corner);
 
 export function cornersEdit(
   elements: ReadonlyArray<InspectedElement>,
   corners: readonly [string, string, string, string],
 ): ScreenEdit {
   const clear = Object.fromEntries(CORNERS.map((corner) => [corner, null]));
+  // 0 on a plain element is no radius of its own; an instance's component may round its root, so
+  // there 0 is a value the instance sets.
+  const zeroIsNone = !elements.some((element) => isInstance(element.node));
   if (sidesShapeOf(corners) === "one") {
     return styleEdit(elements, {
       ...clear,
-      "border-radius": corners[0] === "0px" ? null : corners[0],
+      "border-radius": corners[0] === "0px" && zeroIsNone ? null : writtenCorner(corners[0]),
     });
   }
   return styleEdit(elements, {
     ...clear,
     "border-radius": null,
-    ...Object.fromEntries(CORNERS.map((corner, index) => [corner, corners[index] ?? "0px"])),
+    ...Object.fromEntries(
+      CORNERS.map((corner, index) => [corner, writtenCorner(corners[index] ?? "0px")]),
+    ),
   });
 }
 

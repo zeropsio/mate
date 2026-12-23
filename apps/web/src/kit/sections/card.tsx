@@ -161,6 +161,21 @@ function CardSpecimens() {
         </SpecimenGrid>
       </SpecimenBlock>
       <SpecimenBlock
+        note="A panel standing over a working canvas, on the popup's ground and lift: a design's inspector, its layers."
+        title="Float"
+      >
+        <SpecimenGrid size="md">
+          <Specimen label='variant="float"'>
+            <div className="w-full max-w-60 rounded-card bg-muted p-6">
+              <Card variant="float">
+                <span className="px-3 py-2 font-semibold text-caption">Position</span>
+                <span className="px-3 pb-3 text-caption text-muted-foreground">X 24 · Y 96</span>
+              </Card>
+            </div>
+          </Specimen>
+        </SpecimenGrid>
+      </SpecimenBlock>
+      <SpecimenBlock
         note="The whole card one press: at rest, and lit by hover or focus."
         title="Pressable"
       >

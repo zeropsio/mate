@@ -64,6 +64,20 @@ function ToolbarSpecimens() {
               </Button>
             </Toolbar>
           </Specimen>
+          <Specimen label='size="stage"' note="A working canvas's own bar: icon presses, 36 px">
+            <Toolbar aria-label="Canvas tools" size="stage">
+              <Button aria-label="Crop" data-pressed size="icon-sm" variant="ghost">
+                <CropIcon />
+              </Button>
+              <Button aria-label="Draw" size="icon-sm" variant="ghost">
+                <PencilIcon />
+              </Button>
+              <Separator className="mx-1 h-4" orientation="vertical" />
+              <Button aria-label="Copy" size="icon-sm" variant="ghost">
+                <CopyIcon />
+              </Button>
+            </Toolbar>
+          </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
     </Specimens>

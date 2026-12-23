@@ -126,6 +126,8 @@ const SUBAGENTS: ReadonlyArray<DesignHand> = [
   by: "subagent",
   of: "Juno",
   copy: false,
+  writing: true,
+  conversation: "juno",
 }));
 
 /** Notes on Home and beside it: one asked of Juno and answered, one done, one beside the screens. */
@@ -187,7 +189,14 @@ const notesFiles = (): Record<string, string> => ({
   "cart.html": DESIGN_FILES["cart.html"]!,
 });
 
-export type VersionsSceneKind = "ask" | "drawing" | "drawn" | "several" | "notes";
+export type VersionsSceneKind =
+  | "ask"
+  | "drawing"
+  | "drawn"
+  | "several"
+  | "notes"
+  | "picture"
+  | "picture-claude";
 
 /** How long a subagent takes between two steps of its version; each starts a moment apart. */
 const STEP_MS = 900;
@@ -202,6 +211,7 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
   );
   let hands: ReadonlyArray<DesignHand> = [];
   let session: DesignSessionStore | null = null;
+  let stopped = false;
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
     state: "live",
@@ -226,6 +236,10 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
     const steps = new Map(VERSION_FILES.map((file) => [file, 0]));
     let tick = 0;
     const timer = setInterval(() => {
+      if (stopped) {
+        clearInterval(timer);
+        return;
+      }
       tick += 1;
       let left = false;
       for (const [index, file] of VERSION_FILES.entries()) {
@@ -261,10 +275,34 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       }, 300);
     });
   };
+  // The hero's empty box, as a picture asked of it finds it.
+  const selectBox = (store: DesignSessionStore) => {
+    const unsubscribe = store.subscribe((state) => {
+      if (!state.heights.has("home.html")) return;
+      unsubscribe();
+      setTimeout(() => {
+        const tree = store.getState().tree("home.html");
+        const box = [...(tree?.nodes.values() ?? [])].find(
+          (node) => node.tag === "div" && node.children.length === 0 && node.text === null,
+        );
+        if (box) store.getState().select({ kind: "nodes", screen: "home.html", nodes: [box.id] });
+      }, 300);
+    });
+  };
   return {
     source: sourceNow(),
     inspector: <SessionInspector />,
     mate: "Juno",
+    // Codex makes pictures; Claude only draws them as SVG.
+    pictures: new Set(
+      kind === "picture-claude" ? ["drawing"] : ["picture", "drawing", "another", "cutout"],
+    ),
+    // Stopped, the turn's subagents leave and what they drew stays.
+    onStopHand: (hand) => {
+      stopped = true;
+      hands = hands.filter((one) => one.conversation !== hand.conversation);
+      sync();
+    },
     onAsk: (words, about) => {
       if (about?.note !== undefined)
         session?.getState().say(`In the composer, as its chip: note ${about.note.id}`);
@@ -278,6 +316,7 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       if (kind === "ask") select(store, ["home.html"]);
       if (kind === "drawn") select(store, ["home.v3.html"]);
       if (kind === "several") select(store, ["home.v2.html", "home.v4.html"]);
+      if (kind === "picture" || kind === "picture-claude") selectBox(store);
     },
   };
 }

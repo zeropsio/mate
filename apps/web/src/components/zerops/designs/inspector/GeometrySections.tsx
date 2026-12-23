@@ -419,6 +419,14 @@ export function SidesRow({
       name={name}
       property={words.property}
       read={(element) => read(element)[at] ?? "0px"}
+      {...(kind === "corners"
+        ? {
+            keywords: ["full"],
+            from: Math.round(
+              Math.min(elements[0]?.box.width ?? 0, elements[0]?.box.height ?? 0) / 2,
+            ),
+          }
+        : {})}
       {...(each || kind === "stroke" ? {} : { variables: "length" as const })}
       write={setAt(indexes)}
     />

@@ -1,34 +1,27 @@
 /**
  * What the canvas draws over its screens, in the stage's own pixels so lines stay one pixel at any
- * zoom: each screen's name and the hands working on it, the hovered and selected elements with
+ * zoom: each screen's name and edge, the hovered and selected elements with
  * their handles and size, the insertion line, snapping guides, distances, the marquee and the shape
  * being drawn. It follows the view through three CSS variables the stage sets each frame
  * (`--vx`, `--vy`, `--vz`), so a pan re-renders nothing.
  */
-import type { CSSProperties } from "react";
 import { memo, useEffect, useState } from "react";
 
-import type { Box, NodeId } from "@t3tools/shared/design/model";
-import { readMateFace } from "@t3tools/shared/mateFaces";
-
-import { Button } from "~/components/ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { MateFace } from "~/components/zerops/primitives/MateFace";
+import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
+import { Dot } from "~/components/ui/dot";
 
 import { useDesignSession, useScreenBox, type CanvasGuide } from "../designSession";
-import { boxBetween, distances, RESIZE_HANDLES, unionOf, type ResizeHandle } from "./geometry";
-
-/** A world box placed and sized on the stage through the view's variables. */
-export const worldBox = (box: Box): CSSProperties => ({
-  transform: `translate(calc(var(--vx) * 1px + ${box.x}px * var(--vz)), calc(var(--vy) * 1px + ${box.y}px * var(--vz)))`,
-  width: `calc(${box.width}px * var(--vz))`,
-  height: `calc(${box.height}px * var(--vz))`,
-});
-
-/** A world point on the stage, for marks that keep their own size. */
-const worldPoint = (x: number, y: number): CSSProperties => ({
-  transform: `translate(calc(var(--vx) * 1px + ${x}px * var(--vz)), calc(var(--vy) * 1px + ${y}px * var(--vz)))`,
-});
+import { useOverlaySlot } from "./OnCanvas";
+import {
+  worldBox,
+  worldPoint,
+  boxBetween,
+  distances,
+  pathData,
+  RESIZE_HANDLES,
+  unionOf,
+  type ResizeHandle,
+} from "./geometry";
 
 const offset = (box: Box, by: { x: number; y: number }): Box => ({
   ...box,
@@ -59,6 +52,7 @@ const HANDLE_AT: Readonly<Record<ResizeHandle, readonly [number, number]>> = {
 };
 
 export const CanvasOverlay = memo(function CanvasOverlay() {
+  const slot = useOverlaySlot();
   return (
     <div
       className="pointer-events-none absolute inset-0 overflow-hidden contain-strict"
@@ -68,6 +62,9 @@ export const CanvasOverlay = memo(function CanvasOverlay() {
       <HoverMark />
       <SelectionMark />
       <DragMarks />
+      <PenMarks />
+      {/* Other parts' marks and handles (`OnCanvas`): a gradient's stops, a picture's crop. */}
+      <div className="contents" ref={slot} />
     </div>
   );
 });
@@ -94,62 +91,33 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
   const by = useDesignSession((s) =>
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
-  const hands = useDesignSession((s) => s.hands);
-  const following = useDesignSession((s) => s.following);
-  const follow = useDesignSession((s) => s.follow);
+  const height = useDesignSession((s) => s.heights.get(screen));
   if (!place) return null;
   const at = by ? offset(place, by) : place;
-  const here = hands.filter((hand) => hand.screen === screen);
   return (
-    <div
-      className="absolute top-0 left-0 flex h-6 items-end justify-between gap-2 pb-1"
-      style={{
-        ...worldPoint(at.x, at.y),
-        width: `calc(${at.width}px * var(--vz))`,
-        translate: "0 -100%",
-      }}
-    >
-      {/* A name the canvas's hands read (select, drag): no control of its own. */}
-      <span
-        className={`pointer-events-auto min-w-0 cursor-default truncate text-caption ${selected ? "text-info" : "text-muted-foreground hover:text-foreground"}`}
-        data-screen-title={screen}
+    <>
+      {/* The screen's edge, one stage pixel at any zoom: a pale screen still ends somewhere. */}
+      <div
+        className="absolute top-0 left-0 ring-1 ring-foreground/10"
+        style={worldBox({ ...at, height: height ?? at.height })}
+      />
+      <div
+        className="absolute top-0 left-0 flex h-6 items-end pb-1"
+        style={{
+          ...worldPoint(at.x, at.y),
+          width: `calc(${at.width}px * var(--vz))`,
+          translate: "0 -100%",
+        }}
       >
-        {title}
-      </span>
-      {here.length > 0 ? (
-        <span className="pointer-events-auto flex shrink-0 items-center gap-1" data-canvas-chrome>
-          {here.map((hand) => {
-            const face = readMateFace(hand.face);
-            return (
-              <Tooltip key={hand.id}>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-pressed={following === hand.id}
-                      data-pressed={following === hand.id || undefined}
-                      onClick={() => follow(following === hand.id ? null : hand.id)}
-                      size="xs"
-                      variant="ghost"
-                    />
-                  }
-                >
-                  <MateFace
-                    size={16}
-                    state="working"
-                    tint={face?.tint ?? "sky"}
-                    shape={face?.shape}
-                  />
-                  {hand.name}
-                </TooltipTrigger>
-                <TooltipPopup>
-                  {following === hand.id ? `Stop following ${hand.name}` : `Follow ${hand.name}`}
-                </TooltipPopup>
-              </Tooltip>
-            );
-          })}
+        {/* A name the canvas's hands read (select, drag): no control of its own. */}
+        <span
+          className={`pointer-events-auto min-w-0 cursor-default truncate font-medium text-caption transition-colors duration-150 ${selected ? "text-info" : "text-muted-foreground hover:text-foreground"}`}
+          data-screen-title={screen}
+        >
+          {title}
         </span>
-      ) : null}
-    </div>
+      </div>
+    </>
   );
 });
 
@@ -226,7 +194,7 @@ function SelectionMark() {
   const union = unionOf(boxes);
   if (!union || editing) return null;
   const shown = screensBy ? offset(union, screensBy) : union;
-  if (drag?.kind === "move" || drag?.kind === "resize") {
+  if (drag?.kind === "move" || drag?.kind === "resize" || drag?.kind === "pen") {
     return null;
   }
   return (
@@ -240,24 +208,49 @@ function SelectionMark() {
             />
           ))
         : null}
-      <div className="absolute top-0 left-0 ring-2 ring-info" style={worldBox(shown)} />
+      {/* An element wears one pixel and its handles; a screen, which has none, two. */}
+      <div
+        className={`absolute top-0 left-0 ring-info ${kind === "nodes" ? "ring-1" : "ring-2"}`}
+        style={worldBox(shown)}
+      />
       {kind === "nodes" && mayEdit ? <Handles box={shown} /> : null}
       <SizeLabel box={shown} />
     </>
   );
 }
 
+/**
+ * Four corner handles drawn; the edges resize along their whole length and draw nothing, so the
+ * selection stays a line and four points.
+ */
 function Handles({ box }: { readonly box: Box }) {
   return (
     <>
       {RESIZE_HANDLES.map((handle) => {
         const [fx, fy] = HANDLE_AT[handle];
+        const at = worldPoint(box.x + box.width * fx, box.y + box.height * fy);
+        if (handle.length === 2) {
+          return (
+            <div
+              className={`pointer-events-auto absolute top-0 left-0 size-2 -translate-x-1/2 -translate-y-1/2 border border-info bg-stage-foreground shadow-xs ${HANDLE_CURSOR[handle]}`}
+              data-handle={handle}
+              key={handle}
+              style={at}
+            />
+          );
+        }
+        const along = handle === "n" || handle === "s";
         return (
           <div
-            className={`pointer-events-auto absolute top-0 left-0 size-2 -translate-x-1/2 -translate-y-1/2 border border-info bg-background ${HANDLE_CURSOR[handle]}`}
+            className={`pointer-events-auto absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 ${HANDLE_CURSOR[handle]}`}
             data-handle={handle}
             key={handle}
-            style={worldPoint(box.x + box.width * fx, box.y + box.height * fy)}
+            style={{
+              ...at,
+              // Clear of the corners' own handles.
+              width: along ? `max(0px, calc(${box.width}px * var(--vz) - 12px))` : 8,
+              height: along ? 8 : `max(0px, calc(${box.height}px * var(--vz) - 12px))`,
+            }}
           />
         );
       })}
@@ -268,7 +261,7 @@ function Handles({ box }: { readonly box: Box }) {
 function SizeLabel({ box }: { readonly box: Box }) {
   return (
     <div
-      className="absolute top-0 left-0 -translate-x-1/2 pt-1.5"
+      className="absolute top-0 left-0 -translate-x-1/2 pt-2"
       style={worldPoint(box.x + box.width / 2, box.y + box.height)}
     >
       <span className="block rounded-mark bg-info px-1.5 py-px text-2xs font-medium whitespace-nowrap text-stage-foreground tabular-nums">
@@ -407,5 +400,99 @@ function Guides({ guides }: { readonly guides: ReadonlyArray<CanvasGuide> }) {
         );
       })}
     </>
+  );
+}
+
+// ── The pen ────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A path being drawn or edited: its line in the selection's ink over the screen, each point a
+ * square, each handle a dot on its stalk, and the next segment to the pointer while drawing.
+ */
+function PenMarks() {
+  const drag = useDesignSession((s) => (s.drag?.kind === "pen" ? s.drag : null));
+  const place = useScreenBox(drag?.screen ?? null);
+  if (!drag || !place) return null;
+  const tail = drag.points.at(-1);
+  const preview =
+    drag.hover && tail && !drag.closed && drag.editing === null
+      ? [...drag.points, { x: drag.hover.x, y: drag.hover.y, in: null, out: null }]
+      : drag.points;
+  const d = pathData(preview, drag.closed, { x: 0, y: 0 });
+  return (
+    <>
+      <svg aria-hidden className="absolute inset-0 size-full overflow-visible">
+        <g
+          style={{
+            transform: `translate(calc(var(--vx) * 1px + ${place.x}px * var(--vz)), calc(var(--vy) * 1px + ${place.y}px * var(--vz))) scale(var(--vz))`,
+          }}
+        >
+          <path
+            className="fill-none stroke-info"
+            d={d}
+            strokeWidth={1.5}
+            vectorEffect="non-scaling-stroke"
+          />
+          {drag.points.flatMap((point, index) =>
+            (["in", "out"] as const).flatMap((part) => {
+              const handle = point[part];
+              return handle
+                ? [
+                    <line
+                      className="stroke-info/60"
+                      key={`${index}-${part}`}
+                      strokeWidth={1}
+                      vectorEffect="non-scaling-stroke"
+                      x1={point.x}
+                      x2={handle.x}
+                      y1={point.y}
+                      y2={handle.y}
+                    />,
+                  ]
+                : [];
+            }),
+          )}
+        </g>
+      </svg>
+      {drag.points.map((point, index) => (
+        <PenPointMark first={index === 0} key={`p${index}`} point={point} place={place} />
+      ))}
+      {drag.points.flatMap((point, index) =>
+        (["in", "out"] as const).flatMap((part) => {
+          const handle = point[part];
+          return handle
+            ? [<PenHandleMark key={`h${index}${part}`} place={place} point={handle} />]
+            : [];
+        }),
+      )}
+    </>
+  );
+}
+
+function PenPointMark({
+  point,
+  place,
+  first,
+}: {
+  readonly point: Point;
+  readonly place: Box;
+  readonly first: boolean;
+}) {
+  return (
+    <div
+      className={`absolute top-0 left-0 size-2 -translate-x-1/2 -translate-y-1/2 border border-info ${first ? "bg-info" : "bg-background"}`}
+      style={worldPoint(place.x + point.x, place.y + point.y)}
+    />
+  );
+}
+
+function PenHandleMark({ point, place }: { readonly point: Point; readonly place: Box }) {
+  return (
+    <div
+      className="absolute top-0 left-0 flex -translate-x-1/2 -translate-y-1/2 text-info"
+      style={worldPoint(place.x + point.x, place.y + point.y)}
+    >
+      <Dot size="sm" tone="current" />
+    </div>
   );
 }

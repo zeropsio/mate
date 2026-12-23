@@ -22,6 +22,7 @@ import {
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { SelectButton } from "~/components/ui/select";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
@@ -458,12 +459,10 @@ function GradientProp({
     >
       <PopoverTrigger
         disabled={disabled}
-        render={
-          <Button className="min-w-0 flex-1 shrink justify-start" size="xs" variant="secondary" />
-        }
+        render={<SelectButton icon={null} size="field" variant="flat" />}
       >
         <ColorSwatch value={writeGradient(gradient)} />
-        {GRADIENT_NAMES[gradient.kind]}
+        <span className="truncate">{GRADIENT_NAMES[gradient.kind]}</span>
       </PopoverTrigger>
       <PopoverPopup align="end" side="left" sideOffset={12}>
         <GradientEditor
@@ -705,15 +704,13 @@ function ShadowProp({
     >
       <PopoverTrigger
         disabled={disabled}
-        render={
-          <Button className="min-w-0 flex-1 shrink justify-start" size="xs" variant="secondary" />
-        }
+        render={<SelectButton icon={null} size="field" variant="flat" />}
       >
         <ColorSwatch value={shadow.color} />
-        <span className="truncate tabular-nums">
+        <span className="min-w-0 flex-1 truncate tabular-nums">
           {shadow.x}, {shadow.y} · {shadow.blur}
         </span>
-        <SlidersHorizontalIcon className="ms-auto" />
+        <SlidersHorizontalIcon />
       </PopoverTrigger>
       <PopoverPopup align="end" side="left" sideOffset={12}>
         <div className="flex w-60 flex-col gap-3">
@@ -736,6 +733,9 @@ function ShadowProp({
     </Popover>
   );
 }
+
+/** No theme of its own: a choice like the others, so it reads as one (an empty value reads as unset). */
+const SCREENS_THEME = "(screen)";
 
 export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
@@ -796,15 +796,20 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
         <InspectorRow label="Theme">
           <ChoiceSelect
             choices={[
-              { value: "", label: "As around it" },
+              { value: SCREENS_THEME, label: "Same as the screen" },
               ...hands.themes.map((theme) => ({ value: theme, label: partWords(theme) })),
             ]}
             disabled={!mayEdit}
             name="Theme"
             onChoose={(theme) =>
-              hands.edit(attributeEdit(elements, "data-theme", theme === "" ? null : theme))
+              hands.edit(
+                attributeEdit(elements, "data-theme", theme === SCREENS_THEME ? null : theme),
+              )
             }
-            value={sharedOf(elements, (element) => element.node.attributes.get("data-theme") ?? "")}
+            value={sharedOf(
+              elements,
+              (element) => element.node.attributes.get("data-theme") ?? SCREENS_THEME,
+            )}
           />
         </InspectorRow>
       )}

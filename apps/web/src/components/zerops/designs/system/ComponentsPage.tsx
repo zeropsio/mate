@@ -19,6 +19,7 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
+import { COMPONENT_TYPE } from "../canvas/useCanvasHands";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import {
   deletedComponent,
@@ -186,7 +187,13 @@ export function ComponentsPage() {
                       <Button
                         aria-label={`Put ${partWords(part.name)} in`}
                         disabled={!mayEdit}
+                        draggable={mayEdit}
                         onClick={() => putIn(part)}
+                        // Dragged onto the canvas, it goes where a moved element would land.
+                        onDragStart={(event) => {
+                          event.dataTransfer.setData(COMPONENT_TYPE, `x-${part.name}`);
+                          event.dataTransfer.effectAllowed = "copy";
+                        }}
                         variant="bare"
                       />
                     }
@@ -200,7 +207,9 @@ export function ComponentsPage() {
                       title={partWords(part.name)}
                     />
                   </TooltipTrigger>
-                  <TooltipPopup>Put one in the selected place</TooltipPopup>
+                  <TooltipPopup>
+                    Drag it onto a screen, or press to put one in the selected place
+                  </TooltipPopup>
                 </Tooltip>
                 <div className="flex min-h-7 items-center gap-1.5">
                   {naming === part.file ? (

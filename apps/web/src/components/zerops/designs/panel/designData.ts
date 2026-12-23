@@ -8,7 +8,7 @@ import { designListView, type DesignListView } from "@t3tools/client-runtime/zer
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useCallback, useMemo } from "react";
 
-import { useDesign, useDesignHands, useDesigns } from "~/zerops/designs/useDesign";
+import { useDesign, useDesignHands, useDesigns, useDesignWriter } from "~/zerops/designs/useDesign";
 import { useMateReach } from "~/zerops/useMateReadOnly";
 
 import type { DesignEdit, DesignSource, DesignWriteAnswer } from "../source";
@@ -41,9 +41,25 @@ export function useWriteDesign(
   environmentId: EnvironmentId,
 ): (path: string, edits: ReadonlyArray<DesignEdit>) => Promise<DesignWriteAnswer> {
   const host = useAtomValue(mateDesignsAtom);
+  const writer = useDesignWriter(environmentId);
   return useCallback(
     (path, edits) =>
-      host === null ? Promise.resolve(NOT_CONNECTED) : host.write({ environmentId, path }, edits),
-    [environmentId, host],
+      host === null
+        ? Promise.resolve(NOT_CONNECTED)
+        : host.write({ environmentId, path }, edits, writer),
+    [environmentId, host, writer],
+  );
+}
+
+/** Moves a design found outside the project into it; answers its path there, or fails with why. */
+export function useMoveDesign(environmentId: EnvironmentId): (path: string) => Promise<string> {
+  const host = useAtomValue(mateDesignsAtom);
+  const writer = useDesignWriter(environmentId);
+  return useCallback(
+    (path) =>
+      host === null
+        ? Promise.reject(new Error("The Mate is not connected, so nothing was moved."))
+        : host.move({ environmentId, path }, writer),
+    [environmentId, host, writer],
   );
 }

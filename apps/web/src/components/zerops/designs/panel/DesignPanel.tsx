@@ -1,23 +1,28 @@
 /**
- * The side panel's Design tab: one design's canvas, or the way in to the Mate's designs. It reads
- * the Mate's designs, turns what the canvas points at into the composer's one design chip, and
+ * The side panel's Design tab: one design's canvas, or the way in to the project's designs. It reads
+ * them from the Mate, turns what the canvas points at into the composer's one design chip, and
  * takes the room while a design is open, the conversation kept beside it.
  */
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
+import { failureWords } from "@t3tools/shared/failureWords";
 import {
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
   type RefObject,
 } from "react";
 
+import { useDesignDrawers } from "~/zerops/designs/useDesign";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useRightPanelStore } from "~/rightPanelStore";
 
+import { pictureActsOf } from "../pictures/pictures.logic";
 import type { PointedDesign } from "../pointed";
-import { useDesignList, useDesignSource, useWriteDesign } from "./designData";
+import { useDesignList, useDesignSource, useMoveDesign, useWriteDesign } from "./designData";
+import { DesignDrawers } from "./DesignDrawers";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
 import { DesignPicture } from "./DesignPicture";
 import { pointingContext, pointingKey } from "./designPointing";
@@ -32,6 +37,8 @@ import { CompareView } from "../app/CompareView";
 import type { LiveScreen } from "@t3tools/shared/design/model";
 import { BuildThis } from "../app/BuildThis";
 import type { DesignSessionStore } from "../designSession";
+import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
+import { useStopDesignHand } from "~/zerops/designs/useDesign";
 
 /** What the panel asks of the conversation's composer (`ChatComposerHandle`). */
 interface DesignComposer {
@@ -51,9 +58,9 @@ export interface DesignPanelProps {
   /** The design's folder; null for the way in. */
   readonly path: string | null;
   readonly mate: string | undefined;
+  /** The coding agent the composer sends to (`codex`): which picture asks it can answer. */
+  readonly driver: string | null;
   readonly composer: RefObject<DesignComposer | null>;
-  /** The folder this conversation works in: a new design starts in its working copy. */
-  readonly workingFolder: string | null;
   /** The running app as this conversation's browser tab shows it. */
   readonly app: Pick<DesignApp, "addresses" | "from" | "groupId">;
   /** True while a design is open: the panel takes the room, the conversation stays beside it. */
@@ -64,18 +71,26 @@ export function DesignPanel(props: DesignPanelProps) {
   const { threadRef, path, composer } = props;
   const environmentId = threadRef.environmentId;
   const mate = props.mate ?? "this Mate";
+  // The person signs the notes and replies they write with their own name, as everyone reads them.
+  const person = useViewerCalled() ?? null;
+  // A hand's Stop is its conversation's: its turn and the subagents it started; what is drawn stays.
+  const stopHand = useStopDesignHand(environmentId);
   const list = useDesignList(environmentId);
   const source = useDesignSource(environmentId, path);
   const write = useWriteDesign(environmentId);
+  const moveDesign = useMoveDesign(environmentId);
+  const drawersOf = useDesignDrawers(environmentId);
   // The guide's address, as the Mate's server gives it, goes in every design chip as it is.
   const guide = list.state === "known" ? list.guide : null;
-  const homeCopy = list.state === "known" ? copyOfFolder(list.copies, props.workingFolder) : null;
   const now = useNowMs(path === null);
+  const pictures = useMemo(() => pictureActsOf(props.driver), [props.driver]);
   const [wayIn, setWayIn] = useState<DesignWayIn>("list");
 
   // A design is called by its design.json name wherever it is said: its tab, its chip.
   const nameOf = (at: string) =>
-    list.state === "known" ? list.designs.find((design) => design.path === at)?.name : undefined;
+    list.state === "known"
+      ? [...list.designs, ...list.elsewhere].find((design) => design.path === at)?.name
+      : undefined;
   const name = path === null ? undefined : nameOf(path);
   useEffect(() => {
     if (path !== null && name !== undefined) {
@@ -90,7 +105,10 @@ export function DesignPanel(props: DesignPanelProps) {
   };
 
   // With one design and no tab of it open yet, the way in opens it at once.
-  const only = list.state === "known" && list.designs.length === 1 ? list.designs[0]!.path : null;
+  const only =
+    list.state === "known" && list.designs.length === 1 && list.elsewhere.length === 0
+      ? list.designs[0]!.path
+      : null;
   const onlyTabOpen = useRightPanelStore((store) =>
     only === null
       ? false
@@ -173,8 +191,9 @@ export function DesignPanel(props: DesignPanelProps) {
 
   const start = async (begin: DesignStart): Promise<string | null> => {
     if (list.state !== "known") return "The designs are still being read.";
+    if (list.home === null) return `Update ${mate} to draw here.`;
     const to = newDesignPath(
-      begin.copy,
+      list.home,
       begin.name,
       list.designs.map((design) => design.path),
     );
@@ -195,7 +214,7 @@ export function DesignPanel(props: DesignPanelProps) {
       }),
     );
     if (answer.kind === "failed") return answer.message;
-    if (answer.kind === "conflict") return `${to} stands already: give it another name.`;
+    if (answer.kind === "conflict") return "A design of that name stands already: give it another.";
     setWayIn("list");
     openDesign(to, designName(begin.name || (style?.name ?? "")));
     return null;
@@ -251,6 +270,9 @@ export function DesignPanel(props: DesignPanelProps) {
                   key={source.path}
                   acts={<BuildThis onBuild={build} screen={buildable} />}
                   mate={mate}
+                  person={person}
+                  pictures={pictures}
+                  onStopHand={stopHand}
                   onAsk={askFromCanvas}
                   onBack={() => showWayIn("list")}
                   onPoint={point}
@@ -275,7 +297,15 @@ export function DesignPanel(props: DesignPanelProps) {
           list={list}
           mate={mate}
           now={now}
-          homeCopy={homeCopy}
+          drawers={(design) => <DesignDrawers by={drawersOf(design)} />}
+          onMove={async (from) => {
+            try {
+              await moveDesign(from);
+              return null;
+            } catch (error) {
+              return failureWords(error, "It could not be moved.");
+            }
+          }}
           onOpen={openDesign}
           onStart={start}
           onWayIn={showWayIn}
@@ -296,11 +326,4 @@ function LiveDesignPicture(props: {
   const source = useDesignSource(props.environmentId, props.path);
   if (source === null || source.files.size === 0) return null;
   return <DesignPicture assets={source.assets} files={source.files} />;
-}
-
-/** The working copy a folder stands in (`/var/www/app/src` is in `app`); null when none. */
-function copyOfFolder(copies: ReadonlyArray<string>, folder: string | null): string | null {
-  if (folder === null) return null;
-  const segments = folder.split("/");
-  return copies.find((copy) => copy !== "" && segments.includes(copy)) ?? null;
 }

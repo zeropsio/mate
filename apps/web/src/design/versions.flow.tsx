@@ -13,5 +13,7 @@ export default defineFlow(states, {
     drawn: versionsScene("drawn"),
     several: versionsScene("several"),
     notes: versionsScene("notes"),
+    picture: versionsScene("picture"),
+    "picture-claude": versionsScene("picture-claude"),
   },
 });

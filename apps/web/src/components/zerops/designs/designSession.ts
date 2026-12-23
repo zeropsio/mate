@@ -28,6 +28,8 @@ import type {
 
 import {
   THEME_FILE,
+  placeScreens,
+  versionRows,
   designFileKind,
   deviceHeight,
   readManifest,
@@ -42,7 +44,6 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { revertChange } from "./canvas/textPatch";
 import type { NodeLook, ToFrame } from "./frame/protocol";
 import type { DesignEdit, DesignHand, DesignSource } from "./source";
-import { placeDesignScreens } from "./versions/versions.logic";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -209,6 +210,8 @@ export interface DesignSessionState {
   readonly editingText: { readonly screen: string; readonly node: NodeId } | null;
   /** Boxes of selected and hovered elements, per screen, as their frames last measured. */
   readonly boxes: ReadonlyMap<string, Readonly<Record<NodeId, Box>>>;
+  /** How many changes each screen's frame has drawn: looks are asked again at each. */
+  readonly drawn: ReadonlyMap<string, number>;
   /** The selected elements' computed look, for the inspector. */
   readonly looks: ReadonlyArray<NodeLook>;
   /** The hand the view follows. */
@@ -228,8 +231,14 @@ export interface DesignSessionState {
   readonly columnPage: ColumnPage;
   /** Components opened on the canvas as cards beside the screens (`parts/button.html`), in order. */
   readonly openParts: ReadonlyArray<string>;
+  /** What was selected when each open component's card was gone to: Back to where I was. */
+  readonly cameFrom: ReadonlyMap<string, CanvasSelection>;
   /** Pixels at the canvas's right edge that something floats over (the inspector): fits keep clear. */
   readonly insetRight: number;
+  /** The same at its left edge (the layers). */
+  readonly insetLeft: number;
+  /** The person at this canvas by name, as the notes and replies they write are signed; null unknown. */
+  readonly person: string | null;
   /**
    * The view follows the design as it grows: true from a fit of the whole until the person moves
    * the view themselves (a pan, a zoom, a zoom to the selection).
@@ -253,7 +262,11 @@ export interface DesignSessionActions {
   readonly zoomTo: (zoom: number) => void;
   /** Fits the boxes (world) in view; none: every screen. */
   readonly fit: (boxes?: ReadonlyArray<Box>, options?: { readonly upTo?: number }) => void;
-  readonly fitSelection: () => void;
+  /**
+   * Zooms to what is selected, at most `upTo` (8 for ⇧2, 1 for a first view: a design never
+   * opens past 100 %).
+   */
+  readonly fitSelection: (options?: { readonly upTo?: number }) => void;
   readonly setTool: (tool: CanvasTool) => void;
   readonly holdTool: (tool: CanvasTool | null) => void;
   readonly select: (selection: CanvasSelection) => void;
@@ -263,6 +276,7 @@ export interface DesignSessionActions {
   readonly setHeight: (screen: string, height: number) => void;
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, Box>>) => void;
   readonly setLooks: (looks: ReadonlyArray<NodeLook>) => void;
+  readonly setDrawn: (screen: string) => void;
   readonly follow: (hand: string | null) => void;
   /**
    * Moves the view to `to` in one short ease (at once with reduced motion), as a press that shows a
@@ -276,7 +290,11 @@ export interface DesignSessionActions {
   /** Go to component: its file as a card on the canvas, selected and in view. */
   readonly openPart: (file: string) => void;
   readonly closePart: (file: string) => void;
+  /** Back to what was selected when the component's card was gone to, in view. */
+  readonly backFromPart: (file: string) => void;
   readonly setInsetRight: (pixels: number) => void;
+  readonly setInsetLeft: (pixels: number) => void;
+  readonly setPerson: (person: string | null) => void;
   readonly setMenu: (menu: DesignSessionState["menu"]) => void;
   /**
    * The first view of a design: every screen when that reads (25 % or more), else the screens hands
@@ -367,7 +385,7 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const ONE_CHANGE_MS = 2500;
 const HISTORY_HELD = 200;
 /** The least zoom at which a whole design is still worth showing on opening. */
-const READABLE_ZOOM = 0.25;
+const READABLE_ZOOM = 0.12;
 const TREES_HELD = 64;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
@@ -406,8 +424,8 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
   const ownRevisions = new Set<string>();
   const frames = new Map<string, FramePort>();
   const trees = new Map<string, ScreenTree>();
-  /** A zoom to the selection asked before its elements were measured. */
-  let fitWaiting = false;
+  /** A zoom to the selection asked before its elements were measured, with its options. */
+  let fitWaiting: { readonly upTo?: number } | null = null;
   /** Heights a frame measured while a hand dragged, shown once it lets go. */
   const heldHeights = new Map<string, number>();
   /** The screen the followed hand was last seen on. */
@@ -456,23 +474,26 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
     ];
 
     /**
-     * The first view of a design: the whole when that reads (25 % or more), else the screens
-     * being drawn together while that reads, else the first of them.
+     * The first view of a design, and the view that follows it: the screens being drawn, if any;
+     * else the whole design, down to about 12 %; a bigger one shows as many whole screens as fit
+     * from the first, in reading order. A first view never passes 100 %.
      */
-    const openingView = (state: DesignSessionState, refitting = false): CanvasView | null => {
+    const openingView = (state: DesignSessionState): CanvasView | null => {
       const boxes = wholeDesign(state);
       const all = unionBox(boxes);
       if (!all) return null;
+      const drawn = unionBox(state.hands.flatMap((hand) => screenBox(state, hand.screen) ?? []));
+      if (drawn) return viewToFit(drawn, 1);
       const whole = viewToFit(all, 1);
       if (whole.zoom >= READABLE_ZOOM) return whole;
-      const drawn = state.hands.flatMap((hand) => screenBox(state, hand.screen) ?? []);
-      const together = unionBox(drawn);
-      if (together && viewToFit(together, 1).zoom >= READABLE_ZOOM) return viewToFit(together, 1);
-      // Following, the view never jumps back to the first screen: it stays on what it showed.
-      if (refitting && drawn.length === 0) return null;
-      const first = boxes.toSorted((a, b) => a.y - b.y || a.x - b.x)[0];
-      const box = drawn[0] ?? first;
-      return box ? viewToFit(box, 1) : null;
+      const inOrder = boxes.toSorted((a, b) => a.y - b.y || a.x - b.x);
+      let shown = inOrder[0]!;
+      for (const box of inOrder.slice(1)) {
+        const wider = unionBox([shown, box])!;
+        if (viewToFit(wider, 1).zoom < READABLE_ZOOM) break;
+        shown = wider;
+      }
+      return viewToFit(shown, 1);
     };
 
     const glideView = (to: CanvasView) => {
@@ -557,19 +578,22 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       return { files, dropped };
     };
 
-    /** Where the screens stand, versions in rows under their screens (`placeDesignScreens`). */
+    /** Where the screens stand, versions in rows under their screens (`placeScreens`). */
     const placeAll = (
       files: ReadonlyMap<string, DesignText>,
       screens: ReadonlyArray<string>,
       manifest: DesignManifest,
       heights: ReadonlyMap<string, number>,
-    ) =>
-      placeDesignScreens({
+    ) => ({
+      places: placeScreens({
         screens: screens.map((file) => ({ file, head: treeOf(files.get(file)!.text).head })),
         manifest,
         held,
         heights,
-      });
+      }),
+      // Versions without a place follow their screen: the canvas never holds them.
+      rows: versionRows(screens, manifest),
+    });
 
     /** Shows the files; screens, places and the selection follow. */
     const show = (
@@ -716,9 +740,13 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
     };
 
     const viewToFit = (box: Box, upTo: number): CanvasView => {
-      const { viewport: whole, insetRight } = get();
-      // What floats over the right edge is not room to fit into.
-      const viewport = { width: Math.max(120, whole.width - insetRight), height: whole.height };
+      const { viewport: whole, insetRight, insetLeft } = get();
+      // What floats over an edge is not room to fit into; too narrow for both, the left gives way.
+      const left = whole.width - insetRight - insetLeft < 240 ? 0 : insetLeft;
+      const viewport = {
+        width: Math.max(120, whole.width - insetRight - left),
+        height: whole.height,
+      };
       const pad = Math.min(96, Math.max(24, Math.min(viewport.width, viewport.height) * 0.08));
       const zoom = clamp(
         Math.min(
@@ -731,7 +759,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       );
       return {
         zoom,
-        x: viewport.width / 2 - (box.x + box.width / 2) * zoom,
+        x: left + viewport.width / 2 - (box.x + box.width / 2) * zoom,
         y: viewport.height / 2 - (box.y + box.height / 2) * zoom,
       };
     };
@@ -819,6 +847,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       editingText: null,
       boxes: new Map(),
       looks: [],
+      drawn: new Map(),
       following: null,
       undo: [],
       redo: [],
@@ -829,7 +858,10 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       layersOpen: false,
       columnPage: "layers",
       openParts: [],
+      cameFrom: new Map(),
       insetRight: 0,
+      insetLeft: 0,
+      person: null,
       menu: null,
       fitting: false,
 
@@ -936,22 +968,22 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
           });
         }
       },
-      fitSelection: () => {
+      fitSelection: (options) => {
         const state = get();
         const { selection } = state;
         // Elements not measured yet: the fit waits for their boxes (`setBoxes`).
         if (selection.kind === "nodes") {
           const boxes = state.boxes.get(selection.screen) ?? {};
           if (!selection.nodes.every((node) => boxes[node])) {
-            fitWaiting = true;
+            fitWaiting = options ?? {};
             return;
           }
         }
-        fitWaiting = false;
+        fitWaiting = null;
         if (selection.kind === "screens") {
           state.fit(
             selection.screens.flatMap((s) => screenBox(state, s) ?? []),
-            { upTo: 4 },
+            { upTo: Math.min(4, options?.upTo ?? 4) },
           );
         } else if (selection.kind === "nodes") {
           const at = screenBox(state, selection.screen);
@@ -960,13 +992,13 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
             const box = boxes[node];
             return box && at ? [{ ...box, x: box.x + at.x, y: box.y + at.y }] : [];
           });
-          state.fit(own, { upTo: 8 });
+          state.fit(own, { upTo: options?.upTo ?? 8 });
         } else state.fit();
       },
       setTool: (tool) => set({ tool }),
       holdTool: (heldTool) => set({ heldTool }),
       select: (selection) => {
-        fitWaiting = false;
+        fitWaiting = null;
         set({ selection, editingText: null });
       },
       setHover: (hover) => {
@@ -1018,9 +1050,13 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       },
       setBoxes: (screen, boxes) => {
         set({ boxes: new Map(get().boxes).set(screen, boxes) });
-        if (fitWaiting) get().fitSelection();
+        if (fitWaiting) get().fitSelection(fitWaiting);
       },
       setLooks: (looks) => set({ looks }),
+      setDrawn: (screen) => {
+        const drawn = get().drawn;
+        set({ drawn: new Map(drawn).set(screen, (drawn.get(screen) ?? 0) + 1) });
+      },
       follow: (following) => {
         set({ following });
         const hand = get().hands.find((h) => h.id === following);
@@ -1035,10 +1071,20 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       openPart: (file) => {
         const state = get();
         if (!state.files.has(file)) return;
+        // Gone to from an instance (or anything on a screen): the way back is that.
+        if (state.selection.kind === "nodes" && state.selection.screen !== file) {
+          set({ cameFrom: new Map(state.cameFrom).set(file, state.selection) });
+        }
         if (!state.openParts.includes(file)) {
           show(state.files, { openParts: [...state.openParts, file] });
         }
         get().select({ kind: "screens", screens: [file] });
+        get().fitSelection();
+      },
+      backFromPart: (file) => {
+        const from = get().cameFrom.get(file);
+        if (from === undefined) return;
+        get().select(from);
         get().fitSelection();
       },
       closePart: (file) => {
@@ -1047,6 +1093,8 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         show(state.files, { openParts: state.openParts.filter((open) => open !== file) });
       },
       setInsetRight: (insetRight) => set({ insetRight }),
+      setInsetLeft: (insetLeft) => set({ insetLeft }),
+      setPerson: (person) => set({ person }),
       setMenu: (menu) => set({ menu }),
       openView: () => {
         const view = openingView(get());
@@ -1054,7 +1102,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       },
       refit: () => {
         if (!get().fitting) return;
-        const view = openingView(get(), true);
+        const view = openingView(get());
         if (!view) return;
         const now = get().view;
         if (

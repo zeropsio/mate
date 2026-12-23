@@ -10,8 +10,9 @@ import { DesignCanvas } from "../canvas/DesignCanvas";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
+import type { PictureAct } from "../pictures/pictures.logic";
 import type { PointedDesign } from "../pointed";
-import type { DesignSource } from "../source";
+import type { DesignHand, DesignSource } from "../source";
 import { pointedBy, type PointedPlace } from "./designPointing";
 import { designTailwindUrl } from "./designTailwind";
 
@@ -21,6 +22,12 @@ export interface DrawnDesignProps {
   readonly onAsk: (words?: string, about?: PointedDesign) => void;
   /** The Mate, by name, for the canvas's presses. */
   readonly mate?: string | undefined;
+  /** What the coding agent behind the composer can do with pictures. */
+  readonly pictures?: ReadonlySet<PictureAct> | undefined;
+  /** Stops a hand's turn, its subagents with it. */
+  readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
+  /** The person by name, for the notes they sign. */
+  readonly person?: string | null | undefined;
   readonly onBack: () => void;
   readonly pageTool?: ReactNode;
   readonly acts?: ReactNode;
@@ -82,6 +89,9 @@ export function DrawnDesign(props: DrawnDesignProps) {
       beside={<LivePages />}
       inspector={<SessionInspector />}
       mate={props.mate}
+      person={props.person}
+      pictures={props.pictures}
+      onStopHand={props.onStopHand}
       acts={props.acts}
       pageTool={props.pageTool}
       onAsk={props.onAsk}

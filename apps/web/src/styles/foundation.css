@@ -659,6 +659,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
      appearances, since what lies under it is the colour itself. */
   --shadow-handle: inset 0 0 0 2px #fff, 0 0 0 1px rgb(0 0 0 / 35%);
   --color-field: var(--zerops-field);
+  --color-dense-field: var(--zerops-dense-field);
   --color-field-autofill: var(--zerops-field-autofill);
   --color-field-invalid: var(--zerops-field-invalid);
   --color-well: var(--zerops-well);

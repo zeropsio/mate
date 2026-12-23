@@ -6,7 +6,13 @@
  * when its field is left.
  */
 import { CheckIcon, EllipsisIcon } from "lucide-react";
-import { memo, useRef, useState, type CSSProperties } from "react";
+import {
+  memo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import type { DesignNote } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -19,7 +25,7 @@ import { RadioSwatch, RadioSwatchGroup } from "~/components/ui/radio-group";
 import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
 
-import { useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
+import { screenBox, useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
 import { pointedBy } from "../panel/designPointing";
 import type { PointedDesign } from "../pointed";
 
@@ -59,6 +65,9 @@ export const CanvasNotes = memo(function CanvasNotes(props: CanvasNotesProps) {
 
 function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } & CanvasNotesProps) {
   const pinned = useScreenBox(note.screen);
+  const person = useDesignSession((s) => s.person);
+  /** A writer as this person reads it: their own notes say You. */
+  const whoWrote = (by: string) => (by === "" ? "Someone" : by === person ? "You" : by);
   const pinnedTitle = useDesignSession((s) =>
     note.screen === null ? null : (s.tree(note.screen)?.head.title ?? note.screen),
   );
@@ -67,8 +76,53 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   const store = useDesignSessionStore();
   const [text, setText] = useState(note.text);
   const [reply, setReply] = useState("");
-  const x = (pinned?.x ?? 0) + note.x;
-  const y = (pinned?.y ?? 0) + note.y;
+  // Dragged by its head: shown where the hand is, written where it lets go.
+  const [moved, setMoved] = useState<{ x: number; y: number } | null>(null);
+  const x = (pinned?.x ?? 0) + note.x + (moved?.x ?? 0);
+  const y = (pinned?.y ?? 0) + note.y + (moved?.y ?? 0);
+  const drag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!mayEdit || event.button !== 0) return;
+    event.stopPropagation();
+    const head = event.currentTarget;
+    head.setPointerCapture(event.pointerId);
+    const from = { x: event.clientX, y: event.clientY };
+    const zoom = store.getState().view.zoom;
+    let by = { x: 0, y: 0 };
+    const move = (next: PointerEvent) => {
+      by = { x: (next.clientX - from.x) / zoom, y: (next.clientY - from.y) / zoom };
+      setMoved(by);
+    };
+    const up = () => {
+      head.removeEventListener("pointermove", move);
+      head.removeEventListener("pointerup", up);
+      head.removeEventListener("pointercancel", up);
+      setMoved(null);
+      if (Math.abs(by.x) + Math.abs(by.y) < 2) return;
+      // Pinned to the screen it is let go on, else to the canvas.
+      const state = store.getState();
+      const world = { x: x + by.x - (moved?.x ?? 0), y: y + by.y - (moved?.y ?? 0) };
+      const on = state.screens.findLast((file) => {
+        const box = screenBox(state, file);
+        return (
+          box !== null &&
+          world.x >= box.x &&
+          world.x <= box.x + box.width &&
+          world.y >= box.y &&
+          world.y <= box.y + box.height
+        );
+      });
+      const box = on === undefined ? null : screenBox(state, on);
+      change((n) => ({
+        ...n,
+        screen: on ?? null,
+        x: Math.round(world.x - (box?.x ?? 0)),
+        y: Math.round(world.y - (box?.y ?? 0)),
+      }));
+    };
+    head.addEventListener("pointermove", move);
+    head.addEventListener("pointerup", up);
+    head.addEventListener("pointercancel", up);
+  };
   const change = (next: (note: DesignNote) => DesignNote | null) =>
     changeManifest((manifest) => ({
       ...manifest,
@@ -97,7 +151,10 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     setReply("");
     change((n) => ({
       ...n,
-      replies: [...n.replies, { by: "You", at: new Date().toISOString(), text: words }],
+      replies: [
+        ...n.replies,
+        { by: store.getState().person ?? "Someone", at: new Date().toISOString(), text: words },
+      ],
     }));
   };
 
@@ -157,11 +214,16 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   return (
     <div className="absolute top-0 left-0 grid w-64" data-canvas-chrome style={noteAt(x, y)}>
       <Card paint={paintOf(note.color)} size="sm" variant="sticky">
-        <div className="flex items-center justify-between gap-2">
+        <div
+          className={
+            mayEdit
+              ? "flex cursor-grab items-center justify-between gap-2 active:cursor-grabbing"
+              : "flex items-center justify-between gap-2"
+          }
+          onPointerDown={drag}
+        >
           <Text truncate variant="meta">
-            {pinnedTitle === null
-              ? note.by || "A note"
-              : `${note.by || "A note"} · on ${pinnedTitle}`}
+            {pinnedTitle === null ? whoWrote(note.by) : `${whoWrote(note.by)} · on ${pinnedTitle}`}
           </Text>
           {mayEdit ? (
             <NoteMenu
@@ -194,7 +256,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           // Replies are only ever added at the end: their place names them.
           // eslint-disable-next-line react/no-array-index-key
           <div className="flex flex-col" key={index}>
-            <Text variant="meta">{one.by || "Someone"}</Text>
+            <Text variant="meta">{whoWrote(one.by)}</Text>
             <Text variant="remark">{one.text}</Text>
           </div>
         ))}

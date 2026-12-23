@@ -34,7 +34,7 @@ const selectTriggerVariants = cva(
          * A choice in a dense property panel, beside `ScrubField`: the segmented track's ground, no
          * edge until the pointer or the focus is on it.
          */
-        flat: "w-full min-w-0 border-transparent bg-input/40 text-foreground hover:border-border focus-visible:border-ring data-popup-open:border-ring [&_svg:not([class*='opacity-'])]:opacity-60",
+        flat: "w-full min-w-0 border-transparent bg-dense-field text-foreground hover:border-border focus-visible:border-ring data-popup-open:border-ring [&_svg:not([class*='opacity-'])]:opacity-60",
       },
       size: {
         compact:
@@ -91,16 +91,24 @@ function SelectTrigger({
 /**
  * The select-field look for a picker that is not a Select, such as a Menu or
  * Combobox trigger. Render it as that trigger: `<MenuTrigger render={<SelectButton />}>`.
+ * `variant="flat"` is the dense property panel's (a variable picked for a value, beside
+ * `ScrubField`); `icon={null}` drops the chevron where the row has no room for one.
  */
 function SelectButton({
   className,
   size = "default",
+  variant = "default",
+  icon,
   children,
   render,
   ...props
-}: useRender.ComponentProps<"button"> & Pick<VariantProps<typeof selectTriggerVariants>, "size">) {
+}: useRender.ComponentProps<"button"> &
+  Pick<VariantProps<typeof selectTriggerVariants>, "size"> & {
+    readonly variant?: "default" | "flat";
+    readonly icon?: null;
+  }) {
   const defaultProps = {
-    className: cn(selectTriggerVariants({ size }), className),
+    className: cn(selectTriggerVariants({ size, variant }), className),
     "data-slot": "select-trigger",
     type: render ? undefined : ("button" as const),
   };
@@ -110,8 +118,12 @@ function SelectButton({
       ...mergeProps<"button">(defaultProps, props),
       children: (
         <>
-          <span className="min-w-0 flex-1 truncate text-left">{children}</span>
-          <ChevronDownIcon aria-hidden className="-me-1 size-3 shrink-0 opacity-50" />
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-left">
+            {children}
+          </span>
+          {icon === null ? null : (
+            <ChevronDownIcon aria-hidden className="-me-1 size-3 shrink-0 opacity-50" />
+          )}
         </>
       ),
     },

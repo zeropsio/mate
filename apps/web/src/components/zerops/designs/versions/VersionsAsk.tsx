@@ -3,6 +3,7 @@
  * ask. The press puts the ask in the composer beside the canvas's chip; the person reads it, may
  * change it, and sends it. Nothing is sent from here.
  */
+import { versionOfFile } from "@t3tools/shared/design/format";
 import { CopyIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -13,6 +14,7 @@ import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/component
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Text } from "~/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore, type DesignSession } from "../designSession";
 import {
@@ -20,7 +22,6 @@ import {
   MOST_VERSIONS,
   nextVersionFiles,
   VERSION_KINDS,
-  versionOfScreen,
   versionsOfAsk,
   versionsOfScreen,
   type VersionKind,
@@ -41,7 +42,7 @@ function versionedScreen(session: DesignSession): string | null {
         : null;
   if (file === null) return null;
   // A version's versions are its screen's.
-  return versionOfScreen(file)?.base ?? file;
+  return versionOfFile(file)?.base ?? file;
 }
 
 export function VersionsAsk({ onAsk }: { readonly onAsk: (words: string) => void }) {
@@ -72,11 +73,21 @@ export function VersionsAsk({ onAsk }: { readonly onAsk: (words: string) => void
   if (!mayEdit) return null;
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={<Button size="sm" variant="secondary" />}>
-        <CopyIcon aria-hidden />
-        Versions
-      </PopoverTrigger>
-      <PopoverPopup align="start" side="bottom" width="sm">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <PopoverTrigger
+              render={<Button aria-label="Versions" size="icon-sm" variant="ghost" />}
+            />
+          }
+        >
+          <CopyIcon aria-hidden />
+        </TooltipTrigger>
+        <TooltipPopup side="bottom">
+          {title === null ? "Versions of your next ask" : `Versions of ${title}`}
+        </TooltipPopup>
+      </Tooltip>
+      <PopoverPopup align="end" side="bottom" width="sm">
         <div className="flex flex-col gap-4">
           <PopoverTitle>
             {title === null ? "Versions of your next ask" : `Versions of ${title}`}

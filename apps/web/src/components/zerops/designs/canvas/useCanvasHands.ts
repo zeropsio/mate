@@ -19,6 +19,7 @@ import {
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
 import { actById, actForKey, goIn, goOut, nudge } from "./canvasActs";
+import { offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
 import {
   boxBetween,
   contains,
@@ -30,6 +31,9 @@ import {
   pressable,
   roomOffsets,
   resizeBox,
+  pathBounds,
+  pathData,
+  readPathData,
   snapBox,
   snapResize,
   toWorld,
@@ -38,6 +42,12 @@ import {
 
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
+/**
+ * What a drag from the components column carries: the component's tag (`x-button`). A drop of it
+ * puts one instance where a moved element would land.
+ */
+export const COMPONENT_TYPE = "application/x-design-component";
+
 /** How soon a second press counts as a double one. */
 const DOUBLE_PRESS_MS = 400;
 /** How close an edge snaps, in the stage's pixels. */
@@ -71,6 +81,15 @@ interface DropTarget {
   /** Its screen's tree as measured: the drop's node ids name this text. */
   readonly tree: ScreenTree;
 }
+
+/** The path a press on it means: itself, or the only path of an svg. */
+const pathOf = (tree: ScreenTree, node: NodeId): NodeId | null => {
+  const found = tree.nodes.get(node);
+  if (found?.tag === "path") return node;
+  if (found?.tag !== "svg") return null;
+  const paths = found.children.filter((child) => tree.nodes.get(child)?.tag === "path");
+  return paths.length === 1 ? paths[0]! : null;
+};
 
 const axisOf = (layout: NodeLook["parentLayout"]): "row" | "column" =>
   layout === "column" || layout === "flow" ? "column" : "row";
@@ -152,7 +171,9 @@ type Gesture =
       screen: string | null;
       candidates: ReadonlyArray<{ id: string; box: Box }>;
     }
-  | { kind: "draw"; from: Point; tool: CanvasTool };
+  | { kind: "draw"; from: Point; tool: CanvasTool }
+  /** A pen point or handle held: a new point's drag pulls its curve out. */
+  | { kind: "pen"; from: Point; index: number; part: "new" | "point" | "in" | "out" };
 
 /** A length as written into a file: whole pixels, as a designer sets them. */
 const px = (value: number) => `${Math.round(value)}px`;
@@ -540,6 +561,10 @@ export function useCanvasHands(
       if (state.editingText) {
         s().setEditingText(null);
       }
+      if (event.button === 0 && (state.drag?.kind === "pen" || tool() === "pen")) {
+        penDown(local, world);
+        return;
+      }
       if (event.button === 1 || tool() === "hand") {
         gesture = { kind: "pan", from: local, view: { x: state.view.x, y: state.view.y } };
         return;
@@ -688,6 +713,16 @@ export function useCanvasHands(
         }
         const wasSelected =
           current.kind === "nodes" && current.screen === at.file ? current.nodes : [];
+        // A double press on a path, or on its drawing selected, moves its points.
+        const path = mode === "deeper" && s().mayEdit ? pathOf(tree, node) : null;
+        const svg = path ? (tree.nodes.get(path)?.parent ?? null) : null;
+        if (path && (wasSelected.includes(node) || (svg !== null && wasSelected.includes(svg)))) {
+          {
+            gesture = null;
+            void editPath(at.file, path);
+            return;
+          }
+        }
         // A double press on words already selected types in place.
         if (
           mode === "deeper" &&
@@ -712,6 +747,11 @@ export function useCanvasHands(
 
     const onPointerMove = (event: PointerEvent) => {
       const local = localOf(event);
+      const pen = s().drag;
+      if (pen?.kind === "pen") {
+        penMove(pen, local, event.altKey);
+        return;
+      }
       if (!gesture) {
         hoverPoint = { local, target: event.target, meta: event.metaKey || event.ctrlKey };
         queueHover();
@@ -907,7 +947,8 @@ export function useCanvasHands(
       const done = gesture;
       gesture = null;
       const drag = s().drag;
-      s().setDrag(null);
+      // A path being drawn or edited outlives each press.
+      if (drag?.kind !== "pen") s().setDrag(null);
       if (!done) return;
       const world = worldOf(local);
       switch (done.kind) {
@@ -1121,6 +1162,185 @@ export function useCanvasHands(
       }
     };
 
+    // ── The pen ───────────────────────────────────────────────────────────────────────────────
+    /** How near a press must come to a point or handle to take it, in the stage's pixels. */
+    const PEN_REACH = 7;
+    /** A path whose points are moved: its svg's place, for writing them back. */
+    let penEdit: { path: NodeId; origin: Point; scale: number } | null = null;
+
+    const penLocal = (screen: string, local: Point) => inScreen(screen, worldOf(local));
+    const nearPen = (screen: string, local: Point, target: Point) => {
+      const place = screenBox(s(), screen);
+      if (!place) return false;
+      const view = s().view;
+      const x = view.x + (place.x + target.x) * view.zoom;
+      const y = view.y + (place.y + target.y) * view.zoom;
+      return Math.hypot(x - local.x, y - local.y) <= PEN_REACH;
+    };
+
+    const penDown = (local: Point, world: Point) => {
+      const drag = s().drag;
+      if (drag?.kind === "pen") {
+        // A point or a handle under the press is taken; the first point closes a drawn path.
+        for (let index = drag.points.length - 1; index >= 0; index -= 1) {
+          const point = drag.points[index]!;
+          for (const part of ["out", "in"] as const) {
+            const handle = point[part];
+            if (handle && nearPen(drag.screen, local, handle)) {
+              gesture = { kind: "pen", from: local, index, part };
+              return;
+            }
+          }
+          if (nearPen(drag.screen, local, point)) {
+            if (drag.editing === null && index === 0 && drag.points.length > 1) {
+              s().setDrag({ ...drag, closed: true });
+              finishPen();
+              return;
+            }
+            gesture = { kind: "pen", from: local, index, part: "point" };
+            return;
+          }
+        }
+        if (drag.editing !== null) {
+          finishPen();
+          return;
+        }
+        const at = penLocal(drag.screen, local);
+        s().setDrag({
+          ...drag,
+          points: [...drag.points, { x: at.x, y: at.y, in: null, out: null }],
+          hover: null,
+        });
+        gesture = { kind: "pen", from: local, index: drag.points.length, part: "new" };
+        return;
+      }
+      if (!s().mayEdit) return;
+      const at = screenAt(world);
+      if (!at) {
+        s().say("Draw inside a screen.");
+        return;
+      }
+      const point = inScreen(at.file, world);
+      penEdit = null;
+      s().select(NOTHING_SELECTED);
+      s().setDrag({
+        kind: "pen",
+        screen: at.file,
+        points: [{ x: point.x, y: point.y, in: null, out: null }],
+        closed: false,
+        hover: null,
+        editing: null,
+      });
+      gesture = { kind: "pen", from: local, index: 0, part: "new" };
+    };
+
+    const penMove = (
+      drag: Extract<NonNullable<ReturnType<typeof s>["drag"]>, { kind: "pen" }>,
+      local: Point,
+      alt: boolean,
+    ) => {
+      const at = penLocal(drag.screen, local);
+      if (gesture?.kind !== "pen") {
+        if (drag.editing === null) s().setDrag({ ...drag, hover: at });
+        return;
+      }
+      const { index, part } = gesture;
+      const point = drag.points[index];
+      if (!point) return;
+      const mirror = (handle: Point) => ({ x: 2 * point.x - handle.x, y: 2 * point.y - handle.y });
+      let next = point;
+      if (part === "new") {
+        // Pulling out from a new point makes it smooth: its handles mirror each other.
+        if (Math.hypot(local.x - gesture.from.x, local.y - gesture.from.y) < DRAG_START) return;
+        next = { ...point, out: at, in: mirror(at) };
+      } else if (part === "point") {
+        const dx = at.x - point.x;
+        const dy = at.y - point.y;
+        const shift = (handle: Point | null) =>
+          handle ? { x: handle.x + dx, y: handle.y + dy } : null;
+        next = { x: at.x, y: at.y, in: shift(point.in), out: shift(point.out) };
+      } else {
+        // A handle moved alone breaks the curve with ⌥; else its other side follows.
+        const other = part === "in" ? "out" : "in";
+        next = { ...point, [part]: at, ...(alt || !point[other] ? {} : { [other]: mirror(at) }) };
+      }
+      s().setDrag({
+        ...drag,
+        points: drag.points.map((p, i) => (i === index ? next : p)),
+        hover: null,
+      });
+    };
+
+    /** The path written: a new one into its screen, or an edited one's points. */
+    const finishPen = () => {
+      const drag = s().drag;
+      if (drag?.kind !== "pen") return;
+      s().setDrag(null);
+      s().setTool("move");
+      const session = s();
+      if (drag.editing !== null && penEdit) {
+        const { origin, scale } = penEdit;
+        const back = (p: Point) => ({ x: (p.x - origin.x) / scale, y: (p.y - origin.y) / scale });
+        const points = drag.points.map((p) => ({
+          ...back(p),
+          in: p.in ? back(p.in) : null,
+          out: p.out ? back(p.out) : null,
+        }));
+        session.edit(drag.screen, {
+          kind: "attribute",
+          nodes: [drag.editing],
+          name: "d",
+          value: pathData(points, drag.closed, { x: 0, y: 0 }),
+        });
+        penEdit = null;
+        return;
+      }
+      if (drag.points.length < 2) return;
+      const tree = treeOf(drag.screen);
+      if (!tree) return;
+      // The svg stands where its points do, as large as they reach, the stroke's half inside.
+      const bounds = pathBounds(drag.points);
+      const pad = 2;
+      const origin = { x: Math.floor(bounds.x) - pad, y: Math.floor(bounds.y) - pad };
+      const width = Math.ceil(bounds.x + bounds.width) + pad - origin.x;
+      const height = Math.ceil(bounds.y + bounds.height) + pad - origin.y;
+      const d = pathData(drag.points, drag.closed, origin);
+      const html = `<svg class="absolute left-[${origin.x}px] top-[${origin.y}px] overflow-visible" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" data-name="Path"><path d="${d}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
+      const children = tree.nodes.get(tree.body)?.children.length ?? 0;
+      session.edit(drag.screen, { kind: "insert", parent: tree.body, index: children, html });
+    };
+
+    /** A path's points out of its `d`, placed where its svg stands, to be moved by hand. */
+    const editPath = async (screen: string, path: NodeId) => {
+      const tree = treeOf(screen);
+      const node = tree?.nodes.get(path);
+      const svg = node?.parent ? tree?.nodes.get(node.parent) : undefined;
+      const d = node?.attributes.get("d");
+      if (!tree || !node || !svg || !d) return;
+      const [look] = await (s().frame(screen)?.looks([svg.id]) ?? Promise.resolve([]));
+      if (!look) return;
+      const [vx = 0, vy = 0, vw = look.box.width] = (svg.attributes.get("viewBox") ?? "")
+        .split(/[\s,]+/u)
+        .filter(Boolean)
+        .map(Number);
+      const scale = vw > 0 ? look.box.width / vw : 1;
+      const origin = { x: look.box.x - vx * scale, y: look.box.y - vy * scale };
+      const read = readPathData(d, { ...origin, scale });
+      if (!read) {
+        s().say("This path is drawn in a way the pen cannot edit.");
+        return;
+      }
+      penEdit = { path, origin, scale };
+      s().setDrag({
+        kind: "pen",
+        screen,
+        points: read.points,
+        closed: read.closed,
+        hover: null,
+        editing: path,
+      });
+    };
+
     // ── Making things ────────────────────────────────────────────────────────────────────────
     /** The element a new one goes in at a point, with its layout and where it stands. */
     const placeAt = async (
@@ -1218,7 +1438,7 @@ export function useCanvasHands(
           {
             id,
             text: "",
-            by: "You",
+            by: s().person ?? "Someone",
             at: new Date().toISOString(),
             screen: on?.file ?? null,
             x: Math.round(world.x - (on?.box.x ?? 0)),
@@ -1272,6 +1492,22 @@ export function useCanvasHands(
         stop();
         if (!event.repeat) s().holdTool(code === "Space" ? "hand" : "zoom");
         return;
+      }
+      const pen = s().drag;
+      if (pen?.kind === "pen") {
+        if (code === "Enter" || code === "Escape") {
+          stop();
+          finishPen();
+          return;
+        }
+        if ((code === "Backspace" || code === "Delete") && pen.editing === null) {
+          stop();
+          if (pen.points.length <= 1) {
+            s().setDrag(null);
+            s().setTool("move");
+          } else s().setDrag({ ...pen, points: pen.points.slice(0, -1) });
+          return;
+        }
       }
       if (meta && code === "KeyP") {
         stop();
@@ -1344,17 +1580,30 @@ export function useCanvasHands(
     };
     const onPaste = (event: ClipboardEvent) => {
       if (isTyping(event.target) || !s().mayEdit) return;
-      const state = s();
-      const target = pasteTarget(state.selection);
+      const transfer = readTransfer(event.clipboardData);
+      const target = pasteTarget(s().selection);
+      const view = s().view;
+      const viewport = s().viewport;
+      const middle = {
+        x: (viewport.width / 2 - view.x) / view.zoom,
+        y: (viewport.height / 2 - view.y) / view.zoom,
+      };
+      event.preventDefault();
+      // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
+      if (offerIncoming(store, { kind: "paste", transfer, place: target, at: middle })) return;
       if (!target) {
         s().say("Select a screen or an element to paste into.");
         return;
       }
-      event.preventDefault();
-      const data = event.clipboardData;
-      const picture = data
-        ? Array.from(data.files).find((f) => f.type.startsWith("image/"))
-        : undefined;
+      putIn(target, transfer);
+    };
+
+    /** What arrived, put in as it is: a picture as a picture, markup as markup, words as words. */
+    const putIn = (
+      target: { screen: string; parent: NodeId; index: number },
+      transfer: IncomingTransfer,
+    ) => {
+      const picture = transfer.files.find((f) => f.type.startsWith("image/"));
       if (picture) {
         void s()
           .putAsset(picture)
@@ -1369,8 +1618,8 @@ export function useCanvasHands(
           .catch((error: unknown) => s().say(failureWords(error, "The picture was not added.")));
         return;
       }
-      const html = data?.getData("text/html") ?? "";
-      const text = data?.getData("text/plain") ?? "";
+      const html = transfer.words["text/html"] ?? "";
+      const text = transfer.words["text/plain"] ?? "";
       const markup =
         html.trim() !== ""
           ? cleanPastedHtml(html)
@@ -1388,9 +1637,182 @@ export function useCanvasHands(
           html: markup,
         })
       ) {
-        s().say("That cannot be pasted here.");
+        s().say("That cannot be put here.");
       }
     };
+
+    // ── Drops ────────────────────────────────────────────────────────────────────────────────
+    const carriesSomething = (event: DragEvent) =>
+      event.dataTransfer !== null &&
+      [...event.dataTransfer.types].some((type) =>
+        ["Files", "text/html", "text/plain", "text/uri-list", COMPONENT_TYPE].includes(type),
+      );
+    const carriesComponent = (event: DragEvent) =>
+      event.dataTransfer !== null && [...event.dataTransfer.types].includes(COMPONENT_TYPE);
+
+    /**
+     * Where a component dragged from the components column would land: the container under the
+     * pointer and the gap the pointer is at, as a moved element's drop; asked of the frame one
+     * question at a time, the newest pointer winning, and shown as a move's drop is.
+     */
+    let componentAt: { local: Point } | null = null;
+    let componentAsking = false;
+    const componentPlaces = new Map<string, Promise<DropTarget | null>>();
+    const seekComponentPlace = async () => {
+      if (componentAsking || !componentAt) return;
+      componentAsking = true;
+      const { local } = componentAt;
+      componentAt = null;
+      try {
+        const world = worldOf(local);
+        const at = screenAt(world);
+        const port = at ? s().frame(at.file) : null;
+        const tree = at ? treeOf(at.file) : null;
+        if (!at || !port || !tree) {
+          if (s().drag?.kind === "move") s().setDrag(null);
+          return;
+        }
+        const point = inScreen(at.file, world);
+        const chain = await port.hit(point);
+        const parent =
+          chain.toReversed().find((entry) => {
+            const node = tree.nodes.get(entry.node);
+            return (
+              node !== undefined &&
+              CONTAINERS.has(node.tag) &&
+              !node.typable &&
+              !isLocked(tree, entry.node)
+            );
+          })?.node ?? tree.body;
+        const key = `${at.file}\u0000${parent}`;
+        let found = componentPlaces.get(key);
+        if (!found) {
+          found = describeParent(at.file, parent);
+          componentPlaces.set(key, found);
+        }
+        const target = await found;
+        if (!target) return;
+        const place = dropAmong(target.children, target.axis, point, target.box);
+        s().setDrag({
+          kind: "move",
+          screen: target.screen,
+          nodes: [],
+          by: { x: 0, y: 0 },
+          drop: {
+            screen: target.screen,
+            parent: target.parent,
+            index: place.index,
+            line: place.line,
+            outline: target.box,
+          },
+          guides: [],
+        });
+      } finally {
+        componentAsking = false;
+        if (componentAt) void seekComponentPlace();
+      }
+    };
+
+    /** A parent's box, layout and children, as a drop into it reads them. */
+    const describeParent = async (screen: string, parent: NodeId): Promise<DropTarget | null> => {
+      const port = s().frame(screen);
+      const tree = treeOf(screen);
+      if (!port || !tree) return null;
+      const childIds = tree.nodes.get(parent)?.children ?? [];
+      const looks = await port.looks([parent, ...childIds]);
+      const byNode = new Map(looks.map((look) => [look.node, look]));
+      const own = byNode.get(parent);
+      if (!own) return null;
+      const display = own.style.display ?? "";
+      const direction = own.style["flex-direction"] ?? "";
+      return {
+        screen,
+        parent,
+        box: own.box,
+        axis:
+          (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
+            ? "row"
+            : "column",
+        children: childIds.flatMap((node, index) => {
+          const look = byNode.get(node);
+          return look ? [{ index, box: look.box }] : [];
+        }),
+        fits: true,
+        tree,
+      };
+    };
+
+    const onDragOver = (event: DragEvent) => {
+      if (!s().mayEdit || !carriesSomething(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      if (carriesComponent(event)) {
+        componentAt = { local: localOf(event) };
+        void seekComponentPlace();
+      }
+    };
+    const onDragLeave = (event: DragEvent) => {
+      // Leaving the canvas, not one of its children: the drop it showed goes.
+      if (event.relatedTarget instanceof Node && stage.contains(event.relatedTarget)) return;
+      componentAt = null;
+      componentPlaces.clear();
+      const shown = s().drag;
+      if (shown?.kind === "move" && shown.nodes.length === 0) s().setDrag(null);
+    };
+    /** A drop lands in the container under it, as a press there would find it. */
+    const onDrop = (event: DragEvent) => {
+      if (!s().mayEdit || !carriesSomething(event)) return;
+      event.preventDefault();
+      // Read while the event lasts: the browser empties its transfer after.
+      const transfer = readTransfer(event.dataTransfer);
+      // A component from the components column lands where its drop showed, and is selected.
+      const tag = transfer.words[COMPONENT_TYPE]?.trim();
+      if (tag) {
+        const shown = s().drag;
+        componentAt = null;
+        componentPlaces.clear();
+        s().setDrag(null);
+        const drop = shown?.kind === "move" && shown.nodes.length === 0 ? shown.drop : null;
+        if (!drop || !/^x-[a-z][\w-]*$/u.test(tag)) {
+          s().say("Drop the component on a screen.");
+          return;
+        }
+        if (
+          !s().edit(drop.screen, {
+            kind: "insert",
+            parent: drop.parent,
+            index: drop.index,
+            html: `<${tag}></${tag}>`,
+          })
+        ) {
+          s().say("The component cannot go there.");
+        }
+        return;
+      }
+      const world = worldOf(localOf(event));
+      const at = screenAt(world);
+      if (!at) {
+        if (!offerIncoming(store, { kind: "drop", transfer, place: null, at: world })) {
+          s().say("Drop it on a screen.");
+        }
+        return;
+      }
+      void placeAt(world).then((found) => {
+        const tree = treeOf(at.file);
+        const place = found
+          ? { screen: found.screen, parent: found.parent, index: found.index }
+          : tree
+            ? {
+                screen: at.file,
+                parent: tree.body,
+                index: tree.nodes.get(tree.body)?.children.length ?? 0,
+              }
+            : null;
+        if (offerIncoming(store, { kind: "drop", transfer, place, at: world })) return;
+        if (place) putIn(place, transfer);
+      });
+    };
+
     const pasteTarget = (
       selection: CanvasSelection,
     ): { screen: string; parent: NodeId; index: number } | null => {
@@ -1474,6 +1896,9 @@ export function useCanvasHands(
     };
 
     stage.addEventListener("contextmenu", onContextMenu);
+    stage.addEventListener("dragover", onDragOver);
+    stage.addEventListener("dragleave", onDragLeave);
+    stage.addEventListener("drop", onDrop);
     stage.addEventListener("pointerdown", onPointerDown);
     stage.addEventListener("pointermove", onPointerMove);
     stage.addEventListener("pointerup", onPointerUp);
@@ -1493,6 +1918,9 @@ export function useCanvasHands(
     stage.addEventListener("pointerleave", onLeave);
     return () => {
       stage.removeEventListener("contextmenu", onContextMenu);
+      stage.removeEventListener("dragover", onDragOver);
+      stage.removeEventListener("dragleave", onDragLeave);
+      stage.removeEventListener("drop", onDrop);
       stage.removeEventListener("pointerdown", onPointerDown);
       stage.removeEventListener("pointermove", onPointerMove);
       stage.removeEventListener("pointerup", onPointerUp);

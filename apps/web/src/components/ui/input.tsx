@@ -125,7 +125,7 @@ function Input({
             "rounded-mark bg-background px-0.5 ring-1 ring-ring has-aria-invalid:ring-destructive",
           !unstyled &&
             size === "field" &&
-            "relative inline-flex w-full rounded-control bg-input/40 text-caption text-foreground transition-shadow duration-150 hover:inset-ring hover:inset-ring-border has-focus-visible:inset-ring has-focus-visible:inset-ring-ring has-disabled:opacity-64",
+            "relative inline-flex w-full rounded-control bg-dense-field text-caption text-foreground transition-shadow duration-150 hover:inset-ring hover:inset-ring-border has-focus-visible:inset-ring has-focus-visible:inset-ring-ring has-disabled:opacity-64",
           !unstyled &&
             size !== "inline" &&
             size !== "field" &&

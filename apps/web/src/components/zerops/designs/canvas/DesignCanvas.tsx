@@ -18,6 +18,7 @@ import { EmptyState } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import {
@@ -30,9 +31,10 @@ import {
 } from "../designSession";
 import { FRAME_RUNTIME } from "../frame/runtime";
 import { ScreenFrame } from "../frame/ScreenFrame";
+import { SelectionName } from "../layers/SelectionName";
 import { SystemColumn } from "../system/SystemColumn";
 import type { PointedDesign } from "../pointed";
-import type { DesignSource } from "../source";
+import type { DesignHand, DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
@@ -42,6 +44,8 @@ import { useCanvasHands } from "./useCanvasHands";
 import { HandMarks } from "../versions/HandMarks";
 import { NamedMark } from "../versions/NamedMark";
 import { VersionBar } from "../versions/VersionBar";
+import { MakePicture } from "../pictures/MakePicture";
+import type { PictureAct } from "../pictures/pictures.logic";
 import { VersionsAsk } from "../versions/VersionsAsk";
 
 export interface DesignCanvasProps {
@@ -59,8 +63,14 @@ export interface DesignCanvasProps {
    * the chip is that instead of the selection (a note and what it is pinned to).
    */
   readonly onAsk?: (words?: string, about?: PointedDesign) => void;
+  /** Stops a hand's turn (its subagents with it); what it wrote stays. */
+  readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
+  /** The person at the canvas by name: the notes they write are signed with it. */
+  readonly person?: string | null | undefined;
   /** The Mate the canvas asks, by name, for its presses ("Ask Juno"). */
   readonly mate?: string | undefined;
+  /** What the coding agent behind the composer can do with pictures; none: no picture asks. */
+  readonly pictures?: ReadonlySet<PictureAct> | undefined;
   /** Leaves this design for the list of them. */
   readonly onBack?: () => void;
   /** A press among the drawing tools that puts a page of the app on the canvas. */
@@ -84,8 +94,14 @@ export function DesignCanvas({
   onSession,
   beside,
   mate,
+  person,
+  onStopHand,
+  pictures,
 }: DesignCanvasProps) {
   const [store] = useState(() => createDesignSession(source));
+  useEffect(() => {
+    store.getState().setPerson(person ?? null);
+  }, [person, store]);
   useEffect(() => {
     store.getState().sync(source);
   }, [source, store]);
@@ -95,7 +111,6 @@ export function DesignCanvas({
   return (
     <DesignSessionContext value={store}>
       <div className="flex size-full min-h-0 min-w-0 bg-background">
-        <LayersColumn />
         <CanvasStage
           acts={acts}
           beside={beside}
@@ -104,21 +119,13 @@ export function DesignCanvas({
           mate={mate}
           onAsk={onAsk}
           onBack={onBack}
+          onStopHand={onStopHand}
+          pictures={pictures}
           source={source}
           tailwindUrl={tailwindUrl}
         />
       </div>
     </DesignSessionContext>
-  );
-}
-
-function LayersColumn() {
-  const open = useDesignSession((s) => s.layersOpen);
-  if (!open) return null;
-  return (
-    <div className="flex w-60 shrink-0 flex-col border-e border-border">
-      <SystemColumn />
-    </div>
   );
 }
 
@@ -131,6 +138,7 @@ const CURSORS: Readonly<Record<string, string>> = {
   frame: "cursor-crosshair",
   text: "cursor-text",
   note: "cursor-copy",
+  pen: "cursor-crosshair",
   zoom: "cursor-zoom-in",
 };
 
@@ -144,7 +152,11 @@ function CanvasStage({
   onBack,
   pageTool,
   acts,
+  onStopHand,
+  pictures,
 }: {
+  readonly onStopHand: DesignCanvasProps["onStopHand"];
+  readonly pictures: DesignCanvasProps["pictures"];
   readonly source: DesignSource;
   readonly tailwindUrl: string;
   readonly inspector: ReactNode;
@@ -163,6 +175,9 @@ function CanvasStage({
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   const setLayersOpen = useDesignSession((s) => s.setLayersOpen);
   const layersOpen = useDesignSession((s) => s.layersOpen);
+  const mayEdit = useDesignSession((s) => s.mayEdit);
+  // A design that is gone or refused keeps only the way back: nothing on it can be used.
+  const open = sourceState !== "gone" && sourceState !== "refused";
 
   useCanvasHands(stage, store, {
     onAsk,
@@ -242,66 +257,73 @@ function CanvasStage({
         {beside}
       </div>
       <CanvasOverlay />
-      <HandMarks />
+      <HandMarks onStop={onStopHand} />
       <NamedMark />
       <div className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto">
         <CanvasNotes assets={source.assets} mate={mate} onAsk={onAsk} />
       </div>
       <VersionBar />
       <TextEditor />
-      <CanvasMenus host={{ ask: onAsk, find: () => setLayersOpen(true) }} stage={stage} />
+      <CanvasMenus host={{ ask: onAsk, find: () => setLayersOpen(true), pictures }} stage={stage} />
       {sourceState === "reading" ? (
         <div className="absolute inset-0 grid place-items-center">
           <Spinner aria-label="Reading the design" size="md" />
         </div>
       ) : sourceState === "gone" ? (
-        <div className="absolute inset-0 flex">
-          <EmptyState title="This design is gone">
-            Its folder is not in the Mate's workspace any more. A branch without it may be checked
-            out.
-          </EmptyState>
-        </div>
+        <Standing title="This design is gone">
+          Its folder is not in the Mate's workspace any more. A branch without it may be checked
+          out.
+        </Standing>
       ) : sourceState === "refused" ? (
-        <div className="absolute inset-0 flex">
-          <EmptyState title="This design cannot be opened">
-            You may not see this Mate's files.
-          </EmptyState>
-        </div>
+        <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
       ) : !hasScreens ? (
-        <div className="pointer-events-none absolute inset-0 flex">
-          <EmptyState title="No screens yet">
-            Ask the Mate to draw one, or draw a frame with F.
-          </EmptyState>
-        </div>
-      ) : null}
-      <div className="absolute top-3 left-3">
-        <Toolbar aria-label="Design" data-canvas-chrome size="md">
-          {onBack ? (
-            <Tip label="All designs" side="bottom">
-              <Button aria-label="All designs" onClick={onBack} size="icon-sm" variant="ghost">
-                <ChevronLeftIcon aria-hidden />
+        <Standing
+          action={
+            onAsk && mate !== undefined && mayEdit ? (
+              <Button onClick={() => onAsk()} size="sm" variant="secondary">
+                Ask {mate}
               </Button>
-            </Tip>
-          ) : null}
-          <Tip label="Layers" side="bottom">
-            <Button
-              aria-label="Layers"
-              aria-pressed={layersOpen}
-              data-pressed={layersOpen || undefined}
-              onClick={() => setLayersOpen(!layersOpen)}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <LayersIcon aria-hidden />
-            </Button>
-          </Tip>
-        </Toolbar>
+            ) : undefined
+          }
+          title="No screens yet"
+        >
+          {mayEdit ? "Ask for one, or press F and draw a frame." : "Nothing is drawn here yet."}
+        </Standing>
+      ) : null}
+      <div className="absolute top-3 left-3 empty:hidden">
+        {onBack || open ? (
+          <Toolbar aria-label="Design" data-canvas-chrome size="stage">
+            {onBack ? (
+              <Tip label="All designs" side="bottom">
+                <Button aria-label="All designs" onClick={onBack} size="icon-sm" variant="ghost">
+                  <ChevronLeftIcon aria-hidden />
+                </Button>
+              </Tip>
+            ) : null}
+            {open ? (
+              <Tip label="Layers, components and variables" side="bottom">
+                <Button
+                  aria-label="Layers"
+                  aria-pressed={layersOpen}
+                  data-pressed={layersOpen || undefined}
+                  onClick={() => setLayersOpen(!layersOpen)}
+                  size="icon-sm"
+                  variant="ghost"
+                >
+                  <LayersIcon aria-hidden />
+                </Button>
+              </Tip>
+            ) : null}
+          </Toolbar>
+        ) : null}
       </div>
-      <StandingLine />
+      {open ? <FloatingLayers /> : null}
+      {open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <FloatingInspector
           acts={
             <>
+              {onAsk ? <MakePicture host={{ ask: onAsk, pictures }} /> : null}
               {onAsk ? <VersionsAsk onAsk={onAsk} /> : null}
               {acts}
             </>
@@ -310,23 +332,83 @@ function CanvasStage({
           {inspector}
         </FloatingInspector>
       ) : null}
-      <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2">
+      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2">
         <Notice />
-        <div className="pointer-events-auto">
-          <CanvasToolbar
-            askLabel={mate === undefined ? undefined : `Ask ${mate}`}
-            onAsk={onAsk}
-            pageTool={pageTool}
-          />
-        </div>
+        {open ? (
+          <div className="pointer-events-auto">
+            <CanvasToolbar
+              askLabel={mate === undefined ? undefined : `Ask ${mate}`}
+              onAsk={onAsk}
+              pageTool={pageTool}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
 /**
+ * What the canvas says in place of a design: nothing drawn yet, gone, refused. A card on the
+ * ground, so the words stand on something.
+ */
+function Standing({
+  title,
+  action,
+  children,
+}: {
+  readonly title: string;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center p-6">
+      <div className="pointer-events-auto w-90 max-w-full" data-canvas-chrome>
+        <Card size="md">
+          <EmptyState action={action} size="list" title={title}>
+            {children}
+          </EmptyState>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The layers, components and variables float over the canvas's left edge under the corner bar:
+ * the canvas keeps its width, so no screen moves when they come or go, and a fit keeps clear of
+ * them.
+ */
+const LAYERS_ROOM = 264;
+
+function FloatingLayers() {
+  const shown = useDesignSession((s) => s.layersOpen);
+  const setInsetLeft = useDesignSession((s) => s.setInsetLeft);
+  useEffect(() => {
+    setInsetLeft(shown ? LAYERS_ROOM : 0);
+  }, [shown, setInsetLeft]);
+  useEffect(() => () => setInsetLeft(0), [setInsetLeft]);
+  if (!shown) return null;
+  return (
+    <div
+      className="absolute top-14 bottom-14 left-3 grid w-60 animate-arrive motion-reduce:animate-none"
+      data-canvas-chrome
+      style={ONE_ROW}
+    >
+      <Card variant="float">
+        <SystemColumn />
+      </Card>
+    </div>
+  );
+}
+
+/** One row the height of the room: a long float scrolls inside its card. */
+const ONE_ROW = { gridTemplateRows: "minmax(0, 1fr)" } as const;
+
+/**
  * The inspector floats over the canvas's right edge while something is selected: the canvas keeps
- * its width, so nothing moves when it comes or goes, and a fit keeps clear of it.
+ * its width, so nothing moves when it comes or goes, and a fit keeps clear of it. Its head names
+ * the selection and holds what may be done with it as a whole.
  */
 const INSPECTOR_ROOM = 272;
 
@@ -345,50 +427,59 @@ function FloatingInspector({
   useEffect(() => () => setInsetRight(0), [setInsetRight]);
   if (!shown) return null;
   return (
-    <div
-      className="absolute top-3 right-3 bottom-18 grid w-65"
-      data-canvas-chrome
-      // One row the height of the room: a long inspector scrolls inside its card.
-      style={{ gridTemplateRows: "minmax(0, 1fr)" }}
-    >
-      <Card>
-        <div className="flex shrink-0 gap-1 border-b border-border p-2 empty:hidden">{acts}</div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+    // As tall as what it holds, up to the room: a short inspector leaves the canvas in sight.
+    <div className="pointer-events-none absolute top-3 right-3 bottom-14 flex w-65 animate-arrive flex-col motion-reduce:animate-none">
+      <Card className="pointer-events-auto max-h-full min-h-0" data-canvas-chrome variant="float">
+        <header className="flex h-10 shrink-0 items-center gap-2 border-b border-rule ps-3 pe-1.5">
+          <SelectionName />
+          <span className="flex shrink-0 items-center gap-1">{acts}</span>
+        </header>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       </Card>
     </div>
   );
 }
 
 /** What stands true of the whole design right now: away, look only, following someone. */
-function StandingLine() {
+function StandingLine({ mate }: { readonly mate: string | undefined }) {
   const state = useDesignSession((s) => s.sourceState);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const following = useDesignSession((s) => s.hands.find((h) => h.id === s.following) ?? null);
   const follow = useDesignSession((s) => s.follow);
-  const words =
+  const standing =
     state === "away"
-      ? "The Mate is away. You see the files it last sent."
-      : !mayEdit
-        ? "You can look at this design. Only its Mate's people change it."
+      ? {
+          words: `Look only while ${mate ?? "the Mate"} is away`,
+          more: "You see the files it last sent.",
+        }
+      : !mayEdit && state === "live"
+        ? { words: "Look only", more: "Only this Mate's people change its designs." }
         : null;
-  if (!words && !following) return null;
+  if (!standing && !following) return null;
   return (
     <div
       className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2"
       data-canvas-chrome
     >
-      {words ? (
-        <span className="rounded-full border border-border bg-popover px-3 py-1 text-caption text-muted-foreground shadow-xs">
-          {words}
-        </span>
+      {standing ? (
+        <Tooltip>
+          <TooltipTrigger render={<Toolbar aria-label="How this design stands" size="stage" />}>
+            <span className="flex h-7 items-center px-2 whitespace-nowrap">
+              <Text variant="note">{standing.words}</Text>
+            </span>
+          </TooltipTrigger>
+          <TooltipPopup side="bottom">{standing.more}</TooltipPopup>
+        </Tooltip>
       ) : null}
       {following ? (
-        <span className="flex items-center gap-2 rounded-full border border-border bg-popover py-0.5 ps-3 pe-1 text-caption text-foreground shadow-xs">
-          Following {following.name}
-          <Button onClick={() => follow(null)} size="xs" variant="ghost-muted">
+        <Toolbar aria-label="Following" size="stage">
+          <span className="ps-2 pe-1 text-caption whitespace-nowrap text-foreground">
+            Following {following.name}
+          </span>
+          <Button onClick={() => follow(null)} size="sm" variant="ghost-muted">
             Stop
           </Button>
-        </span>
+        </Toolbar>
       ) : null}
     </div>
   );
@@ -406,9 +497,13 @@ function Notice() {
   }, [notice, dismiss]);
   if (!notice) return null;
   return (
-    <div className="pointer-events-auto max-w-120" data-canvas-chrome role="status">
-      <Card size="sm">
-        <Text variant="remark">{notice.text}</Text>
+    <div
+      className="pointer-events-auto max-w-120 animate-arrive motion-reduce:animate-none"
+      data-canvas-chrome
+      role="status"
+    >
+      <Card variant="float">
+        <span className="px-3 py-2 text-caption text-foreground">{notice.text}</span>
       </Card>
     </div>
   );
@@ -595,11 +690,14 @@ function useFrameSleep(store: DesignSessionStore) {
       for (const screen of state.screens) {
         const box = screenBox(state, screen);
         if (!box) continue;
+        // The screen holding the selection stays awake: the inspector reads it as it changes.
+        const held = state.selection.kind === "nodes" && state.selection.screen === screen;
         const out =
-          box.x > area.x + area.width ||
-          box.x + box.width < area.x ||
-          box.y > area.y + area.height ||
-          box.y + box.height < area.y;
+          !held &&
+          (box.x > area.x + area.width ||
+            box.x + box.width < area.x ||
+            box.y > area.y + area.height ||
+            box.y + box.height < area.y);
         if (out === asleep.has(screen)) continue;
         const port = state.frame(screen);
         if (!port) continue;
@@ -612,7 +710,8 @@ function useFrameSleep(store: DesignSessionStore) {
       if (
         state.view === previous.view &&
         state.places === previous.places &&
-        state.viewport === previous.viewport
+        state.viewport === previous.viewport &&
+        state.selection === previous.selection
       ) {
         return;
       }
@@ -711,6 +810,13 @@ function useSelectionLooks(store: DesignSessionStore) {
     ask();
     return store.subscribe((state, previous) => {
       const screen = target(state)?.screen ?? null;
+      // A change its frame has drawn is measured at once: the looks are the new text's.
+      if (screen !== null && state.drawn.get(screen) !== previous.drawn.get(screen)) {
+        retries = 0;
+        clearTimeout(timer);
+        ask();
+        return;
+      }
       const changed =
         state.selection !== previous.selection ||
         (screen !== null && state.files.get(screen) !== previous.files.get(screen)) ||

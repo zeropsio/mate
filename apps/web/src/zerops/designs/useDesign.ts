@@ -8,13 +8,23 @@ import {
   mateDesignHands,
   mateDesignsAtom,
   mateFeedAtom,
+  shownHqMateIdentitiesAtom,
   type MateDesignWriteAnswer,
   type MateDesignHand,
   type MateDesignRead,
   type MateFeedReading,
 } from "@t3tools/client-runtime/data";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import type { DesignAsset, DesignFileEdit, DesignList, EnvironmentId } from "@t3tools/contracts";
+import { recordedMateFace } from "@t3tools/client-runtime/zerops";
+import {
+  ThreadId,
+  type DesignAsset,
+  type DesignFileEdit,
+  type DesignList,
+  type DesignSummary,
+  type EnvironmentId,
+} from "@t3tools/contracts";
+import type { MateTintId } from "@t3tools/shared/brand";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
@@ -23,6 +33,9 @@ import { serverEnvironment } from "../../state/server";
 import { workspaceHostAtom } from "../../state/workspace";
 import { useProjection } from "../accountData";
 import { useMateOfEnvironment } from "../accountEnvironments";
+import { useStopConversation } from "../conversationStop";
+import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
+import { useHqPersonNames, usePersonNames } from "../useZeropsMateOwners";
 
 const designLists = Atom.family((environmentId: string) =>
   mateFeedAtom({ family: "mateDesigns", environmentId, input: {} }),
@@ -98,6 +111,50 @@ const base64Of = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+/** What the project's history calls the person looking; who they are is their session's to say. */
+export function useDesignWriter(environmentId: EnvironmentId | null): string | undefined {
+  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? undefined;
+  const viewer = useZeropsSessionOptional()?.user?.id;
+  const nameOf = usePersonNames(orgId);
+  return viewer === undefined ? undefined : nameOf(viewer);
+}
+
+/** Someone who drew a design, as a card shows them. */
+export type DesignDrawer =
+  | { readonly kind: "mate"; readonly id: string; readonly name: string; readonly face: MateTintId }
+  | {
+      readonly kind: "person";
+      readonly id: string;
+      readonly name: string;
+      readonly picture: string | null;
+    };
+
+/**
+ * Who drew a design last, by what the project calls them now; by their name then where it holds
+ * them no more. Nobody for a design the project does not hold, or not saved yet.
+ */
+export function useDesignDrawers(
+  environmentId: EnvironmentId | null,
+): (design: Pick<DesignSummary, "saved">) => ReadonlyArray<DesignDrawer> {
+  const orgId = useMateOfEnvironment(environmentId)?.orgId ?? undefined;
+  const mates = useAtomValue(shownHqMateIdentitiesAtom);
+  const people = useHqPersonNames(orgId);
+  const nameOf = usePersonNames(orgId);
+  return useCallback(
+    ({ saved }) =>
+      saved?._tag !== "saved"
+        ? []
+        : saved.by.map(({ kind, id, name }): DesignDrawer => {
+            if (kind === "person")
+              return { kind, id, name: nameOf(id) ?? name, picture: people.picture(id) ?? null };
+            const mate = mates[id];
+            const face = mate?.tint ?? recordedMateFace(undefined).tint;
+            return { kind, id, name: mate?.name ?? name, face };
+          }),
+    [mates, nameOf, people],
+  );
+}
+
 export function useDesign(environmentId: EnvironmentId | null, path: string | null): DesignRead {
   const key = useMemo(
     () => (environmentId === null || path === null ? null : { environmentId, path }),
@@ -118,17 +175,24 @@ export function useDesign(environmentId: EnvironmentId | null, path: string | nu
     }
     return loaded;
   }, [base, read.assets]);
+  const writer = useDesignWriter(environmentId);
   const write = useCallback(
     (edits: ReadonlyArray<DesignFileEdit>) =>
-      host === null || key === null ? Promise.resolve(NOT_CONNECTED) : host.write(key, edits),
-    [host, key],
+      host === null || key === null
+        ? Promise.resolve(NOT_CONNECTED)
+        : host.write(key, edits, writer),
+    [host, key, writer],
   );
   const putAsset = useCallback(
     (file: File) =>
       host === null || key === null
         ? Promise.reject(new Error("The Mate is not connected, so the picture was not added."))
-        : host.putAsset(key, { name: file.name, bytes: file.size, base64: () => base64Of(file) }),
-    [host, key],
+        : host.putAsset(
+            key,
+            { name: file.name, bytes: file.size, base64: () => base64Of(file) },
+            writer,
+          ),
+    [host, key, writer],
   );
   // The app is the folder the design stands in: `app/design/checkout` belongs to `app/`.
   const appFolder =
@@ -171,6 +235,22 @@ export function useDesign(environmentId: EnvironmentId | null, path: string | nu
 }
 
 const NO_HANDS = Atom.make<ReadonlyArray<MateDesignHand>>([]);
+
+/**
+ * Stops a hand: its conversation's turn, with the subagents it started (the one Stop every control
+ * sends, `useStopConversation`); what it wrote stays. A single subagent has no Stop of its own.
+ */
+export function useStopDesignHand(
+  environmentId: EnvironmentId,
+): (hand: Pick<MateDesignHand, "conversation">) => void {
+  const stop = useStopConversation();
+  return useCallback(
+    (hand) => {
+      void stop({ environmentId, threadId: ThreadId.make(hand.conversation), turnId: null });
+    },
+    [environmentId, stop],
+  );
+}
 
 /**
  * Who is writing which screen of a design now (`DesignHand`): from the conversations the account

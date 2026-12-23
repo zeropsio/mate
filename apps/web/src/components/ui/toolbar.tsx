@@ -14,7 +14,9 @@ import { cn } from "~/lib/utils";
  *
  * - `size`: `sm` sits on the surface it acts on: a control's corner, 2 px around its icon presses,
  *   a hairline and the faintest lift; `md` floats over a stage: the card's corner, 6 px around
- *   presses with their words, on a popup's lift.
+ *   presses with their words, on a popup's lift; `stage` is a working canvas's own bar (a design's
+ *   tools, its corner): icon presses only, 4 px around them so the bar is 36 px tall, on the same
+ *   corner and lift, so a bar and a `float` card beside it read as one material.
  *
  * A row of presses heading a pane is a `PanelBar`; one press floating over scrolling content is a
  * `FloatingAction`; a choice among a few is a `ToggleGroup`.
@@ -27,6 +29,7 @@ const toolbarVariants = cva(
       size: {
         sm: "gap-0.5 rounded-control border-border/80 p-0.5 shadow-xs",
         md: "flex-wrap justify-center gap-1 rounded-card border-border p-1.5 shadow-popup",
+        stage: "gap-0.5 rounded-card border-border p-1 shadow-popup",
       },
     },
   },

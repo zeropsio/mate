@@ -7,6 +7,7 @@ import type { DesignPart, DesignToken, NodeId, ScreenEdit } from "@t3tools/share
 
 import { Fragment, type ReactNode } from "react";
 
+import type { FileChange } from "../designSession";
 import { EmptyState } from "~/components/ui/empty";
 import { List } from "~/components/ui/list";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -60,6 +61,14 @@ export interface DesignInspectorProps {
   readonly onGoToComponent: ((file: string) => void) | null;
   /** Takes a component's card off the canvas. */
   readonly onCloseCard: (file: string) => void;
+  /** A component's prop renamed, in its definition and every instance that sets it. */
+  readonly onRenameProp: (part: DesignPart, from: string, to: string) => void;
+  /** Several edits of the selected screen, and other files' changes, as one change. */
+  readonly onChange: (edits: ReadonlyArray<ScreenEdit>, files?: ReadonlyArray<FileChange>) => void;
+  /** Back from a component's card to where it was gone to from; null when there is no way back. */
+  readonly onBackFromCard: ((file: string) => void) | null;
+  /** The design's `theme.css`, whose names say which classes set what. */
+  readonly themeText: string | null;
   readonly onDetach: (nodes: ReadonlyArray<NodeId>) => void;
   readonly slot?: InspectorSlot;
 }
@@ -86,6 +95,12 @@ export function DesignInspector(props: DesignInspectorProps) {
             key={name}
             mayEdit={props.mayEdit}
             onCloseCard={props.onCloseCard}
+            onRenameProp={props.onRenameProp}
+            onBack={
+              props.onBackFromCard === null
+                ? null
+                : () => props.onBackFromCard?.(selection.part.file)
+            }
             onEdit={props.onEdit}
             part={selection.part}
             template={selection.template}
@@ -111,7 +126,9 @@ export function DesignInspector(props: DesignInspectorProps) {
             nodes={selection.nodes}
             onDetach={props.onDetach}
             onGoToComponent={props.onGoToComponent}
+            onChange={props.onChange}
             onSelect={props.onSelect}
+            theme={props.themeText}
             part={part}
           />
         );
@@ -149,7 +166,7 @@ export function DesignInspector(props: DesignInspectorProps) {
   return (
     <aside
       aria-label="Properties"
-      className="flex h-full w-[260px] shrink-0 flex-col border-border border-s bg-background text-foreground"
+      className="flex max-h-full min-h-0 w-65 max-w-full shrink-0 flex-col text-foreground"
       data-zerops-surface="design-inspector"
     >
       {sections.length === 0 ? (

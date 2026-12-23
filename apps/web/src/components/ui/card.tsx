@@ -31,7 +31,9 @@ import { cn } from "~/lib/utils";
  * hairline: `ok` running or done, `busy` under way, `attention` waiting on the person, `failed`
  * a thing that broke (a tool call that failed); a `wash` card wears it as its ground too.
  * `sticky` is a note on a design's canvas, in the `paint` its writer picked: a colour that sorts
- * notes, never a state.
+ * notes, never a state. `float` is a panel standing over a working canvas (a design's inspector, its
+ * layers): the popup's ground and lift, the material of the `stage` `Toolbar` beside it, clipped to
+ * its corner so what scrolls inside never crosses it.
  */
 const cardVariants = cva("", {
   defaultVariants: {
@@ -61,6 +63,8 @@ const cardVariants = cva("", {
         "relative flex flex-col rounded-sheet border bg-card [--mark-ground:var(--color-card)] bg-clip-ground text-card-foreground shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-sheet)-1px)] before:shadow-edge",
       slot: "relative flex flex-col rounded-card border border-dashed border-border",
       wash: "relative flex flex-col rounded-card border text-card-foreground",
+      float:
+        "relative flex flex-col overflow-hidden rounded-card border border-border bg-popover [--mark-ground:var(--color-popover)] text-popover-foreground shadow-popup",
       /** A note someone left on a canvas: a wash of the paint its writer picked, never a state. */
       sticky:
         "relative flex flex-col rounded-card border border-[color-mix(in_oklab,var(--sticky-paint)_40%,transparent)] bg-[color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] [--mark-ground:color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] text-card-foreground shadow-xs/5",

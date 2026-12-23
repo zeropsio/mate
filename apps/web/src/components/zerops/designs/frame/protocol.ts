@@ -103,6 +103,8 @@ export interface NodeLook {
 export type FromFrame =
   /** The runtime is up and has drawn its first page. */
   | { readonly kind: "ready" }
+  /** A change is drawn, its styles built: what is measured now is the new text's. */
+  | { readonly kind: "drawn"; readonly version: number }
   /** The page's content height changed: a screen without a height in its viewport follows it. */
   | { readonly kind: "height"; readonly height: number }
   /** Under the point, outermost to deepest; empty over the page's own ground. */
@@ -170,6 +172,8 @@ export function readFrameMessage(data: unknown): FromFrame | null {
   switch (message.kind) {
     case "ready":
       return { kind: "ready" };
+    case "drawn":
+      return { kind: "drawn", version: versionOf(message) };
     case "height":
       return isNumber(message.height) && message.height >= 0
         ? { kind: "height", height: message.height }

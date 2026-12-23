@@ -21,7 +21,9 @@ import {
   useScreenBox,
   type DesignSessionStore,
 } from "../designSession";
-import { keepOne, keepSeveral, setOf, versionSets, type VersionSet } from "./versions.logic";
+import { versionSets, type VersionSet } from "@t3tools/shared/design/format";
+
+import { keepOne, keepSeveral, setOf } from "./versions.logic";
 
 /** A world point on the stage, for a mark that keeps its own size. */
 const worldPoint = (x: number, y: number): CSSProperties => ({
@@ -145,7 +147,7 @@ function Bar({
       data-canvas-chrome
       style={{ ...worldPoint(box.x + box.width / 2, box.y + box.height), translate: "-50% 36px" }}
     >
-      <Toolbar aria-label="Versions" size="md">
+      <Toolbar aria-label="Versions" size="stage">
         {picked.length === 1 ? (
           <>
             <Tip label="The one before" keys="←">
@@ -175,7 +177,7 @@ function Bar({
         ) : null}
         {mayEdit ? (
           <>
-            {picked.length === 1 ? <Separator className="mx-1 h-5" orientation="vertical" /> : null}
+            {picked.length === 1 ? <Separator className="mx-1 h-4" orientation="vertical" /> : null}
             <Tip label={keepLine(set, picked)}>
               <Button onClick={keep} size="sm" variant="ghost">
                 {oneOrMany(

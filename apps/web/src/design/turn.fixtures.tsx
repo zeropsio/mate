@@ -171,7 +171,8 @@ export function TurnSceneView(scene: TurnScene) {
                   source={canvasSource}
                 />
               }
-              homeCopy="app"
+              drawers={() => null}
+              onMove={async () => null}
               list={{ state: "reading" }}
               mate="Juno"
               now={NOW}

@@ -3,7 +3,7 @@
  * styles, several designs, one open, what the canvas points at as a chip in the composer, and that
  * chip in the sent message. The designs are literal files (`designs.screens.fixtures.ts`).
  */
-import type { DesignSummary } from "@t3tools/contracts";
+import type { DesignBy, DesignSummary } from "@t3tools/contracts";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import type { ComponentProps } from "react";
@@ -13,6 +13,7 @@ import { ComposerPromptEditor } from "~/components/ComposerPromptEditor";
 import { RightPanelPage } from "~/components/RightPanelPage";
 import { RightPanelTabs } from "~/components/RightPanelTabs";
 import { ComposerFrame } from "~/components/ui/composer-frame";
+import { DesignDrawers } from "~/components/zerops/designs/panel/DesignDrawers";
 import { DesignPicture } from "~/components/zerops/designs/panel/DesignPicture";
 import {
   DesignPanelView,
@@ -22,6 +23,7 @@ import {
 import { DrawnDesign } from "~/components/zerops/designs/panel/DrawnDesign";
 import type { PointedDesign } from "~/components/zerops/designs/pointed";
 import type { DesignSource } from "~/components/zerops/designs/source";
+import type { DesignDrawer } from "~/zerops/designs/useDesign";
 import type { TerminalContextDraft } from "~/lib/terminalContext";
 import type { RightPanelSurface } from "~/rightPanelStore";
 import type { ChatMessage } from "~/types";
@@ -43,7 +45,24 @@ const ignore = () => undefined;
 const NO_ASSETS: ReadonlyMap<string, { revision: string; url: string }> = new Map();
 const GUIDE = "http://127.0.0.1:3773/api/mate/design/guide";
 
-const summary = (path: string, name: string, minutesAgo: number): DesignSummary => ({
+const DREW = {
+  dana: { kind: "person", id: "dana", name: "Dana Novak" },
+  juno: { kind: "mate", id: "juno", name: "Juno" },
+  opal: { kind: "mate", id: "opal", name: "Opal" },
+} as const satisfies Record<string, DesignBy>;
+
+const drawerOf = ({ kind, id, name }: DesignBy): DesignDrawer =>
+  kind === "mate"
+    ? { kind, id, name, face: id === "opal" ? "violet" : "sky" }
+    : { kind, id, name, picture: null };
+
+const summary = (
+  path: string,
+  name: string,
+  minutesAgo: number,
+  by: ReadonlyArray<DesignBy> = [],
+): DesignSummary => ({
+  saved: { _tag: "saved", at: new Date(NOW - minutesAgo * 60_000).toISOString(), by },
   path,
   name,
   screens: [...(PANEL_DESIGN_FILES[path]?.keys() ?? [])].filter((file) =>
@@ -53,10 +72,16 @@ const summary = (path: string, name: string, minutesAgo: number): DesignSummary 
 });
 
 const DESIGNS: ReadonlyArray<DesignSummary> = [
-  summary(CHECKOUT_PATH, "Checkout", 12),
-  summary("app/design/onboarding", "Onboarding", 60 * 26),
-  summary("app/design/pricing", "Pricing", 60 * 24 * 9),
+  summary(CHECKOUT_PATH, "Checkout", 12, [DREW.dana, DREW.juno]),
+  summary("app/design/onboarding", "Onboarding", 60 * 26, [DREW.opal]),
+  summary("app/design/pricing", "Pricing", 60 * 24 * 9, [DREW.dana]),
 ];
+
+/** Drawn before designs were the project's: only this Mate has it. */
+const LEFT_BEHIND: DesignSummary = (({ saved: _saved, ...design }) => ({
+  ...design,
+  movable: true as const,
+}))(summary("app/design/pricing", "Pricing", 60 * 24 * 9));
 
 const source = (path: string): DesignSource => ({
   path,
@@ -194,7 +219,10 @@ export function DesignsSceneView(scene: DesignsScene) {
               list={scene.list}
               mate={MATE}
               now={NOW}
-              homeCopy="app"
+              drawers={({ saved }) => (
+                <DesignDrawers by={saved?._tag === "saved" ? saved.by.map(drawerOf) : []} />
+              )}
+              onMove={async () => null}
               onOpen={ignore}
               onStart={async () => null}
               onWayIn={ignore}
@@ -293,8 +321,20 @@ const AVAILABILITY = {
   design: "available",
 } as const;
 
-const KNOWN: DesignListView = { state: "known", designs: DESIGNS, copies: ["app"], guide: GUIDE };
-const NONE: DesignListView = { state: "known", designs: [], copies: ["app"], guide: GUIDE };
+const KNOWN: DesignListView = {
+  state: "known",
+  designs: DESIGNS,
+  elsewhere: [],
+  home: "app-designs",
+  guide: GUIDE,
+};
+const NONE: DesignListView = {
+  state: "known",
+  designs: [],
+  elsewhere: [],
+  home: "app-designs",
+  guide: GUIDE,
+};
 
 /** A scene on the conversation's route, with Design switched on. */
 const scene = (props: DesignsScene): EvidenceFixture<DesignsScene> => ({
@@ -320,6 +360,10 @@ export const designsScenes = {
   empty: scene({ ...base, list: NONE }),
   styles: scene({ ...base, list: NONE, wayIn: "styles" }),
   several: scene(base),
+  elsewhere: scene({
+    ...base,
+    list: { ...KNOWN, designs: DESIGNS.slice(0, 2), elsewhere: [LEFT_BEHIND] },
+  }),
   "one-open": scene({ ...base, open: CHECKOUT_PATH }),
   chip: scene({ ...base, open: CHECKOUT_PATH, pointed: HERO, chip: true }),
   sent: scene({ ...base, open: CHECKOUT_PATH, messages: [sentMessage] }),

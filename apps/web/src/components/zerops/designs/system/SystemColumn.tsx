@@ -20,7 +20,7 @@ export function SystemColumn() {
   const page = useDesignSession((s) => s.columnPage);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-border p-2">
+      <div className="shrink-0 p-1.5">
         <ToggleGroup
           aria-label="What the column shows"
           className="w-full"

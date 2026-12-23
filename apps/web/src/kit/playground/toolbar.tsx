@@ -11,6 +11,7 @@ import { variantsOf } from "../specimenLabel";
 const SIZES = variantsOf<NonNullable<ComponentProps<typeof Toolbar>["size"]>>({
   sm: true,
   md: true,
+  stage: true,
 });
 
 export default definePlayground({
@@ -18,7 +19,11 @@ export default definePlayground({
   name: "Toolbar",
   imports: 'import { Toolbar } from "~/components/ui/toolbar";',
   controls: {
-    size: { kind: "enum", options: SIZES, note: "sm: on its surface; md: floating over a stage" },
+    size: {
+      kind: "enum",
+      options: SIZES,
+      note: "sm: on its surface; md: floating over a stage; stage: a working canvas's own bar of icon presses",
+    },
   },
   initial: { size: "sm" },
   render: ({ size }) =>
@@ -30,6 +35,15 @@ export default definePlayground({
         <Separator className="h-4" orientation="vertical" />
         <Button aria-label="Close terminal" size="icon-2xs" variant="ghost">
           <Trash2Icon />
+        </Button>
+      </Toolbar>
+    ) : size === "stage" ? (
+      <Toolbar aria-label="Canvas tools" size={size}>
+        <Button aria-label="Crop" data-pressed size="icon-sm" variant="ghost">
+          <CropIcon />
+        </Button>
+        <Button aria-label="Draw" size="icon-sm" variant="ghost">
+          <PencilIcon />
         </Button>
       </Toolbar>
     ) : (

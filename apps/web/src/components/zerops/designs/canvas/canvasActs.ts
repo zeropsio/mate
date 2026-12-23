@@ -15,6 +15,13 @@ import {
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
 import { makeComponent } from "../system/ComponentsPage";
+import {
+  pictureActFits,
+  pictureAsk,
+  pictureTargetOf,
+  type PictureAct,
+  type PictureTarget,
+} from "../pictures/pictures.logic";
 import { openNotesAsk } from "../versions/notesAsk";
 import { screensSplitAsk, versionsOfAsk } from "../versions/versions.logic";
 import { unionOf } from "./geometry";
@@ -25,9 +32,18 @@ export interface CanvasActHost {
   readonly ask?: ((words?: string) => void) | undefined;
   /** ⌘F: find a layer. */
   readonly find?: (() => void) | undefined;
+  /** What the coding agent the composer sends to can do with pictures. */
+  readonly pictures?: ReadonlySet<PictureAct> | undefined;
 }
 
-export type CanvasActGroup = "Tools" | "Edit" | "Arrange" | "Align" | "Screens" | "View";
+export type CanvasActGroup =
+  | "Tools"
+  | "Edit"
+  | "Pictures"
+  | "Arrange"
+  | "Align"
+  | "Screens"
+  | "View";
 
 export interface CanvasAct {
   readonly id: string;
@@ -37,6 +53,8 @@ export interface CanvasAct {
   readonly keys: string | null;
   /** Whether it can act on what is selected now; an act that cannot stays listed, disabled. */
   readonly can: (session: DesignSession) => boolean;
+  /** Whether it is offered at all here (the agent behind the composer can do it); absent: always. */
+  readonly offered?: (host: CanvasActHost) => boolean;
   readonly run: (store: DesignSessionStore, host: CanvasActHost) => void;
 }
 
@@ -77,6 +95,38 @@ export function selectedSource(session: DesignSession): string | null {
   if (!text || !tree) return null;
   return nodes.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
 }
+
+/** The one element selected, as a picture can take it; null for anything else. */
+export function pictureTarget(session: DesignSession): PictureTarget | null {
+  const nodes = picked(session);
+  if (!nodes || nodes.nodes.length !== 1) return null;
+  const node = session.tree(nodes.screen)?.nodes.get(nodes.nodes[0]!);
+  return node === undefined ? null : pictureTargetOf(node);
+}
+
+/** Puts the picture ask for the selected element in the composer, with its size on its screen. */
+async function askPicture(store: DesignSessionStore, host: CanvasActHost, act: PictureAct) {
+  const session = store.getState();
+  const nodes = picked(session);
+  const target = pictureTarget(session);
+  if (!nodes || target === null) return;
+  const [look] = await looksOf(store, nodes.screen, nodes.nodes);
+  if (!look) return;
+  host.ask?.(pictureAsk({ act, target, width: look.box.width, height: look.box.height }));
+}
+
+const pictureAct = (act: PictureAct, name: string): CanvasAct => ({
+  id: `picture-${act}`,
+  name,
+  group: "Pictures",
+  keys: null,
+  can: (session) => {
+    const target = pictureTarget(session);
+    return session.mayEdit && target !== null && pictureActFits(act, target);
+  },
+  offered: (host) => host.ask !== undefined && host.pictures?.has(act) === true,
+  run: (store, host) => void askPicture(store, host, act),
+});
 
 // ── Acts on elements ───────────────────────────────────────────────────────────────────────────
 
@@ -452,6 +502,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   tool("rectangle", "Rectangle", "R", true),
   tool("ellipse", "Ellipse", "O", true),
   tool("text", "Text", "T", true),
+  tool("pen", "Pen", "P", true),
   tool("note", "Note", "N", true),
   {
     id: "eyedropper",
@@ -633,6 +684,10 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => session.mayEdit && session.manifest.notes.some((note) => !note.done),
     run: (store, host) => host.ask?.(openNotesAsk(store.getState().manifest.notes)),
   },
+  pictureAct("picture", "Make a picture…"),
+  pictureAct("drawing", "Draw an icon or illustration…"),
+  pictureAct("another", "Make another like this"),
+  pictureAct("cutout", "Take its background away"),
   {
     id: "find",
     name: "Find a layer",
@@ -706,6 +761,7 @@ const TOOL_CODES: Readonly<Record<string, CanvasTool>> = {
   KeyN: "note",
   // A comment is a note: pen.dev's and Figma's hands reach for C.
   KeyC: "note",
+  KeyP: "pen",
 };
 
 const ALIGN_CODES: Readonly<Record<string, Side>> = {

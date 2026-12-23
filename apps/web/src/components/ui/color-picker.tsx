@@ -244,7 +244,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
             ))}
           </SelectPopup>
         </Select>
-        <span className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-input/40 text-caption focus-within:inset-ring focus-within:inset-ring-ring hover:inset-ring hover:inset-ring-border">
+        <span className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-dense-field text-caption focus-within:inset-ring focus-within:inset-ring-ring hover:inset-ring hover:inset-ring-border">
           <input
             aria-label="Colour"
             className="h-full w-full min-w-0 bg-transparent px-2 font-mono text-2xs outline-none"

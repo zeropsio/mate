@@ -34,6 +34,10 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   onSelect: ignore,
   onGoToComponent: ignore,
   onCloseCard: ignore,
+  onRenameProp: ignore,
+  onChange: ignore,
+  onBackFromCard: null,
+  themeText: null,
   onDetach: ignore,
 });
 

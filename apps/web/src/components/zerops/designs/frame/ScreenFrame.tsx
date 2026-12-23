@@ -183,6 +183,9 @@ export const ScreenFrame = memo(function ScreenFrame({
           for (const item of backlog) post(item);
           break;
         }
+        case "drawn":
+          store.getState().setDrawn(screen);
+          break;
         case "height":
           store.getState().setHeight(screen, Math.max(1, message.height));
           break;
@@ -247,7 +250,7 @@ export const ScreenFrame = memo(function ScreenFrame({
   return (
     <iframe
       ref={frameRef}
-      className="pointer-events-none absolute top-0 left-0 block border-0 shadow-xs"
+      className="pointer-events-none absolute top-0 left-0 block border-0 shadow-lg/8"
       data-screen={screen}
       sandbox="allow-scripts"
       srcDoc={document}

@@ -401,9 +401,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     requestAnimationFrame(() => {
       if (log) settle(log, before);
       followFor(animate ? 700 : 0);
-      groundPage();
     });
-    setTimeout(groundPage, 50);
+    // Tailwind built the new classes' rules in the change's own task: looks read now are true. A
+    // frame out of view gets no animation frames, so this goes on a timer.
+    setTimeout(() => {
+      groundPage();
+      post({ kind: "drawn" });
+    }, 0);
   };
 
   // A screen stands at least its device's height: the room under a short page is the page's own
@@ -650,6 +654,22 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     "border-end-end-radius": "border-bottom-right-radius",
     "border-end-start-radius": "border-bottom-left-radius",
   };
+  const SHORTHANDS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
+    ["padding", ["padding-top", "padding-right", "padding-bottom", "padding-left"]],
+    ["margin", ["margin-top", "margin-right", "margin-bottom", "margin-left"]],
+    ["gap", ["row-gap", "column-gap"]],
+    [
+      "border-radius",
+      [
+        "border-top-left-radius",
+        "border-top-right-radius",
+        "border-bottom-right-radius",
+        "border-bottom-left-radius",
+      ],
+    ],
+    ["inset", ["top", "right", "bottom", "left"]],
+    ["background", []],
+  ];
   const takeDeclarations = (style: CSSStyleDeclaration, into: Record<string, string>) => {
     for (let i = 0; i < style.length; i += 1) {
       const name = style.item(i);
@@ -658,10 +678,16 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       if (value === "" || name.startsWith("--tw-")) continue;
       into[PHYSICAL[name] ?? name] = value;
     }
-    // Shorthands with var() keep their words only on the shorthand.
-    for (const shorthand of ["padding", "margin", "gap", "border-radius", "inset", "background"]) {
+    // Shorthands with var() keep their words only on the shorthand, whose longhands the CSSOM
+    // leaves empty. One set by a single variable sets every longhand to it, so it wins over an
+    // earlier rule's longhands as the cascade does (`rounded-sm` over a button's reset).
+    for (const [shorthand, longhands] of SHORTHANDS) {
       const value = style.getPropertyValue(shorthand).trim();
-      if (value.includes("var(")) into[shorthand] = value;
+      if (!value.includes("var(")) continue;
+      into[shorthand] = value;
+      if (/^var\([^()]*(?:\([^()]*\)[^()]*)*\)$/u.test(value)) {
+        for (const longhand of longhands) into[longhand] = value;
+      }
     }
   };
   const collectRules = (rules: CSSRuleList, element: Element, into: Record<string, string>) => {

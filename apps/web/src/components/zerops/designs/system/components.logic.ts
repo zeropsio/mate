@@ -301,3 +301,58 @@ export function deletedComponent(
     })),
   ];
 }
+
+/** A prop's name as its template writes it: `On sale` → `on-sale`. */
+export const propName = (typed: string): string | null => {
+  const name = slugOf(typed);
+  return name === "" ? null : name;
+};
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/**
+ * A prop renamed: on its template, in every `{prop}` the component fills, and on every instance in
+ * every file that sets it (`<x-card tone="clay">` → `<x-card colour="clay">`). One change.
+ */
+export function renamedProp(input: {
+  readonly part: DesignPart;
+  readonly from: string;
+  readonly to: string;
+  readonly files: ReadonlyMap<string, { readonly text: string }>;
+}): ReadonlyArray<FileChange> | null {
+  const { part, from } = input;
+  const to = propName(input.to);
+  if (to === null || to === from || part.props.some((prop) => prop.name === to)) return null;
+  const attribute = (text: string) =>
+    text.replace(new RegExp(`(\\s)${escapeRegExp(from)}(?=\\s*=|\\s|/?>)`, "giu"), `$1${to}`);
+  const definition = (text: string) => {
+    const start = /<template\b[^>]*>/iu.exec(text);
+    if (start === null) return undefined;
+    const end = start.index + start[0].length;
+    const filled = new RegExp(`\\{${escapeRegExp(from)}\\}`, "giu");
+    return (
+      text.slice(0, start.index) + attribute(start[0]) + text.slice(end).replace(filled, `{${to}}`)
+    );
+  };
+  const instanceTag = new RegExp(
+    `<${INSTANCE_PREFIX}${escapeRegExp(part.name)}(?=[\\s/>])[^>]*>`,
+    "giu",
+  );
+  const instances = (text: string) => text.replace(instanceTag, (tag) => attribute(tag));
+  const changes: FileChange[] = [
+    {
+      file: part.file,
+      apply: (text) => (text === null ? undefined : definition(text)),
+      refused: `${partWords(part.name)} is gone, so its ${partWords(from)} was not renamed.`,
+    },
+  ];
+  for (const [file, { text }] of input.files) {
+    if (file === part.file || instances(text) === text) continue;
+    changes.push({
+      file,
+      apply: (now) => (now === null ? undefined : instances(now)),
+      refused: `A screen that used ${partWords(part.name)} is gone, so it could not follow.`,
+    });
+  }
+  return changes;
+}

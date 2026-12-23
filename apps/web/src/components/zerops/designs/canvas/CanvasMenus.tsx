@@ -71,7 +71,8 @@ function CommandList_({
     const session = store.getState();
     const words = query.trim().toLowerCase();
     const found = CANVAS_ACTS.filter(
-      (act) => words === "" || act.name.toLowerCase().includes(words),
+      (act) =>
+        (act.offered?.(host) ?? true) && (words === "" || act.name.toLowerCase().includes(words)),
     );
     const byGroup = new Map<string, CanvasAct[]>();
     for (const act of found) byGroup.set(act.group, [...(byGroup.get(act.group) ?? []), act]);
@@ -79,7 +80,7 @@ function CommandList_({
       label,
       items: acts.toSorted((a, b) => Number(b.can(session)) - Number(a.can(session))),
     }));
-  }, [query, store]);
+  }, [host, query, store]);
   const session = store.getState();
   return (
     <CommandDialog
@@ -134,6 +135,7 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["group", "ungroup", "frame-selection", "make-component", "flex-layout"],
   ["front", "forward", "backward", "back"],
   ["flip-x", "flip-y"],
+  ["picture-picture", "picture-drawing", "picture-another", "picture-cutout"],
   ["zoom-selection", "ask"],
 ];
 const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
@@ -167,7 +169,7 @@ function ContextMenu({
     .map((ids) =>
       ids.flatMap((id) => {
         const act = actById(id);
-        return act && act.can(session) ? [act] : [];
+        return act && (act.offered?.(host) ?? true) && act.can(session) ? [act] : [];
       }),
     )
     .filter((acts) => acts.length > 0);

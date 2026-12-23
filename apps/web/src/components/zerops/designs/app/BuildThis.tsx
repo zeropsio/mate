@@ -15,9 +15,9 @@ export function BuildThis(props: {
   return (
     <Button
       onClick={props.onBuild}
-      size="sm"
+      size="xs"
       title="Ask for what is selected as a page of the app, then compared with its screen"
-      variant="ghost"
+      variant="secondary"
     >
       <HammerIcon aria-hidden="true" />
       Build this

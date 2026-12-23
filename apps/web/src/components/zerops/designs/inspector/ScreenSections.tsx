@@ -7,12 +7,33 @@ import type {
   ScreenHead,
   ScreenNode,
 } from "@t3tools/shared/design/model";
-import { ArrowUpRightIcon, MinusIcon, PlusIcon, UnlinkIcon, XIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowUpRightIcon,
+  CornerDownRightIcon,
+  EllipsisIcon,
+  PlusIcon,
+  Undo2Icon,
+  UnlinkIcon,
+  XIcon,
+} from "lucide-react";
 import { useState } from "react";
 
+import type { FileChange } from "../designSession";
+import {
+  changeWords,
+  instanceChanges,
+  pushedIntoComponent,
+  takeBackAllEdits,
+  takeBackEdit,
+} from "../system/instance.logic";
+
 import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import { Input } from "~/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { ScrubField } from "~/components/ui/scrub-field";
+import { SelectButton } from "~/components/ui/select";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
@@ -44,11 +65,14 @@ function WordsField({
   value,
   disabled,
   onCommit,
+  asked,
 }: {
   readonly name: string;
   readonly value: string | null;
   readonly disabled: boolean;
   readonly onCommit: (value: string) => void;
+  /** Asked for now (a new name): it takes the caret with its words selected, and says when it is done. */
+  readonly asked?: { readonly onDone: () => void };
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
@@ -59,14 +83,20 @@ function WordsField({
   return (
     <Input
       aria-label={name}
+      autoFocus={asked !== undefined}
       disabled={disabled}
-      onBlur={commit}
+      onBlur={() => {
+        commit();
+        asked?.onDone();
+      }}
       onChange={(event) => setDraft(event.target.value)}
+      onFocus={asked === undefined ? undefined : (event) => event.currentTarget.select()}
       onKeyDown={(event) => {
-        if (event.key === "Enter") commit();
+        if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape") {
           event.stopPropagation();
           setDraft(null);
+          asked?.onDone();
         }
       }}
       placeholder={value === null ? "Mixed" : undefined}
@@ -191,6 +221,8 @@ export function ComponentSection({
   onSelect,
   onGoToComponent,
   onDetach,
+  theme,
+  onChange,
 }: {
   readonly hands: InspectorHands;
   readonly part: DesignPart;
@@ -198,9 +230,14 @@ export function ComponentSection({
   readonly onSelect: (nodes: ReadonlyArray<NodeId>) => void;
   readonly onGoToComponent: ((file: string) => void) | null;
   readonly onDetach: (nodes: ReadonlyArray<NodeId>) => void;
+  /** The design's `theme.css`: which classes set what. */
+  readonly theme: string | null;
+  /** Several edits, and other files' changes, as one change: take back all, push into the component. */
+  readonly onChange: (edits: ReadonlyArray<ScreenEdit>, files?: ReadonlyArray<FileChange>) => void;
 }) {
   const { elements, mayEdit } = hands;
   const single = elements.length === 1 ? elements[0] : undefined;
+  const changes = single === undefined ? [] : instanceChanges(single.node, part, theme);
   return (
     <InspectorSection title={partWords(part.name)}>
       {part.props.map((prop) => {
@@ -246,20 +283,61 @@ export function ComponentSection({
               {children.length === 0 ? (
                 <Text variant="meta">Empty</Text>
               ) : (
-                <Button
-                  className="min-w-0 flex-1 shrink justify-start"
+                <SelectButton
+                  icon={null}
                   onClick={() => onSelect(children.map((child) => child.id))}
-                  size="xs"
-                  variant="secondary"
+                  size="field"
+                  variant="flat"
                 >
                   <span className="truncate">
                     {children.map((child) => child.label).join(", ")}
                   </span>
-                </Button>
+                  <CornerDownRightIcon aria-hidden className="ms-auto text-muted-foreground" />
+                </SelectButton>
               )}
             </InspectorRow>
           ))}
-      <div className="flex gap-1.5 pt-1">
+      {single === undefined || changes.length === 0 ? null : (
+        <div className="flex flex-col gap-1 pt-1">
+          <Text variant="label">Changed here</Text>
+          {changes.map((change) => (
+            <div className="flex min-h-7 items-center gap-1.5" key={changeWords(change)}>
+              <Dot size="sm" tone="info" />
+              <Text className="min-w-0 flex-1" truncate variant="meta">
+                {changeWords(change)}
+              </Text>
+              <IconPress
+                disabled={!mayEdit}
+                icon={<Undo2Icon />}
+                name={`Take back ${changeWords(change)}`}
+                onPress={() => hands.edit(takeBackEdit(single.node, change))}
+              />
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-1.5">
+            <Button
+              disabled={!mayEdit}
+              onClick={() => onChange(takeBackAllEdits(single.node, changes))}
+              size="xs"
+              variant="ghost"
+            >
+              Take back all
+            </Button>
+            <Button
+              disabled={!mayEdit}
+              onClick={() => {
+                const pushed = pushedIntoComponent({ node: single.node, part, changes, theme });
+                onChange(pushed.edits, [pushed.file]);
+              }}
+              size="xs"
+              variant="secondary"
+            >
+              Change the component
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1.5 pt-1">
         <Tooltip>
           <TooltipTrigger
             render={
@@ -303,13 +381,19 @@ export function DefinitionSection({
   mayEdit,
   onEdit,
   onCloseCard,
+  onRenameProp,
+  onBack,
 }: {
   readonly part: DesignPart;
   readonly template: ScreenNode;
   readonly mayEdit: boolean;
   readonly onEdit: (edit: ScreenEdit) => void;
   readonly onCloseCard: (file: string) => void;
+  readonly onRenameProp: (part: DesignPart, from: string, to: string) => void;
+  /** Back to the instance the card was gone to from; null when it was not. */
+  readonly onBack: (() => void) | null;
 }) {
+  const [renaming, setRenaming] = useState<string | null>(null);
   const setProp = (name: string, value: string | null) =>
     onEdit({ kind: "attribute", nodes: [template.id], name, value });
   return (
@@ -330,19 +414,43 @@ export function DefinitionSection({
       ) : null}
       {part.props.map((prop) => (
         <InspectorRow key={prop.name} label={partWords(prop.name)}>
-          <WordsField
-            disabled={!mayEdit}
-            key={propSpecOf(prop)}
-            name={`${prop.name}: its choices, or its default`}
-            onCommit={(spec) => setProp(prop.name, spec)}
-            value={propSpecOf(prop)}
-          />
-          <IconPress
-            disabled={!mayEdit}
-            icon={<MinusIcon />}
-            name={`Remove ${prop.name}`}
-            onPress={() => setProp(prop.name, null)}
-          />
+          {renaming === prop.name ? (
+            <WordsField
+              asked={{ onDone: () => setRenaming(null) }}
+              disabled={!mayEdit}
+              name={`${partWords(prop.name)}'s new name`}
+              onCommit={(name) => onRenameProp(part, prop.name, name)}
+              value={partWords(prop.name)}
+            />
+          ) : (
+            <WordsField
+              disabled={!mayEdit}
+              key={propSpecOf(prop)}
+              name={`${partWords(prop.name)}: its choices, or its default`}
+              onCommit={(spec) => setProp(prop.name, spec)}
+              value={propSpecOf(prop)}
+            />
+          )}
+          <Menu>
+            <MenuTrigger
+              disabled={!mayEdit}
+              render={
+                <Button
+                  aria-label={`${partWords(prop.name)}: more`}
+                  size="icon-xs"
+                  variant="ghost"
+                />
+              }
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={() => setRenaming(prop.name)}>Rename</MenuItem>
+              <MenuItem onClick={() => setProp(prop.name, null)} variant="destructive">
+                Remove
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
         </InspectorRow>
       ))}
       <InspectorRow label="Content">
@@ -352,7 +460,13 @@ export function DefinitionSection({
             : part.slots.map((slot) => partWords(slot === "" ? "content" : slot)).join(", ")}
         </Text>
       </InspectorRow>
-      <div className="flex gap-1.5 pt-1">
+      <div className="flex flex-wrap gap-1.5 pt-1">
+        {onBack === null ? null : (
+          <Button onClick={onBack} size="xs" variant="secondary">
+            <ArrowLeftIcon />
+            Back to where I was
+          </Button>
+        )}
         <Button onClick={() => onCloseCard(part.file)} size="xs" variant="secondary">
           <XIcon />
           Close card

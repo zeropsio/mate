@@ -5,12 +5,13 @@
  */
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenEdit } from "@t3tools/shared/design/model";
-import { detachInstance, readPart } from "@t3tools/shared/design/parts";
+import { detachInstance, partWords, readPart } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { useMemo } from "react";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { renamedProp } from "../system/components.logic";
 import { DesignInspector, type InspectorSlot } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
@@ -20,6 +21,7 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
   const looks = useDesignSession((s) => s.looks);
   const files = useDesignSession((s) => s.files);
   const mayEdit = useDesignSession((s) => s.mayEdit);
+  const cameFrom = useDesignSession((s) => s.cameFrom);
   const screen =
     selection.kind === "nodes"
       ? selection.screen
@@ -81,7 +83,30 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
         }
       }}
       onEdit={edit}
+      onBackFromCard={
+        screen !== null && cameFrom.has(screen)
+          ? (file) => store.getState().backFromPart(file)
+          : null
+      }
+      onChange={(edits, files) => {
+        if (screen === null) return;
+        store.getState().changeDesign({
+          screen: { file: screen, edits },
+          ...(files === undefined ? {} : { files }),
+        });
+      }}
       onCloseCard={(file) => store.getState().closePart(file)}
+      onRenameProp={(part, from, to) => {
+        const state = store.getState();
+        const changes = renamedProp({ part, from, to, files: state.files });
+        if (changes === null) {
+          state.say(
+            `A prop of ${partWords(part.name)} is called that already, or the name is empty.`,
+          );
+          return;
+        }
+        state.changeDesign({ files: changes });
+      }}
       onGoToComponent={(file) => store.getState().openPart(file)}
       onPreview={(preview) => {
         if (screen !== null) store.getState().preview(screen, preview);
@@ -90,6 +115,7 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
         if (screen !== null) store.getState().select({ kind: "nodes", screen, nodes });
       }}
       parts={design.parts}
+      themeText={files.get(THEME_FILE)?.text ?? null}
       selection={selectionFromCanvas({
         tree,
         nodes: selected,

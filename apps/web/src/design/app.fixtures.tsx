@@ -147,7 +147,8 @@ export function AppSceneView(scene: AppScene) {
             )}
           </div>
         }
-        homeCopy="app"
+        drawers={() => null}
+        onMove={async () => null}
         list={{ state: "reading" }}
         mate="Juno"
         now={NOW}

@@ -20,6 +20,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { KindMark, layerKindOf, type LayerKind } from "./KindMark";
 
 const ROW = 28;
 const INDENT = 12;
@@ -32,6 +33,7 @@ interface LayerRow {
   readonly node: NodeId | null;
   readonly depth: number;
   readonly label: string;
+  readonly kind: LayerKind;
   readonly open: boolean;
   readonly hasChildren: boolean;
   readonly hidden: boolean;
@@ -60,6 +62,7 @@ function rowsOf(
       node: null,
       depth: 0,
       label: tree.head.title,
+      kind: "screen",
       open: screenOpen,
       hasChildren: top.length > 0,
       hidden: false,
@@ -79,6 +82,7 @@ function rowsOf(
           node,
           depth: needle === "" ? depth : 1,
           label: found.label,
+          kind: layerKindOf(found),
           open: isOpen,
           hasChildren: found.children.length > 0,
           hidden: found.attributes.has("hidden"),
@@ -261,7 +265,7 @@ export const LayersPanel = memo(function LayersPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-rule px-3">
         <SearchIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <Input
           aria-label="Find a layer"
@@ -293,7 +297,7 @@ export const LayersPanel = memo(function LayersPanel() {
         ref={scroller}
         role="tree"
       >
-        <div style={{ height: rows.length * ROW }}>
+        <div className="relative my-1" style={{ height: rows.length * ROW }}>
           {rows.slice(first, last).map((row, offset) => {
             const index = first + offset;
             const selected = isSelected(row);
@@ -302,7 +306,7 @@ export const LayersPanel = memo(function LayersPanel() {
               <div
                 aria-level={row.depth + 1}
                 aria-selected={selected}
-                className={`group absolute inset-x-0 flex items-center gap-1 pe-1 text-body ${selected ? "bg-item-picked text-foreground" : "text-foreground hover:bg-item-hover"} ${row.hidden ? "opacity-50" : ""} ${dropHere === "in" ? "ring-1 ring-info ring-inset" : ""}`}
+                className={`group absolute inset-x-0 flex items-center gap-1 pe-1.5 text-caption ${selected ? "bg-item-picked text-foreground" : "text-foreground hover:bg-item-hover"} ${row.hidden ? "opacity-50" : ""} ${dropHere === "in" ? "ring-1 ring-info ring-inset" : ""}`}
                 key={row.key}
                 onDoubleClick={() => row.node && mayEdit && setRenaming(row.key)}
                 onPointerDown={(event) => {
@@ -318,7 +322,7 @@ export const LayersPanel = memo(function LayersPanel() {
                 style={{
                   top: index * ROW,
                   height: ROW,
-                  paddingInlineStart: 8 + row.depth * INDENT,
+                  paddingInlineStart: 6 + row.depth * INDENT,
                 }}
               >
                 {dropHere === "before" || dropHere === "after" ? (
@@ -338,6 +342,7 @@ export const LayersPanel = memo(function LayersPanel() {
                 ) : (
                   <span className="size-5 shrink-0" />
                 )}
+                <KindMark kind={row.kind} />
                 {renaming === row.key ? (
                   <Input
                     aria-label="Layer name"
@@ -357,14 +362,14 @@ export const LayersPanel = memo(function LayersPanel() {
                   />
                 ) : (
                   <span
-                    className={`min-w-0 flex-1 truncate ${row.node === null ? "font-medium" : ""}`}
+                    className={`min-w-0 flex-1 truncate ps-1 ${row.node === null ? "font-semibold" : ""}`}
                   >
                     {row.label}
                   </span>
                 )}
                 {row.node && mayEdit ? (
                   <span
-                    className={`flex shrink-0 ${row.hidden || row.locked ? "" : "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"}`}
+                    className={`shrink-0 ${row.hidden || row.locked ? "flex" : "hidden group-hover:flex pointer-coarse:flex"}`}
                   >
                     <Button
                       aria-label={row.locked ? "Unlock" : "Lock"}

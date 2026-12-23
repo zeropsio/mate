@@ -27,6 +27,22 @@ export function formatNumber(value: number): string {
 export const formatLength = (length: Length): string =>
   `${formatNumber(length.number)}${length.unit}`;
 
+/**
+ * A value as the field shows it at rest: pixels bare and, like degrees and per cent, to one
+ * decimal (`259.3`, `12°`); a ratio or an em keeps two (`1.05`, `0.98rem`), where the second is
+ * the value. The caret in the field brings the exact value back.
+ */
+export function restLength(value: string): string {
+  const length = readLength(value);
+  if (length === null) return value;
+  const coarse = length.unit === "px" || length.unit === "deg" || length.unit === "%";
+  const places = coarse ? 10 : 100;
+  const rounded = Math.round(length.number * places) / places;
+  const number = Object.is(rounded, -0) ? "0" : String(rounded);
+  const unit = length.unit === "px" ? "" : length.unit === "deg" ? "°" : length.unit;
+  return `${number}${unit}`;
+}
+
 type Token =
   | { readonly kind: "number"; readonly value: number; readonly unit: string }
   | { readonly kind: "op"; readonly op: "+" | "-" | "*" | "/" | "(" | ")" };

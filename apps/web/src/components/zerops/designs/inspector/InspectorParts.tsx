@@ -4,7 +4,7 @@
  */
 import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
 import { DiamondIcon, UnlinkIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Children, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
@@ -15,6 +15,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrubField } from "~/components/ui/scrub-field";
 import {
   Select,
+  SelectButton,
   SelectItem,
   SelectPopup,
   SelectTrigger,
@@ -57,10 +58,15 @@ export function InspectorSection({
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
 }) {
+  // A section that holds nothing yet (no fill, no stroke) is its title row alone.
+  const empty = Children.toArray(children).length === 0;
   return (
-    <section aria-label={title} className="flex flex-col gap-1.5 px-3 pt-2 pb-3">
+    <section
+      aria-label={title}
+      className={`flex flex-col gap-1.5 ps-3 pe-2.5 ${empty ? "py-1.5" : "pt-2.5 pb-3.5"}`}
+    >
       <header className="flex h-7 items-center justify-between gap-2">
-        <Text variant="heading">{title}</Text>
+        <h3 className="font-semibold text-foreground text-line">{title}</h3>
         {actions === undefined ? null : (
           <span className="flex items-center gap-0.5">{actions}</span>
         )}
@@ -323,18 +329,16 @@ function VariableValue({
             render={
               <MenuTrigger
                 disabled={disabled}
-                render={
-                  <Button
-                    className="min-w-0 flex-1 shrink justify-start"
-                    size="xs"
-                    variant="secondary"
-                  />
-                }
+                render={<SelectButton icon={null} size="field" variant="flat" />}
               />
             }
             whole={tokenLabel(name)}
           >
-            {swatch === undefined ? <DiamondIcon /> : <ColorSwatch value={swatch} />}
+            {swatch === undefined ? (
+              <DiamondIcon aria-hidden className="size-3 shrink-0 text-info" />
+            ) : (
+              <ColorSwatch value={swatch} />
+            )}
             <span className="truncate">{tokenLabel(name)}</span>
           </TooltipWhole>
         }
@@ -360,6 +364,8 @@ export interface NumberPropProps {
   readonly min?: number;
   readonly max?: number;
   readonly step?: number;
+  /** Where an arrow or a scrub starts from a keyword or Mixed; the measured value by default. */
+  readonly from?: number;
   /** Variables of this kind may be picked; none: only numbers. */
   readonly variables?: DesignToken["kind"];
   readonly disabled?: boolean;
@@ -380,6 +386,7 @@ export function NumberProp({
   min,
   max,
   step,
+  from: start,
   variables,
   disabled = false,
   read,
@@ -406,7 +413,7 @@ export function NumberProp({
       />
     );
   }
-  const from = Number.parseFloat(elements[0]?.computed[property] ?? "");
+  const from = start ?? Number.parseFloat(elements[0]?.computed[property] ?? "");
   return (
     <ScrubField
       disabled={held}

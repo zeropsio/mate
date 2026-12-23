@@ -2529,7 +2529,13 @@ function useChatMarkdownState({
       );
       // A design's screen or element a Mate names shows on its canvas.
       const designPlace = designPlaceOfPath(filesPath, fileLinkMeta.line);
-      return designPlace === null ? link : <DesignNamed place={designPlace}>{link}</DesignNamed>;
+      return designPlace === null || !threadRef ? (
+        link
+      ) : (
+        <DesignNamed environmentId={threadRef.environmentId} place={designPlace}>
+          {link}
+        </DesignNamed>
+      );
     },
     [
       canUseShellActions,

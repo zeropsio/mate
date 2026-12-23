@@ -48,6 +48,10 @@
   --zerops-field-autofill: color-mix(in oklab, var(--color-foreground) 4%, transparent);
   --zerops-field-invalid: color-mix(in oklab, var(--color-destructive) 16%, transparent);
   --zerops-ground-clip: padding-box;
+  /* A field in a dense property panel (`ScrubField` and its siblings): no edge at rest, so its
+     ground alone says it is a field: a step of input in light; in dark a step of the ink, which
+     shows on a card and on a popup alike. */
+  --zerops-dense-field: color-mix(in oklab, var(--color-input) 40%, transparent);
   /* A block set into a surface (a setting's row): a grey ground and a hairline in light; in dark
      the ground alone sets it apart. */
   --zerops-well: var(--color-secondary);
@@ -196,6 +200,7 @@
     --zerops-field-autofill: color-mix(in oklab, var(--color-foreground) 8%, transparent);
     --zerops-field-invalid: color-mix(in oklab, var(--color-destructive) 24%, transparent);
     --zerops-ground-clip: border-box;
+    --zerops-dense-field: color-mix(in oklab, var(--color-foreground) 7%, transparent);
     --zerops-well: color-mix(in oklab, var(--color-input) 32%, transparent);
     --zerops-well-edge: transparent;
     --zerops-field-hover: color-mix(in oklab, var(--color-input) 64%, transparent);

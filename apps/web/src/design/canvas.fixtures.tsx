@@ -374,6 +374,8 @@ export const AGENT: DesignHand = {
   by: "mate",
   of: null,
   copy: false,
+  writing: true,
+  conversation: "juno",
 };
 
 // ── An in-memory design, guarded as the Mate guards its files ────────────────────────────────
@@ -546,7 +548,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         store
           .getState()
           .select({ kind: "nodes", screen: "home.html", nodes: picked.map((n) => n.id) });
-        store.getState().fitSelection();
+        // A first view never zooms past 100 %.
+        store.getState().fitSelection({ upTo: 1 });
       }, 300);
     });
   };
