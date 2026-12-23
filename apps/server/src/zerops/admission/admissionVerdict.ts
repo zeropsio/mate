@@ -161,7 +161,14 @@ const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]
     refused: "wait",
     unknown: "wait",
   },
-  service: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
+  service: {
+    own: "run",
+    token: "run",
+    keyless: "run",
+    signingIn: "wait",
+    refused: "wait",
+    unknown: "wait",
+  },
 };
 
 /** The change a conflict notice is about; none for any other message. */

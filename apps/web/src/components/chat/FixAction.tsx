@@ -20,6 +20,7 @@ export function FixAction({
   inline = false,
   label,
   otherwise = null,
+  variant = "link",
 }: {
   readonly problem: FixProblem;
   readonly mate: FixOrigin;
@@ -28,6 +29,7 @@ export function FixAction({
   readonly label?: string | undefined;
   /** The step where there is no Mate of the person's to ask. */
   readonly otherwise?: ReactNode;
+  readonly variant?: "link" | "secondary";
 }) {
   const session = useZeropsSessionOptional();
   if (session === null || mate === undefined) return otherwise;
@@ -38,6 +40,7 @@ export function FixAction({
       mate={mate}
       otherwise={otherwise}
       problem={problem}
+      variant={variant}
     />
   );
 }
@@ -48,12 +51,14 @@ function FixActionOffer({
   inline,
   label,
   otherwise,
+  variant,
 }: {
   readonly problem: FixProblem;
   readonly mate: NonNullable<FixOrigin>;
   readonly inline: boolean;
   readonly label: string | undefined;
   readonly otherwise: ReactNode;
+  readonly variant: "link" | "secondary";
 }) {
   const fixer = runFixMate(useFixMates(mate), mate.projectId);
   const askToFix = useAskMateToFix();
@@ -65,7 +70,7 @@ function FixActionOffer({
     );
   }
   return (
-    <Button size="sm" variant="link" onClick={() => askToFix(fixer.mateProjectId, problem)}>
+    <Button size="sm" variant={variant} onClick={() => askToFix(fixer.mateProjectId, problem)}>
       {words}
     </Button>
   );

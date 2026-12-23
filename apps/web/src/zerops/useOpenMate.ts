@@ -205,13 +205,13 @@ export function useOpenMate(): OpenMate {
         case "page": {
           // It waits there for its conversation, and tells `then` once it hands over. Its open is
           // timed from this press; a Mate still being born is a birth, not an open.
-          awaitMateConversation(projectId, then);
+          const view = newMateView(projectId);
+          const onView = router.buildLocation(view).pathname === router.state.location.pathname;
+          awaitMateConversation(projectId, then, onView);
           const births = personId === undefined ? null : registry.get(sharedBirthsAtom(personId));
           if (births === null || mateBirthReadOf(births, projectId).kind !== "open")
             openTiming.mark({ kind: "door", projectId });
-          const view = newMateView(projectId);
-          if (router.buildLocation(view).pathname !== router.state.location.pathname)
-            void router.navigate(view);
+          if (!onView) void router.navigate(view);
           break;
         }
       }

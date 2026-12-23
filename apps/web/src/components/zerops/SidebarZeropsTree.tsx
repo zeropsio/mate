@@ -97,7 +97,7 @@ import { WorkCount } from "../ui/stops";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
-import { useMateServicesNotBuilt } from "./MateServicesNotBuilt";
+import { MateServicesNotBuiltMark } from "./MateServicesNotBuilt";
 import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
@@ -216,7 +216,6 @@ import {
   MateSettingsMark,
   ProjectPageMark,
   ROW_BOX,
-  ROW_BOX_MARKED,
   ROW_LINE_END,
   ROW_TAGS,
   TITLE_END,
@@ -1617,6 +1616,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                     ordered.every((entry) => mateFacts[entry.projectId]?.stop === "stopped"),
                 }
           }
+          mateIds={ordered.map((entry) => entry.projectId)}
           mates={mateCount}
           more={cluster.more}
           works={!open && readings.some((reading) => reading.working)}
@@ -2047,9 +2047,12 @@ function GroupRowWords<T extends RosterCandidate>({
   mates,
   lead,
   mark,
+  notBuilt,
   render,
   timestampFormat,
 }: {
+  /** The mark after its name while it is folded around a Mate that wears it. */
+  readonly notBuilt: ReactNode;
   /** Its Mates' faces together, on the row's mark. */
   readonly mark: ReactNode;
   /** The row's button, with its presses and keys. */
@@ -2084,7 +2087,12 @@ function GroupRowWords<T extends RosterCandidate>({
           <span className="sr-only">{`, ${String(mates)} Mates`}</span>
         </span>
       }
-      badges={<ProjectNameMarks />}
+      badges={
+        <>
+          {notBuilt}
+          <ProjectNameMarks />
+        </>
+      }
       meta={
         <>
           <TagsRoom />
@@ -2176,6 +2184,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   faces,
   more,
   works,
+  mateIds,
   mates,
   pendingNeedsAttention,
   lead,
@@ -2198,6 +2207,8 @@ function ProjectGroupRow<T extends RosterCandidate>({
   readonly more: number;
   /** One of its Mates works, itself or its crews; open, their own rows under it say it. */
   readonly works: boolean;
+  /** Its listed Mates, whose mark for a service not built it wears while folded. */
+  readonly mateIds: ReadonlyArray<string>;
   /** How many Mates it holds, for its name in words. */
   readonly mates: number;
   readonly pendingNeedsAttention: boolean;
@@ -2269,6 +2280,13 @@ function ProjectGroupRow<T extends RosterCandidate>({
             type: "button" as const,
           };
           const cluster = <ProjectCluster faces={faces} more={more} othersGrey works={works} />;
+          const notBuilt = open ? null : (
+            <span className="flex empty:hidden [&>*:not(:first-child)]:hidden">
+              {mateIds.map((projectId) => (
+                <MateServicesNotBuiltMark key={projectId} projectId={projectId} />
+              ))}
+            </span>
+          );
           return lead === undefined ? (
             <Row
               lineInSubgrid
@@ -2292,6 +2310,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
               lead={lead}
               mark={cluster}
               mates={mates}
+              notBuilt={notBuilt}
               name={name}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
@@ -2302,6 +2321,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
               lead={lead}
               mark={cluster}
               mates={mates}
+              notBuilt={notBuilt}
               name={name}
               render={<button {...button} />}
               timestampFormat={timestampFormat}
@@ -2669,7 +2689,6 @@ function MateRowView<T extends RosterCandidate>({
     change,
   });
   const { automated } = useMateRow(candidate.project.id);
-  const notBuilt = useMateServicesNotBuilt(candidate.project.id);
   const workCount = change?.count;
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
@@ -2730,7 +2749,7 @@ function MateRowView<T extends RosterCandidate>({
 
   const body = (tags: ReactNode) => (
     <div
-      className={cn(ROW_BOX, notBuilt !== null && ROW_BOX_MARKED)}
+      className={ROW_BOX}
       style={rowBoxStyle(controls)}
       data-menu-row-box=""
       data-zerops-mate-row={candidate.project.id}
@@ -2787,9 +2806,8 @@ function MateRowView<T extends RosterCandidate>({
         // Resting on it, focusing or touching it warms its conversation, so
         // a press finds its rows already placed (`KeptTimelines`).
         {...warmIntent}
-        onClick={(event) => {
+        onClick={() => {
           if (drag.swallowClick()) return;
-          if (notBuilt?.takes(event) === true) return;
           if (!mayOpen) return;
           // The band leaves for this row in the press's own frame (`slideSelectedBandTo`), and the
           // conversation is drawn once that frame is painted (`afterPaint`).
@@ -2893,7 +2911,9 @@ function MateRowView<T extends RosterCandidate>({
               </>
             )}
             {/* In the name's own line, so it stays whole where the marks after it give way. */}
-            {notBuilt === null ? null : <span className="ms-1.5 flex">{notBuilt.mark}</span>}
+            <span className="ms-1.5 flex empty:hidden">
+              <MateServicesNotBuiltMark projectId={candidate.project.id} />
+            </span>
           </span>
         }
         badges={
@@ -3059,7 +3079,6 @@ function MateRowView<T extends RosterCandidate>({
           )}
         </span>
       )}
-      {notBuilt?.press}
       {kid ? null : <ProjectReleasePress />}
     </div>
   );

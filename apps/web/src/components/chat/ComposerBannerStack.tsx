@@ -13,7 +13,7 @@ export interface ComposerBannerStackItem {
   // Ordering hint for stack assemblers: front this banner even though its
   // variant is calm (e.g. live update progress). The stack itself ignores it.
   readonly urgent?: boolean;
-  readonly layout?: "row" | "centered";
+  readonly layout?: "wrap" | "centered";
   readonly icon: ReactNode;
   readonly title: ReactNode;
   readonly description?: ReactNode;
@@ -177,7 +177,7 @@ function ComposerBannerStackAlert({
   const alert = (
     <Alert
       variant={item.variant}
-      layout={item.layout ?? "row"}
+      layout={item.layout ?? "wrap"}
       surface={attached ? "bare" : "glass"}
       icon={item.icon}
       // In the drawer the notice's words end a step above the drawer's open bottom edge.

@@ -50,7 +50,7 @@ import { placePageLocation } from "~/components/settingsNext/settingsNext.logic"
 import { useWayPlaces } from "~/components/zerops/workWay/useWayPlaces";
 import type { WayPlace } from "~/components/zerops/workWay/workWay.logic";
 import { useCrewTry } from "~/components/zerops/crew/useCrewTry";
-import { useMateServicesNotBuilt } from "~/components/zerops/MateServicesNotBuilt";
+import { MateServicesNotBuiltMark } from "~/components/zerops/MateServicesNotBuilt";
 import type { MateFaceProps } from "~/components/zerops/primitives";
 import { panelDraws, panelLaunches } from "~/components/zerops/panelDoors.logic";
 import { mergedGateRuns, mergedGateView } from "@t3tools/client-runtime/zerops/work/mergedGate";
@@ -640,7 +640,6 @@ export function MateAppBar({
     restarting: face.restarting,
   };
   const settings = useMateSettingsLocation(groupId, mate.projectId);
-  const notBuilt = useMateServicesNotBuilt(mate.projectId);
   // In a crewmate's conversation, its seat in the crew whose conversation it is.
   const crewOfConversation =
     crewmateHandle === null
@@ -783,7 +782,7 @@ export function MateAppBar({
               }
         }
         mate={mateBarFace}
-        notBuilt={notBuilt}
+        notBuilt={<MateServicesNotBuiltMark projectId={mate.projectId} />}
         tasks={{
           rowOf: listRow,
           press: (row) =>

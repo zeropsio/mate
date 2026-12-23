@@ -26,7 +26,7 @@ const SURFACES = variantsOf<AlertSurface>({
   block: true,
 });
 // `controlAlignment` only reads in a row, so the two props are one choice here.
-const LAYOUTS = ["row", "first-line", "centered"] as const;
+const LAYOUTS = ["row", "first-line", "wrap", "centered"] as const;
 
 const ICON = {
   default: { Icon: InfoIcon, name: "InfoIcon" },
@@ -38,7 +38,7 @@ const ICON = {
 
 const layoutProps = (layout: (typeof LAYOUTS)[number]) =>
   ({
-    layout: layout === "centered" ? "centered" : "row",
+    layout: layout === "first-line" ? "row" : layout,
     controlAlignment: layout === "first-line" ? "first-line" : "center",
   }) as const;
 
@@ -57,7 +57,7 @@ export default definePlayground({
     layout: {
       kind: "enum",
       options: LAYOUTS,
-      note: "first-line holds the icon and action on the title's line",
+      note: "first-line holds the icon and action on the title's line, wrap drops the action under the words where both don't fit",
     },
     icon: { kind: "boolean" },
     title: { kind: "text", note: "what happened" },

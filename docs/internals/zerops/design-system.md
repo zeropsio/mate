@@ -58,7 +58,8 @@ A UI change that departs from a line of this guide edits that line in the same c
     again (`t3code/no-tooltip-repeat`): a press whose label says it all has none.
   - **Under a finger:** what shows only under the pointer is drawn from the start (`pointer-coarse:`), and what opens
     under the pointer and says more than a name (a chart's figures, a state sign's words) opens under a tap too: the
-    kit's `Popover` with `openOnHover`, one for both.
+    kit's `Popover` with `openOnHover`, one for both; what is wrong, why and its step never live in such a
+    popover, they stand written in the view the press opens.
 - A change's card keeps one height from the first request to its merge: its press never leaves its seat (dimmed
   while it is nobody's to press, turning once pressed), and its tiles keep their row in every state, through the
   merge. Live folds the tiles away, its one change of height. After the tiles one quiet sentence says how long their
@@ -648,8 +649,8 @@ shows the change the moment it lands.
 - **The menu.** A row says a Mate's state in words and lights no icon for attention, since a mark
   that stays lit stops meaning a state. One mark stands apart from the state: a red triangle right after the
   Mate's name while a service its project came with never built, the same on its cards and in its header
-  (`useMateServicesNotBuilt`). It says which and why, with the one step, under a pointer, a tap or a key, and
-  goes when the service runs or is deleted. A Mate's own press opens that Mate's settings, for one Mate
+  (`MateServicesNotBuiltMark`). It is no press: the row opens the Mate, and over its message box stands which
+  service, why and the one step (`servicesNotBuiltBannerItem`). Both go when the service runs or is deleted. A Mate's own press opens that Mate's settings, for one Mate
   and in a group. A row keeps its marks (a Mate's settings, its project's page) as drawn for a group
   and for one Mate, on its title line.
 - **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and

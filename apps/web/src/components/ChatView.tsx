@@ -4410,8 +4410,9 @@ function ConversationView(props: ChatViewProps) {
       limit,
     ],
   );
-  // Over the composer stands only the Mate's link and the connection (S6 sends the rest to the
-  // conversation and to the composer's place). Someone else's conversation is read, not run: a
+  // Over the composer stands only what holds for the Mate now: its link and the connection, its
+  // services that never built and its health (S6 sends the rest to the conversation and to the
+  // composer's place). Someone else's conversation is read, not run: a
   // calm word about this Mate's link offers a step on it, so only an urgent one is said there.
   const composerBannerItems = useMemo<ComposerBannerStackItem[]>(() => {
     const isUrgentSystemItem = (item: ComposerBannerStackItem) =>

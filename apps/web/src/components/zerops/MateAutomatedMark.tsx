@@ -15,7 +15,7 @@ export function MateAutomatedMark() {
         render={
           <span
             aria-label={MATE_AUTOMATED_WORDS}
-            className="inline-flex shrink-0 items-center text-sidebar-muted-foreground/70"
+            className="inline-flex shrink-0 items-center self-center text-sidebar-muted-foreground/70"
             data-zerops-surface="mate-automated-mark"
             role="img"
           />

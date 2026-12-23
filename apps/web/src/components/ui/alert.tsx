@@ -103,7 +103,8 @@ function Alert({
     /** Its mark: an icon the variant tints. */
     icon?: React.ReactNode;
     controlAlignment?: "center" | "first-line";
-    layout?: "row" | "centered";
+    /** `wrap`: a row whose action drops under the words where both don't fit side by side. */
+    layout?: "row" | "wrap" | "centered";
   }) {
   const content: React.ReactNode[] = [];
   const action: React.ReactNode[] = [];
@@ -129,7 +130,9 @@ function Alert({
           surface === "tint" || surface === "block" ? "flex gap-2.5" : "flex gap-2",
           layout === "centered" &&
             "flex-col items-center gap-3 text-center [&_[data-slot=alert-action]]:flex-wrap [&_[data-slot=alert-action]]:justify-center",
-          layout === "row" && (firstLine ? "items-start" : "items-center"),
+          layout === "wrap" &&
+            "flex-wrap [&_[data-slot=alert-action]]:min-w-0 [&_[data-slot=alert-action]]:flex-wrap [&_[data-slot=alert-action]]:justify-end",
+          layout !== "centered" && (firstLine ? "items-start" : "items-center"),
           layout === "row" &&
             firstLine &&
             !band &&
@@ -154,7 +157,11 @@ function Alert({
         )}
         {content.length > 0 && (
           <div
-            className={cn("flex min-w-0 flex-1 flex-col", surface === "tint" ? "gap-1" : "gap-0.5")}
+            className={cn(
+              "flex min-w-0 flex-1 flex-col",
+              layout === "wrap" && "basis-48",
+              surface === "tint" ? "gap-1" : "gap-0.5",
+            )}
           >
             {content}
           </div>
@@ -163,6 +170,7 @@ function Alert({
           <div
             className={cn(
               "flex shrink-0 items-center",
+              layout === "wrap" && "ms-auto max-w-full",
               layout === "centered"
                 ? "w-full justify-center"
                 : firstLine

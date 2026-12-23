@@ -11,6 +11,8 @@ import { zeropsMateAt, type ZeropsMateDirectory } from "../zerops/mateIdentities
 import type { WebMateVoice } from "../zerops/mateNoticeVoice";
 import type { ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { mateHealthBannerItem } from "./chat/MateHealthBanner";
+import { servicesNotBuiltBannerItem } from "./chat/ServicesNotBuiltBanner";
+import { useMateServicesNotBuilt } from "./zerops/MateServicesNotBuilt";
 import {
   environmentConnectionBannerItem,
   mateVoiceBannerItem,
@@ -21,7 +23,7 @@ export type EnvironmentUnavailableState = {
   readonly connection: EnvironmentConnectionPresentation;
 };
 
-/** The Mate's link and health banners over the composer (`systemComposerBannerItems` in `ConversationView`). */
+/** The banners of the Mate's link, its services that never built and its health, over the composer (`systemComposerBannerItems` in `ConversationView`). */
 export function useSystemComposerBannerItems({
   zeropsMates,
   environmentId,
@@ -46,6 +48,9 @@ export function useSystemComposerBannerItems({
   const healthRead = useAtomValue(
     mateHealthAtom(recoveryMate.kind === "mate" ? (recoveryMate.mate.projectId ?? "") : ""),
   );
+  const mateProjectId =
+    recoveryMate.kind === "mate" ? (recoveryMate.mate.projectId ?? undefined) : undefined;
+  const notBuilt = useMateServicesNotBuilt(mateProjectId);
   const systemComposerBannerItems = useMemo<ComposerBannerStackItem[]>(() => {
     const items: ComposerBannerStackItem[] = [];
     const unavailableConnection = activeEnvironmentUnavailableState?.connection ?? null;
@@ -73,6 +78,9 @@ export function useSystemComposerBannerItems({
         projects: <Link to="/zerops" />,
       });
       if (banner !== null) items.push(banner);
+      const notBuiltBanner =
+        mateProjectId === undefined ? null : servicesNotBuiltBannerItem(mateProjectId, notBuilt);
+      if (notBuiltBanner !== null) items.push(notBuiltBanner);
       const healthBanner = mateHealthBannerItem({
         name: routeMateAt.mate.name,
         read: healthRead,
@@ -98,6 +106,8 @@ export function useSystemComposerBannerItems({
     environmentId,
     mateLinkVoice,
     healthRead,
+    mateProjectId,
+    notBuilt,
     mateRecoveryAction.act,
     mateRecoveryAction.busy,
     mateRecoveryAction.feedback,

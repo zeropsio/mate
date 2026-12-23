@@ -19,6 +19,7 @@ import {
   ComposerBannerStack,
   type ComposerBannerStackItem,
 } from "~/components/chat/ComposerBannerStack";
+import { servicesNotBuiltBannerItem } from "~/components/chat/ServicesNotBuiltBanner";
 import { SidebarNewVersionPill } from "~/components/sidebar/SidebarNewVersionPill";
 import { Button } from "~/components/ui/button";
 import { TooltipProvider } from "~/components/ui/tooltip";
@@ -47,6 +48,33 @@ const REFUSED: ComposerBannerStackItem = {
     </Button>
   ),
 };
+
+const WORKER = {
+  name: "worker",
+  serviceId: "s-worker",
+  processId: "p-1",
+  code: "zeropsYamlSetupNotFound",
+};
+const SEARCH = {
+  name: "searchindexerworker",
+  serviceId: "s-search",
+  processId: "p-2",
+  code: "commandExec",
+};
+
+/** A service of the Mate's project that never built, over the composer: a reader with no Mate to ask. */
+function ServicesNotBuilt({
+  services,
+  label,
+  behind = [],
+}: {
+  readonly services: Parameters<typeof servicesNotBuiltBannerItem>[1];
+  readonly label: string;
+  readonly behind?: ReadonlyArray<ComposerBannerStackItem>;
+}) {
+  const item = servicesNotBuiltBannerItem("p-wren", services);
+  return <Composer items={[...(item === null ? [] : [item]), ...behind]} label={label} />;
+}
 
 function Composer({
   items,
@@ -140,6 +168,20 @@ function shown(name: string | null) {
       return conversationNotices();
     case "N-new-version":
       return <NewVersion />;
+    case "N-services-not-built":
+      return (
+        <TooltipProvider>
+          <div
+            className="flex min-h-screen flex-col items-center gap-10 bg-background p-4 text-foreground"
+            data-kit-state={`notice-stack/${name}`}
+          >
+            <ServicesNotBuilt label="One service" services={[WORKER]} />
+            <ServicesNotBuilt label="A cause nobody can read" services={[SEARCH]} />
+            <ServicesNotBuilt label="Several" services={[WORKER, SEARCH]} />
+            <ServicesNotBuilt behind={[CPU]} label="Over another notice" services={[WORKER]} />
+          </div>
+        </TooltipProvider>
+      );
     default:
       return undefined;
   }

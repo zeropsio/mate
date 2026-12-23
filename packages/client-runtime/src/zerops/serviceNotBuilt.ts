@@ -11,6 +11,14 @@ import { serviceStatusIn, type BareServiceWord, type ServiceStatus } from "./pla
 /** Why Zerops built nothing of a service, for the codes a person can read a cause in. */
 const WHY = new Map([["zeropsYamlSetupNotFound", "its code has no zerops.yaml setup for it"]]);
 
+/** "Its code has no zerops.yaml setup for it."; none where its code says nothing. */
+export function serviceNotBuiltWhy(service: {
+  readonly code?: string | undefined;
+}): string | undefined {
+  const why = WHY.get(service.code ?? "");
+  return why === undefined ? undefined : `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
+}
+
 /** "worker didn’t build: its code has no zerops.yaml setup for it."; no cause where its code says nothing. */
 export function serviceNotBuiltWords(service: {
   readonly name: string;

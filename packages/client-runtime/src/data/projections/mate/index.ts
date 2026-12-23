@@ -298,6 +298,9 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   equals: sameValue,
 };
 
+/** A service a Mate's project came with that Zerops never built. */
+export type MateServiceNotBuilt = HqMateFailedService;
+
 /** What HQ says of the services a placed Mate's project came with that Zerops did not build. */
 const failedServicesOf = (read: ProjectionReads, projectId: string) => {
   const placement = read.fact("placement", projectId);
@@ -314,7 +317,7 @@ const failedServicesOf = (read: ProjectionReads, projectId: string) => {
  */
 export const mateServicesNotBuilt: Projection<
   MateProjectKey,
-  ReadonlyArray<HqMateFailedService>
+  ReadonlyArray<MateServiceNotBuilt>
 > = {
   name: "mateServicesNotBuilt",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,

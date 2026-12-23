@@ -1312,7 +1312,10 @@ function ExistingMateComingPage({
     if (!current() || router.state.location.pathname !== sourcePath) return;
     const handOverId = fromBirth && destination !== null ? handingOver(place.thread) : undefined;
     try {
-      takeMateConversation(projectId)?.(place.thread);
+      takeMateConversation(
+        projectId,
+        place.kind === "in-place" ? place.thread : undefined,
+      )?.(place.thread);
       if (place.kind === "in-place") setDraftShown(place.draftId);
       else if (destination !== null)
         await navigate({
