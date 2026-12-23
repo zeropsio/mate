@@ -2,6 +2,7 @@
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { NodeId, ScreenHead, ScreenNode, ScreenTree, TextRange } from "./model.ts";
+import { BODY_LAYER, layerOf, nameOf, type NamingSource } from "./naming.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -143,6 +144,7 @@ export const readScreenSource = (text: string): ScreenSource => {
         text: wordsOf(child),
         typable: typable(child),
         label: "",
+        layer: BODY_LAYER,
         ...ranges,
       });
       visit(child, { id, content: contentOf(ranges), lastEnd: { value: ranges.startTag[1] } });
@@ -165,9 +167,10 @@ export const readScreenSource = (text: string): ScreenSource => {
     text: template ? null : body ? wordsOf(body) : null,
     typable: template ? false : body ? typable(body) : true,
     label: "body",
+    layer: BODY_LAYER,
   });
 
-  // Labels last: a part's label reads its own attributes, a text's its words.
+  // Names last: a name reads what its element holds (`naming.ts`).
   const labelled = new Map<NodeId, ScreenNode>();
   // Reading order: the body first, then every node as its start tag stands in the text.
   const ordered = [...nodes.values()].toSorted(
@@ -179,7 +182,11 @@ export const readScreenSource = (text: string): ScreenSource => {
       .map((child) =>
         child.nodeName === "#text"
           ? (child as DefaultTreeAdapterTypes.TextNode).value
-          : isElement(child) && child.tagName !== "script" && child.tagName !== "style"
+          : isElement(child) &&
+              child.tagName !== "script" &&
+              child.tagName !== "style" &&
+              // Words kept from a screen reader are drawn twice or are decoration: no name reads them.
+              !child.attrs.some((attr) => attr.name === "aria-hidden" && attr.value === "true")
             ? ` ${textOf(child)} `
             : "",
       )
@@ -188,15 +195,40 @@ export const readScreenSource = (text: string): ScreenSource => {
     const element = elements.get(node.id);
     return element === undefined ? (node.text ?? "") : textOf(element).replace(/\s+/g, " ").trim();
   };
+  const head: ScreenHead = template
+    ? { title: "", width: COMPONENT_CARD_WIDTH, height: null }
+    : readHead(document);
+  const words = new Map<NodeId, string>();
+  const naming: NamingSource = {
+    node: (id) => nodes.get(id),
+    words: (node) => {
+      let known = words.get(node.id);
+      if (known === undefined) words.set(node.id, (known = wordsIn(node)));
+      return known;
+    },
+    ownWords: (node) =>
+      elements
+        .get(node.id)
+        ?.childNodes.some(
+          (child) =>
+            child.nodeName === "#text" &&
+            (child as DefaultTreeAdapterTypes.TextNode).value.trim() !== "",
+        ) ?? false,
+    body: bodyId,
+    width: head.width,
+  };
   for (const node of ordered) {
-    labelled.set(node.id, node.id === bodyId ? node : { ...node, label: labelOf(node, wordsIn) });
+    labelled.set(
+      node.id,
+      node.id === bodyId
+        ? node
+        : { ...node, label: nameOf(node, naming), layer: layerOf(node, naming) },
+    );
   }
 
   return {
     tree: {
-      head: template
-        ? { title: "", width: COMPONENT_CARD_WIDTH, height: null }
-        : readHead(document),
+      head,
       body: bodyId,
       nodes: labelled,
     },
@@ -373,66 +405,6 @@ const typable = (element: Element): boolean =>
       child.tagName === "br" ||
       (INLINE_ELEMENTS.has(child.tagName) && typable(child)),
   );
-
-/** The longest name an element takes from its words, cut at a word with "…" after it. */
-const LABEL_WORDS = 24;
-
-const PLAIN_NAMES: ReadonlyArray<readonly [string, ReadonlySet<string>]> = [
-  ["Picture", new Set(["img", "picture", "svg", "video", "canvas", "image"])],
-  ["Button", new Set(["button"])],
-  ["Link", new Set(["a"])],
-  [
-    "Text",
-    new Set([
-      "p",
-      "h1",
-      "h2",
-      "h3",
-      "h4",
-      "h5",
-      "h6",
-      "span",
-      "label",
-      "blockquote",
-      "li",
-      "em",
-      "strong",
-      "b",
-      "i",
-      "small",
-      "figcaption",
-      "code",
-      "pre",
-      "q",
-      "cite",
-      "dt",
-      "dd",
-    ]),
-  ],
-];
-
-const cutWords = (words: string): string => {
-  const line = words.replace(/\s+/g, " ").trim();
-  if (line.length <= LABEL_WORDS) return line;
-  const cut = line.slice(0, LABEL_WORDS + 1);
-  const atWord = cut.lastIndexOf(" ");
-  return `${(atWord > LABEL_WORDS / 2 ? cut.slice(0, atWord) : cut.slice(0, LABEL_WORDS)).replace(/[\s,.;:·–-]+$/u, "")}…`;
-};
-
-/**
- * What a layers list and a pointing chip call an element: its `data-name`, its part, its words cut
- * to a short name, or a plain word for what it is (Text, Picture, Button, Link, Box). Never a tag.
- */
-const labelOf = (node: ScreenNode, wordsIn: (node: ScreenNode) => string): string => {
-  const named = node.attributes.get("data-name")?.trim();
-  if (named) return named;
-  if (node.tag.startsWith("x-")) return node.tag.slice(2);
-  const words = wordsIn(node);
-  if (words !== "") return cutWords(words);
-  if (node.tag === "input" && /^(button|submit|reset)$/u.test(node.attributes.get("type") ?? ""))
-    return "Button";
-  return PLAIN_NAMES.find(([, tags]) => tags.has(node.tag))?.[0] ?? "Box";
-};
 
 const readHead = (document: DefaultTreeAdapterTypes.Document): ScreenHead => {
   let title: string | null = null;

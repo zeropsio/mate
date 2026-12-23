@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { applyEdit } from "./edit.ts";
+import { layerChildren } from "./naming.ts";
 import { followNodes, readScreen } from "./tree.ts";
 
 // witness: packages/shared/src/design/tree.ts | startsTag(text, location.startTag.startOffset, child.tagName) && → true &&
@@ -70,18 +71,91 @@ it("DSG-TEMPLATE: A component's file, one template and nothing else, reads as a 
   expect([...screen.nodes.values()].map((node) => node.tag)).toEqual(["body", "p"]);
 });
 
-// witness: packages/shared/src/design/tree.ts | ?? "Box"; → ?? node.tag;
-it("DSG-NAME: An element is named by its data-name, its part, else its words cut short, else by what it is (Text, Picture, Button, Link, Box), never by its tag; breaks: a chip or a layer says h1 or div where the person sees a headline or a box", () => {
+// witness: packages/shared/src/design/naming.ts | return alt || label || file || "Picture"; → return file || alt || label || "Picture";
+it("DSG-NAME: An element is named by the name it was given, its component, its words when it is words, a picture's alt before its file, else by what it is (Icon, Picture), never by its tag; breaks: a chip or a layer says h1 or img where the person sees a headline or a picture of beans", () => {
   const tree = readScreen(
-    '<title>Home</title><body><h1>Slow coffee, <em>by post.</em> Every week</h1><img src="a.png"><div></div><a>Shop</a><section data-name="Hero"><p>Hi</p></section></body>',
+    '<title>Home</title><body><h1>Slow coffee, <em>by post.</em> Every week</h1><img src="assets/hero-2.png?v=3"><img src="a.png" alt="Beans in a jar"><x-bean-card></x-bean-card><section data-name="Offer"><p>Hi</p></section><svg class="size-4"></svg></body>',
   );
   expect([...tree.nodes.values()].slice(1).map((node) => node.label)).toEqual([
-    "Slow coffee, by post…",
+    "Slow coffee, by post. Every week",
     "by post.",
-    "Picture",
-    "Box",
-    "Shop",
-    "Hero",
+    "hero-2.png",
+    "Beans in a jar",
+    "Bean card",
+    "Offer",
     "Hi",
+    "Icon",
+  ]);
+});
+
+const PAGE = `<title>Home</title><body>
+<header><div class="mx-auto flex"><a>Fernwood</a><nav><a>Shop</a><a>Care</a></nav></div></header>
+<main>
+  <section><div><h1>Plants that stay</h1><p>Grown slowly.</p><div class="flex gap-3"><button>Shop</button><a>Find yours</a></div></div></section>
+  <section><h2>Bestsellers</h2><div class="grid grid-cols-3"><div class="border p-4"><h3>Fig</h3><p>64</p></div><div class="border p-4"><h3>Fern</h3><p>32</p></div><div class="border p-4"><h3>Pot</h3><p>18</p></div></div></section>
+</main>
+<footer><p>Free delivery</p></footer>
+</body>`;
+
+// witness: packages/shared/src/design/naming.ts | if (heading?.tag === "h1") return "Hero"; → if (heading?.tag === "h2") return "Hero";
+it("DSG-NAME-PLACE: A container is named by its part of the page: its tag or role, the block that holds the headline, its own heading as a title, what it holds and how it lays it out, never by the words inside it run together; breaks: three rows in a row read the same glued sentence and nobody can tell the navigation from the hero", () => {
+  const tree = readScreen(PAGE);
+  const held = [...tree.nodes.values()].filter((node) => node.children.length > 0).slice(1);
+  expect(held.map((node) => `${node.tag} ${node.label}`)).toEqual([
+    "header Header",
+    "div Row",
+    "nav Navigation",
+    "main Content",
+    "section Hero",
+    "div Group",
+    "div Buttons",
+    "section Bestsellers",
+    "div Grid of 3",
+    "div Card",
+    "div Card",
+    "div Card",
+    "footer Footer",
+  ]);
+});
+
+// witness: packages/shared/src/design/naming.ts | node.children.length === 1 && plain(node, source, PLAIN); → node.children.length >= 1 && plain(node, source, PLAIN);
+it("DSG-FOLD: A list of the page leaves out a box that only stands around one element, or is all a named part holds, and has no name, paint or place of its own, and the runs inside a text; a box that is kept (the selected one) shows; breaks: a heading sits five rows deep under boxes nobody drew, or the box a person just selected is nowhere in the list", () => {
+  const tree = readScreen(
+    `<body><header><div class="mx-auto flex"><a>Fernwood</a><nav><a>Shop</a><a>Care</a></nav></div></header><section><div class="mx-auto"><div class="px-6"><h2>Care <em>guides</em></h2><p>Water weekly.</p></div></div></section><div class="bg-white p-4"><div><p>One</p><p>Two</p></div><p>Free delivery</p></div></body>`,
+  );
+  const rows = (node: string, kept: ReadonlyArray<string> = []) =>
+    layerChildren(tree, node, { everything: false, kept: new Set(kept) }).map(
+      (id) => `${tree.nodes.get(id)!.tag} ${tree.nodes.get(id)!.label}`,
+    );
+  const idOf = (tag: string, at = 0) =>
+    [...tree.nodes.values()].filter((node) => node.tag === tag)[at]!.id;
+  expect(rows(tree.body)).toEqual(["header Header", "section Care guides", "div Section"]);
+  expect(rows(idOf("header"))).toEqual(["a Fernwood", "nav Navigation"]);
+  expect(rows(idOf("section"))).toEqual(["h2 Care guides", "p Water weekly."]);
+  expect(rows(idOf("div", 3))).toEqual(["div Text block", "p Free delivery"]);
+  expect(rows(idOf("h2"))).toEqual([]);
+  expect(rows(idOf("header"), [idOf("div")])).toEqual(["div Row"]);
+  expect(layerChildren(tree, idOf("header"), { everything: true, kept: new Set() })).toEqual([
+    idOf("div"),
+  ]);
+});
+
+// witness: packages/shared/src/design/naming.ts | if (max ? width >= px : width < px) return null; → if (max ? width >= px : width > px) return null;
+it("DSG-MARK: An element's mark is read from its classes as they apply on a screen of its width: a row, a column, a grid, placed by itself, not drawn; breaks: a phone screen's stacked menu wears the desktop's row mark, and what the phone hides looks drawn", () => {
+  const body =
+    '<body><div class="flex flex-col md:flex-row"><p>a</p><img></div><div class="hidden md:grid"><p>a</p><img></div><div class="absolute grid"><p>a</p><img></div></body>';
+  const marks = (width: number) =>
+    [...readScreen(`<meta name="viewport" content="width=${width}">${body}`).nodes.values()]
+      .filter((node) => node.tag === "div")
+      .map((node) => [node.layer.kind, node.layer.undrawn, node.layer.absolute]);
+  expect(marks(390)).toEqual([
+    ["column", false, false],
+    ["group", true, false],
+    ["grid", false, true],
+  ]);
+  expect(marks(1440)).toEqual([
+    ["row", false, false],
+    ["grid", false, false],
+    ["grid", false, true],
   ]);
 });

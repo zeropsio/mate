@@ -5,6 +5,8 @@
  */
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
+import { PRESS_ATTRIBUTES } from "./io/play.ts";
+
 import { PARTS_FOLDER } from "./format.ts";
 import type { DesignPart, PartProp } from "./model.ts";
 import { isElement } from "./tree.ts";
@@ -168,13 +170,30 @@ export interface Expansion {
 
 /**
  * Puts an instance's part in its place: props filled, slots filled with the instance's children
- * (or the slot's own fallback), the instance's `class` and `style` on the part's root.
+ * (or the slot's own fallback), the instance's `class`, `style` and press (`io/play.ts`) on the
+ * part's root.
  */
-export const expandInstance = (instance: Element, partText: string): Expansion => {
+export const expandInstance = (
+  instance: Element,
+  partText: string,
+  options: {
+    /**
+     * A variable's value in the theme shown: a prop set to `var(--button-look)` takes it, so a
+     * variant can follow the theme (solid in the base, ghost in the dark).
+     */
+    readonly variable?: (name: string) => string | null;
+    /** What stands in a place for content left empty with no fallback: the canvas's drop spot. */
+    readonly emptyPlace?: (slot: string) => ChildNode | null;
+  } = {},
+): Expansion => {
   const template = templateOf(partText);
   const props = new Map<string, string>();
   for (const prop of template.attrs.map((a) => propOf(a.name, a.value))) {
-    props.set(prop.name, attribute(instance, prop.name) ?? prop.fallback);
+    const given = attribute(instance, prop.name);
+    const pointed = given === undefined ? null : /^var\(\s*(--[\w-]+)\s*\)$/.exec(given.trim());
+    const value = pointed === null ? given : options.variable?.(pointed[1]!);
+    // A word variable's quotes are its CSS, not its value.
+    props.set(prop.name, value == null ? prop.fallback : value.replace(/^(["'])(.*)\1$/s, "$2"));
   }
 
   const byslot = new Map<string, ChildNode[]>();
@@ -212,7 +231,13 @@ export const expandInstance = (instance: Element, partText: string): Expansion =
           }
         } else {
           fill(child);
-          for (const node of child.childNodes) {
+          const fallback = child.childNodes.some(
+            (node) =>
+              isElement(node) ||
+              (node.nodeName === "#text" && (node as TextNode).value.trim() !== ""),
+          );
+          const spot = fallback ? null : (options.emptyPlace?.(name) ?? null);
+          for (const node of spot === null ? child.childNodes : [spot]) {
             node.parentNode = parent;
             next.push(node);
           }
@@ -245,6 +270,11 @@ export const expandInstance = (instance: Element, partText: string): Expansion =
     if (style) {
       const base = attribute(root, "style")?.trim().replace(/;?$/, ";");
       setAttribute(root, "style", base ? `${base} ${style}` : style);
+    }
+    // What a press on the instance does in a prototype is the drawn root's to do.
+    for (const name of PRESS_ATTRIBUTES) {
+      const value = attribute(instance, name);
+      if (value !== undefined && !props.has(name)) setAttribute(root, name, value);
     }
   }
   return { nodes: holder.childNodes, slotted };
@@ -305,17 +335,7 @@ export const partVariants = (
   return varying?.choices?.slice(1).map((value) => ({ prop: varying.name, value })) ?? [];
 };
 
-/**
- * A component's or a prop's name as words a person reads: `bean-card` → `Bean card`, `isOpen` →
- * `Is open`. The one wording the column, the canvas, the layers and the inspector use.
- */
-export const partWords = (name: string): string => {
-  const words = name
-    .replace(/[-_]+/g, " ")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .trim();
-  return words === "" ? name : `${words[0]!.toUpperCase()}${words.slice(1)}`;
-};
+export { partWords } from "./naming.ts";
 
 /** Whether a class sets a property, any variant before it aside: an instance's own look, named. */
 export const classSets = (theme: string | null, token: string, property: string): boolean => {

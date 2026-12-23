@@ -2,10 +2,13 @@
  * The page a screen's file draws: its theme, its parts put in and its files' addresses resolved.
  * The canvas, the picture an agent takes and every export use this one page, so they cannot differ.
  */
-import { serialize, type DefaultTreeAdapterTypes } from "parse5";
+import { html, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { NodeId } from "./model.ts";
-import { expandInstance, fillDefaults, partFileOf, partNameOf, partVariants } from "./parts.ts";
+import { expandInstance, fillDefaults, partNameOf, partTextOf, partVariants } from "./parts.ts";
+import { CODE_SCRIPT_TYPE, codeFilesIn, GRAIN_ATTRIBUTE, readCodeHead } from "./shaders/code.ts";
+import { PAINT_RUNTIME } from "./shaders/runtime.ts";
+import { readTokens } from "./tokens.ts";
 import { isElement, readScreenSource } from "./tree.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -18,11 +21,29 @@ export const NODE_ATTRIBUTE = "data-node";
 /** Set on an instance whose part uses itself, at the place the drawing stopped: names that part. */
 export const PART_CYCLE_ATTRIBUTE = "data-part-cycle";
 
+/** The design a design uses as its library, as compose reads it: its components and its theme. */
+export interface ComposeLibrary {
+  /** `parts/button.html` → its text. */
+  readonly parts: ReadonlyMap<string, string>;
+  readonly theme: string | null;
+  /** Its shaders and scripts, for a component of it that names one. */
+  readonly code?: ReadonlyMap<string, string>;
+  /** A file of the library as the page can load it: its components' pictures are its own. */
+  readonly assetUrl: (file: string) => string | null;
+}
+
 export interface ComposeInput {
   readonly text: string;
   readonly theme: string | null;
   /** `parts/button.html` → its text. */
   readonly parts: ReadonlyMap<string, string>;
+  /** Its library, whose components draw what its own parts lack and whose theme comes first. */
+  readonly library?: ComposeLibrary | null;
+  /**
+   * The design's shaders and scripts, `shaders/aurora.glsl` → its text: each one the page names
+   * travels in it, for its paint runtime. Missing: an element that names one says so on the page.
+   */
+  readonly code?: ReadonlyMap<string, string>;
   /** A file of the design as the page can load it; null leaves the reference as it stands. */
   readonly assetUrl: (file: string) => string | null;
   /** Where the page loads Tailwind's browser build from. */
@@ -53,6 +74,26 @@ export interface ComposedScreen {
   readonly drawnBy: ReadonlyMap<NodeId, string>;
 }
 
+/** Where the canvas draws an instance's empty place for content: a spot to drop a component into. */
+export const EMPTY_PLACE_ATTRIBUTE = "data-empty-place";
+
+/**
+ * The spot itself, in the canvas's page only (an export draws nothing there): hidden, so it takes
+ * no room, until the frame shows it where a component can be dropped (a drag under way, the
+ * selected instance).
+ */
+const emptyPlace = (slot: string): Element => ({
+  nodeName: "span",
+  tagName: "span",
+  attrs: [
+    { name: EMPTY_PLACE_ATTRIBUTE, value: slot },
+    { name: "hidden", value: "" },
+  ],
+  namespaceURI: html.NS.HTML,
+  childNodes: [],
+  parentNode: null,
+});
+
 /** A component's card: its own content, then each other variant, side by side. */
 const COMPONENT_CARD_CLASS = "flex flex-wrap items-start gap-10 p-10";
 
@@ -80,6 +121,20 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       }
     : fileRoot;
   const resolve = resolver(input.assetUrl);
+  const library = input.library ?? null;
+  // A prop set to a variable takes its value in the theme it stands in: the page's, or the one an
+  // element around it sets (data-theme). The library's variables come first, the design's own win.
+  const tokens = new Map(
+    [...readTokens(library?.theme ?? "").tokens, ...readTokens(input.theme ?? "").tokens].map(
+      (token) => [token.name, token],
+    ),
+  );
+  const variableIn = (theme: string | null) => (name: string) => {
+    const token = tokens.get(name);
+    if (token === undefined) return null;
+    return (theme ? token.themes[theme] : undefined) ?? (token.value || null);
+  };
+  const resolveInLibrary = library === null ? resolve : resolver(library.assetUrl);
 
   const missing = new Set<string>();
   const drawnBy = new Map<NodeId, string>();
@@ -88,6 +143,10 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     /** Inside a part's drawing, every element answers for the screen's instance. */
     readonly owner: NodeId | null;
     readonly parts: ReadonlyArray<string>;
+    /** Inside a library's component, its components and its pictures are the library's. */
+    readonly within: "own" | "library";
+    /** The theme it stands in: the page's, else the nearest data-theme around it. */
+    readonly theme: string | null;
   }
   const slottedIn = new Map<ChildNode, Context>();
 
@@ -103,14 +162,19 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         next.push(child);
         continue;
       }
-      resolveElement(child, resolve);
+      resolveElement(child, own.within === "library" ? resolveInLibrary : resolve);
       const id = own.owner ?? idOf.get(child) ?? null;
+      const theme = attributeOf(child, "data-theme") ?? own.theme;
       const name = partNameOf(child.tagName);
-      const partText = name === null ? undefined : input.parts.get(partFileOf(name));
+      const found =
+        name === null
+          ? undefined
+          : partTextOf(name, input.parts, library?.parts ?? null, own.within);
+      const partText = found?.text;
       if (name !== null && partText === undefined) missing.add(name);
       if (name === null || partText === undefined) {
         mark(child, id);
-        draw(child, own);
+        draw(child, { ...own, theme });
         next.push(child);
         continue;
       }
@@ -122,13 +186,16 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         continue;
       }
       if (own.owner === null && id !== null) drawnBy.set(id, name);
-      const expansion = expandInstance(child, partText);
+      const expansion = expandInstance(child, partText, {
+        variable: variableIn(theme),
+        ...(input.marked ? { emptyPlace } : {}),
+      });
       for (const node of expansion.slotted) slottedIn.set(node, own);
       const holder: DefaultTreeAdapterTypes.DocumentFragment = {
         nodeName: "#document-fragment",
         childNodes: [...expansion.nodes],
       };
-      draw(holder, { owner: id, parts: [...own.parts, name] });
+      draw(holder, { owner: id, parts: [...own.parts, name], within: found!.from, theme });
       for (const node of holder.childNodes) {
         node.parentNode = parent;
         next.push(node);
@@ -173,11 +240,21 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     bodyElement.childNodes = [own, ...variants];
     // The card itself answers for the template: its props are the body's.
     mark(bodyElement, source.tree.body);
-    draw(bodyElement, { owner: null, parts: [] });
+    draw(bodyElement, {
+      owner: null,
+      parts: [],
+      within: "own",
+      theme: attributeOf(bodyElement, "data-theme") ?? input.showTheme ?? null,
+    });
   } else if (bodyElement) {
     resolveElement(bodyElement, resolve);
     mark(bodyElement, source.tree.body);
-    draw(bodyElement, { owner: null, parts: [] });
+    draw(bodyElement, {
+      owner: null,
+      parts: [],
+      within: "own",
+      theme: attributeOf(bodyElement, "data-theme") ?? input.showTheme ?? null,
+    });
   }
 
   // The file's own head: its styles join the theme's, its scripts and stylesheets stay.
@@ -211,11 +288,22 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       imports.push(statement.trim());
       return "";
     });
-  const theme = takeImports(input.theme ?? "");
+  // A shader or script reads the theme's variables itself (`var(--color-brand)`): every one is
+  // written out, not only those a class uses.
+  const drawn = bodyElement ? serialize(bodyElement) : "";
+  const codeFiles = codeFilesIn(drawn);
+  const asWritten = (css: string) =>
+    codeFiles.length > 0 ? css.replace(/@theme\s*\{/g, "@theme static {") : css;
+  const theme = asWritten(takeImports(input.theme ?? ""));
+  // The library's variables come first, so the design's own value of the same one wins; Tailwind
+  // and the dark variant are said once, for both.
+  const libraryTheme = asWritten(takeImports(library?.theme ?? ""));
+  const both = `${libraryTheme}\n${theme}`;
   const styles = [
-    TAILWIND_IMPORT.test(theme) ? null : '@import "tailwindcss";',
+    TAILWIND_IMPORT.test(both) ? null : '@import "tailwindcss";',
+    resolveCss(libraryTheme, resolveInLibrary).trim() || null,
     resolveCss(theme, resolve).trim() || null,
-    DARK_VARIANT.test(theme)
+    DARK_VARIANT.test(both)
       ? null
       : '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));',
     ...ownStyles.map((css) => resolveCss(takeImports(css), resolve).trim() || null),
@@ -227,7 +315,23 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const bodyAttributes: Record<string, string> = {};
   for (const attribute of bodyElement?.attrs ?? [])
     bodyAttributes[attribute.name] = attribute.value;
-  const body = bodyElement ? serialize(bodyElement) : "";
+  // Code the page names rides at the body's end, so a page changed in place gets its new text too.
+  const code = codeFiles
+    .map((file) => {
+      const text = input.code?.get(file) ?? library?.code?.get(file);
+      if (text === undefined) return "";
+      const inputs = readCodeHead(file, text).inputs.map(({ name, kind, fallback, choices }) => ({
+        name,
+        kind,
+        fallback,
+        choices,
+      }));
+      return `<script type="${CODE_SCRIPT_TYPE}" data-file="${escapeAttribute(file)}" data-inputs="${escapeAttribute(JSON.stringify(inputs))}">${text.replace(/<\/script/gi, "<\\/script")}</script>`;
+    })
+    .join("");
+  const body = drawn + code;
+  // The canvas's pages always carry the paint runtime: a shader may be added to one already open.
+  const painted = input.marked || codeFiles.length > 0 || drawn.includes(`${GRAIN_ATTRIBUTE}=`);
 
   const htmlAttributes = (html?.attrs ?? []).filter((attribute) => attribute.name !== "data-theme");
   if (input.showTheme) htmlAttributes.push({ name: "data-theme", value: input.showTheme });
@@ -249,6 +353,8 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     ...headKept,
     "</head>",
     `<body${attributesText(bodyElement?.attrs ?? [])}>${body}${
+      painted ? `<script>${PAINT_RUNTIME.replace(/<\/script/gi, "<\\/script")}</script>` : ""
+    }${
       input.script === undefined
         ? ""
         : `<script>${input.script.replace(/<\/script/gi, "<\\/script")}</script>`
@@ -263,6 +369,9 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     drawnBy,
   };
 };
+
+const attributeOf = (element: Element, name: string): string | null =>
+  element.attrs.find((attribute) => attribute.name === name)?.value ?? null;
 
 const escapeText = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -325,6 +434,7 @@ const resolveElement = (element: Element, resolve: (reference: string) => string
     else if (name === "href" && HREF_ELEMENTS.has(element.tagName.toLowerCase())) {
       attribute.value = resolve(attribute.value);
     } else if (name === "style") attribute.value = resolveCss(attribute.value, resolve);
+    else if (name === "class") attribute.value = resolveClassUrls(attribute.value, resolve);
   }
   if (element.tagName === "style") {
     for (const child of element.childNodes) {
@@ -342,6 +452,13 @@ const resolveSrcset = (value: string, resolve: (reference: string) => string) =>
       return match ? `${match[1]}${resolve(match[2]!)}${match[3]}` : candidate;
     })
     .join(",");
+
+/** A picture an arbitrary class names (`bg-[url(assets/hero.png)]`), as the page can load it. */
+const resolveClassUrls = (classes: string, resolve: (reference: string) => string) =>
+  classes.replace(/\burl\((["']?)([^"')\]\s]*)\1\)/g, (whole, quote: string, reference: string) => {
+    const resolved = resolve(reference);
+    return resolved === reference ? whole : `url(${quote}${resolved}${quote})`;
+  });
 
 const resolveCss = (css: string, resolve: (reference: string) => string) =>
   css.replace(/url\(\s*(["']?)([^"')]*)\1\s*\)/g, (whole, quote: string, reference: string) => {

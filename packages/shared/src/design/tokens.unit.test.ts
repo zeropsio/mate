@@ -97,3 +97,19 @@ it("DSG-TOKEN-APP: An app's stylesheet, its :root and its .dark as a theme, brin
   });
   expect(themeDifferences(brought, app)).toEqual([]);
 });
+
+// witness: packages/shared/src/design/tokens.ts | if (target === null || seen.has(target) || !found.has(target)) → if (true)
+it("DSG-TOKEN-KINDS: A variable reads as a word when quoted, as an on/off when it asks a yes or no in 1 or 0, and one that points at another as that one's kind; breaks: an alias of a colour shows as Other and takes no colour picker", () => {
+  const theme = `@theme {\n  --brand: #2f6f4f;\n  --action: var(--brand);\n  --loop-a: var(--loop-b);\n  --loop-b: var(--loop-a);\n  --label-sale: "Sale";\n  --show-badge: 1;\n  --columns: 3;\n}\n`;
+  expect(
+    Object.fromEntries(readTokens(theme).tokens.map((token) => [token.name, token.kind])),
+  ).toEqual({
+    "--brand": "color",
+    "--action": "color",
+    "--loop-a": "other",
+    "--loop-b": "other",
+    "--label-sale": "word",
+    "--show-badge": "switch",
+    "--columns": "number",
+  });
+});

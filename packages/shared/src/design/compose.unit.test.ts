@@ -33,7 +33,7 @@ it("DSG-PARTS: An instance draws its part with its props and slots, its own clas
   expect(out.live.body.replace(/\s+/g, " ").trim()).toBe(
     [
       '<button class="rounded mt-4" data-variant="ghost" data-node="n1"><b slot="icon" data-node="n2">*</b>Go</button>',
-      '<section data-node="n3"><h2 data-node="n3">A &amp; B</h2><p data-node="n4">In</p> <button class="rounded" data-variant="solid" data-node="n3">Save</button> </section>',
+      '<section data-node="n3"><h2 data-node="n3">A &amp; B</h2><p data-node="n4">In</p> <button class="rounded" data-variant="solid" data-node="n3"><span data-empty-place="icon" hidden="" data-node="n3"></span>Save</button> </section>',
       '<div data-node="n5"><x-loop data-part-cycle="loop" data-node="n5"></x-loop></div>',
       '<x-none data-node="n6"></x-none>',
     ].join(" "),
@@ -96,4 +96,63 @@ it("DSG-PART-LOOKUP: A component is drawn from the design's own file first, else
   });
   expect(partTextOf("nav", own, library)).toBeUndefined();
   expect(partTextOf("card", own, null)).toBeUndefined();
+});
+
+// witness: packages/shared/src/design/compose.ts | return (theme ? token.themes[theme] : undefined) ?? (token.value || null); → return token.value || null;
+it("DSG-THEMED-VARIANT: A component's variant set to a word variable follows the theme the page shows, and falls back to its default where the variable has no value; breaks: a dark screen draws the base theme's variant", () => {
+  const theme = `@theme {\n  --button-look: "solid";\n}\n[data-theme="dark"] {\n  --button-look: "ghost";\n}\n`;
+  const screen = `<body><x-button variant="var(--button-look)">Go</x-button><x-button variant="var(--nothing)">Stop</x-button></body>`;
+  const variants = (showTheme: string | null) =>
+    [
+      ...composeScreen({
+        text: screen,
+        theme,
+        parts,
+        assetUrl: () => null,
+        tailwindUrl: "/tw.js",
+        marked: false,
+        showTheme,
+      }).live.body.matchAll(/data-variant="(\w+)"/g),
+    ].map((match) => match[1]);
+  expect(variants(null)).toEqual(["solid", "solid"]);
+  expect(variants("dark")).toEqual(["ghost", "solid"]);
+});
+
+// witness: packages/shared/src/design/compose.ts | ...(input.marked ? { emptyPlace } : {}), → ...{},
+it("DSG-EMPTY-PLACE: On the canvas an instance's empty place for content, one with no fallback of its own, stands as a hidden spot named by its place, answering for the instance, which the frame shows while a component can be dropped there; an export draws nothing there; breaks: an empty nav's actions has nowhere to drop a button", () => {
+  const nav = new Map([
+    ...parts,
+    ["parts/nav.html", `<template><nav><b>Shop</b><slot name="actions"></slot></nav></template>`],
+  ]);
+  const screen = `<body><x-nav></x-nav></body>`;
+  const drawn = (marked: boolean) =>
+    composeScreen({
+      text: screen,
+      theme: null,
+      parts: nav,
+      assetUrl: () => null,
+      tailwindUrl: "/tw.js",
+      marked,
+    }).live.body;
+  expect(drawn(true)).toContain('<span data-empty-place="actions" hidden=""');
+  expect(drawn(true)).toMatch(/data-empty-place="actions"[^>]*data-node="n1"/);
+  expect(drawn(false)).not.toContain("data-empty-place");
+});
+
+// witness: packages/shared/src/design/compose.ts | const theme = attributeOf(child, "data-theme") ?? own.theme; → const theme = own.theme;
+it("DSG-FRAME-THEME: A frame set to a theme chooses the variants bound to it of every instance it holds, while the page around it keeps its own; breaks: a dark card on a light page draws its buttons light", () => {
+  const theme = `@theme {\n  --button-look: "solid";\n}\n[data-theme="dark"] {\n  --button-look: "ghost";\n}\n`;
+  const screen = `<body><x-button variant="var(--button-look)">Light</x-button><section data-theme="dark"><x-button variant="var(--button-look)">Dark</x-button></section></body>`;
+  const body = composeScreen({
+    text: screen,
+    theme,
+    parts,
+    assetUrl: () => null,
+    tailwindUrl: "/tw.js",
+    marked: false,
+  }).live.body;
+  expect([...body.matchAll(/data-variant="(\w+)"/g)].map((match) => match[1])).toEqual([
+    "solid",
+    "ghost",
+  ]);
 });

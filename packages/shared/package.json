@@ -539,6 +539,34 @@
     "./design/guide": {
       "types": "./src/design/guide.ts",
       "import": "./src/design/guide.ts"
+    },
+    "./design/shaders/code": {
+      "types": "./src/design/shaders/code.ts",
+      "import": "./src/design/shaders/code.ts"
+    },
+    "./design/shaders/gallery": {
+      "types": "./src/design/shaders/gallery.ts",
+      "import": "./src/design/shaders/gallery.ts"
+    },
+    "./design/shaders/runtime": {
+      "types": "./src/design/shaders/runtime.ts",
+      "import": "./src/design/shaders/runtime.ts"
+    },
+    "./design/shaders/prelude": {
+      "types": "./src/design/shaders/prelude.ts",
+      "import": "./src/design/shaders/prelude.ts"
+    },
+    "./design/shaders/painter": {
+      "types": "./src/design/shaders/painter.ts",
+      "import": "./src/design/shaders/painter.ts"
+    },
+    "./design/scripts/gallery": {
+      "types": "./src/design/scripts/gallery.ts",
+      "import": "./src/design/scripts/gallery.ts"
+    },
+    "./design/io/*": {
+      "types": "./src/design/io/*.ts",
+      "import": "./src/design/io/*.ts"
     }
   },
   "scripts": {

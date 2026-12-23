@@ -197,6 +197,258 @@ const ENTRIES: ReadonlyArray<StyleEntry> = [
     tags: ["japanese", "minimal", "hospitality", "booking", "serif", "light"],
     load: () => import("./styles/ma.ts"),
   },
+  {
+    id: "atelier",
+    name: "Atelier",
+    line: "A fashion house's lookbook: towering Didone, black and bone, pictures cropped full bleed and one red for the season. For fashion, design studios and luxury retail.",
+    tags: ["editorial", "luxury", "fashion", "serif", "light"],
+    load: () => import("./styles/atelier.ts"),
+  },
+  {
+    id: "letterpress",
+    name: "Letterpress",
+    line: "A personal newsletter pressed into cotton paper: one Garamond column, Fell small capitals, fleurons and a red drop cap. For essays, letters and newsletters.",
+    tags: ["editorial", "long read", "newsletter", "serif", "calm", "light"],
+    load: () => import("./styles/letterpress.ts"),
+  },
+  {
+    id: "white-cube",
+    name: "White Cube",
+    line: "A museum catalogue: works alone in white space, wall labels with accession numbers, rooms by year. For galleries, museums and portfolios.",
+    tags: ["minimal", "editorial", "museum", "whitespace", "light"],
+    load: () => import("./styles/white-cube.ts"),
+  },
+  {
+    id: "gridfield",
+    name: "Gridfield",
+    line: "An energy co-op's live board: field green at night, sun, wind and grid in their own colours, every figure with its unit. For energy, climate and utility dashboards.",
+    tags: ["technical", "data", "energy", "dashboard", "night-first", "dark"],
+    load: () => import("./styles/gridfield.ts"),
+  },
+  {
+    id: "arcade",
+    name: "Arcade",
+    line: "An arcade cabinet: pixel titles on an 8 px grid, hard offset shadows, sprites built from squares, INSERT COIN. For games and game studios.",
+    tags: ["playful", "retro", "pixel", "games", "night-first", "dark"],
+    load: () => import("./styles/arcade.ts"),
+  },
+  {
+    id: "almanac",
+    name: "Almanac",
+    line: "A farmer's almanac: two inks on old paper, double-ruled boxes, tables of days with moons and advice. For gardening, seasonal guides and local calendars.",
+    tags: ["editorial", "illustrated", "nature", "serif", "calm", "light"],
+    load: () => import("./styles/almanac.ts"),
+  },
+  {
+    id: "bauhaus",
+    name: "Bauhaus",
+    line: "A school poster of 1927: red square, yellow triangle, blue circle, thick black bars and lower-case Futura. For schools, events and cultural programmes.",
+    tags: ["bold", "swiss", "geometric", "events", "light"],
+    load: () => import("./styles/bauhaus.ts"),
+  },
+  {
+    id: "memphis",
+    name: "Memphis",
+    line: "An 80s party: pastels outlined in black, squiggles and confetti, cards tilted, hard shadows. For nightlife, food and youthful brands.",
+    tags: ["playful", "bold", "events", "illustrated", "light"],
+    load: () => import("./styles/memphis.ts"),
+  },
+  {
+    id: "terminal",
+    name: "Terminal",
+    line: "A TUI in the browser: one monospace on a character grid, boxed panes titled in their border, inverted selection, a status bar. For developer tools and CLIs.",
+    tags: ["technical", "developer", "code", "monospace", "night-first", "dark"],
+    load: () => import("./styles/terminal.ts"),
+  },
+  {
+    id: "nordic",
+    name: "Nordic",
+    line: "Home goods in daylight: oat, birch and wool grey, products on soft rounded plinths, one pine green to act. For interiors and calm commerce.",
+    tags: ["calm", "commerce", "home", "whitespace", "light"],
+    load: () => import("./styles/nordic.ts"),
+  },
+  {
+    id: "zine",
+    name: "Zine",
+    line: "A photocopied zine: cut-out headline blocks, tilted scraps held with tape, typewriter text and orange marker. For music scenes, communities and DIY projects.",
+    tags: ["bold", "print", "community", "collage", "light"],
+    load: () => import("./styles/zine.ts"),
+  },
+  {
+    id: "orbit",
+    name: "Orbit",
+    line: "A launch page at night: thin type, a planet drawn in one gradient with its rings, specs in mono with units, one cyan. For space, deep tech and hardware launches.",
+    tags: ["technical", "launch", "startup", "night-first", "dark"],
+    load: () => import("./styles/orbit.ts"),
+  },
+  {
+    id: "apothecary",
+    name: "Apothecary",
+    line: "A botanical shop: every product a double-bordered label with its Latin name, bottles in sage and amber, dotted ingredient lists. For herbal, skincare and tea shops.",
+    tags: ["craft", "commerce", "botanical", "serif", "warm", "light"],
+    load: () => import("./styles/apothecary.ts"),
+  },
+  {
+    id: "cartography",
+    name: "Cartography",
+    line: "An atlas plate: the map is the hero, drawn with contours, condensed place labels, a scale bar and one red route. For travel, outdoor and place-based guides.",
+    tags: ["editorial", "map", "travel", "illustrated", "light"],
+    load: () => import("./styles/cartography.ts"),
+  },
+  {
+    id: "statute",
+    name: "Statute",
+    line: "A legal text people can read: numbered clauses in a rail, a plain-language note beside each, amendments marked in amber. For terms, policies, contracts and rules.",
+    tags: ["plain language", "accessible", "legal", "documentation", "light"],
+    load: () => import("./styles/statute.ts"),
+  },
+  {
+    id: "cloud",
+    name: "Cloud",
+    line: "A soft product launch: a pastel glow behind the hero, frosted panels, a drawn app window and one violet. For SaaS and modern software products.",
+    tags: ["calm", "product", "saas", "startup", "light"],
+    load: () => import("./styles/cloud.ts"),
+  },
+  {
+    id: "wireframe",
+    name: "Wireframe",
+    line: "A hand-drawn wireframe: grey lines with uneven corners, crossed boxes for pictures, one blue for links, yellow notes for the team. For early product thinking.",
+    tags: ["playful", "sketch", "product", "illustrated", "light"],
+    load: () => import("./styles/wireframe.ts"),
+  },
+  {
+    id: "poster",
+    name: "Poster",
+    line: "A type poster: words in a condensed face run off the page, acid yellow and black only, facts in a single band. For protests, festivals and bold campaigns.",
+    tags: ["bold", "high contrast", "events", "poster", "light"],
+    load: () => import("./styles/poster.ts"),
+  },
+  {
+    id: "diner",
+    name: "Diner",
+    line: "A 1950s roadside diner: a script sign, cherry, teal and mustard on cream, checkerboard strips and priced lists with leaders. For restaurants, cafés and menus.",
+    tags: ["playful", "retro", "restaurant", "menu", "light"],
+    load: () => import("./styles/diner.ts"),
+  },
+  {
+    id: "hud",
+    name: "HUD",
+    line: "A starship's heads-up display: cyan lines on blue-black, cut-corner panels, segmented meters, one orange alert. For sci-fi, monitoring and control rooms.",
+    tags: ["technical", "dense", "instrument", "night-first", "dark"],
+    load: () => import("./styles/hud.ts"),
+  },
+  {
+    id: "receipt",
+    name: "Receipt",
+    line: "Everything a thermal receipt: narrow strips with torn edges, one monospace, dashed rules, barcodes. For cafés, orders and playful commerce.",
+    tags: ["playful", "mono", "commerce", "print", "light"],
+    load: () => import("./styles/receipt.ts"),
+  },
+  {
+    id: "chalkboard",
+    name: "Chalkboard",
+    line: "A café blackboard in a wooden frame: chalk script, drawn underlines, prices after a dash. The light theme is the whiteboard. For cafés, specials and schools.",
+    tags: ["playful", "illustrated", "menu", "hand-drawn", "dark"],
+    load: () => import("./styles/chalkboard.ts"),
+  },
+  {
+    id: "festival",
+    name: "Festival",
+    line: "A summer festival by day: a sunset band, a line-up in a huge wide face, round stickers and chunky day tabs. For festivals and outdoor events.",
+    tags: ["bold", "events", "music", "playful", "light"],
+    load: () => import("./styles/festival.ts"),
+  },
+  {
+    id: "departure",
+    name: "Departure",
+    line: "Travel as boarding passes: huge station codes, perforated stubs with barcodes, amber only for what changed. For travel, bookings and tickets.",
+    tags: ["technical", "travel", "tickets", "data", "light"],
+    load: () => import("./styles/departure.ts"),
+  },
+  {
+    id: "wellness",
+    name: "Wellness",
+    line: "A yoga house by the sea: sand, clay and sage, arches, a soft italic serif, quiet rows of classes. For wellness, studios and slow hospitality.",
+    tags: ["calm", "warm", "hospitality", "booking", "serif", "light"],
+    load: () => import("./styles/wellness.ts"),
+  },
+  {
+    id: "wire",
+    name: "Wire",
+    line: "A live news file: entries newest first on a timeline rail, a pulsing LIVE mark, key points boxed, updates tagged. For live blogs, incidents and status pages.",
+    tags: ["editorial", "news", "live", "dense", "light"],
+    load: () => import("./styles/wire.ts"),
+  },
+  {
+    id: "periodic",
+    name: "Periodic",
+    line: "Everything an element tile: number, huge symbol, name and one figure, four tints by family, one tile open beside the grid. For courses, catalogues and systems.",
+    tags: ["technical", "grid", "education", "data", "light"],
+    load: () => import("./styles/periodic.ts"),
+  },
+  {
+    id: "brewery",
+    name: "Brewery",
+    line: "A taproom at night: every beer a badge with a double copper rule, a western display face, strength as filled squares. For breweries, bars and makers.",
+    tags: ["craft", "warm", "badge", "night-first", "dark"],
+    load: () => import("./styles/brewery.ts"),
+  },
+  {
+    id: "origami",
+    name: "Origami",
+    line: "Folded paper: shapes of flat coral and sky triangles lit from the top left, panels with folded corners, light airy type. For children, studios and gentle brands.",
+    tags: ["playful", "illustrated", "geometric", "calm", "light"],
+    load: () => import("./styles/origami.ts"),
+  },
+  {
+    id: "glass",
+    name: "Glass",
+    line: "Frosted glass at night: blurred orbs of colour behind, translucent panels with a light edge, light numbers. For smart home, music and dashboards.",
+    tags: ["calm", "app", "dashboard", "night-first", "dark"],
+    load: () => import("./styles/glass.ts"),
+  },
+  {
+    id: "screenplay",
+    name: "Screenplay",
+    line: "The screenplay page as the interface: one Courier, scene headings, centred characters, blue revision marks. For writing tools and scripts.",
+    tags: ["editorial", "mono", "writing", "paper", "light"],
+    load: () => import("./styles/screenplay.ts"),
+  },
+  {
+    id: "neobrutal",
+    name: "Neo-brutal",
+    line: "Flat bright fills with 2 px black outlines and hard offset shadows; buttons press into them. For fintech, consumer apps and bold products.",
+    tags: ["bold", "brutalist", "product", "playful", "light"],
+    load: () => import("./styles/neobrutal.ts"),
+  },
+  {
+    id: "collegiate",
+    name: "Collegiate",
+    line: "An old college: maroon and gold on cream, a drawn crest, varsity slab capitals, scarf stripes. For universities, schools and clubs.",
+    tags: ["editorial", "education", "heritage", "serif", "light"],
+    load: () => import("./styles/collegiate.ts"),
+  },
+  {
+    id: "darkroom",
+    name: "Darkroom",
+    line: "A photographer's contact sheet: film strips with edge numbers on neutral grey, grease-pencil circles on the chosen frames. For photography and portfolios.",
+    tags: ["minimal", "photography", "portfolio", "night-first", "dark"],
+    load: () => import("./styles/darkroom.ts"),
+  },
+  {
+    id: "trailhead",
+    name: "Trailhead",
+    line: "A park-service trail page: an earth-brown band, a heavy slab, the elevation profile as the picture, signpost facts. For outdoors, parks and routes.",
+    tags: ["plain language", "outdoor", "map", "illustrated", "light"],
+    load: () => import("./styles/trailhead.ts"),
+  },
+  {
+    id: "cinema",
+    name: "Cinema",
+    line: "Letterboxed at night: a 2.39:1 golden-hour frame, credits in wide capitals, gold laurels and quiet showtimes. For films, cinemas and premieres.",
+    tags: ["editorial", "film", "luxury", "night-first", "dark"],
+    load: () => import("./styles/cinema.ts"),
+  },
 ];
 
 export const DESIGN_STYLES: ReadonlyArray<DesignStyleSummary> = ENTRIES.map(
@@ -209,4 +461,18 @@ export const loadDesignStyle = async (id: string): Promise<DesignStyle | null> =
   if (entry === undefined) return null;
   const { default: body } = await entry.load();
   return { id: entry.id, name: entry.name, line: entry.line, tags: entry.tags, ...body };
+};
+
+/**
+ * "Surprise me": a style of `among` (all of them, or those a person narrowed to), picked by
+ * `random` (0 ≤ r < 1), and never `after`, the one just shown, while there is another.
+ */
+export const surpriseStyle = (
+  random: () => number,
+  among: ReadonlyArray<DesignStyleSummary> = DESIGN_STYLES,
+  after: string | null = null,
+): DesignStyleSummary | null => {
+  const others = among.filter((style) => style.id !== after);
+  const pool = others.length > 0 ? others : among;
+  return pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))] ?? null;
 };

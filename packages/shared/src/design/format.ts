@@ -1,5 +1,13 @@
 /** Which file of a design means what, and where its screens stand. */
-import type { Box, DesignManifest, DesignNote, LiveScreen, Point, ScreenHead } from "./model.ts";
+import type {
+  Box,
+  DesignLink,
+  DesignManifest,
+  DesignNote,
+  LiveScreen,
+  Point,
+  ScreenHead,
+} from "./model.ts";
 
 export const MANIFEST_FILE = "design.json";
 export const THEME_FILE = "theme.css";
@@ -32,6 +40,19 @@ export const EMPTY_MANIFEST: DesignManifest = {
   live: [],
   notes: [],
   appTheme: null,
+  library: null,
+  isLibrary: false,
+  links: {},
+};
+
+/** A folder name a design may call its library by: one folder beside it, no way up or down. */
+const isFolderName = (name: string) => /^[^/\\]+$/u.test(name) && name !== "." && name !== "..";
+
+/** The folder of the design named `name` beside the one at `path`: `design/brand` beside `design/shop`. */
+export const neighbourPath = (path: string, name: string): string => {
+  const folder = path.replace(/\/+$/u, "");
+  const cut = folder.lastIndexOf("/");
+  return cut < 0 ? name : `${folder.slice(0, cut)}/${name}`;
 };
 
 type Json = Record<string, unknown>;
@@ -68,6 +89,25 @@ const readLive = (value: unknown): LiveScreen | null => {
     y: at.y,
     width: isNumber(value.width) && value.width > 0 ? value.width : 1440,
     height: isNumber(value.height) && value.height > 0 ? value.height : UNMEASURED_SCREEN_HEIGHT,
+  };
+};
+
+/** A short name for exactly this text (FNV-1a, 32 bits): what a link's `at` records of each side. */
+export const textHash = (text: string): string => {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+};
+
+const readLink = (value: unknown): DesignLink | null => {
+  if (!isObject(value) || !isText(value.app) || value.app.trim() === "") return null;
+  const at = value.at;
+  return {
+    app: value.app.trim(),
+    at: isObject(at) && isText(at.part) && isText(at.app) ? { part: at.part, app: at.app } : null,
   };
 };
 
@@ -119,6 +159,16 @@ export const readManifest = (text: string | null): DesignManifest => {
     live: Array.isArray(json.live) ? json.live.flatMap((value) => readLive(value) ?? []) : [],
     notes: Array.isArray(json.notes) ? json.notes.flatMap((value) => readNote(value) ?? []) : [],
     appTheme: isText(json.appTheme) && json.appTheme.trim() !== "" ? json.appTheme : null,
+    library: isText(json.library) && isFolderName(json.library.trim()) ? json.library.trim() : null,
+    isLibrary: json.isLibrary === true,
+    links: isObject(json.links)
+      ? Object.fromEntries(
+          Object.entries(json.links).flatMap(([file, value]) => {
+            const link = designFileKind(file) === "part" ? readLink(value) : null;
+            return link === null ? [] : [[file, link]];
+          }),
+        )
+      : {},
   };
 };
 
@@ -135,6 +185,17 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
         : undefined,
     notes: next.notes.length > 0 ? next.notes : undefined,
     appTheme: next.appTheme ?? undefined,
+    library: next.library ?? undefined,
+    isLibrary: next.isLibrary ? true : undefined,
+    links:
+      Object.keys(next.links).length > 0
+        ? Object.fromEntries(
+            Object.entries(next.links).map(([file, { app, at }]) => [
+              file,
+              at === null ? { app } : { app, at },
+            ]),
+          )
+        : undefined,
   };
   const out: Json = {};
   // The file's own order first, then what it did not have yet.

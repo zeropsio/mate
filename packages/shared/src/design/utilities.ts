@@ -140,6 +140,17 @@ const withoutImportant = (utility: string) => utility.replace(/^!/, "").replace(
 export const arbitrary = (value: string) =>
   `[${value.trim().replace(/_/g, "\\_").replace(/\s+/g, "_")}]`;
 
+/** Whether a value lists several layers: a comma outside every bracket. */
+const layered = (value: string) => {
+  let depth = 0;
+  for (const char of value) {
+    if (char === "(") depth += 1;
+    else if (char === ")") depth -= 1;
+    else if (char === "," && depth === 0) return true;
+  }
+  return false;
+};
+
 const numberOf = (value: string) => {
   const match = /^(-?(?:\d+\.?\d*|\.\d+))$/.exec(value.trim());
   return match ? Number(match[1]) : null;
@@ -593,7 +604,9 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
     case "background-color":
       return [color("bg", value)];
     case "background-image":
-      return lower === "none" ? ["bg-none"] : [`bg-${arbitrary(value)}`];
+      if (lower === "none") return ["bg-none"];
+      // Tailwind cannot tell what `bg-[a, b]` sets when it has more than one layer: it is named.
+      return [`bg-${arbitrary(layered(value) ? `image:${value}` : value)}`];
     case "background":
       if (isColorValue(value)) return [color("bg", value)];
       if (

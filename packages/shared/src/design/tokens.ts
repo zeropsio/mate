@@ -150,7 +150,10 @@ const kindOf = (name: string, value: string): TokenKind => {
     trimmed.startsWith("calc(")
   )
     return "length";
+  // A switch: a name that asks a yes or no (`--show-badge`), written 1 or 0.
+  if (/^--(?:is|has|show|use|with)-/.test(name) && /^[01]$/.test(trimmed)) return "switch";
   if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(trimmed)) return "number";
+  if (/^(["']).*\1$/s.test(trimmed)) return "word";
   if (/,|^(?:serif|sans-serif|monospace|system-ui|ui-[a-z-]+)$/.test(trimmed)) return "font";
   return "other";
 };
@@ -174,14 +177,34 @@ export const readTokens = (
       found.set(declaration.name, entry);
     }
   }
+  const kinds = new Map(
+    [...found].map(([name, entry]) => [
+      name,
+      kindOf(name, entry.base ?? Object.values(entry.themes)[0] ?? ""),
+    ]),
+  );
+  // A variable that points at another is of that one's kind: `--color-action: var(--color-brand)`.
+  const kindFollowing = (name: string, seen: Set<string>): TokenKind => {
+    const entry = found.get(name);
+    const target = aliasOf(entry?.base ?? Object.values(entry?.themes ?? {})[0] ?? "");
+    if (target === null || seen.has(target) || !found.has(target))
+      return kinds.get(name) ?? "other";
+    return kindFollowing(target, new Set(seen).add(name));
+  };
   return {
-    tokens: [...found].map(([name, entry]) => {
-      const value = entry.base ?? Object.values(entry.themes)[0] ?? "";
-      return { name, kind: kindOf(name, value), value: entry.base ?? "", themes: entry.themes };
-    }),
+    tokens: [...found].map(([name, entry]) => ({
+      name,
+      kind: kindFollowing(name, new Set()),
+      value: entry.base ?? "",
+      themes: entry.themes,
+    })),
     themes,
   };
 };
+
+/** The variable a value points at, `var(--color-brand)` → `--color-brand`; null for any other value. */
+export const aliasOf = (value: string): string | null =>
+  /^var\(\s*(--[\w-]+)\s*\)$/.exec(value.trim())?.[1] ?? null;
 
 const lineStart = (text: string, at: number) => text.lastIndexOf("\n", at - 1) + 1;
 const indentOf = (text: string, at: number) => /^[ \t]*/.exec(text.slice(lineStart(text, at)))![0];
