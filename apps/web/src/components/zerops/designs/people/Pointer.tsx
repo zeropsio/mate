@@ -5,6 +5,7 @@
  * glide to a new place, or a walk over a change as the frame draws it; it never moves by itself.
  */
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -18,6 +19,9 @@ import { cn } from "~/lib/utils";
 
 import { walkPointAt, type WalkPoint } from "./walkPath";
 
+/** How far each lane steps a chip down: one chip's height and its gap. */
+const LANE_PX = 28;
+
 /** How long a glide to a new place takes. */
 const GLIDE_MS = 300;
 
@@ -30,6 +34,8 @@ export interface PointerMotion {
   readonly walk: (path: ReadonlyArray<WalkPoint>, origin: () => { x: number; y: number }) => void;
   /** Where it stands now, in the world, or null before it was placed. */
   readonly at: () => { x: number; y: number } | null;
+  /** Whether it travels a walk now: a walk is interrupted only by a newer one. */
+  readonly walking: () => boolean;
 }
 
 const ease = (t: number) => 1 - (1 - t) ** 3;
@@ -41,6 +47,7 @@ export function Pointer({
   children,
   label,
   roomRight,
+  lane = 0,
   ref,
 }: {
   /** A Mate's colour (`var(--zerops-mate-tint-*)`); absent for a person, who wears their hue. */
@@ -54,6 +61,11 @@ export function Pointer({
   readonly label: string;
   /** Whether the chip fits to the right of a world x; at the stage's edge it turns to the left. */
   readonly roomRight: (x: number) => boolean;
+  /**
+   * Among pointers standing close: 0 keeps its chip where it fits; 1 and more turn it to the left
+   * and step it down a chip's height each, so no two chips cover each other.
+   */
+  readonly lane?: number;
   readonly ref: Ref<PointerMotion>;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -65,6 +77,20 @@ export function Pointer({
   }, [roomRight]);
   const position = useRef<{ x: number; y: number } | null>(null);
   const frame = useRef(0);
+  const walkingNow = useRef(false);
+  const laneNow = useRef(lane);
+  // The chip's side is chosen where the pointer is going, never while it travels: it never flickers.
+  const sideFor = useCallback((x: number) => {
+    const side = laneNow.current > 0 || !room.current(x) ? "left" : "right";
+    if (chip.current && chip.current.dataset.side !== side) chip.current.dataset.side = side;
+  }, []);
+  useEffect(() => {
+    laneNow.current = lane;
+    const down = Math.max(0, lane - 1) * LANE_PX;
+    if (chip.current) chip.current.style.translate = down === 0 ? "" : `0 ${String(down)}px`;
+    const at = position.current;
+    if (at) sideFor(at.x);
+  }, [lane, sideFor]);
 
   useImperativeHandle(ref, () => {
     const draw = (x: number, y: number) => {
@@ -73,12 +99,11 @@ export function Pointer({
       if (!element) return;
       element.style.translate = `calc(var(--vx) * 1px + ${x}px * var(--vz)) calc(var(--vy) * 1px + ${y}px * var(--vz))`;
       element.style.visibility = "visible";
-      const side = room.current(x) ? "right" : "left";
-      if (chip.current && chip.current.dataset.side !== side) chip.current.dataset.side = side;
     };
     const stop = () => {
       if (frame.current) cancelAnimationFrame(frame.current);
       frame.current = 0;
+      walkingNow.current = false;
     };
     const ring = () => {
       if (prefersReducedMotion()) return;
@@ -92,12 +117,15 @@ export function Pointer({
     };
     return {
       at: () => position.current,
+      walking: () => walkingNow.current,
       set: (x, y) => {
         stop();
+        sideFor(x);
         draw(x, y);
       },
       glide: (x, y) => {
         stop();
+        sideFor(x);
         const from = position.current;
         if (!from || prefersReducedMotion()) {
           draw(x, y);
@@ -116,6 +144,8 @@ export function Pointer({
         const last = path.at(-1);
         if (!last) return;
         const o = origin();
+        sideFor(o.x + last.x);
+        walkingNow.current = true;
         const here = position.current ?? { x: o.x + path[0]!.x, y: o.y + path[0]!.y };
         // The path is the screen's; where it started from is too, so a screen moved meanwhile
         // carries the whole walk.
@@ -131,12 +161,16 @@ export function Pointer({
             pulses.shift();
             ring();
           }
-          frame.current = t < last.t ? requestAnimationFrame(step) : 0;
+          if (t < last.t) frame.current = requestAnimationFrame(step);
+          else {
+            frame.current = 0;
+            walkingNow.current = false;
+          }
         };
         frame.current = requestAnimationFrame(step);
       },
     };
-  }, [glideMs]);
+  }, [glideMs, sideFor]);
 
   return (
     <div

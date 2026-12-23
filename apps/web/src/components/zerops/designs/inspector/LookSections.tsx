@@ -17,6 +17,8 @@ import {
   MinusIcon,
   PlusIcon,
   SeparatorHorizontalIcon,
+  HexagonIcon,
+  StarIcon,
   SpaceIcon,
   StrikethroughIcon,
   UnderlineIcon,
@@ -25,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
+import { ScrubField } from "~/components/ui/scrub-field";
 import { MenuTrigger } from "~/components/ui/menu";
 import { ratioWords } from "~/components/ui/color.logic";
 import { Text } from "~/components/ui/text";
@@ -61,6 +64,7 @@ import {
 import { FontSelect } from "../fonts/FontSelect";
 import type { InspectedElement } from "./inspector.logic";
 import { SidesRow } from "./GeometrySections";
+import { shapePoints } from "../canvas/geometry";
 import { WordsFollowPress, WordsFollowRow } from "./WordsFollow";
 
 const TEXT_ALIGNS = [
@@ -108,8 +112,9 @@ export function TypeSection({
       <InspectorRow label="Font">
         <FontSelect
           fonts={fonts}
-          hands={hands}
+          mayEdit={mayEdit}
           onChoose={(value) => hands.edit(styleEdit(elements, { "font-family": value }))}
+          tokens={hands.tokens}
           value={font}
         />
       </InspectorRow>
@@ -133,7 +138,7 @@ export function TypeSection({
               : (element.computed["font-weight"] ?? "400");
           })}
         />
-        <span className="w-20 shrink-0">
+        <span className="w-16 shrink-0">
           <NumberProp
             hands={hands}
             label={null}
@@ -237,6 +242,7 @@ const dashNumber = (value: string) => String(Number.parseFloat(value) || 0);
 
 export function PathSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
+  const shapes = elements.filter((element) => element.node.attributes.has("data-shape"));
   const filled = elements.every((element) => {
     const fill = element.computed["fill"] ?? "none";
     return fill !== "none" && !/rgba\(.*,\s*0\)$/u.test(fill);
@@ -247,6 +253,7 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
   });
   return (
     <>
+      {shapes.length === elements.length ? <ShapeRows hands={hands} /> : null}
       <InspectorSection title="Line">
         <InspectorRow label="Colour">
           <ColorProp
@@ -337,6 +344,75 @@ export function PathSection({ hands }: { readonly hands: InspectorHands }) {
         ) : null}
       </InspectorSection>
     </>
+  );
+}
+
+/**
+ * A polygon's or a star's own count of corners, and a star's inner reach (how far out its inner
+ * corners stand, 0 to 100 %): the drawing keeps them and its points follow, as one change.
+ */
+function ShapeRows({ hands }: { readonly hands: InspectorHands }) {
+  const { elements, mayEdit } = hands;
+  const stars = elements.every((element) => element.node.attributes.get("data-shape") === "star");
+  const corners = sharedOf(
+    elements,
+    (element) => element.node.attributes.get("data-corners") ?? "5",
+  );
+  const inner = sharedOf(elements, (element) => element.node.attributes.get("data-inner") ?? "0.5");
+  const reshape = (next: { readonly corners?: number; readonly inner?: number }) =>
+    hands.edit(
+      elements.flatMap((element) => {
+        const polygon = element.node.children[0];
+        const box = (element.node.attributes.get("viewBox") ?? "").split(/\s+/u).map(Number);
+        const width = box[2] ?? element.box.width;
+        const height = box[3] ?? element.box.height;
+        const count = next.corners ?? Number(element.node.attributes.get("data-corners") ?? 5);
+        const star = element.node.attributes.get("data-shape") === "star";
+        const reach = star
+          ? (next.inner ?? Number(element.node.attributes.get("data-inner") ?? 0.5))
+          : null;
+        if (polygon === undefined || !Number.isFinite(width) || !Number.isFinite(height)) return [];
+        return [
+          attributeEdit([element], "data-corners", String(Math.max(3, Math.round(count)))),
+          ...(reach === null ? [] : [attributeEdit([element], "data-inner", String(reach))]),
+          {
+            kind: "attribute" as const,
+            nodes: [polygon],
+            name: "points",
+            value: shapePoints(width, height, count, reach),
+          },
+        ];
+      }),
+    );
+  return (
+    <InspectorSection title="Shape">
+      <InspectorRow label="Corners">
+        <ScrubField
+          disabled={!mayEdit}
+          label={<HexagonIcon />}
+          max={60}
+          min={3}
+          name="Corners"
+          onCommit={(value) => reshape({ corners: Number.parseFloat(value) })}
+          unit=""
+          value={corners}
+        />
+      </InspectorRow>
+      {stars ? (
+        <InspectorRow label="Inner">
+          <ScrubField
+            disabled={!mayEdit}
+            label={<StarIcon />}
+            max={100}
+            min={0}
+            name="How far out the inner corners stand"
+            onCommit={(value) => reshape({ inner: Number.parseFloat(value) / 100 })}
+            unit="%"
+            value={inner === null ? null : `${Math.round(Number(inner) * 100)}%`}
+          />
+        </InspectorRow>
+      ) : null}
+    </InspectorSection>
   );
 }
 
@@ -454,7 +530,7 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
         </InspectorRow>
       )}
       <InspectorRow label="Opacity">
-        <span className="w-20 shrink-0">
+        <span className="w-16 shrink-0">
           <NumberProp
             hands={hands}
             label={null}

@@ -2,6 +2,7 @@
  * The Subagents page: the conversation's calls that started subagents, each a group of rows (a
  * workflow's folds into its phases), and the card of the subagent the person opened.
  */
+import { subagentName } from "@t3tools/client-runtime/zerops/subagentName";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import type {
@@ -152,7 +153,7 @@ function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: numbe
           onOpen === null ? undefined : <Button onClick={() => onOpen(agent.id)} variant="bare" />
         }
         lead={<StepGlyph state={glyph} />}
-        title={agent.title}
+        title={subagentName(agent.title, agent.role)}
         badges={
           word === null ? null : (
             <Text variant="note" className="shrink-0">

@@ -26,7 +26,7 @@ export function SessionInspector() {
   const selection = useDesignSession((s) => s.selection);
   const looks = useDesignSession((s) => s.looks);
   const files = useDesignSession((s) => s.files);
-  const assetFiles = useDesignSession((s) => s.assetFiles);
+  const assets = useDesignSession((s) => s.assets);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const cameFrom = useDesignSession((s) => s.cameFrom);
   const screen =
@@ -56,11 +56,11 @@ export function SessionInspector() {
       tokens: theme.tokens,
       // The light and dark theme's values: another axis's (brand=kiln) is chosen in Variables.
       themes: themeAxes(theme.themes).find((each) => each.axis === "theme")?.values ?? [],
-      assets: assetFiles,
+      assets: [...assets.keys()].toSorted(),
       usedColors: used.colors,
       usedFonts: used.fonts,
     };
-  }, [files, assetFiles]);
+  }, [files, assets]);
 
   const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
     if (screen === null) return;

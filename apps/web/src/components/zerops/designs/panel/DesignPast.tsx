@@ -4,13 +4,13 @@
  */
 import { sittingWords } from "@t3tools/client-runtime/zerops/designSitting";
 import { designFileKind } from "@t3tools/shared/design/format";
-import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { DoorButton } from "~/components/ui/opens";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -20,7 +20,6 @@ import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { useNearViewport } from "~/hooks/useNearViewport";
 
-import { screenNameIn } from "../screenName";
 import type { DesignSource } from "../source";
 import { assetUrlOf, composeLibraryOf, designScreens } from "./designFiles";
 import type { DesignHistoryRead } from "./designData";
@@ -30,8 +29,6 @@ type Sitting = Extract<DesignHistoryRead, { readonly state: "known" }>["sittings
 
 export function DesignPastList(props: {
   readonly history: DesignHistoryRead;
-  /** The files as they stand now, for their screens' names. */
-  readonly files: ReadonlyMap<string, DesignText>;
   /** The one looked at; null: the design as it is. */
   readonly shown: string | null;
   readonly now: number;
@@ -77,7 +74,7 @@ export function DesignPastList(props: {
               pressable
               thumbnail
               render={<button type="button" />}
-              title={sittingWords(sitting.files, (screen) => screenNameIn(props.files, screen))}
+              title={sittingWords(sitting, props.now)}
             />
           );
         })}
@@ -144,8 +141,10 @@ const NO_ASSETS: DesignSource["assets"] = new Map();
 export function PastLine(props: {
   readonly at: string;
   readonly now: number;
-  /** Still being read: what stood before is under the line meanwhile. */
+  /** Still being read or drawn: what stood before is under the line meanwhile. */
   readonly reading: boolean;
+  /** Back to now was pressed: the design is about to stand in its place. */
+  readonly leaving: boolean;
   /** Absent for a person who may only look. */
   readonly onBringBack?: (() => Promise<string | null>) | undefined;
   readonly onNow: () => void;
@@ -157,13 +156,13 @@ export function PastLine(props: {
     <div className="flex flex-col items-center gap-2">
       <Toolbar aria-label="The design as it was" size="stage">
         <span className="flex items-center gap-1.5 ps-2 pe-1 text-caption whitespace-nowrap text-foreground">
-          {props.reading ? <Spinner size="xs" /> : null}
+          {props.reading || props.leaving ? <Spinner size="xs" /> : null}
           {`${props.reading ? "Reading it as it was" : "As it was"} ${agoWords(props.at, props.now, { style: "sentence" })}`}
         </span>
         {onBringBack === undefined ? null : (
           <Button
             aria-busy={going}
-            disabled={going || props.reading}
+            disabled={going || props.reading || props.leaving}
             onClick={() => {
               setGoing(true);
               setFailure(null);
@@ -179,9 +178,9 @@ export function PastLine(props: {
             Bring back
           </Button>
         )}
-        <Button onClick={props.onNow} size="sm" variant="ghost-muted">
+        <DoorButton disabled={props.leaving} onClick={props.onNow} size="sm" to="back">
           Back to now
-        </Button>
+        </DoorButton>
       </Toolbar>
       {failure === null ? null : <Failure cause={failure} />}
     </div>

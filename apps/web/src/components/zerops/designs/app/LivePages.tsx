@@ -9,14 +9,20 @@
  * page or after a press on it; otherwise the page wears its name alone, as a screen does.
  */
 import type { LiveScreen } from "@t3tools/shared/design/model";
+import { agoWords } from "@t3tools/shared/timeWords";
+import { boxAt, type ElementBox } from "@t3tools/shared/design/io/elementBoxes";
+import { failureWords } from "@t3tools/shared/failureWords";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
-  ArrowUpRightIcon,
+  CameraIcon,
   ColumnsIcon,
+  DownloadIcon,
   GlobeIcon,
   MonitorIcon,
+  MessageSquareIcon,
   MousePointerClickIcon,
+  SquareDashedMousePointerIcon,
   ShapesIcon,
   RotateCwIcon,
   SmartphoneIcon,
@@ -25,15 +31,24 @@ import {
 } from "lucide-react";
 import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
 
-import { Button, InlineButton } from "~/components/ui/button";
+import { useNowMs } from "~/zerops/useNowMs";
+import { useFrameRefusal } from "~/zerops/useFrameRefusal";
+
+import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
+import { DoorButton } from "~/components/ui/opens";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 
 import { FramedPage } from "../../mateBrowser/FramedPage";
 import { PreviewWake } from "../../mateBrowser/PreviewWake";
+import { pageAboutAsk } from "../asks";
+import { newScreenAt } from "../canvas/screenCopies";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { showWhenArrived } from "../io/BringPage";
+import { usePictureBoxes } from "./pictureBoxes";
 import { useDesignApp, type DesignApp } from "./DesignApp";
 import {
   LIVE_SIZES,
@@ -88,6 +103,11 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   const [picked, setPicked] = useState(false);
   // Used: presses and scrolling go into the page instead of to the canvas.
   const [used, setUsed] = useState(false);
+  // Pointing at the page's picture picks one of its elements, for Bring this in and Ask about this.
+  const [pointing, setPointing] = useState(false);
+  const [element, setElement] = useState<ElementBox | null>(null);
+  const [working, setWorking] = useState<"taking" | "bringing" | null>(null);
+  const offered = useDesignSession((s) => s.pagesOffered);
   const placed = useDesignSession((s) => s.livePlaces.get(page.id)) ?? page;
   const box = by === null ? placed : { ...placed, x: placed.x + by.x, y: placed.y + by.y };
   const at = page.url === null ? liveAt(app.addresses, app.from, page.service, page.path) : null;
@@ -127,7 +147,90 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
       window.removeEventListener("keydown", onKey, { capture: true });
     };
   }, [usable]);
-  const active = near || picked || used || by !== null;
+  const active = near || picked || used || pointing || by !== null;
+  // A site that refuses to be framed, as its Mate answers: its picture stands in for it.
+  const refusal = useFrameRefusal(
+    at?.kind === "open" ? at.address : undefined,
+    url ?? undefined,
+    revision,
+    page.url === null ? undefined : app.environmentId,
+  );
+  const picture = page.picture !== null && page.picture.url === url ? page.picture : null;
+  const pictureAddress = useDesignSession((s) =>
+    picture === null ? null : s.assetUrl(picture.file),
+  );
+  const shown = refusal !== undefined || pointing ? "picture" : "live";
+  const [why, setWhy] = useState(false);
+  const now = useNowMs(picture !== null);
+
+  /** A picture of the page by the Mate's own browser, kept as the page's; `beside` puts it on the canvas too. */
+  const take = async (beside: boolean) => {
+    if (url === null || working !== null) return null;
+    setWorking("taking");
+    try {
+      const answer = await store
+        .getState()
+        .takePicture({ url, width: page.width, name: `Picture of ${name}` });
+      if (answer._tag === "refused") {
+        store.getState().say(answer.message);
+        return null;
+      }
+      const taken = { file: answer.file, url, at: new Date().toISOString() };
+      change({ picture: taken });
+      if (beside) {
+        const height = Math.round((answer.height * page.width) / answer.width);
+        newScreenAt(
+          store,
+          { x: placed.x + placed.width + 120, y: placed.y, width: page.width, height },
+          {
+            title: `Picture of ${name}`,
+            body: `<img src="${answer.file}" alt="${escapeAttribute(name)}" class="block w-full" />`,
+          },
+        );
+      }
+      return taken;
+    } catch (error) {
+      store.getState().say(failureWords(error, "The picture could not be taken."));
+      return null;
+    } finally {
+      setWorking(null);
+    }
+  };
+  const point = async () => {
+    if (pointing) {
+      setPointing(false);
+      return;
+    }
+    if (picture === null && (await take(false)) === null) return;
+    setPointing(true);
+  };
+  const bring = async () => {
+    if (url === null || working !== null) return;
+    setWorking("bringing");
+    try {
+      const answer = await store.getState().bringPage({
+        url,
+        width: page.width,
+        ...(element === null ? {} : { selector: element.selector }),
+      });
+      if (answer._tag === "refused") {
+        store.getState().say(answer.message);
+        return;
+      }
+      showWhenArrived(store, answer.file);
+      store.getState().say("The page came in.");
+    } catch (error) {
+      store.getState().say(failureWords(error, "The page could not be brought in."));
+    } finally {
+      setWorking(null);
+    }
+  };
+  const ask = () => {
+    if (url === null) return;
+    app.askAbout(
+      pageAboutAsk({ name, url, width: page.width, picture: picture?.file ?? null, element }),
+    );
+  };
 
   const change = (next: Partial<LiveScreen>) =>
     changeManifest((manifest) => ({
@@ -218,6 +321,9 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             {at?.kind === "open" ? (
               <span className="opacity-70">{` · ${liveCopyWords(at.address)}`}</span>
             ) : null}
+            {refusal === undefined ? null : (
+              <span className="opacity-70">{" · Can't be shown live here"}</span>
+            )}
           </span>
         )}
         {active && trail.at > 0 ? (
@@ -292,6 +398,97 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             Use it
           </Button>
         )}
+        {active && shown === "picture" ? (
+          <>
+            {refusal === undefined ? null : why ? (
+              <span className="max-w-96 text-caption">
+                {`It answers with “${refusal}”, which keeps it out of other sites' pages.`}
+              </span>
+            ) : (
+              <>
+                <span className="text-caption">Can't be shown live here</span>
+                <Button onClick={() => setWhy(true)} size="2xs" variant="ghost">
+                  Why?
+                </Button>
+              </>
+            )}
+            {picture === null ? null : (
+              <span className="text-caption opacity-70">
+                {working === "taking"
+                  ? "Taking it again…"
+                  : `Taken ${agoWords(picture.at, now, { style: "sentence" }) ?? "earlier"}`}
+              </span>
+            )}
+            {picture === null || !offered ? null : (
+              <Button
+                disabled={working !== null}
+                onClick={() => void take(false)}
+                size="2xs"
+                variant="ghost"
+              >
+                Take it again
+              </Button>
+            )}
+            {refusal === undefined || url === null ? null : (
+              <DoorButton
+                render={<a href={url} rel="noreferrer" target="_blank" />}
+                size="2xs"
+                to="away"
+              >
+                Open in a new tab
+              </DoorButton>
+            )}
+          </>
+        ) : null}
+        {active && mayEdit && offered && url !== null ? (
+          <>
+            <Button
+              aria-label="Take a picture"
+              disabled={working !== null}
+              onClick={() => void take(true)}
+              size="icon-xs"
+              title="Take a picture of the whole page, beside it"
+              variant="ghost"
+            >
+              {working === "taking" ? <Spinner /> : <CameraIcon />}
+            </Button>
+            <Button
+              aria-pressed={pointing}
+              disabled={working !== null && !pointing}
+              onClick={() => void point()}
+              size="2xs"
+              variant={pointing ? "secondary" : "ghost"}
+            >
+              <SquareDashedMousePointerIcon />
+              {pointing ? "Done picking" : "Pick an element"}
+            </Button>
+            {element === null ? null : (
+              <Button
+                aria-label={`Let go of ${element.words || element.tag}`}
+                onClick={() => setElement(null)}
+                size="2xs"
+                title="Let go of it: the whole page again"
+                variant="outline"
+              >
+                <span className="max-w-40 truncate">{element.words || `<${element.tag}>`}</span>
+                <XIcon />
+              </Button>
+            )}
+            <Button
+              disabled={working !== null}
+              onClick={() => void bring()}
+              size="2xs"
+              variant="ghost"
+            >
+              {working === "bringing" ? <Spinner /> : <DownloadIcon />}
+              Bring this in
+            </Button>
+            <Button onClick={ask} size="2xs" variant="ghost">
+              <MessageSquareIcon />
+              Ask about this
+            </Button>
+          </>
+        ) : null}
         {!active || page.url !== null ? null : page.screen === null ? (
           <Button
             onClick={() => app.drawAsScreen(page)}
@@ -309,15 +506,11 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
           </Button>
         )}
         {!active || url === null ? null : (
-          <Button
-            aria-label="Open in the browser tab"
-            onClick={() => app.openSite(url)}
-            size="icon-xs"
-            title="Open in the browser tab. A sign-in here does not stick: it needs a tab."
-            variant="ghost"
-          >
-            <ArrowUpRightIcon />
-          </Button>
+          // A sign-in inside the canvas does not stick (its cookies need a tab): the press says so
+          // in its own words, where the person looks, and leads out to the tab.
+          <DoorButton onClick={() => app.openSite(url)} size="2xs" to="away">
+            Sign in in a tab
+          </DoorButton>
         )}
         {active && mayEdit ? (
           <Button
@@ -340,11 +533,21 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         className={`flex flex-col overflow-hidden bg-background ${used ? "pointer-events-auto ring-2 ring-primary" : "pointer-events-none ring-1 ring-foreground/10"}`}
         style={{ height: box.height }}
       >
-        {page.url !== null ? (
+        {url !== null && shown === "picture" ? (
+          <PagePicture
+            address={pictureAddress}
+            element={element}
+            file={picture?.file ?? null}
+            onPick={(picked) => setElement(picked)}
+            onTake={offered ? () => void take(false) : undefined}
+            pointing={pointing}
+            taking={working === "taking"}
+            width={page.width}
+          />
+        ) : page.url !== null ? (
           <FramedPage
             address={undefined}
             asker={app.environmentId}
-            refused={NotLive}
             revision={revision}
             title={name}
             url={page.url}
@@ -417,27 +620,107 @@ function AddressLine(props: {
   );
 }
 
+const escapeAttribute = (text: string) =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
 /**
- * A site that refuses to be framed by another site's page: said plainly, why behind a press, and the
- * site in a new tab.
+ * The page as the Mate's own browser took it, where its site refuses to be framed and while an
+ * element is picked by pointing at it (its words and presses stand in the page's head): pointing
+ * outlines the element under the pointer and a press picks it.
  */
-function NotLive(props: { readonly header: string; readonly url: string }) {
-  const [why, setWhy] = useState(false);
+function PagePicture(props: {
+  readonly width: number;
+  readonly address: string | null;
+  /** The picture's file in the assets: its boxes are read from it. */
+  readonly file: string | null;
+  readonly pointing: boolean;
+  readonly element: ElementBox | null;
+  readonly taking: boolean;
+  /** Absent where the Mate has no browser to take one with. */
+  readonly onTake: (() => void) | undefined;
+  readonly onPick: (element: ElementBox | null) => void;
+}) {
+  const [over, setOver] = useState<ElementBox | null>(null);
+  const read = usePictureBoxes(props.pointing ? props.file : null);
+  const boxes = read.kind === "read" ? read.boxes : [];
+  const room = useRef<HTMLDivElement>(null);
+  // Scrolling the picture is the picture's, not the canvas's zoom.
+  useEffect(() => {
+    const element = room.current;
+    if (element === null) return;
+    const keep = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
+    };
+    element.addEventListener("wheel", keep, { passive: true });
+    return () => element.removeEventListener("wheel", keep);
+  }, []);
+  const pointAt = (event: PointerEvent<HTMLImageElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const scale = props.width / rect.width;
+    return boxAt(boxes, {
+      x: (event.clientX - rect.left) * scale,
+      y: (event.clientY - rect.top) * scale,
+    });
+  };
+  const outline = (box: ElementBox, picked: boolean) => (
+    <div
+      className={`pointer-events-none absolute ${picked ? "bg-primary/10 ring-2 ring-primary" : "ring-2 ring-primary/60"}`}
+      key={picked ? "picked" : "over"}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+    />
+  );
+  if (props.address === null) {
+    return (
+      <div className="pointer-events-auto flex flex-1" data-live-picture>
+        <EmptyState size="page" title={props.taking ? "Taking a picture…" : "No picture of it yet"}>
+          {props.taking ? (
+            <Spinner />
+          ) : props.onTake === undefined ? null : (
+            <Button onClick={props.onTake} size="sm" variant="secondary">
+              <CameraIcon />
+              Take a picture
+            </Button>
+          )}
+        </EmptyState>
+      </div>
+    );
+  }
   return (
-    <div className="pointer-events-auto flex flex-1" data-framed-page="refused">
-      <EmptyState size="page" title="This site can't be shown live here">
-        {why ? (
-          <Text render={<p />} variant="description">
-            {`It answers with “${props.header}”, which keeps it out of other sites' pages.`}
+    <div
+      className="pointer-events-auto relative min-h-0 flex-1 overflow-y-auto"
+      data-live-picture
+      ref={room}
+    >
+      <div className="relative" style={{ width: props.width }}>
+        <img
+          alt=""
+          className={`block w-full ${props.pointing ? "cursor-crosshair" : ""}`}
+          draggable={false}
+          onPointerDown={(event) => {
+            if (!props.pointing || event.button !== 0) return;
+            event.stopPropagation();
+            props.onPick(pointAt(event));
+          }}
+          onPointerLeave={() => setOver(null)}
+          onPointerMove={(event) => {
+            if (props.pointing) setOver(pointAt(event));
+          }}
+          src={props.address}
+        />
+        {props.pointing && over !== null && over !== props.element ? outline(over, false) : null}
+        {props.element === null ? null : outline(props.element, true)}
+      </div>
+      {props.pointing && read.kind === "unread" ? (
+        <div className="absolute inset-x-0 top-0 bg-background/90 px-3 py-2">
+          <Text render={<p />} variant="error">
+            Its parts could not be read: take it again to pick one.
           </Text>
-        ) : (
-          <InlineButton onClick={() => setWhy(true)}>Why?</InlineButton>
-        )}{" "}
-        <InlineButton render={<a href={props.url} rel="noreferrer" target="_blank" />}>
-          Open it in a new tab
-          <ArrowUpRightIcon aria-hidden="true" />
-        </InlineButton>
-      </EmptyState>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@
  */
 import { fontFamilies } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
+import type { DesignToken } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
 import { useContext } from "react";
 import { useStore } from "zustand";
@@ -25,7 +26,6 @@ import { SelectButton } from "~/components/ui/select";
 import { Text } from "~/components/ui/text";
 
 import { DesignSessionContext, type DesignSessionStore } from "../designSession";
-import type { InspectorHands } from "../inspector/InspectorParts";
 import {
   addDesignFont,
   fallbackOf,
@@ -36,7 +36,9 @@ import {
 import { useDesignFontFaces } from "./useDesignFontFaces";
 
 export interface FontSelectProps {
-  readonly hands: InspectorHands;
+  readonly mayEdit: boolean;
+  /** The design's variables: a family taken away says which font its text falls back to. */
+  readonly tokens: ReadonlyArray<DesignToken>;
   /** The design's font variables and the plain fonts, as the list had them. */
   readonly fonts: ReadonlyArray<{ readonly value: string; readonly label: string }>;
   /** The value set now; null: the selected differ. */
@@ -79,7 +81,8 @@ function pickFonts(session: DesignSessionStore, done: (family: string) => void) 
 }
 
 function FontList({
-  hands,
+  mayEdit,
+  tokens,
   fonts,
   value,
   onChoose,
@@ -97,7 +100,7 @@ function FontList({
       : (families.find((each) => valueOf(each.family) === value)?.family ??
         fonts.find((choice) => choice.value === value)?.label ??
         value);
-  const held = !hands.mayEdit;
+  const held = !mayEdit;
   return (
     <Menu>
       <MenuTrigger
@@ -153,7 +156,7 @@ function FontList({
                     onClick={() => removeDesignFont(session, each.family)}
                     variant="destructive"
                   >
-                    {`${each.family}: its text falls back to ${fallbackOf(each.family, hands.tokens)}`}
+                    {`${each.family}: its text falls back to ${fallbackOf(each.family, tokens)}`}
                   </MenuItem>
                 ))}
               </MenuSubPopup>

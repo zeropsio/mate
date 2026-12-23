@@ -57,6 +57,10 @@ export interface DrawnDesignProps {
   readonly onSession?: ((session: DesignSessionStore) => void) | undefined;
   /** A session this design's canvas had before (`DesignCanvasProps.session`). */
   readonly session?: DesignSessionStore | undefined;
+  readonly heights?: DesignCanvasProps["heights"];
+  readonly onStands?: DesignCanvasProps["onStands"];
+  /** While nothing is drawn yet and the Mate is at work on it (`DesignCanvasProps.starting`). */
+  readonly starting?: string | undefined;
 }
 
 const pointedIn = (session: DesignSession): PointedDesign | null =>
@@ -131,8 +135,11 @@ export function DrawnDesign(props: DrawnDesignProps) {
       onBack={props.onBack}
       onSession={setSession}
       session={props.session}
+      heights={props.heights}
+      onStands={props.onStands}
       screenFile={props.screenFile}
       source={source}
+      starting={props.starting}
       tailwindUrl={designTailwindUrl()}
     />
   );

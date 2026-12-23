@@ -14,6 +14,8 @@ import { readTokens } from "@t3tools/shared/design/tokens";
 import { DEFAULT_SCREEN_WIDTH, followNodes, nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
 
+import { takeKeys } from "~/lib/surfaceKeys";
+
 import {
   NOTHING_SELECTED,
   screenBox,
@@ -45,11 +47,22 @@ import {
   pathBounds,
   pathData,
   readPathData,
+  shapePoints,
   snapBox,
   snapResize,
   toWorld,
   type ResizeHandle,
 } from "./geometry";
+
+/** The act a pressed key means on the canvas, or null. */
+const actOfKey = (event: KeyboardEvent) =>
+  actForKey({
+    code: event.code,
+    meta: event.metaKey || event.ctrlKey,
+    ctrl: event.ctrlKey,
+    shift: event.shiftKey,
+    alt: event.altKey,
+  });
 
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
@@ -732,7 +745,8 @@ export function useCanvasHands(
     /** A tap is a press and its release at once, with no keys held. */
     const tap = (event: PointerEvent, local: Point) => {
       const tool = s().heldTool ?? s().tool;
-      if (tool !== "move" && tool !== "hand") s().setTool("move");
+      // A finger draws nothing; it places a note, as one who looks and comments does.
+      if (tool !== "move" && tool !== "hand" && tool !== "note") s().setTool("move");
       const rect = stage.getBoundingClientRect();
       const pressed = {
         button: 0,
@@ -867,7 +881,13 @@ export function useCanvasHands(
         return;
       }
       const drawing = tool();
-      if (drawing === "rectangle" || drawing === "ellipse" || drawing === "frame") {
+      if (
+        drawing === "rectangle" ||
+        drawing === "ellipse" ||
+        drawing === "polygon" ||
+        drawing === "star" ||
+        drawing === "frame"
+      ) {
         if (state.mayEdit) gesture = { kind: "draw", from: local, tool: drawing };
         return;
       }
@@ -1719,6 +1739,22 @@ export function useCanvasHands(
       const width = Math.max(8, Math.round(box.width < 2 ? 100 : box.width));
       const height = Math.max(8, Math.round(box.height < 2 ? 100 : box.height));
       const colours = shapeColours(s().files.get("theme.css")?.text ?? null);
+      // A polygon or a star is a drawing: its corners as points, its count and its star's inner
+      // reach kept on it, which the inspector changes.
+      if (shape === "polygon" || shape === "star") {
+        const count = shape === "star" ? 5 : 6;
+        const inner = shape === "star" ? 0.5 : null;
+        const points = shapePoints(width, height, count, inner);
+        const name = shape === "star" ? "Star" : "Polygon";
+        await insertAt(
+          from,
+          box,
+          (place) =>
+            `<svg class="${place} h-[${height}px] w-[${width}px] overflow-visible ${colours.fill.replace(/^bg-/u, "fill-")}" viewBox="0 0 ${width} ${height}" data-name="${name}" data-shape="${shape}" data-corners="${count}"${inner === null ? "" : ` data-inner="${inner}"`}><polygon points="${points}" /></svg>`,
+        );
+        s().setTool("move");
+        return;
+      }
       const look =
         shape === "ellipse"
           ? `rounded-full ${colours.fill}`
@@ -1849,13 +1885,7 @@ export function useCanvasHands(
         );
         return;
       }
-      const id = actForKey({
-        code,
-        meta,
-        ctrl: event.ctrlKey,
-        shift: event.shiftKey,
-        alt: event.altKey,
-      });
+      const id = actOfKey(event);
       const act = id ? actById(id) : undefined;
       if (!act) return;
       stop();
@@ -2261,6 +2291,7 @@ export function useCanvasHands(
     stage.addEventListener("wheel", onWheel, { passive: false });
     stage.addEventListener("gesturestart", stopGesture);
     stage.addEventListener("keydown", onKeyDown);
+    const giveKeysBack = takeKeys(stage, (event) => actOfKey(event) !== null);
     stage.addEventListener("keyup", onKeyUp);
     stage.addEventListener("blur", onBlur);
     stage.addEventListener("copy", onCopy);
@@ -2284,6 +2315,7 @@ export function useCanvasHands(
       stage.removeEventListener("wheel", onWheel);
       stage.removeEventListener("gesturestart", stopGesture);
       stage.removeEventListener("keydown", onKeyDown);
+      giveKeysBack();
       stage.removeEventListener("keyup", onKeyUp);
       stage.removeEventListener("blur", onBlur);
       stage.removeEventListener("copy", onCopy);

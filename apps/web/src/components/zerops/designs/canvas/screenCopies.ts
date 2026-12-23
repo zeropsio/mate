@@ -30,18 +30,25 @@ const created = (file: string, text: string): FileChange => ({
   refused: `${file} was made meanwhile by someone else, so yours was not saved.`,
 });
 
-/** A new, empty screen of the frame's size where the frame was drawn on the ground. */
-export function newScreenAt(store: DesignSessionStore, box: Box): string | null {
+/**
+ * A new screen of the box's size where it stands: empty where a frame was drawn on the ground, or
+ * holding `body` under `title` (a picture of a page, beside it).
+ */
+export function newScreenAt(
+  store: DesignSessionStore,
+  box: Box,
+  made?: { readonly title: string; readonly body: string },
+): string | null {
   const session = store.getState();
   if (!session.mayEdit) return null;
   const count = session.screens.length + 1;
-  const title = `Screen ${String(count)}`;
+  const title = made?.title ?? `Screen ${String(count)}`;
   const file = freeScreenFile(title, (candidate) => session.files.has(candidate));
   const text = screenFile({
     title,
     width: Math.max(1, Math.round(box.width)),
     height: Math.max(1, Math.round(box.height)),
-    body: "",
+    body: made?.body ?? "",
   });
   const place = { x: Math.round(box.x), y: Math.round(box.y) };
   session.changeDesign({ files: [created(file, text), placesChange(new Map([[file, place]]))] });

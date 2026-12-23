@@ -28,7 +28,7 @@ import { addLivePage } from "../app/AddLivePage";
 import { useDesignApp } from "../app/DesignApp";
 import { liveSizeOf, typedPlace } from "../app/livePage.logic";
 import type { CanvasAct } from "../canvas/canvasActs";
-import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
 
 /** The address the dialog opens with; null while it is closed. */
@@ -58,6 +58,25 @@ const WIDTHS = [
 
 /** How long the new screen is waited for in the design's own stream before it is selected anyway. */
 const ARRIVAL_MS = 10_000;
+
+/** Selects a new screen once the design's stream brings its file, and shows it. */
+export function showWhenArrived(store: DesignSessionStore, file: string) {
+  const show = () => {
+    store.getState().select({ kind: "screens", screens: [file] });
+    store.getState().fitSelection();
+  };
+  if (store.getState().files.has(file)) {
+    show();
+    return;
+  }
+  const stop = store.subscribe((session) => {
+    if (!session.files.has(file)) return;
+    stop();
+    clearTimeout(timer);
+    show();
+  });
+  const timer = setTimeout(stop, ARRIVAL_MS);
+}
 
 export const BRING_PAGE_ACT: CanvasAct = {
   id: "bring-page",
@@ -98,7 +117,7 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
         return;
       }
       closeBringPage();
-      showWhenArrived(answer.file);
+      showWhenArrived(store, answer.file);
       const notes = [
         ...(answer.picturesLeft > 0
           ? [
@@ -122,25 +141,6 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
     } finally {
       setBusy(false);
     }
-  };
-
-  /** Selects the new screen once the design's stream brings its file, and shows it. */
-  const showWhenArrived = (file: string) => {
-    const show = () => {
-      store.getState().select({ kind: "screens", screens: [file] });
-      store.getState().fitSelection();
-    };
-    if (store.getState().files.has(file)) {
-      show();
-      return;
-    }
-    const stop = store.subscribe((session) => {
-      if (!session.files.has(file)) return;
-      stop();
-      clearTimeout(timer);
-      show();
-    });
-    const timer = setTimeout(stop, ARRIVAL_MS);
   };
 
   return (

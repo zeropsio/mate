@@ -7,7 +7,7 @@
 import { drawAddressAsk, type PreparedAsk } from "../asks";
 import { useEffect } from "react";
 
-import { isFigmaClipboard, readFigFile, readFigmaClipboard } from "@t3tools/shared/design/io/figma";
+import { isFigmaClipboard } from "@t3tools/shared/design/io/figma";
 import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -95,6 +95,8 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
         entry.kind === "svg-file" ||
         entry.kind === "figma" ||
         entry.kind === "figma-file" ||
+        // A font is the design's, wherever on the canvas it was dropped.
+        entry.kind === "font" ||
         entry.kind === "page" ||
         entry.kind === "picture-url" ||
         (entry.kind === "html" && !entry.own) ||
@@ -237,15 +239,9 @@ async function bringOne(
 
   switch (entry.kind) {
     case "figma-file":
-      return bringFigma(store, place, readFigFile(new Uint8Array(await entry.file.arrayBuffer())));
-    case "figma": {
-      const document = readFigmaClipboard(entry.html);
-      if (document === null) {
-        s().say("That Figma copy could not be read.");
-        return false;
-      }
-      return bringFigma(store, place, document);
-    }
+      return bringFigma(store, place, { kind: "file", bytes: await entry.file.arrayBuffer() });
+    case "figma":
+      return bringFigma(store, place, { kind: "clipboard", html: entry.html });
     case "svg-file":
       return bringOne(
         store,

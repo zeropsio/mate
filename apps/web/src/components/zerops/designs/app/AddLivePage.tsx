@@ -56,6 +56,7 @@ export function addLivePage(
         ...("url" in page
           ? { service: "", path: "", url: page.url }
           : { service: page.service, path: page.path, url: null }),
+        picture: null,
         title: null,
         screen: null,
         placed: false,

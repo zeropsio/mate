@@ -19,6 +19,8 @@ import {
 import { useDesignDrawers, useDesignsRead } from "~/zerops/designs/useDesign";
 import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerops/designList";
 import { useNowMs } from "~/zerops/useNowMs";
+import { create } from "zustand";
+
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useStartsFromApp } from "../code/StartFromApp";
@@ -105,6 +107,8 @@ export interface DesignPanelProps {
   readonly app: Pick<DesignApp, "addresses" | "from" | "groupId">;
   /** The person came back to the list from a design: it stays the list, even with one design. */
   readonly listed: boolean;
+  /** The conversation's turn is under way: a design started here from words says its Mate starts. */
+  readonly working: boolean;
   /**
    * A design or the wall a new one starts from shows: the panel takes the room, the conversation
    * stays beside it. The room goes back once no design is the panel's open tab (`ChatView`).
@@ -116,6 +120,15 @@ export interface DesignPanelProps {
    */
   readonly onAsks: () => void;
 }
+
+/** Designs started from words in this window: their canvas says when the Mate starts on them. */
+const useStartedFromWords = create<{
+  readonly started: ReadonlySet<string>;
+  readonly mark: (path: string) => void;
+}>()((set) => ({
+  started: new Set(),
+  mark: (path) => set((state) => ({ started: new Set(state.started).add(path) })),
+}));
 
 export function DesignPanel(props: DesignPanelProps) {
   const { threadRef, path, composer } = props;
@@ -231,6 +244,26 @@ export function DesignPanel(props: DesignPanelProps) {
     if (path !== null) useRightPanelStore.getState().designBack(threadRef, path);
   };
 
+  const startedHere = useStartedFromWords((state) => path !== null && state.started.has(path));
+
+  // A design the Mate makes while the way in stands opens there by itself: the ones it listed
+  // when it first read them are the person's to open.
+  const seen = useRef<ReadonlySet<string> | null>(null);
+  const designPaths =
+    list.state === "known" ? list.designs.map((design) => design.path).join("\n") : null;
+  const madeOpens = useEffectEvent((made: string) =>
+    useRightPanelStore.getState().openDesign(threadRef, made, nameOf(made)),
+  );
+  useEffect(() => {
+    if (designPaths === null) return;
+    const paths = designPaths === "" ? [] : designPaths.split("\n");
+    const before = seen.current;
+    seen.current = new Set(paths);
+    if (before === null || path !== null) return;
+    const made = paths.find((each) => !before.has(each));
+    if (made !== undefined) madeOpens(made);
+  }, [designPaths, path]);
+
   // With one design and no tab of it open yet, the way in opens it at once.
   const only =
     list.state === "known" && list.designs.length === 1 && list.elsewhere.length === 0
@@ -335,11 +368,21 @@ export function DesignPanel(props: DesignPanelProps) {
       begin.name,
       list.designs.map((design) => design.path),
     );
-    // From words: the new design's chip, as pointing makes one, and the person's words after it.
+    // From words: the design stands from the press on, named as the person named it, and opens
+    // while its chip and the person's words wait in the composer; its canvas says when its Mate
+    // starts on it.
     if (begin.kind === "words") {
+      const called = designName(begin.name);
+      const answer = await write(to, newDesignFiles({ name: called, theme: null, screen: null }));
+      if (answer.kind === "failed") return answer.message;
+      if (answer.kind === "conflict")
+        return "A design of that name stands already: give it another.";
+      useStartedFromWords.getState().mark(to);
+      setWayIn("list");
+      openDesign(to, called);
       props.onAsks();
       composer.current?.pointDesign(
-        pointingContext({ design: to, name: designName(begin.name), at: [], fresh: true }, guide),
+        pointingContext({ design: to, name: called, at: [], fresh: true }, guide),
         { focus: true },
       );
       return null;
@@ -465,6 +508,10 @@ export function DesignPanel(props: DesignPanelProps) {
       });
     },
     compare: setComparing,
+    askAbout: (prepared) => {
+      if (path === null) return;
+      askFromCanvas(prepared, { design: path, at: [], ...(name === undefined ? {} : { name }) });
+    },
   };
   const onKeyDownCapture = (event: KeyboardEvent) => {
     if (path === null || event.key.toLowerCase() !== "k") return;
@@ -490,6 +537,7 @@ export function DesignPanel(props: DesignPanelProps) {
                       setCanvas(store);
                     }}
                     key={source.path}
+                    starting={props.working && startedHere ? `${mate} is starting` : undefined}
                     acts={<BuildThis onBuild={build} screen={buildable} />}
                     mate={mate}
                     now={now}
@@ -526,7 +574,6 @@ export function DesignPanel(props: DesignPanelProps) {
                               ? undefined
                               : (close) => (
                                   <DesignPastList
-                                    files={source.files}
                                     history={history}
                                     library={source.library}
                                     now={now}

@@ -1,13 +1,14 @@
 /**
  * The open design on its canvas, and as it was: a person looks at an earlier state in its place,
- * brings that back, or goes back to now. The design itself keeps its session meanwhile (its view,
- * what is selected, its undo), so back to now is the canvas they left.
+ * brings that back, or goes back to now. What stands on the canvas stays until what was asked for
+ * stands whole behind it, so the canvas changes once. The design itself keeps its session meanwhile
+ * (its view, what is selected, its undo), so back to now is the canvas they left.
  */
 import { failureWords } from "@t3tools/shared/failureWords";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { DesignSessionStore } from "../designSession";
-import type { DesignSource } from "../source";
+import type { DesignLibrary, DesignSource } from "../source";
 import { PastLine } from "./DesignPast";
 import { DrawnDesign, type DrawnDesignProps } from "./DrawnDesign";
 
@@ -21,18 +22,29 @@ export interface PastState {
 interface Then {
   readonly state: PastState;
   readonly source: DesignSource;
+  /** What the design's screens measured as it was read: about what they measured then. */
+  readonly heights?: ReadonlyMap<string, number>;
 }
 
-/** What the canvas shows. `meanwhile`: the earlier state still on it while another is read. */
-export type Looking =
-  | { readonly kind: "now" }
-  | { readonly kind: "reading"; readonly state: PastState; readonly meanwhile: Then | null }
-  | ({ readonly kind: "then" } & Then);
+/**
+ * What the canvas shows, `now` or an earlier state, and what was asked to take its place: first
+ * read (no `source` yet), then drawn out of sight.
+ */
+export interface Looking {
+  readonly shows: "now" | Then;
+  readonly next: "now" | Then | Pick<Then, "state"> | null;
+}
 
-const NOW: Looking = { kind: "now" };
+const NOW: Looking = { shows: "now", next: null };
 const nothing = () => undefined;
 
-interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "sign"> {
+const asked = ({ shows, next }: Looking) => next ?? shows;
+/** What is drawn behind what stands, once there is something to draw. */
+const behind = ({ next }: Looking): "now" | Then | null =>
+  next !== null && (next === "now" || "source" in next) ? next : null;
+const idOf = (one: "now" | Pick<Then, "state">) => (one === "now" ? "now" : one.state.id);
+
+interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "sign" | "heights" | "onStands"> {
   readonly now: number;
   /** The corner's sign: `shown` is the state looked at, `onLook` looks at one, null for now. */
   readonly sign: (look: {
@@ -47,6 +59,7 @@ interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "sign"> {
 export function DesignLookedAt({
   looking,
   onLook,
+  onStands,
   now,
   sign,
   onBringBack,
@@ -54,50 +67,95 @@ export function DesignLookedAt({
 }: LookedAtProps & {
   readonly looking: Looking;
   readonly onLook: (state: PastState | null) => void;
+  /** What was asked for stands behind what stood: it takes its place. */
+  readonly onStands?: (() => void) | undefined;
 }) {
   const { source } = drawn;
-  const then =
-    looking.kind === "then" ? looking : looking.kind === "reading" ? looking.meanwhile : null;
-  const { library } = source;
-  const past = useMemo(
-    () => (then === null ? null : { ...then.source, library: library ?? null }),
-    [library, then],
-  );
-  // Nothing is drawn on the design as it is under a line that says it is being read as it was.
-  const present = useMemo(
-    () => (looking.kind === "now" ? source : { ...source, mayEdit: false }),
-    [looking.kind, source],
-  );
-  const corner = sign({ shown: looking.kind === "now" ? null : looking.state.id, onLook });
+  const wanted = asked(looking);
+  const corner = sign({ shown: wanted === "now" ? null : wanted.state.id, onLook });
+  /** The line says what was asked for; going back to now, what still stands meanwhile. */
+  const said = wanted !== "now" ? wanted : looking.shows === "now" ? null : looking.shows;
   const line =
-    looking.kind === "now" ? undefined : (
+    said === null ? undefined : (
       <PastLine
-        at={looking.state.at}
-        key={looking.state.id}
+        at={said.state.at}
+        key={said.state.id}
+        leaving={wanted === "now"}
         now={now}
-        onBringBack={source.mayEdit ? () => onBringBack(looking.state.id) : undefined}
+        onBringBack={source.mayEdit ? () => onBringBack(said.state.id) : undefined}
         onNow={() => onLook(null)}
-        reading={looking.kind === "reading"}
+        reading={looking.next !== null && wanted !== "now"}
       />
     );
-  if (then !== null && past !== null)
-    return (
-      <DrawnDesign
-        {...drawn}
-        acts={undefined}
-        asked={null}
-        key={`then:${then.state.id}`}
-        onAsk={undefined}
-        onPoint={nothing}
-        onSession={undefined}
-        past={line}
-        room={undefined}
-        session={undefined}
-        sign={corner}
-        source={past}
-      />
-    );
-  return <DrawnDesign {...drawn} key="now" past={line} sign={corner} source={present} />;
+  // Nothing is drawn on the design as it is under a line that says it is being read as it was.
+  const plain = looking.shows === "now" && looking.next === null;
+  const present = useMemo(() => (plain ? source : { ...source, mayEdit: false }), [plain, source]);
+  const canvases = [looking.shows, behind(looking)].filter((canvas) => canvas !== null);
+  return (
+    <div className="relative min-h-0 flex-1">
+      {canvases.map((canvas, at) => {
+        const hidden = at > 0;
+        const stands = hidden ? onStands : undefined;
+        return (
+          <div
+            className={hidden ? "invisible absolute inset-0 flex" : "absolute inset-0 flex"}
+            inert={hidden}
+            key={idOf(canvas)}
+          >
+            {canvas === "now" ? (
+              <DrawnDesign
+                {...drawn}
+                onStands={stands}
+                past={line}
+                sign={corner}
+                source={present}
+              />
+            ) : (
+              <DesignThen
+                drawn={drawn}
+                library={source.library ?? null}
+                onStands={stands}
+                past={line}
+                sign={corner}
+                then={canvas}
+              />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The design as it was, only to look at. */
+function DesignThen(props: {
+  readonly drawn: DrawnDesignProps;
+  readonly then: Then;
+  /** The library it draws from today: its own state then is not known. */
+  readonly library: DesignLibrary | null;
+  readonly past: ReactNode;
+  readonly sign: ReactNode;
+  readonly onStands: (() => void) | undefined;
+}) {
+  const { library, then } = props;
+  const source = useMemo((): DesignSource => ({ ...then.source, library }), [library, then]);
+  return (
+    <DrawnDesign
+      {...props.drawn}
+      acts={undefined}
+      asked={null}
+      heights={then.heights}
+      onAsk={undefined}
+      onPoint={nothing}
+      onSession={undefined}
+      onStands={props.onStands}
+      past={props.past}
+      room={undefined}
+      session={undefined}
+      sign={props.sign}
+      source={source}
+    />
+  );
 }
 
 export function DesignInTime({
@@ -112,22 +170,30 @@ export function DesignInTime({
   /** The same, for what a read says once it ends. */
   const standing = useRef<DesignSessionStore | null>(null);
   // A place asked for on the canvas is one in the design as it is.
-  if (props.asked !== null && looking.kind !== "now") setLooking(NOW);
+  if (props.asked !== null && asked(looking) !== "now") setLooking(NOW);
 
+  /** Asks for `wanted` in place of what stands; what stands already needs nothing. */
+  const askFor = (wanted: Exclude<Looking["next"], null>) => {
+    setLooking(({ shows }) => ({
+      shows,
+      next: idOf(shows) === idOf(wanted) ? null : wanted,
+    }));
+  };
   const look = (state: PastState | null) => {
     if (state === null) {
-      setLooking(NOW);
+      askFor("now");
       return;
     }
-    const meanwhile = looking.kind === "then" ? looking : null;
-    const reading: Looking = { kind: "reading", state, meanwhile };
-    setLooking(reading);
+    const reading = { state };
+    askFor(reading);
     readPast(state.id).then(
       (source) => {
-        setLooking((current) => (current === reading ? { kind: "then", state, source } : current));
+        const heights = standing.current?.getState().heights;
+        const next = { state, source, ...(heights === undefined ? {} : { heights }) };
+        setLooking((current) => (current.next === reading ? { ...current, next } : current));
       },
       (error: unknown) => {
-        setLooking((current) => (current === reading ? NOW : current));
+        setLooking((current) => (current.next === reading ? { ...current, next: null } : current));
         standing.current?.getState().say(failureWords(error, "It could not be read as it was."));
       },
     );
@@ -138,7 +204,7 @@ export function DesignInTime({
       looking={looking}
       onBringBack={async (id) => {
         const why = await props.onBringBack(id);
-        if (why === null) setLooking(NOW);
+        if (why === null) askFor("now");
         return why;
       }}
       onLook={look}
@@ -146,6 +212,12 @@ export function DesignInTime({
         standing.current = store;
         setSession(store);
         props.onSession?.(store);
+      }}
+      onStands={() => {
+        setLooking((current) => {
+          const shows = behind(current);
+          return shows === null ? current : { shows, next: null };
+        });
       }}
       session={session ?? undefined}
     />

@@ -432,7 +432,7 @@ export const SELECTIONS = {
 } satisfies Readonly<Record<string, InspectorSelection>>;
 
 /** Each edit and preview, said on the console, where a look that presses the controls reads it. */
-export const recordEdit = (edit: ScreenEdit) =>
+export const recordEdit = (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) =>
   console.info("inspector edit", JSON.stringify(edit));
 export const recordPreview = (edit: ScreenEdit | null) =>
   console.info("inspector preview", JSON.stringify(edit));

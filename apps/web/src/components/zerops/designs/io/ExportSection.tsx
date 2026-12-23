@@ -87,7 +87,7 @@ export function ExportSection() {
             setBusy(true);
             void exportSelection(store, settings).finally(() => setBusy(false));
           }}
-          size="sm"
+          size="xs"
           variant="secondary"
         >
           {busy ? <Spinner /> : <DownloadIcon />}

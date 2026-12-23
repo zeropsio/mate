@@ -8,12 +8,14 @@ import bundledTailwind from "@tailwindcss/browser?url";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
+  ComponentIcon,
   LayersIcon,
+  VariableIcon,
   PlayIcon,
   PresentationIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { composeScreen } from "@t3tools/shared/design/compose";
@@ -21,6 +23,7 @@ import type { Box } from "@t3tools/shared/design/model";
 import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
 import { Button } from "~/components/ui/button";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import {
   Menu,
   MenuItem,
@@ -39,6 +42,7 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import {
+  type DesignSession,
   createDesignSession,
   DesignSessionContext,
   screenBox,
@@ -50,7 +54,6 @@ import { FRAME_RUNTIME } from "../frame/runtime";
 import { ScreenFrame } from "../frame/ScreenFrame";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
-import { showPage } from "../layers/screenPages";
 import { SelectionName } from "../layers/SelectionName";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
@@ -84,7 +87,7 @@ import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext } from "./canvasAsk";
 import { actById, type CanvasActHost } from "./canvasActs";
 import type { DesignAgent } from "../agent";
-import type { PreparedAsk } from "../asks";
+import { FIRST_SCREENS, type PreparedAsk } from "../asks";
 import { VersionsAsk } from "../versions/VersionsAsk";
 
 export interface DesignCanvasProps {
@@ -131,6 +134,10 @@ export interface DesignCanvasProps {
    * is selected and its undo as they were.
    */
   readonly session?: DesignSessionStore | undefined;
+  /** What its screens were last seen to measure, so its first view is its last. */
+  readonly heights?: ReadonlyMap<string, number> | undefined;
+  /** Told once, as the canvas stands: its screens in view drawn, at the view they stay at. */
+  readonly onStands?: (() => void) | undefined;
   /**
    * Opens the design played (`io/playing.ts`): a link to a prototype or a deck lands in it, at the
    * screen or slide it names.
@@ -140,6 +147,8 @@ export interface DesignCanvasProps {
   readonly beside?: ReactNode;
   /** A screen's file, as its menu offers it: opened in the Files tab, or a link to it copied. */
   readonly screenFile?: Pick<CanvasActHost, "openFile" | "copyLink"> | undefined;
+  /** While nothing is drawn yet and the Mate is at work on it: "Opal is starting". */
+  readonly starting?: string | undefined;
 }
 
 export function DesignCanvas({
@@ -163,10 +172,18 @@ export function DesignCanvas({
   agent,
   screenFile,
   session,
+  heights,
+  onStands,
+  starting,
 }: DesignCanvasProps) {
   // A state of the past is looked at as a whole; the design itself opens where the work is.
   const [store] = useState(
-    () => session ?? createDesignSession(source, { whole: past !== undefined }),
+    () =>
+      session ??
+      createDesignSession(source, {
+        whole: past !== undefined,
+        ...(heights === undefined ? {} : { heights }),
+      }),
   );
   const [opening] = useState(playing);
   useEffect(() => {
@@ -201,8 +218,10 @@ export function DesignCanvas({
             agent={agent}
             screenFile={screenFile}
             source={source}
+            starting={starting}
             tailwindUrl={tailwindUrl}
             viewed={session !== undefined}
+            onStands={onStands}
           />
           <Player />
           <BringPage />
@@ -213,12 +232,31 @@ export function DesignCanvas({
   );
 }
 
+/** How long a canvas that takes another's place is waited for: then it shows as far as it has drawn. */
+const STANDS_WITHIN_MS = 4000;
+
+const screenInView = (state: DesignSession, screen: string): boolean => {
+  const box = screenBox(state, screen);
+  if (!box) return false;
+  const { view, viewport } = state;
+  const left = view.x + box.x * view.zoom;
+  const top = view.y + box.y * view.zoom;
+  return (
+    left < viewport.width &&
+    left + box.width * view.zoom > 0 &&
+    top < viewport.height &&
+    top + box.height * view.zoom > 0
+  );
+};
+
 // ── The stage ──────────────────────────────────────────────────────────────────────────────────
 
 const CURSORS: Readonly<Record<string, string>> = {
   hand: "cursor-grab active:cursor-grabbing",
   rectangle: "cursor-crosshair",
   ellipse: "cursor-crosshair",
+  polygon: "cursor-crosshair",
+  star: "cursor-crosshair",
   frame: "cursor-crosshair",
   text: "cursor-text",
   note: "cursor-copy",
@@ -242,10 +280,14 @@ function CanvasStage({
   room,
   agent,
   screenFile,
+  starting,
   viewed,
+  onStands,
 }: {
   /** Its session has a view of its own already. */
   readonly viewed: boolean;
+  readonly onStands: DesignCanvasProps["onStands"];
+  readonly starting: string | undefined;
   readonly onStopHand: DesignCanvasProps["onStopHand"];
   readonly room: DesignCanvasProps["room"];
   readonly agent: DesignCanvasProps["agent"];
@@ -263,6 +305,7 @@ function CanvasStage({
   readonly acts: ReactNode;
 }) {
   const store = useDesignSessionStore();
+  const assets = useDesignSession((s) => s.assets);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const world = useRef<HTMLDivElement>(null);
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
@@ -270,6 +313,7 @@ function CanvasStage({
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   const setLayersOpen = useDesignSession((s) => s.setLayersOpen);
   const layersOpen = useDesignSession((s) => s.layersOpen);
+  const columnPage = useDesignSession((s) => s.columnPage);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   // Too narrow for the list and the inspector with a canvas between them, one stands at a time:
   // a selection brings the inspector, the list's press the list; both again once there is room.
@@ -338,9 +382,9 @@ function CanvasStage({
     return () => observer.disconnect();
   }, [stage, store]);
   // The first time there are screens, they fit: once all are measured, or after a moment.
-  const fitted = useRef(viewed);
-  // A state of the past shows once it stands whole, never first at some other size.
-  const [shown, setShown] = useState(viewed || past === undefined);
+  const whole = past !== undefined && !viewed;
+  const fitted = useRef(viewed || whole);
+  const [shown, setShown] = useState(!whole);
   const measured = useDesignSession(
     (s) => s.screens.length > 0 && s.screens.every((f) => s.heights.has(f)),
   );
@@ -360,6 +404,32 @@ function CanvasStage({
     const timer = setTimeout(fit, 1200);
     return () => clearTimeout(timer);
   }, [measured, someScreens, stage, store]);
+  // A state of the past shows once it stands whole, never first at some other size: it is viewed
+  // whole at once, out of sight, since a frame out of view draws and measures nothing.
+  const awaited = whole || onStands !== undefined;
+  const stood = useRef(!awaited);
+  const read = useDesignSession((s) => s.files.size > 0);
+  const stands = useDesignSession(
+    (s) =>
+      !s.gliding && s.screens.every((f) => s.painted.has(f) || (!whole && !screenInView(s, f))),
+  );
+  const tellStands = useEffectEvent(() => onStands?.());
+  useEffect(() => {
+    if (stood.current || !read || !stage) return;
+    const stand = () => {
+      stood.current = true;
+      if (whole) store.getState().openView();
+      setShown(true);
+      tellStands();
+    };
+    if (stands) {
+      stand();
+      return;
+    }
+    if (whole) store.getState().openView();
+    const timer = setTimeout(stand, STANDS_WITHIN_MS);
+    return () => clearTimeout(timer);
+  }, [read, stage, stands, store, whole]);
 
   useFrameWatching(store);
   useFollowingFit(store);
@@ -371,7 +441,9 @@ function CanvasStage({
   return (
     <div
       aria-label="Design canvas"
-      className={`@container relative min-w-0 flex-1 touch-none overflow-hidden contain-strict bg-muted outline-none select-none ${CURSORS[tool] ?? "cursor-default"}`}
+      // The canvas's own chrome draws its icons at a thinner stroke than the app's, as a design
+      // tool's panels do: at 12–16 px a stroke of 2 reads bolder than the words beside it.
+      className={`@container relative min-w-0 flex-1 touch-none overflow-hidden contain-strict bg-muted outline-none select-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
       ref={setStage}
       role="application"
       tabIndex={0}
@@ -387,7 +459,7 @@ function CanvasStage({
       <HandMarks onStop={onStopHand} room={room} />
       <NamedMark />
       <div className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto">
-        <CanvasNotes assets={source.assets} mate={mate} onAsk={onAsk} />
+        <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} />
       </div>
       <VersionBar />
       <CodeLinks />
@@ -413,18 +485,35 @@ function CanvasStage({
         </Standing>
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
+      ) : !hasScreens && starting !== undefined ? (
+        <Standing title={starting}>
+          <Spinner aria-label={starting} size="md" />
+        </Standing>
       ) : !hasScreens ? (
         <Standing
           action={
-            onAsk && mate !== undefined && mayEdit ? (
-              <Button onClick={() => onAsk()} size="sm" variant="secondary">
-                Ask {mate}
-              </Button>
+            onAsk && mayEdit ? (
+              <div className="flex w-full flex-col gap-2">
+                {FIRST_SCREENS.map((first) => (
+                  <Button
+                    key={first.label}
+                    onClick={() => onAsk(first.ask)}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {first.label}
+                  </Button>
+                ))}
+              </div>
             ) : undefined
           }
           title="No screens yet"
         >
-          {mayEdit ? "Ask for one, or press F and draw a frame." : "Nothing is drawn here yet."}
+          {mayEdit
+            ? onAsk && mate !== undefined
+              ? `Pick one for ${mate} to draw, or press F and draw a frame.`
+              : "Press F and draw a frame."
+            : "Nothing is drawn here yet."}
         </Standing>
       ) : null}
       <div className="absolute top-3 left-3 empty:hidden">
@@ -437,27 +526,39 @@ function CanvasStage({
                 </Button>
               </Tip>
             ) : null}
-            {open ? (
-              <Tip
-                keys={actById("layers")?.keys}
-                label="Layers, components and variables"
-                side="bottom"
-              >
-                <Button
-                  aria-label="Layers"
-                  aria-pressed={layersOpen}
-                  data-pressed={layersOpen || undefined}
-                  onClick={() => {
-                    if (!roomForBoth && layersOpen && front !== "list") setFront("list");
-                    else setLayersOpen(!layersOpen);
-                  }}
-                  size="icon-sm"
-                  variant="ghost"
-                >
-                  <LayersIcon aria-hidden />
-                </Button>
-              </Tip>
-            ) : null}
+            {/* The column's three pages each stand in the bar, so a first look sees all three. */}
+            {open
+              ? COLUMN_PAGES.map((each) => {
+                  const shown =
+                    layersOpen && columnPage === each.page && (roomForBoth || front === "list");
+                  return (
+                    <Tip
+                      key={each.page}
+                      keys={each.page === "layers" ? actById("layers")?.keys : undefined}
+                      label={each.name}
+                      side="bottom"
+                    >
+                      <Button
+                        aria-label={each.name}
+                        aria-pressed={shown}
+                        data-pressed={shown || undefined}
+                        onClick={() => {
+                          if (shown) {
+                            setLayersOpen(false);
+                            return;
+                          }
+                          store.getState().setColumnPage(each.page);
+                          setFront("list");
+                        }}
+                        size="icon-sm"
+                        variant="ghost"
+                      >
+                        <each.Icon aria-hidden />
+                      </Button>
+                    </Tip>
+                  );
+                })
+              : null}
             {open && hasScreens ? <PlayPresses /> : null}
             {open ? <PageChooser /> : null}
             {sign}
@@ -536,6 +637,13 @@ function Standing({
  */
 const INSPECTOR_ROOM = 272;
 
+/** The column's pages, each a press in the corner bar. */
+const COLUMN_PAGES = [
+  { page: "layers", name: "Layers", Icon: LayersIcon },
+  { page: "components", name: "Components", Icon: ComponentIcon },
+  { page: "variables", name: "Variables", Icon: VariableIcon },
+] as const;
+
 /** The least canvas width for the list and the inspector both, with 320 px of canvas between. */
 const BOTH_COLUMNS = 272 + INSPECTOR_ROOM + 320;
 
@@ -549,7 +657,10 @@ function FloatingInspector({
   /** The list stands in its place for now: the canvas is too narrow for both. */
   readonly folded: boolean;
 }) {
-  const shown = useDesignSession((s) => s.selection.kind !== "none") && !folded;
+  // A phone under a finger looks, comments and types words: the inspector would cover the
+  // canvas it is held over.
+  const phone = useMediaQuery("(pointer: coarse) and (max-width: 640px)");
+  const shown = useDesignSession((s) => s.selection.kind !== "none") && !folded && !phone;
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
   useEffect(() => {
     setInsetRight(shown ? INSPECTOR_ROOM : 0);
@@ -688,7 +799,9 @@ function useComposeInputs(source: DesignSource) {
     }
     return map;
   }, [codeKey, store]); // eslint-disable-line react-hooks/exhaustive-deps
-  const own = useKeptAssets(source.assets);
+  // Its pictures and fonts as its session holds them, like its files: one put into the design is
+  // drawn once the session knows it.
+  const own = useKeptAssets(useDesignSession((s) => s.assets));
   const assetUrl = useMemo(() => {
     const assets = own.assets;
     return (reference: string) => assets.get(reference.replace(/^\.\//u, ""))?.url ?? null;
@@ -909,9 +1022,6 @@ const CanvasScreen = memo(function CanvasScreen({
     // follow it) reaches it as a morph, never a reload.
     [text, design, library, assetUrl, tailwindUrl, theme, variant, axes],
   );
-  // Whoever else draws this screen (the layers' small picture) takes the page composed here.
-  const store = useDesignSessionStore();
-  useEffect(() => showPage(store, screen, composed.document), [store, screen, composed]);
   if (!place) return null;
   const at: Box = by ? { ...place, x: place.x + by.x, y: place.y + by.y } : place;
   return (

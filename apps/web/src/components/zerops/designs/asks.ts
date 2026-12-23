@@ -6,7 +6,7 @@
  */
 import type { DesignNote, LiveScreen } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/parts";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import type { PictureAct, PictureTarget } from "./pictures/pictures.logic";
 import type { SubagentModel } from "./versions/versionModels";
@@ -26,6 +26,37 @@ const ask = (words: string, ...forMate: ReadonlyArray<string>): PreparedAsk => (
 
 /** The app's part by its real name where the conversation shows one, else a placeholder. */
 const serviceOr = (service: string | null) => service ?? "<service>";
+
+// ── A first screen ───────────────────────────────────────────────────────────────────────────
+
+/** What an empty design offers to start with: the press's name and the ask it prepares. */
+export const FIRST_SCREENS = [
+  {
+    label: "A home page",
+    ask: ask(
+      "Draw a home page.",
+      'Draw it as home.html, 1440 wide, titled "Home", with theme.css\'s variables;',
+      "write theme.css first if the design has none.",
+    ),
+  },
+  {
+    label: "A phone screen",
+    ask: ask(
+      "Draw a sign-in screen for a phone.",
+      'Draw it as sign-in.html, 390 wide, titled "Sign in", with theme.css\'s variables;',
+      "write theme.css first if the design has none.",
+    ),
+  },
+  {
+    label: "A few components",
+    ask: ask(
+      "Draw a button, a text field and a card as components.",
+      "Write each as parts/<name>.html: its variants as the template's attributes (a | b for a choice,",
+      "the first its default), its children as <slot>, styled with theme.css's variables (write it first",
+      'if the design has none). Then draw components.html, titled "Components", showing each in every variant.',
+    ),
+  },
+] as const satisfies ReadonlyArray<{ readonly label: string; readonly ask: PreparedAsk }>;
 
 // ── Versions ─────────────────────────────────────────────────────────────────────────────────
 
@@ -98,11 +129,11 @@ export function versionsOfNextAsk(input: {
   );
 }
 
-/** More versions of the screens a reply drew, each beside its own. */
-export function moreVersionsAsk(input: { readonly count: number }): PreparedAsk {
+/** Three more versions of each screen a reply drew, beside its own; `screens`: how many it drew. */
+export function moreVersionsAsk(input: { readonly screens: number }): PreparedAsk {
   return ask(
-    `${String(input.count)} more versions of this, each a different layout.`,
-    `For each screen of the chip, draw ${String(input.count)} versions beside it, ${KINDS.layout.differ},`,
+    `Three more versions of ${oneOrMany(input.screens, "this", "each of these")}, in different layouts.`,
+    `For each screen named above, draw three versions beside it, ${KINDS.layout.differ},`,
     'as <name>.vN.html with the next free numbers, each titled with the screen\'s name, " · " and its idea in two or three words.',
     HOW,
     "Leave the screens as they are.",
@@ -118,11 +149,11 @@ export function screensSplitAsk(): PreparedAsk {
   );
 }
 
-/** The screens a reply drew, drawn again for a phone, each beside its own. */
-export function phoneTooAsk(): PreparedAsk {
+/** The screens a reply drew, drawn again for a phone, each beside its own; `screens`: how many. */
+export function phoneTooAsk(input: { readonly screens: number }): PreparedAsk {
   return ask(
-    "Draw these for a phone too.",
-    "Draw each screen of the chip for a phone too, 390 wide, as <name>-phone.html beside its own,",
+    `Draw ${oneOrMany(input.screens, "this", "these")} for a phone too.`,
+    "Draw each screen named above for a phone too, 390 wide, as <name>-phone.html beside its own,",
     'titled with the screen\'s name and ", phone", with the same components and variables.',
   );
 }
@@ -259,6 +290,42 @@ export function drawPageAsk(input: {
 }
 
 /**
+ * About a page on the canvas, or the one element of it picked on its picture: the page by its name
+ * in the words; its address, its picture and the element's selector behind the chip.
+ */
+export function pageAboutAsk(input: {
+  readonly name: string;
+  readonly url: string;
+  readonly width: number;
+  readonly picture: string | null;
+  readonly element: {
+    readonly selector: string;
+    readonly tag: string;
+    readonly words: string;
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+  } | null;
+}): PreparedAsk {
+  const { element } = input;
+  return ask(
+    element === null
+      ? `About ${input.name}: `
+      : `About “${element.words || element.tag}” on ${input.name}: `,
+    `A page of the web on the design's canvas: ${input.url}, ${String(input.width)} wide.`,
+    ...(input.picture === null
+      ? []
+      : [`Its picture, as the Mate's own browser took it: ${input.picture} in the design.`]),
+    ...(element === null
+      ? []
+      : [
+          `The element pointed at: document.querySelector(${JSON.stringify(element.selector)}), a <${element.tag}> at ${String(element.x)}, ${String(element.y)}, ${String(element.w)} × ${String(element.h)} of the page.`,
+        ]),
+  );
+}
+
+/**
  * A screen (or what is pointed at in it) built into the app, paired with the page that serves it
  * and its components linked, so the two stand side by side and a later change on either is seen.
  */
@@ -349,6 +416,31 @@ export function buildChangeAsk(input: {
     `${input.design}/${input.part} changed since ${input.app} matched it.`,
     `Change ${input.app} to match, with the app's own components and variables, keeping its name and what it exports.`,
     LINK_DONE(input.part),
+  );
+}
+
+/** The design's variables changed since the app held them alike: the app's stylesheet follows. */
+export function buildThemeAsk(input: {
+  readonly design: string;
+  /** The app's stylesheet the theme came from. */
+  readonly app: string;
+  /** Each changed value: its variable in the person's words, its name, its theme (null: the base), the design's value. */
+  readonly changed: ReadonlyArray<{
+    readonly words: string;
+    readonly name: string;
+    readonly theme: string | null;
+    readonly value: string | null;
+  }>;
+}): PreparedAsk {
+  const names = [...new Set(input.changed.map((each) => each.words))];
+  const values = input.changed.map(
+    (each) =>
+      `${each.name}${each.theme === null ? "" : ` in the ${each.theme} theme`}: ${each.value ?? "removed from the design"}`,
+  );
+  return ask(
+    `${listWords(names)} changed here: build ${oneOrMany(names.length, "it", "them")} into the app.`,
+    `These variables in ${input.design}/theme.css changed since ${input.app} held them alike: ${values.join("; ")}.`,
+    `Change ${input.app} to hold each value under the same name, a theme's value in that theme's own rule (.dark for dark), and leave the rest of the file as it is.`,
   );
 }
 

@@ -70,6 +70,9 @@ interface LivePageEntry {
   readonly path?: string;
   /** A page of another site instead. */
   readonly url?: string | null;
+  readonly width?: number;
+  readonly height?: number;
+  readonly picture?: { readonly file: string; readonly url: string; readonly at: string } | null;
   readonly screen?: string;
   readonly x?: number;
   readonly y?: number;
@@ -93,6 +96,7 @@ const BUILT_HOME = {
   service: "app",
   path: "/",
   url: null,
+  picture: null,
   screen: "home.html",
   title: null,
   placed: false,
@@ -122,6 +126,7 @@ export function AppSceneView(scene: AppScene) {
         openSite: ignore,
         drawAsScreen: ignore,
         compare: ignore,
+        askAbout: ignore,
       }}
     >
       <DesignPanelView
@@ -169,6 +174,65 @@ export function AppSceneView(scene: AppScene) {
 }
 
 /** One state: the design in memory, written as the Mate writes it, and the app's addresses. */
+/** The Mate's browser's picture of a site's page, with the boxes of its parts as it reads them. */
+const SHOP_PICTURE = "assets/picture-of-shop.png";
+const SHOP_BOXES = [
+  {
+    selector: "body > header:nth-of-type(1)",
+    tag: "header",
+    words: "Plant shop admin · Status",
+    x: 0,
+    y: 0,
+    w: 1280,
+    h: 72,
+  },
+  {
+    selector: "body > main:nth-of-type(1) > h1:nth-of-type(1)",
+    tag: "h1",
+    words: "Everything is running",
+    x: 48,
+    y: 100,
+    w: 420,
+    h: 44,
+  },
+  {
+    selector: "body > main:nth-of-type(1) > section:nth-of-type(1)",
+    tag: "section",
+    words: "Uptime 14 d 6 h",
+    x: 48,
+    y: 170,
+    w: 352,
+    h: 180,
+  },
+  {
+    selector: "body > main:nth-of-type(1) > section:nth-of-type(2)",
+    tag: "section",
+    words: "Version v0.4.2",
+    x: 464,
+    y: 170,
+    w: 352,
+    h: 180,
+  },
+  {
+    selector: "body > main:nth-of-type(1) > section:nth-of-type(3)",
+    tag: "section",
+    words: "Last deploy 4 min ago",
+    x: 880,
+    y: 170,
+    w: 352,
+    h: 180,
+  },
+  {
+    selector: "body > main:nth-of-type(1) > figure:nth-of-type(1)",
+    tag: "figure",
+    words: "Orders, the last hour",
+    x: 48,
+    y: 390,
+    w: 1184,
+    h: 360,
+  },
+];
+
 function appScene(
   live: ReadonlyArray<LivePageEntry>,
   addresses: ReadonlyArray<AppAddress>,
@@ -180,11 +244,15 @@ function appScene(
     path: CHECKOUT_PATH,
     state: "live",
     files,
-    assets: noAssets,
+    assets: new Map([[SHOP_PICTURE, { revision: "1", url: "/design-fixtures/status-wide.svg" }]]),
     mayEdit: true,
     write,
     putAsset: async (file) => `assets/${file.name}`,
     hands: [],
+    bringPage: async () => ({ _tag: "refused", reason: "busy", message: "Not in the harness." }),
+    takePicture: async () => ({ _tag: "taken", file: SHOP_PICTURE, width: 1280, height: 800 }),
+    pictureBoxes: async (file) =>
+      file === SHOP_PICTURE ? { kind: "read", boxes: SHOP_BOXES } : { kind: "unread" },
   });
   const write = memoryWrite(
     () => files,
@@ -209,6 +277,24 @@ export const appScenes = {
   asleep: appScene([{ id: "page-1", service: "app", path: "/", x: 0, y: 1100 }], [asleepDraft]),
   "not-running": appScene([{ id: "page-1", service: "api", path: "/", x: 0, y: 1100 }], [devCopy]),
   web: appScene([{ id: "page-1", url: "https://example.com/", x: 0, y: 1100 }], [devCopy]),
+  "web-picture": appScene(
+    [
+      {
+        id: "page-1",
+        url: "https://shop.example.com/status",
+        x: 0,
+        y: 1100,
+        width: 1280,
+        height: 800,
+        picture: {
+          file: SHOP_PICTURE,
+          url: "https://shop.example.com/status",
+          at: new Date(NOW - 5 * 60_000).toISOString(),
+        },
+      },
+    ],
+    [devCopy],
+  ),
   paired: appScene([BUILT_HOME], [devCopy]),
   "compare-side": appScene([BUILT_HOME], [devCopy], "side"),
   "compare-slider": appScene([BUILT_HOME], [devCopy], "slider"),

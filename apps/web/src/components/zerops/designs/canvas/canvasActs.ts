@@ -765,7 +765,7 @@ const roundPoint = (point: Point): Point => ({ x: Math.round(point.x), y: Math.r
 
 // ── The list ───────────────────────────────────────────────────────────────────────────────────
 
-const tool = (id: CanvasTool, name: string, keys: string, writes: boolean): CanvasAct => ({
+const tool = (id: CanvasTool, name: string, keys: string | null, writes: boolean): CanvasAct => ({
   id: `tool-${id}`,
   name,
   group: "Tools",
@@ -858,6 +858,8 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   tool("frame", "Frame", "F", true),
   tool("rectangle", "Rectangle", "R", true),
   tool("ellipse", "Ellipse", "O", true),
+  tool("polygon", "Polygon", null, true),
+  tool("star", "Star", null, true),
   tool("text", "Text", "T", true),
   tool("pen", "Pen", "P", true),
   tool("note", "Note", "N", true),

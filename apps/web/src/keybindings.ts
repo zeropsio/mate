@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { isElectron } from "./env";
 import { isMacPlatform } from "./lib/utils";
+import { surfaceTakes } from "./lib/surfaceKeys";
 
 export interface ShortcutEventLike {
   getModifierState?: (key: "AltGraph") => boolean;
@@ -236,6 +237,8 @@ export function resolveShortcutCommand(
   keybindings: ResolvedKeybindingsConfig,
   options?: ShortcutMatchOptions,
 ): KeybindingCommand | null {
+  // A key the surface it was pressed in holds as its own is no shortcut of the app.
+  if (surfaceTakes(event)) return null;
   const platform = resolvePlatform(options);
   const context = resolveContext(options);
 

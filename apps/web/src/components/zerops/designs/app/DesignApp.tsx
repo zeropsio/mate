@@ -6,6 +6,8 @@ import type { AppAddress, VersionsFrom } from "@t3tools/client-runtime/data/proj
 import type { LiveScreen } from "@t3tools/shared/design/model";
 import { createContext, use, type ReactNode } from "react";
 
+import type { PreparedAsk } from "../asks";
+
 export interface DesignApp {
   /** The conversation's browser list (`browserAddressList`). */
   readonly addresses: ReadonlyArray<AppAddress>;
@@ -20,6 +22,11 @@ export interface DesignApp {
   readonly drawAsScreen: (page: LiveScreen) => void;
   /** Opens the comparison of a page and the screen it was built from. */
   readonly compare: (page: LiveScreen) => void;
+  /**
+   * Asks about a page on the canvas (never sends): the person's words in the box, and behind the
+   * design's chip what the Mate needs (the address, the picture, the element's selector).
+   */
+  readonly askAbout: (ask: PreparedAsk) => void;
 }
 
 const DesignAppContext = createContext<DesignApp | null>(null);

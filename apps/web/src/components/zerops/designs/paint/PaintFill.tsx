@@ -674,11 +674,11 @@ function FillRow({
           <EllipsisIcon />
         </MenuTrigger>
         <MenuPopup align="end">
-          <MenuGroupLabel>Blend</MenuGroupLabel>
           <MenuRadioGroup
             onValueChange={(blend) => replace({ ...layer, blend: String(blend) })}
             value={layer.blend}
           >
+            <MenuGroupLabel>Blend</MenuGroupLabel>
             {BLEND_MODES.map((mode) => (
               <MenuRadioItem key={mode} value={mode}>
                 {BLEND_NAMES(mode)}

@@ -3,7 +3,9 @@
  * agent does (no call names the file, so its hand has no screen until a change lands): new words in
  * the headline, a new section, colours, then the section taken away again, over and over. In the
  * other state its subagent draws Cart · V2 beside Cart, named only by what it was started for, and
- * Ana, a crewmate, changes Product with calls that name the file.
+ * Ana, a crewmate, changes Product with calls that name the file. In the live state Juno and two
+ * subagents each draw a version of Home a whole section per save, 8 to 15 s apart as a real run
+ * saves, each screen growing as it is drawn, one save landing while the one before is still walked.
  */
 import type { DesignText } from "@t3tools/shared/design/model";
 
@@ -21,7 +23,7 @@ import {
   textOf,
 } from "./canvas.fixtures";
 
-export type PeopleSceneKind = "walk" | "several";
+export type PeopleSceneKind = "walk" | "several" | "live";
 
 const HOME = DESIGN_FILES["home.html"]!;
 const CART = DESIGN_FILES["cart.html"]!;
@@ -127,12 +129,106 @@ const ANA: DesignHand = {
   conversation: "ana",
 };
 
+/**
+ * A version drawn as a real run saves it: the page's head, then a whole section per save, each
+ * making the screen taller. `title` names it, `tone` gives its sections their own ground.
+ */
+function sectionsOf(title: string, tone: string): ReadonlyArray<string> {
+  const head = `<!doctype html>
+<title>${title}</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <main class="mx-auto flex max-w-5xl flex-col gap-14 px-12 py-16">
+`;
+  const foot = `  </main>
+</body>
+`;
+  const sections = [
+    `    <section class="flex flex-col gap-5" data-name="Hero">
+      <p class="text-sm tracking-wide text-brand uppercase">New this week</p>
+      <h1 class="font-display text-6xl">Plants that ask for very little.</h1>
+      <p class="max-w-xl text-lg text-muted">Ferns, palms and trailing pothos that forgive a missed watering and still look their best.</p>
+      <div class="flex gap-3"><x-button>Shop the shade</x-button><x-button variant="ghost">How we pick them</x-button></div>
+    </section>
+`,
+    `    <section class="grid grid-cols-3 gap-6" data-name="Picks">
+      <div class="flex flex-col gap-3 rounded-card bg-${tone} p-6"><div class="aspect-square rounded-card bg-moss"></div><h3 class="font-display text-xl">Bird's nest fern</h3><p class="text-muted">€28</p></div>
+      <div class="flex flex-col gap-3 rounded-card bg-${tone} p-6"><div class="aspect-square rounded-card bg-sand"></div><h3 class="font-display text-xl">Parlour palm</h3><p class="text-muted">€34</p></div>
+      <div class="flex flex-col gap-3 rounded-card bg-${tone} p-6"><div class="aspect-square rounded-card bg-clay"></div><h3 class="font-display text-xl">Golden pothos</h3><p class="text-muted">€19</p></div>
+    </section>
+`,
+    `    <section class="flex flex-col gap-4 rounded-card bg-card p-10" data-name="Care">
+      <h2 class="font-display text-4xl">Care in three lines</h2>
+      <p class="text-muted">Bright, never direct: a metre from a south window.</p>
+      <p class="text-muted">Water when the top two centimetres are dry, about once a week.</p>
+      <p class="text-muted">Feed once a month from spring to autumn, never in winter.</p>
+    </section>
+`,
+    `    <section class="grid grid-cols-2 items-center gap-10" data-name="Story">
+      <div class="aspect-[4/3] rounded-card bg-moss"></div>
+      <div class="flex flex-col gap-4"><h2 class="font-display text-4xl">Grown slowly, sent quickly.</h2><p class="text-muted">Every plant spends a season in our glasshouse before it travels, so it arrives used to a home.</p></div>
+    </section>
+`,
+    `    <section class="flex items-center justify-between border-t border-line pt-8" data-name="Footer">
+      <p class="font-display text-2xl">Fernwood</p>
+      <p class="text-muted">Free delivery over €60 · Returns within 30 days</p>
+    </section>
+`,
+  ];
+  return sections.map((_, count) => head + sections.slice(0, count + 1).join("") + foot);
+}
+
+/** Three writers of the live run: Juno and two subagents it started, each on a version of its own. */
+const LIVE: ReadonlyArray<{
+  readonly hand: DesignHand;
+  readonly steps: ReadonlyArray<string>;
+  /** Seconds between its saves, as a real run's agent spends them: 8 to 15 s a section. */
+  readonly gaps: ReadonlyArray<number>;
+}> = [
+  {
+    hand: { ...JUNO, screen: "home.v2.html", writing: true },
+    steps: sectionsOf("Home · V2", "card"),
+    // Its second save comes while the first is still walked.
+    gaps: [1, 1.6, 11, 9, 13],
+  },
+  {
+    hand: {
+      ...SUBAGENT,
+      id: "juno-shade",
+      name: "Shade picks",
+      words: "Shade picks",
+      screen: "home.v3.html",
+      writing: true,
+    },
+    steps: sectionsOf("Home · V3", "sand"),
+    gaps: [3, 12, 8, 14, 10],
+  },
+  {
+    hand: {
+      ...SUBAGENT,
+      id: "juno-care",
+      name: "Care guide",
+      words: "Care guide",
+      face: "rose",
+      screen: "home.v4.html",
+      writing: true,
+    },
+    steps: sectionsOf("Home · V4", "moss"),
+    gaps: [5, 9, 15, 8, 12],
+  },
+];
+
 /** How long between two of Juno's writes. */
 const WRITE_MS = 2600;
 
 export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(DESIGN_FILES);
-  let hands: ReadonlyArray<DesignHand> = kind === "walk" ? [JUNO] : [JUNO, SUBAGENT, ANA];
+  let hands: ReadonlyArray<DesignHand> =
+    kind === "walk"
+      ? [JUNO]
+      : kind === "live"
+        ? LIVE.map((one) => one.hand)
+        : [JUNO, SUBAGENT, ANA];
   let session: DesignSessionStore | null = null;
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
@@ -155,7 +251,31 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
   const put = (file: string, text: string) => {
     files = new Map(files).set(file, textOf(file, text));
   };
+  const live = () => {
+    // Each writer saves on its own clock; the run starts again once the last has saved.
+    let longest = 0;
+    for (const { hand, steps, gaps } of LIVE) {
+      let at = 0;
+      for (const [index, text] of steps.entries()) {
+        at += (gaps[index] ?? 10) * 1000;
+        setTimeout(() => {
+          put(hand.screen!, text);
+          sync();
+        }, at);
+      }
+      longest = Math.max(longest, at);
+    }
+    setTimeout(() => {
+      files = memoryFiles(DESIGN_FILES);
+      sync();
+      setTimeout(live, 2000);
+    }, longest + 6000);
+  };
   const start = () => {
+    if (kind === "live") {
+      live();
+      return;
+    }
     let tick = 0;
     setInterval(() => {
       put("home.html", HOME_STEPS[tick % HOME_STEPS.length]!);

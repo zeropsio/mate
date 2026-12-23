@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   useDesign,
+  useDesignAppWrites,
   useDesignAssetUrls,
   useDesignHands,
   useDesigns,
@@ -144,6 +145,7 @@ export function useDesignSource(
 ): DesignSource | null {
   const read = useDesign(environmentId, path, thread, codeFolder);
   const hands = useDesignHands(environmentId, path);
+  const appWrites = useDesignAppWrites(environmentId, thread);
   const mayEdit = useMateReach(environmentId).work;
   // The library its design.json names is read beside it, as it stands.
   const manifestText = read.files.get(MANIFEST_FILE)?.text ?? null;
@@ -165,8 +167,8 @@ export function useDesignSource(
     [libraryName, libraryPath, libraryRead.assets, libraryRead.files, libraryRead.state, path],
   );
   return useMemo(
-    () => (path === null ? null : { ...read, path, mayEdit, hands, library }),
-    [hands, library, mayEdit, path, read],
+    () => (path === null ? null : { ...read, path, mayEdit, hands, library, appWrites }),
+    [appWrites, hands, library, mayEdit, path, read],
   );
 }
 
@@ -272,8 +274,13 @@ export function useDesignHistory(
   }, [named, path, read]);
 }
 
+/** How long a state read is held: the addresses of its pictures are good for an hour at least. */
+const PAST_HELD_MS = 45 * 60_000;
+const PASTS_HELD = 40;
+
 /**
- * Reads a design of the project as its history holds it, to look at: nothing in it is written.
+ * Reads a design of the project as its history holds it, to look at: nothing in it is written. A
+ * state never changes, so one read for its row's picture is there at once when it is opened.
  * Fails with why it could not, in words.
  */
 export function useReadPast(
@@ -282,8 +289,9 @@ export function useReadPast(
 ): (id: string) => Promise<DesignSource> {
   const host = useAtomValue(mateDesignsAtom);
   const loadable = useDesignAssetUrls(environmentId);
-  return useCallback(
-    async (id) => {
+  return useMemo(() => {
+    const held = new Map<string, { readonly at: number; readonly past: Promise<DesignSource> }>();
+    const read = async (id: string): Promise<DesignSource> => {
       if (host === null || path === null) throw new Error("The Mate is not connected.");
       const past = await host.past({ environmentId, path }, id).catch((error: unknown) => {
         throw new Error(failureWords(error, "The Mate didn't answer."));
@@ -298,9 +306,21 @@ export function useReadPast(
         write: () => Promise.resolve(NOT_NOW_THEN),
         putAsset: () => Promise.reject(new Error(NOT_NOW_THEN.message)),
       };
-    },
-    [environmentId, host, loadable, path],
-  );
+    };
+    return (id) => {
+      const known = held.get(id);
+      if (known !== undefined && Date.now() - known.at < PAST_HELD_MS) return known.past;
+      const past = read(id);
+      held.delete(id);
+      held.set(id, { at: Date.now(), past });
+      if (held.size > PASTS_HELD) held.delete(held.keys().next().value!);
+      // One that failed is asked again.
+      past.catch(() => {
+        if (held.get(id)?.past === past) held.delete(id);
+      });
+      return past;
+    };
+  }, [environmentId, host, loadable, path]);
 }
 
 const NOT_NOW_THEN = {

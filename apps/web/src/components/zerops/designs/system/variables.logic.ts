@@ -12,6 +12,7 @@ import {
   renameToken,
   setToken,
   tokenUses,
+  type ThemeSide,
 } from "@t3tools/shared/design/tokens";
 
 import { contrastOf, parseColor } from "~/components/ui/color.logic";
@@ -73,6 +74,14 @@ export function variableWords(name: string): string {
   const known = /^(?:color|font)-(.+)$/u.exec(bare);
   return (known?.[1] ?? bare).replaceAll("-", " ");
 }
+
+/** How a variable's row says its value differs from the app's, by the side that changed it. */
+export const APP_SIDE_WORDS: Readonly<Record<ThemeSide, string>> = {
+  here: "changed here",
+  app: "changed in the app",
+  both: "changed here and in the app",
+  unseen: "differs from the app",
+};
 
 /** The name typed for a variable, as CSS writes it: `brand ink` in the colours → `--color-brand-ink`. */
 export function variableName(typed: string, like: string): string | null {

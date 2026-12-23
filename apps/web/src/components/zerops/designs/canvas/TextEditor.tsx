@@ -128,8 +128,10 @@ const plainOf = (element: HTMLElement) => element.innerText.replace(/\n$/u, "");
 function Field({ screen, node }: { readonly screen: string; readonly node: string }) {
   const store = useDesignSessionStore();
   const place = useScreenBox(screen);
-  const box = useDesignSession((s) => s.boxes.get(screen)?.[node] ?? null);
+  const measured = useDesignSession((s) => s.boxes.get(screen)?.[node] ?? null);
   const [look, setLook] = useState<NodeLook | null>(null);
+  // Its box as the frame measures it; until the first measure comes (a screen just made), its look's.
+  const box = measured ?? look?.box ?? null;
   const field = useRef<HTMLDivElement>(null);
   const settled = useRef(false);
 

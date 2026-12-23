@@ -74,7 +74,9 @@ export type ToFrame =
    */
   | { readonly kind: "places"; readonly all: boolean; readonly nodes: ReadonlyArray<NodeId> }
   /** Out of view: animations stop and changes wait; the page stays drawn. */
-  | { readonly kind: "sleep"; readonly asleep: boolean };
+  | { readonly kind: "sleep"; readonly asleep: boolean }
+  /** Its page as it stands, for a still picture of the screen elsewhere (`FromFrame.page`). */
+  | { readonly kind: "page"; readonly id: number };
 
 /** One element under a point, outermost first in `FromFrame.hit`. */
 export interface HitNode {
@@ -175,6 +177,12 @@ export type FromFrame =
       readonly animated: boolean;
       readonly steps: ReadonlyArray<WalkStep>;
     }
+  /**
+   * The page as it stands, still: its elements and the rules built for them, no script. Whoever
+   * shows it loads nothing and builds nothing, so a small picture of the screen costs no second
+   * build of its page.
+   */
+  | { readonly kind: "page"; readonly id: number; readonly page: string }
   /** A picture, font or stylesheet the page could not load. */
   | { readonly kind: "asset-error"; readonly url: string };
 
@@ -332,6 +340,10 @@ export function readFrameMessage(data: unknown): FromFrame | null {
       }
       return { kind: "walk", version: versionOf(message), animated: message.animated, steps };
     }
+    case "page":
+      return isNumber(message.id) && typeof message.page === "string"
+        ? { kind: "page", id: message.id, page: message.page }
+        : null;
     case "asset-error":
       return typeof message.url === "string" ? { kind: "asset-error", url: message.url } : null;
     default:

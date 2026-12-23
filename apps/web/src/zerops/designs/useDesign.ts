@@ -6,6 +6,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   mateDesignAtom,
   mateDesignHands,
+  designAppWrites,
   mateDesignsAtom,
   mateFeedAtom,
   shownHqMateIdentitiesAtom,
@@ -13,6 +14,7 @@ import {
   type MateDesignHand,
   type MateDesignRead,
   type MateFeedReading,
+  type PictureBoxes,
 } from "@t3tools/client-runtime/data";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { designListView } from "@t3tools/client-runtime/zerops/designList";
@@ -21,6 +23,7 @@ import {
   ThreadId,
   type DesignAsset,
   type DesignBrought,
+  type DesignPictured,
   type DesignBy,
   type DesignFileEdit,
   type DesignList,
@@ -28,7 +31,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
-import type { DesignText } from "@t3tools/shared/design/model";
+import type { DesignAppWrites, DesignText } from "@t3tools/shared/design/model";
 import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
 import { usePreparedConnection } from "../../state/session";
@@ -137,6 +140,14 @@ export interface DesignRead {
     readonly width: number;
     readonly selector?: string;
   }) => Promise<DesignBrought>;
+  /** The boxes an asset picture of a page carries (`elementBoxes.ts`), or that they could not be read. */
+  readonly pictureBoxes?: (file: string) => Promise<PictureBoxes>;
+  /** Takes a picture of a page of the web into the assets, where `bringPage` is offered. */
+  readonly takePicture?: (page: {
+    readonly url: string;
+    readonly width: number;
+    readonly name: string;
+  }) => Promise<DesignPictured>;
 }
 
 const NOT_READ = Atom.make<MateDesignRead>({
@@ -398,6 +409,22 @@ export function useDesign(
         : host.bringPage(key, page, writer),
     [host, key, writer],
   );
+  const takePicture = useCallback(
+    (page: { readonly url: string; readonly width: number; readonly name: string }) =>
+      host === null || key === null
+        ? Promise.reject(new Error("The Mate is not connected, so no picture was taken."))
+        : host.takePicture(key, page, writer),
+    [host, key, writer],
+  );
+  const pictureBoxes = useCallback(
+    (file: string): Promise<PictureBoxes> => {
+      const address = assets.get(file)?.url;
+      return host === null || address === undefined
+        ? Promise.resolve({ kind: "unread" })
+        : host.pictureBoxes(address);
+    },
+    [assets, host],
+  );
   const named = useDrawnBy(environmentId);
   const clashes = useMemo(
     () =>
@@ -426,7 +453,8 @@ export function useDesign(
       appFiles,
       appMatches,
       appFile,
-      ...(pages ? { bringPage } : {}),
+      pictureBoxes,
+      ...(pages ? { bringPage, takePicture } : {}),
     }),
     [
       appFile,
@@ -434,6 +462,8 @@ export function useDesign(
       appMatches,
       assets,
       bringPage,
+      takePicture,
+      pictureBoxes,
       clashes,
       copyFrom,
       pages,
@@ -447,6 +477,7 @@ export function useDesign(
 }
 
 const NO_HANDS = Atom.make<ReadonlyArray<MateDesignHand>>([]);
+const NO_APP_WRITES = Atom.make<DesignAppWrites | null>(null);
 
 /**
  * Stops a hand: its conversation's turn, with the subagents it started (the one Stop every control
@@ -462,6 +493,25 @@ export function useStopDesignHand(
     },
     [environmentId, stop],
   );
+}
+
+/**
+ * The files the conversation's last turn wrote, once it ended: what the design beside it reads of
+ * the app again (`designAppWrites`). Null while a turn runs or when it wrote none.
+ */
+export function useDesignAppWrites(
+  environmentId: EnvironmentId | null,
+  thread: ThreadId | undefined,
+): DesignAppWrites | null {
+  const root = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.cwd ?? null;
+  const key = useMemo(
+    () =>
+      environmentId === null || thread === undefined
+        ? null
+        : { environmentId, conversationId: thread, root },
+    [environmentId, root, thread],
+  );
+  return useProjection(designAppWrites, key, NO_APP_WRITES);
 }
 
 /**

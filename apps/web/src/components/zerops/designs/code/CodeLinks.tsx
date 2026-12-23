@@ -1,9 +1,12 @@
 /**
  * The app's files the design's components are linked to, read while the design is open: again
- * whenever the Components page is shown, so a change on either side is seen. A link the Mate just
- * wrote is recorded as in step the first time both sides are read, by a person who may edit.
+ * whenever the Components page is shown, and when a turn of the conversation ended that wrote one
+ * of them while a link's line can be seen (the Components page, the inspector), so a change on
+ * either side is seen. A link the Mate just wrote is recorded as in step the first time both sides
+ * are read, by a person who may edit.
  */
-import { useEffect } from "react";
+import { wroteAppFile } from "@t3tools/shared/design/model";
+import { useEffect, useRef } from "react";
 import { create } from "zustand";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
@@ -55,6 +58,24 @@ export function CodeLinks() {
       current = false;
     };
   }, [design, files, set, showing, store]);
+
+  // A turn's writes are read once a line that says them can be seen, at its end or later.
+  const writes = useDesignSession((s) => s.appWrites);
+  const looking = useDesignSession(
+    (s) => (s.layersOpen && s.columnPage === "components") || s.selection.kind === "nodes",
+  );
+  const readFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!looking || writes === null || readFor.current === writes.run) return;
+    readFor.current = writes.run;
+    for (const file of files.split("\n")) {
+      if (file === "" || !wroteAppFile(writes, file)) continue;
+      void store
+        .getState()
+        .appFile(file)
+        .then((text) => set(design, file, text));
+    }
+  }, [design, files, looking, set, store, writes]);
 
   // A link without its record gets one once both sides are read: one write for all of them.
   const unseen = useDesignSession((s) =>

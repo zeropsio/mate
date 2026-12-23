@@ -4,7 +4,7 @@
  */
 import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
 import { DiamondIcon, UnlinkIcon } from "lucide-react";
-import { Children, useState, type ReactNode } from "react";
+import { Children, isValidElement, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
@@ -44,7 +44,8 @@ export interface InspectorHands {
   /** The design's themes by name (`dark`); the base one is not listed. */
   readonly themes: ReadonlyArray<string>;
   readonly mayEdit: boolean;
-  readonly edit: (edit: ScreenEdit) => void;
+  /** One edit, or several as one change (one undo). */
+  readonly edit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => void;
   readonly preview: (edit: ScreenEdit | null) => void;
 }
 
@@ -76,20 +77,37 @@ export function InspectorSection({
   );
 }
 
-/** A row: its label in the one label column, its controls in the rest. */
+/**
+ * A row: its label in the one label column, its controls in the rest, and one seat at its end for
+ * a row's own press (a pin, a detach, per side, remove). The seat stands in every row, taken or
+ * not, so the fields of every row end on one line. A row's last control that is an `IconPress`, a
+ * `TogglePress` or an icon's `Menu` (a fill's ···) takes the seat by itself; `end` names another.
+ */
 export function InspectorRow({
   label,
   children,
+  end,
 }: {
   readonly label: string;
   readonly children: ReactNode;
+  readonly end?: ReactNode;
 }) {
+  const items = Children.toArray(children);
+  const last = items.at(-1);
+  // A press alone in its row stays where its controls start (Clip); beside others it takes the seat.
+  const seated =
+    end === undefined &&
+    items.length > 1 &&
+    isValidElement(last) &&
+    (last.type === IconPress || last.type === TogglePress || last.type === Menu);
+  const controls = seated ? items.slice(0, -1) : items;
   return (
-    <div className="grid min-h-7 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-2">
-      <Text truncate variant="meta">
+    <div className="grid min-h-7 grid-cols-[3.5rem_minmax(0,1fr)_1.5rem] items-center gap-x-1.5">
+      <Text className="pe-0.5" truncate variant="meta">
         {label}
       </Text>
-      <div className="flex min-w-0 items-center gap-1.5">{children}</div>
+      <div className="flex min-w-0 items-center gap-1.5">{controls}</div>
+      <span className="flex size-6 items-center justify-center">{seated ? last : end}</span>
     </div>
   );
 }

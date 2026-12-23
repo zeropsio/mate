@@ -708,6 +708,31 @@ export function readPathData(
 }
 
 /**
+ * A polygon's or a star's points in a box from its top left: `count` corners round the middle,
+ * the first at the top; a star's inner corners at `inner` (0 to 1) of the way out between them.
+ */
+export const shapePoints = (
+  width: number,
+  height: number,
+  count: number,
+  inner: number | null,
+): string => {
+  const corners = Math.max(3, Math.min(60, Math.round(count)));
+  const rx = width / 2;
+  const ry = height / 2;
+  const steps = inner === null ? corners : corners * 2;
+  const points: string[] = [];
+  for (let index = 0; index < steps; index += 1) {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / steps;
+    const reach = inner !== null && index % 2 === 1 ? Math.max(0, Math.min(1, inner)) : 1;
+    const x = rx + Math.cos(angle) * rx * reach;
+    const y = ry + Math.sin(angle) * ry * reach;
+    points.push(`${(Math.round(x * 10) / 10).toString()},${(Math.round(y * 10) / 10).toString()}`);
+  }
+  return points.join(" ");
+};
+
+/**
  * A move held to one axis (⇧ while dragging): the one it went further along. `along` names the
  * axis when the move itself has been changed since (snapped), so it keeps the axis it was held to.
  */

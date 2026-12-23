@@ -10,5 +10,6 @@ export default defineFlow(states, {
   states: {
     walk: peopleScene("walk"),
     several: peopleScene("several"),
+    live: peopleScene("live"),
   },
 });

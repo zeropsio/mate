@@ -42,7 +42,7 @@ import {
 } from "./turnDesigns.logic";
 import { noDoorWords } from "../people/designDoor";
 import { useDesignDoor } from "../people/useDesignDoor";
-import { useTurnThread, type TurnThread } from "./turnThread";
+import { TurnAppServiceContext, useTurnThread, type TurnThread } from "./turnThread";
 import { placeSlot } from "../../../chat/runSlotGeometry";
 import { followUpsOf } from "./turnFollowUps.logic";
 import { pointingContext } from "../panel/designPointing";
@@ -212,12 +212,13 @@ function DesignRow({
   // On a colleague's Mate the design opens in the person's own Mate, or nowhere.
   const door = useDesignDoor(threadRef.environmentId);
   const composer = useComposerHandleContext();
+  const service = use(TurnAppServiceContext);
   const files = given?.files[design.path] ?? source?.files ?? NO_FILES;
   // Only the person using this Mate asks it for more, from the composer they send it with.
   const next =
     !followUps || door.kind !== "here"
       ? NO_FOLLOW_UPS
-      : followUpsOf({ design, files, service: null }).map((follow) => ({
+      : followUpsOf({ design, files, service }).map((follow) => ({
           label: follow.label,
           onPress: () => {
             const handle = composer?.current ?? null;

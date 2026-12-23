@@ -16,7 +16,6 @@ import {
 } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { libraryStanding, type LibraryChoice } from "./library.logic";
@@ -92,12 +91,10 @@ export function LibraryGone() {
   if (standing.kind !== "gone") return null;
   return (
     <Toolbar aria-label="Its library" size="stage">
-      <Tooltip>
-        <TooltipTrigger render={<span className="flex h-7 items-center ps-2 whitespace-nowrap" />}>
-          <Text variant="note">{`Its library, ${standing.name}, is gone`}</Text>
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">Its components stand as placeholders.</TooltipPopup>
-      </Tooltip>
+      {/* What it means for the screens stands in the sign itself, not under a pointer. */}
+      <span className="flex h-7 items-center ps-2 whitespace-nowrap">
+        <Text variant="note">{`Its library, ${standing.name}, is gone: its components stand as placeholders`}</Text>
+      </span>
       {mayEdit ? (
         <Button
           onClick={() =>

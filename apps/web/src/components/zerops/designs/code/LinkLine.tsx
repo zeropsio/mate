@@ -74,30 +74,32 @@ export function LinkLine({
       links: Object.fromEntries(Object.entries(manifest.links).filter(([file]) => file !== part)),
     }));
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <Text className="min-w-0" truncate variant="meta">
-        {words}
-      </Text>
-      {mayEdit && ask && changedThere ? (
-        <Button onClick={() => ask(bringChangeAsk(about))} size="2xs" variant="secondary">
-          Bring it in
-        </Button>
-      ) : null}
-      {mayEdit && ask && changedHere ? (
-        <Button onClick={() => ask(buildChangeAsk(about))} size="2xs" variant="secondary">
-          Build it
-        </Button>
-      ) : null}
-      {mayEdit && state === "app-gone" ? (
-        <Button onClick={unlink} size="2xs" variant="ghost">
-          Unlink
-        </Button>
-      ) : null}
-      {app !== null && page !== null && state !== "app-gone" ? (
-        <Button onClick={() => app.compare(page)} size="2xs" variant="ghost">
-          Compare with the app
-        </Button>
-      ) : null}
+    // The state in words on its own line, wrapped and never cut; its presses together under it, so
+    // a narrow card never strands one press alone on a line.
+    <div className="flex min-w-0 flex-col gap-1">
+      <Text variant="meta">{words}</Text>
+      <span className="flex flex-wrap items-center gap-1.5 empty:hidden">
+        {mayEdit && ask && changedThere ? (
+          <Button onClick={() => ask(bringChangeAsk(about))} size="2xs" variant="secondary">
+            Bring it in
+          </Button>
+        ) : null}
+        {mayEdit && ask && changedHere ? (
+          <Button onClick={() => ask(buildChangeAsk(about))} size="2xs" variant="secondary">
+            Build it
+          </Button>
+        ) : null}
+        {mayEdit && state === "app-gone" ? (
+          <Button onClick={unlink} size="2xs" variant="ghost">
+            Unlink
+          </Button>
+        ) : null}
+        {app !== null && page !== null && state !== "app-gone" ? (
+          <Button onClick={() => app.compare(page)} size="2xs" variant="ghost">
+            Compare with the app
+          </Button>
+        ) : null}
+      </span>
     </div>
   );
 }

@@ -453,6 +453,53 @@ export function memoryWrite(
 
 export const noAssets: DesignSource["assets"] = new Map();
 
+const ASSET_TYPES: Readonly<Record<string, string>> = {
+  woff2: "font/woff2",
+  woff: "font/woff",
+  ttf: "font/ttf",
+  otf: "font/otf",
+  svg: "image/svg+xml",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+};
+
+/**
+ * A harness design's pictures and fonts, kept in memory as a Mate keeps them in the design's
+ * `assets/`: `put` takes a file and answers its name, `now` is the source's `assets`. Each stands
+ * under a data address, which a sandboxed screen loads as it loads a Mate's (an object address of
+ * this page it may not, and a font least of all). `changed` is called when one came, for the
+ * source to say so. One fixture for every part that puts a file into a design.
+ */
+export function memoryAssets(changed: () => void): {
+  readonly now: () => DesignSource["assets"];
+  readonly put: DesignSource["putAsset"];
+} {
+  let assets: DesignSource["assets"] = new Map();
+  let count = 0;
+  return {
+    now: () => assets,
+    put: async (file) => {
+      const name = `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`;
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let at = 0; at < bytes.length; at += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+      }
+      const type = file.type || ASSET_TYPES[name.split(".").at(-1)?.toLowerCase() ?? ""] || "";
+      count += 1;
+      assets = new Map(assets).set(name, {
+        revision: `asset-${String(count)}`,
+        url: `data:${type};base64,${btoa(binary)}`,
+      });
+      changed();
+      return name;
+    },
+  };
+}
+
 // ── The scenes ───────────────────────────────────────────────────────────────────────────────
 
 /** How late a slow Mate's frames answer, and how often its agent writes meanwhile. */
@@ -596,14 +643,16 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
   let hands: ReadonlyArray<DesignHand> = [];
   let session: DesignSessionStore | null = null;
+  // Files put into the design (a dropped picture or font) are kept and served, as a Mate's are.
+  const assets = memoryAssets(() => session?.getState().sync(sourceNow()));
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
     state: kind === "away" ? "away" : kind === "gone" ? "gone" : "live",
     files,
-    assets: noAssets,
+    assets: assets.now(),
     mayEdit: kind !== "look-only",
     write,
-    putAsset: async (file) => `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`,
+    putAsset: assets.put,
     appFiles: async (query) => Object.keys(APP_FILES).filter((file) => file.includes(query)),
     appFile: async (file) => APP_FILES[file] ?? null,
     hands,
@@ -701,7 +750,15 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     inspector: <SessionInspector />,
     // Ask stands in the bar as it does beside a conversation.
     mate: "Juno",
-    onAsk: () => undefined,
+    // What a press puts in the composer, said on the canvas: the words and what the chip carries.
+    onAsk: (prepared) =>
+      session
+        ?.getState()
+        .say(
+          prepared === undefined
+            ? "In the composer: the design's chip"
+            : `In the composer: ${prepared.words} | behind the chip: ${prepared.forMate}`,
+        ),
     // Stop ends the scripted agent's turn: its hand leaves.
     onStopHand: () => {
       hands = [];

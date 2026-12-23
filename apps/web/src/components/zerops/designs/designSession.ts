@@ -17,6 +17,7 @@ import { useShallow } from "zustand/react/shallow";
 import type {
   AppliedEdit,
   Box,
+  DesignAppWrites,
   DesignManifest,
   DesignText,
   NodeId,
@@ -67,6 +68,8 @@ export type CanvasTool =
   | "hand"
   | "rectangle"
   | "ellipse"
+  | "polygon"
+  | "star"
   | "frame"
   | "text"
   | "note"
@@ -209,6 +212,11 @@ export interface FramePort {
   readonly post: (message: ToFrame) => void;
   readonly hit: (point: Point) => Promise<ReadonlyArray<HitNode>>;
   readonly looks: (nodes: ReadonlyArray<NodeId>) => Promise<ReadonlyArray<NodeLook>>;
+  /**
+   * The screen's page as it stands, still (`FromFrame.page`): answered once its rules are built,
+   * however long the page takes to load; null when the frame goes first.
+   */
+  readonly page: () => Promise<string | null>;
 }
 
 export interface DesignSessionState {
@@ -224,10 +232,15 @@ export interface DesignSessionState {
   readonly hands: ReadonlyArray<PlacedHand>;
   /** The design it uses as its library, as it stands; null for none. Never written through here. */
   readonly library: DesignLibrary | null;
+  /** What the conversation's last turn wrote of the app (`DesignSource.appWrites`). */
+  readonly appWrites: DesignAppWrites | null;
   /** Every file as shown: the source's, with unconfirmed edits laid over. */
   readonly files: ReadonlyMap<string, DesignText>;
-  /** The design's pictures and fonts by file (`assets/hero.png`), sorted; their texts are no file's. */
-  readonly assetFiles: ReadonlyArray<string>;
+  /**
+   * The design's pictures and fonts by file (`assets/hero.png`), each with the address a page
+   * loads it from: the same map until one comes, goes or changes. Their texts are no file's.
+   */
+  readonly assets: DesignSource["assets"];
   /** Screen files in their order on the canvas. */
   readonly screens: ReadonlyArray<string>;
   readonly manifest: DesignManifest;
@@ -236,6 +249,8 @@ export interface DesignSessionState {
   /** Where each page of the running app stands, by its id (`layDesign`). */
   readonly livePlaces: ReadonlyMap<string, Box>;
   readonly heights: ReadonlyMap<string, number>;
+  /** The screens whose frames have drawn and measured themselves since they came on the canvas. */
+  readonly painted: ReadonlySet<string>;
   /** The canvas element's own size, for fitting. */
   readonly viewport: { readonly width: number; readonly height: number };
   readonly view: CanvasView;
@@ -390,6 +405,10 @@ export interface DesignSessionActions {
   readonly assetUrl: (file: string) => string | null;
   /** Brings a page of the web in as a new screen (`pagesOffered`); refused where the Mate cannot. */
   readonly bringPage: NonNullable<DesignSource["bringPage"]>;
+  /** The boxes an asset picture of a page carries, or that they could not be read. */
+  readonly pictureBoxes: NonNullable<DesignSource["pictureBoxes"]>;
+  /** Takes a picture of a page of the web into the assets (`pagesOffered`), its boxes inside. */
+  readonly takePicture: NonNullable<DesignSource["takePicture"]>;
   /** The app's own files beside the design whose paths match; none where the source has no app. */
   readonly appFiles: (query: string) => Promise<ReadonlyArray<string>>;
   /** One of the app's files, whole; null when it cannot be read. */
@@ -552,10 +571,13 @@ export function screenBox(state: DesignSessionState, screen: string): Box | null
   return { ...place, height: state.heights.get(screen) ?? place.height };
 }
 
-/** `whole`: its first view, and the view that follows it, hold every screen however small. */
+/**
+ * `whole`: its first view, and the view that follows it, hold every screen however small.
+ * `heights`: what its screens were last seen to measure, until each measures itself.
+ */
 export function createDesignSession(
   source: DesignSource,
-  options: { readonly whole?: boolean } = {},
+  options: { readonly whole?: boolean; readonly heights?: ReadonlyMap<string, number> } = {},
 ): DesignSessionStore {
   let latest = source;
   /** The files as the source last said, and as our own writes answered. */
@@ -1059,16 +1081,18 @@ export function createDesignSession(
       path: source.path,
       sourceState: source.state,
       library: source.library ?? null,
+      appWrites: source.appWrites ?? null,
       mayEdit: source.mayEdit && source.state === "live",
       pagesOffered: source.bringPage !== undefined,
       hands: placeHands(source.hands),
       files: new Map(),
-      assetFiles: [...source.assets.keys()].toSorted(),
+      assets: source.assets,
       screens: [],
       manifest: readManifest(null),
       places: new Map(),
       livePlaces: new Map(),
-      heights: new Map(),
+      heights: options.heights ?? new Map(),
+      painted: new Set(),
       viewport: { width: 800, height: 600 },
       view: { x: 0, y: 0, zoom: 0.25 },
       tool: "move",
@@ -1105,8 +1129,7 @@ export function createDesignSession(
 
       sync: (next) => {
         latest = next;
-        const assetFiles = [...next.assets.keys()].toSorted();
-        if (assetFiles.join("\n") !== get().assetFiles.join("\n")) set({ assetFiles });
+        if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
         // What the canvas already shows is no change to the person: the echo of their own write,
@@ -1158,6 +1181,7 @@ export function createDesignSession(
           hands: placeHands(next.hands),
           clashes: next.clashes ?? null,
           library: next.library ?? null,
+          appWrites: next.appWrites ?? null,
         });
         for (const words of dropped) say(words);
         // The first files are where the session starts, not a change.
@@ -1284,7 +1308,8 @@ export function createDesignSession(
       },
       setEditingText: (editingText) => set({ editingText }),
       setHeight: (screen, measured) => {
-        const { heights, drag } = get();
+        const { heights, drag, painted } = get();
+        if (!painted.has(screen)) set({ painted: new Set(painted).add(screen) });
         // A screen shows at least its own height, or its device's when it names none: an empty
         // one stands as a frame of that size, never as a line.
         const head = get().tree(screen)?.head;
@@ -1401,6 +1426,7 @@ export function createDesignSession(
       setMenu: (menu) => set({ menu }),
       openView: () => {
         const view = openingView(get(), true);
+        stopGlide();
         if (view) set({ view, fitting: true });
       },
       refit: () => {
@@ -1430,6 +1456,11 @@ export function createDesignSession(
       bringPage: (page) =>
         latest.bringPage?.(page) ??
         Promise.reject(new Error("This Mate has no browser to read a page with.")),
+      pictureBoxes: (file) =>
+        latest.pictureBoxes?.(file) ?? Promise.resolve({ kind: "unread" } as const),
+      takePicture: (page) =>
+        latest.takePicture?.(page) ??
+        Promise.reject(new Error("This Mate has no browser to take a picture with.")),
       appFiles: (query) => latest.appFiles?.(query) ?? Promise.resolve([]),
       appFile: (path) => latest.appFile?.(path) ?? Promise.resolve(null),
       appMatches: (pattern) => latest.appMatches?.(pattern) ?? Promise.resolve([]),
@@ -1649,8 +1680,13 @@ export function createDesignSession(
         return designFileKind(screen) === "part" ? titledCard(screen, tree) : tree;
       },
       registerFrame: (screen, port) => {
-        if (port) frames.set(screen, port);
-        else frames.delete(screen);
+        if (port) {
+          frames.set(screen, port);
+          return;
+        }
+        frames.delete(screen);
+        const painted = new Set(get().painted);
+        if (painted.delete(screen)) set({ painted });
       },
       frame: (screen) => frames.get(screen) ?? null,
       walked: (screen, walk) => {
@@ -1668,6 +1704,10 @@ export function createDesignSession(
   store.getState().sync(source);
   return store;
 }
+
+/** Which pictures and fonts a design holds, each as it stands: another key, another file or state of one. */
+const assetsKey = (assets: DesignSource["assets"]) =>
+  [...assets].map(([file, asset]) => `${file}@${asset.revision}`).join("\n");
 
 /** The same edits with their elements named in a later text; null when one is gone. */
 function followEdits(

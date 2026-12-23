@@ -6,7 +6,14 @@
  */
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken, TokenKind } from "@t3tools/shared/design/model";
-import { aliasOf, readTokens, themeAxes, themeKeyParts } from "@t3tools/shared/design/tokens";
+import {
+  aliasOf,
+  readTokens,
+  sideOf,
+  themeAxes,
+  themeKeyParts,
+  type ThemeDifference,
+} from "@t3tools/shared/design/tokens";
 import { partWords } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
@@ -14,6 +21,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
+import { Dot } from "~/components/ui/dot";
 import { ratioWords } from "~/components/ui/color.logic";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
@@ -42,7 +50,7 @@ import {
 import { libraryStanding } from "../libraries/library.logic";
 import { IconPress } from "../inspector/InspectorParts";
 import { fontWords } from "../inspector/inspector.logic";
-import { AppTheme } from "./AppTheme";
+import { AppTheme, useAppTheme } from "./AppTheme";
 import { VariablesInOut } from "./VariablesInOut";
 import {
   deleteChanges,
@@ -52,6 +60,7 @@ import {
   contrastPairs,
   resolved,
   newVariable,
+  APP_SIDE_WORDS,
   renameChanges,
   takenInVariable,
   themeFrom,
@@ -98,6 +107,11 @@ export function VariablesPage() {
     return standing.kind === "none" ? null : standing.name;
   });
   const libraryText = library?.files.get(THEME_FILE)?.text ?? null;
+  const appTheme = useAppTheme();
+  const appDifferences = useMemo(
+    () => Map.groupBy(appTheme.differences, (difference) => difference.name),
+    [appTheme.differences],
+  );
   // The library's variables the design does not set itself: its own of the same name wins.
   const fromLibrary = useMemo(() => {
     if (libraryText === null) return [];
@@ -280,6 +294,7 @@ export function VariablesPage() {
           <VariablesInOut anchor={head} />
         </span>
       </div>
+      <AppTheme read={appTheme} />
       {manyAxes ? (
         <div className="flex h-7 shrink-0 items-center gap-1 px-3">
           {[...axes.map((each) => each.axis), ...(meetings.length > 0 ? [MEETINGS] : [])].map(
@@ -381,6 +396,7 @@ export function VariablesPage() {
               </div>
               {group.tokens.map((token) => (
                 <VariableRow
+                  app={appDifferences.get(token.name) ?? NO_DIFFERENCES}
                   columns={columns}
                   failing={failing}
                   tokens={tokens}
@@ -416,7 +432,6 @@ export function VariablesPage() {
           )}
         </div>
       )}
-      <AppTheme />
     </div>
   );
 }
@@ -470,7 +485,10 @@ function LibraryVariableRow({
   );
 }
 
+const NO_DIFFERENCES: ReadonlyArray<ThemeDifference> = [];
+
 function VariableRow({
+  app,
   token,
   columns,
   failing,
@@ -483,6 +501,8 @@ function VariableRow({
   onRemove,
   tokens,
 }: {
+  /** Where its values differ from the app's theme, and which side changed each. */
+  readonly app: ReadonlyArray<ThemeDifference>;
   readonly token: DesignToken;
   readonly tokens: ReadonlyArray<DesignToken>;
   readonly columns: ReadonlyArray<string | null>;
@@ -521,17 +541,20 @@ function VariableRow({
           size="field"
         />
       ) : (
-        <TooltipWhole
-          render={
-            <span
-              className="min-w-0 flex-1 truncate text-caption"
-              onDoubleClick={mayEdit ? onStartRename : undefined}
-            />
-          }
-          whole={`${token.name}, used ${countWords(uses, "time")}`}
-        >
-          {variableWords(token.name)}
-        </TooltipWhole>
+        <span className="flex min-w-0 flex-1 items-center gap-0.5">
+          <TooltipWhole
+            render={
+              <span
+                className="min-w-0 truncate text-caption"
+                onDoubleClick={mayEdit ? onStartRename : undefined}
+              />
+            }
+            whole={`${token.name}, used ${countWords(uses, "time")}`}
+          >
+            {variableWords(token.name)}
+          </TooltipWhole>
+          <AppSideMark differences={app} name={token.name} />
+        </span>
       )}
       {columns.map((theme) => (
         <span className={`${VALUE_COLUMN} gap-0.5`} key={theme ?? ""}>
@@ -805,6 +828,43 @@ function VariableCell({
           }}
           size="field"
         />
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+/**
+ * Quietly after a variable's name: a dot where its value differs from the app's, and under it which
+ * side changed it and both values, as the contrast mark opens its grounds.
+ */
+function AppSideMark({
+  name,
+  differences,
+}: {
+  readonly name: string;
+  readonly differences: ReadonlyArray<ThemeDifference>;
+}) {
+  const side = sideOf(differences);
+  if (side === null) return null;
+  const words = APP_SIDE_WORDS[side];
+  return (
+    <Popover>
+      <PopoverTrigger
+        aria-label={`${variableWords(name)}: ${words}`}
+        delay={150}
+        openOnHover
+        render={<Button size="icon-2xs" variant="ghost" />}
+      >
+        <Dot size="sm" tone="info" />
+      </PopoverTrigger>
+      <PopoverPopup className="max-w-72" initialFocus={false} variant="tooltip">
+        {`${words.charAt(0).toUpperCase()}${words.slice(1)}. `}
+        {differences
+          .map(
+            (each) =>
+              `${each.theme === null ? "Base" : keyWords(each.theme)}: ${each.design ?? "not in the design"} here, ${each.app} in the app`,
+          )
+          .join(". ")}
       </PopoverPopup>
     </Popover>
   );

@@ -6,6 +6,8 @@
 import {
   ChevronUpIcon,
   CircleIcon,
+  HexagonIcon,
+  StarIcon,
   HistoryIcon,
   FrameIcon,
   HandIcon,
@@ -24,6 +26,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { Button } from "~/components/ui/button";
 import {
   Menu,
+  MenuGroup,
   MenuGroupLabel,
   MenuItem,
   MenuPopup,
@@ -53,10 +56,14 @@ const MAKE_TOOLS: ReadonlyArray<ToolEntry> = [
   { tool: "frame", Icon: FrameIcon },
   { tool: "rectangle", Icon: SquareIcon },
   { tool: "ellipse", Icon: CircleIcon },
+  { tool: "polygon", Icon: HexagonIcon },
+  { tool: "star", Icon: StarIcon },
   { tool: "text", Icon: TypeIcon },
   { tool: "pen", Icon: PenToolIcon },
-  { tool: "note", Icon: StickyNoteIcon },
 ];
+
+/** A note: the one making tool a finger keeps, for those who look and comment on a phone. */
+const NOTE_TOOL: ToolEntry = { tool: "note", Icon: StickyNoteIcon };
 
 export const CanvasToolbar = memo(function CanvasToolbar({
   onAsk,
@@ -110,6 +117,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
               <FoldedShapes tool={tool} onTool={setTool} />
             </span>
           </span>
+          {toolButton(NOTE_TOOL)}
           {pageTool}
           {/* A narrower canvas still lets go of undo and the recent changes, which have keys; Move,
               the zoom and Ask stay. */}
@@ -220,28 +228,35 @@ function ZoomMenu() {
         </MenuTrigger>
       </Tip>
       <MenuPopup align="center" side="top">
-        <MenuItem onClick={() => fit()}>
-          Zoom to fit
-          <MenuShortcut>⇧1</MenuShortcut>
-        </MenuItem>
-        <MenuItem disabled={!hasSelection} onClick={() => fitSelection()}>
-          Zoom to selection
-          <MenuShortcut>⇧2</MenuShortcut>
-        </MenuItem>
-        <MenuItem onClick={() => zoomTo(1)}>
-          Zoom to 100 %<MenuShortcut>⌘0</MenuShortcut>
-        </MenuItem>
+        {/* Each named and keyed as its act is, in ⌘P and the shortcuts sheet. */}
+        <ZoomItem act="zoom-fit" onClick={() => fit()} />
+        <ZoomItem act="zoom-selection" disabled={!hasSelection} onClick={() => fitSelection()} />
+        <ZoomItem act="zoom-100" onClick={() => zoomTo(1)} />
         <MenuSeparator />
-        <MenuItem closeOnClick={false} onClick={() => zoomTo(zoom * 2)}>
-          Zoom in
-          <MenuShortcut>⌘+</MenuShortcut>
-        </MenuItem>
-        <MenuItem closeOnClick={false} onClick={() => zoomTo(zoom / 2)}>
-          Zoom out
-          <MenuShortcut>⌘−</MenuShortcut>
-        </MenuItem>
+        <ZoomItem act="zoom-in" keepOpen onClick={() => zoomTo(zoom * 2)} />
+        <ZoomItem act="zoom-out" keepOpen onClick={() => zoomTo(zoom / 2)} />
       </MenuPopup>
     </Menu>
+  );
+}
+
+/** A zoom act as the zoom menu's row: its act's name and key. */
+function ZoomItem(props: {
+  readonly act: string;
+  readonly onClick: () => void;
+  readonly disabled?: boolean;
+  readonly keepOpen?: boolean;
+}) {
+  const act = actById(props.act);
+  return (
+    <MenuItem
+      closeOnClick={!props.keepOpen}
+      disabled={props.disabled ?? false}
+      onClick={props.onClick}
+    >
+      {act?.name ?? props.act}
+      {act?.keys ? <MenuShortcut>{act.keys}</MenuShortcut> : null}
+    </MenuItem>
   );
 }
 
@@ -276,20 +291,22 @@ function ChangeHistory() {
         </MenuTrigger>
       </Tip>
       <MenuPopup align="center" side="top">
-        <MenuGroupLabel>Take back a change</MenuGroupLabel>
-        {shown.map((change) => {
-          const files = change.files.map((f) => nameOf(f.file));
-          return (
-            <MenuItem key={change.id} onClick={() => takeBack(change.id)}>
-              <span className="min-w-0 flex-1 truncate">
-                {change.by ?? "Someone"} · {files.join(", ")}
-              </span>
-              <span className="text-muted-foreground tabular-nums">
-                {agoWords(new Date(change.at).toISOString(), now, { style: "bare" })}
-              </span>
-            </MenuItem>
-          );
-        })}
+        <MenuGroup>
+          <MenuGroupLabel>Take back a change</MenuGroupLabel>
+          {shown.map((change) => {
+            const files = change.files.map((f) => nameOf(f.file));
+            return (
+              <MenuItem key={change.id} onClick={() => takeBack(change.id)}>
+                <span className="min-w-0 flex-1 truncate">
+                  {change.by ?? "Someone"} · {files.join(", ")}
+                </span>
+                <span className="text-muted-foreground tabular-nums">
+                  {agoWords(new Date(change.at).toISOString(), now, { style: "bare" })}
+                </span>
+              </MenuItem>
+            );
+          })}
+        </MenuGroup>
       </MenuPopup>
     </Menu>
   );

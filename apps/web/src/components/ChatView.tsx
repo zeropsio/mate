@@ -162,6 +162,8 @@ import {
 import { useConversationToolsStore } from "../conversationToolsStore";
 import { conversationPanel, panelAvailability, panelDraws } from "./zerops/panelDoors.logic";
 import { ConversationReachContext } from "./chat/conversationWatch";
+import { soleAppService } from "./zerops/designs/app/livePage.logic";
+import { TurnAppServiceContext } from "./zerops/designs/app/turnThread";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { PICTURE_NOT_READY } from "../lib/composerFiles";
 import { RightPanelBoundary } from "./RightPanelBoundary";
@@ -2986,6 +2988,10 @@ function ConversationView(props: ChatViewProps) {
     read: appAddressesRead,
     from: appAddressesFrom,
   } = useConversationAddresses(activeThreadRef);
+  const designAppService = useMemo(
+    () => soleAppService(appAddresses, appAddressesFrom),
+    [appAddresses, appAddressesFrom],
+  );
   // Browser opens on the address it last showed, or on the conversation's first.
   const addBrowserSurface = useCallback(() => {
     if (!activeThreadRef) return;
@@ -5699,6 +5705,7 @@ function ConversationView(props: ChatViewProps) {
                     listed={"listed" in activeRightPanelSurface}
                     onAsks={designAsks}
                     onTakeRoom={designTakesRoom}
+                    working={isWorking}
                     path={"path" in activeRightPanelSurface ? activeRightPanelSurface.path : null}
                     threadRef={threadRef}
                     app={{
@@ -6504,7 +6511,9 @@ function ConversationView(props: ChatViewProps) {
         <PictureAskContext value={pictureAskScope}>
           <CrewAskSignInContext value={zeropsSignInDialog.openFor}>
             <ScheduleAskContext value={scheduleAsksSetAside}>
-              <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+              <TurnAppServiceContext value={designAppService}>
+                <LocalPreviewRelease value={releaseLocalPreview}>{page}</LocalPreviewRelease>
+              </TurnAppServiceContext>
             </ScheduleAskContext>
           </CrewAskSignInContext>
         </PictureAskContext>

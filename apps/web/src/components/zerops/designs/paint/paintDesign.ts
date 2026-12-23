@@ -46,7 +46,8 @@ export const usePaint = (): PaintDesign => useContext(PaintDesignContext) ?? NO_
 export function useSessionPaintDesign(): PaintDesign {
   const store = useDesignSessionStore();
   const files = useDesignSession((s) => s.files);
-  const assets = useDesignSession((s) => s.assetFiles);
+  const held = useDesignSession((s) => s.assets);
+  const assets = useMemo(() => [...held.keys()].toSorted(), [held]);
   const screen = useDesignSession((s) =>
     s.selection.kind === "nodes"
       ? s.selection.screen

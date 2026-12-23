@@ -11,7 +11,7 @@ import {
   LockOpenIcon,
   PinIcon,
 } from "lucide-react";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
@@ -24,7 +24,7 @@ import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
 import type { LayerRow } from "./outline";
-import { pictureTurn, useScreenPage } from "./screenPages";
+import { useScreenStill, type ScreenStill } from "./screenStills";
 
 /** Where a row's content starts at depth 0, and how wide its chevron's seat is. */
 export const ROW_START = 4;
@@ -128,14 +128,26 @@ function NameField({ row, acts }: Pick<RowProps, "row" | "acts">) {
   );
 }
 
-/** A hand's tint over a row it just wrote in; it fades with the row's own ground. */
-const glowStyle = (tint: string | null) =>
-  tint === null
-    ? undefined
-    : {
-        backgroundColor: `color-mix(in oklab, var(--zerops-mate-tint-${tint}) 22%, transparent)`,
-        boxShadow: `inset 2px 0 0 var(--zerops-mate-tint-${tint})`,
-      };
+/**
+ * A hand's tint over a row it just wrote in, on a layer of its own between the row's ground and
+ * its words: it comes and goes slowly, while the ground under the pointer follows it at once.
+ */
+function Glow({ tint }: { readonly tint: string | null }) {
+  return (
+    <span
+      aria-hidden
+      className="pointer-events-none absolute inset-0 -z-10 transition-[background-color,box-shadow] duration-500 ease-out motion-reduce:transition-none"
+      style={
+        tint === null
+          ? undefined
+          : {
+              backgroundColor: `color-mix(in oklab, var(--zerops-mate-tint-${tint}) 22%, transparent)`,
+              boxShadow: `inset 2px 0 0 var(--zerops-mate-tint-${tint})`,
+            }
+      }
+    />
+  );
+}
 
 const STRUCTURE: ReadonlySet<string> = new Set([
   "row",
@@ -159,16 +171,16 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
       aria-expanded={row.hasChildren ? row.open : undefined}
       aria-level={row.depth + 1}
       aria-selected={selected}
-      className={`group/row absolute inset-x-0 flex items-center gap-1.5 pe-1.5 transition-colors duration-500 ease-out ${ground(props)} ${props.taking ? "inset-ring inset-ring-info" : ""} ${props.arriving ? "animate-arrive motion-reduce:animate-none" : ""}`}
+      className={`group/row absolute inset-x-0 isolate flex items-center gap-1.5 pe-1.5 transition-colors duration-150 ease-out ${ground(props)} ${props.taking ? "inset-ring inset-ring-info" : ""} ${props.arriving ? "animate-arrive motion-reduce:animate-none" : ""}`}
       data-row={row.key}
       role="treeitem"
       style={{
         top: row.top,
         height: row.height,
         paddingInlineStart: ROW_START + row.depth * INDENT,
-        ...glowStyle(props.glow),
       }}
     >
+      <Glow tint={props.glow} />
       <Guides depth={row.depth} />
       <span
         className={`flex min-w-0 flex-1 items-center gap-1.5 ${row.faint || props.dragged ? "opacity-45" : ""}`}
@@ -286,54 +298,23 @@ function Guides({ depth }: { readonly depth: number }) {
   );
 }
 
-/** How long a screen's row stands before its picture is drawn: a list scrolled past draws none. */
-const PICTURE_REST_MS = 160;
-/** How long a screen's page stands unchanged before its picture follows it: a Mate at work costs one page, not one per write. */
-const PICTURE_FOLLOWS_MS = 900;
-/** How long a loaded page is given to draw its styles before it takes the one before's place. */
-const STYLES_SETTLE_MS = 120;
 /** The picture's room in a screen's row, in pixels. */
 const THUMB = { width: 56, height: 36 } as const;
 /** Below this width a screen is a phone's or a tablet's, and stands whole. */
 const NARROW_SCREEN = 900;
 
 /**
- * A screen as a small live picture: the page the canvas composed for it (`screenPages.ts`), in a
- * sandboxed frame of its own scaled into the row. A new page loads behind the one standing and
- * takes its place once drawn, so the picture never blinks.
+ * A screen as a small picture: the still page its frame on the canvas has drawn
+ * (`screenStills.ts`), in a frame of its own that runs no script, scaled into the row. A screen
+ * drawn again loads behind the picture standing and takes its place once loaded, so the picture
+ * never blinks.
  */
 function ScreenThumb({ screen, title }: { readonly screen: string; readonly title: string }) {
   const session = useDesignSessionStore();
-  const page = useScreenPage(session, screen);
+  const still = useScreenStill(session, screen);
   const width = useDesignSession((s) => s.places.get(screen)?.width ?? null);
-  const [shown, setShown] = useState<ReadonlyArray<{ key: number; document: string }>>([]);
-  const [drawn, setDrawn] = useState(-1);
-  const latest = shown.at(-1);
-  /** What the frame now loading calls once it has drawn: it gives the turn to the next picture. */
-  const turnDone = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    if (page === null || page === latest?.document) return;
-    let giveUp: (() => void) | null = null;
-    const timer = setTimeout(
-      () => {
-        giveUp = pictureTurn((done) => {
-          turnDone.current = done;
-          setShown((all) => [
-            ...all.filter((each) => each.key <= drawn),
-            { key: (all.at(-1)?.key ?? -1) + 1, document: page },
-          ]);
-        });
-      },
-      latest === undefined ? PICTURE_REST_MS : PICTURE_FOLLOWS_MS,
-    );
-    return () => {
-      clearTimeout(timer);
-      // Still waiting for its turn: it gives it up. Once loading, the frame's own load ends it.
-      if (turnDone.current === null) giveUp?.();
-    };
-  }, [page, latest, drawn]);
-  // A row that goes mid-load gives the turn on.
-  useEffect(() => () => turnDone.current?.(), []);
+  /** The still whose frame has loaded: it stands until the next one has. */
+  const [standing, setStanding] = useState<ScreenStill | null>(null);
   const narrow = width !== null && width < NARROW_SCREEN;
   const tall = width === null ? 0 : narrow ? Math.round(width * 2.16) : 0;
   const scale =
@@ -342,26 +323,25 @@ function ScreenThumb({ screen, title }: { readonly screen: string; readonly titl
       : narrow
         ? Math.min(THUMB.width / width, THUMB.height / tall)
         : THUMB.width / width;
+  const frames =
+    still === null
+      ? []
+      : standing === null || standing.id === still.id
+        ? [still]
+        : [standing, still];
   return (
     <PictureFrame className="h-9 w-14 shrink-0" size="mark">
       {width === null
         ? null
-        : shown.map((frame) => (
+        : frames.map((frame) => (
             <iframe
               aria-hidden="true"
-              className={`pointer-events-none absolute top-0 origin-top-left border-0 bg-transparent transition-opacity duration-200 ease-out motion-reduce:transition-none ${frame.key <= drawn ? "opacity-100" : "opacity-0"}`}
-              key={frame.key}
-              onLoad={() => {
-                // Tailwind's browser build writes the page's styles just after it loads.
-                setTimeout(() => {
-                  setDrawn((before) => Math.max(before, frame.key));
-                  setShown((all) => all.filter((each) => each.key >= frame.key));
-                  turnDone.current?.();
-                  turnDone.current = null;
-                }, STYLES_SETTLE_MS);
-              }}
-              sandbox="allow-scripts"
-              srcDoc={frame.document}
+              // The first picture shows as it loads; a later one waits behind the one standing.
+              className={`pointer-events-none absolute top-0 origin-top-left border-0 bg-transparent ${standing === null || frame.id === standing.id ? "" : "invisible"}`}
+              key={frame.id}
+              onLoad={() => setStanding(frame)}
+              sandbox=""
+              srcDoc={frame.page}
               style={{
                 left: (THUMB.width - width * scale) / 2,
                 width,
@@ -390,16 +370,16 @@ export const ScreenRow = memo(function ScreenRow(props: RowProps & { readonly pi
       aria-expanded={row.hasChildren ? row.open : undefined}
       aria-level={row.depth + 1}
       aria-selected={selected}
-      className={`group/row flex items-center gap-1.5 pe-2 transition-colors duration-500 ease-out ${props.pinned ? "bg-popover" : ""} ${props.taking ? "inset-ring inset-ring-info" : ""}`}
+      className={`group/row isolate flex items-center gap-1.5 pe-2 transition-colors duration-150 ease-out ${props.pinned ? "bg-popover" : ""} ${props.taking ? "inset-ring inset-ring-info" : ""}`}
       data-row={row.key}
       role="treeitem"
       style={{ height: row.height, paddingInlineStart: ROW_START + row.depth * INDENT }}
     >
       <span
         aria-hidden
-        className={`pointer-events-none absolute inset-0 transition-colors duration-500 ease-out ${ground(props)}`}
-        style={glowStyle(props.glow)}
+        className={`pointer-events-none absolute inset-0 -z-10 transition-colors duration-150 ease-out ${ground(props)}`}
       />
+      <Glow tint={props.glow} />
       <span className="relative flex min-w-0 flex-1 items-center gap-1.5">
         <Chevron acts={acts} row={row} />
         <ScreenThumb screen={row.screen} title={row.label} />

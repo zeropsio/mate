@@ -40,7 +40,8 @@ export interface DesignInspectorProps {
   readonly assets: ReadonlyArray<string>;
   /** False for a person who may only look: every control is held. */
   readonly mayEdit: boolean;
-  readonly onEdit: (edit: ScreenEdit) => void;
+  /** One edit, or several as one change (one undo). */
+  readonly onEdit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => void;
   /** A value while it is dragged; null ends the preview, after `onEdit` when it set one. */
   readonly onPreview: (edit: ScreenEdit | null) => void;
   /** A press on an instance's slot selects what fills it. */

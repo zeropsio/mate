@@ -44,9 +44,11 @@ export function followUpsOf(input: {
     {
       label: "Three more versions",
       pointed,
-      ask: moreVersionsAsk({ count: 3 }),
+      ask: moreVersionsAsk({ screens: drawn.length }),
     },
-    ...(phones ? [] : [{ label: "On a phone too", pointed, ask: phoneTooAsk() }]),
+    ...(phones
+      ? []
+      : [{ label: "On a phone too", pointed, ask: phoneTooAsk({ screens: drawn.length }) }]),
     ...(only === undefined
       ? []
       : [

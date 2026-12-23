@@ -2,6 +2,8 @@
  * What a host hands the canvas: one design's files as they stand and the one way to write them.
  * The side panel makes one from the Mate's data (`useDesign`); the harness makes one in memory.
  */
+import type { DesignAppWrites } from "@t3tools/shared/design/model";
+
 import type { DesignRead, useDesignHands } from "~/zerops/designs/useDesign";
 
 /** Someone working on a screen now: a Mate, a crewmate. */
@@ -26,4 +28,9 @@ export interface DesignSource extends DesignRead {
   /** False for a person who may only look. */
   readonly mayEdit: boolean;
   readonly hands: ReadonlyArray<DesignHand>;
+  /**
+   * The files of the app the conversation's last turn wrote, once it ended: a linked component's
+   * file or the theme's stylesheet among them is read again where it shows. Absent or null: none.
+   */
+  readonly appWrites?: DesignAppWrites | null;
 }

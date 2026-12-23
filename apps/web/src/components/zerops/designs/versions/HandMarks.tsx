@@ -19,7 +19,6 @@ import {
 } from "react";
 
 import { countWords } from "@t3tools/shared/listWords";
-import { SquareIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -113,9 +112,10 @@ export const HandMarks = memo(function HandMarks({
       !hand.screen.includes("/") &&
       !(hand.waiting && !writingNow(hand)),
   );
-  // Pointers near each other at a small zoom give way: only the one writing now keeps its name;
-  // the others stand as their arrow and face, named under the hand.
-  const compactKey = useDesignSession((s) => {
+  // Pointers near each other give way: only the one writing latest keeps its name where it fits;
+  // each other one stands as its arrow and face, its plate turned left and stepped down a lane, so
+  // no two plates cover each other.
+  const lanesKey = useDesignSession((s) => {
     const at = drawn.flatMap((hand) => {
       const rest = rests.get(hand.id);
       const place = s.places.get(hand.screen);
@@ -132,20 +132,32 @@ export const HandMarks = memo(function HandMarks({
     // Of pointers whose names would touch, the one writing latest keeps its name.
     const rank = (hand: PlacedHand) => (hand.writing ? 1e12 : 0) + (lastWalk.get(hand.id) ?? 0);
     return at
-      .filter((one) =>
-        at.some(
+      .map((one) => {
+        const above = at.filter(
           (other) =>
             other !== one &&
             Math.abs(other.x - one.x) < CHIP_ROOM &&
-            Math.abs(other.y - one.y) < CHIP_CLEAR &&
+            Math.abs(other.y - one.y) < CHIP_CLEAR * 2 &&
             (rank(other.hand) > rank(one.hand) ||
               (rank(other.hand) === rank(one.hand) && other.hand.id < one.hand.id)),
-        ),
-      )
-      .map((one) => one.hand.id)
+        ).length;
+        return `${one.hand.id}\u0000${String(above)}`;
+      })
       .join("\n");
   });
-  const compact = useMemo(() => new Set(compactKey.split("\n")), [compactKey]);
+  const lanes = useMemo(
+    () =>
+      new Map(
+        lanesKey
+          .split("\n")
+          .filter((line) => line !== "")
+          .map((line) => {
+            const [id = "", lane = "0"] = line.split("\u0000");
+            return [id, Number(lane)] as const;
+          }),
+      ),
+    [lanesKey],
+  );
   useFollowPerson(people);
   useWordsKept(people);
   const byScreen = useMemo(() => {
@@ -170,9 +182,10 @@ export const HandMarks = memo(function HandMarks({
       })}
       {drawn.map((hand) => (
         <HandPointer
-          compact={compact.has(hand.id)}
+          compact={(lanes.get(hand.id) ?? 0) > 0}
           hand={hand}
           key={hand.id}
+          lane={lanes.get(hand.id) ?? 0}
           onRest={onRest}
           stop={
             onStop === undefined
@@ -302,6 +315,7 @@ function HandPointer({
   walkers,
   onRest,
   compact,
+  lane,
   stop,
 }: {
   readonly hand: PlacedHand;
@@ -309,6 +323,8 @@ function HandPointer({
   readonly stop: { readonly words: string; readonly run: () => void } | null;
   /** Among others close by: its arrow and face alone, its name under the hand. */
   readonly compact: boolean;
+  /** Its chip's place among close pointers (`Pointer`'s lane). */
+  readonly lane: number;
   readonly walkers: Map<string, WalkTo>;
   /** Where it now rests on its screen, for the others in the room. */
   readonly onRest: (hand: string, point: RoomPoint) => void;
@@ -317,6 +333,8 @@ function HandPointer({
   const pointer = useRef<PointerMotion>(null);
   const place = useScreenBox(hand.screen);
   const followed = useDesignSession((s) => s.following === hand.id);
+  // A tap of the plate shows its Stop, as a hover does; another tap puts it away.
+  const [opened, setOpened] = useState(false);
   // Where it rests, on which screen and from that screen's corner: a screen moved carries it.
   const rest = useRef<{ screen: string; x: number; y: number } | null>(null);
 
@@ -342,15 +360,23 @@ function HandPointer({
     };
   }, [hand.id, onRest, store, walkers]);
 
-  // Until a write lands on its screen, it waits over the screen's far corner.
+  // Until a write lands on its screen, it waits over the screen's far corner. Resting on it, only
+  // the screen's own move carries it, as far as the screen went: a screen growing as it is written
+  // moves nothing, and a walk is never cut short (it reads its screen's place each frame).
+  const placeX = place?.x;
+  const placeY = place?.y;
+  useEffect(() => {
+    const motion = pointer.current;
+    const resting = rest.current;
+    if (!motion || placeX === undefined || placeY === undefined || !resting) return;
+    if (resting.screen !== hand.screen || motion.walking()) return;
+    motion.set(placeX + resting.x, placeY + resting.y);
+  }, [hand.screen, placeX, placeY]);
   useEffect(() => {
     const motion = pointer.current;
     if (!motion || !place) return;
     const resting = rest.current;
-    if (resting && resting.screen === hand.screen) {
-      motion.set(place.x + resting.x, place.y + resting.y);
-      return;
-    }
+    if (resting && resting.screen === hand.screen) return;
     rest.current = null;
     onRest(hand.id, { s: hand.screen, x: Math.round(place.width), y: 0 });
     const corner = { x: place.x + place.width, y: place.y };
@@ -367,10 +393,19 @@ function HandPointer({
     <Pointer
       colour={`var(--zerops-mate-tint-${tintOf(hand)})`}
       label={handWho(hand)}
+      lane={lane}
       ref={pointer}
       roomRight={roomRight}
     >
-      <div className="pointer-events-auto w-fit" data-canvas-chrome>
+      {/* At rest the plate is its face and name; its Stop shows under the pointer, on focus, on a tap. */}
+      <div
+        className="group/plate pointer-events-auto w-fit"
+        data-canvas-chrome
+        data-open={opened || undefined}
+        onPointerUp={(event) => {
+          if (event.pointerType !== "mouse") setOpened((was) => !was);
+        }}
+      >
         <Toolbar aria-label={handWho(hand)}>
           <Tooltip>
             <TooltipTrigger
@@ -392,21 +427,19 @@ function HandPointer({
             </TooltipPopup>
           </Tooltip>
           {stop === null ? null : (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    aria-label={stop.words}
-                    onClick={stop.run}
-                    size="icon-xs"
-                    variant="ghost"
-                  />
-                }
-              >
-                <SquareIcon aria-hidden />
-              </TooltipTrigger>
-              <TooltipPopup>What is drawn stays</TooltipPopup>
-            </Tooltip>
+            <span className="hidden group-focus-within/plate:flex group-hover/plate:flex pointer-coarse:group-data-[open]/plate:flex">
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button aria-label={stop.words} onClick={stop.run} size="2xs" variant="ghost" />
+                  }
+                >
+                  <StopGlyph />
+                  Stop
+                </TooltipTrigger>
+                <TooltipPopup>What is drawn stays</TooltipPopup>
+              </Tooltip>
+            </span>
           )}
         </Toolbar>
       </div>
@@ -518,13 +551,13 @@ export function StopMenu({
     <Menu>
       {worded ? (
         <MenuTrigger render={<Button aria-label="Stop drawing" size="sm" variant="secondary" />}>
-          <SquareIcon aria-hidden />
+          <StopGlyph />
           {/* A narrow canvas keeps its square alone: the bar must fit its panel. */}
           <span className="@max-2xl:sr-only">Stop</span>
         </MenuTrigger>
       ) : (
         <MenuTrigger render={<Button aria-label="Stop drawing" size="icon-sm" variant="ghost" />}>
-          <SquareIcon aria-hidden />
+          <StopGlyph />
         </MenuTrigger>
       )}
       <MenuPopup align="end">
@@ -547,6 +580,15 @@ export function StopMenu({
         </MenuGroup>
       </MenuPopup>
     </Menu>
+  );
+}
+
+/** Stop, as the composer draws it: a filled square, never an empty box that reads as a checkbox. */
+function StopGlyph() {
+  return (
+    <svg aria-hidden="true" fill="currentColor" viewBox="0 0 12 12">
+      <rect height="8" rx="1.5" width="8" x="2" y="2" />
+    </svg>
   );
 }
 

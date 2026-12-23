@@ -14,5 +14,10 @@ export default {
       group: mates,
       label: "Juno, its subagent drawing Cart · V2 and Ana on Product, at once",
     },
+    {
+      id: "live",
+      group: mates,
+      label: "Juno and two subagents draw three versions a section at a time, as a real run saves",
+    },
   ],
 } as const;

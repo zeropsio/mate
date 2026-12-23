@@ -397,6 +397,66 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const tailwindStyle = () =>
     document.querySelector('style[type="text/tailwindcss"]') as HTMLStyleElement | null;
 
+  /** Tailwind's browser build writes its rules into a style of its own, a moment after the page loads. */
+  const built = () =>
+    Array.from(document.querySelectorAll("style")).some(
+      (style) => style.type !== "text/tailwindcss" && /tailwindcss/u.test(style.textContent ?? ""),
+    );
+
+  /** A still page shows a shader's drawing as a picture this wide at most: it is shown small. */
+  const STILL_PAINT_WIDTH = 320;
+
+  /**
+   * The page as it stands, still: its elements and its built rules, without its scripts and the
+   * source the rules were built from. A shader's drawing rides as a small picture, since a copy of
+   * the markup carries no shadow root.
+   */
+  const still = () => {
+    const copy = document.documentElement.cloneNode(true) as HTMLElement;
+    const originals = document.documentElement.querySelectorAll("*");
+    const copies = copy.querySelectorAll("*");
+    originals.forEach((element, index) => {
+      const paint = element.shadowRoot?.querySelector("canvas.paint") as HTMLCanvasElement | null;
+      const into = copies[index];
+      if (!paint || !into || paint.style.display === "none" || paint.width === 0) return;
+      const small = document.createElement("canvas");
+      small.width = Math.min(paint.width, STILL_PAINT_WIDTH);
+      small.height = Math.max(1, Math.round((paint.height * small.width) / paint.width));
+      small.getContext("2d")?.drawImage(paint, 0, 0, small.width, small.height);
+      const picture = document.createElement("img");
+      picture.alt = "";
+      picture.src = small.toDataURL();
+      picture.style.cssText =
+        "position:absolute;inset:0;width:100%;height:100%;object-fit:fill;border-radius:inherit;z-index:-1;pointer-events:none";
+      into.prepend(picture);
+    });
+    for (const gone of Array.from(copy.querySelectorAll('script, style[type="text/tailwindcss"]')))
+      gone.remove();
+    return `<!doctype html>${copy.outerHTML}`;
+  };
+
+  /** How long a page that never builds its rules is waited for before it is said as it stands. */
+  const BUILD_WAIT_MS = 4000;
+
+  /** Says the still page once its rules are built: asked for while it loads, it answers then. */
+  const sayPage = (id: unknown) => {
+    const say = () => post({ kind: "page", id, page: still() });
+    if (built()) {
+      say();
+      return;
+    }
+    const done = () => {
+      observer.disconnect();
+      clearTimeout(limit);
+      say();
+    };
+    const observer = new MutationObserver(() => {
+      if (built()) done();
+    });
+    const limit = setTimeout(done, BUILD_WAIT_MS);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+  };
+
   const morph = (message: MorphMessage) => {
     version = message.version;
     clearPreview();
@@ -1210,6 +1270,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         break;
       case "text-edit":
         editText(message.node as string | null, message.text as string | undefined);
+        break;
+      case "page":
+        sayPage(message.id);
         break;
       case "sleep":
         asleep = message.asleep === true;

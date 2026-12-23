@@ -4,11 +4,18 @@
  * its pictures put in first so the files name them; layers copied outside a frame go where the
  * paste goes. The person is told what came and what could not.
  */
-import { FIGMA_PICTURE, figmaToDesign, type FigmaDocument } from "@t3tools/shared/design/io/figma";
-import { THEME_FILE } from "@t3tools/shared/design/format";
+import { FIGMA_PICTURE, type FigmaImport } from "@t3tools/shared/design/io/figma";
+import {
+  MANIFEST_FILE,
+  readManifest,
+  THEME_FILE,
+  writeManifest,
+} from "@t3tools/shared/design/format";
+import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import type { DesignSessionStore, FileChange } from "../designSession";
+import type { FigmaAsk, FigmaTold } from "./figmaWorker";
 
 type Place = {
   readonly screen: string;
@@ -21,6 +28,7 @@ function pictureType(bytes: Uint8Array): { type: string; extension: string } {
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return { type: "image/jpeg", extension: "jpg" };
   if (bytes[0] === 0x47 && bytes[1] === 0x49) return { type: "image/gif", extension: "gif" };
   if (bytes[8] === 0x57 && bytes[9] === 0x45) return { type: "image/webp", extension: "webp" };
+  if (bytes[0] === 0x3c && bytes[1] === 0x73) return { type: "image/svg+xml", extension: "svg" };
   return { type: "image/png", extension: "png" };
 }
 
@@ -33,13 +41,65 @@ function joinTheme(current: string | null, added: string): string {
   return `${fresh.join("")}${current.trimEnd()}\n\n${rest}\n`;
 }
 
+/**
+ * The design files of a Figma file or copy, made in a worker; `told` hears how far it is. A
+ * worker per bringing: it holds the whole document, and ends with its answer.
+ */
+function convertFigma(
+  ask: FigmaAsk,
+  told: (stage: "components" | "screens", done: number, total: number) => void,
+): Promise<FigmaImport> {
+  const worker = new Worker(new URL("./figmaWorker.ts", import.meta.url), { type: "module" });
+  return new Promise<FigmaImport>((resolve, reject) => {
+    worker.onmessage = (event: MessageEvent<FigmaTold>) => {
+      const message = event.data;
+      if (message.kind === "progress") {
+        told(message.stage, message.done, message.total);
+        return;
+      }
+      worker.terminate();
+      if (message.kind === "done") resolve(message.design);
+      else reject(new Error(message.message));
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message || "That Figma file could not be read."));
+    };
+    worker.postMessage(ask, ask.kind === "file" ? [ask.bytes] : []);
+  });
+}
+
+/** What a Figma file or copy is asked as, before the design's own file names are known. */
+export type FigmaSource =
+  | { readonly kind: "file"; readonly bytes: ArrayBuffer }
+  | { readonly kind: "clipboard"; readonly html: string };
+
 export async function bringFigma(
   store: DesignSessionStore,
   place: Place,
-  document: FigmaDocument,
+  source: FigmaSource,
 ): Promise<boolean> {
   const s = () => store.getState();
-  const design = figmaToDesign(document, (file) => s().files.has(file));
+  // How far it is, said at most four times a second: "Bringing in 12 of 40 screens".
+  let saidAt = 0;
+  const told = (stage: "components" | "screens", done: number, total: number) => {
+    const now = performance.now();
+    if (now - saidAt < 250 && done < total) return;
+    saidAt = now;
+    s().say(
+      stage === "screens"
+        ? `Bringing in ${done} of ${countWords(total, "screen")}`
+        : `Bringing in the components: ${done} of ${total}`,
+    );
+  };
+  const taken = [...s().files.keys()];
+  let design: FigmaImport;
+  try {
+    design = await convertFigma({ ...source, taken }, told);
+  } catch (error) {
+    s().say(failureWords(error, "That Figma file could not be read."));
+    return false;
+  }
   // Its pictures first: the files name them by the design's own file names.
   const names = new Map<string, string>();
   for (const [hash, bytes] of design.pictures) {
@@ -70,6 +130,27 @@ export async function bringFigma(
           : undefined,
     refused: `${entry.file} was made meanwhile by someone else, so Figma's was not saved.`,
   }));
+  // Figma's pages are the design's pages beside its own: a page of the same name takes them in.
+  if (design.pages.length > 0) {
+    changes.push({
+      file: MANIFEST_FILE,
+      apply: (current: string | null) => {
+        const manifest = readManifest(current);
+        const pages = manifest.pages.map((page) => ({
+          name: page.name,
+          screens: [...page.screens],
+        }));
+        for (const page of design.pages) {
+          const same = pages.find((each) => each.name === page.name);
+          if (same)
+            same.screens.push(...page.screens.filter((file) => !same.screens.includes(file)));
+          else pages.push({ name: page.name, screens: [...page.screens] });
+        }
+        return writeManifest(current, { ...manifest, pages });
+      },
+      refused: "The design's pages changed meanwhile, so Figma's were not added.",
+    });
+  }
   const loose = design.loose === null ? null : named(design.loose);
   const screen =
     place === null || loose === null
@@ -95,10 +176,11 @@ export async function bringFigma(
     ...(parts.length > 0 ? [countWords(parts.length, "component")] : []),
     ...(names.size > 0 ? [countWords(names.size, "picture")] : []),
   ];
+  // What could not come, said by what it was: "2 shapes filled with a picture".
   const lost = [
     ...(design.missing > 0
       ? [
-          `${countWords(design.missing, "layer")} could not be carried and ${oneOrMany(design.missing, "stands", "stand")} as an empty box`,
+          `${listWords([...design.left].map(([one, { many, count }]) => countWords(count, one, many)))} could not come and ${oneOrMany(design.missing, "stands", "stand")} as an empty box`,
         ]
       : []),
     ...(design.picturesMissing > 0

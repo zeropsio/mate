@@ -197,7 +197,15 @@ export const ScreenFrame = memo(function ScreenFrame({
         return node ? [{ ...look, node }] : [];
       });
     };
-    const port: FramePort = { post: (message) => post(translated(message)), hit, looks };
+    // No wait of its own: a page still loading answers once its rules are built, and a frame that
+    // goes answers every question left (below).
+    const page = () =>
+      new Promise<string | null>((resolve) => {
+        const id = ++nextId;
+        waiting.set(id, (value) => resolve((value as { page?: string }).page ?? null));
+        post({ kind: "page", id });
+      });
+    const port: FramePort = { post: (message) => post(translated(message)), hit, looks, page };
     const session = store.getState();
     session.registerFrame(screen, port);
     const onMessage = (event: MessageEvent) => {
@@ -235,6 +243,10 @@ export const ScreenFrame = memo(function ScreenFrame({
           break;
         case "styles":
           waiting.get(message.id)?.({ looks: message.looks, version: message.version });
+          waiting.delete(message.id);
+          break;
+        case "page":
+          waiting.get(message.id)?.({ page: message.page });
           waiting.delete(message.id);
           break;
         case "walk":

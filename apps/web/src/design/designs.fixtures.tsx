@@ -67,33 +67,35 @@ const drawerOf = ({ kind, id, name }: DesignBy): DesignDrawer =>
     ? { kind, id, name, face: id === "opal" ? "violet" : "sky" }
     : { kind, id, name, picture: null };
 
+const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const summary = (
   path: string,
   name: string,
-  minutesAgo: number,
+  minutes: number,
   by: ReadonlyArray<DesignBy> = [],
 ): DesignSummary => ({
-  saved: { _tag: "saved", at: new Date(NOW - minutesAgo * 60_000).toISOString(), by },
+  saved: { _tag: "saved", at: minutesAgo(minutes), by },
   path,
   name,
   screens: [...(PANEL_DESIGN_FILES[path]?.keys() ?? [])].filter((file) =>
     /^[^/]+\.html$/.test(file),
   ).length,
-  changedAt: new Date(NOW - minutesAgo * 60_000).toISOString(),
+  changedAt: minutesAgo(minutes),
 });
 
 const sitting = (
   id: string,
-  minutesAgo: number,
+  minutes: number,
   by: ReadonlyArray<DesignBy>,
   files: ReadonlyArray<string>,
 ): DesignSitting => {
-  const at = new Date(NOW - minutesAgo * 60_000).toISOString();
+  const at = minutesAgo(minutes);
   return { id: id.repeat(40), at, from: at, by, files };
 };
 const SITTINGS: ReadonlyArray<DesignSitting> = [
   sitting("a", 12, [DREW.dana, DREW.juno], ["home.html", "cart.html"]),
-  sitting("b", 60 * 3, [DREW.opal], ["pay-phone.html"]),
+  { ...sitting("f", 25, [DREW.dana], ["home.html"]), back: minutesAgo(60 * 26) },
+  { ...sitting("b", 26, [DREW.dana], ["pay-phone.html"]), names: { "pay-phone.html": "Pay" } },
   { ...sitting("c", 60 * 3 + 4, [DREW.dana], ["home.html"]), beside: true },
   sitting("d", 60 * 27, [DREW.juno], ["parts/button.html", "theme.css"]),
   sitting("e", 60 * 24 * 6, [DREW.dana], ["design.json"]),
@@ -249,7 +251,6 @@ const canvasOf = (
       standing={scene.standing}
       history={(close) => (
         <DesignPastList
-          files={open.files}
           history={{ state: "known", sittings: SITTINGS, last: [] }}
           library={null}
           now={NOW}
@@ -599,15 +600,14 @@ export const designsScenes = {
     ...base,
     open: CHECKOUT_PATH,
     looking: {
-      kind: "then",
-      state: SITTINGS[1]!,
-      source: leftBy(CHECKOUT_PATH, SITTINGS[1]!.id),
+      shows: { state: SITTINGS[2]!, source: leftBy(CHECKOUT_PATH, SITTINGS[2]!.id) },
+      next: null,
     },
   }),
   "past-reading": scene({
     ...base,
     open: CHECKOUT_PATH,
-    looking: { kind: "reading", state: SITTINGS[1]!, meanwhile: null },
+    looking: { shows: "now", next: { state: SITTINGS[2]! } },
   }),
   "past-unread": scene({ ...base, open: CHECKOUT_PATH, pastReads: false }),
   "newer-than-draft": scene({

@@ -13,6 +13,7 @@ export default defineFlow(states, {
     several: canvasScene("several"),
     many: canvasScene("many"),
     empty: canvasScene("empty"),
+    starting: { ...canvasScene("empty"), starting: "Juno is starting" },
     away: canvasScene("away"),
     gone: canvasScene("gone"),
     "look-only": canvasScene("look-only"),
