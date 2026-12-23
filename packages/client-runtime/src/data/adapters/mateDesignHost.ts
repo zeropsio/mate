@@ -30,6 +30,7 @@ import { makeMateDesignWire, startMateDesign } from "./mateDesign.ts";
 import { makeDesignHistoryReads } from "./mateDesignHistory.ts";
 import {
   designAssetSend,
+  designFontsSend,
   designCarrySend,
   designCopySend,
   designVectoriseSend,
@@ -54,6 +55,7 @@ export function makeMateDesigns(options: {
     store,
     send: designWriteSend(registry),
     sendAsset: designAssetSend(registry),
+    sendFonts: designFontsSend(registry),
     sendCopy: designCopySend(registry),
     sendVectorise: designVectoriseSend(registry),
     sendMove: designMoveSend(registry),
@@ -90,6 +92,8 @@ export function makeMateDesigns(options: {
     write: writes.write,
     putAsset: writes.putAsset,
     putFile: writes.putFile,
+    findFonts: writes.findFonts,
+    takeFont: writes.takeFont,
     copy: writes.copy,
     vectorise: writes.vectorise,
     move: writes.move,

@@ -132,6 +132,8 @@ export const DesignFile = Schema.Struct({
   by: Schema.optionalKey(DesignHandOrigin),
   /** Beside `by: "project"`: whose save it came in with. Absent from an older Mate. */
   who: Schema.optionalKey(Schema.Array(DesignBy)),
+  /** What this new screen was called here until another person's took its name. */
+  was: Schema.optionalKey(DesignFileName),
 });
 export type DesignFile = typeof DesignFile.Type;
 
@@ -164,6 +166,8 @@ export const DesignClash = Schema.Struct({
   label: Schema.String,
   /** The element's tag, for one of a page. */
   tag: Schema.optionalKey(Schema.String),
+  /** Whoever is overruled took it away; the other changed it, so it stands. */
+  removal: Schema.optionalKey(Schema.Literal(true)),
   /** Whose stands, and whose does not. */
   who: Schema.Array(DesignBy),
   lost: Schema.Array(DesignBy),
@@ -269,6 +273,49 @@ export const DesignAssetPut = Schema.Struct({
   font: Schema.optionalKey(DesignFontNamed),
 });
 export type DesignAssetPut = typeof DesignAssetPut.Type;
+
+/**
+ * An open font: a family anybody may use, which a person takes into a design by its name without
+ * having its file. The Mate finds it and fetches it; the page asks nothing of anybody else.
+ */
+export const DesignOpenFont = Schema.Struct({
+  /** Its name among the open fonts, as the Mate found it: `cormorant-garamond`. */
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  family: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  /** Its kind as its source names it: `serif`, `sans-serif`, `display`, `handwriting`, `monospace`. */
+  category: Schema.String,
+  weights: Schema.Array(PositiveInt),
+  italic: Schema.Boolean,
+});
+export type DesignOpenFont = typeof DesignOpenFont.Type;
+
+/** What a person typed of a font's name. */
+export const DesignFindFontsInput = Schema.Struct({
+  query: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
+});
+export type DesignFindFontsInput = typeof DesignFindFontsInput.Type;
+
+/** The open fonts whose name begins with, or holds, what was typed: eight at the most. */
+export const DesignFontsFound = Schema.Struct({ fonts: Schema.Array(DesignOpenFont) });
+export type DesignFontsFound = typeof DesignFontsFound.Type;
+
+/** An open font taken into a design: `id` as a search answered it. */
+export const DesignTakeFontInput = Schema.Struct({
+  path: DesignPath,
+  id: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  writer: Schema.optionalKey(DesignWriterName),
+});
+export type DesignTakeFontInput = typeof DesignTakeFontInput.Type;
+
+/**
+ * The family as it now stands in the design: its files under `assets/`, each with what it says
+ * of itself, for the faces the page writes into the theme. Its licence's text stands beside them.
+ */
+export const DesignFontTaken = Schema.Struct({
+  family: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  files: Schema.Array(Schema.Struct({ file: DesignFileName, font: DesignFontNamed })),
+});
+export type DesignFontTaken = typeof DesignFontTaken.Type;
 
 /**
  * Files of one design copied into another of this Mate's: a library's component taken in with the

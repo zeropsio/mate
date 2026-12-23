@@ -137,7 +137,7 @@ it("DSG-JOINTHEME: Where two people added two colours at the same place and chan
   );
 });
 
-// witness: packages/shared/src/design/join.ts | const page = mergePage(base, ours, theirs); → const page = mergePage(base, theirs, ours);
+// witness: packages/shared/src/design/join.ts | const page = mergePage(base, ours, theirs, removals); → const page = mergePage(base, theirs, ours, removals);
 it("DSG-JOINASIDE: What did not stand where two people changed one thing comes back with the sides turned, and nothing else does: words, the order of parts, a line somebody deleted, a colour and a screen's place, while what changed since stays; breaks: bringing my sentence back takes the other person's later work with it", () => {
   const page = (...lines: ReadonlyArray<string>) =>
     `<title>Invite</title>\n<body>\n${lines.map((line) => `  <p>${line}</p>\n`).join("")}</body>\n`;
@@ -189,5 +189,31 @@ it("DSG-JOINASIDE: What did not stand where two people changed one thing comes b
       page("Saturday", "Dress very warm", "RSVP", "Bring cake"),
     )!.text,
     page("Saturday", "Dress very warm", "RSVP", "Bring a cake"),
+  );
+});
+
+// witness: packages/shared/src/design/merge.ts | if (other === O) clashes.push({ label: node.label, tag: node.tag, of: "words", removal: true }); → // nobody is told
+it("DSG-JOINREMOVAL: A line one person deleted while another wrote in it stands, the one who deleted it is named as overruled, and their removal can still be had, as long as the line does not change again; breaks: a line I deleted is back without a word", () => {
+  const page = (...lines: ReadonlyArray<string>) =>
+    `<title>Invite</title>\n<body>\n${lines.map((line) => `  <p>${line}</p>\n`).join("")}</body>\n`;
+  const was = page("Saturday", "Dress warm", "RSVP", "Bring cake");
+  const deleted = page("Saturday", "RSVP", "Bring cake");
+  const written = page("Saturday", "Dress very warm", "RSVP", "Bring cake");
+  const joined = joinFile("invite.html", was, deleted, written);
+  assert.deepStrictEqual(joined, {
+    text: written,
+    met: [{ file: "invite.html", label: "Dress very warm", tag: "p", of: "words", removal: true }],
+  });
+  // Written first and deleted after: it stands, and the one who wrote is overruled in nothing.
+  assert.deepStrictEqual(joinFile("invite.html", was, written, deleted), {
+    text: written,
+    met: [],
+  });
+  const mine = joinFile("invite.html", was, written, deleted, "stand")!.text;
+  assert.strictEqual(mine, deleted);
+  const since = page("Sunday", "Dress very warm", "RSVP", "Bring cake");
+  assert.strictEqual(
+    joinFile("invite.html", written, since, mine)!.text,
+    page("Sunday", "RSVP", "Bring cake"),
   );
 });

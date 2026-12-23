@@ -207,7 +207,9 @@ const classesOf = (css: ReadonlyArray<readonly [string, string]>) =>
           ? [`text-[${value}]`]
           : broughtClassesFor(property, value),
     )
-    .join(" ");
+    .join(" ")
+    // A class stands inside an attribute: a face named in quotes must not end it.
+    .replaceAll('"', "&quot;");
 
 /** A geometry blob's commands as an SVG path. */
 function pathOf(blob: Uint8Array | undefined): string {

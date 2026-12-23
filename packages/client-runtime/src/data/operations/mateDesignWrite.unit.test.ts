@@ -70,6 +70,10 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
       return send(sink);
     },
     sendAsset: () => Effect.die("no picture in this case"),
+    sendFonts: {
+      find: () => Effect.die("no font in this case"),
+      take: () => Effect.die("no font in this case"),
+    },
     sendCopy: () => Effect.die("no copy in this case"),
     sendVectorise: () => Effect.die("no tracing in this case"),
     sendMove: () => Effect.die("no move in this case"),

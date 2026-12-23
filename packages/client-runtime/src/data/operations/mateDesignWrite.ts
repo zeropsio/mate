@@ -28,7 +28,11 @@ export type MateDesignWriteAnswer =
       readonly files: ReadonlyArray<DesignText>;
       readonly removed: ReadonlyArray<string>;
     }
-  | { readonly kind: "failed"; readonly message: string };
+  /**
+   * Nothing was written. `again`: nobody refused it, the Mate could not be reached (not sent, or
+   * its answer lost), so the same edits may be sent once it is back.
+   */
+  | { readonly kind: "failed"; readonly message: string; readonly again?: true };
 
 /**
  * What the design's files say of a write whose answer never came: written once every edited file

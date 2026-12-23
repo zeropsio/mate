@@ -84,6 +84,8 @@ const RPC_ACCESS = {
   [WS_METHODS.subscribeDesign]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.designsWrite]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsPutAsset]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.designsFindFonts]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.designsTakeFont]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsCopy]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsVectorise]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.designsBringPage]: { scope: AuthOrchestrationOperateScope, door: "operate" },

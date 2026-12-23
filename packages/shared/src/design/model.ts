@@ -17,6 +17,8 @@ export interface DesignText {
   readonly by?: "person" | "project" | "server" | undefined;
   /** With `project`: whose save it came in with, by name. */
   readonly who?: ReadonlyArray<{ readonly name: string }> | undefined;
+  /** What this new screen was called here until another person's took its name. */
+  readonly was?: string | undefined;
 }
 
 export interface Point {

@@ -17,6 +17,7 @@ import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { revisionOf } from "./designFiles.ts";
 import { makeDesignDisk } from "./designDisk.ts";
 import * as Designs from "./Designs.ts";
+import type { OpenFontSource } from "./openFonts.ts";
 
 const SCREEN = '<!doctype html>\n<title>Home</title>\n<body class="p-4">Hello</body>\n';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -24,7 +25,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const signingKey = Layer.succeed(AssetSigningKey, { get: Effect.succeed(new Uint8Array(32)) });
 
 /** A workspace in a temporary folder holding `design/demo` with `files`, and the service over it. */
-const workspace = (files: Readonly<Record<string, string>>) =>
+const workspace = (files: Readonly<Record<string, string>>, fonts?: OpenFontSource) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
@@ -39,6 +40,7 @@ const workspace = (files: Readonly<Record<string, string>>) =>
       copies: Effect.succeed([""]),
       settled: Stream.never,
       guide: Effect.succeed("http://127.0.0.1:3773/api/mate/design/guide"),
+      fonts,
     });
     return { fs, root, designs };
   });
@@ -367,6 +369,57 @@ it.effect(
           null,
         );
         assert.deepStrictEqual(picture, { file: "assets/mark.svg" });
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts |       const licence = `assets/${font.id}-${fetched.licence.name}`; →       const licence = `licences/${font.id}-${fetched.licence.name}`;
+it.effect(
+  "DG-OPENFONT-TAKE: An open font taken into a design stands in its assets, each file answered with the family and weight it names itself, and its licence's text stands beside them under the family's name; breaks: the font draws but its licence is nowhere in the person's repository, or the page has to guess a file's weight from its name",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const open = {
+          id: "brand-serif",
+          family: "Brand Serif",
+          category: "serif",
+          weights: [600],
+          italic: false,
+          folder: "ofl/brandserif",
+        };
+        const { fs, root, designs } = yield* workspace(
+          { "home.html": SCREEN },
+          {
+            list: Effect.succeed([open]),
+            files: () =>
+              Effect.succeed({
+                files: [{ name: "BrandSerif[wght].ttf", bytes: fontFile("Brand Serif", 600) }],
+                licence: { name: "OFL.txt", bytes: encode("SIL Open Font License") },
+              }),
+          },
+        );
+        assert.deepStrictEqual(yield* designs.findFonts({ query: "brand" }), {
+          fonts: [
+            {
+              id: "brand-serif",
+              family: "Brand Serif",
+              category: "serif",
+              weights: [600],
+              italic: false,
+            },
+          ],
+        });
+        const taken = yield* designs.takeFont({ path: "design/demo", id: "brand-serif" }, null);
+        assert.deepStrictEqual(taken, {
+          family: "Brand Serif",
+          files: [
+            {
+              file: "assets/brandserif-wght.ttf",
+              font: { family: "Brand Serif", weight: "600", style: "normal" },
+            },
+          ],
+        });
+        assert.isTrue(yield* fs.exists(`${root}/design/demo/assets/brand-serif-OFL.txt`));
       }),
     ),
 );

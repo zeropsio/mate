@@ -49,7 +49,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import type { AgentDraw } from "./agentDraws.ts";
-import type { DesignDisk, DiskEdit } from "./designDisk.ts";
+import type { DesignDisk, DiskEdit, Told } from "./designDisk.ts";
 import {
   contentId,
   DESIGN_FILE_COUNT,
@@ -70,9 +70,10 @@ import { isLiveName, liveFiles, takeLive, type LiveWrite } from "./designLive.ts
 import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
   againstMain,
+  calledAnew,
   type DesignFiles,
-  freeScreen,
   mergeFiles,
+  newNames,
   versionFile,
 } from "./designMerge.ts";
 import {
@@ -511,7 +512,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   {
                     file,
                     theirs: both.text,
-                    mine: joinFile(file, base, saved, mine)?.text ?? mine,
+                    mine: joinFile(file, base, saved, mine, "stand")?.text ?? mine,
                   },
                 ],
         }));
@@ -529,22 +530,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       if ((kind === "screen" || kind === "part") && clash.base !== null) {
         const page = joinFile(file, base, mine, saved);
-        if (page !== null && page.met.length <= FEW_CLASHES) return yield* joined(page);
+        if (page !== null && page.met.filter(({ removal }) => !removal).length <= FEW_CLASHES)
+          return yield* joined(page);
       }
       if (kind !== "screen") {
         const lines = clash.base === null ? null : yield* git.joinText(base, mine, saved, "none");
         return lines === null ? theirsStands : yield* joined({ text: lines, met: [] });
       }
-      // Made on both sides, they are two screens that met in a name: the later keeps its title.
-      if (clash.base === null)
-        return {
-          files: [
-            [file, clash.theirs],
-            [freeScreen(file, taken), yield* git.keepText(mine)],
-          ],
-          met: [],
-          asides: [],
-        };
       const title = TITLE.exec(mine)?.[1]?.trim() ?? "";
       const version = mine.replace(TITLE, () => `<title>${title} · ${ours}</title>`);
       return {
@@ -579,6 +571,35 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     ...new Map(files.flatMap((file) => [...(drawn.get(name)?.get(file)?.by ?? [])])).values(),
   ];
 
+  /** What a hand last left under one name is what stands under another now: it is theirs still. */
+  const stillDrawn = (
+    name: string,
+    [was, left]: readonly [file: string, id: string],
+    [file, id]: readonly [file: string, id: string],
+  ) => {
+    const hand = drawn.get(name)?.get(was);
+    if (hand?.id === left) drawn.set(name, new Map(drawn.get(name)).set(file, { ...hand, id }));
+  };
+
+  /** Our side with those screens under their new names, and all it changed since that names them. */
+  const namedAnew = (
+    input: { readonly name: string; readonly ours: DesignFiles; readonly base: DesignFiles },
+    names: ReadonlyMap<string, string>,
+  ) =>
+    Effect.gen(function* () {
+      const ours = new Map<string, string>();
+      for (const [was, left] of input.ours) {
+        const file = names.get(was) ?? was;
+        const id =
+          input.base.get(was) === left || !isDesignTextFile(was)
+            ? left
+            : yield* git.keepText(calledAnew(was, yield* textOf(left), names));
+        if (file !== was || id !== left) stillDrawn(input.name, [was, left], [file, id]);
+        ours.set(file, id);
+      }
+      return ours as DesignFiles;
+    });
+
   /**
    * Two sides of a design put together into its folder, asked under its lock: what stands then, and
    * what only one side could have. Null where somebody wrote in the folder meanwhile.
@@ -594,13 +615,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly older: ReadonlySet<string>;
   }) =>
     Effect.gen(function* () {
-      const { name, ours, theirs } = input;
+      const { name, theirs } = input;
       const folder = folderOf(name);
+      const names = newNames(input);
+      const ours = names.size === 0 ? input.ours : yield* namedAnew(input, names);
       const next = new Map<string, string>();
       const met: Array<DesignMet> = [];
       const asides: Array<DesignAside> = [];
       const taken = new Set([...ours.keys(), ...theirs.keys()]);
-      for (const one of mergeFiles(input)) {
+      for (const one of mergeFiles({ ...input, ours })) {
         if (one.take !== "both") {
           if (one.id !== null) next.set(one.file, one.id);
           continue;
@@ -612,15 +635,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const [hand] = handsOn(name, [one.file]);
         const both = yield* settleBoth(one, taken, hand?.name ?? (yield* options.mate).name);
         // Put together of both, it is still drawn by whoever drew this side of it.
-        const drew = drawn.get(name)?.get(one.file);
-        if (drew?.id === one.ours)
-          drawn.set(
-            name,
-            new Map([
-              ...drawn.get(name)!,
-              ...both.files.map(([file, id]) => [file, { ...drew, id }] as const),
-            ]),
-          );
+        for (const [file, id] of both.files) stillDrawn(name, [one.file, one.ours], [file, id]);
         met.push(...both.met);
         asides.push(...both.asides);
         for (const [file, id] of both.files) {
@@ -628,18 +643,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           taken.add(file);
         }
       }
-      const edits = yield* editsTo(folder, ours, next);
+      const edits = yield* editsTo(folder, input.ours, next);
       if (edits === null) return null;
       if (edits.length > 0) {
         yield* fs.makeDirectory(folder, { recursive: true });
         const saves = input.from === null ? [] : yield* savesOf(input.from, name, 20);
-        const who = new Map(
+        const told = new Map<string, Told>(
           edits.flatMap(({ file }) => {
             const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
-            return save === undefined ? [] : [[file, save.by] as const];
+            return save === undefined ? [] : [[file, { who: save.by }] as const];
           }),
         );
-        if ((yield* disk.write(folder, edits, "project", who))._tag === "conflict") return null;
+        for (const [was, file] of names) told.set(file, { was });
+        if ((yield* disk.write(folder, edits, "project", told))._tag === "conflict") return null;
       }
       return { files: next as DesignFiles, met, asides };
     });

@@ -304,7 +304,9 @@ export function penToDesign(
             ? [`text-[${value}]`]
             : broughtClassesFor(property, value),
       )
-      .join(" ");
+      .join(" ")
+      // A class stands inside an attribute: a face named in quotes must not end it.
+      .replaceAll('"', "&quot;");
   const fillsOf = (value: unknown): Json[] =>
     (Array.isArray(value) ? value : value === undefined ? [] : [value])
       .map((fill) => (typeof fill === "string" ? { type: "color", color: fill } : fill))
@@ -590,8 +592,18 @@ export function penToDesign(
   /** Icons used, each one part. */
   const icons = new Map<string, string>();
 
-  /** One node as HTML, `parent` its parent's layout. */
-  const layer = (node: Json, parent: Layout, indent: string, root: boolean): string => {
+  /**
+   * One node as HTML, `parent` its parent's layout. `stacked`: a sibling of it is placed freely,
+   * so it is positioned too and paints in the file's order (in CSS a placed element paints over
+   * every unplaced one, whatever their order; in pen.dev the later one is on top).
+   */
+  const layer = (
+    node: Json,
+    parent: Layout,
+    indent: string,
+    root: boolean,
+    stacked = false,
+  ): string => {
     const type = String(node.type ?? "");
     if (node.enabled === false && !(inPart && typeof node.id === "string" && targets.has(node.id)))
       return "";
@@ -604,7 +616,7 @@ export function penToDesign(
         ["left", px(typeof node.x === "number" ? node.x : 0)],
         ["top", px(typeof node.y === "number" ? node.y : 0)],
       );
-    }
+    } else if (stacked) css.push(["position", "relative"]);
     // Its size: a number, the parent's room (`fill_container`), or its content's (`fit_content`).
     let fills = false;
     for (const [axis, property] of [
@@ -915,7 +927,11 @@ export function penToDesign(
       !css.some(([property]) => property === "position")
     )
       css.push(["position", "relative"]);
-    const drawn = kids.map((child) => layer(child, layout, `${indent}  `, false)).filter(Boolean);
+    const placedFreely =
+      layout !== "none" && kids.some((child) => child.layoutPosition === "absolute");
+    const drawn = kids
+      .map((child) => layer(child, layout, `${indent}  `, false, placedFreely))
+      .filter(Boolean);
     const tag = root && !inPart ? "body" : "div";
     const classes = classesOf(css);
     const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${named}${themed}${brought}>`;

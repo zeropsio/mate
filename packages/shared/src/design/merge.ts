@@ -14,6 +14,8 @@ export interface PageClash {
   readonly label: string;
   readonly tag: string;
   readonly of: "words" | "look" | "place" | "settings";
+  /** The first text took it away and the second changed it, so it stands. */
+  readonly removal?: true;
 }
 
 export interface PageMerge {
@@ -255,10 +257,15 @@ function bothMoves(
 
 const escaped = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
+/**
+ * A change to what the other side took away keeps it: work is never lost to a removal.
+ * `removals: "stand"`: what the second text took away is gone all the same.
+ */
 export function mergePage(
   baseText: string,
   oursText: string,
   theirsText: string,
+  removals: "yield" | "stand" = "yield",
 ): PageMerge | null {
   if (oursText === theirsText || oursText === baseText) return { text: theirsText, clashes: [] };
   if (theirsText === baseText) return { text: oursText, clashes: [] };
@@ -566,8 +573,11 @@ export function mergePage(
     }
     if (side === T && movedBy(O, id) && !movedBy(T, id)) return null;
     if (other.of.has(id)) return join(id);
-    // The other side took it away: a change made to it meanwhile keeps it, never lost to a removal.
-    return cut(side.text, node.range) === cut(baseText, B(id).range) ? null : whole(side, node);
+    // The other side took it away.
+    if (plain(side.text, node) === plain(baseText, B(id))) return null;
+    if (other === T && removals === "stand") return null;
+    if (other === O) clashes.push({ label: node.label, tag: node.tag, of: "words", removal: true });
+    return whole(side, node);
   };
 
   /** What stands around the page's body: its title, its size, its own styles. */

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { againstMain, freeScreen, mergeFiles, versionFile } from "./designMerge.ts";
+import { againstMain, calledAnew, mergeFiles, newNames, versionFile } from "./designMerge.ts";
 import { isDesignName, readSave, refusalOf, saveMessage, sittingsOf } from "./designSave.ts";
 
 const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
@@ -43,11 +43,63 @@ describe("a design two sides drew", () => {
     assert.strictEqual(versionFile("home.v2.html", new Set(["home.v2.html"])), "home.v3.html");
   });
 
-  // witness: apps/server/src/zerops/design/designMerge.ts | return firstFree((n) => `${stem}-${n}.html`, taken); → return versionFile(screen, taken);
-  it("DG-TWOMADE: Of two screens two people made under one name the later is a screen of its own under the next free one, and only one made as a version the next version; breaks: a screen somebody drew for itself reads as a version of another person's", () => {
-    const taken = new Set(["cart.html", "cart-2.html", "home.v2.html"]);
-    assert.strictEqual(freeScreen("cart.html", taken), "cart-3.html");
-    assert.strictEqual(freeScreen("home.v2.html", taken), "home.v3.html");
+  // witness: apps/server/src/zerops/design/designMerge.ts | if (other === id || older.has(id)) continue; → if (other !== id || older.has(id)) continue;
+  it("DG-TWOMADE: Of two screens two people made under one name the later is a screen of its own under the next free one, with its place, its page and the links to it, and only one made as a version is the next version; breaks: a person's screen hangs under another's as its version, or their place and links lead to the other's", () => {
+    const names = newNames({
+      base: files({ "home.html": "1" }),
+      ours: files({
+        "home.html": "2",
+        "screen-3.html": "mine",
+        "home.v2.html": "mine",
+        "same.html": "x",
+        "old.html": "older",
+        "cart.html": "mine",
+      }),
+      theirs: files({
+        "home.html": "3",
+        "screen-3.html": "theirs",
+        "home.v2.html": "theirs",
+        "same.html": "x",
+        "old.html": "newer",
+        "cart.html": "theirs",
+        "cart-2.html": "theirs",
+      }),
+      older: new Set(["older"]),
+    });
+    assert.deepStrictEqual(
+      [...names],
+      [
+        ["screen-3.html", "screen-4.html"],
+        ["home.v2.html", "home.v3.html"],
+        ["cart.html", "cart-3.html"],
+      ],
+    );
+    assert.deepStrictEqual(
+      JSON.parse(
+        calledAnew(
+          "design.json",
+          JSON.stringify({
+            places: { "screen-3.html": { x: 1, y: 2 }, "home.html": { x: 0, y: 0 } },
+            pages: [{ name: "Page 1", screens: ["home.html", "screen-3.html"] }],
+            notes: [{ id: "n1", text: "screen-3.html is new", screen: "screen-3.html" }],
+          }),
+          names,
+        ),
+      ),
+      {
+        places: { "screen-4.html": { x: 1, y: 2 }, "home.html": { x: 0, y: 0 } },
+        pages: [{ name: "Page 1", screens: ["home.html", "screen-4.html"] }],
+        notes: [{ id: "n1", text: "screen-3.html is new", screen: "screen-4.html" }],
+      },
+    );
+    assert.strictEqual(
+      calledAnew(
+        "home.html",
+        `<a href="screen-3.html#top">Map</a><a href="home.html">screen-3.html</a>`,
+        names,
+      ),
+      `<a href="screen-4.html#top">Map</a><a href="home.html">screen-3.html</a>`,
+    );
   });
 });
 

@@ -4,6 +4,8 @@
  * `ProjectDesigns` reads the files and asks these.
  */
 
+import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
+
 /** A design's files by name, each named by its exact contents. */
 export type DesignFiles = ReadonlyMap<string, string>;
 
@@ -82,25 +84,74 @@ export const againstMain = (input: {
   return ahead && behind ? "apart" : behind ? "behind" : ahead ? "ahead" : "same";
 };
 
-const firstFree = (name: (n: number) => string, taken: ReadonlySet<string>): string => {
-  for (let n = 2; ; n++) {
+/** The first free name for another version of a screen, as the canvas names them: `home.v2.html`. */
+export const versionFile = (screen: string, taken: ReadonlySet<string>): string => {
+  const stem = screen.replace(/\.html?$/iu, "").replace(/\.v\d+$/u, "");
+  return freeName((n) => `${stem}.v${n}.html`, 2, taken);
+};
+
+const freeName = (name: (n: number) => string, from: number, taken: ReadonlySet<string>) => {
+  for (let n = from; ; n++) {
     const file = name(n);
     if (!taken.has(file)) return file;
   }
 };
 
-/** The first free name for another version of a screen, as the canvas names them: `home.v2.html`. */
-export const versionFile = (screen: string, taken: ReadonlySet<string>): string => {
-  const stem = screen.replace(/\.html?$/iu, "").replace(/\.v\d+$/u, "");
-  return firstFree((n) => `${stem}.v${n}.html`, taken);
+/**
+ * Screens both sides made under one name are two screens: the names ours take instead, the next
+ * free of their kind (`screen-3.html` → `screen-4.html`, `cart.html` → `cart-2.html`), and only what
+ * was made as a version the next version. `older`: contents theirs held before, which is no second
+ * screen.
+ */
+export const newNames = (input: {
+  readonly base: DesignFiles;
+  readonly ours: DesignFiles;
+  readonly theirs: DesignFiles;
+  readonly older: ReadonlySet<string>;
+}): ReadonlyMap<string, string> => {
+  const { base, ours, theirs, older } = input;
+  const taken = new Set([...ours.keys(), ...theirs.keys()]);
+  const names = new Map<string, string>();
+  for (const [file, id] of ours) {
+    const other = theirs.get(file);
+    if (designFileKind(file) !== "screen" || base.has(file) || other === undefined) continue;
+    if (other === id || older.has(id)) continue;
+    const stem = file.replace(/\.html?$/iu, "");
+    const [, word = stem, n = "1"] = /^(.*)-(\d+)$/u.exec(stem) ?? [];
+    const name = /\.v\d+$/u.test(stem)
+      ? versionFile(file, taken)
+      : freeName((at) => `${word}-${at}.html`, Number(n) + 1, taken);
+    taken.add(name);
+    names.set(file, name);
+  }
+  return names;
 };
 
-/**
- * The first free name for a screen made under one another person's took: a screen of its own
- * (`cart-2.html`), and only what was made as a version the next version.
- */
-export const freeScreen = (screen: string, taken: ReadonlySet<string>): string => {
-  if (/\.v\d+\.html?$/iu.test(screen)) return versionFile(screen, taken);
-  const stem = screen.replace(/\.html?$/iu, "");
-  return firstFree((n) => `${stem}-${n}.html`, taken);
+/** A file's text with those screens called by their new names: places and lists, links and presses. */
+export const calledAnew = (
+  file: string,
+  text: string,
+  names: ReadonlyMap<string, string>,
+): string => {
+  if (file !== MANIFEST_FILE)
+    return text.replace(
+      /(=\s*["'])([\w.-]+\.html?)(?=["'#?])/giu,
+      (whole, before: string, screen: string) =>
+        names.has(screen) ? `${before}${names.get(screen)!}` : whole,
+    );
+  const anew = (value: unknown): unknown =>
+    typeof value === "string"
+      ? (names.get(value) ?? value)
+      : Array.isArray(value)
+        ? value.map(anew)
+        : typeof value === "object" && value !== null
+          ? Object.fromEntries(
+              Object.entries(value).map(([key, one]) => [names.get(key) ?? key, anew(one)]),
+            )
+          : value;
+  try {
+    return `${JSON.stringify(anew(JSON.parse(text)), null, 2)}\n`;
+  } catch {
+    return text;
+  }
 };

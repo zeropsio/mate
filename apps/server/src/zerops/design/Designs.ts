@@ -35,7 +35,11 @@ import {
   type DesignPast,
   type DesignList,
   type DesignAssetPut,
+  type DesignFindFontsInput,
+  type DesignFontsFound,
+  type DesignFontTaken,
   type DesignPutAssetInput,
+  type DesignTakeFontInput,
   type DesignSaved,
   type DesignSummary,
   type DesignWriteInput,
@@ -65,6 +69,12 @@ import { FONT_FILE } from "@t3tools/shared/design/fonts";
 
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
 import { readFontFile } from "./designFonts.ts";
+import {
+  findOpenFonts,
+  makeOpenFontSource,
+  OPEN_FONT_BYTES_MOST,
+  type OpenFontSource,
+} from "./openFonts.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as DesignBrowserModule from "./designBrowser.ts";
 import { pageAddress, pageName, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
@@ -175,6 +185,8 @@ export interface DesignsOptions {
   readonly guide: Effect.Effect<string>;
   /** The container's own browser, to bring a page of the web in; none outside a container. */
   readonly browser?: DesignBrowserShape | undefined;
+  /** Where open fonts are found and fetched from; absent where a server reaches nothing. */
+  readonly fonts?: OpenFontSource | undefined;
 }
 
 /** A design as the local pages read it once: its files and where its pictures load from. */
@@ -199,6 +211,16 @@ export interface DesignsShape {
     input: DesignPutAssetInput,
     by: DesignBy | null,
   ) => Effect.Effect<DesignAssetPut, DesignError>;
+  /** The open fonts a person means by what they typed of a name. */
+  readonly findFonts: (input: DesignFindFontsInput) => Effect.Effect<DesignFontsFound, DesignError>;
+  /**
+   * An open font into a design: its files and its licence's text under `assets/`; answers the
+   * files, each with what it says of itself, for the page to write their faces.
+   */
+  readonly takeFont: (
+    input: DesignTakeFontInput,
+    by: DesignBy | null,
+  ) => Effect.Effect<DesignFontTaken, DesignError>;
   /**
    * Files of one design into another of this Mate's, under free names, the copied texts naming
    * each so; answers where each landed.
@@ -939,13 +961,28 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const wrote = yield* disk.write(folder, planned, by);
       if (wrote._tag === "conflict") {
         const standing = [...wrote.standing];
+        // One made here under a name another person's took meanwhile: what was written goes there.
+        const elsewhere = yield* Effect.forEach(standing, ([was]) =>
+          Effect.gen(function* () {
+            const file = disk.nameNow(folder, was);
+            if (file === undefined) return [];
+            const read = yield* Effect.option(fs.readFile(path.join(folder, file)));
+            // Gone again meanwhile: the write is refused as any to a screen that is not there.
+            if (Option.isNone(read)) return [];
+            const text = decoder.decode(read.value);
+            return [{ file, was, revision: revisionOf(read.value), text }];
+          }),
+        );
         return {
           _tag: "conflict",
-          files: standing.flatMap(([file, bytes]) =>
-            bytes === null
-              ? []
-              : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
-          ),
+          files: [
+            ...standing.flatMap(([file, bytes]) =>
+              bytes === null
+                ? []
+                : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
+            ),
+            ...elsewhere.flat(),
+          ],
           removed: standing.flatMap(([file, bytes]) => (bytes === null ? [file] : [])),
         } satisfies DesignWriteResult;
       }
@@ -1053,6 +1090,66 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     // A font says what it is called and how heavy it is: read here, where it can be unpacked.
     const font = FONT_FILE.test(file) ? readFontFile(bytes) : null;
     return { file, ...(font === null ? {} : { font }) };
+  });
+
+  /** Said wherever the open fonts' sources do not answer: nothing else of a design depends on them. */
+  const fontsAway = () => failure("not_now", "Open fonts cannot be reached from this Mate");
+  const openFonts = options.fonts
+    ? options.fonts.list.pipe(Effect.mapError(fontsAway))
+    : Effect.fail(fontsAway());
+
+  const findFonts = Effect.fn("Designs.findFonts")(function* (input: DesignFindFontsInput) {
+    const found = findOpenFonts(yield* openFonts, input.query);
+    return {
+      fonts: found.map(({ id, family, category, weights, italic }) => ({
+        id,
+        family,
+        category,
+        weights,
+        italic,
+      })),
+    } satisfies DesignFontsFound;
+  });
+
+  const takeFont = Effect.fn("Designs.takeFont")(function* (
+    input: DesignTakeFontInput,
+    by: DesignBy | null,
+  ) {
+    const font = (yield* openFonts).find((each) => each.id === input.id);
+    if (font === undefined || options.fonts === undefined)
+      return yield* failure("not_found", "No open font is called that");
+    const { exists, folder } = yield* locate(input.path);
+    if (!exists) return yield* failure("not_found", "The design is not there");
+    const fetched = yield* options.fonts.files(font).pipe(Effect.mapError(fontsAway));
+    const taken: Array<DesignFontTaken["files"][number]> = [];
+    for (const each of fetched.files) {
+      // A file every page would load and that is larger than a font may be stays away.
+      if (each.bytes.length > OPEN_FONT_BYTES_MOST) continue;
+      const put = yield* putAsset(
+        {
+          path: input.path,
+          name: each.name,
+          base64: Buffer.from(each.bytes).toString("base64"),
+          ...(input.writer === undefined ? {} : { writer: input.writer }),
+        },
+        by,
+      );
+      if (put.font !== undefined) taken.push({ file: put.file, font: put.font });
+    }
+    if (taken.length === 0)
+      return yield* failure("too_large", `${font.family}'s files are larger than a design takes`);
+    // The licence travels with the font: its text beside the files, under the family's name.
+    if (fetched.licence !== null) {
+      const licence = `assets/${font.id}-${fetched.licence.name}`;
+      yield* lockOf(folder).withPermits(1)(
+        disk
+          .write(folder, [{ file: licence, base: null, bytes: fetched.licence.bytes }], "person")
+          .pipe(
+            Effect.mapError(() => failure("unwritable", "The font's licence could not be written")),
+          ),
+      );
+    }
+    return { family: taken[0]!.font.family, files: taken } satisfies DesignFontTaken;
   });
 
   const copy = Effect.fn("Designs.copy")(function* (input: DesignCopyInput, by: DesignBy | null) {
@@ -1622,6 +1719,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     subscribe,
     write,
     putAsset,
+    findFonts,
+    takeFont,
     copy,
     vectorise,
     move,
@@ -1802,6 +1901,7 @@ export const layer = (conversations: DesignConversations) =>
       const browser = zerops
         ? yield* DesignBrowserModule.make().pipe(Effect.provide(ProcessRunner.layer))
         : undefined;
-      return yield* make({ root, disk, copies, project, settled, drawing, guide, browser });
+      const fonts = yield* makeOpenFontSource;
+      return yield* make({ root, disk, copies, project, settled, drawing, guide, browser, fonts });
     }),
   );

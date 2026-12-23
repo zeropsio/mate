@@ -230,7 +230,11 @@ import {
   DesignMoveInput,
   DesignPath,
   DesignAssetPut,
+  DesignFindFontsInput,
+  DesignFontsFound,
+  DesignFontTaken,
   DesignPutAssetInput,
+  DesignTakeFontInput,
   DesignCopyInput,
   DesignVectoriseInput,
   DesignCopied,
@@ -265,6 +269,8 @@ export const WS_METHODS = {
   subscribeDesign: "subscribeDesign",
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
+  designsFindFonts: "designs.findFonts",
+  designsTakeFont: "designs.takeFont",
   designsCopy: "designs.copy",
   designsVectorise: "designs.vectorise",
   designsMove: "designs.move",
@@ -1145,6 +1151,20 @@ const WsDesignsPutAssetRpc = Rpc.make(WS_METHODS.designsPutAsset, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** The open fonts a person means by what they typed of a name; the Mate looks, not the page. */
+const WsDesignsFindFontsRpc = Rpc.make(WS_METHODS.designsFindFonts, {
+  payload: DesignFindFontsInput,
+  success: DesignFontsFound,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** Takes an open font into a design: the Mate fetches its files and its licence into `assets/`. */
+const WsDesignsTakeFontRpc = Rpc.make(WS_METHODS.designsTakeFont, {
+  payload: DesignTakeFontInput,
+  success: DesignFontTaken,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** Copies files of one design into another of this Mate's; answers where each landed. */
 const WsDesignsCopyRpc = Rpc.make(WS_METHODS.designsCopy, {
   payload: DesignCopyInput,
@@ -1456,6 +1476,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDesignRpc,
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
+  WsDesignsFindFontsRpc,
+  WsDesignsTakeFontRpc,
   WsDesignsCopyRpc,
   WsDesignsVectoriseRpc,
   WsDesignsBringPageRpc,

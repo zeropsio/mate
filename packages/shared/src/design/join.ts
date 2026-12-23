@@ -35,6 +35,8 @@ export interface DesignMet {
   readonly label: string;
   /** The element's tag, for one of a page. */
   readonly tag?: string;
+  /** The first side took it away and the second changed it, so it stands. */
+  readonly removal?: true;
 }
 /** A design file put together of both sides, and what of it only one side could have. */
 export interface Joined {
@@ -193,13 +195,14 @@ export const mergeTheme = (base: string, ours: string, theirs: string, joined: s
 
 /**
  * Any text file of a design both sides wrote since `base`; null where they are too far apart to be
- * one, and for a kind of file nothing here reads.
+ * one, and for a kind of file nothing here reads. `removals` as `mergePage` takes it.
  */
 export const joinFile = (
   file: string,
   base: string,
   ours: string,
   theirs: string,
+  removals?: Parameters<typeof mergePage>[3],
 ): Joined | null => {
   if (ours === base) return { text: theirs, met: [] };
   if (theirs === base) return { text: ours, met: [] };
@@ -210,7 +213,7 @@ export const joinFile = (
       return mergeTheme(base, ours, theirs, ours);
     case "screen":
     case "part": {
-      const page = mergePage(base, ours, theirs);
+      const page = mergePage(base, ours, theirs, removals);
       return page && { text: page.text, met: page.clashes.map((one) => ({ file, ...one })) };
     }
     default:

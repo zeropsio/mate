@@ -18,7 +18,11 @@ import {
   type DesignCopyInput,
   type DesignVectoriseInput,
   type DesignAssetPut,
+  type DesignFindFontsInput,
+  type DesignFontsFound,
+  type DesignFontTaken,
   type DesignPutAssetInput,
+  type DesignTakeFontInput,
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -66,6 +70,42 @@ export const designAssetSend =
   (registry: EnvironmentRegistry["Service"]): DesignAssetSend =>
   (environmentId, input) =>
     sendDesignAsset(registry, environmentId, input);
+
+/** A search of the open fonts: the Mate reads its list once, which the first search waits for. */
+const sendDesignFindFonts = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: DesignFindFontsInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.designsFindFonts, input))
+    .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs * 2));
+
+/** An open font taken in: the Mate fetches a family's files, up to a few megabytes. */
+const sendDesignTakeFont = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: DesignTakeFontInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.designsTakeFont, input))
+    .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs * 4));
+
+export type DesignFontsSend = {
+  readonly find: (
+    environmentId: EnvironmentId,
+    input: DesignFindFontsInput,
+  ) => ReturnType<typeof sendDesignFindFonts>;
+  readonly take: (
+    environmentId: EnvironmentId,
+    input: DesignTakeFontInput,
+  ) => ReturnType<typeof sendDesignTakeFont>;
+};
+
+export const designFontsSend = (registry: EnvironmentRegistry["Service"]): DesignFontsSend => ({
+  find: (environmentId, input) => sendDesignFindFonts(registry, environmentId, input),
+  take: (environmentId, input) => sendDesignTakeFont(registry, environmentId, input),
+});
 
 /** A copy carries up to a few pictures within the Mate: as long as a picture going up. */
 const sendDesignCopy = (
@@ -156,6 +196,7 @@ export function makeDesignWrites(options: {
   readonly store: AccountStore;
   readonly send: DesignWriteSend;
   readonly sendAsset: DesignAssetSend;
+  readonly sendFonts: DesignFontsSend;
   readonly sendCopy: DesignCopySend;
   readonly sendVectorise: DesignVectoriseSend;
   readonly sendMove: DesignMoveSend;
@@ -191,6 +232,7 @@ export function makeDesignWrites(options: {
         Effect.as(Effect.sleep(STREAM_POLICY.baselineTimeoutMs), {
           kind: "failed",
           message: DESIGN_WRITE_LOST,
+          again: true,
         } satisfies MateDesignWriteAnswer),
       ),
     );
@@ -230,12 +272,13 @@ export function makeDesignWrites(options: {
     }
     if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked")
       return shownLater(key, edits);
+    // Refused by the Mate: said and dropped. Never sent (the Mate unreachable): sent again later.
+    if (record?.receipt?.acceptance.kind === "refused")
+      return { kind: "failed", message: record.receipt.acceptance.reason };
     return {
       kind: "failed",
-      message:
-        (record?.receipt?.acceptance.kind === "refused"
-          ? record.receipt.acceptance.reason
-          : record?.unsentBecause) ?? DESIGN_WRITE_NOT_CONNECTED,
+      message: record?.unsentBecause ?? DESIGN_WRITE_NOT_CONNECTED,
+      again: true,
     };
   };
 
@@ -276,6 +319,43 @@ export function makeDesignWrites(options: {
   };
   const putAsset = async (...put: Parameters<typeof putFile>): Promise<string> =>
     (await putFile(...put)).file;
+
+  /** The open fonts a person means by what they typed; the Mate's own words when it cannot look. */
+  const findFonts = async (
+    environmentId: string,
+    query: string,
+  ): Promise<DesignFontsFound["fonts"]> => {
+    const answer = await Effect.runPromise(
+      Effect.result(options.sendFonts.find(environmentId as EnvironmentId, { query })),
+    );
+    if (answer._tag === "Success") return answer.success.fonts;
+    const error = answer.failure;
+    if (neverLeft(error)) throw new Error("The Mate is not connected, so no font was looked for.");
+    if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+    throw new Error("The Mate's answer was lost: try again.");
+  };
+
+  /** Takes an open font into the design; answers its files there. A lost answer is said, never sent again. */
+  const takeFont = async (
+    key: MateDesignKey,
+    id: string,
+    writer: string | undefined,
+  ): Promise<DesignFontTaken> => {
+    const answer = await Effect.runPromise(
+      Effect.result(
+        options.sendFonts.take(key.environmentId as EnvironmentId, {
+          path: key.path,
+          id,
+          ...(writer === undefined ? {} : { writer }),
+        }),
+      ),
+    );
+    if (answer._tag === "Success") return answer.success;
+    const error = answer.failure;
+    if (neverLeft(error)) throw new Error("The Mate is not connected, so the font was not added.");
+    if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+    throw new Error("The Mate's answer was lost: the font may be in the design already.");
+  };
 
   /**
    * Copies files of the design `from` into this one (a library's component taken in with its
@@ -355,5 +435,17 @@ export function makeDesignWrites(options: {
   const addToDraft = (key: MateDesignKey) => carry(key, WS_METHODS.designsAddToDraft);
   const bringIn = (key: MateDesignKey) => carry(key, WS_METHODS.designsBringIn);
 
-  return { write, putAsset, putFile, copy, vectorise, move, merge, addToDraft, bringIn };
+  return {
+    write,
+    putAsset,
+    putFile,
+    findFonts,
+    takeFont,
+    copy,
+    vectorise,
+    move,
+    merge,
+    addToDraft,
+    bringIn,
+  };
 }
