@@ -385,7 +385,11 @@ const followRegistration = (
       Effect.timeoutOption(FOLLOW_BOUND),
       Effect.map(Option.flatten),
     );
-    if (Option.isNone(last)) return yield* unreadable(accepted);
+    if (Option.isNone(last))
+      return yield* new ZeropsAgentFlagError({
+        reason: "Zerops has not finished registering this sign-in in an hour.",
+        process: accepted,
+      });
     const process = last.value;
     if (process.status === "FINISHED") return process;
     return yield* new ZeropsAgentFlagError({

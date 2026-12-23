@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
-import { ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind, ZeropsUserId } from "@t3tools/contracts";
+import { turnRefusal } from "@t3tools/shared/zeropsAgentAuth";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -9,6 +10,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
+import { ZeropsAgentFlagError } from "./ZeropsAgentFlag.ts";
 import * as ZeropsLogins from "./ZeropsLogins.ts";
 
 // witness: apps/server/src/zerops/ZeropsAgentAuthVerify.ts | status: "unknown", checkedAt, reason → status: "unauthenticated", checkedAt, reason
@@ -53,6 +55,7 @@ it.effect(
             : Effect.succeed({ status: "unauthenticated", checkedAt: 2_000 }),
         homeDir: home,
         envStorePath: "/env-store",
+        environment: {},
         isZeropsEnvironment: true,
         watch,
       });
@@ -123,6 +126,7 @@ it.effect(
           }),
         homeDir: "/mate",
         envStorePath: "/env-store",
+        environment: {},
         keptSignInsPath: "/state/kept.json",
         isZeropsEnvironment: true,
         watch: () => ({ dispose: () => {} }),
@@ -173,6 +177,7 @@ it.effect(
           Effect.succeed({ status: "authenticated" as const, checkedAt: 9_000 }),
         homeDir: "/mate",
         envStorePath: "/env-store",
+        environment: {},
         keptSignInsPath: "/state/kept.json",
         isZeropsEnvironment: true,
         watch: () => ({ dispose: () => {} }),
@@ -187,6 +192,109 @@ it.effect(
       });
       yield* TestClock.adjust("2 seconds");
       expect(yield* claude).toMatchObject({ providerAuth: "authenticated" });
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Path.layer),
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+    );
+  },
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentAuth.ts | if (unspent.has(key)) continue; → if (key === "") continue;
+it.effect(
+  "RH-TOKENSPENT: The platform's token flag opens an agent to every member only while the agent's process carries the token; breaks: with the token missing, empty or never read by that agent, another member's message and another Mate's ask run on the sign-in a colleague left there",
+  () => {
+    const signer = ZeropsUserId.make("jan-user-id");
+    const other = ZeropsUserId.make("eva-user-id");
+    const fileSystem = FileSystem.makeNoop({
+      exists: () => Effect.succeed(true),
+      readFileString: () =>
+        Effect.succeed(
+          '{"ZCP_AGENT_TOKEN_CLAUDE_CODE":"true","ZCP_AGENT_OAUTH_CLAUDE_CODE":"true","ZCP_AGENT_TOKEN_CODEX":"true","ZCP_AGENT_OAUTH_CODEX":"true"}',
+        ),
+    });
+    const refusals = (environment: Readonly<Record<string, string>>) =>
+      Effect.gen(function* () {
+        const feed = yield* ZeropsAgentAuth.make({
+          agentFlag: { markSignedIn: () => Effect.die("Unexpected platform flag write") },
+          refreshProviderAuth: () =>
+            Effect.succeed({ status: "authenticated", checkedAt: 1_000 } as const),
+          homeDir: "/mate",
+          envStorePath: "/env-store",
+          environment,
+          isZeropsEnvironment: true,
+          watch: () => ({ dispose: () => {} }),
+        });
+        const { agents } = yield* feed.latest;
+        const of = (agentId: string, person: ZeropsUserId) => {
+          const agent = agents.find((row) => row.agentId === agentId)!;
+          return turnRefusal({ agent, signer, person })?.kind ?? "runs";
+        };
+        return {
+          signer: of("claude-code", signer),
+          other: of("claude-code", other),
+          otherOnCodex: of("codex", other),
+        };
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(Path.layer),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+      );
+    return Effect.gen(function* () {
+      const held = { signer: "runs", other: "someone-else", otherOnCodex: "someone-else" };
+      expect(yield* refusals({})).toEqual(held);
+      expect(yield* refusals({ CLAUDE_CODE_OAUTH_TOKEN: "" })).toEqual(held);
+      expect(yield* refusals({ CLAUDE_CODE_OAUTH_TOKEN: "  ", OPENAI_API_KEY: "key" })).toEqual(
+        held,
+      );
+      for (const name of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"])
+        expect(yield* refusals({ [name]: "token" })).toEqual({ ...held, other: "runs" });
+    });
+  },
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentAuth.ts | if (!wasOAuth && isOAuth && marking) yield* → if (!wasOAuth && isOAuth && !marking) yield*
+it.effect(
+  "RH-FLAGSTANDS: A sign-in is registered once its row stands in the Mate's environment, though Zerops never ends the process that wrote it; breaks: an hour after a card said Authorized it says the registration failed, and no later sign-in of that agent is checked until then",
+  () => {
+    let store = "{}";
+    let storeChanged = () => {};
+    const fileSystem = FileSystem.makeNoop({
+      exists: (file) => Effect.succeed(file.endsWith("/.credentials.json")),
+      readFileString: () => Effect.sync(() => store),
+    });
+    return Effect.gen(function* () {
+      const feed = yield* ZeropsAgentAuth.make({
+        agentFlag: {
+          markSignedIn: (_agentId, onAccepted) =>
+            (onAccepted?.({ id: "process-1", status: "RUNNING" }) ?? Effect.void).pipe(
+              Effect.andThen(Effect.sleep("1 hour")),
+              Effect.andThen(Effect.fail(new ZeropsAgentFlagError({ reason: "not finished" }))),
+            ),
+        },
+        refreshProviderAuth: () =>
+          Effect.succeed({ status: "authenticated", checkedAt: 1_000 } as const),
+        homeDir: "/mate",
+        envStorePath: "/env-store/env.json",
+        environment: {},
+        isZeropsEnvironment: true,
+        watch: (target, _fallback, onChange) => {
+          if (target.startsWith("/env-store")) storeChanged = onChange;
+          return { dispose: () => {} };
+        },
+      });
+      const claude = feed.latest.pipe(
+        Effect.map(({ agents }) => agents.find(({ agentId }) => agentId === "claude-code")),
+      );
+      yield* TestClock.adjust("5 seconds");
+      expect(yield* claude).toMatchObject({ registration: { status: "accepted" } });
+      store = '{"ZCP_AGENT_OAUTH_CLAUDE_CODE":"true"}';
+      storeChanged();
+      yield* TestClock.adjust("2 hours");
+      expect(yield* claude).toMatchObject({
+        state: "authorized",
+        registration: { status: "registered" },
+      });
     }).pipe(
       Effect.scoped,
       Effect.provide(Path.layer),

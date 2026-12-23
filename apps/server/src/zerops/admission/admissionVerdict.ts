@@ -38,7 +38,7 @@ export type AdmissionTarget =
       /** Its sign-in is in progress for the turn's person ({@link signInInProgress}). */
       readonly signingIn: boolean;
     }
-  /** An agent's own login, whether a project token authorizes it, and the map's answer (`turnRefusal`). */
+  /** An agent's own login, whether its process runs on the project's token, and the map's answer (`turnRefusal`). */
   | {
       readonly kind: "agent";
       readonly agentId: ZeropsAgentId;
@@ -101,12 +101,6 @@ export type AdmissionVerdict =
 
 type MessageClass = "peer" | "conflict" | "refusal" | "check" | "merged-checks";
 
-/**
- * The agents whose run spends the project's token wherever one is set. Another agent's token row
- * proves no such run: Antigravity and Grok Build run on a person's sign-in all the same.
- */
-const TOKEN_SPENDERS: ReadonlySet<ZeropsAgentId> = new Set(["claude-code"]);
-
 /** Where a message's login stands for its owner. */
 type MessageSignIn = "own" | "token" | "keyless" | "signingIn" | "refused" | "unknown";
 
@@ -120,9 +114,8 @@ type MessageSignIn = "own" | "token" | "keyless" | "signingIn" | "refused" | "un
  * - `check`: HQ's notice that the Mate's own change failed its Preview build or GitHub's checks.
  *
  * - `own`: a login the owner signed in here. `token`: the project's own token for this agent.
- *   `keyless`: OpenCode, which Mate signs nobody in to, or an agent whose run may leave the token
- *   unused. A peer waits there: the run could spend the organization's key or another member's
- *   sign-in. `signingIn`: refused while its sign-in is in progress. `refused`: not signed in, another
+ *   `keyless`: OpenCode, which Mate signs nobody in to. A peer waits there: the run could spend the
+ *   organization's key. `signingIn`: refused while its sign-in is in progress. `refused`: not signed in, another
  *   member's, nobody's on record, or an instance the settings do not list.
  *   `unknown`: HQ's map of signers, the auth feed or the instance cannot say yet.
  */
@@ -372,8 +365,7 @@ function messageSignIn(
       : "refused";
   if (signedByPrincipal(target)) return "own";
   if (!organizationKeyOnly) {
-    if (target.kind === "agent" && target.token)
-      return TOKEN_SPENDERS.has(target.agentId) ? "token" : "keyless";
+    if (target.kind === "agent" && target.token) return "token";
     if (target.kind === "none" && target.driver === "opencode") return "keyless";
   }
   const absent = target.kind === "none" && target.driver === undefined && target.listed !== true;

@@ -378,7 +378,7 @@ it.effect(
       yield* TestClock.adjust("2 minutes");
       const exit = fiber.pollUnsafe();
       const reason = exit !== undefined && Exit.isSuccess(exit) ? exit.value.reason : "";
-      assert.include(reason, "Could not read the registration process.");
+      assert.strictEqual(reason, "Zerops has not finished registering this sign-in in an hour.");
     }),
 );
 

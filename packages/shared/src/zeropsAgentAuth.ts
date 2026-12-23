@@ -86,8 +86,8 @@ export type TurnRefusal =
  * - an agent that is **not signed in** (never, or its login no longer works)
  *   is refused first: nothing it would run can succeed;
  * - a **token**-authorized agent is nobody's personal login, so it is
- *   unaffected by D6: `flagToken` means the container was given an API key,
- *   and an API key belongs to the project;
+ *   unaffected by D6: `flagToken` means its process carries the project's token,
+ *   so the run never spends a person's login;
  * - an agent whose recorded signer **is** this session's person: yes;
  * - A personal credential without a signer counts as signed out.
  * - A login signed in by another person is refused.

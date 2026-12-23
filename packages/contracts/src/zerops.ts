@@ -794,7 +794,7 @@ export const ZeropsAgentAuth = Schema.Struct({
   credPresent: Schema.Boolean,
   /** `ZCP_AGENT_OAUTH_<SUFFIX>=true` in the zembed env store. */
   flagOAuth: Schema.Boolean,
-  /** `ZCP_AGENT_TOKEN_<SUFFIX>` present (any value) in the zembed env store. */
+  /** The agent runs on the project's token: `ZCP_AGENT_TOKEN_<SUFFIX>` in the zembed env store, and the token in its process. */
   flagToken: Schema.Boolean,
   /**
    * The provider's own authentication probe for this agent's default
