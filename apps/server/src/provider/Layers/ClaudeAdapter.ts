@@ -1060,6 +1060,19 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     },
   );
 
+  // A helper its call waits on goes to the background first (a no-op for one already there): the
+  // call returns at once, so stopping the helper never ends the turn that waited on it.
+  const stopTask: NonNullable<ClaudeAdapterShape["stopTask"]> = Effect.fn("stopTask")(
+    function* (threadId, taskId) {
+      const context = yield* requireSession(threadId);
+      const call = context.taskAgents.get(taskId)?.toolUseId;
+      yield* Effect.tryPromise(async () => {
+        if (call !== undefined) await context.query.backgroundTasks(call);
+        await context.query.stopTask(taskId);
+      }).pipe(Effect.mapError((cause) => toRequestError(threadId, "task/stop", cause)));
+    },
+  );
+
   // Lets Claude abort the running turn through its own path before Stop kills
   // the process, so the prompt reaches the transcript. Killing a first turn
   // before Claude writes it leaves a resume cursor for a session Claude never
@@ -1179,6 +1192,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     startSession,
     sendTurn,
     interruptTurn,
+    stopTask,
     readThread,
     respondToRequest,
     respondToUserInput,

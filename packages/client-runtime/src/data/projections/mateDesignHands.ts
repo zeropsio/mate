@@ -49,6 +49,11 @@ export interface MateDesignHand {
   readonly waiting: boolean;
   /** The conversation whose turn it is: stopping that turn stops it, and its subagents with it. */
   readonly conversation: string;
+  /**
+   * A subagent its agent can stop alone, its turn and the others going on: its work, by item
+   * (`EngineStopInput.work`). Null where only its whole conversation stops it.
+   */
+  readonly alone: string | null;
 }
 
 export interface MateDesignHandsKey {
@@ -208,10 +213,13 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
       };
       // A subagent that ended is no hand any more, though its turn runs on.
       const ended = new Set<string>();
+      // The ones their agent can stop alone, by the item that says so.
+      const alone = new Map<string, string>();
       for (const item of items) {
         if (item.kind !== "work" || item.workKind !== "helper") continue;
         subagentOf(item.work, item.title);
         if (item.status !== "running" && item.status !== "waiting") ended.add(item.work);
+        else if (item.stoppable === true) alone.set(item.work, item.id);
       }
       // Each writer's last touch of the design: it rests there while its turn runs. The turn's
       // own writer is there from its start, a running subagent from its own.
@@ -260,6 +268,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           waiting:
             helper === null && row.value.state.kind === "working" && row.value.state.waitsOnHelpers,
           conversation: row.value.conversationId,
+          alone: alone.get(writer) ?? null,
         });
       }
     }

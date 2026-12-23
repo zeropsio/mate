@@ -15,6 +15,8 @@ const ACP_HOLDS_THE_TURN = {
   selfTurns: false,
   closedSendUndelivered: false,
   usage: { context: false, spend: false },
+  // ACP cancels a session's prompt, never one task in it.
+  stopsWork: false,
   responses: "none",
   continuation: "prompted",
   // apply*AcpModelSelection on every send.
@@ -30,6 +32,8 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     steerTaken: true,
     // interruptTurn closes the session: the CLI, every helper and shell die.
     interrupt: { confirmedByAgent: false, closesSession: true },
+    // Query.stopTask: the task's own end follows, `stopped`.
+    stopsWork: true,
     crashTerminal: "driver",
     selfTurns: true,
     closedSendUndelivered: true,
@@ -52,6 +56,8 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     // Its item comes as Codex takes the words, never as its model reads them.
     steerTaken: false,
     interrupt: { confirmedByAgent: true, closesSession: false },
+    // A child is a thread of its own: turn/interrupt on it leaves the parent's turn running.
+    stopsWork: true,
     // An app-server exit gives session.exited and no turn end.
     crashTerminal: "bridge",
     selfTurns: false,
@@ -104,6 +110,8 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     steerTaken: false,
     // session.interrupt, acknowledged by the execution's `session.execution.interrupted`.
     interrupt: { confirmedByAgent: true, closesSession: false },
+    // experimental.job.cancel: the job's own end follows, `cancelled`.
+    stopsWork: true,
     // A server exit gives runtime.error(process_exit) and session.exited, no turn end.
     crashTerminal: "bridge",
     // A finished background job's result wakes the session: the adapter gives the execution

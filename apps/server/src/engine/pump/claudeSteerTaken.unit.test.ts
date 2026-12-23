@@ -73,6 +73,7 @@ const fakeQuery =
       setModel: async () => {},
       setPermissionMode: async () => {},
       setMaxThinkingTokens: async () => {},
+      stopTask: async () => {},
       backgroundTasks: async (toolUseId) => {
         if (toolUseId !== undefined) moved.push(toolUseId);
         return true;

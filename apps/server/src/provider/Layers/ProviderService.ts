@@ -12,6 +12,7 @@ import { subscribeUpdateChanges } from "../../update/subscribeChanges.ts";
  */
 import {
   ProviderInterruptTurnInput,
+  ProviderStopTaskInput,
   ProviderRespondToRequestInput,
   ProviderRespondToUserInputInput,
   ProviderSendTurnInput,
@@ -846,6 +847,32 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     },
   );
 
+  const stopTask: ProviderServiceMethod<"stopTask"> = Effect.fn("stopTask")(function* (rawInput) {
+    const input = yield* decodeInputOrValidationError({
+      operation: "ProviderService.stopTask",
+      schema: ProviderStopTaskInput,
+      payload: rawInput,
+    });
+    const routed = yield* resolveLiveSession({
+      threadId: input.threadId,
+      operation: "ProviderService.stopTask",
+    });
+    const stopTask = routed.adapter.stopTask;
+    if (stopTask === undefined) {
+      return yield* toValidationError(
+        "ProviderService.stopTask",
+        `Provider '${routed.adapter.provider}' stops only whole.`,
+      );
+    }
+    yield* Effect.annotateCurrentSpan({
+      "provider.operation": "stop-task",
+      "provider.kind": routed.adapter.provider,
+      "provider.thread_id": input.threadId,
+      "provider.task_id": input.taskId,
+    });
+    yield* stopTask(routed.threadId, input.taskId);
+  });
+
   const respondToRequest: ProviderServiceMethod<"respondToRequest"> = Effect.fn("respondToRequest")(
     function* (rawInput) {
       const input = yield* decodeInputOrValidationError({
@@ -1150,6 +1177,7 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
     startSession,
     sendTurn,
     interruptTurn,
+    stopTask,
     respondToRequest,
     respondToUserInput,
     stopSession,

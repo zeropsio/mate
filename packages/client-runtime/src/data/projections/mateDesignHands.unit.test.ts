@@ -183,3 +183,19 @@ it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's han
     { name: "Ana", screen: null, writing: false, looking: false },
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | else if (item.stoppable === true) alone.set(item.work, item.id); → else alone.set(item.work, item.id);
+it("PJ-DESIGNALONE: A subagent's hand can be stopped alone only where its work says its agent can, by that work, and its Mate's own hand never; breaks: a press on one subagent is sent to an agent that would stop everything", () => {
+  const farms = workItem("mine/r/1", 1, { work: "w-2", title: "Farms", stoppable: true });
+  const state = held([
+    rowOf("mine", "mine/r/1"),
+    itemRow(farms),
+    itemRow(workItem("mine/r/1", 2, { work: "w-3", title: "Shops" })),
+  ]);
+  const hands = mateDesignHands.derive(readsOfState(state), key);
+  expect(hands.map(({ name, alone }) => ({ name, alone }))).toEqual([
+    { name: "Your Mate", alone: null },
+    { name: "Farms", alone: farms.id },
+    { name: "Shops", alone: null },
+  ]);
+});

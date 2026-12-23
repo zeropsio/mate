@@ -17,6 +17,7 @@ import { makeProviderInterrupt } from "./providerInterrupt.ts";
 import { makeProviderRespond } from "./providerRespond.ts";
 import { makeProviderSend } from "./providerSend.ts";
 import { makeProviderSteer } from "./providerSteer.ts";
+import { makeProviderStopWork } from "./providerStopWork.ts";
 import { makeRunPrepare } from "./runPrepare.ts";
 import { makeSessionClose } from "./sessionClose.ts";
 import { makeSessionOpen } from "./sessionOpen.ts";
@@ -42,6 +43,7 @@ export const layer = Layer.effect(
       yield* makeProviderSend,
       yield* makeProviderSteer,
       yield* makeProviderInterrupt,
+      yield* makeProviderStopWork,
       yield* makeProviderRespond,
       yield* makeSessionClose,
       yield* makeLeaseRelease,

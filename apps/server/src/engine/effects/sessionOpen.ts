@@ -198,6 +198,7 @@ export const makeSessionOpen = Effect.gen(function* () {
             selfTurns: DRIVER_CAPABILITIES[driver].selfTurns,
             steerTaken: DRIVER_CAPABILITIES[driver].steerTaken,
             stopClosesSession: DRIVER_CAPABILITIES[driver].interrupt.closesSession,
+            stopsWork: DRIVER_CAPABILITIES[driver].stopsWork,
             inSessionOptions: yield* inSessionOptions(driver, payload.instanceId),
           },
           requestedModel: payload.model,

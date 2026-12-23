@@ -17,6 +17,7 @@ import {
   engineRespondToUserInput,
   engineSetInteractionMode,
   engineStartTurn,
+  engineStopWork,
   engineUpdateMetadata,
   viaEngine,
 } from "./engineCommands.ts";
@@ -561,6 +562,24 @@ it.effect(
       expect(r.calls).toMatchObject([
         { kind: "stop", runId: null, expectTurnId: "thread-ada/r/1" },
       ]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | work: input.work, → ...(input.work === "" ? { work: input.work } : {}),
+it.effect(
+  "ST-STOP-WORK: A Stop of one subagent names its work to the Mate; breaks: it arrives as a Stop of the whole conversation",
+  () =>
+    Effect.gen(function* () {
+      const r = rig(1);
+      r.runs([engineRun("thread-ada", 1)], SESSION(true));
+      yield* r.run(
+        viaEngine(
+          r.registry,
+          ENV,
+          engineStopWork(ENV, { threadId: "thread-ada", work: "thread-ada/r/1/i/4" }),
+        ),
+      );
+      expect(r.calls).toMatchObject([{ kind: "stop", runId: null, work: "thread-ada/r/1/i/4" }]);
     }),
 );
 

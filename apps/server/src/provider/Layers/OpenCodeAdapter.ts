@@ -2397,6 +2397,16 @@ export function makeOpenCodeAdapter(
       },
     );
 
+    // Not `quiet`: OpenCode tells the agent its job was cancelled, so it waits on it no longer.
+    const stopTask: NonNullable<OpenCodeAdapterShape["stopTask"]> = Effect.fn("stopTask")(
+      function* (threadId, taskId) {
+        const context = yield* ensureSessionContext(sessions, threadId);
+        yield* request("experimental.job.cancel", (signal) =>
+          context.client.experimental.job.cancel({ id: taskId }, { signal }),
+        );
+      },
+    );
+
     const respondToRequest: OpenCodeAdapterShape["respondToRequest"] = Effect.fn(
       "respondToRequest",
     )(function* (threadId, requestId, decision) {
@@ -2543,6 +2553,7 @@ export function makeOpenCodeAdapter(
       startSession,
       sendTurn,
       interruptTurn,
+      stopTask,
       respondToRequest,
       respondToUserInput,
       stopSession,

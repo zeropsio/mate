@@ -4,6 +4,7 @@
  * @module engine/domain/decide.send
  */
 import {
+  type ItemId,
   itemId as deriveItemId,
   runId as deriveRunId,
   type RunId,
@@ -177,9 +178,10 @@ const sleepingTurn = (
 /**
  * A Stop with no turn running stops what the Mate still does: the helpers and background work
  * living on in the session its turn ended in, and the turn its agent would open on its own to take
- * a finished helper's result. Nothing stops one piece of an agent's background work across
- * drivers, so the session closes (V1's Claude Stop is the same hard boundary); its work ends as
- * stopped, and the next message resumes the conversation on a new session.
+ * a finished helper's result. Nothing stops an agent's background work piece by piece across
+ * drivers (`stopOneWork` asks the ones that can), so the session closes (V1's Claude Stop is the
+ * same hard boundary); its work ends as stopped, and the next message resumes the conversation on a
+ * new session.
  */
 const stopWork = (b: StepBuilder): void => {
   const session = b.state.session;
@@ -315,5 +317,52 @@ export const stop = (b: StepBuilder, target: RunId | undefined, expect?: RunId):
     session.capabilities.stopClosesSession !== true
   ) {
     closeSession(b, "stop");
+  }
+};
+
+/**
+ * Stops one piece of the agent's work and, after it, what it started in turn: a helper stopped alone
+ * would leave its own helpers at work for nobody. Each is asked of the driver by itself; the run,
+ * and every other piece, goes on. Each ends on the driver's own word, never on the asking.
+ */
+export const stopOneWork = (b: StepBuilder, target: ItemId): void => {
+  const open = Object.values(b.state.items).flatMap((item) =>
+    item.body.kind === "work"
+      ? [{ id: item.id, runId: item.runId, by: item.by, ...item.body }]
+      : [],
+  );
+  const asked = open.find((item) => item.id === target);
+  if (asked === undefined) throw new Rejected("run-ended");
+  if (asked.stoppable !== true)
+    throw new Rejected("run-not-running", "Its agent cannot stop it alone.");
+  const inFlight = new Set(
+    Object.values(b.state.effects).flatMap((effect) =>
+      effect.kind === "provider.stopWork" ? [effect.id.slice(0, effect.id.indexOf("/e/"))] : [],
+    ),
+  );
+  if (inFlight.has(asked.id)) throw new Rejected("stop-already-asked");
+  b.result = {
+    ...b.result,
+    itemId: asked.id,
+    ...(asked.runId === null ? {} : { runId: asked.runId }),
+  };
+  const pieces = [asked];
+  for (const piece of pieces) {
+    pieces.push(
+      ...open.filter(
+        (item) =>
+          item.by.kind === "helper" &&
+          item.by.helperId === piece.work &&
+          item.stoppable === true &&
+          !inFlight.has(item.id),
+      ),
+    );
+  }
+  const n = b.state.headSeq + 1;
+  for (const piece of pieces) {
+    b.effect("provider.stopWork", piece.id, n, piece.runId, {
+      sessionId: b.state.session?.id ?? null,
+      work: piece.work,
+    });
   }
 };

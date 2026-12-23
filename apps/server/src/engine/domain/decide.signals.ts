@@ -445,6 +445,14 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
           ? undefined
           : (closedByKey(b.state, signal.call)?.item.itemId ??
             Object.values(b.state.items).find((item) => item.key === signal.call)?.id);
+      const ends = WORK_ENDED.has(signal.status);
+      const open = Object.values(b.state.items).find((item) => item.key === signal.work);
+      // The driver's to offer as the work begins; a Stop of it alone that failed takes it back.
+      const stoppable =
+        !ends &&
+        (open?.body.kind === "work"
+          ? open.body.stoppable === true
+          : b.state.session?.capabilities.stopsWork === true);
       const body: ItemBody = {
         kind: "work",
         work: signal.work,
@@ -453,8 +461,8 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         title: signal.title ?? null,
         ...(call === undefined ? {} : { call }),
         ...(signal.report === undefined ? {} : { report: signal.report }),
+        ...(stoppable ? { stoppable } : {}),
       };
-      const ends = WORK_ENDED.has(signal.status);
       const closed = closedByKey(b.state, signal.work);
       // A word on work that already ended keeps the time it ended.
       if (closed !== undefined)
@@ -465,7 +473,6 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
             ? { ...body, endedAt: closed.item.endedAt }
             : body,
         );
-      const open = Object.values(b.state.items).find((item) => item.key === signal.work);
       if (open !== undefined) {
         if (ends) {
           b.emit({

@@ -7,6 +7,7 @@
  */
 import { BROUGHT_ATTRIBUTE } from "../compose.ts";
 import { broughtClassesFor } from "./brought.ts";
+import { KEPT } from "./snapshotScript.ts";
 
 /** One element of the snapshot, or a run of words. */
 export type SnapshotNode =
@@ -33,58 +34,6 @@ export interface SnapshotHtml {
   readonly pictures: ReadonlyArray<string>;
 }
 
-/** Elements written as themselves; any other becomes a `div`, or a `span` when it sits in words. */
-const KEPT = new Set([
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "p",
-  "a",
-  "button",
-  "ul",
-  "ol",
-  "li",
-  "img",
-  "section",
-  "header",
-  "footer",
-  "nav",
-  "main",
-  "article",
-  "aside",
-  "span",
-  "strong",
-  "em",
-  "b",
-  "i",
-  "u",
-  "small",
-  "br",
-  "hr",
-  "input",
-  "textarea",
-  "label",
-  "select",
-  "option",
-  "blockquote",
-  "figure",
-  "figcaption",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "td",
-  "th",
-  "code",
-  "pre",
-  "sup",
-  "sub",
-  "svg",
-  "video",
-]);
 const INLINE = new Set([
   "a",
   "sup",
@@ -274,6 +223,8 @@ function layersOf(value: string): string[] {
 const keepsPlain = (name: string, value: string) =>
   (name === "display" && value === "none") ||
   (name === "flex-shrink" && value === "0") ||
+  // A table's cells set together, against the browser's own two pixels apart.
+  (name === "border-spacing" && value === "0px") ||
   (/^margin-(left|right)$/u.test(name) && value === "auto");
 
 const isText = (node: SnapshotNode): node is { readonly text: string } => "text" in node;
@@ -460,12 +411,13 @@ export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
     // Words and inline elements stay on one line; blocks stand one a line.
     const wordy = kids.every((child) => isText(child) || standsInline(child));
     if (wordy) {
-      const inner = element.children
+      const words = element.children
         .map((child) =>
           isText(child) ? escapeText(child.text.replace(/\s+/gu, " ")) : write(child, "", true),
         )
-        .join("")
-        .trim();
+        .join("");
+      // An inline element's own edge space parts it from the words beside it (" (site)").
+      const inner = standsInline(element) ? words : words.trim();
       return `${indent}${open}>${inner}</${tag}>`;
     }
     const inner = kids

@@ -2262,6 +2262,17 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
       ),
     );
 
+  // A child agent's task is named by its thread.
+  const stopTask: NonNullable<CodexAdapterShape["stopTask"]> = (threadId, taskId) =>
+    requireSession(threadId).pipe(
+      Effect.flatMap((session) => session.runtime.interruptChild(taskId)),
+      Effect.mapError((cause) =>
+        cause._tag === "ProviderAdapterSessionNotFoundError"
+          ? cause
+          : mapCodexRuntimeError(threadId, "turn/interrupt", cause),
+      ),
+    );
+
   const readThread: CodexAdapterShape["readThread"] = (threadId) =>
     requireSession(threadId).pipe(
       Effect.flatMap((session) => session.runtime.readThread),
@@ -2376,6 +2387,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     startSession,
     sendTurn,
     interruptTurn,
+    stopTask,
     readThread,
     uploadFeedback,
     respondToRequest,

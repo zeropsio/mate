@@ -1,8 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import type { Command } from "./command.ts";
+import type { Command, ProviderSignal } from "./command.ts";
 import {
   ended,
   fired,
+  opened,
   signal,
   T,
   T0,
@@ -184,4 +185,68 @@ it("ED-STOP-TURN: A Stop naming the turn its person saw stops the run that conti
   ]);
   expect(takenBack.decision).toMatchObject({ _tag: "Accept" });
   expect(takenBack.state.runs[r(1)]?.stopAsked).not.toBeNull();
+});
+
+const piece = (
+  work: string,
+  extra: Partial<Extract<ProviderSignal, { kind: "work-upserted" }>> = {},
+): Command =>
+  signal({
+    kind: "work-upserted",
+    work,
+    origin: T(1),
+    workKind: "helper",
+    status: "running",
+    title: work,
+    ...extra,
+  });
+const drawing = (stopsWork: boolean) => [
+  send(),
+  prepared(1),
+  opened(1, { stopsWork }),
+  sent(1),
+  piece("farms"),
+  piece("shops"),
+  piece("barns", { helper: "farms" }),
+];
+const pieceOf = (scene: ReturnType<typeof play>, work: string) =>
+  Object.values(scene.state.items).find((item) => item.key === work);
+const offeredAlone = (scene: ReturnType<typeof play>) =>
+  Object.values(scene.state.items).flatMap((item) =>
+    item.body.kind === "work" && item.body.stoppable === true ? [item.key] : [],
+  );
+const stopFarms: Command = { _tag: "StopWork", itemId: pieceOf(play(drawing(true)), "farms")!.id };
+
+// witness: apps/server/src/engine/domain/decide.send.ts | item.by.helperId === piece.work && → item.by.helperId !== piece.work &&
+it("ED-STOPONE: A Stop of one helper asks for that helper and the ones it started, never for its siblings, its run or its session; breaks: stopping one subagent stops the others, or leaves the ones it started at work for nobody", () => {
+  const stopped = play([...drawing(true), stopFarms]);
+  expect(
+    stopped.effects.map(({ kind, payload }) => [kind, (payload as { work?: string }).work]),
+  ).toEqual([
+    ["provider.stopWork", "farms"],
+    ["provider.stopWork", "barns"],
+  ]);
+  expect(stopped.state.runs[r(1)]).toMatchObject({ state: "running", stopAsked: null });
+  expect(stopped.state.closing).toBeNull();
+});
+
+// witness: apps/server/src/engine/domain/decide.effects.ts | if (failure !== null && !timedOut) onlyStopsWhole(b, id); → if (timedOut) onlyStopsWhole(b, id);
+it("ED-STOPONE-REFUSED: A helper its driver would not stop runs on and is offered a Stop of its own no more, as none is on an agent that stops only whole; breaks: a press that names one subagent does nothing however often it is pressed", () => {
+  const asked = play([...drawing(true), stopFarms]);
+  const refused = play([
+    ...drawing(true),
+    stopFarms,
+    {
+      _tag: "EffectSettled",
+      effectId: asked.effects[0]!.effectId,
+      outcome: { kind: "failed", reason: "No such task." },
+    },
+  ]);
+  expect(pieceOf(refused, "farms")?.body).toMatchObject({ status: "running" });
+  expect(offeredAlone(refused)).toEqual(["shops", "barns"]);
+  expect(offeredAlone(play(drawing(false)))).toEqual([]);
+  expect(play([...drawing(false), stopFarms]).decision).toMatchObject({
+    _tag: "Reject",
+    rejection: { reason: "run-not-running" },
+  });
 });

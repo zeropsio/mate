@@ -553,6 +553,12 @@ export const EngineStopInput = Schema.Struct({
    * and refuses it.
    */
   itemId: Schema.optionalKey(ItemId),
+  /**
+   * Stop this one piece of work (a `work` item that says `stoppable`) and what it started; its run
+   * goes on. Sent only for an item that says so: an engine before this field never does, and would
+   * read the call as a Stop of the conversation.
+   */
+  work: Schema.optionalKey(ItemId),
 });
 export type EngineStopInput = typeof EngineStopInput.Type;
 

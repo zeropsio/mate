@@ -301,6 +301,7 @@ export interface ClaudeQueryRuntime extends AsyncIterable<SDKMessage>, ClaudeMcp
   /** SDK Query.supportedCommands — present on real queries; optional for test doubles. */
   readonly supportedCommands?: ClaudeSdkQuery["supportedCommands"];
   readonly backgroundTasks: ClaudeSdkQuery["backgroundTasks"];
+  readonly stopTask: ClaudeSdkQuery["stopTask"];
   readonly close: () => void;
 }
 

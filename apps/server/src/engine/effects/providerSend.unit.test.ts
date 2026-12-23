@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ProviderInstanceId, type ConversationAgent } from "@t3tools/contracts";
+import { ItemId, ProviderInstanceId, runId, type ConversationAgent } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
 import { makeEngineWorld, mate } from "../testing/pump/engineWorld.ts";
@@ -74,6 +74,50 @@ it.effect(
           runs: (yield* world.runs).map(({ state }) => state),
         },
         { reached: 2, open: null, runs: ["ended", "ended", "ended"] },
+      );
+    }),
+);
+
+// witness: apps/server/src/engine/bridge/translate.ts | work.native = String(payload.taskId); → work.native = payload.toolUseId ?? String(payload.taskId);
+it.effect(
+  "PSE-STOPWORK: A Stop of one helper reaches the driver under that helper's own task, which ends stopped while its sibling, the turn and the session go on; breaks: the press on one subagent stops nothing, or everything",
+  () =>
+    Effect.gen(function* () {
+      const world = yield* makeEngineWorld({ driver: "codex" });
+      yield* world.boot;
+      const engine = yield* world.engine;
+      yield* engine.assignAgent(mate, agent);
+      yield* world.tell({ _tag: "Send", text: "Draw it two ways." });
+      for (const [taskId, toolUseId] of [
+        ["farms", "call-1"],
+        ["shops", "call-2"],
+      ])
+        yield* world.agent((provider, thread) =>
+          provider.emit("task.started", thread, {
+            payload: { taskId, toolUseId, agentKind: "agent", description: taskId },
+          }),
+        );
+      const helpers = Effect.map(world.items(runId(mate, 1)), (items) =>
+        items.filter(({ kind }) => kind === "work"),
+      );
+      const farms = (yield* helpers).find(({ body }) => body.title === "farms");
+      yield* world.tell({ _tag: "StopWork", itemId: ItemId.make(farms?.item_id ?? "") });
+      assert.deepStrictEqual(
+        {
+          asked: world.provider.calls.filter((call) => /^(stop|interrupt)/.test(call)),
+          helpers: (yield* helpers).map(({ body }) => [body.title, body.status]),
+          runs: (yield* world.runs).map(({ state }) => state),
+          sessions: (yield* world.sessionsOpen).map(({ state }) => state),
+        },
+        {
+          asked: [`stop-task ${world.thread} farms`],
+          helpers: [
+            ["farms", "stopped"],
+            ["shops", "running"],
+          ],
+          runs: ["running"],
+          sessions: ["open"],
+        },
       );
     }),
 );

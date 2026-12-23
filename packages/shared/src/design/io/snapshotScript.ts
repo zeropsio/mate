@@ -98,6 +98,7 @@ interface Page {
     readonly body: El;
     readonly documentElement: El & { readonly clientWidth: number };
     readonly title: string;
+    readonly compatMode: string;
     readonly baseURI: string;
     readonly styleSheets: ArrayLike<Sheet>;
     readonly fonts: Iterable<Face>;
@@ -123,7 +124,65 @@ interface Page {
   readonly URL: new (address: string, base?: string) => { readonly href: string };
 }
 
-function snapshotPage(selector: string | null, limit: number): string {
+/** Elements written as themselves; any other becomes a `div`, or a `span` when it sits in words. */
+export const KEPT = new Set<string>([
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "p",
+  "a",
+  "button",
+  "ul",
+  "ol",
+  "li",
+  "img",
+  "section",
+  "header",
+  "footer",
+  "nav",
+  "main",
+  "article",
+  "aside",
+  "span",
+  "strong",
+  "em",
+  "b",
+  "i",
+  "u",
+  "small",
+  "br",
+  "hr",
+  "input",
+  "textarea",
+  "label",
+  "select",
+  "option",
+  "blockquote",
+  "figure",
+  "figcaption",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "td",
+  "th",
+  "code",
+  "pre",
+  "sup",
+  "sub",
+  "svg",
+  "video",
+]);
+
+function snapshotPage(
+  selector: string | null,
+  limit: number,
+  keptTags: ReadonlyArray<string>,
+): string {
+  const drawnAsItself = new Set(keptTags);
   const page = globalThis as unknown as Page;
   const document = page.document;
   const getComputedStyle = (element: El) => page.getComputedStyle(element);
@@ -178,6 +237,8 @@ function snapshotPage(selector: string | null, limit: number): string {
     "hyphens",
     "text-wrap-style",
     "caption-side",
+    "border-collapse",
+    "border-spacing",
   ]);
   const SIZES = new Set(["width", "height", "min-width", "min-height", "max-width", "max-height"]);
   const LOOK = [
@@ -556,6 +617,30 @@ function snapshotPage(selector: string | null, limit: number): string {
   };
 
   let count = 0;
+  // A page with no doctype lays out in quirks mode, where a line holding only a picture is as
+  // tall as the picture. A screen never is: such a picture stands as a block, which is as tall.
+  const quirks = document.compatMode === "BackCompat";
+  const aloneOnItsLine = (element: El) => {
+    const parent = element.parentElement;
+    if (!parent || getComputedStyle(parent).display.startsWith("inline")) return false;
+    const siblings = Array.from(parent.childNodes);
+    const at = siblings.indexOf(element);
+    const clear = (step: number) => {
+      for (let index = at + step; index >= 0 && index < siblings.length; index += step) {
+        const node = siblings[index]!;
+        if (node.nodeType === TEXT) {
+          if ((node.textContent ?? "").trim() !== "") return false;
+        } else if (node.nodeType === ELEMENT) {
+          const sibling = node as El;
+          return (
+            sibling.localName === "br" || !getComputedStyle(sibling).display.startsWith("inline")
+          );
+        }
+      }
+      return true;
+    };
+    return clear(-1) && clear(1);
+  };
   const walk = (element: El, parentStyle: Styles | null, root = false): Snap | null => {
     const tag = element.localName;
     if (SKIPPED.has(tag) || count >= limit) return null;
@@ -591,7 +676,9 @@ function snapshotPage(selector: string | null, limit: number): string {
     }
     const styles = lookOf(
       style,
-      defaultOf(tag === "body" ? "div" : tag),
+      // A tag the writer draws as a `div` or `span` loses what it gives itself (`center`'s
+      // centring, `cite`'s slant): measured against a `div`, that is said.
+      defaultOf(tag === "body" || !drawnAsItself.has(tag) ? "div" : tag),
       parentStyle,
       root || fixed,
       REPLACED.has(tag) ? null : sizedBy(element),
@@ -625,9 +712,42 @@ function snapshotPage(selector: string | null, limit: number): string {
           styles[name] = `${Math.round((Number.parseFloat(value) + extra) * 100) / 100}px`;
       }
     }
-    // An old page's `<center>` centres the blocks in it too, as margins at auto do.
+    if (
+      quirks &&
+      (tag === "img" || tag === "svg" || tag === "canvas" || tag === "video") &&
+      style.display === "inline" &&
+      aloneOnItsLine(element)
+    )
+      styles.display = "block";
+    // A field the browser draws itself (its `appearance` left to it) shows a thin rounded edge,
+    // not the inset border its style names: written as drawn, the box keeping its size.
+    const sides = ["top", "right", "bottom", "left"] as const;
+    if (
+      (tag === "input" || tag === "textarea") &&
+      style.getPropertyValue("appearance") !== "none" &&
+      sides.every((side) => style.getPropertyValue(`border-${side}-style`) === "inset")
+    ) {
+      for (const side of sides) {
+        const width = Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) || 0;
+        const padding = Number.parseFloat(style.getPropertyValue(`padding-${side}`)) || 0;
+        styles[`border-${side}-style`] = "solid";
+        styles[`border-${side}-width`] = "1px";
+        styles[`padding-${side}`] = `${Math.max(0, padding + width - 1)}px`;
+      }
+      for (const corner of ["top-left", "top-right", "bottom-right", "bottom-left"])
+        if (style.getPropertyValue(`border-${corner}-radius`) === "0px")
+          styles[`border-${corner}-radius`] = "2px";
+    }
+    // An old page's `<center>` centres the blocks in it too, as margins at auto do; a block with
+    // side margins of its own keeps them (its cell is as wide as it and them).
     const centring = parentStyle?.getPropertyValue("text-align");
-    if (centring === "-webkit-center" && !style.display.startsWith("inline") && !fixed) {
+    if (
+      centring === "-webkit-center" &&
+      !style.display.startsWith("inline") &&
+      !fixed &&
+      style.getPropertyValue("margin-left") === "0px" &&
+      style.getPropertyValue("margin-right") === "0px"
+    ) {
       styles["margin-left"] = "auto";
       styles["margin-right"] = "auto";
     }
@@ -804,4 +924,4 @@ export const canvasScript = () => `(${captureCanvases.toString()})()`;
 
 /** The script as an expression a browser evaluates; its value is JSON text. */
 export const snapshotScript = (selector: string | null = null, limit = 4000) =>
-  `(${snapshotPage.toString()})(${JSON.stringify(selector)}, ${limit})`;
+  `(${snapshotPage.toString()})(${JSON.stringify(selector)}, ${limit}, ${JSON.stringify([...KEPT])})`;

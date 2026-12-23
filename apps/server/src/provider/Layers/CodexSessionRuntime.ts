@@ -212,6 +212,8 @@ export interface CodexSessionRuntimeShape {
   /** Codex's own compaction of the conversation, as the turn it runs in. */
   readonly compactThread: Effect.Effect<ProviderTurnStartResult, CodexSessionRuntimeError>;
   readonly interruptTurn: (turnId?: TurnId) => Effect.Effect<void, CodexSessionRuntimeError>;
+  /** Interrupts one child agent's own turn, by its thread; the parent's and its siblings' go on. */
+  readonly interruptChild: (childThreadId: string) => Effect.Effect<void, CodexSessionRuntimeError>;
   readonly readThread: Effect.Effect<CodexThreadSnapshot, CodexSessionRuntimeError>;
   readonly uploadFeedback: (
     reason?: string,
@@ -1638,11 +1640,14 @@ export const makeCodexSessionRuntime = (
         );
     });
 
-    const settlePendingApprovals = (decision: ProviderApprovalDecision) =>
+    /** Answers the approvals waiting now; with `turn`, only those that turn asked. */
+    const settlePendingApprovals = (decision: ProviderApprovalDecision, turn?: string) =>
       Ref.get(pendingApprovalsRef).pipe(
         Effect.flatMap((pendingApprovals) =>
           Effect.forEach(
-            Array.from(pendingApprovals.values()),
+            Array.from(pendingApprovals.values()).filter(
+              (pending) => turn === undefined || pending.turnId === turn,
+            ),
             (pendingApproval) =>
               Deferred.succeed(pendingApproval.decision, decision).pipe(Effect.ignore),
             { discard: true },
@@ -1650,11 +1655,13 @@ export const makeCodexSessionRuntime = (
         ),
       );
 
-    const settlePendingUserInputs = (answers: ProviderUserInputAnswers) =>
+    const settlePendingUserInputs = (answers: ProviderUserInputAnswers, turn?: string) =>
       Ref.get(pendingUserInputsRef).pipe(
         Effect.flatMap((pendingUserInputs) =>
           Effect.forEach(
-            Array.from(pendingUserInputs.values()),
+            Array.from(pendingUserInputs.values()).filter(
+              (pending) => turn === undefined || pending.turnId === turn,
+            ),
             (pendingUserInput) =>
               Deferred.succeed(pendingUserInput.answers, answers).pipe(Effect.ignore),
             { discard: true },
@@ -2910,6 +2917,16 @@ export const makeCodexSessionRuntime = (
             threadId: providerThreadId,
             turnId: effectiveTurnId,
           });
+        }),
+      interruptChild: (childThreadId) =>
+        Effect.gen(function* () {
+          const turnId = (yield* Ref.get(collabChildLiveTurnsRef)).get(childThreadId);
+          // Between turns it runs nothing: its end is told already.
+          if (turnId === undefined) return;
+          // Its own parked asks first, as interruptTurn does and for its reason.
+          yield* settlePendingApprovals("cancel", turnId);
+          yield* settlePendingUserInputs({}, turnId);
+          yield* client.request("turn/interrupt", { threadId: childThreadId, turnId });
         }),
       readThread: Effect.gen(function* () {
         const providerThreadId = yield* readProviderThreadId;

@@ -208,11 +208,12 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
      * Claude's Stop closes the CLI: each task still running is reported stopped first, with its
      * linkage (`ClaudeAdapter` `stopSessionInternal`).
      */
-    const stopTasks = (session: Session) =>
+    const stopTasks = (session: Session, only?: string) =>
       Effect.gen(function* () {
         const live = liveTasks.get(session.thread);
         if (live === undefined) return;
         for (const [taskId, linkage] of live) {
+          if (only !== undefined && taskId !== only) continue;
           live.delete(taskId);
           yield* publish("task.completed", session.thread, {
             payload: { ...linkage, taskId, status: "stopped" },
@@ -299,6 +300,11 @@ export const makeScriptedProvider = (options: ScriptedProviderOptions) =>
             threadId: input.threadId,
             turnId: turnId as TurnId,
           } satisfies ProviderTurnStartResult;
+        }) as never,
+      stopTask: (input) =>
+        Effect.gen(function* () {
+          calls.push(`stop-task ${input.threadId} ${input.taskId}`);
+          yield* stopTasks(yield* sessionOf(input.threadId), input.taskId);
         }) as never,
       interruptTurn: (input) =>
         Effect.gen(function* () {

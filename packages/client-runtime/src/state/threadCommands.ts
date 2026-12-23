@@ -37,6 +37,7 @@ import {
   modelCapabilitiesIn,
   engineDismissUserInput,
   engineInterruptTurn,
+  engineStopWork,
   type InterruptConversationInput,
   engineWithdrawMessage,
   engineRespondToApproval,
@@ -138,6 +139,14 @@ export function createThreadEnvironmentAtoms<R, E>(
       label: "environment-data:commands:thread:interrupt-turn",
       execute: (input: InterruptConversationInput, registry, environmentId) =>
         viaEngine(registry, environmentId, engineInterruptTurn(environmentId, input)),
+      scheduler,
+      concurrency,
+    }),
+    /** Stops one piece of the agent's work alone; its turn goes on. */
+    stopWork: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:stop-work",
+      execute: (input: Parameters<typeof engineStopWork>[1], registry, environmentId) =>
+        viaEngine(registry, environmentId, engineStopWork(environmentId, input)),
       scheduler,
       concurrency,
     }),

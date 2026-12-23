@@ -343,6 +343,8 @@ export type Command =
       /** Settles the notice in place if its run is still queued when the Stop is applied. */
       readonly settledNotice: MateSettledNoticeItem;
     }
+  /** Stops one piece of the agent's work (its `work` item) and what it started; its run goes on. */
+  | { readonly _tag: "StopWork"; readonly itemId: ItemId }
   /** The person takes back their message while it still waits: refused once an agent has it. */
   | { readonly _tag: "Withdraw"; readonly runId: RunId }
   /**

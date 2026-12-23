@@ -352,6 +352,8 @@ export interface DriverCapabilities {
     /** A Stop closes the whole session: helpers and background work die with it. */
     readonly closesSession: boolean;
   };
+  /** It stops one piece of the work it started alone, the turn and the rest going on. */
+  readonly stopsWork: boolean;
   /** Who ends a turn when the process dies: the driver, or the bridge from `session.exited`. */
   readonly crashTerminal: "driver" | "bridge";
   /** The agent opens turns with no message from the engine. */

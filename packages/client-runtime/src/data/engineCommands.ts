@@ -301,6 +301,16 @@ export const engineInterruptTurn =
           }),
     });
 
+/** Stops one piece of the agent's work, by its item, where the item says it can (`stoppable`). */
+export const engineStopWork =
+  (environmentId: string, input: { readonly threadId: string; readonly work: string }) =>
+  (host: MateEngineHost) =>
+    host.operations.stop({
+      environmentId,
+      conversationId: input.threadId,
+      work: input.work,
+    });
+
 /** Take it back: the person's message still waiting in its run goes back to them, unsent. */
 /**
  * With `itemId`: takes back the person's message a Stop left unread in run `runId`; its words

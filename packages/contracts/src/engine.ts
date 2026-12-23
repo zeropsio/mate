@@ -907,6 +907,11 @@ const itemBodyFields = {
     report: Schema.optionalKey(Schema.String),
     /** When the engine learned it ended (finished, failed, stopped, lost). Absent: before it ended. */
     endedAt: Schema.optionalKey(Millis),
+    /**
+     * Its agent can stop it alone, its run going on (`EngineStopInput.work`). Absent: only a Stop of
+     * the whole conversation stops it, it ended, or its Mate is older than this.
+     */
+    stoppable: Schema.optionalKey(Schema.Literal(true)),
   },
   context: { notes: Schema.Array(Schema.String) },
   marker: {
@@ -1504,6 +1509,8 @@ export const SessionCapabilities = Schema.Struct({
    * its Stop ends the turn alone, and the engine closes the session to stop what the turn started.
    */
   stopClosesSession: Schema.optionalKey(Schema.Boolean),
+  /** The driver can stop one piece of its background work alone. Absent: only all of it. */
+  stopsWork: Schema.optionalKey(Schema.Boolean),
   /**
    * The model options the session takes on its next send (`all`: every option goes per turn); a
    * change of any other needs a new session. Absent: none.

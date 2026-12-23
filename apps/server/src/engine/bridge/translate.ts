@@ -92,6 +92,8 @@ export interface Translator {
    * message the driver took into a running turn has that turn's id.
    */
   readonly nativeTurn: (turn: TurnHandle) => string | undefined;
+  /** The driver's task id of a piece of work that has not ended. */
+  readonly nativeWork: (work: WorkKey) => string | undefined;
   /** An open request's native id and kind; none once it closed: nothing can take an answer. */
   readonly nativeRequest: (key: RequestKey) => NativeRequest | undefined;
   /** The item the session's call of this native id made, while its turn is remembered. */
@@ -166,6 +168,8 @@ interface ItemState {
 
 interface WorkState {
   readonly key: WorkKey;
+  /** The task id its events name it by now: what stops it alone. */
+  native?: string;
   origin: TurnHandle | Unknown;
   kind?: WorkKind;
   status?: WorkStatus;
@@ -836,6 +840,7 @@ export function makeTranslator(options: TranslatorOptions): Translator {
           return;
         }
         const work = workFor(owner, nativeIds);
+        work.native = String(payload.taskId);
         const facts = () =>
           JSON.stringify([
             work.kind,
@@ -1243,6 +1248,12 @@ export function makeTranslator(options: TranslatorOptions): Translator {
     nativeTurn: (handle) => {
       const turn = turns.get(handle);
       return turn?.phase === "joined" ? turns.get(turn.joinedInto!)?.native : turn?.native;
+    },
+    nativeWork: (key) => {
+      for (const work of session?.work.values() ?? []) {
+        if (work.key === key && !WORK_ENDED.has(work.status ?? "running")) return work.native;
+      }
+      return undefined;
     },
     itemOfNative: (nativeId) => session?.items.get(nativeId)?.key,
     retained: () => ({

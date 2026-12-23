@@ -3,11 +3,11 @@
  * model, runtime mode or agent — as operations the Mate owns. The operation's request id is the engine's command id: the engine keeps one receipt
  * per command, so a lost answer is asked of it by that id and a repeat is applied once. A send,
  * an answer, a dismissal and a steer settle when the engine accepts them (delivery is then the
- * item's own fact); a stop settles when its run's record ends.
+ * item's own fact); a stop settles when what it stopped ends: its run, or the one piece of work.
  *
  * @module data/operations/mateEngine
  */
-import type { ProviderOptionSelection, RuntimeMode } from "@t3tools/contracts";
+import { type ProviderOptionSelection, type RuntimeMode, WORK_ENDED } from "@t3tools/contracts";
 
 import { engineFactId } from "../families/mateEngine.ts";
 import type { OperationReceipt } from "../model.ts";
@@ -34,7 +34,11 @@ declare module "../model.ts" {
       readonly text: string;
       readonly pictures: number;
     };
-    readonly "mate-engine-stop": EngineOperationTarget & { readonly runId: string | null };
+    readonly "mate-engine-stop": EngineOperationTarget & {
+      readonly runId: string | null;
+      /** The one piece of work it stops (`EngineStopInput.work`), its run going on. */
+      readonly work?: string;
+    };
     /** The work a usage limit holds tries the provider now. */
     readonly "mate-engine-continue": EngineOperationTarget;
     /** Only the answer's summary is retained: what the record shows, never a secret's value. */
@@ -139,15 +143,31 @@ const stoppedRun = (
   return run.kind === "known" ? run.value : null;
 };
 
+/** Whether the one piece of work a Stop names has ended; null for a Stop of a run, or work not held. */
+const stoppedWork = (
+  read: ProjectionReads,
+  intent: EngineOperationTarget & { readonly work?: string },
+): boolean | null => {
+  if (intent.work === undefined) return null;
+  const item = read.fact("mateEngineItem", engineFactId(intent.environmentId, intent.work));
+  return item.kind === "known" && item.value.kind === "work"
+    ? WORK_ENDED.has(item.value.status)
+    : null;
+};
+
 export const mateEngineStop: OperationKind<"mate-engine-stop"> = {
   kind: "mate-engine-stop",
   executor: "mate",
   reflected: (read, intent, receipt) => {
+    const work = stoppedWork(read, intent);
+    if (work !== null) return work;
     const run = stoppedRun(read, intent, receipt);
     return run !== null && (run.stopAsked !== null || run.state === "ended");
   },
   settledBy: (read, intent, receipt) => {
     if (receipt.acceptance.kind !== "accepted") return null;
+    const work = stoppedWork(read, intent);
+    if (work !== null) return work ? { kind: "succeeded" } : null;
     const run = stoppedRun(read, intent, receipt);
     if (run !== null) return run.state === "ended" ? { kind: "succeeded" } : null;
     // Not open here (a Stop from the menu): the conversation's row says when its run is over.

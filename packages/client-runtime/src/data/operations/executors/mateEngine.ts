@@ -115,6 +115,8 @@ export interface EngineCallWire {
           readonly itemId?: string;
           /** The turn the person saw: the engine refuses the Stop once a later turn runs. */
           readonly expectTurnId?: string;
+          /** The one piece of work to stop, by its item: its run goes on. */
+          readonly work?: string;
         }
       | {
           readonly kind: "continue";
@@ -241,6 +243,7 @@ export function makeEngineCallWire(
               ...(command.expectTurnId === undefined
                 ? {}
                 : { expectTurnId: command.expectTurnId as never }),
+              ...(command.work === undefined ? {} : { work: command.work as never }),
             }),
           );
         case "continue":
@@ -400,7 +403,7 @@ export function makeMateEngineOperations(options: {
         kind: "operation-receipt",
         receipt: {
           ...record.receipt,
-          outcome: { kind: "succeeded", evidence: "Its run ended." },
+          outcome: { kind: "succeeded", evidence: "What it stopped has ended." },
         },
       });
     }
@@ -606,6 +609,7 @@ export function makeMateEngineOperations(options: {
         readonly withdraw?: true;
         readonly itemId?: string;
         readonly expectTurnId?: string;
+        readonly work?: string;
       },
     ) =>
       execute(
@@ -614,6 +618,7 @@ export function makeMateEngineOperations(options: {
           environmentId: target.environmentId,
           conversationId: target.conversationId,
           runId: target.runId ?? null,
+          ...(target.work === undefined ? {} : { work: target.work }),
         },
         (commandId) => ({
           kind: "stop",
@@ -623,6 +628,7 @@ export function makeMateEngineOperations(options: {
           ...(target.withdraw === true ? { withdraw: true as const } : {}),
           ...(target.itemId === undefined ? {} : { itemId: target.itemId }),
           ...(target.expectTurnId === undefined ? {} : { expectTurnId: target.expectTurnId }),
+          ...(target.work === undefined ? {} : { work: target.work }),
         }),
       ),
     /** `on`: the work goes on on this agent and model, which the Mate picks in the same step. */

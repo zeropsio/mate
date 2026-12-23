@@ -60,6 +60,14 @@ export interface RunPreparedValue {
   readonly refused?: ReadonlyArray<string>;
 }
 
+/** The driver would not stop this work alone: it is offered alone no more, only with the rest. */
+const onlyStopsWhole = (b: StepBuilder, id: EffectId): void => {
+  const item = b.state.items[id.slice(0, id.indexOf("/e/provider.stopWork/"))];
+  if (item?.body.kind !== "work" || item.body.stoppable !== true) return;
+  const { stoppable: _alone, ...body } = item.body;
+  b.emit({ _tag: "ItemUpdated", runId: item.runId, itemId: item.id, body });
+};
+
 export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutcome): void => {
   const effect = b.state.effects[id];
   if (effect === undefined) throw new Rejected("unknown-effect");
@@ -85,6 +93,11 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
           : outcome.reason;
   // A call that timed out says nothing of what the agent did: only evidence ends a run.
   const timedOut = outcome.kind === "timed-out";
+  if (effect.kind === "provider.stopWork") {
+    // Asked, the work ends on the driver's own word; one it would not stop runs on.
+    if (failure !== null && !timedOut) onlyStopsWhole(b, id);
+    return;
+  }
   if (effect.kind === "session.close") return sessionCloseSettled(b, closing, outcome);
   if (effect.kind === "provider.steer" && answered !== undefined) {
     // The answer steered into the turn that waits on it: taken is its evidence. One the agent

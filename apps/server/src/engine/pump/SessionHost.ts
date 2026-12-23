@@ -39,6 +39,7 @@ import type {
   RequestKey,
   SendMode,
   SessionId,
+  WorkKey,
 } from "../bridge/spi3.ts";
 import { callRecord } from "../../spi/callRecord.ts";
 import { type BridgeInput, makeTranslator, type NativeRequest } from "../bridge/translate.ts";
@@ -89,6 +90,8 @@ export interface SessionHost {
    */
   readonly interruptOrDefer: (turn: TurnHandle) => Effect.Effect<string | undefined>;
   readonly nativeRequest: (key: RequestKey) => Effect.Effect<NativeRequest | undefined>;
+  /** The driver's task id of a piece of the current session's work that has not ended. */
+  readonly nativeWork: (key: WorkKey) => Effect.Effect<string | undefined>;
   /** The item key the call of this native id made in the current session; none it does not know. */
   readonly itemOfNative: (nativeId: string) => Effect.Effect<string | undefined>;
   /** Background work alive in the current session (`WORK_ALIVE`). */
@@ -531,6 +534,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
         }),
       ),
     nativeRequest: (key) => Effect.sync(() => translator.nativeRequest(key)),
+    nativeWork: (key) => Effect.sync(() => translator.nativeWork(key)),
     itemOfNative: (nativeId) => Effect.sync(() => translator.itemOfNative(nativeId)),
     liveWork: Effect.sync(() => toCore.liveWork()),
     restingWork: Effect.sync(() => toCore.restingWork()),

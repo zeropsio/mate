@@ -35,6 +35,7 @@ const EFFECT_KINDS = {
   "session.open": { lane: "turn", class: "process-bound" },
   "provider.send": { lane: "turn", class: "process-bound" },
   "provider.interrupt": { lane: "control", class: "process-bound" },
+  "provider.stopWork": { lane: "control", class: "process-bound" },
   "provider.respond": { lane: "control", class: "process-bound" },
   "session.close": { lane: "close", class: "process-bound" },
   "run.prepare": { lane: "side", class: "replay-safe" },
