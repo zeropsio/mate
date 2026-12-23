@@ -545,7 +545,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
       file: screen,
       title: session.screenName(screen),
       page: composed.page,
-      preview,
+      preview: { ...preview, height: drawing.height },
       ...(head ? { size: { width: head.width, height: head.height } } : {}),
     };
   }

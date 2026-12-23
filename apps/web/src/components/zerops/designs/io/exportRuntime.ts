@@ -1616,6 +1616,16 @@ export async function designFileAsData(url: string): Promise<string | null> {
   }
 }
 
+/** A style sheet's words at another site, for a page brought in whole (`bringOutsideIn`); null when it will not come. */
+export async function outsideText(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url, { credentials: "omit" });
+    return response.ok ? await response.text() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The runtime as a page's script. */
 export const exportRuntimeScript = (nodeAttribute: string) =>
   `(${exportRuntime.toString()})(${JSON.stringify(EXPORT_PROTOCOL)}, ${JSON.stringify(nodeAttribute)}, ${JSON.stringify(INHERITED_LOOK)}, ${JSON.stringify(OWN_LOOK)});`;

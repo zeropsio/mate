@@ -5,6 +5,7 @@
  * the page out once and draws it again from its own markup, so the picture is the screen.
  */
 import { composeScreen, NODE_ATTRIBUTE } from "@t3tools/shared/design/compose";
+import { bringOutsideIn } from "@t3tools/shared/design/io/outside";
 import type { NodeId } from "@t3tools/shared/design/model";
 
 import type { DesignSession } from "../designSession";
@@ -13,6 +14,7 @@ import { designTailwindUrl } from "../panel/designTailwind";
 import {
   designFileAsData,
   EXPORT_PROTOCOL,
+  outsideText,
   exportRuntimeScript,
   type Drawn,
 } from "./exportRuntime";
@@ -24,7 +26,7 @@ export type PictureType = "image/png" | "image/jpeg" | "image/webp";
 
 /**
  * A screen's page with every design file it names (a picture, a font, the library's too) inside
- * as data: what leaves the Mate carries no address of ours, so a file is in it or left out.
+ * as data, and what its styles load from other sites (a font sheet's faces) too (`bringOutsideIn`): what leaves the Mate carries no address of ours, so a file is in it or left out.
  * `how`: the page as the export frame draws it (marked, its runtime at its end), or as it runs on
  * its own in a folder or at a link, exactly as Play composes it but for the press runtime.
  * `left`: the files that would not come, by their names.
@@ -79,8 +81,13 @@ export async function pageWithFilesInside(
     if (bytes === null) left.add(file.split("/").at(-1) ?? file);
     return bytes ?? "data:,";
   };
-  const page = compose(inside(session.assetUrl), library ? inside(library.assetUrl) : null);
-  return { page, left: [...left] };
+  // What its styles load from other sites comes in too: a link and an offline folder reach none.
+  const brought = await bringOutsideIn(
+    compose(inside(session.assetUrl), library ? inside(library.assetUrl) : null),
+    { text: outsideText, data: designFileAsData },
+  );
+  for (const name of brought.missing) left.add(name);
+  return { page: brought.page, left: [...left] };
 }
 
 let nextId = 0;

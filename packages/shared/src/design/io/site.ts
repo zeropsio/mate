@@ -32,6 +32,8 @@ export interface SiteScreen {
     /** `webp`, `png`. */
     readonly extension: string;
     readonly ground?: string | null;
+    /** How high its page is drawn: one shorter than its device's fold is a sheet that short. */
+    readonly height?: number;
   } | null;
   /** Its own size, for when it opens over another: its height null when it names none. */
   readonly size?: { readonly width: number; readonly height: number | null };
@@ -73,6 +75,8 @@ addEventListener("click", (event) => {
     const ground = document.createElement("div");
     ground.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgb(0 0 0 / 0.35)";
     const frame = document.createElement("iframe");
+    // A page opened over another: it says so to the page in it, which then has no way of its own.
+    frame.name = "design-over";
     frame.src = screenOf(open) || open;
     const size = SIZES[screenOf(open)] || [480, 480];
     frame.style.cssText = "border:0;border-radius:12px;background:#fff;width:min(90vw," + size[0] + "px);height:min(90vh," + (size[1] || 480) + "px);box-shadow:0 20px 60px rgb(0 0 0 / 0.3)";
@@ -92,8 +96,14 @@ const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const escapeAttribute = (text: string) => escapeText(text).replaceAll('"', "&quot;");
 
-/** A picture inside a page as data (as the export puts it in): its kind and its bytes. */
-const PICTURE_DATA = /data:image\/([\w.+-]+);base64,([A-Za-z0-9+/=]+)/gu;
+/** A picture or a font inside a page as data (as the export puts it in): its kind and its bytes. */
+const PICTURE_DATA = /data:(image|font|application)\/([\w.+-]+);base64,([A-Za-z0-9+/=]+)/gu;
+/** A font's kind of data as the extension its file takes; null for no font. */
+const fontExtension = (kind: string, subtype: string): string | null => {
+  if (kind === "font") return subtype.replace(/^x-font-/u, "").replace("sfnt", "ttf");
+  const named = /^(?:x-)?font-(woff2?|ttf|otf|truetype|opentype)$/u.exec(subtype)?.[1];
+  return named === undefined ? null : named.replace("truetype", "ttf").replace("opentype", "otf");
+};
 
 const bytesOf = (base64: string) => {
   const binary = atob(base64);
@@ -156,8 +166,9 @@ const indexStyle = (most: number) => `
   .play::before { content: ""; border-style: solid; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
   .play:active { transform: scale(0.97); }
   .pages { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 44px; }
-  .set { display: flex; align-items: flex-end; gap: var(--gap); --s: min(var(--most), (100vw - 2 * var(--pad) - var(--gaps)) / var(--gw)); }
-  /* A name wider than its narrow sheet (a phone's page) is not cut: its sheet has that room. */
+  .set { display: flex; max-width: 100%; align-items: flex-end; gap: var(--gap); --s: min(var(--most), (100vw - 2 * var(--pad) - var(--gaps)) / var(--gw)); }
+  /* A name wider than its narrow sheet (a phone's page) takes the row's free room; at the window's
+     edge it is cut, its whole words in its title. */
   .set a { display: flex; flex-direction: column; gap: 8px; min-width: calc(var(--w) * var(--s)); color: inherit; text-decoration: none; }
   .pic { position: relative; display: block; width: calc(var(--w) * var(--s)); aspect-ratio: var(--w) / var(--h); overflow: hidden; border-radius: 8px; background: rgb(128 128 128 / 0.12); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 28px -16px rgb(0 0 0 / 0.28); transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
   .pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
@@ -187,14 +198,17 @@ const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
 };
 
 /**
- * Run in each page: framed in another (opened over it) the way goes. Else it stands over whatever
+ * Run in each page: in a frame named as one that holds it (a page opened over another, the canvas)
+ * the way goes. Else it stands over whatever
  * the page pins to the window's foot under it, found where the way would stand, as the page loads,
  * is resized and is scrolled (a sticky foot comes and goes).
  */
 const WAY_STANDS = `(() => {
   const way = document.getElementById("design-way");
   if (!way) return;
-  if (top !== self) { way.remove(); document.getElementById("design-way-room")?.remove(); return; }
+  // A frame that holds a page says so by its name; at a link every page stands in the service's
+  // own frame, so the page never guesses from \`top\`.
+  if (window.name === "design-over" || window.name === "design-canvas") { way.remove(); document.getElementById("design-way-room")?.remove(); return; }
   const stand = () => {
     let over = 14;
     for (const found of document.elementsFromPoint(innerWidth / 2, innerHeight - 6)) {
@@ -227,12 +241,19 @@ export function siteFiles(input: {
   files.set(TAILWIND_FILE, input.tailwind);
   // Each picture once, under a name of its place: the same picture in every page is one file.
   const named = new Map<string, string>();
+  // A picture or a font (a font sheet's faces, brought in) once each, as a file of its own.
+  let fonts = 0;
+  let pictures = 0;
   const local = (text: string) =>
-    text.replace(PICTURE_DATA, (whole, kind: string, base64: string) => {
+    text.replace(PICTURE_DATA, (whole, kind: string, subtype: string, base64: string) => {
+      const font = fontExtension(kind, subtype);
+      if (kind !== "image" && font === null) return whole;
       let file = named.get(whole);
       if (file === undefined) {
-        const extension = kind.replace("jpeg", "jpg").replace("svg+xml", "svg");
-        file = `assets/picture-${String(named.size + 1)}.${extension}`;
+        file =
+          font !== null
+            ? `assets/font-${String(++fonts)}.${font}`
+            : `assets/picture-${String(++pictures)}.${subtype.replace("jpeg", "jpg").replace("svg+xml", "svg")}`;
         named.set(whole, file);
         files.set(file, bytesOf(base64));
       }
@@ -266,7 +287,10 @@ export function siteFiles(input: {
     const screen = byFile.get(file)!;
     const width = screen.size?.width ?? DESKTOP_PX;
     // Its own shape down to its device's fold, as a sheet stands everywhere.
-    const height = Math.min(screen.size?.height ?? deviceHeight(width), deviceHeight(width));
+    const height = Math.min(
+      screen.size?.height ?? screen.preview?.height ?? deviceHeight(width),
+      deviceHeight(width),
+    );
     const preview = previewOf(screen);
     const of = desktopOf(file, present);
     const on = screen.preview?.ground ?? null;
@@ -276,7 +300,7 @@ export function siteFiles(input: {
       preview === null ? "" : `<img src="${escapeAttribute(preview)}" alt="" loading="lazy">`
     }</span><span class="name">${
       of === null ? "" : /-tablet\.html?$/iu.test(file) ? SIGN.tablet : SIGN.phone
-    }<span>${escapeText((of === null ? screen : byFile.get(of)!).title)}</span></span></a>`;
+    }<span title="${escapeAttribute((of === null ? screen : byFile.get(of)!).title)}">${escapeText((of === null ? screen : byFile.get(of)!).title)}</span></span></a>`;
   };
   const sets = siteSets(input.screens.map((screen) => screen.file))
     .map((set) => {

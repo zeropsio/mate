@@ -112,3 +112,50 @@ it("DIO-SITERUNS: A screen in the folder runs what Play runs: the page Play load
   expect(home.split(own)).toHaveLength(2);
   expect(home.indexOf(own)).toBeLessThan(home.indexOf("const SIZES = "));
 });
+
+/**
+ * Whether a page's way back stays where it stands in a frame of `name`, `top` always another
+ * window, as at a link: its own script run against a window and a document standing in for them.
+ */
+const wayStays = (name: string) => {
+  const script =
+    /<script>(\(\(\) => \{\s*const way = document\.getElementById\("design-way"\)[\s\S]*?)<\/script>/u.exec(
+      decode(SITE.get("home.html")),
+    )![1]!;
+  let removed = false;
+  const element = { remove: () => (removed = true), style: { setProperty: () => {} } };
+  const document = {
+    getElementById: (id: string) =>
+      id === "design-way" || id === "design-way-room" ? element : null,
+    elementsFromPoint: () => [],
+  };
+  // eslint-disable-next-line no-new-func
+  new Function(
+    "window",
+    "document",
+    "top",
+    "self",
+    "addEventListener",
+    "setTimeout",
+    "innerWidth",
+    "innerHeight",
+    script,
+  )(
+    { name },
+    document,
+    { link: true },
+    { name },
+    () => {},
+    () => {},
+    1440,
+    900,
+  );
+  return !removed;
+};
+
+// witness: packages/shared/src/design/io/site.ts |   if (window.name === "design-over" || window.name === "design-canvas") { way.remove(); document.getElementById("design-way-room")?.remove(); return; } →   if (top !== self) { way.remove(); document.getElementById("design-way-room")?.remove(); return; }
+it("DIO-SITEWAYFRAMED: A page keeps its way back in a frame that says nothing of itself, as every page at a link stands, and leaves it only in a frame named as one that holds it (a page opened over another, the canvas); breaks: at a link the way back is gone from every page", () => {
+  expect(wayStays("")).toBe(true);
+  expect(wayStays("design-over")).toBe(false);
+  expect(wayStays("design-canvas")).toBe(false);
+});
