@@ -16,20 +16,22 @@ const failed = (name: string, code: string) => ({
   code,
 });
 
-const servicesOf = (listed: Readonly<Record<string, ServiceStatus>>) =>
+const servicesOf = (listed: Readonly<Record<string, ServiceStatus>>, deployed: string[]) =>
   Object.entries(listed).map(([name, status]) => ({
     id: `m-${name}`,
     projectId: "m",
     name,
     status,
+    activeAppVersion: deployed.includes(name) ? { id: `v-${name}`, status: "ACTIVE" } : null,
   }));
 
-// witness: packages/client-runtime/src/zerops/serviceNotBuilt.ts | id === serviceId && serviceStatusIn(status, NEVER_RAN) → id === serviceId
+// witness: packages/client-runtime/src/zerops/serviceNotBuilt.ts | id === serviceId && activeAppVersion == null && serviceStatusIn(status, NEVER_RAN) → id === serviceId && serviceStatusIn(status, NEVER_RAN)
 it("PJ-NOTBUILT: A Mate's mark names the services of its project HQ says did not build that Zerops still lists as never run, and nothing before that list is read, while HQ names none, or to a reader who may not open the Mate; breaks: the red mark stays at a Mate whose worker was built or deleted since, or shows before anything is known", () => {
   const names = (
     said: ReadonlyArray<ReturnType<typeof failed>> | undefined,
     listed: Readonly<Record<string, ServiceStatus>> | null,
     entry: HqMateEntry = "operates",
+    deployed: string[] = [],
   ) => {
     const registry = AtomRegistry.make();
     const store = makeAccountStore(registry);
@@ -49,7 +51,7 @@ it("PJ-NOTBUILT: A Mate's mark names the services of its project HQ says did not
     for (const input of liveZerops({
       running: [],
       projects: [{ id: "m" }],
-      ...(listed === null ? {} : { services: servicesOf(listed) }),
+      ...(listed === null ? {} : { services: servicesOf(listed, deployed) }),
     }))
       store.dispatch(input);
     const read = registry.get(
@@ -65,6 +67,8 @@ it("PJ-NOTBUILT: A Mate's mark names the services of its project HQ says did not
     "worker",
     "cron",
   ]);
+  // Built since and then failed to start.
+  expect(names([worker], { worker: "ACTION_FAILED" }, "operates", ["worker"])).toEqual([]);
   // Built since, built and then stopped, deleted since.
   expect(names([worker], { worker: "ACTIVE" })).toEqual([]);
   expect(names([worker], { worker: "STOPPED" })).toEqual([]);

@@ -42,9 +42,19 @@ const NEVER_RAN: ReadonlySet<BareServiceWord> = new Set([
  */
 export function servicesNotBuilt(
   failed: ReadonlyArray<HqMateFailedService> | undefined,
-  live: ReadonlyArray<{ readonly id: string; readonly status: ServiceStatus }> | undefined,
+  live:
+    | ReadonlyArray<{
+        readonly id: string;
+        readonly status: ServiceStatus;
+        /** The deploy it runs: one that has any was built, whatever failed on it since. */
+        readonly activeAppVersion?: object | null | undefined;
+      }>
+    | undefined,
 ): ReadonlyArray<HqMateFailedService> {
   return (failed ?? []).filter(({ serviceId }) =>
-    live?.some(({ id, status }) => id === serviceId && serviceStatusIn(status, NEVER_RAN)),
+    live?.some(
+      ({ id, status, activeAppVersion }) =>
+        id === serviceId && activeAppVersion == null && serviceStatusIn(status, NEVER_RAN),
+    ),
   );
 }
