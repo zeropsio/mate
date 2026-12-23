@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { admit } from "./attach.ts";
 import { newestMade, wanted } from "./host/files.ts";
 import { labelOf } from "./host/runs.ts";
-import { personWorking } from "./host/apps.ts";
+import { listOf, personWorking, withheldIn } from "./host/apps.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
@@ -15,7 +15,7 @@ import {
   piece,
   readFiles,
 } from "./wire.ts";
-import { chooseComputer, type ComputerRecord, keptComputers } from "./record.ts";
+import { chooseComputer, type ComputerRecord, describeComputer, keptComputers } from "./record.ts";
 import { computersState, screenPoint } from "../ZeropsComputers.ts";
 
 const computer: ComputerRecord["computer"] = {
@@ -180,4 +180,40 @@ it("YC-CHOSEN: With several computers a command runs only on the one it names; b
 it("YC-POINT: A click on the picture of a window lands on the same spot of the window; breaks: every click on a Retina Mac lands twice as far from the corner", () => {
   const frame = { width: 800, height: 600, bounds: { x: 100, y: 50, width: 400, height: 300 } };
   expect(screenPoint(frame, { x: 400, y: 300 })).toEqual({ x: 300, y: 200 });
+});
+
+// witness: apps/server/src/zerops/computer/record.ts | from ${computer.listedAs ?? "node"}. → from Zerops Mate Connector.
+it("YC-LISTED: The Mate names the entry the Mac's own settings show; breaks: a person whose Mac still lists node is sent to look for an app that is not there", () => {
+  const blocked = {
+    ...computer,
+    id: kept.id,
+    here: true,
+    system: "mac" as const,
+    apps: "blocked" as const,
+    missing: ["Accessibility"],
+  };
+  const connect = { mac: "", linux: "", windows: "" };
+  expect(describeComputer(blocked, connect)).toContain("withholds Accessibility from node.");
+  expect(describeComputer({ ...blocked, listedAs: "Zerops Mate Connector" }, connect)).toContain(
+    "withholds Accessibility from Zerops Mate Connector.",
+  );
+});
+
+// witness: apps/server/src/zerops/computer/host/apps.ts | return major === 27 && minor < 3 → return major >= 27
+it("YC-MACLIST: A permission is named by the list this Mac's settings have; breaks: a person is sent to a list their macOS does not show", () => {
+  expect(
+    ["14.7", "26.1", "27.2", "27.3.1", "28.0"].map((version) => listOf("control", version)),
+  ).toEqual([
+    "Accessibility",
+    "Accessibility",
+    "Device Control and Data Access",
+    "System & App Protection Override",
+    "System & App Protection Override",
+  ]);
+  expect(["14.7", "15.0"].map((version) => listOf("screen", version))).toEqual([
+    "Screen Recording",
+    "Screen & System Audio Recording",
+  ]);
+  expect(withheldIn("control yes\nscreen no\n")).toEqual(["screen"]);
+  expect(withheldIn("")).toEqual(["control", "screen"]);
 });

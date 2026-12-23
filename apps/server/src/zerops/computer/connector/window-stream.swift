@@ -1,15 +1,4 @@
-/**
- * The smooth window: a ScreenCaptureKit streamer, compiled on the Mac when apps are allowed there and
- * Apple's command line tools are installed. The program runs it as its child for each `GET /window`,
- * so it records under the permission macOS gave the program, and passes its messages on
- * (`window.ts` has their shape). It exits 77 when macOS refuses the capture.
- *
- * The source has no backquote and no dollar-brace, so it sits in this module's raw string unchanged.
- *
- * @module computer/host/windowStream
- */
-
-export const WINDOW_STREAM_SOURCE = String.raw`// The smooth live window of one app on this Mac, for Zerops Mate.
+// The smooth live window of one app on this Mac, for Zerops Mate.
 //
 // window-stream <app: bundle id, name or .app path> [frames per second] [longest side in pixels]
 //
@@ -281,4 +270,3 @@ Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
   if silent >= 1 { send(["type": "tick"]) }
 }
 RunLoop.main.run()
-`;

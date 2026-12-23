@@ -1,9 +1,10 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off
 /**
  * Keeps the program running for the person who set it up, with no administrator: at every sign-in,
- * and again when it ends. macOS: a LaunchAgent. Linux: a systemd user service, or, on a machine
- * without one, a process that lasts until the next restart. Windows: the Run key of the person's own
- * registry. Where nothing restarts a program that ended, a second copy of it does (`supervise`).
+ * and again when it ends. macOS: a LaunchAgent that starts the app of `macApp.ts`. Linux: a systemd
+ * user service, or, on a machine without one, a process that lasts until the next restart. Windows:
+ * the Run key of the person's own registry. Where nothing restarts a program that ended, a second
+ * copy of it does (`supervise`).
  *
  * @module computer/host/service
  */
@@ -13,6 +14,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import type { ZeropsComputerSystem } from "@t3tools/contracts";
+
+import { APP_ID, APP_NAME, launcher, placeApp, removeApp } from "./macApp.ts";
 
 export interface Service {
   readonly system: ZeropsComputerSystem;
@@ -45,8 +48,12 @@ const run = (file: string, args: ReadonlyArray<string>): boolean =>
   }).status === 0;
 
 const label = (service: Service) => `io.zerops.mate.computer.${service.project}`;
-const agentFile = (service: Service) =>
-  NodePath.join(NodeOS.homedir(), "Library", "LaunchAgents", `${label(service)}.plist`);
+const agentLabel = (service: Service) => `${APP_ID}.${service.project}`;
+const agentPath = (name: string) =>
+  NodePath.join(NodeOS.homedir(), "Library", "LaunchAgents", `${name}.plist`);
+const agentFile = (service: Service) => agentPath(agentLabel(service));
+/** What the app starts for a project (`connector/launcher.c`), whichever Node.js that is now. */
+const nodeLink = (root: string) => NodePath.join(root, "node");
 const unitName = (service: Service) => `zerops-mate-${service.project.toLowerCase()}.service`;
 const unitFile = (service: Service) =>
   NodePath.join(NodeOS.homedir(), ".config", "systemd", "user", unitName(service));
@@ -58,8 +65,9 @@ const xml = (text: string) =>
 const plist = (service: Service): string => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>Label</key><string>${xml(label(service))}</string>
-<key>ProgramArguments</key><array>${[service.node, service.program, "run", service.root].map((arg) => `<string>${xml(arg)}</string>`).join("")}</array>
+<key>Label</key><string>${xml(agentLabel(service))}</string>
+<key>ProgramArguments</key><array>${[launcher(), service.project].map((arg) => `<string>${xml(arg)}</string>`).join("")}</array>
+<key>AssociatedBundleIdentifiers</key><string>${APP_ID}</string>
 <key>ProcessType</key><string>Interactive</string>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>StandardErrorPath</key><string>${xml(NodePath.join(service.root, "error.log"))}</string>
@@ -67,7 +75,7 @@ const plist = (service: Service): string => `<?xml version="1.0" encoding="UTF-8
 `;
 
 const unit = (service: Service): string => `[Unit]
-Description=Zerops Mate on this computer
+Description=${APP_NAME}
 [Service]
 ExecStart="${service.node}" "${service.program}" run "${service.root}"
 Restart=always
@@ -87,17 +95,48 @@ const supervise = (service: Service) =>
     windowsHide: true,
   }).unref();
 
+/** A Mac nobody is signed in to (a mini reached over ssh) has no gui domain. */
+const agentDomains = () => ["gui", "user"].map((kind) => `${kind}/${process.getuid?.() ?? 0}`);
+
+/** Puts the app in place and has macOS start this project through it. */
+const startAgent = (service: Service): boolean => {
+  placeApp();
+  NodeFS.rmSync(nodeLink(service.root), { force: true });
+  NodeFS.symlinkSync(service.node, nodeLink(service.root));
+  NodeFS.mkdirSync(NodePath.dirname(agentFile(service)), { recursive: true });
+  NodeFS.writeFileSync(agentFile(service), plist(service));
+  return agentDomains().some((domain) =>
+    run("launchctl", ["bootstrap", domain, agentFile(service)]),
+  );
+};
+const endAgent = (name: string) => {
+  NodeFS.rmSync(agentPath(name), { force: true });
+  for (const domain of agentDomains()) run("launchctl", ["bootout", `${domain}/${name}`]);
+};
+
+/** Whether macOS still starts this project's Node.js itself, and so lists it as `node`. */
+export const listedAsNode = (service: Service): boolean =>
+  service.system === "mac" && NodeFS.existsSync(agentPath(label(service)));
+
+/**
+ * Moves a computer connected before the app existed under the app. The new service starts first, and
+ * the old one, which runs this, ends last: if the app cannot start, the connection stays as it is.
+ */
+export const moveUnderApp = (service: Service): void => {
+  try {
+    if (startAgent(service)) return endAgent(label(service));
+    console.error("macOS did not start the Zerops Mate Connector app.");
+  } catch (error) {
+    console.error(error);
+  }
+  endAgent(agentLabel(service));
+};
+
 /** Starts it now and at every sign-in; false when it lasts only until the computer restarts. */
 export const install = (service: Service): boolean => {
   uninstall(service);
   if (service.system === "mac") {
-    NodeFS.mkdirSync(NodePath.dirname(agentFile(service)), { recursive: true });
-    NodeFS.writeFileSync(agentFile(service), plist(service));
-    const uid = process.getuid?.() ?? 0;
-    // A Mac nobody is signed in to (a mini reached over ssh) has no gui domain.
-    for (const domain of [`gui/${uid}`, `user/${uid}`]) {
-      if (run("launchctl", ["bootstrap", domain, agentFile(service)])) return true;
-    }
+    if (startAgent(service)) return true;
     supervise(service);
     return false;
   }
@@ -132,8 +171,25 @@ export const install = (service: Service): boolean => {
   return false;
 };
 
-/** Takes it out of the system's own lists and stops it, whichever way it runs. */
-export const uninstall = (service: Service, options: { readonly self?: boolean } = {}): void => {
+/** Whether the Mac's app starts another project too. */
+const appServesAnother = (service: Service): boolean => {
+  const agents = NodePath.dirname(agentFile(service));
+  return (
+    NodeFS.existsSync(agents) &&
+    NodeFS.readdirSync(agents).some(
+      (name) => name.startsWith(`${APP_ID}.`) && name !== NodePath.basename(agentFile(service)),
+    )
+  );
+};
+
+/**
+ * Takes it out of the system's own lists and stops it, whichever way it runs. `self`: the program
+ * that asks is the one that ends. `forgets`: the Mac's app goes too, unless another project uses it.
+ */
+export const uninstall = (
+  service: Service,
+  options: { readonly self?: boolean; readonly forgets?: boolean } = {},
+): void => {
   const stopRunning = () => {
     // Its own keeper is left to end by itself, told by how this ends (`LEFT_FOR_GOOD`): on Windows
     // a program goes down with the one that started it, and this one still has its files to remove.
@@ -157,12 +213,11 @@ export const uninstall = (service: Service, options: { readonly self?: boolean }
     if (options.self !== true) run("systemctl", ["--user", "stop", unitName(service)]);
   }
   stopRunning();
-  if (service.system === "mac" && NodeFS.existsSync(agentFile(service))) {
-    NodeFS.rmSync(agentFile(service), { force: true });
+  if (service.system === "mac") {
+    if (options.forgets === true && !appServesAnother(service)) removeApp();
     // The last thing: it ends the program that asks for it.
-    const uid = process.getuid?.() ?? 0;
-    for (const domain of [`gui/${uid}`, `user/${uid}`]) {
-      run("launchctl", ["bootout", `${domain}/${label(service)}`]);
+    for (const name of [label(service), agentLabel(service)]) {
+      if (NodeFS.existsSync(agentPath(name))) endAgent(name);
     }
   }
 };

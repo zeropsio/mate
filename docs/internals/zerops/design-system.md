@@ -268,6 +268,8 @@ One word for each thing:
   named by what it is and where: **Hero in Home**, **Home**, **3 elements in Home**.
 - **Mate computer** — a Mate's zcp service, led by the Mate logo; its hostname `zcp` and Zerops Control Plane
   stand only as a quiet addition or in its tooltip.
+- **Zerops Mate Connector** — the program on a person's own computer, by the name that computer's own questions and
+  lists show; never node, agent or helper.
 
 Source words and the product words that replace them:
 

@@ -139,7 +139,7 @@ export const describeComputer = (
     none: "",
     off: " Seeing and using apps is not allowed there; the person turns it on in Your computers.",
     asking: " The person is being asked, on that computer, to allow apps.",
-    blocked: ` macOS still withholds ${computer.missing.join(" and ")} from node.`,
+    blocked: ` macOS still withholds ${computer.missing.join(" and ")} from ${computer.listedAs ?? "node"}.`,
     on: " Apps can be seen and used.",
   }[computer.apps];
   return `${who} is connected. ${computer.confined ? "What runs there is held to the Mate's folder." : "What runs there can open the person's files: that system does not hold it to a folder."}${apps}`;

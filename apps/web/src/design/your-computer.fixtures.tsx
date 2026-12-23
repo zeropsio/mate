@@ -209,7 +209,8 @@ export const yourComputerFixtures: Record<
       one("mac", {
         ...macBook,
         apps: "blocked",
-        missing: ["Accessibility", "Screen Recording"],
+        missing: ["Device Control and Data Access", "Screen & System Audio Recording"],
+        listedAs: "Zerops Mate Connector",
       }),
     ),
   ),

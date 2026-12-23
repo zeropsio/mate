@@ -8,7 +8,7 @@
  * - `{"type":"state","status":"no-app"|"no-window"|"no-capture"}`;
  * - `{"type":"tick"}`: nothing changed since the last frame.
  *
- * The streamer (`windowStream.ts`) follows the window as it changes. Without it, or when it stops,
+ * The streamer (`connector/window-stream.swift`) follows the window as it changes. Without it, or when it stops,
  * one capture at a time is taken, silently: `screencapture -x -o -l <window>` raises nothing.
  *
  * @module computer/host/window

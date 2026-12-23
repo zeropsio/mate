@@ -81,11 +81,14 @@ export default mergeConfig(
         // What runs on the person's own computer (`src/zerops/computer/host/main.ts`): one file that
         // stands alone, handed over as it is.
         entry: { "computer-program": "src/zerops/computer/host/main.ts" },
+        loader: { ".tgz": "base64" },
         outDir: "dist",
         clean: false,
         sourcemap: false,
       },
     ],
+    // A unit that reads the host program loads its Mac app as a file, not as source.
+    assetsInclude: ["**/*.tgz"],
     test: {
       // CI distributes whole files over its shards by measured duration, longest first.
       sequence: { sequencer: SpreadShardSequencer },

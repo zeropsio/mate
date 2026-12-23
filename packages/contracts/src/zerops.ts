@@ -1157,6 +1157,8 @@ export const ZeropsComputer = Schema.Struct({
   apps: ZeropsComputerApps,
   /** With `blocked`: the permissions the system withholds, in its own words. */
   missing: Schema.Array(Schema.String),
+  /** The program's name in the system's own lists; a Mac without it still lists `node`. */
+  listedAs: Schema.optional(Schema.String),
 });
 export type ZeropsComputer = typeof ZeropsComputer.Type;
 

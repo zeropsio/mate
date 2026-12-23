@@ -568,7 +568,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
     setTurning(true);
     void onAct({ kind: "apps", on }).finally(() => setTurning(false));
   };
-  const { apps, missing, system } = one.computer;
+  const { apps, missing, system, listedAs = "node" } = one.computer;
   const yours = YOURS[system];
   const here = one.presence === "here";
   const line =
@@ -579,7 +579,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
         : apps === "asking"
           ? `Answer the question on ${yours}.`
           : apps === "blocked"
-            ? `In System Settings on ${yours}, turn on node under ${listWords(missing)}.`
+            ? `In System Settings on ${yours}, turn on ${listedAs} under ${listWords(missing.map((list) => `"${list}"`))}.`
             : "It can open apps, look at their windows, click and type.";
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && (apps === "asking" || apps === "blocked");

@@ -42,7 +42,16 @@ import {
 import { inside, serveFiles } from "./files.ts";
 import { keepLink } from "./link.ts";
 import { makeRuns } from "./runs.ts";
-import { install, LEFT_FOR_GOOD, type Service, uninstall, writePid } from "./service.ts";
+import { APP_NAME } from "./macApp.ts";
+import {
+  install,
+  LEFT_FOR_GOOD,
+  listedAsNode,
+  moveUnderApp,
+  type Service,
+  uninstall,
+  writePid,
+} from "./service.ts";
 import { streamWindow } from "./window.ts";
 
 /** What the program keeps between starts, in `settings.json`. */
@@ -173,6 +182,12 @@ const readJson = async <A>(source: AsyncIterable<Uint8Array>): Promise<A> =>
 const run = async (root: string): Promise<void> => {
   if (!NodeFS.existsSync(settingsFile(root))) NodeProcess.exit(LEFT_FOR_GOOD);
   let settings = readSettings(root);
+  // Ends here when it moved: the service that starts through the app is the one that goes on.
+  if (listedAsNode(serviceOf(root, settings.project))) {
+    moveUnderApp(serviceOf(root, settings.project));
+  }
+  const listedAs =
+    SYSTEM === "mac" && !listedAsNode(serviceOf(root, settings.project)) ? APP_NAME : undefined;
   writePid(root, "run");
   const place = placeOf(settings);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
@@ -247,6 +262,8 @@ const run = async (root: string): Promise<void> => {
           root,
           node: NodeProcess.execPath,
           path: settings.path,
+          listedAs: listedAs ?? "node",
+          version: about.version,
           allowed: settings.apps,
           keep: (allowed) => {
             settings = { ...settings, apps: allowed };
@@ -265,6 +282,7 @@ const run = async (root: string): Promise<void> => {
         confined: held,
         apps: seen?.apps ?? "none",
         missing: seen?.missing ?? [],
+        ...(listedAs === undefined ? {} : { listedAs }),
       },
       runs: runs.running(),
       made,
@@ -298,7 +316,7 @@ const run = async (root: string): Promise<void> => {
     const service = serviceOf(root, settings.project);
     NodeFS.rmSync(place.temp, { recursive: true, force: true });
     NodeFS.rmSync(settingsFile(root), { force: true });
-    uninstall(service, { self: true });
+    uninstall(service, { self: true, forgets: true });
     try {
       NodeFS.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -519,6 +537,7 @@ const setup = async (word: string): Promise<void> => {
         ? `Your Mate works in ${workspace} and can't open your other files.`
         : `Your Mate works in ${workspace}. This computer can't keep it there, so it can open your other files too.`,
     );
+    if (SYSTEM === "mac") console.log(`This Mac's settings list it as "${APP_NAME}".`);
     if (!kept)
       console.log(
         "After a restart, paste the line again: this computer has nothing to start it by itself.",
@@ -545,7 +564,7 @@ switch (word) {
     await serveFiles(argument);
     break;
   case "remove":
-    uninstall(serviceOf(argument, readSettings(argument).project));
+    uninstall(serviceOf(argument, readSettings(argument).project), { forgets: true });
     NodeFS.rmSync(argument, { recursive: true, force: true });
     break;
   default:

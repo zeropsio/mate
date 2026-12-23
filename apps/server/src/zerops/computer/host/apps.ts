@@ -5,8 +5,8 @@
  *
  * Off until the person allows it on the Mac itself: turning it on asks there, never only in Mate, so
  * nothing in the container can allow it. An opened app is the person's own app, not held to the
- * Mate's folder, which is what the question says. macOS then asks for Accessibility and Screen
- * Recording for `node`, the program's own copy of it, whose signature keeps them across updates.
+ * Mate's folder, which is what the question says. macOS then asks for two permissions for the app that
+ * started the program (`macApp.ts`), and keeps them across updates.
  *
  * @module computer/host/apps
  */
@@ -17,8 +17,9 @@ import type * as NodeStream from "node:stream";
 
 import type { ZeropsComputerApps } from "@t3tools/contracts";
 
+import packedTools from "../connector/tools.tgz";
 import { END, ERR, OUT, piece } from "../wire.ts";
-import { WINDOW_STREAM_SOURCE } from "./windowStream.ts";
+import { APP_NAME } from "./macApp.ts";
 
 export const AGENT_DEVICE_VERSION = "0.21.24";
 /** Seconds since the last keyboard or mouse input after which the Mac counts as free. */
@@ -28,7 +29,22 @@ const NOT_ALLOWED_EXIT = 77;
 /** The word that goes ahead while the person works, with their say-so. */
 export const WHILE_IN_USE = "--while-in-use";
 
-const PERMISSIONS = ["Accessibility", "Screen Recording"] as const;
+/** What an app needs: `control` reads and presses its window, `screen` pictures it. */
+type Permission = "control" | "screen";
+const PERMISSIONS: ReadonlyArray<Permission> = ["control", "screen"];
+const PERMISSION_WAIT_MS = 5 * 60_000;
+
+/** The list in this Mac's Privacy & Security settings where the person turns a permission on. */
+export const listOf = (permission: Permission, version: string): string => {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  if (permission === "screen") {
+    return major >= 15 ? "Screen & System Audio Recording" : "Screen Recording";
+  }
+  if (major < 27) return "Accessibility";
+  return major === 27 && minor < 3
+    ? "Device Control and Data Access"
+    : "System & App Protection Override";
+};
 /** agent-device commands that move nothing on screen, so they run while the person works. */
 const MOVES_NOTHING = new Set([
   "apps",
@@ -120,20 +136,19 @@ export const openedApp = (args: ReadonlyArray<string>): string | undefined => {
   return undefined;
 };
 
-/** What macOS withholds, from what a try of each did: a snapshot with nothing in it, a refused picture. */
-export const missingPermissions = (tried: {
-  readonly nodes: number;
-  readonly pictured: boolean;
-}): ReadonlyArray<string> =>
-  PERMISSIONS.filter((permission) =>
-    permission === "Accessibility" ? tried.nodes === 0 : !tried.pictured,
-  );
+/** What macOS withholds, from what `permissions` prints. */
+export const withheldIn = (said: string): ReadonlyArray<Permission> =>
+  PERMISSIONS.filter((permission) => !said.split("\n").includes(`${permission} yes`));
 
 export interface AppsOptions {
   /** The program's own folder on this Mac. */
   readonly root: string;
   readonly node: string;
   readonly path: string;
+  /** What macOS calls the program in its questions and lists. */
+  readonly listedAs: string;
+  /** This Mac's macOS version. */
+  readonly version: string;
   readonly allowed: boolean;
   /** Keeps the person's answer. */
   readonly keep: (allowed: boolean) => void;
@@ -145,23 +160,25 @@ export const makeApps = (options: AppsOptions) => {
   const state = NodePath.join(dir, "state");
   const modules = NodePath.join(dir, "node_modules", "agent-device");
   const cli = NodePath.join(modules, "bin", "agent-device.mjs");
-  const streamer = NodePath.join(dir, "window-stream");
+  const tools = NodePath.join(dir, "tools");
+  const streamer = NodePath.join(tools, "window-stream");
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     PATH: options.path,
     AGENT_DEVICE_STATE_DIR: state,
     AGENT_DEVICE_MACOS_APP_BACKEND: "native",
+    AGENT_DEVICE_MACOS_HELPER_BIN: NodePath.join(tools, "agent-device-macos-helper"),
   };
   let status: ZeropsComputerApps = options.allowed ? "blocked" : "off";
-  // Until the first try says otherwise, macOS is not taken to have let it.
-  let missing: ReadonlyArray<string> = options.allowed ? PERMISSIONS : [];
+  // Until macOS answers, it is not taken to have let it.
+  let missing: ReadonlyArray<Permission> = options.allowed ? PERMISSIONS : [];
   let daemon: NodeChildProcess.ChildProcess | undefined;
   let app: string | undefined;
   let lastDrive = 0;
   /** One change of mind at a time: a newer one ends what an older one still waits for. */
   let turn = 0;
 
-  const say = (next: ZeropsComputerApps, withheld: ReadonlyArray<string> = []) => {
+  const say = (next: ZeropsComputerApps, withheld: ReadonlyArray<Permission> = []) => {
     if (next === status && withheld.join() === missing.join()) return;
     status = next;
     missing = withheld;
@@ -199,20 +216,20 @@ export const makeApps = (options: AppsOptions) => {
     }
   };
 
-  /** Tries both permissions on the app in front, so nothing moves. */
-  const withheld = async (): Promise<ReadonlyArray<string>> => {
-    const device = (...args: string[]) => output(options.node, [cli, ...args], env);
-    const picture = NodePath.join(dir, "try.png");
-    await device("open", "--platform", "macos", "--surface", "frontmost-app");
-    const snapshot = await device("snapshot", "--platform", "macos");
-    const pictured = await device("screenshot", picture, "--platform", "macos");
-    await device("close", "--platform", "macos");
-    NodeFS.rmSync(picture, { force: true });
-    return missingPermissions({
-      nodes: Number(/^Snapshot:\s+(\d+)/m.exec(snapshot.stdout)?.[1] ?? 0),
-      pictured: pictured.ok,
-    });
+  /** What macOS withholds now; with `asked`, the person is asked for that one first. */
+  const withheld = async (asked?: Permission): Promise<ReadonlyArray<Permission>> => {
+    const { stdout } = await output(
+      NodePath.join(tools, "permissions"),
+      asked === undefined ? [] : [asked],
+    );
+    return withheldIn(stdout);
   };
+
+  /**
+   * Ends the question macOS still shows after its permission was given in the list. While one stands
+   * open, macOS neither asks the next one nor puts the app in the next list.
+   */
+  const closeQuestion = () => output("/usr/bin/killall", ["universalAccessAuthWarn"]);
 
   const prepare = async () => {
     NodeFS.mkdirSync(state, { recursive: true });
@@ -242,40 +259,45 @@ export const makeApps = (options: AppsOptions) => {
         300_000,
       );
     }
-    // The smooth window needs Apple's compiler; without it the slower capture shows it. xcode-select
-    // first: xcrun on a Mac without the tools offers to install them on screen.
-    const tools = await output("/usr/bin/xcode-select", ["-p"]);
-    if (!NodeFS.existsSync(streamer) && tools.ok && NodeFS.existsSync(tools.stdout.trim())) {
-      const source = NodePath.join(dir, "window-stream.swift");
-      NodeFS.writeFileSync(source, WINDOW_STREAM_SOURCE);
-      await output("/usr/bin/xcrun", ["swiftc", "-O", "-o", streamer, source], env, 300_000);
-    }
+    NodeFS.mkdirSync(tools, { recursive: true });
+    NodeChildProcess.spawnSync("/usr/bin/tar", ["-xzf", "-", "-C", tools], {
+      input: Buffer.from(packedTools, "base64"),
+    });
   };
 
-  /** Brings it up for an allowed Mac, and says what macOS still withholds. */
+  /**
+   * Brings it up for an allowed Mac. With `waits` the person is at it: macOS asks them for one
+   * permission after the other, each beside its list. Without, what is missing is only said.
+   */
   const bringUp = async (mine: number, waits: boolean) => {
     await prepare();
     if (mine !== turn) return;
+    let lacking = await withheld();
+    let asked: Permission | undefined;
+    const until = waits ? Date.now() + PERMISSION_WAIT_MS : 0;
+    while (Date.now() < until) {
+      const [next] = lacking;
+      if (mine !== turn) break;
+      if (asked !== undefined && next !== asked) await closeQuestion();
+      if (next === undefined) break;
+      say("blocked", lacking);
+      if (next !== asked) {
+        asked = next;
+        const pane = next === "control" ? "Privacy_Accessibility" : "Privacy_ScreenCapture";
+        await output("/usr/bin/open", [
+          `x-apple.systempreferences:com.apple.preference.security?${pane}`,
+        ]);
+        lacking = await withheld(next);
+      } else {
+        await sleep(2_000);
+        lacking = await withheld();
+      }
+    }
+    if (mine !== turn) return;
+    if (lacking.length > 0) return say("blocked", lacking);
     startDaemon();
     await daemonUp();
-    let lacking = await withheld();
-    for (let tries = 0; waits && lacking.length > 0 && mine === turn && tries < 30; tries++) {
-      if (tries === 0) {
-        for (const pane of ["Privacy_ScreenCapture", "Privacy_Accessibility"]) {
-          await output("/usr/bin/open", [
-            `x-apple.systempreferences:com.apple.preference.security?${pane}`,
-          ]);
-        }
-      }
-      say("blocked", lacking);
-      await sleep(10_000);
-      // Screen Recording reaches a process only once it starts again.
-      stopDaemon();
-      startDaemon();
-      await daemonUp();
-      lacking = await withheld();
-    }
-    if (mine === turn) say(lacking.length === 0 ? "on" : "blocked", lacking);
+    if (mine === turn) say("on");
   };
 
   const ask = async (): Promise<boolean> => {
@@ -285,7 +307,7 @@ export const makeApps = (options: AppsOptions) => {
       "/usr/bin/osascript",
       [
         "-e",
-        `display dialog ${JSON.stringify(words)} with title "Zerops Mate" buttons {"Don't Allow", "Allow"} default button "Don't Allow" giving up after 120`,
+        `display dialog ${JSON.stringify(words)} with title "${APP_NAME}" buttons {"Don't Allow", "Allow"} default button "Don't Allow" giving up after 120`,
       ],
       undefined,
       130_000,
@@ -322,11 +344,13 @@ export const makeApps = (options: AppsOptions) => {
     return personWorking(idleSeconds(stdout), Math.floor(Date.now() / 1000), lastDrive);
   };
 
+  const lists = () => missing.map((permission) => listOf(permission, options.version));
+
   const refused = (): string | undefined =>
     status === "on"
       ? undefined
       : status === "blocked"
-        ? `macOS has not let node use ${missing.join(" and ") || "apps"} yet. The person turns it on in System Settings > Privacy & Security, then presses "Check again" in Your computers.`
+        ? `macOS has not let ${options.listedAs} use apps yet. The person turns it on under ${lists().join(" and ")} in System Settings > Privacy & Security, then presses "Check again" in Your computers.`
         : 'The person has not allowed seeing and using apps on this Mac. Ask them to turn on "See and use apps" in Your computers, in the side panel. Renders, builds and a headless browser need none of it.';
 
   /** Runs one command for the Mate, telling its output in pieces to `to`. */
@@ -362,7 +386,7 @@ export const makeApps = (options: AppsOptions) => {
   };
 
   return {
-    state: () => ({ apps: status, missing, app }),
+    state: () => ({ apps: status, missing: lists(), app }),
     setAllowed,
     inUse,
     streamer: () => (NodeFS.existsSync(streamer) ? streamer : undefined),
