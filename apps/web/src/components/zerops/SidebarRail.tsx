@@ -32,7 +32,7 @@ import {
 import { leadReading } from "@t3tools/client-runtime/zerops/groupLead";
 import { Link } from "@tanstack/react-router";
 import { CirclePlusIcon, PanelLeftOpenIcon } from "lucide-react";
-import { useMemo, type ComponentProps, type ReactNode } from "react";
+import { useMemo, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import {
@@ -394,8 +394,31 @@ const RAIL_LOOK = {
   kid: "grid h-10 w-11 place-items-center rounded-control transition-colors duration-150 ease-out-strong group-hover/rail:bg-(--menu-rail-hover) group-hover/rail:[--menu-ground:var(--menu-rail-hover)] group-data-current/rail:bg-sidebar-row-active group-data-current/rail:[--menu-ground:var(--color-sidebar-row-active)] motion-reduce:transition-none",
 } as const;
 
-/** A tile's name under its face: one line, cut where the tile ends. */
-const RAIL_NAME_CLASS = "w-full truncate text-center text-caption font-medium";
+/**
+ * A name wider than its tile fades at both edges: its first letter is dimmed, never lost, and its
+ * end runs out. `100%` is the name's own width and `100cqi` the tile's, so a name that fits is
+ * drawn whole.
+ */
+const RAIL_NAME_FADE = {
+  "--over": "max(0px, 100% - 100cqi)",
+  maskImage:
+    "linear-gradient(to right, color-mix(in srgb, currentColor 35%, transparent), currentColor min(var(--over) * 4, 12px), currentColor calc(100% - var(--over) - min(var(--over) * 4, 16px)), transparent calc(100% - var(--over)))",
+} as CSSProperties;
+
+/** A tile's name under its face: one line, centred, faded where the tile ends. */
+function RailName({ children }: { readonly children: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="@container -mx-0.5 flex w-17 justify-center-safe overflow-hidden text-caption font-medium"
+      data-zerops-surface="sidebar-rail-name"
+    >
+      <span className="flex-none whitespace-nowrap" style={RAIL_NAME_FADE}>
+        {children}
+      </span>
+    </span>
+  );
+}
 
 /** A rail press: the kit's bare press around its look, which keys its hover and current on it. */
 function RailControl({
@@ -495,13 +518,7 @@ function RailTileView({
           tip={<RailTip line={projectName} name={member.name} />}
         >
           <RailComingFace coming={tile} />
-          <span
-            aria-hidden="true"
-            className={RAIL_NAME_CLASS}
-            data-zerops-surface="sidebar-rail-name"
-          >
-            {projectName.length > 0 ? projectName : member.name}
-          </span>
+          <RailName>{projectName.length > 0 ? projectName : member.name}</RailName>
         </RailControl>
       </div>
     );
@@ -527,13 +544,7 @@ function RailTileView({
           tip={<RailMateTip mate={mate} />}
         >
           <RailFace mate={mate} />
-          <span
-            aria-hidden="true"
-            className={RAIL_NAME_CLASS}
-            data-zerops-surface="sidebar-rail-name"
-          >
-            {name}
-          </span>
+          <RailName>{name}</RailName>
         </RailControl>
       </div>
     );
@@ -595,13 +606,7 @@ function RailTileView({
           />
           <RailDotMark dot={tile.dot} />
         </span>
-        <span
-          aria-hidden="true"
-          className={RAIL_NAME_CLASS}
-          data-zerops-surface="sidebar-rail-name"
-        >
-          {name}
-        </span>
+        <RailName>{name}</RailName>
       </RailControl>
       {tile.open
         ? tile.mates.map((mate) => {
