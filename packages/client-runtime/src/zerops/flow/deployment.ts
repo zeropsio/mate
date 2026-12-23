@@ -630,6 +630,8 @@ export interface StopView {
   readonly line: string;
   /** What runs there, when anything is known to; the menu spells it out. */
   readonly version: DeployedVersion | undefined;
+  /** A deploy builds over what already runs there, which serves meanwhile. */
+  readonly overRunning?: true;
   /** When what runs there started running, where the platform says it runs and says when. */
   readonly activatedAt: string | null;
   /** How long the line waits before it shows: a quick answer never flickers a placeholder. */
@@ -772,13 +774,14 @@ export function stopView(input: {
     return runningView(deployment.value, row);
   // A build runs now: what it builds is the stop's answer, whatever the row read before it.
   if (deployment.state === "known" && deployment.value.kind === "deploying") {
-    const { version } = deployment.value;
+    const { version, previous } = deployment.value;
     const word = deployWord("pending") ?? RUNNING_WORD;
     return {
       tone: "pending",
       word,
       line: version.label ?? word,
       version: version.label === undefined ? undefined : version,
+      ...(previous?.kind === "running" ? { overRunning: true as const } : {}),
       activatedAt: null,
       afterMs: 0,
     };

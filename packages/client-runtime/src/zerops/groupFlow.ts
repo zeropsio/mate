@@ -405,7 +405,8 @@ function withBeingMade(stop: GroupFlowStop, input: GroupFlowStopInput): GroupFlo
     birth: stop.birth,
     firstDeploy: stop.firstDeploy,
     deploying: stop.state === "deploying",
-    deployed: stop.state === "deployed",
+    // A deploy over what already runs is the running Stage's, never its making.
+    deployed: stop.state === "deployed" || stop.activeWhileDeploying !== undefined,
   });
   return made === undefined ? stop : { ...stop, beingMade: made };
 }

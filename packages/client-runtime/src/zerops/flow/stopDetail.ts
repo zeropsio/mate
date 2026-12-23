@@ -238,7 +238,8 @@ export function stopVerdict(input: {
           birth: input.birth,
           firstDeploy: input.firstDeploy,
           deploying: view.tone === "pending",
-          deployed: view.version !== undefined && view.tone !== "pending",
+          deployed:
+            view.overRunning === true || (view.version !== undefined && view.tone !== "pending"),
         })
       : undefined;
   if (made !== undefined)

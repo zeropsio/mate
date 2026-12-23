@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
-import type { Deployment } from "./flow/deployment.ts";
+import { type Deployment, stopView } from "./flow/deployment.ts";
+import { stopVerdict } from "./flow/stopDetail.ts";
 import { type GroupFlowInput, groupFlow } from "./groupFlow.ts";
 import type { Shown } from "./knowledge/known.ts";
 
@@ -70,6 +71,35 @@ const lacks = {
   ],
   restarting: false,
 };
+
+// witness: packages/client-runtime/src/zerops/groupFlow.ts | deployed: stop.state === "deployed" || stop.activeWhileDeploying !== undefined, → deployed: stop.state === "deployed",
+it("ZV-STAGE-REDEPLOY: A Stage that runs and takes a merge says it deploys, in its row and on its page, and only its first deploy is its making; breaks: after every merge the menu, the card and the Stage's page say Setting up Stage…", () => {
+  const version = {
+    name: undefined,
+    commit: undefined,
+    sha: undefined,
+    taggedBy: undefined,
+    label: "a2870c8",
+  };
+  const said = (previous: Extract<Deployment, { kind: "deploying" }>["previous"]) => {
+    const deployment = known({ kind: "deploying", version, previous });
+    const verdict = stopVerdict({
+      tier: "stage",
+      view: stopView({ deployment, row: undefined, nowMs: 0 }),
+      releasing: undefined,
+      failed: [],
+      waiting: 0,
+      waitingAtLeast: false,
+    } as unknown as Parameters<typeof stopVerdict>[0]);
+    const stop = groupFlow({
+      ...base,
+      stops: [{ ...production(deployment), id: "stage-1", tier: "stage" }],
+    }).stages[0];
+    return [stop?.beingMade !== undefined, verdict.settingUp === true];
+  };
+  expect(said({ kind: "running", version, activatedAt: null })).toEqual([false, false]);
+  expect(said({ kind: "none" })).toEqual([true, true]);
+});
 
 // witness: packages/client-runtime/src/zerops/groupFlow.ts | if (stop.state === "deploying" || input.projectStatus === "STOPPED") return stop; → if (input.projectStatus === "STOPPED") return stop;
 it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, except while a deploy runs there or its project is stopped, which are said first; breaks: a Stage reads as missing a value while the merge that brings it still deploys", () => {
