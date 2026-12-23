@@ -36,14 +36,23 @@ const OUTSIDE_LOADS = [
 const outsideLoadsIn = (text: string) =>
   OUTSIDE_LOADS.reduce((count, pattern) => count + (text.match(pattern)?.length ?? 0), 0);
 
-/**
- * What a link of the design leaves out, as the person is told before they make it: how many things
- * its screens' texts load from other sites, which show nowhere at a link.
- */
-export function linkLeaves(texts: Iterable<string>): number {
+/** What a design's link leaves out, as the person is told before they make it; its fonts all come. */
+export interface LinkLeaves {
+  /** How many things its screens load from other sites, which show nowhere at a link. */
+  readonly outside: number;
+  /** How many of its screens hold a form: a form sends nothing there, as in Play. */
+  readonly forms: number;
+}
+
+/** What a link of the design leaves out, from its screens' texts. */
+export function linkLeaves(texts: Iterable<string>): LinkLeaves {
   let outside = 0;
-  for (const text of texts) outside += outsideLoadsIn(text);
-  return outside;
+  let forms = 0;
+  for (const text of texts) {
+    outside += outsideLoadsIn(text);
+    if (/<form\b/iu.test(text)) forms += 1;
+  }
+  return { outside, forms };
 }
 
 /** A number of bytes rounded up to a whole four, as sfnt and woff tables are laid. */

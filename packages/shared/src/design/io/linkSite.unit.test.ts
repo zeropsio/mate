@@ -86,14 +86,14 @@ it("DIO-SFNTWOFF: A TrueType font becomes a WOFF whose tables, unpacked, are the
   expect(sfntToWoff(encoder.encode("no font at all"))).toBeNull();
 });
 
-// witness: packages/shared/src/design/io/linkSite.ts | for (const text of texts) outside += outsideLoadsIn(text); → for (const text of texts) outside += 0;
-it("DIO-LINKLEAVES: Before a design's link is made, it says how many things its screens load from other sites, while its own pictures and a link to another site are none of them; breaks: the person learns only at the link that a picture from the web is missing, or is warned about a plain link", () => {
+// witness: packages/shared/src/design/io/linkSite.ts |     outside += outsideLoadsIn(text); →     outside += 0;
+it("DIO-LINKLEAVES: Before a design's link is made, it says how many things its screens load from other sites, while its own pictures and a link to another site are none of them, and how many screens hold a form; breaks: the person learns only at the link that a picture from the web is missing, or is warned about a plain link", () => {
   expect(
     linkLeaves([
-      '<img src="https://images.example.com/a.jpg"><img src="assets/hero.png"><a href="https://example.com">site</a>',
+      '<img src="https://images.example.com/a.jpg"><img src="assets/hero.png"><a href="https://example.com">site</a><form action="/order"></form>',
       '@import url("https://fonts.example.com/css?family=Inter"); .x{background:url(https://cdn.example.com/b.png)}',
     ]),
-  ).toBe(3);
+  ).toEqual({ outside: 3, forms: 1 });
 });
 
 // witness: packages/shared/src/design/io/linkSite.ts |   const woff = sfntToWoff(data); →   const woff = null;

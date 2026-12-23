@@ -1,52 +1,80 @@
 /**
- * A design handed on without the Mate: one folder (a zip) that works from disk. Every screen is a
- * page with its compiled CSS (fonts inside), its pictures as files under `assets/`, and the
- * prototype's presses working as in Play (a link or `data-go` goes to the screen, back returns,
- * `data-open` opens a screen over it, `data-close` closes it); `index.html` lists the screens to
- * click through, the slides' order first.
+ * A design handed on without the Mate: one folder (a zip) that works from disk, or at a public
+ * link. Every screen is the page Play runs (`composeScreen`), the design's own scripts, shaders
+ * and scripts by name in it, but for the press runtime: here a link or `data-go` goes to the
+ * screen's page, back returns, `data-open` opens a screen over it, `data-close` closes it, and a
+ * form sends nothing, as in Play. Its pictures are files under `assets/`, Tailwind's browser build
+ * one file beside them. `index.html` is the design whole, for somebody who was sent it: its pages
+ * as sheets in their own shapes at one scale, a phone's page beside its desktop one under its sign
+ * and a page's versions with it (`siteSets`), and Play, which starts at the first. Every page
+ * carries a way to the page before it, the one after it and back to them all, so nobody needs the
+ * browser's back. The index stands as plain HTML and CSS.
  */
 import { zipSync } from "fflate";
 
-import { htmlFile } from "./htmlOut.ts";
+import { desktopOf, deviceHeight, versionOfFile } from "../format.ts";
 
 export interface SiteScreen {
   readonly file: string;
   readonly title: string;
-  /** Its `<body>`, whole, as the browser drew it: pictures named by their addresses there. */
-  readonly body: string;
-  readonly css: string;
-  readonly theme: string | null;
-  /** A small picture of it for the index; none leaves the index without. */
-  readonly preview: Uint8Array | null;
+  /**
+   * Its page as Play composes it, every design file inside as data, Tailwind named as
+   * `TAILWIND_FILE`, no press runtime of its own: the folder puts its own in.
+   */
+  readonly page: string;
+  /**
+   * Its picture for the index, down to its fold and twice as wide as a sheet is ever drawn there
+   * (`sheetMostPx`); none leaves the index without. `ground`: the colour its page stands on at
+   * the picture's foot, where the page goes on under it: the sheet fades into it.
+   */
+  readonly preview: {
+    readonly bytes: Uint8Array;
+    /** `webp`, `png`. */
+    readonly extension: string;
+    readonly ground?: string | null;
+  } | null;
   /** Its own size, for when it opens over another: its height null when it names none. */
   readonly size?: { readonly width: number; readonly height: number | null };
 }
 
-export interface SitePicture {
-  /** Its address in the screens' markup. */
-  readonly url: string;
-  readonly bytes: Uint8Array;
-  /** `png`, `jpg`, `webp`, `gif`, `svg`… */
-  readonly extension: string;
-}
+/** Where a page of the folder finds Tailwind's browser build, which compiles its classes there. */
+export const TAILWIND_FILE = "assets/tailwind.js";
 
 /**
- * The script every page carries: the prototype's presses, from disk, with nothing else. `SIZES`
- * holds each screen's own size, which one opened over another takes.
+ * The press runtime every page carries, read as Play reads a press: before the page's own, a
+ * link to a screen or `data-go` goes to that screen's page, a place on the page (`#cakes`)
+ * scrolls there, back returns, `data-open` opens a screen over it and `data-close` closes it; a
+ * form sends nothing. `SIZES` holds each screen's own size, which one opened over another takes.
  */
-const PRESSES = `addEventListener("click", (event) => {
-  const press = event.target instanceof Element ? event.target.closest("[data-go], [data-open], [data-close]") : null;
+const PRESSES = `const screenOf = (way) => {
+  const name = way.trim().replace(/^[.][/]/, "");
+  if (SIZES[name]) return name;
+  if (SIZES[name + ".html"]) return name + ".html";
+  return null;
+};
+addEventListener("click", (event) => {
+  const press = event.target instanceof Element ? event.target.closest("a[href], [data-go], [data-open], [data-close]") : null;
   if (!press) return;
-  event.preventDefault();
-  const go = press.getAttribute("data-go");
+  const href = press.localName === "a" ? press.getAttribute("href") : null;
+  const go = press.getAttribute("data-go") ?? href;
   const open = press.getAttribute("data-open");
+  const place = go !== null && go.trim().startsWith("#") ? decodeURIComponent(go.trim().slice(1)) : null;
+  // A link out of the design is the browser's own.
+  if (href !== null && !press.hasAttribute("data-go") && open === null && !press.hasAttribute("data-close") && place === null && screenOf(href) === null) return;
+  event.preventDefault();
   if (press.hasAttribute("data-close")) { parent.postMessage("design-close", "*"); return; }
+  if (place !== null) {
+    const target = place === "" ? null : document.getElementById(place) || document.querySelector('[name="' + CSS.escape(place) + '"]');
+    if (place === "") scrollTo({ top: 0, behavior: "smooth" });
+    else if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
   if (open) {
     const ground = document.createElement("div");
     ground.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:rgb(0 0 0 / 0.35)";
     const frame = document.createElement("iframe");
-    frame.src = open;
-    const size = SIZES[open] || SIZES[open + ".html"] || [480, 480];
+    frame.src = screenOf(open) || open;
+    const size = SIZES[screenOf(open)] || [480, 480];
     frame.style.cssText = "border:0;border-radius:12px;background:#fff;width:min(90vw," + size[0] + "px);height:min(90vh," + (size[1] || 480) + "px);box-shadow:0 20px 60px rgb(0 0 0 / 0.3)";
     ground.append(frame);
     const close = () => ground.remove();
@@ -56,34 +84,128 @@ const PRESSES = `addEventListener("click", (event) => {
     return;
   }
   if (go === "back") history.back();
-  else if (go) location.href = go.endsWith(".html") ? go : go + ".html";
-});`;
+  else if (go) location.href = screenOf(go) || go;
+}, true);
+addEventListener("submit", (event) => event.preventDefault(), true);`;
 
 const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const escapeAttribute = (text: string) => escapeText(text).replaceAll('"', "&quot;");
 
+/** A picture inside a page as data (as the export puts it in): its kind and its bytes. */
+const PICTURE_DATA = /data:image\/([\w.+-]+);base64,([A-Za-z0-9+/=]+)/gu;
+
+const bytesOf = (base64: string) => {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at);
+  return bytes;
+};
+
+const DESKTOP_PX = 1440;
+
+/**
+ * The index's sets: a page with what belongs to it, in the order of the pages given. A desktop
+ * page's phone or tablet page stands right after it, and a page's versions after those, each with
+ * its own phone's page; a page whose desktop one or first version is not among them leads a set of
+ * its own.
+ */
+export function siteSets(files: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<string>> {
+  const present = new Set(files);
+  const desktop = (file: string) => desktopOf(file, present) ?? file;
+  const lead = (file: string) => {
+    const base = versionOfFile(desktop(file))?.base;
+    return base !== undefined && present.has(base) ? base : desktop(file);
+  };
+  const sets = new Map<string, string[]>();
+  for (const file of files) sets.set(lead(file), [...(sets.get(lead(file)) ?? []), file]);
+  const rank = (file: string) =>
+    (versionOfFile(desktop(file))?.n ?? 1) * 2 + (desktop(file) === file ? 0 : 1);
+  return [...sets.values()].map((set) => set.toSorted((a, b) => rank(a) - rank(b)));
+}
+
+/**
+ * The widest a desktop page's sheet is drawn in the index of these pages, in px; its picture is
+ * twice that. A design of one page or two stands large, since it is all there is to see; one of
+ * many stands as on the canvas, four across a laptop.
+ */
+export const sheetMostPx = (files: ReadonlyArray<string>): number => {
+  const sets = siteSets(files).length;
+  return sets <= 2 ? 640 : sets <= 4 ? 480 : 360;
+};
+
+const SIGN = {
+  phone:
+    '<svg viewBox="0 0 24 24" aria-label="Phone page"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>',
+  tablet:
+    '<svg viewBox="0 0 24 24" aria-label="Tablet page"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M12 18h.01"/></svg>',
+};
+
+/** The index's own look: light and dark by the visitor's setting, down to a phone's width. */
+const indexStyle = (most: number) => `
+  :root { color-scheme: light dark; --ground: #fafaf9; --ink: #18181b; --quiet: #71717a; --line: rgb(0 0 0 / 0.1); --pad: 56px; --gap: 12px; --most: ${most / DESKTOP_PX}px; }
+  @media (prefers-color-scheme: dark) { :root { --ground: #0c0c0d; --ink: #f4f4f5; --quiet: #a1a1aa; --line: rgb(255 255 255 / 0.14); } }
+  /* Between a laptop and a phone two desktop pages stand side by side; on a phone one fills it. */
+  @media (max-width: 960px) { :root { --pad: 32px; --most: calc((100vw - 2 * var(--pad) - 44px) / ${DESKTOP_PX * 2}); } }
+  @media (max-width: 720px) { :root { --pad: 20px; --most: ${most / DESKTOP_PX}px; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 48px var(--pad) 96px; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--ground); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin: 0 0 40px; }
+  h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+  .play { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px 0 14px; border-radius: 999px; background: var(--ink); color: var(--ground); font-weight: 500; text-decoration: none; transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .play::before { content: ""; border-style: solid; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
+  .play:active { transform: scale(0.97); }
+  .pages { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 44px; }
+  .set { display: flex; align-items: flex-end; gap: var(--gap); --s: min(var(--most), (100vw - 2 * var(--pad) - var(--gaps)) / var(--gw)); }
+  /* A name wider than its narrow sheet (a phone's page) is not cut: its sheet has that room. */
+  .set a { display: flex; flex-direction: column; gap: 8px; min-width: calc(var(--w) * var(--s)); color: inherit; text-decoration: none; }
+  .pic { position: relative; display: block; width: calc(var(--w) * var(--s)); aspect-ratio: var(--w) / var(--h); overflow: hidden; border-radius: 8px; background: rgb(128 128 128 / 0.12); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 28px -16px rgb(0 0 0 / 0.28); transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+  .pic::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); }
+  .pic[data-on]::after { content: ""; position: absolute; inset: auto 0 0; height: 10%; background: linear-gradient(to bottom, transparent, var(--on)); }
+  .set a:hover .pic, .set a:focus-visible .pic { transform: translateY(-2px); }
+  .name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--quiet); }
+  .name span { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  @media (prefers-reduced-motion: reduce) { .play, .pic { transition: none; } }
+`;
+
+/**
+ * The way every page carries, at its foot: to the pages together, the page before it and the one
+ * after, with its own name between. Not in a page opened over another (`data-open`), which has its
+ * own way back.
+ */
+const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
+  const link = (to: SiteScreen | undefined, words: string, mark: string) =>
+    to === undefined
+      ? `<span aria-hidden="true">${mark}</span>`
+      : `<a href="${escapeAttribute(to.file)}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
+  return `<nav id="design-way" aria-label="This design"><style>#design-way{position:fixed;left:50%;bottom:14px;z-index:2147483646;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;transform:translateX(-50%);background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}#design-way a,#design-way span{display:grid;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}#design-way a:hover{background:rgb(255 255 255 / 0.14)}#design-way span[aria-hidden]{opacity:0.35}#design-way b{max-width:40vw;overflow:hidden;text-overflow:ellipsis;font-weight:500}</style><a href="index.html">All pages</a>${link(screens[index - 1], "The page before", "‹")}<span><b>${escapeText(screens[index]!.title)}</b></span>${link(screens[index + 1], "The next page", "›")}</nav><script>if (top !== self) document.getElementById("design-way").remove();</script>`;
+};
+
 /** Every file of the folder by its path in it. */
 export function siteFiles(input: {
   readonly name: string;
   readonly screens: ReadonlyArray<SiteScreen>;
-  readonly pictures: ReadonlyArray<SitePicture>;
+  /** Tailwind's browser build, which each page loads from `TAILWIND_FILE`. */
+  readonly tailwind: Uint8Array;
 }): ReadonlyMap<string, Uint8Array> {
   const encoder = new TextEncoder();
   const files = new Map<string, Uint8Array>();
-  // Each picture once, under a name of its place in the list.
+  files.set(TAILWIND_FILE, input.tailwind);
+  // Each picture once, under a name of its place: the same picture in every page is one file.
   const named = new Map<string, string>();
-  input.pictures.forEach((picture, index) => {
-    if (named.has(picture.url)) return;
-    const file = `assets/picture-${index + 1}.${picture.extension}`;
-    named.set(picture.url, file);
-    files.set(file, picture.bytes);
-  });
-  const local = (text: string) => {
-    let out = text;
-    for (const [url, file] of named) out = out.replaceAll(url, file);
-    return out;
-  };
+  const local = (text: string) =>
+    text.replace(PICTURE_DATA, (whole, kind: string, base64: string) => {
+      let file = named.get(whole);
+      if (file === undefined) {
+        const extension = kind.replace("jpeg", "jpg").replace("svg+xml", "svg");
+        file = `assets/picture-${String(named.size + 1)}.${extension}`;
+        named.set(whole, file);
+        files.set(file, bytesOf(base64));
+      }
+      return file;
+    });
   const sizes = JSON.stringify(
     Object.fromEntries(
       input.screens.map((screen) => [
@@ -92,31 +214,50 @@ export function siteFiles(input: {
       ]),
     ),
   );
-  for (const screen of input.screens) {
-    // The page runs nothing of the design's own; the presses' script goes in after.
-    const page = htmlFile({
-      title: screen.title,
-      css: local(screen.css),
-      body: local(screen.body),
-      theme: screen.theme,
-    }).replace(
+  const previewOf = (screen: SiteScreen) =>
+    screen.preview === null
+      ? null
+      : `previews/${screen.file.replace(/\.html$/u, "")}.${screen.preview.extension}`;
+  input.screens.forEach((screen, index) => {
+    // The page as Play runs it; the folder's press runtime and its way go in after its own scripts.
+    const page = local(screen.page).replace(
       /<\/body>(?![\s\S]*<\/body>)/u,
-      `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\n${PRESSES}</script></body>`,
+      `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\n${PRESSES}</script>${wayOf(input.screens, index)}</body>`,
     );
     files.set(screen.file, encoder.encode(page));
-    if (screen.preview)
-      files.set(`previews/${screen.file.replace(/\.html$/u, ".png")}`, screen.preview);
-  }
-  const cards = input.screens
-    .map(
-      (screen) =>
-        `    <li><a href="${escapeAttribute(screen.file)}">${
-          screen.preview
-            ? `<img src="previews/${escapeAttribute(screen.file.replace(/\.html$/u, ".png"))}" alt="">`
-            : ""
-        }<span>${escapeText(screen.title)}</span></a></li>`,
-    )
+    const preview = previewOf(screen);
+    if (preview !== null && screen.preview !== null) files.set(preview, screen.preview.bytes);
+  });
+  const byFile = new Map(input.screens.map((screen) => [screen.file, screen]));
+  const present = new Set(byFile.keys());
+  const sheet = (file: string) => {
+    const screen = byFile.get(file)!;
+    const width = screen.size?.width ?? DESKTOP_PX;
+    // Its own shape down to its device's fold, as a sheet stands everywhere.
+    const height = Math.min(screen.size?.height ?? deviceHeight(width), deviceHeight(width));
+    const preview = previewOf(screen);
+    const of = desktopOf(file, present);
+    const on = screen.preview?.ground ?? null;
+    return `<a href="${escapeAttribute(file)}" style="--w:${width};--h:${height}"><span class="pic"${
+      on === null ? "" : ` data-on style="--on:${escapeAttribute(on)}"`
+    }>${
+      preview === null ? "" : `<img src="${escapeAttribute(preview)}" alt="" loading="lazy">`
+    }</span><span class="name">${
+      of === null ? "" : /-tablet\.html?$/iu.test(file) ? SIGN.tablet : SIGN.phone
+    }<span>${escapeText((of === null ? screen : byFile.get(of)!).title)}</span></span></a>`;
+  };
+  const sets = siteSets(input.screens.map((screen) => screen.file))
+    .map((set) => {
+      const widths = set.reduce(
+        (sum, file) => sum + (byFile.get(file)!.size?.width ?? DESKTOP_PX),
+        0,
+      );
+      return `    <div class="set" style="--gw:${widths};--gaps:${(set.length - 1) * 12}px">\n${set
+        .map((file) => `      ${sheet(file)}`)
+        .join("\n")}\n    </div>`;
+    })
     .join("\n");
+  const first = input.screens[0];
   files.set(
     "index.html",
     encoder.encode(`<!doctype html>
@@ -125,20 +266,15 @@ export function siteFiles(input: {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeText(input.name)}</title>
-<style>
-  body { margin: 0; padding: 48px; font: 15px/1.5 system-ui, sans-serif; background: #f4f4f5; color: #18181b; }
-  h1 { margin: 0 0 32px; font-size: 22px; font-weight: 600; }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 24px; }
-  a { display: flex; flex-direction: column; gap: 10px; color: inherit; text-decoration: none; }
-  img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
-  a:hover img { box-shadow: 0 0 0 2px #18181b; }
-</style>
+<style>${indexStyle(sheetMostPx(input.screens.map((screen) => screen.file)))}</style>
 </head>
 <body>
-  <h1>${escapeText(input.name)}</h1>
-  <ul>
-${cards}
-  </ul>
+  <header>
+    <h1>${escapeText(input.name)}</h1>
+${first === undefined ? "" : `    <a class="play" href="${escapeAttribute(first.file)}">Play</a>\n`}  </header>
+  <main class="pages">
+${sets}
+  </main>
 </body>
 </html>
 `),
