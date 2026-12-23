@@ -500,7 +500,7 @@ function ElsewhereRow(props: {
             </Button>
           )
         }
-        onClick={props.onOpen}
+        onPress={props.onOpen}
         pressable
         reading={<span className="mt-2 mb-2 block h-28 min-w-0">{props.picture}</span>}
         title={design.name}
@@ -565,7 +565,7 @@ function DesignRow(props: {
           {agoWords(design.changedAt, props.now, { style: "compact" })}
         </span>
       }
-      onClick={props.onOpen}
+      onPress={props.onOpen}
       pressable
       reading={
         <span className={`mt-2 mb-2 block min-w-0 ${props.first ? "h-40" : "h-28"}`}>

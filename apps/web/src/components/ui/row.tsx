@@ -169,6 +169,13 @@ interface RowLayoutProps
 
 interface RowControlProps extends RowLayoutProps, Pick<useRender.ComponentProps<"div">, "render"> {
   readonly externalHref?: undefined;
+  /**
+   * What a press of the whole row does, beside a control of its own: the row's title is a real
+   * press (Tab reaches it, Enter and Space press it) that reaches over the whole row, and the
+   * control stands above it, so a press of the control, or of a menu it opens, never presses the
+   * row too. A row whose whole is a press without a control renders as one instead (`render`).
+   */
+  readonly onPress?: () => void;
   /** A control on the title's line: a switch, a verb or a menu. */
   readonly control?: ReactNode;
   /**
@@ -186,6 +193,7 @@ interface RowControlProps extends RowLayoutProps, Pick<useRender.ComponentProps<
 interface RowExternalProps extends RowLayoutProps {
   /** The whole row opens this address in a new tab, with an arrow in the end slot. */
   readonly externalHref: string;
+  readonly onPress?: never;
   readonly render?: never;
   readonly control?: never;
   readonly fieldUnder?: never;
@@ -218,6 +226,7 @@ function RowSlots({
   control,
   fieldUnder = false,
   controlStays = false,
+  onPress,
   ...props
 }: RowSlotsProps) {
   const hasReading = reading !== undefined && reading !== null && reading !== false;
@@ -233,10 +242,26 @@ function RowSlots({
   const lineExtends = lineUnderControl && hasEnd && !endWraps && !hasLead;
   // A 32 px mark is centred on the title and the line under it: its slot is as tall as the two.
   const leadOnTwoLines = hasLead && hasDetail && rowSize === "md";
+  const rowTitle = (
+    <span
+      className={cn(
+        "block min-w-0 max-w-full flex-none text-foreground",
+        titleWraps ? "[overflow-wrap:anywhere]" : "truncate",
+        // A bar's title is a line of words in their own inks and weights.
+        strong ? "font-semibold" : rowSize === "bar" ? "" : "font-medium",
+      )}
+      data-slot="row-title"
+    >
+      {title}
+    </span>
+  );
   const defaultProps = {
     className: cn(
       "[--row-head-height:--spacing(5)] [--row-line-height:--spacing(4)] [--row-line-gap:0px]",
       rowVariants({ size: rowSize, pressable: external ? true : pressable, picked }),
+      // Its press's keyboard ring is the row's.
+      onPress !== undefined &&
+        "has-[[data-slot=row-press]:focus-visible]:ring-2 has-[[data-slot=row-press]:focus-visible]:ring-ring",
       // The mark stands on the title's line however many lines follow (an `md` row's on its two
       // lines: `leadOnTwoLines`); a one-line row centres it.
       hasDetail || (rowSize === "lg" && !holdLine) ? "items-start" : "items-center",
@@ -292,17 +317,18 @@ function RowSlots({
               )}
               data-slot="row-heading"
             >
-              <span
-                className={cn(
-                  "block min-w-0 max-w-full flex-none text-foreground",
-                  titleWraps ? "[overflow-wrap:anywhere]" : "truncate",
-                  // A bar's title is a line of words in their own inks and weights.
-                  strong ? "font-semibold" : rowSize === "bar" ? "" : "font-medium",
-                )}
-                data-slot="row-title"
-              >
-                {title}
-              </span>
+              {onPress === undefined ? (
+                rowTitle
+              ) : (
+                <button
+                  className="flex min-w-0 max-w-full flex-none cursor-pointer text-start outline-none after:absolute after:inset-0 after:z-1 after:rounded-[inherit]"
+                  data-slot="row-press"
+                  onClick={onPress}
+                  type="button"
+                >
+                  {rowTitle}
+                </button>
+              )}
               {badges === undefined || badges === null ? null : (
                 <span
                   className={cn(
@@ -353,7 +379,8 @@ function RowSlots({
         {hasEnd ? (
           <span
             className={cn(
-              "ms-auto flex shrink-0 items-center gap-2",
+              // Above the row's own press, which reaches over the whole row.
+              "relative z-2 ms-auto flex shrink-0 items-center gap-2",
               // Keep the control's natural height for wrapping. Its centre sits on the title
               // line while there's room beside the words; beside an `md` row's two lines, where
               // it stays, on their middle, as the row's mark is.
