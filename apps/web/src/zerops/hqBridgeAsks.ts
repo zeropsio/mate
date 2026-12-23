@@ -4,6 +4,7 @@
  * out for a moment) leaves that frame silent for the life of the page. Here each ask of a bridge
  * that never answered is a new client with a frame of its own, behind the one client Mate holds.
  *
+ * - The page's boot entry asks first and the app after it: who asks while an ask is out shares it.
  * - An ask fails after `ANSWER_MS`; when to ask again is the session machine's ladder.
  * - A frame that loaded and stays silent past `SILENT_FRAME_MS` holds no bridge: it is replaced
  *   once within the ask, so one lost request costs a second.
@@ -36,8 +37,9 @@ export function makeHqBridgeAsks(
   const listeners = new Set<(view: SessionView | null) => void>();
   let held!: HqBridgeAttempt;
   let asked = false;
-  /** The ask that is out. */
+  /** The ask that is out, and what everybody who asks meanwhile waits for. */
   let waiting: ((view: SessionView | null) => void) | null = null;
+  let asking: Promise<SessionView | null> | null = null;
 
   const attempt = () => {
     const mine = open();
@@ -61,9 +63,10 @@ export function makeHqBridgeAsks(
   return {
     ready: () => {
       if (held.client.mode() !== null) return Promise.resolve(held.client.current());
+      if (waiting !== null && asking !== null) return asking;
       if (asked) replace();
       asked = true;
-      return new Promise((resolve, reject) => {
+      asking = new Promise((resolve, reject) => {
         const first = held;
         waiting = resolve;
         after(ANSWER_MS, () => {
@@ -76,6 +79,7 @@ export function makeHqBridgeAsks(
           }),
         );
       });
+      return asking;
     },
     changes: (listener) => {
       listeners.add(listener);

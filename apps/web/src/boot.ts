@@ -2,32 +2,20 @@
  * The page's boot entry: a few lines the page runs ahead of the app's bundle (`index.html`), while
  * that bundle still downloads and compiles. It watches the files of the build the page names, so
  * a page whose bundle a deploy left missing recovers though no line of the app runs
- * (`lib/staleChunk.ts`). A signed-in reload has the data layer's HQ adapter begin its opening from
- * here: the socket, with the session this browser keeps (`data/adapters/hqStreamAhead.ts`); the app's HQ client takes the socket over when it starts. A reload of a conversation or a
- * Mate's page asks that Mate's ticket the same way (`data/adapters/mateTicketAhead.ts`), and the
- * app's first ticket request takes HQ's answer; the socket at the Mate's address HQ names opens on
- * the answer, named as the app names itself (`connection/clientPresentation.ts`), and the app's first
- * attempt takes it. Where there is nothing to open —
- * no sign-in kept, a desktop window, storage refused — it does nothing, and the app opens its own
- * stream as it always did.
+ * (`lib/staleChunk.ts`), and begins the page's opening: Zerops HQ's session, the person and HQ's
+ * connection, which the app takes over when it starts (`zerops/openingAhead.ts`). Where it cannot
+ * (a desktop window, storage refused), it does nothing, and the app opens each by itself.
  *
- * It imports only those modules, and they only modules of a few pure lines: whatever it imported
- * would have to load before it could run.
+ * It imports only modules that load nothing else: whatever it imported would have to load before
+ * it could run.
  */
-import { openHqStreamAhead } from "@t3tools/client-runtime/data/hqStreamAhead";
-import { APP_VERSION } from "./branding";
-import { isHostedStaticApp } from "./hostedPairing";
 import { watchBootFiles } from "./lib/staleChunk";
+import { beginOpening } from "./zerops/openingAhead";
 
 watchBootFiles();
 
 try {
-  openHqStreamAhead(
-    import.meta.env.VITE_HQ_ORIGIN ?? "",
-    window.localStorage,
-    window.location.pathname,
-    { appVersion: APP_VERSION, hosted: isHostedStaticApp() },
-  );
+  beginOpening();
 } catch {
-  // Storage the browser refuses to hand out: the app opens its own stream.
+  // Storage the browser refuses to hand out: the app opens everything by itself.
 }

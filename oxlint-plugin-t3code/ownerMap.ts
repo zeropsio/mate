@@ -116,6 +116,14 @@ export const DOOR_ONLY: ReadonlyArray<string> = [`${WEB}/components/zerops/revie
 
 export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
+    // What a page asks before the app's code runs: Zerops HQ's client, the person and HQ's
+    // connection. The boot entry begins it and the sign-in takes it over; neither reads it itself.
+    concept: "the page's opening",
+    owner: [`${WEB}/zerops/openingAhead.ts`],
+    answer: ["beginOpening", "pageZeropsHqClient", "pageZeropsFetch", "zeropsApiBase"],
+    derive: [],
+  },
+  {
     // What a setup stood up from main (Karel 2026-12-21): a repository brought in whose code runs as
     // it is is built inside zcp's setup call, which says what each stage shows; a turn's result reads
     // it from this one answer.

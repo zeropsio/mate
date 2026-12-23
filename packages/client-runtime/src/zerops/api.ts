@@ -19,6 +19,8 @@ import type {
   ZeropsUser,
 } from "./api/account.ts";
 import type { ZeropsProject } from "./api/project.ts";
+import { activeZeropsMemberships } from "./accountScope.ts";
+import { DEFAULT_ZEROPS_API_BASE } from "./apiBase.ts";
 import { keptPicture } from "./memberPicture.ts";
 import {
   isUsableZeropsSession,
@@ -26,8 +28,6 @@ import {
   requiresZeropsTwoFactor,
   type ZeropsSession,
 } from "./session.ts";
-
-export const DEFAULT_ZEROPS_API_BASE = "https://api.app-prg1.zerops.io";
 
 const PUBLIC_API_PREFIX = "/api/rest/public";
 
@@ -134,16 +134,10 @@ function organizationFace({
  * several; callers select one exact membership before loading scoped data.
  */
 export function zeropsClientsFromUser(user: ZeropsUser): ReadonlyArray<ZeropsOrganization> {
-  const seen = new Set<string>();
-  const organizations: ZeropsOrganization[] = [];
-  for (const membership of user.clientUserList ?? []) {
-    if (membership.status && membership.status !== "ACTIVE") continue;
-    const id = membership.clientId ?? membership.client?.id ?? "";
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    organizations.push({
+  return activeZeropsMemberships(user.clientUserList ?? []).map(
+    ({ id, membershipId, membership }) => ({
       id,
-      membershipId: membership.id,
+      membershipId,
       ...organizationFace(membership),
       ...(membership.roleCode ? { roleCode: membership.roleCode } : {}),
       ...(membership.canCreateProjects !== undefined
@@ -155,9 +149,8 @@ export function zeropsClientsFromUser(user: ZeropsUser): ReadonlyArray<ZeropsOrg
       ...(membership.canEditFinances !== undefined
         ? { canEditFinances: membership.canEditFinances }
         : {}),
-    });
-  }
-  return organizations;
+    }),
+  );
 }
 
 /**

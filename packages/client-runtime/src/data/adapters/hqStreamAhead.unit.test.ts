@@ -1,22 +1,42 @@
 import { expect, it } from "vite-plus/test";
 
-import { makeHqStreamAhead, type StreamAheadHost } from "./hqStreamAhead.ts";
+import {
+  keptHqSession,
+  keptOwner,
+  makeHqDoorAhead,
+  makeHqStreamAhead,
+  organizationAhead,
+  type DoorAhead,
+  type StreamAheadHost,
+} from "./hqStreamAhead.ts";
 
 const ADDRESS = "https://v1.test";
 const NOW = Date.parse("2026-01-01T00:00:00Z");
 const SESSION = "v2";
 
-/** The browser's storage as the sign-in keeps it: person v3 shows organization v4, whose HQ issued `SESSION`. */
-const signedIn: Pick<Storage, "getItem"> = {
+/** The browser's storage as the sign-in keeps it: person v3 of organizations v4 and v5, `kept` beside it. */
+const browser = (kept: Record<string, unknown> = {}): Pick<Storage, "getItem"> => ({
   getItem: (key) =>
-    ({
-      "zerops-mate.zerops-session-owner.v1": JSON.stringify({ userId: "v3" }),
-      "zerops-mate.zerops-selection.v1:v3": JSON.stringify({ userId: "v3", clientId: "v4" }),
-      "mate:account:v3:hq-sessions.v1": JSON.stringify({
-        [`v4:hq:${ADDRESS}`]: { token: SESSION, expiresAtEpochMs: NOW + 3_600_000 },
-      }),
-    })[key] ?? null,
-};
+    JSON.stringify(
+      {
+        "zerops-mate.zerops-session-owner.v1": { userId: "v3" },
+        "mate:account:v3:mate:person:v1": {
+          id: "v3",
+          clientUserList: [
+            { id: "v6", clientId: "v4", status: "ACTIVE" },
+            { id: "v7", clientId: "v5", status: "ACTIVE" },
+          ],
+        },
+        "mate:account:v3:hq-sessions.v1": {
+          [`v4:hq:${ADDRESS}`]: { token: SESSION, expiresAtEpochMs: NOW + 3_600_000 },
+        },
+        ...kept,
+      }[key] ?? null,
+    ),
+});
+const selected = (clientId: string, clientUserId: string) => ({
+  "zerops-mate.zerops-selection.v1:v3": { userId: "v3", clientId, clientUserId },
+});
 
 /** A socket driven as the browser would. */
 function browserSocket() {
@@ -39,22 +59,37 @@ function browserSocket() {
   return socket;
 }
 
-/** A stream opened ahead, its socket and what that socket was opened with. */
-function openedAhead() {
+/** A page a stream is opened ahead on: its socket and what that socket was opened with. */
+function page() {
   const socket = browserSocket();
   let asked = { url: "", protocols: [] as ReadonlyArray<string> };
   const host: StreamAheadHost = {
-    storage: signedIn,
     openSocket: (url, protocols) => {
       asked = { url, protocols };
       return socket as unknown as WebSocket;
     },
-    nowEpochMs: () => NOW,
     setTimeout: () => undefined,
   };
-  const { stream } = makeHqStreamAhead(ADDRESS, host)!;
-  return { stream, socket, asked: () => asked };
+  return { host, socket, asked: () => asked };
 }
+
+/** A stream opened ahead with the kept session. */
+function openedAhead() {
+  const { host, ...rest } = page();
+  return { ...rest, stream: makeHqStreamAhead(ADDRESS, SESSION, host) };
+}
+
+/** A stream opened ahead through HQ's door, which answers when the case says so. */
+function doorAhead() {
+  const { host, ...rest } = page();
+  const ended: Array<string> = [];
+  let answer!: (door: DoorAhead | null) => void;
+  const door = new Promise<DoorAhead | null>((resolve) => (answer = resolve));
+  const endSession = (session: string) => void ended.push(session);
+  const stream = makeHqDoorAhead(ADDRESS, door, { ...host, endSession });
+  return { ...rest, stream, ended, answer };
+}
+const DOOR: DoorAhead = { session: SESSION, expiresAt: "2026-01-01T06:00:00Z", orgId: "v4" };
 
 /** `text` as HQ packs a large message. */
 const packed = (text: string) =>
@@ -73,7 +108,7 @@ function client() {
   };
 }
 
-// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (session !== kept.session || lost) { → if (lost) {
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (held === stream.session && !stream.lost()) return stream.hand(on); → if (!stream.lost()) return stream.hand(on);
 it("AD72: HQ's stream opened while the app loads is handed only to the client holding the session it was opened with, with everything received meanwhile in order; another session gets nothing and the socket closes", () => {
   const held = openedAhead();
   held.socket.emit("open");
@@ -92,7 +127,7 @@ it("AD72: HQ's stream opened while the app loads is handed only to the client ho
   expect(stranger.heard).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | openingBySession(address, kept.session, [NAVIGATION_SCOPE]) → openingBySession(address, kept.session)
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | openingBySession(address, session, [NAVIGATION_SCOPE]) → openingBySession(address, session)
 it("AD-NAV-AHEAD: HQ's stream opened while the app loads asks for its organization's navigation in its address, and says so to the client that takes it; breaks: HQ's first answer, its slowest, waits for the app's code before it is even asked", () => {
   const held = openedAhead();
   expect(new URL(held.asked().url).searchParams.getAll("scope")).toEqual(['{"kind":"navigation"}']);
@@ -124,4 +159,53 @@ it("AD-PACKED: What HQ sends after a packed message, its close included, is hear
     held.socket.emit("close", { code: 4410 });
   });
   expect(heard).toEqual(["message v8", "message v9", "close 4410"]);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (answered.orgId !== orgId) { → if (answered.orgId === "") {
+it("AD-DOOR-AHEAD: The session HQ's door answered while the app loads goes once to the client of the organization it opened, which then takes the socket opened with it; another organization's client gets neither, and the session is ended; breaks: a person sees one organization's menu under another's name", async () => {
+  const mine = doorAhead();
+  mine.answer(DOOR);
+  expect(await mine.stream.enter?.("v4")).toEqual(DOOR);
+  expect(await mine.stream.enter?.("v4")).toBeNull();
+  expect(mine.stream.take(SESSION, client().on)).not.toBeNull();
+  mine.stream.release();
+  expect([mine.asked().protocols, mine.socket.closed, mine.ended]).toEqual([
+    ["mate-hq", SESSION],
+    false,
+    [],
+  ]);
+
+  const other = doorAhead();
+  other.answer(DOOR);
+  expect(await other.stream.enter?.("v5")).toBeNull();
+  expect(other.stream.take(SESSION, client().on)).toBeNull();
+  expect([other.socket.closed, other.ended]).toEqual([true, [SESSION]]);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (given) return end(); → if (given) return;
+it("AD-DOOR-UNTAKEN: A door that answers after its opening was given up opens no socket, and the session it issued is ended; breaks: a person who signs out while the page opens leaves a session signed in at HQ", async () => {
+  const late = doorAhead();
+  late.stream.release();
+  late.answer(DOOR);
+  expect(await late.stream.enter?.("v4")).toBeNull();
+  expect([late.asked().url, late.ended]).toEqual(["", [SESSION]]);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | preferredClientId: addressed, → preferredClientId: null,
+it("AD-ORG-AHEAD: The organization opened ahead is the one the app will show: the address's, else the chosen one; with several and none chosen it opens none, and with none known HQ's door says it; breaks: the page opens one organization's connection and shows another", () => {
+  const ahead = (kept: Record<string, unknown>, addressed: string | null = null) =>
+    organizationAhead(browser(kept), "v3", addressed);
+  expect(ahead(selected("v4", "v6"), "v5")).toEqual({ kind: "named", orgId: "v5" });
+  expect(ahead(selected("v5", "v7"))).toEqual({ kind: "named", orgId: "v5" });
+  expect(ahead({})).toEqual({ kind: "choose" });
+  expect(ahead({ "mate:account:v3:mate:person:v1": null })).toEqual({ kind: "only" });
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | nowEpochMs + SESSION_LEAD_MS >= expiresAtEpochMs → nowEpochMs >= expiresAtEpochMs
+it("AD-SESSION-KEPT: The session opened with ahead is the kept person's own for that organization, with at least a quarter of an hour left; breaks: a connection opens with a session that ends under it", () => {
+  const storage = browser();
+  expect(keptOwner(storage)).toBe("v3");
+  expect(keptHqSession(storage, ADDRESS, "v3", "v4", NOW)).toBe(SESSION);
+  expect(keptHqSession(storage, ADDRESS, "v3", "v5", NOW)).toBeNull();
+  expect(keptHqSession(storage, ADDRESS, "v3", "v4", NOW + 2_760_000)).toBeNull();
 });

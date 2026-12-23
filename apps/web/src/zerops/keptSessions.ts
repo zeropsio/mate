@@ -158,8 +158,8 @@ function endKeptUnder(hqKey: string): void {
  * origin holds the account open. No other account's are touched.
  */
 export function endKeptSessionsOf(accountId: string): Promise<void> {
-  // The stream the boot entry opened with one of them closes untaken, at once.
-  releaseHqStreamAhead();
+  // The connection the boot entry opened for it closes untaken, at once.
+  releaseHqStreamAhead(accountId);
   const hqKey = accountStorageKeyOf(accountId, HQ_SESSIONS.storageKey);
   return endWhenLeft(accountId, () => endKeptUnder(hqKey));
 }
@@ -168,6 +168,8 @@ export function endKeptSessionsOf(accountId: string): Promise<void> {
 // session it kept, whether or not this tab ever built a connection runtime or reached HQ; where
 // another tab still holds the account open, that tab's close does.
 onAccountLifetimeClose(() => {
+  const accountId = currentAccountId();
+  if (accountId !== null) releaseHqStreamAhead(accountId);
   const hqKey = accountStorageKey(HQ_SESSIONS.storageKey);
   if (hqKey === null) return;
   const completed = endWhenAccountLeft(() => endKeptUnder(hqKey));

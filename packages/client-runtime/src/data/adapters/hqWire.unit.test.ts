@@ -426,6 +426,63 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const answer = (await ahead) ?? (await enterDoor()); → const answer = await enterDoor();
+it.effect(
+  "AD-DOOR-TAKEN: A client whose page passed HQ's door while the app loaded signs in with that session, keeps it, and takes the socket opened with it: it asks no door and opens no socket of its own; breaks: every new browser signs in to HQ twice and waits for the second",
+  () =>
+    Effect.gen(function* () {
+      const asked: Array<string> = [];
+      const kept: Array<string> = [];
+      const door = { session: "s1", expiresAt: "2099-01-01T00:00:00Z", orgId: "org" };
+      const api = makeHqApi({
+        reloadRequired: () => {},
+        address: "https://hq.invalid",
+        orgId: "org",
+        fetch: (url) => {
+          asked.push(String(url));
+          return Promise.resolve(Response.json({ ...door, session: "s2" }));
+        },
+        accessToken: () => Promise.resolve({ token: "person", expiresAt: door.expiresAt }),
+        openSocket: (url) => {
+          asked.push(url);
+          return { send: () => {}, close: () => {} };
+        },
+        openedAhead: {
+          enter: (orgId) => Promise.resolve(orgId === "org" ? door : null),
+          take: (session, on) => {
+            queueMicrotask(() => {
+              on.open();
+              on.message(`opened with ${session}`);
+              on.close(4410);
+            });
+            return { send: () => {}, close: () => {} };
+          },
+          release: () => {},
+        },
+        now: () => 0,
+        kept: {
+          read: () => null,
+          keep: (session) => void kept.push(session.token),
+          forget: () => {},
+        },
+      });
+      const heard: Array<string> = [];
+      yield* Effect.exit(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { messages } = yield* makeHqWire(api).open(Effect.void);
+            yield* Stream.runForEach(messages, (text) => Effect.sync(() => heard.push(text)));
+          }),
+        ),
+      );
+      expect({ heard, asked, kept }).toEqual({
+        heard: ["opened with s1"],
+        asked: [],
+        kept: ["s1"],
+      });
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hqWire.ts | const message = failureWords(cause, "HQ could not be reached."); → const message = `${failureWords(cause, "HQ could not be reached.")} Reload Mate to get the current version.`;
 it("AD122: An unreadable HQ answer passes on the read failure as reported, without offering a reload", () => {
   const error = new HqError({

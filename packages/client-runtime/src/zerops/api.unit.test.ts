@@ -72,12 +72,12 @@ const user = {
   ],
 };
 
-// witness: packages/client-runtime/src/zerops/api.ts | if (membership.status && membership.status !== "ACTIVE") continue; → if (membership.status === "INACTIVE") continue;
+// witness: packages/client-runtime/src/zerops/accountScope.ts | if (membership.status && membership.status !== "ACTIVE") continue; → if (membership.status === "INACTIVE") continue;
 it("ZV11: An account's organizations are those it is an active member of, each once; an inactive membership or an invitation still waiting is not one of them", () => {
   expect(zeropsClientsFromUser(user).map((org) => org.id)).toEqual(["org-1", "org-2"]);
 });
 
-// witness: packages/client-runtime/src/zerops/api.ts | membershipId: membership.id, → membershipId: id,
+// witness: packages/client-runtime/src/zerops/accountScope.ts | membershipId: membership.id, → membershipId: id,
 it("ZV12: Each of the account's organizations carries the account's own membership in it: that membership's id, its role and the rights it states", () => {
   const organizations = zeropsClientsFromUser(user);
   expect(organizations[0]).toEqual({

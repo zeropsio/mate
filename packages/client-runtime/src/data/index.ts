@@ -692,8 +692,8 @@ export type { SentAsk } from "./operations/mateSendTurn.ts";
 
 export { NO_ANSWER_IN_TIME, STREAM_POLICY } from "./streamMachine.ts";
 
+export { browserTransportFetch } from "./adapters/browserFetch.ts";
 export {
-  browserTransportFetch,
   browserHttpClientLayer,
   browserWebSocketLayer,
   browserPrimaryHttpLayer,

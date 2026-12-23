@@ -5,7 +5,7 @@
  */
 import { githubVisibilityScope } from "../families/githubVisibility.ts";
 import { githubVisibilityOf } from "../projections/githubVisibility.ts";
-import { browserTransportFetch } from "./mateTransport.ts";
+import { browserTransportFetch } from "./browserFetch.ts";
 import { demandOnceRead } from "./onceRead.ts";
 
 export function demandGithubVisibility({

@@ -21,7 +21,7 @@
  * (`apps/server/src/ws.ts`), so one open longer is not handed over: the attempt opens its own.
  *
  * Imports nothing: HQ's stream ahead (`hqStreamAhead.ts`), which the boot entry runs, asks it with
- * the session it found kept and the Mate's socket address as the attempt makes it
+ * the session it holds and the Mate's socket address as the attempt makes it
  * (`connection/mateSocketAddress.ts`).
  *
  * @module data/adapters/mateTicketAhead
@@ -54,7 +54,6 @@ const OPEN = 1;
 const MATE_PATH = /^\/mate\/([^/]+)\/?$/u;
 const CONVERSATION_PATH = /^\/([^/]+)\/[^/]+\/?$/u;
 const IDENTITIES_KEY = "mate:identities:v1";
-const OWNER_KEY = "zerops-mate.zerops-session-owner.v1";
 
 /**
  * The project whose Mate the page at `pathname` opens: the Mate's page names it, a conversation's
@@ -64,17 +63,15 @@ const OWNER_KEY = "zerops-mate.zerops-session-owner.v1";
 export function aheadMateProject(
   storage: Pick<Storage, "getItem">,
   pathname: string,
+  userId: string,
 ): string | null {
   try {
     const mate = MATE_PATH.exec(pathname)?.[1];
     if (mate !== undefined) return mate === "new" ? null : decodeURIComponent(mate);
     const environmentId = CONVERSATION_PATH.exec(pathname)?.[1];
     if (environmentId === undefined) return null;
-    const owner = JSON.parse(storage.getItem(OWNER_KEY) ?? "null") as { userId?: unknown } | null;
-    if (typeof owner?.userId !== "string" || owner.userId === "") return null;
     const remembered = JSON.parse(
-      storage.getItem(`mate:account:${encodeURIComponent(owner.userId)}:${IDENTITIES_KEY}`) ??
-        "null",
+      storage.getItem(`mate:account:${encodeURIComponent(userId)}:${IDENTITIES_KEY}`) ?? "null",
     ) as Record<string, { projectId?: unknown } | undefined> | null;
     const projectId = remembered?.[decodeURIComponent(environmentId)]?.projectId;
     return typeof projectId === "string" && projectId !== "" ? projectId : null;
@@ -109,15 +106,15 @@ interface AskedAhead {
 
 /**
  * The ticket of the Mate the page opens, asked for now of the HQ at `address` with the session
- * `kept` for the organization the stored sign-in last showed (`keptHqStream`); `null` when the
+ * `held` for that person and organization; `null` when the
  * page opens no remembered Mate.
  */
 export function makeMateTicketAhead(
   address: string,
-  kept: { readonly orgId: string; readonly session: string },
+  held: { readonly userId: string; readonly orgId: string; readonly session: string },
   host: TicketAheadHost,
 ): AskedAhead | null {
-  const projectId = aheadMateProject(host.storage, host.pathname);
+  const projectId = aheadMateProject(host.storage, host.pathname, held.userId);
   if (projectId === null) return null;
   const asking = new AbortController();
   let opened: { readonly url: string; readonly made: WebSocket; readonly madeAtMs: number } | null =
@@ -138,7 +135,7 @@ export function makeMateTicketAhead(
   const answer = host
     .fetch(`${address}/api/mates/${encodeURIComponent(projectId)}/ticket`, {
       method: "POST",
-      headers: { Accept: "application/json", Authorization: `Bearer ${kept.session}` },
+      headers: { Accept: "application/json", Authorization: `Bearer ${held.session}` },
       signal: asking.signal,
     })
     // A refusal or a failure is the client's own request's to hear: it asks again.
@@ -161,11 +158,11 @@ export function makeMateTicketAhead(
   host.setTimeout(release, UNTAKEN_MS);
   return {
     address,
-    orgId: kept.orgId,
+    orgId: held.orgId,
     ticket: {
       release,
       take: async (asked, session) => {
-        if (taken || asked !== projectId || session !== kept.session) return null;
+        if (taken || asked !== projectId || session !== held.session) return null;
         taken = true;
         const answered = await answer;
         return typeof answered === "string" ? null : answered;
@@ -193,12 +190,12 @@ const page = globalThis as { __mateTicketAhead?: AskedAhead | null };
  */
 export function openMateTicketAhead(
   address: string,
-  kept: { readonly orgId: string; readonly session: string },
+  held: { readonly userId: string; readonly orgId: string; readonly session: string },
   storage: Pick<Storage, "getItem">,
   pathname: string,
   socketUrl: (origin: string) => string,
 ): void {
-  page.__mateTicketAhead ??= makeMateTicketAhead(address, kept, {
+  page.__mateTicketAhead ??= makeMateTicketAhead(address, held, {
     storage,
     pathname,
     fetch: (url, init) => fetch(url, init),
@@ -212,6 +209,7 @@ export function openMateTicketAhead(
 /** Gives the ticket the boot entry asked for up, untaken: its login is not the one open now. */
 export function releaseMateTicketAhead(): void {
   page.__mateTicketAhead?.ticket.release();
+  delete page.__mateTicketAhead;
 }
 
 /** The socket the boot entry opened at `url`, once, if it opened one there in time. */

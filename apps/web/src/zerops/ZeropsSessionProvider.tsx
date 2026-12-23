@@ -1,5 +1,4 @@
 import { writeBrowserStorage } from "../lib/storage";
-import { browserTransportFetch } from "@t3tools/client-runtime/data";
 /**
  * The signed-in Zerops account, available to every route.
  *
@@ -13,7 +12,6 @@ import { browserTransportFetch } from "@t3tools/client-runtime/data";
  */
 
 import {
-  DEFAULT_ZEROPS_API_BASE,
   ZeropsApiError,
   type ZeropsApiClient,
   clearZeropsSession,
@@ -60,13 +58,9 @@ import {
 
 import { appBasePathHref, appPathOf } from "../basePath";
 import { randomUUID } from "../lib/utils";
+import { pageZeropsFetch, pageZeropsHqClient, zeropsApiBase } from "./openingAhead";
 import { browserZeropsStorage } from "./storage";
-import {
-  makeZeropsHqClient,
-  makeZeropsHqPrompts,
-  zeropsSessionOf,
-  type ZeropsHqPrompts,
-} from "./zeropsHq";
+import { makeZeropsHqPrompts, zeropsSessionOf, type ZeropsHqPrompts } from "./zeropsHq";
 
 export type ZeropsSessionStatus =
   | "loading"
@@ -169,10 +163,10 @@ function ownerRecordIn(browser: Window) {
  */
 function makeSession(storage: ZeropsStorageAdapter) {
   // The recipe endpoint mock passes all other traffic to the platform.
-  const fetch = browserTransportFetch;
+  const apiBase = zeropsApiBase();
+  const fetch = pageZeropsFetch();
   const browser = window;
-  const apiBase = import.meta.env.VITE_ZEROPS_API_URL?.trim();
-  const hq = makeZeropsHqClient(apiBase || DEFAULT_ZEROPS_API_BASE, fetch);
+  const hq = pageZeropsHqClient();
   // Web Locks exist only in a secure context; without them each tab renews alone.
   const locks: LockManager | undefined = browser.navigator.locks;
   let driver!: ZeropsSessionDriver;
@@ -180,8 +174,7 @@ function makeSession(storage: ZeropsStorageAdapter) {
   let signingOut = false;
   const owner = ownerRecordIn(browser);
   const calls = makeZeropsSessionCalls({
-    // The platform this build talks to; prg1 when the build names none.
-    ...(apiBase ? { baseUrl: apiBase } : {}),
+    baseUrl: apiBase,
     // The client's own token writes hold the same locks as every other writer in this browser.
     fetch,
     onSessionChange: (session: ZeropsSession | null) => {

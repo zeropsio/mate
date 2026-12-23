@@ -5,7 +5,7 @@
  * link, the synchronized history, the paint of the messages).
  */
 import { shownHqNavigationAtom, type HqOpened } from "@t3tools/client-runtime/data";
-import { DEFAULT_ZEROPS_API_BASE } from "@t3tools/client-runtime/zerops";
+import { DEFAULT_ZEROPS_API_BASE } from "@t3tools/client-runtime/zerops/apiBase";
 import {
   OPEN_MAX_MS,
   openTiming,

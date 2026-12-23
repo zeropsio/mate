@@ -385,6 +385,10 @@
       "types": "./src/zerops/mateAccess.ts",
       "default": "./src/zerops/mateAccess.ts"
     },
+    "./zerops/apiBase": {
+      "types": "./src/zerops/apiBase.ts",
+      "default": "./src/zerops/apiBase.ts"
+    },
     "./zerops/keptSessions": {
       "types": "./src/zerops/keptSessions.ts",
       "default": "./src/zerops/keptSessions.ts"
@@ -428,6 +432,14 @@
     "./data/fixtures": {
       "types": "./src/data/__fixtures__/index.ts",
       "default": "./src/data/__fixtures__/index.ts"
+    },
+    "./data/browserFetch": {
+      "types": "./src/data/adapters/browserFetch.ts",
+      "default": "./src/data/adapters/browserFetch.ts"
+    },
+    "./data/personAhead": {
+      "types": "./src/data/adapters/personAhead.ts",
+      "default": "./src/data/adapters/personAhead.ts"
     },
     "./data/hqStreamAhead": {
       "types": "./src/data/adapters/hqStreamAhead.ts",

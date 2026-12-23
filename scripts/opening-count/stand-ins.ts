@@ -128,7 +128,7 @@ export function standIns(recording: Recording, size: number) {
         const { orgId } = question.ask as { readonly orgId: string };
         return {
           status: 200,
-          body: { session: `session-${orgId}`, expiresAt: laterThan(recording) },
+          body: { session: `session-${orgId}`, orgId, expiresAt: laterThan(recording) },
         };
       }
       const first = JSON.parse(inFirst(own(asked)), withoutRepeats) as Question;

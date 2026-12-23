@@ -72,15 +72,17 @@ export function accountHqApi(
   clientId: string,
   hq: HqEndpoint,
 ): HqApi | null {
-  if (currentAccountId() === null) return null;
+  const accountId = currentAccountId();
+  if (accountId === null) return null;
   const keptKey = keptHqKey(clientId, hq);
   let clients = accountHqClients.get(client);
   const existing = clients?.get(keptKey);
   if (existing !== undefined) return existing;
   const accessToken = zeropsAccessToken(client);
   const isCurrent = captureAccountLifetime();
-  const ahead = hqStreamAhead(hq.address, clientId);
-  const ticketAhead = mateTicketAhead(hq.address, clientId);
+  const ahead = hqStreamAhead(hq.address, clientId, accountId);
+  /** Read as it is taken: a connection through HQ's door asks for the ticket after its answer. */
+  const ticketAhead = () => mateTicketAhead(hq.address, clientId);
   const api = makeBrowserHqApi({
     address: hq.address,
     clientBuild: import.meta.env.APP_BUILD,
@@ -115,9 +117,16 @@ export function accountHqApi(
     isCurrent,
     accessToken,
     orgId: clientId,
-    // A reload's boot entry may have begun this HQ's opening already (`boot.ts`).
-    ...(ahead === null ? {} : { openedAhead: ahead }),
-    ...(ticketAhead === null ? {} : { mateTicketAhead: ticketAhead }),
+    // The page's boot entry may have begun this HQ's opening already (`openingAhead.ts`).
+    ...(ahead === null
+      ? {}
+      : {
+          openedAhead: ahead,
+          mateTicketAhead: {
+            take: async (projectId, token) => (await ticketAhead()?.take(projectId, token)) ?? null,
+            release: () => ticketAhead()?.release(),
+          },
+        }),
   });
   if (clients === undefined) {
     clients = new Map();

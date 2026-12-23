@@ -76,7 +76,7 @@ it("CDS-HQ-SAME-PERSON: The HQ client a screen took stays the account's one and 
   expect(await ticketOrigin(held)).toBe("https://mate.example");
 });
 
-// witness: apps/web/src/zerops/accountHq.ts | if (currentAccountId() === null) return null; → if (currentAccountId() === "") return null;
+// witness: apps/web/src/zerops/accountHq.ts | if (accountId === null) return null; → if (accountId === "") return null;
 it("CDS-HQ-CLOSED: No HQ client is made while no account is open, and once the account opens its own answers; breaks: a screen drawn before the account opens holds a client that refuses every call", async () => {
   const client = new ZeropsApiClient();
   client.restoreSession(session("zerops-first"));

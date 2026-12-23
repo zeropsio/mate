@@ -2165,11 +2165,16 @@ export function makeHqApi(input: {
    */
   readonly reloadRequired: () => void;
   /**
-   * A stream the page opened for this organization's HQ before this client existed (a reload's
-   * boot entry): the first `openScopeSocket` takes it in place of its own, if it was opened with
-   * the session this client holds.
+   * A stream the page opened for this organization's HQ before this client existed (its boot
+   * entry): the first `openScopeSocket` takes it in place of its own, if it was opened with the
+   * session this client holds.
    */
   readonly openedAhead?: {
+    /**
+     * The session HQ's door answered that stream, for the first sign-in to take in place of its own;
+     * `null` where the door did not open this organization. Absent on a stream of a kept session.
+     */
+    readonly enter?: (orgId: string) => Promise<DoorAnswer | null>;
     readonly take: (session: string, on: StructureSocketHandlers) => HqSocket | null;
     /** Closes it untaken; nothing once it was asked for. */
     readonly release: () => void;
@@ -2198,6 +2203,8 @@ export function makeHqApi(input: {
   const build = doorBuildOf(input[DOOR_BUILD_KEY]);
   /** The stream opened ahead, until the first open has asked for it. */
   let openedAhead = input.openedAhead;
+  /** The door passed ahead, until the first sign-in has asked for its session. */
+  let doorAhead = input.openedAhead?.enter;
   /** The Mate's ticket asked ahead, until the first ticket's request has asked for it. */
   let ticketAhead = input.mateTicketAhead;
   /** The session HQ issued, or the door exchange under way that will issue it. */
@@ -2263,10 +2270,13 @@ export function makeHqApi(input: {
   };
 
   const enter = () => {
-    const entering = enterDoor().then((answer) => {
+    const ahead = doorAhead?.(input.orgId);
+    doorAhead = undefined;
+    const entering = (async () => {
+      const answer = (await ahead) ?? (await enterDoor());
       remember(answer);
       return answer.session;
-    });
+    })();
     // A sign-in that refused is not a session: the next call asks again.
     entering.catch(() => {
       if (session === entering) session = null;
@@ -2275,6 +2285,9 @@ export function makeHqApi(input: {
     session = entering;
     return entering;
   };
+
+  /** The session an opening ahead may have been made with; null when there is none to hold. */
+  const holdAhead = () => session ?? restore() ?? (doorAhead === undefined ? null : enter());
 
   /** The renewal under way, shared by the calls that meet it. */
   let renewal: Promise<void> | null = null;
@@ -2514,8 +2527,7 @@ export function makeHqApi(input: {
     if (ahead === undefined) return null;
     let taken: Response | null = null;
     try {
-      const kept = session ?? restore();
-      const token = kept === null ? null : await kept;
+      const token = await holdAhead();
       if (token !== null) taken = await ahead.take(projectId, token);
     } finally {
       if (taken === null) ahead.release();
@@ -2591,11 +2603,11 @@ export function makeHqApi(input: {
       openedAhead = undefined;
       if (ahead !== undefined) {
         try {
-          const kept = session ?? restore();
-          const token = kept === null ? null : await kept;
+          const held = holdAhead();
+          const token = await held;
           // Another session's, or one that lost its connection, is not taken, and this open makes its own.
-          if (kept !== null && token !== null && !signal.aborted)
-            socket = ahead.take(token, heard(kept, token, insteadByTicket([NAVIGATION_SCOPE])));
+          if (held !== null && token !== null && !signal.aborted)
+            socket = ahead.take(token, heard(held, token, insteadByTicket([NAVIGATION_SCOPE])));
         } finally {
           // Nobody else asks for it: with no session kept, the account changed or the door
           // failing, it is closed now, not left signed in and unowned until it gives up.

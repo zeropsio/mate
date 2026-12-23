@@ -91,3 +91,14 @@ it("CDS-HQ-BRIDGE-AGAIN: An ask that got no answer in five seconds fails, the ne
   await settled();
   expect(heard).toEqual([PERSON]);
 });
+
+// witness: apps/web/src/zerops/hqBridgeAsks.ts | if (waiting !== null && asking !== null) return asking; → if (waiting !== null && asking === null) return asking;
+it("CDS-HQ-BRIDGE-SHARED: Who asks while an ask is out shares its frame and its answer; breaks: the app starting throws away the frame the page's boot entry opened and waits for a second one", async () => {
+  const { client, frames } = bridge();
+  const first = client.ready();
+  const boot = frames.length;
+  expect(client.ready()).toBe(first);
+  expect(frames).toHaveLength(boot);
+  frames.at(-1)!.answer(PERSON);
+  expect(await first).toBe(PERSON);
+});

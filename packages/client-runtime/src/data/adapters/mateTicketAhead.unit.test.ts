@@ -26,12 +26,12 @@ const signedIn: Pick<Storage, "getItem"> = {
 it("AD-AHEADMATE: a reload names the Mate it opens from its address: a Mate's page by its project, a conversation by the remembered Mate of its environment, anything else none", () => {
   expect(
     ["/mate/v7", "/mate/new/v8", "/v6/v9", "/v10/v9", "/settings/general", "/"].map((path) =>
-      aheadMateProject(signedIn, path),
+      aheadMateProject(signedIn, path, "v3"),
     ),
   ).toEqual(["v7", null, "v5", null, null, null]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | if (taken || asked !== projectId || session !== kept.session) return null; → if (taken) return null;
+// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | if (taken || asked !== projectId || session !== held.session) return null; → if (taken) return null;
 it("AD-AHEADTICKET: the Mate's ticket asked while the app loads goes to HQ with the kept session and is handed once, only for its project and only to the client holding that session", async () => {
   const asked: Array<string> = [];
   const ahead = () => {
@@ -49,7 +49,8 @@ it("AD-AHEADTICKET: the Mate's ticket asked while the app loads goes to HQ with 
       },
       nowMs: () => NOW,
     };
-    return makeMateTicketAhead(ADDRESS, { orgId: "v4", session: SESSION }, host)!.ticket;
+    return makeMateTicketAhead(ADDRESS, { userId: "v3", orgId: "v4", session: SESSION }, host)!
+      .ticket;
   };
   const held = ahead();
   expect(await held.take("v12", SESSION)).toBeNull();
@@ -82,7 +83,11 @@ function socketAhead(clock: { now: number }) {
     },
     nowMs: () => clock.now,
   };
-  const asked = makeMateTicketAhead(ADDRESS, { orgId: "v4", session: SESSION }, host)!;
+  const asked = makeMateTicketAhead(
+    ADDRESS,
+    { userId: "v3", orgId: "v4", session: SESSION },
+    host,
+  )!;
   /** The ticket taken, and its answer's socket made. */
   const answered = async () => {
     await asked.ticket.take("v5", SESSION);

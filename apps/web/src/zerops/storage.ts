@@ -1,8 +1,8 @@
 import { writeBrowserStorage } from "../lib/storage";
 import { accountLocalStorage } from "./accountLifetime";
+import { isSelectionKey as isSelection, tabStorage } from "./tabSelection";
 import type { ZeropsStorageAdapter } from "@t3tools/client-runtime/zerops";
 
-const isSelection = (key: string) => key.startsWith("zerops-mate.zerops-selection.");
 const isSession = (key: string) => key.startsWith("zerops-mate.zerops-session.");
 
 /** Identity is shared across tabs. Each tab restores its own organization;
@@ -10,8 +10,7 @@ const isSession = (key: string) => key.startsWith("zerops-mate.zerops-session.")
 export const browserZeropsStorage: ZeropsStorageAdapter = {
   async get(key) {
     try {
-      if (isSelection(key))
-        return window.sessionStorage.getItem(key) ?? window.localStorage.getItem(key);
+      if (isSelection(key)) return tabStorage.getItem(key);
       return (isSession(key) ? window.localStorage : accountLocalStorage).getItem(key);
     } catch {
       return null;

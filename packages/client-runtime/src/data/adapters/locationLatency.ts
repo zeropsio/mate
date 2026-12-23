@@ -1,7 +1,7 @@
 /** A bounded optional latency sample; unavailable samples never become a recommendation. */
 import type { ZeropsLocation } from "../../zerops/api/account.ts";
 import { locationLatencyId, locationLatencyScope } from "../families/locationLatency.ts";
-import { browserTransportFetch } from "./mateTransport.ts";
+import { browserTransportFetch } from "./browserFetch.ts";
 import { demandOnceRead } from "./onceRead.ts";
 
 export function demandLocationLatency({

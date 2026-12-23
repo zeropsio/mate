@@ -1,5 +1,5 @@
 /** Static setup document reader; its protocol decoder remains shared. */
-import { browserTransportFetch } from "./mateTransport.ts";
+import { browserTransportFetch } from "./browserFetch.ts";
 import { zeropsMateBaseUrl } from "../../zerops/candidates.ts";
 import type { FetchLike } from "./containerHealth.ts";
 import { parseMateSetup, type MateSetupReading } from "../../zerops/mateSetupModel.ts";

@@ -1,10 +1,5 @@
 export { ZeropsApiError } from "./errors.ts";
-export {
-  DEFAULT_ZEROPS_API_BASE,
-  ZeropsApiClient,
-  zeropsClientsFromUser,
-  zeropsInvitationsFromUser,
-} from "./api.ts";
+export { ZeropsApiClient, zeropsClientsFromUser, zeropsInvitationsFromUser } from "./api.ts";
 export type {
   ZeropsOrganization,
   ZeropsOrganizationInvitation,
