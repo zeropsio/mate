@@ -416,11 +416,11 @@ const HEAD: ScreenHead = { title: "Pricing", width: 1440, height: null };
 export const SELECTIONS = {
   none: { kind: "none" },
   screen: { kind: "screen", head: HEAD, body },
-  frame: { kind: "elements", elements: [card], nodes: NODES },
-  text: { kind: "elements", elements: [heading], nodes: NODES },
-  long: { kind: "elements", elements: [longHeadline], nodes: NODES },
-  image: { kind: "elements", elements: [picture], nodes: NODES },
-  instance: { kind: "elements", elements: [instance], nodes: NODES },
+  frame: { kind: "elements", elements: [card], nodes: NODES, card: null },
+  text: { kind: "elements", elements: [heading], nodes: NODES, card: null },
+  long: { kind: "elements", elements: [longHeadline], nodes: NODES, card: null },
+  image: { kind: "elements", elements: [picture], nodes: NODES, card: null },
+  instance: { kind: "elements", elements: [instance], nodes: NODES, card: null },
   definition: {
     kind: "component",
     part: PARTS[0]!,
@@ -428,10 +428,11 @@ export const SELECTIONS = {
       children: ["n1"],
       attributes: { variant: "solid | ghost | link", size: "md | sm", label: "Save" },
     }),
+    text: `<template variant="solid | ghost | link" size="md | sm" label="Save">\n  <button class="rounded-control px-4" data-variant="{variant}">{label}</button>\n</template>\n`,
   },
-  several: { kind: "elements", elements: [heading, price], nodes: NODES },
-  free: { kind: "elements", elements: [badge], nodes: NODES },
-  gradient: { kind: "elements", elements: [hero], nodes: NODES },
+  several: { kind: "elements", elements: [heading, price], nodes: NODES, card: null },
+  free: { kind: "elements", elements: [badge], nodes: NODES, card: null },
+  gradient: { kind: "elements", elements: [hero], nodes: NODES, card: null },
 } satisfies Readonly<Record<string, InspectorSelection>>;
 
 /** Each edit and preview, said on the console, where a look that presses the controls reads it. */

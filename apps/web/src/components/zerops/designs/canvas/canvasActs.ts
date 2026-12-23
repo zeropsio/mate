@@ -420,7 +420,22 @@ export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, p
 }
 
 export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
-  const nodes = picked(store.getState());
+  const state = store.getState();
+  // Selected screens are nudged on the canvas, as their elements are inside them.
+  if (state.selection.kind === "screens") {
+    if (!state.mayEdit) return;
+    const moves = new Map(
+      state.selection.screens.flatMap((screen) => {
+        const box = screenBox(state, screen);
+        return box
+          ? [[screen, { x: Math.round(box.x + dx), y: Math.round(box.y + dy) }] as const]
+          : [];
+      }),
+    );
+    if (moves.size > 0) state.placeScreens(moves);
+    return;
+  }
+  const nodes = picked(state);
   if (!nodes) return;
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
   const first = looks[0];
@@ -1083,7 +1098,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     id: "rename",
     name: "Rename",
     group: "Edit",
-    keys: "F2",
+    keys: "⌘R",
     can: (session) =>
       session.mayEdit &&
       ((session.selection.kind === "nodes" && session.selection.nodes.length === 1) ||
@@ -1800,6 +1815,8 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
       if (code === "KeyR") return "text-right";
       if (code === "KeyJ") return "text-justify";
     }
+    // ⌘R renames, as in Figma, never reloads the page under the design.
+    if (code === "KeyR" && !alt && !shift && !ctrl) return "rename";
     if (code === "KeyP") return "commands";
     if (code === "KeyZ") return shift ? "redo" : "undo";
     if (code === "KeyE" && shift) return "export";

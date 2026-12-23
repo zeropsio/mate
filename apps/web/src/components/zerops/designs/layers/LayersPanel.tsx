@@ -10,7 +10,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 
-import type { DesignPart, NodeId } from "@t3tools/shared/design/model";
+import type { DesignPart, NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { THEME_FILE, designFileKind, versionSets } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, readPart } from "@t3tools/shared/design/parts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
@@ -188,6 +188,16 @@ function FindRow({ layers }: { readonly layers: LayersStore }) {
 
 // ── The list ───────────────────────────────────────────────────────────────────────────────────
 
+/** The component a use on a screen draws, as its file reads; null for anything else. */
+const partTreeOf = (
+  session: { readonly tree: (file: string) => ScreenTree | null },
+  screen: string,
+  instance: NodeId,
+): ScreenTree | null => {
+  const name = partNameOf(session.tree(screen)?.nodes.get(instance)?.tag ?? "");
+  return name === null ? null : session.tree(partFileOf(name));
+};
+
 function LayerList({ layers }: { readonly layers: LayersStore }) {
   const session = useDesignSessionStore();
   const screens = useDesignSession((s) => s.screens);
@@ -237,6 +247,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         everything,
         selected,
         filter,
+        inside: (screen, instance) => partTreeOf(session.getState(), screen, instance),
       }),
     // The identities are asked for as the rows are built: again whenever the files change.
     [listed, names, files, open, everything, selected, filter, layers, session, themeShown], // eslint-disable-line react-hooks/exhaustive-deps
@@ -280,7 +291,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     if (identity === null) return;
     const listing = { everything, kept: new Set(selection.nodes) };
     const keys = selection.nodes.flatMap((node) =>
-      keysAbove(identity, selection.screen, node, listing),
+      keysAbove(
+        identity,
+        selection.screen,
+        node,
+        listing,
+        partTreeOf(session.getState(), selection.screen, node.split("/")[0] ?? node),
+      ),
     );
     if (!layers.getState().open.has(rowKey(selection.screen, null))) {
       layers.getState().openOnly(selection.screen);
@@ -318,13 +335,18 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       if (state.kind === "nodes" && state.nodes[0] !== undefined) {
         const identity = layers.getState().identity(state.screen);
         if (identity) {
-          layers.getState().setOpen(
-            keysAbove(identity, state.screen, state.nodes[0], {
-              everything,
-              kept: new Set(state.nodes),
-            }),
-            true,
-          );
+          layers
+            .getState()
+            .setOpen(
+              keysAbove(
+                identity,
+                state.screen,
+                state.nodes[0],
+                { everything, kept: new Set(state.nodes) },
+                partTreeOf(session.getState(), state.screen, state.nodes[0].split("/")[0] ?? ""),
+              ),
+              true,
+            );
         }
         revealed.current = layers.getState().keyOf(state.screen, state.nodes[0]);
         setRevealing((count) => count + 1);

@@ -128,7 +128,8 @@ export const isShadowHolder = (node: {
   readonly children: ReadonlyArray<string>;
   readonly attributes: ReadonlyMap<string, string>;
 }) =>
-  node.children.length === 1 && /\[filter:drop-shadow\(/u.test(node.attributes.get("class") ?? "");
+  node.children.length === 1 &&
+  /(?:^|\s)\[filter:drop-shadow\(/u.test(node.attributes.get("class") ?? "");
 
 /** A filter's `drop-shadow()`s as shadows (never inset, no spread); others are not read. */
 export function readDropShadows(filter: string): Shadow[] {
@@ -182,19 +183,116 @@ export function writeDropShadows(shadows: ReadonlyArray<Shadow>): string | null 
     .join(" ");
 }
 
+/** Where a masked element and its shadow's wrapper stand, as the file writes them. */
+export interface ShadowPlace {
+  readonly element: NodeId;
+  /** Its wrapper, when one stands; null before the first shadow. */
+  readonly holder: NodeId | null;
+  /** What the wrapper stands in, or the element without one; and its index there. */
+  readonly parent: NodeId;
+  readonly index: number;
+  /** The masked element's own markup as the file writes it. */
+  readonly markup: string;
+  /** The wrapper's class; empty without one. */
+  readonly holderClasses: string;
+}
+
 /**
  * The edits that give a masked element `next` as its shadows: its wrapper made with the first one
- * (`holder` null), changed while some stay, taken away with the last.
+ * (holding the element's place in its parent, so nothing moves), its filter changed while some
+ * stay, taken away with the last and the place given back.
  */
-export function maskedShadowEdits(
-  element: NodeId,
-  holder: NodeId | null,
-  next: ReadonlyArray<Shadow>,
-): ScreenEdit[] {
+export function maskedShadowEdits(at: ShadowPlace, next: ReadonlyArray<Shadow>): ScreenEdit[] {
   const filter = writeDropShadows(next);
-  if (holder === null) {
-    return filter === null ? [] : [{ kind: "wrap", nodes: [element], style: { filter } }];
+  if (at.holder === null) {
+    if (filter === null) return [];
+    return [
+      { kind: "remove", nodes: [at.element] },
+      {
+        kind: "insert",
+        parent: at.parent,
+        index: at.index,
+        html: shadowWrapper(at.markup, filter),
+      },
+    ];
   }
-  if (filter === null) return [{ kind: "unwrap", node: holder }];
-  return [{ kind: "style", nodes: [holder], set: { filter } }];
+  if (filter === null) {
+    return [
+      { kind: "remove", nodes: [at.holder] },
+      {
+        kind: "insert",
+        parent: at.parent,
+        index: at.index,
+        html: withoutShadowWrapper(at.holderClasses, at.markup),
+      },
+    ];
+  }
+  const classes = at.holderClasses
+    .split(/\s+/u)
+    .map((token) => (token.startsWith("[filter:") ? filterClass(filter) : token))
+    .join(" ");
+  return [{ kind: "attribute", nodes: [at.holder], name: "class", value: classes }];
+}
+
+/**
+ * What of an element's classes says where it stands in its parent, not what it is: its own place
+ * in a flex or a grid (self-, grow, basis, order, a grid cell), its margin, a place taken out of the
+ * flow (absolute, fixed, sticky and their insets, z) and a size given as a share of the parent.
+ * When a wrapper comes around it for its shadow, these go to the wrapper and come back with it.
+ */
+const PLACE =
+  /^-?(?:(?:justify-|place-)?self-|flex-(?:1|auto|initial|none|\[)|grow|shrink|basis-|order-|col-|row-(?:span|start|end|auto)|m[trblxyse]?-|absolute$|fixed$|sticky$|inset-|top-|right-|bottom-|left-|start-|end-|z-|float-|(?:w|h|size)-(?:full|screen|\d+\/\d+|\[\d+(?:\.\d+)?%\]))/u;
+
+const utilityOf = (token: string) => token.slice(token.lastIndexOf(":") + 1).replace(/^!/u, "");
+
+/** An element's classes split into its place in its parent and the rest, in their order. */
+export function splitPlace(classes: string): { readonly place: string[]; readonly own: string[] } {
+  const place: string[] = [];
+  const own: string[] = [];
+  for (const token of classes.split(/\s+/u)) {
+    if (token === "") continue;
+    (PLACE.test(utilityOf(token)) ? place : own).push(token);
+  }
+  return { place, own };
+}
+
+/** A filter of drop-shadows as one Tailwind class of its own. */
+export const filterClass = (filter: string) =>
+  `[filter:${filter.replaceAll("_", "\\_").replaceAll(" ", "_")}]`;
+
+/** An element's markup with its class attribute set to `classes` (taken away when empty). */
+export function withClasses(markup: string, classes: ReadonlyArray<string>): string {
+  const tagEnd = markup.indexOf(">");
+  const start = markup.slice(0, tagEnd);
+  const rest = markup.slice(tagEnd);
+  const value = classes.join(" ");
+  const has = /\sclass=(["'])[\s\S]*?\1/u;
+  if (has.test(start)) return start.replace(has, value === "" ? "" : ` class="${value}"`) + rest;
+  if (value === "") return markup;
+  const name = /^<[^\s/>]+/u.exec(start)?.[0] ?? start;
+  return `${name} class="${value}"${start.slice(name.length)}${rest}`;
+}
+
+/** The class an element's markup writes; empty for none. */
+export const classesOf = (markup: string) =>
+  /\sclass=(["'])([\s\S]*?)\1/u.exec(markup.slice(0, markup.indexOf(">")))?.[2] ?? "";
+
+/**
+ * The wrapper a masked element's shadow stands on, around its markup: a grid, so the one child
+ * stretches in both directions as it did in its parent, holding the child's place there.
+ */
+export function shadowWrapper(child: string, filter: string): string {
+  const { place, own } = splitPlace(classesOf(child));
+  return `<div class="${["grid", filterClass(filter), ...place].join(" ")}">${withClasses(child.trim(), own)}</div>`;
+}
+
+/** The child of a shadow wrapper as it stands again without it: its place given back. */
+export function withoutShadowWrapper(wrapperClasses: string, child: string): string {
+  const place = wrapperClasses
+    .split(/\s+/u)
+    .filter((token) => token !== "" && token !== "grid" && !token.startsWith("[filter:"));
+  const own = classesOf(child)
+    .split(/\s+/u)
+    .filter((token) => token !== "");
+  return withClasses(child.trim(), [...place, ...own]);
 }

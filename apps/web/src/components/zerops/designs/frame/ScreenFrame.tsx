@@ -77,6 +77,9 @@ export const ScreenFrame = memo(function ScreenFrame({
   // What names elements of a text the frame has not been sent yet waits for the morph that sends
   // it: a question about a text just inserted would otherwise find nothing, and never ask again.
   const behind = useRef<Array<() => void>>([]);
+  // The last watch, sent again after each morph with its elements followed into the new text: the
+  // frame names elements anew with each page, so a watch left in the old names would measure others.
+  const rewatch = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -224,8 +227,20 @@ export const ScreenFrame = memo(function ScreenFrame({
         waiting.set(id, (value) => resolve((value as { page?: string }).page ?? null));
         post({ kind: "page", id });
       });
+    let lastWatch: {
+      readonly nodes: ReadonlyArray<NodeId>;
+      readonly text: string | undefined;
+    } | null = null;
+    rewatch.current = () => {
+      if (!lastWatch) return;
+      const now = nowText();
+      const map = rename(lastWatch.text, now, lastWatch.nodes);
+      lastWatch = { nodes: lastWatch.nodes.flatMap((node) => map.get(node) ?? []), text: now };
+      post(translated({ kind: "watch", nodes: lastWatch.nodes }));
+    };
     const port: FramePort = {
       post: (message) => {
+        if (message.kind === "watch") lastWatch = { nodes: message.nodes, text: nowText() };
         if (message.kind === "morph" || message.kind === "sleep") post(message);
         else whenCurrent(() => post(translated(message)));
       },
@@ -341,6 +356,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     const waiting = behind.current;
     behind.current = [];
     for (const run of waiting) run();
+    rewatch.current();
   }, [composed, animate, marked, screen, store, text]);
 
   return (

@@ -180,7 +180,8 @@ export function typedPlace(
   current: string | null,
   appOrigin: string | null,
 ): TypedPlace | null {
-  const typed = text.trim();
+  // An address typed or pasted after the field's own "/" is that address, never a path of it.
+  const typed = text.trim().replace(/^\/+(?=https?:\/\/|www\.)/iu, "");
   if (typed === "" || /\s/u.test(typed)) return null;
   const href = /^https?:\/\//iu.test(typed)
     ? URL.parse(typed)?.href

@@ -2,7 +2,9 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { expect, it } from "vite-plus/test";
 
-import { innerElement, innerLine, wordsMarkup } from "./instanceSets";
+import { withEdits } from "@t3tools/shared/design/props";
+
+import { innerElement, innerLine, wordsAsProp, wordsMarkup } from "./instanceSets";
 
 const HERO = `<template>
   <section>
@@ -55,4 +57,47 @@ it("CNV-USE-MARKS: Words written in a use are written with the marks that stood 
     part,
   );
   expect(markup).toBe('Lunch at <em class="text-brand">Ida\'s own</em>.<br />On &lt;Sundays&gt;.');
+});
+
+const CARD = `<template>
+  <article>
+    <h3 data-name="Title">Ceramic vase</h3>
+    <p>Hand thrown <em>stoneware</em></p>
+  </article>
+</template>
+`;
+const SHOP = `<!doctype html>
+<title>Shop</title>
+<body>
+  <x-card></x-card>
+  <x-card></x-card>
+</body>
+`;
+
+// witness: apps/web/src/components/zerops/designs/canvas/instanceSets.ts |   if (inner.set !== null || !runs.every((run) => typeof run === "string")) return null; →   if (inner.set !== null || runs.length > 0) return null;
+it("CNV-USE-PROP: Plain words written in one use make a choice of every use named after the line, the component keeping its words as the default and this use setting its own; a line with marks in it stays this use's own set; breaks: writing in one card changes every card, or none", () => {
+  const shop = {
+    files: new Map([
+      ["shop.html", file("shop.html", SHOP)],
+      ["parts/card.html", file("parts/card.html", CARD)],
+    ]),
+    tree: (screen: string) => readScreen(screen === "shop.html" ? SHOP : CARD),
+  };
+  const card = readScreen(CARD);
+  const at = (tag: string) => [...card.nodes.values()].find((node) => node.tag === tag)!.id;
+  const second = [...readScreen(SHOP).nodes.values()].filter((node) => node.tag === "x-card")[1]!
+    .id;
+  const title = innerElement(shop, "shop.html", `${second}/${at("h3")}`)!;
+  const made = wordsAsProp(CARD, title, "Tall vase", ["Tall vase"]);
+  expect(made?.edit).toEqual({
+    kind: "attribute",
+    nodes: [second],
+    name: "title",
+    value: "Tall vase",
+  });
+  const written = withEdits(CARD, made!.part)!;
+  expect(written).toContain('<template title="Ceramic vase">');
+  expect(written).toContain('<h3 data-name="Title">{title}</h3>');
+  const line = innerElement(shop, "shop.html", `${second}/${at("p")}`)!;
+  expect(wordsAsProp(CARD, line, "Glazed", ["Glazed"])).toBeNull();
 });

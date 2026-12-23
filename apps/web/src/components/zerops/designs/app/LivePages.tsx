@@ -125,6 +125,8 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
     const onMove = (event: globalThis.PointerEvent) =>
       setNear(within(event, [shell.current, head.current]));
     const onDown = (event: globalThis.PointerEvent) => {
+      // A press in a menu the head opened is the head's: its tools stay until the item is done.
+      if ((event.target as Element | null)?.closest?.("[data-slot=menu-popup]")) return;
       const inside = within(event, [shell.current, head.current]);
       setPicked(inside);
       if (!inside) setUsed(false);
@@ -270,6 +272,9 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   const movable = mayEdit && page.screen === null;
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!movable || event.button !== 0) return;
+    // A press in its menu reaches the head through React's portal too: it is the item's, never a
+    // drag of the page (the head would take the pointer, and the item its release).
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if ((event.target as Element).closest("button, a, input")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     dragged.current = { x: event.clientX, y: event.clientY, zoom: store.getState().view.zoom };
@@ -615,6 +620,8 @@ function AddressLine(props: {
           setText(event.target.value);
           setWrong(false);
         }}
+        // Pressed into, the whole address is picked: what is typed or pasted takes its place.
+        onFocus={(event) => event.currentTarget.select()}
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Escape") {

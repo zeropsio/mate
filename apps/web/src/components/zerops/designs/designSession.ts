@@ -41,6 +41,7 @@ import { applyEdit } from "@t3tools/shared/design/edit";
 import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
+import { cardEdits } from "@t3tools/shared/design/props";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 import { agoWords } from "@t3tools/shared/timeWords";
 
@@ -351,7 +352,15 @@ export interface DesignSessionState {
   /** The page shown, by name (`design.json`'s `pages`); null: the first. */
   readonly page: string | null;
   /** What was selected when each open component's card was gone to: Back to where I was. */
-  readonly cameFrom: ReadonlyMap<string, CanvasSelection>;
+  readonly cameFrom: ReadonlyMap<
+    string,
+    {
+      readonly selection: CanvasSelection;
+      readonly view: CanvasView;
+      /** The width the use gone from stands at: the card draws the component that wide. */
+      readonly width: number | null;
+    }
+  >;
   /** Pixels at the canvas's right edge that something floats over (the inspector): fits keep clear. */
   readonly insetRight: number;
   /** The same at its left edge (the layers). */
@@ -442,7 +451,14 @@ export interface DesignSessionActions {
    * screen's row, and its closing.
    */
   readonly glideScreens: () => void;
-  readonly setEditingText: (editing: Pick<EditingText, "screen" | "node" | "at"> | null) => void;
+  /**
+   * Opens a text field, or closes it. `joinsLast`: the field types into the person's newest step (a
+   * text just placed), so one undo takes back the text and its words together.
+   */
+  readonly setEditingText: (
+    editing: Pick<EditingText, "screen" | "node" | "at"> | null,
+    options?: { readonly joinsLast?: boolean },
+  ) => void;
   /** Offers back a change of the person's that did not stand. */
   readonly offerBack: (offer: Omit<BringBackOffer, "id">) => void;
   /** Brings it back as a change of the person's own, one undo step, or lets it go. */
@@ -1122,6 +1138,13 @@ export function createDesignSession(
         selection =
           screensLeft.length > 0 ? { ...selection, screens: screensLeft } : NOTHING_SELECTED;
       }
+      // What the pointer rests on is asked again at its next move: a changed page may hold
+      // something else there now, or nothing.
+      const hover =
+        before.hover !== null &&
+        files.get(before.hover.screen)?.text !== before.files.get(before.hover.screen)?.text
+          ? null
+          : before.hover;
       set({
         ...typing,
         offers,
@@ -1133,6 +1156,7 @@ export function createDesignSession(
         places,
         livePlaces,
         selection,
+        hover,
       });
     };
 
@@ -1640,8 +1664,16 @@ export function createDesignSession(
         heldHeights.clear();
         relayout(heights);
       },
-      setEditingText: (editing) =>
-        set({ editingText: editing === null ? null : { ...editing, id: ++givenId } }),
+      setEditingText: (editing, options) => {
+        const id = ++givenId;
+        const { undo } = get();
+        const last = undo.at(-1);
+        const joins = editing !== null && options?.joinsLast === true && last?.by === "You";
+        set({
+          editingText: editing === null ? null : { ...editing, id },
+          ...(joins ? { undo: [...undo.slice(0, -1), { ...last, typing: id }] } : {}),
+        });
+      },
       // The offer says it all: what a line said of it a moment ago goes, and an older offer of the
       // same thing.
       offerBack: (offer) => {
@@ -1739,7 +1771,15 @@ export function createDesignSession(
         if (!state.files.has(file)) return;
         // Gone to from an instance (or anything on a screen): the way back is that.
         if (state.selection.kind === "nodes" && state.selection.screen !== file) {
-          set({ cameFrom: new Map(state.cameFrom).set(file, state.selection) });
+          set({
+            cameFrom: new Map(state.cameFrom).set(file, {
+              selection: state.selection,
+              view: state.view,
+              width:
+                state.boxes.get(state.selection.screen)?.[state.selection.nodes[0] ?? ""]?.width ??
+                null,
+            }),
+          });
         }
         if (!state.openParts.includes(file)) {
           show(state.files, { openParts: [...state.openParts, file] });
@@ -1786,8 +1826,14 @@ export function createDesignSession(
       backFromPart: (file) => {
         const from = get().cameFrom.get(file);
         if (from === undefined) return;
-        get().select(from);
-        get().fitSelection();
+        // Back to the very view gone from, and the card goes with the errand it was opened for.
+        const cameFrom = new Map(get().cameFrom);
+        cameFrom.delete(file);
+        set({ cameFrom });
+        get().closePart(file);
+        get().select(from.selection);
+        stopGlide();
+        set({ view: from.view, fitting: false });
       },
       closePart: (file) => {
         const state = get();
@@ -1931,7 +1977,10 @@ export function createDesignSession(
           let selection: ReadonlyArray<NodeId> = [];
           // The design's own names (`rounded-card`) read as Tailwind's.
           const theme = state.files.get(THEME_FILE)?.text ?? null;
-          for (const edit of screen.edits) {
+          // Words typed into a component's card where a use may set them are what a use shows.
+          const edits =
+            designFileKind(screen.file) === "part" ? cardEdits(text, screen.edits) : screen.edits;
+          for (const edit of edits) {
             const done = applyEdit(text, edit, theme);
             if (!done) return null;
             text = done.text;
@@ -1940,7 +1989,7 @@ export function createDesignSession(
           applied = { text, selection };
           if (text !== current.text) {
             entries.push({ file: screen.file, before: current.text, after: text });
-            ops.push({ kind: "edit", file: screen.file, edits: screen.edits, on: current.text });
+            ops.push({ kind: "edit", file: screen.file, edits, on: current.text });
           }
         }
         for (const change of files) {

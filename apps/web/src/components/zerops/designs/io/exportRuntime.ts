@@ -98,6 +98,13 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   };
 
   const URL_IN_CSS = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gu;
+  /** An address as CSS text writes it, its escapes read (a class's `\_` is an underscore). */
+  const cssAddress = (written: string) =>
+    written.replace(/\\([0-9a-fA-F]{1,6}\s?|[^\n])/gu, (_whole, escaped: string) =>
+      /^[0-9a-fA-F]{1,6}\s?$/u.test(escaped)
+        ? String.fromCodePoint(Number.parseInt(escaped, 16))
+        : escaped,
+    );
   const replaceAsync = async (
     text: string,
     pattern: RegExp,
@@ -185,13 +192,13 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
         (loadedFamilies.has(family) && /U\+0+-0*FF\b/iu.test(read("unicode-range")));
       if (!used) return "";
       return replaceAsync(face, URL_IN_CSS, async (url) => {
-        const data = await inline(url[2]!);
+        const data = await inline(cssAddress(url[2]!));
         return data ? `url("${data}")` : url[0];
       });
     });
     // Pictures the CSS names (`bg-[url(…)]`).
     return replaceAsync(css, URL_IN_CSS, async (match) => {
-      const url = match[2]!;
+      const url = cssAddress(match[2]!);
       if (url.startsWith("data:") || url.startsWith("#") || !/^https?:/u.test(url)) return match[0];
       const data = await inline(url);
       return data ? `url("${data}")` : match[0];
@@ -502,26 +509,49 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   const clearColor = (color: string) =>
     color === "transparent" || /rgba\([^)]*,\s*0\)$/u.test(color) || color === "";
 
-  /** A box with its four corners, as SVG draws it: a rect when they agree, else a path. */
+  /** A corner's two radii, across and down. */
+  type Corner = readonly [number, number];
+  /**
+   * A box with its four corners (top left, top right, bottom right, bottom left), as SVG draws
+   * it: a rect when they agree, else a path. Corners too large for their sides shrink together,
+   * as CSS shrinks them: a full radius on a wide box is a pill, half of each side an ellipse.
+   */
   const boxShape = (
     x: number,
     y: number,
     w: number,
     h: number,
-    radii: ReadonlyArray<number>,
+    radii: ReadonlyArray<number | Corner>,
     attributes: string,
   ) => {
-    const [tl, tr, br, bl] = radii.map((r) => Math.min(r, w / 2, h / 2)) as [
-      number,
-      number,
-      number,
-      number,
-    ];
-    if (tl === tr && tr === br && br === bl) {
-      return `<rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}"${tl > 0 ? ` rx="${round(tl)}"` : ""}${attributes}/>`;
+    const corners = radii.map((r): Corner => (typeof r === "number" ? [r, r] : r));
+    const [tl, tr, br, bl] = corners as unknown as [Corner, Corner, Corner, Corner];
+    const fit = Math.min(
+      1,
+      w / (tl[0] + tr[0] || 1),
+      w / (bl[0] + br[0] || 1),
+      h / (tl[1] + bl[1] || 1),
+      h / (tr[1] + br[1] || 1),
+    );
+    const [a, b, c, d] = [tl, tr, br, bl].map(
+      ([across, down]) => [Math.max(0, across * fit), Math.max(0, down * fit)] as const,
+    ) as unknown as [Corner, Corner, Corner, Corner];
+    const same = [b, c, d].every((corner) => corner[0] === a[0] && corner[1] === a[1]);
+    if (same) {
+      return `<rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}"${a[0] > 0 && a[1] > 0 ? ` rx="${round(a[0])}" ry="${round(a[1])}"` : ""}${attributes}/>`;
     }
-    const d = `M${round(x + tl)} ${round(y)}H${round(x + w - tr)}A${round(tr)} ${round(tr)} 0 0 1 ${round(x + w)} ${round(y + tr)}V${round(y + h - br)}A${round(br)} ${round(br)} 0 0 1 ${round(x + w - br)} ${round(y + h)}H${round(x + bl)}A${round(bl)} ${round(bl)} 0 0 1 ${round(x)} ${round(y + h - bl)}V${round(y + tl)}A${round(tl)} ${round(tl)} 0 0 1 ${round(x + tl)} ${round(y)}Z`;
-    return `<path d="${d}"${attributes}/>`;
+    const arc = ([across, down]: Corner, toX: number, toY: number) =>
+      `A${round(across)} ${round(down)} 0 0 1 ${round(toX)} ${round(toY)}`;
+    const path = `M${round(x + a[0])} ${round(y)}H${round(x + w - b[0])}${arc(b, x + w, y + b[1])}V${round(y + h - c[1])}${arc(c, x + w - c[0], y + h)}H${round(x + d[0])}${arc(d, x, y + h - d[1])}V${round(y + a[1])}${arc(a, x + a[0], y)}Z`;
+    return `<path d="${path}"${attributes}/>`;
+  };
+
+  /** A computed corner radius (`8px`, `50%`, `10px 20px`) as its two radii on a box of `w` by `h`. */
+  const cornerOf = (value: string, w: number, h: number): Corner => {
+    const [across = "0", down = across] = value.trim().split(/\s+/u);
+    const length = (part: string, side: number) =>
+      part.endsWith("%") ? (side * Number.parseFloat(part)) / 100 : Number.parseFloat(part) || 0;
+    return [length(across, w), length(down, h)];
   };
 
   /** A computed `linear-gradient(…)` as an SVG gradient over the box; null for any other image. */
@@ -718,7 +748,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
         radii[1] ?? radii[0],
         radii[2] ?? radii[0],
         radii[3] ?? radii[1] ?? radii[0],
-      ].map((each) => lengthIn(each, Math.min(w, h)) ?? 0);
+      ].map((each) => cornerOf(each ?? "0px", w - l - r, h - t - b));
       return boxShape(x + l, y + t, w - l - r, h - t - b, corner, "");
     };
     /** A value's comma-separated layers, commas inside brackets (a gradient's stops) kept. */
@@ -931,7 +961,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
         style.borderTopRightRadius,
         style.borderBottomRightRadius,
         style.borderBottomLeftRadius,
-      ].map((value) => Number.parseFloat(value) || 0);
+      ].map((value) => cornerOf(value, rect.width, rect.height));
       if (visible && rect.width > 0 && rect.height > 0) {
         // Every outer shadow the box casts (Tailwind writes a few, the clear ones first), stacked.
         const shadows = style.boxShadow
@@ -1022,7 +1052,10 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
               y + w / 2,
               rect.width - w,
               rect.height - w,
-              radii.map((r) => Math.max(0, r - w / 2)),
+              radii.map(
+                ([across, down]) =>
+                  [Math.max(0, across - w / 2), Math.max(0, down - w / 2)] as const,
+              ),
               ` fill="none"${paint("stroke", borderColors[0]!)} stroke-width="${round(w)}"`,
             ),
           );
@@ -1437,6 +1470,23 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       );
   });
   post({ ready: true });
+}
+
+/** A design file's bytes as a data address, for the export frame's page; null for one that will not come. */
+export async function designFileAsData(url: string): Promise<string | null> {
+  try {
+    const response = await fetch(url, { credentials: "omit" });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.addEventListener("load", () => resolve(String(reader.result)));
+      reader.addEventListener("error", () => reject(reader.error ?? new Error("unreadable")));
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
 }
 
 /** The runtime as a page's script. */

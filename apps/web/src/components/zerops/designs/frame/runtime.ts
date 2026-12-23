@@ -530,6 +530,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     // Drawn anew under the words being typed: left untyped, the element stands as it is now.
     if (editing) editing = { ...editing, html: editing.element.innerHTML, typed: false };
     showPlaces();
+    watchSizes();
     queueMeasure();
     // Tailwind writes its rules for new classes in this task's microtasks: the next frame's
     // callback sees the new look before it is painted, so nothing shows unstyled or jumps.
@@ -1361,6 +1362,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       case "watch":
         watched = (message.nodes as string[]).slice(0, 400);
         lastBoxes = "";
+        watchSizes();
         queueMeasure();
         break;
       case "styles":
@@ -1424,9 +1426,19 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   setTimeout(groundPage, 0);
   window.addEventListener("load", groundPage);
   const observer = new ResizeObserver(() => queueMeasure());
+  // What is outlined measures again when it alone changes size (shorter words in a block of its own
+  // width), not only when the page does.
+  const watchedSize = new ResizeObserver(() => queueMeasure());
+  const watchSizes = () => {
+    watchedSize.disconnect();
+    for (const node of watched)
+      for (const element of elementsOf(node)) watchedSize.observe(element);
+  };
   observer.observe(document.documentElement);
   if (document.body) observer.observe(document.body);
   void document.fonts.ready.then(() => queueMeasure());
+  // A font that arrives late changes the words' size: what is outlined follows.
+  document.fonts.addEventListener("loadingdone", () => queueMeasure());
   window.addEventListener("load", () => queueMeasure());
   post({ kind: "ready" });
   queueMeasure();

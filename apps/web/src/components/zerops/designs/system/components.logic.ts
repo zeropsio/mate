@@ -21,7 +21,7 @@ import { applyEdit } from "@t3tools/shared/design/edit";
 import { designFileKind, readManifest, writeManifest } from "@t3tools/shared/design/format";
 import { nodeSource, readScreen, standsWide } from "@t3tools/shared/design/tree";
 
-import type { CanvasSelection, FileChange } from "../designSession";
+import type { CanvasSelection, DesignSession, FileChange } from "../designSession";
 
 /**
  * What a drag from the components column carries: the component's tag (`x-button`). A drop of it
@@ -339,6 +339,26 @@ export const partsKeyOf = (
   );
 
 /**
+ * The component's root, named as the component was (`Card`, as making it named both), takes the
+ * new name too: one thing, one name, on its card, its layer and in the list.
+ */
+function renamedRoot(text: string, from: string, to: string): string {
+  const tree = readScreen(text);
+  const root = tree.nodes.get(tree.nodes.get(tree.body)?.children[0] ?? "");
+  const own = root?.attributes.get("data-name");
+  if (root === undefined || own === undefined) return text;
+  if (own.trim().toLowerCase() !== partWords(from).toLowerCase()) return text;
+  return (
+    applyEdit(text, {
+      kind: "attribute",
+      nodes: [root.id],
+      name: "data-name",
+      value: partWords(to),
+    })?.text ?? text
+  );
+}
+
+/**
  * A component renamed: its file under its new name, and every instance's tag in every file that
  * uses it (`<x-card>` → `<x-plan-card>`). One change; the old file goes only as it was read.
  */
@@ -373,7 +393,7 @@ export function renamedComponent(input: {
       },
       {
         file,
-        apply: (now) => (now === null ? retag(text) : undefined),
+        apply: (now) => (now === null ? renamedRoot(retag(text), part.name, name) : undefined),
         refused: `A component named ${partWords(name)} was made meanwhile, so ${partWords(part.name)} was not renamed.`,
       },
       ...users.map(([each]) => ({
@@ -600,4 +620,36 @@ export function editsForVariant(
   return root === undefined
     ? scoped
     : [{ kind: "attribute", nodes: [root], name: attribute, value: `{${prop}}` }, ...scoped];
+}
+
+/**
+ * Where a component's card stands as its uses do: the page it was gone to from, else the first
+ * page that uses it; that page's own classes (ground, ink, font) and theme, and the use's width.
+ * Null where no page uses it.
+ */
+export function cardGroundOf(
+  session: Pick<DesignSession, "files" | "tree" | "cameFrom">,
+  file: string,
+): {
+  readonly classes: string;
+  readonly theme: string | null;
+  readonly width: number | null;
+} | null {
+  const name = file.replace(/^.*\//u, "").replace(/\.html?$/u, "");
+  const from = session.cameFrom.get(file);
+  const tag = new RegExp(`<${INSTANCE_PREFIX}${name}(?=[\\s/>])`, "u");
+  const host =
+    from?.selection.kind === "nodes"
+      ? from.selection.screen
+      : [...session.files.values()].find(
+          (each) => designFileKind(each.file) === "screen" && tag.test(each.text),
+        )?.file;
+  const body = host === undefined ? undefined : session.tree(host);
+  const own = body?.nodes.get(body.body);
+  if (!own) return null;
+  return {
+    classes: own.attributes.get("class") ?? "",
+    theme: own.attributes.get("data-theme") ?? null,
+    width: from?.width ?? null,
+  };
 }

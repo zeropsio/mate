@@ -84,6 +84,7 @@ export function SessionInspector() {
       slot={paintSlot}
       partLink={(part) => <LinkLine part={part.file} />}
       assets={design.assets}
+      texts={design.partTexts}
       exportSection={
         <>
           <PressSection />
@@ -159,6 +160,7 @@ export function SessionInspector() {
         nodes: selected,
         looks,
         part: screen === null ? null : (design.parts.find((part) => part.file === screen) ?? null),
+        partText: text ?? null,
       })}
       themes={design.themes}
       tokens={design.tokens}

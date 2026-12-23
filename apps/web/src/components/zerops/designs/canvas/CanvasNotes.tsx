@@ -5,7 +5,7 @@
  * the file) and marked done, which folds it to one line. A note written here goes into the file
  * when its field is left.
  */
-import { CheckIcon, EllipsisIcon } from "lucide-react";
+import { CheckIcon, EllipsisIcon, StickyNoteIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -29,6 +29,7 @@ import { Text } from "~/components/ui/text";
 import { Sheet, SheetPopup } from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
+import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 
 import { screenBox, useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
@@ -471,9 +472,18 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         size="sm"
         variant="sticky"
       >
-        <span className="flex items-center gap-1">
-          {note.done ? <CheckIcon aria-hidden className="size-3.5 shrink-0" /> : null}
-          <Text variant="label">{initials.slice(0, 1).toUpperCase()}</Text>
+        {/* Who wrote it and its first words: a note, read at a glance, not a letter in a square. */}
+        <span className="flex max-w-48 min-w-0 items-center gap-1.5">
+          {note.done ? (
+            <CheckIcon aria-hidden className="size-3.5 shrink-0" />
+          ) : note.who?.kind === "mate" ? (
+            <StickyNoteIcon aria-hidden className="size-3.5 shrink-0" />
+          ) : (
+            <PersonAvatar name={note.by || "Someone"} size={16} />
+          )}
+          <Text truncate variant="remark">
+            {note.text.trim() === "" ? "Note" : note.text.trim().split("\n")[0]}
+          </Text>
           {note.replies.length > 0 ? (
             <Text variant="meta">{String(note.replies.length)}</Text>
           ) : null}
@@ -552,6 +562,17 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
             event.currentTarget.blur();
             fold();
           }
+          // ⌘Z in a note still empty takes back putting it down, as the canvas's undo would.
+          if (
+            (event.metaKey || event.ctrlKey) &&
+            !event.shiftKey &&
+            event.code === "KeyZ" &&
+            event.currentTarget.value === "" &&
+            note.text === ""
+          ) {
+            event.preventDefault();
+            store.getState().undoChange();
+          }
         }}
         placeholder="Write a note"
         readOnly={!mayEdit}
@@ -599,17 +620,32 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           </span>
         </div>
       ) : null}
-      {onAsk && mate && (text || note.text || note.lines) ? (
-        <span className="flex">
-          <Button
-            disabled={asking}
-            onClick={() => void ask()}
-            size={phone ? "lg" : "sm"}
-            variant="ghost"
-          >
-            {asking ? <Spinner /> : null}
-            Ask {mate}
-          </Button>
+      {(mayEdit && note.text !== "") || (onAsk && mate && (text || note.text || note.lines)) ? (
+        <span className="flex gap-2">
+          {mayEdit && note.text !== "" ? (
+            <Button
+              onClick={() => {
+                change((n) => ({ ...n, done: true }));
+                fold();
+              }}
+              size={phone ? "lg" : "sm"}
+              variant="ghost"
+            >
+              <CheckIcon aria-hidden />
+              Done
+            </Button>
+          ) : null}
+          {onAsk && mate && (text || note.text || note.lines) ? (
+            <Button
+              disabled={asking}
+              onClick={() => void ask()}
+              size={phone ? "lg" : "sm"}
+              variant="ghost"
+            >
+              {asking ? <Spinner /> : null}
+              Ask {mate}
+            </Button>
+          ) : null}
         </span>
       ) : null}
     </>
@@ -721,6 +757,11 @@ function OpenNote({
   if (level === "about" && about !== null && card.y === from.y) card.y = at(about.x, about.y).y;
   // Never below where its words and its press can be reached, over the bar at the canvas's foot.
   card.y = Math.min(card.y, Math.max(8, height - NOTE_REACH_PX));
+  // Never under the inspector or the list beside the stage: it stands in what is free.
+  card = {
+    x: Math.min(Math.max(card.x, roomLeft + 8), roomRight - NOTE_WIDTH_PX - 8),
+    y: card.y,
+  };
   // From the mark's middle to the card's nearest corner.
   const start = { x: from.x + MARK_PX / 2, y: from.y + MARK_PX / 2 };
   const end = { x: card.x < start.x ? card.x + NOTE_WIDTH_PX : card.x, y: card.y + 16 };

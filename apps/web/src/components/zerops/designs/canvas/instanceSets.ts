@@ -6,7 +6,8 @@
  * changes as that prop, never by a set.
  */
 import { applyEdit } from "@t3tools/shared/design/edit";
-import { partFileOf, partNameOf, SET_TAG } from "@t3tools/shared/design/parts";
+import { bindingEdits, withEdits } from "@t3tools/shared/design/props";
+import { partFileOf, partNameOf, partWords, SET_TAG } from "@t3tools/shared/design/parts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "@t3tools/shared/design/model";
 import { nodeSource, readScreen, writesWords } from "@t3tools/shared/design/tree";
 
@@ -207,7 +208,10 @@ const nameForTag = (tag: string) =>
           ? "Button"
           : tag === "li"
             ? "Item"
-            : "Box";
+            : tag.startsWith("x-")
+              ? // A component used inside: by its own name, as the layers call it.
+                partWords(tag.slice(2))
+              : "Box";
 
 /** A name the component does not use yet, after the element's kind: `Text 2`. */
 const freeName = (tree: ScreenTree, base: string) => {
@@ -222,6 +226,27 @@ const freeName = (tree: ScreenTree, base: string) => {
 
 const escapeWords = (words: string) =>
   words.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+/**
+ * A line of plain words in no set yet, written in a use: it becomes a choice of every use (the
+ * component keeps its words as the default) and this use sets its own. Null for a line with marks
+ * in it, or one a set already holds: those stay the use's own set.
+ */
+export function wordsAsProp(
+  partText: string,
+  inner: InnerElement,
+  words: string,
+  runs: ReadonlyArray<WordRun>,
+): { readonly edit: ScreenEdit; readonly part: ReadonlyArray<ScreenEdit> } | null {
+  if (inner.set !== null || !runs.every((run) => typeof run === "string")) return null;
+  const current = readScreen(partText).nodes.get(inner.partNode)?.text ?? "";
+  const bound = bindingEdits(partText, inner.partNode, "words", current);
+  if (bound === null) return null;
+  return {
+    edit: { kind: "attribute", nodes: [inner.instance], name: bound.name, value: words },
+    part: bound.edits,
+  };
+}
 
 /** The words typed into an element inside an instance, written where they belong; one change. */
 export function writeInnerWords(
@@ -249,10 +274,24 @@ export function writeInnerWords(
     });
     return;
   }
+  const partText = session.files.get(inner.part)?.text;
+  const asProp = partText === undefined ? null : wordsAsProp(partText, inner, words, runs);
+  if (asProp !== null) {
+    session.changeDesign({
+      screen: { file: screen, edits: [asProp.edit] },
+      files: [
+        {
+          file: inner.part,
+          apply: (text) => (text === null ? undefined : withEdits(text, asProp.part)),
+          refused: "The component changed meanwhile, so the words were not written.",
+        },
+      ],
+    });
+    return;
+  }
   const files: FileChange[] = [];
   let name = inner.name;
   if (name === null) {
-    const partText = session.files.get(inner.part)?.text;
     if (partText === undefined) return;
     const partTree = readScreen(partText);
     const tag = partTree.nodes.get(inner.partNode)?.tag ?? "element";

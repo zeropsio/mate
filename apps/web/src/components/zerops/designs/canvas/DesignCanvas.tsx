@@ -21,6 +21,7 @@ import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
 import { composeScreen } from "@t3tools/shared/design/compose";
+import { designFileKind } from "@t3tools/shared/design/format";
 import type { Box } from "@t3tools/shared/design/model";
 import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
@@ -88,7 +89,7 @@ import { CodeLinks } from "../code/CodeLinks";
 import { StartFromApp } from "../code/StartFromApp";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
-import { partsKeyOf } from "../system/components.logic";
+import { cardGroundOf, partsKeyOf } from "../system/components.logic";
 import { composeLibraryOf } from "../panel/designFiles";
 import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
@@ -442,14 +443,6 @@ function CanvasStage({
   }, [sheet, sheetUp]);
   const footRoom = useDesignSession((s) => s.insetBottom);
 
-  // A canvas that comes, opened or drawn again as its design reloads, takes the keys nobody holds:
-  // the ones it had fell to the page with the canvas that went.
-  useEffect(() => {
-    if (stage && (document.activeElement === null || document.activeElement === document.body)) {
-      stage.focus({ preventScroll: true });
-    }
-  }, [stage]);
-
   useCanvasHands(stage, store, {
     onAsk,
     onFind: () => findLayer(store),
@@ -575,7 +568,9 @@ function CanvasStage({
       aria-label="Design canvas"
       // The canvas's own chrome draws its icons at a thinner stroke than the app's, as a design
       // tool's panels do: at 12–16 px a stroke of 2 reads bolder than the words beside it.
-      className={`@container relative min-w-0 flex-1 touch-none overflow-hidden contain-strict bg-muted outline-ring select-none data-tabbed:outline-2 data-tabbed:-outline-offset-2 not-data-tabbed:outline-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
+      // Clipped, never scrolled: a focus or a scrollIntoView inside would slide the whole stage out
+      // of its frame (4.8), where the view moves only by its transform.
+      className={`@container relative min-w-0 flex-1 touch-none overflow-clip contain-strict bg-muted outline-ring select-none data-tabbed:outline-2 data-tabbed:-outline-offset-2 not-data-tabbed:outline-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
       ref={setStage}
       role="application"
       tabIndex={0}
@@ -745,7 +740,7 @@ function CanvasStage({
           line={
             <>
               <SelectionName />
-              <SheetValues />
+              <SheetValues onUp={() => setSheetUp(true)} />
             </>
           }
           onClose={() => store.getState().select(NOTHING_SELECTED)}
@@ -1256,6 +1251,14 @@ const CanvasScreen = memo(function CanvasScreen({
   );
   const theme = useDesignSession((s) => s.screenTheme);
   const variant = useDesignSession((s) => s.cardVariants[screen] ?? null);
+  // A component's card wears the page it is used on: its ground, ink, font, theme and width.
+  const groundKey = useDesignSession((s) =>
+    designFileKind(screen) === "part" ? JSON.stringify(cardGroundOf(s, screen)) : "null",
+  );
+  const cardGround = useMemo(
+    () => JSON.parse(groundKey) as ReturnType<typeof cardGroundOf>,
+    [groundKey],
+  );
   const axes = useDesignSession((s) => s.screenAxes);
   const title = useDesignSession((s) => s.screenName(screen));
   const glide = useDesignSession((s) => s.gliding);
@@ -1273,10 +1276,11 @@ const CanvasScreen = memo(function CanvasScreen({
         showTheme: theme,
         showVariant: variant,
         showAxes: axes,
+        cardGround,
       }),
     // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
     // follow it) reaches it as a morph, never a reload.
-    [text, design, library, assetUrl, tailwindUrl, theme, variant, axes],
+    [text, design, library, assetUrl, tailwindUrl, theme, variant, axes, cardGround],
   );
   if (!place) return null;
   const at: Box = by ? { ...place, x: place.x + by.x, y: place.y + by.y } : place;

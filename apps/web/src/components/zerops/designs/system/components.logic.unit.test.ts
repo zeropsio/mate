@@ -116,3 +116,21 @@ it("SYS-RENAME-REDRAW: A component renamed changes what every page is composed b
   expect(after.get("parts/plant-card.html")?.text).toBe(CARD);
   expect(partsKeyOf(after.values())).not.toEqual(partsKeyOf(before.values()));
 });
+
+// witness: apps/web/src/components/zerops/designs/system/components.logic.ts |   if (own.trim().toLowerCase() !== partWords(from).toLowerCase()) return text; →   return text;
+it("SYS-RENAME-ONE-NAME: A component renamed as it is made takes the new name on its root too, which making it named alike; a root of another name keeps it; breaks: the list says Product card while its card and its layer say Card", () => {
+  const made = `<template>\n  <article data-name="Card" class="p-4"><h3>Vase</h3></article>\n</template>\n`;
+  const renamedText = (text: string) => {
+    const part = readPart("parts/card.html", text);
+    const renamed = renamedComponent({
+      part,
+      to: "Product card",
+      files: new Map([["parts/card.html", { text }]]),
+    })!;
+    return renamed.files.find((change) => change.file === "parts/product-card.html")!.apply(null);
+  };
+  expect(renamedText(made)).toContain('data-name="Product card"');
+  expect(renamedText(made.replace('data-name="Card"', 'data-name="Tile"'))).toContain(
+    'data-name="Tile"',
+  );
+});

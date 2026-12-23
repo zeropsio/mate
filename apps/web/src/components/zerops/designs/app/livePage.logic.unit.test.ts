@@ -1,7 +1,7 @@
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { expect, it } from "vite-plus/test";
 
-import { liveAt } from "./livePage.logic";
+import { liveAt, typedPlace } from "./livePage.logic";
 
 const JUNO = { projectId: "p-juno", name: "Juno" };
 const FINCH = { projectId: "p-finch", name: "Finch" };
@@ -74,4 +74,21 @@ it("DA-COPY: A design's live page shows its service at the copy the conversation
   expect(shown([stage, merged, colleaguesDraft])).toBe("https://appstage-juno.example/menu");
   expect(shown([stage, colleaguesDraft])).toBe("https://appstage.example/menu");
   expect(shown([colleaguesDraft])).toBe("none");
+});
+
+// witness: apps/web/src/components/zerops/designs/app/livePage.logic.ts | const typed = text.trim().replace(/^\/+(?=https?:\/\/|www\.)/iu, ""); → const typed = text.trim();
+it("DA-TYPED-ADDRESS: An address typed or pasted after the field's own slash is that site's page, while a slash and a path stay a page of the app; breaks: https://example.com typed after the \"/\" asks the app for /https://example.com and shows Cannot GET", () => {
+  const app = "https://appstage.example";
+  const at = `${app}/`;
+  expect(typedPlace("/https://example.com", at, app)).toEqual({
+    kind: "web",
+    url: "https://example.com/",
+  });
+  expect(typedPlace("//www.example.com/a", at, app)).toEqual({
+    kind: "web",
+    url: "https://www.example.com/a",
+  });
+  expect(typedPlace("example.com", at, app)).toEqual({ kind: "web", url: "https://example.com/" });
+  expect(typedPlace("/pricing", at, app)).toEqual({ kind: "path", path: "/pricing" });
+  expect(typedPlace("/page.html", at, app)).toEqual({ kind: "path", path: "/page.html" });
 });

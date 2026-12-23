@@ -192,8 +192,8 @@ it("RPB-POINTED-ALONE: A message holding only what the design's canvas points at
   expect(sendable("", "terminal")).toBe(true);
 });
 
-// witness: apps/web/src/components/ChatView.logic.ts | '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner], [role="application"]', → '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner]',
-it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's canvas, or a press in its bars or columns, where they were; breaks: T, V and ⌘Z meant for the design become words in the message to the Mate after a look at another tab", () => {
+// witness: apps/web/src/components/ChatView.logic.ts | '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner], [role="application"], [data-right-panel-page="design"]', → '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner], [data-right-panel-page="design"]',
+it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's canvas, or a press in its bars, its columns or its page, where they were; breaks: T, V and ⌘Z meant for the design become words in the message to the Mate after a look at another tab", () => {
   // Inside the canvas: `closest` finds it as a selector list does, by any of its parts.
   const inCanvas = (tagName: string) => ({
     tagName,
@@ -206,5 +206,14 @@ it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's can
   expect(shouldRefocusComposerOnWindowFocus(canvas, null, canvas)).toBe(false);
   const barPress = inCanvas("BUTTON");
   expect(shouldRefocusComposerOnWindowFocus(barPress, null, barPress)).toBe(false);
+  // A press on the design's page around the canvas, its head or its list.
+  const onPage = {
+    ...button(false),
+    closest: (selectors: string) =>
+      selectors.split(",").some((one) => one.trim() === '[data-right-panel-page="design"]')
+        ? {}
+        : null,
+  };
+  expect(shouldRefocusComposerOnWindowFocus(onPage, null, onPage)).toBe(false);
   expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
 });

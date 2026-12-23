@@ -319,7 +319,8 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
           </Button>
         </Tip>
       ) : null}
-      <span className="px-2">
+      {/* The name gives way, cut at its end: the bar's presses, Close last, stay on the screen. */}
+      <span className="min-w-0 px-2">
         <Text truncate variant="meta">
           {playing.kind === "present"
             ? `${playing.index + 1} / ${playing.slides.length} · ${name}`

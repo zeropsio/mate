@@ -228,6 +228,10 @@ function HoverMark() {
       : false,
   );
   const dragging = useDesignSession((s) => s.drag !== null);
+  // As the frame measures it now (a font arriving late, words changing), once it has.
+  const measured = useDesignSession((s) =>
+    s.hover?.node ? s.boxes.get(s.hover.screen)?.[s.hover.node] : undefined,
+  );
   const selectionBox = useSelectionBox();
   const [alt, setAlt] = useState(false);
   useEffect(() => {
@@ -240,7 +244,8 @@ function HoverMark() {
     };
   }, []);
   if (!hover || !place || dragging || selectedHere) return null;
-  const box = hover.box ? offset(hover.box, place) : place;
+  const seen = measured ?? hover.box;
+  const box = seen ? offset(seen, place) : place;
   return (
     <>
       <div className="absolute top-0 left-0 ring-1 ring-info" style={worldBox(box)} />

@@ -166,9 +166,10 @@ export function CanvasSheet({
 
 /**
  * What is selected, its most used values after its name: a text's size and colour, anything
- * else's size and fill, as the inspector writes them.
+ * else's size and fill, as the inspector writes them. Its colour is a press: the sheet comes up
+ * (`onUp`) and that colour's picker opens.
  */
-export function SheetValues() {
+export function SheetValues({ onUp }: { readonly onUp: () => void }) {
   // One string, so the selector answers the same value while nothing it says has changed.
   const said = useDesignSession((s): string | null => {
     const selection = s.selection;
@@ -182,19 +183,38 @@ export function SheetValues() {
       ? `${String(Math.round(Number.parseFloat(look.style["font-size"] ?? "") || 0))} px`
       : `${String(Math.round(look.box.width))} × ${String(Math.round(look.box.height))}`;
     const colour = parseColor(look.style[text ? "color" : "background-color"] ?? "");
-    return `${size}\u0000${colour === null || colour.a === 0 ? "" : formatColor(colour, "hex")}`;
+    const hex = colour === null || colour.a === 0 ? "" : formatColor(colour, "hex");
+    return `${size}\u0000${hex}\u0000${text ? "Text colour" : "Fill colour"}`;
   });
+  const own = useRef<HTMLSpanElement>(null);
   if (said === null) return null;
-  const [size, colour] = said.split("\u0000") as [string, string];
-  const values = { size, colour: colour === "" ? null : colour };
+  const [size, colour, field] = said.split("\u0000") as [string, string, string];
+  // The inspector's own press for that colour, once the sheet stands open and takes presses.
+  const openColour = () => {
+    onUp();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const press = own.current
+          ?.closest("[role=region]")
+          ?.querySelector<HTMLElement>(`button[aria-label="${field}, pick a colour"]`);
+        press?.scrollIntoView({ block: "center" });
+        press?.click();
+      }),
+    );
+  };
   return (
-    <span className="flex shrink-0 items-center gap-3">
-      <Text variant="meta">{values.size}</Text>
-      {values.colour === null ? null : (
-        <span className="flex items-center gap-1.5">
-          <ColorSwatch value={values.colour} />
-          <Text variant="meta">{values.colour.slice(1, 7).toUpperCase()}</Text>
-        </span>
+    <span className="flex shrink-0 items-center gap-3" ref={own}>
+      <Text variant="meta">{size}</Text>
+      {colour === "" ? null : (
+        <Button
+          aria-label={`${field} ${colour.slice(1, 7)}`}
+          onClick={openColour}
+          size="xs"
+          variant="ghost"
+        >
+          <ColorSwatch value={colour} />
+          <Text variant="meta">{colour.slice(1, 7).toUpperCase()}</Text>
+        </Button>
       )}
     </span>
   );

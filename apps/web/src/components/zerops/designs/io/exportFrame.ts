@@ -10,27 +10,68 @@ import type { NodeId } from "@t3tools/shared/design/model";
 import type { DesignSession } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { designTailwindUrl } from "../panel/designTailwind";
-import { EXPORT_PROTOCOL, exportRuntimeScript, type Drawn } from "./exportRuntime";
+import {
+  designFileAsData,
+  EXPORT_PROTOCOL,
+  exportRuntimeScript,
+  type Drawn,
+} from "./exportRuntime";
 
 /** How long a screen may take to draw before the export gives up. */
 const DRAW_TIMEOUT_MS = 60_000;
 
 export type PictureType = "image/png" | "image/jpeg" | "image/webp";
 
-/** The screen's page as an export frame loads it. */
-function exportPage(session: DesignSession, screen: string): string | null {
+/**
+ * The screen's page as an export frame loads it, every design file it names (a picture, a font,
+ * the library's too) inside as data: an export carries no address of ours, so a file is in it or
+ * left out. `left`: the files that would not come, by their names.
+ */
+async function exportPage(
+  session: DesignSession,
+  screen: string,
+): Promise<{ readonly page: string; readonly left: ReadonlyArray<string> } | null> {
   const text = session.files.get(screen)?.text;
   if (text === undefined) return null;
-  return composeScreen({
-    text,
-    design: pageFilesOf(session.files),
-    library: composeLibraryOf(session.library),
-    assetUrl: session.assetUrl,
-    tailwindUrl: designTailwindUrl(),
-    marked: true,
-    showTheme: session.screenTheme,
-    script: exportRuntimeScript(NODE_ATTRIBUTE),
-  }).document;
+  const library = composeLibraryOf(session.library);
+  const compose = (
+    own: (file: string) => string | null,
+    theirs: ((file: string) => string | null) | null,
+  ) =>
+    composeScreen({
+      text,
+      design: pageFilesOf(session.files),
+      library: library && theirs ? { ...library, assetUrl: theirs } : library,
+      assetUrl: own,
+      tailwindUrl: designTailwindUrl(),
+      marked: true,
+      showTheme: session.screenTheme,
+      script: exportRuntimeScript(NODE_ATTRIBUTE),
+    }).document;
+  // Which files the page names: composed once to hear them asked for.
+  const named = new Map<string, string>();
+  const hear = (source: (file: string) => string | null) => (file: string) => {
+    const url = source(file);
+    if (url !== null) named.set(url, file);
+    return url;
+  };
+  compose(hear(session.assetUrl), library ? hear(library.assetUrl) : null);
+  const data = new Map(
+    await Promise.all(
+      [...named.keys()].map(async (url) => [url, await designFileAsData(url)] as const),
+    ),
+  );
+  const left = new Set<string>();
+  // One that will not come draws nothing and is named.
+  const inside = (source: (file: string) => string | null) => (file: string) => {
+    const url = source(file);
+    if (url === null) return null;
+    const bytes = data.get(url) ?? null;
+    if (bytes === null) left.add(file.split("/").at(-1) ?? file);
+    return bytes ?? "data:,";
+  };
+  const page = compose(inside(session.assetUrl), library ? inside(library.assetUrl) : null);
+  return { page, left: [...left] };
 }
 
 let nextId = 0;
@@ -43,9 +84,10 @@ export async function drawScreen(
   node: NodeId | ReadonlyArray<NodeId> | null,
   options: { readonly plain?: boolean; readonly vector?: boolean } = {},
 ): Promise<Drawn> {
-  const page = exportPage(session, screen);
+  const composed = await exportPage(session, screen);
   const tree = session.tree(screen);
-  if (page === null || tree === null) throw new Error("That screen is gone.");
+  if (composed === null || tree === null) throw new Error("That screen is gone.");
+  const { page, left } = composed;
   const width = tree.head.width;
   const height = tree.head.height ?? session.heights.get(screen) ?? 900;
 
@@ -99,7 +141,8 @@ export async function drawScreen(
         if (message.id !== id) return;
         clearTimeout(timer);
         window.removeEventListener("message", onMessage);
-        if (message.drawn) resolve(message.drawn);
+        if (message.drawn)
+          resolve({ ...message.drawn, missing: [...left, ...message.drawn.missing] });
         else reject(new Error(message.error ?? "The screen could not be drawn."));
       };
       window.addEventListener("message", onMessage);

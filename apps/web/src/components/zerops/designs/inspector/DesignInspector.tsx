@@ -23,6 +23,8 @@ import {
 import type { InspectorHands } from "./InspectorParts";
 import { LayerSection, PathSection, StrokeSection, TypeSection } from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
+import { UsesSection } from "./UsesSection";
+import { propBindingsOf } from "@t3tools/shared/design/props";
 
 /** The sections another part draws on the same hands: paint's fills, shaders and effects. */
 export type InspectorSlot = (section: "fill" | "effects", hands: InspectorHands) => ReactNode;
@@ -38,6 +40,8 @@ export interface DesignInspectorProps {
   readonly usedFonts: ReadonlyArray<string>;
   /** The design's pictures, `assets/hero.png`. */
   readonly assets: ReadonlyArray<string>;
+  /** The design's files by name, as they stand: what a component's props are bound to. */
+  readonly texts: ReadonlyMap<string, string>;
   /** False for a person who may only look: every control is held. */
   readonly mayEdit: boolean;
   /** One edit, or several as one change (one undo). */
@@ -110,6 +114,7 @@ export function DesignInspector(props: DesignInspectorProps) {
             part={selection.part}
             shownVariant={props.shownVariant ?? null}
             template={selection.template}
+            text={selection.text}
           />
         ) : null;
       case "screen":
@@ -121,6 +126,10 @@ export function DesignInspector(props: DesignInspectorProps) {
             key={name}
             themes={props.themes}
           />
+        ) : null;
+      case "uses":
+        return selection.kind === "elements" && selection.card !== null ? (
+          <UsesSection card={selection.card} hands={hands} key={name} />
         ) : null;
       case "component": {
         const first = hands.elements[0];
@@ -137,6 +146,8 @@ export function DesignInspector(props: DesignInspectorProps) {
             suggest={props.slotSuggestions}
             theme={props.themeText}
             part={part}
+            bindings={propBindingsOf(props.texts.get(part.file) ?? "")}
+            assets={props.assets}
           />
         );
       }

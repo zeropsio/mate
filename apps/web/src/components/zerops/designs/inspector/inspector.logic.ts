@@ -116,17 +116,26 @@ export type InspectorSelection =
   /** A screen itself: its `<title>`, viewport and theme, and its body's look. */
   | { readonly kind: "screen"; readonly head: ScreenHead; readonly body: InspectedElement }
   /** A component's own card: its props are its template's attributes, its slots its `<slot>`s. */
-  | { readonly kind: "component"; readonly part: DesignPart; readonly template: ScreenNode }
+  | {
+      readonly kind: "component";
+      readonly part: DesignPart;
+      readonly template: ScreenNode;
+      /** Its file as it stands: what each prop is bound to. */
+      readonly text: string;
+    }
   | {
       readonly kind: "elements";
       readonly elements: ReadonlyArray<InspectedElement>;
       /** The screen's tree, for what fills an instance's slots. */
       readonly nodes: ReadonlyMap<NodeId, ScreenNode>;
+      /** The component whose card they stand in, with its file's text: what each use may change. */
+      readonly card: { readonly part: DesignPart; readonly text: string } | null;
     };
 
 export type InspectorSectionId =
   | "screen"
   | "definition"
+  | "uses"
   | "component"
   | "position"
   | "layout"
@@ -202,6 +211,8 @@ export function inspectorSections(
   const every = (test: (element: InspectedElement) => boolean) => elements.every(test);
   const first = elements[0]!.node.tag;
   const sections: InspectorSectionId[] = [];
+  // One element of a component's own card: what of it each use may change comes first.
+  if (selection.card !== null && elements.length === 1) sections.push("uses");
   if (every((e) => e.node.tag === first && partOf(e.node, parts) !== undefined)) {
     sections.push("component");
   }
@@ -862,12 +873,14 @@ export function selectionFromCanvas(input: {
   readonly looks: ReadonlyArray<MeasuredLook>;
   /** The component whose card is selected, when it is one: its definition, not a screen's head. */
   readonly part: DesignPart | null;
+  /** The card's file as it stands, when `part` is one. */
+  readonly partText?: string | null;
 }): InspectorSelection {
   const { tree, nodes, looks, part } = input;
   if (tree === null) return { kind: "none" };
   const template = tree.nodes.get(tree.body);
   if (nodes === null && part !== null && template !== undefined) {
-    return { kind: "component", part, template };
+    return { kind: "component", part, template, text: input.partText ?? "" };
   }
   const inspected = (id: NodeId): InspectedElement | null => {
     const look = looks.find((each) => each.node === id);
@@ -893,6 +906,7 @@ export function selectionFromCanvas(input: {
     kind: "elements",
     elements: elements.filter((element): element is InspectedElement => element !== null),
     nodes: tree.nodes,
+    card: part === null || input.partText == null ? null : { part, text: input.partText },
   };
 }
 
@@ -921,13 +935,6 @@ export function usedInDesign(texts: ReadonlyArray<string>): {
 /** A prop as its template writes it: its choices (`solid | ghost`), else its default. */
 export const propSpecOf = (prop: DesignPart["props"][number]): string =>
   prop.choices === null ? prop.fallback : prop.choices.join(" | ");
-
-/** A name no prop of the component has yet: `prop`, then `prop-2`. */
-export function freePropName(part: DesignPart): string {
-  const taken = new Set(part.props.map((prop) => prop.name));
-  if (!taken.has("prop")) return "prop";
-  for (let n = 2; ; n += 1) if (!taken.has(`prop-${n}`)) return `prop-${n}`;
-}
 
 /**
  * An element's words on what stands behind them, by the one contrast rule: its text colour on its

@@ -122,8 +122,25 @@ export function followIdentity(
   return { tree, text, uidOf, nodeOf };
 }
 
-/** A row's key: its screen and its element's identity; the screen's own row has none. */
-export const rowKey = (screen: string, uid: number | null) => `${screen}\u0000${uid ?? ""}`;
+/**
+ * A row's key: its screen and its element's identity; the screen's own row has none. An element
+ * inside a use is its use's identity and its node in the component: `12/n3`.
+ */
+export const rowKey = (screen: string, uid: number | string | null) =>
+  `${screen}\u0000${uid ?? ""}`;
+
+/** The key of an element inside a use (`n4/n3`): its use's identity, then the component's node. */
+const innerKey = (screen: string, identity: RowIdentity, node: NodeId): string | null => {
+  const [instance, inner] = node.split("/");
+  const uid = instance === undefined ? undefined : identity.uidOf.get(instance);
+  return uid === undefined || inner === undefined
+    ? null
+    : rowKey(screen, `${String(uid)}/${inner}`);
+};
+
+/** What a use's component holds, as rows under the use: its root's children, and theirs. */
+const insideRoot = (part: ScreenTree): ReadonlyArray<NodeId> =>
+  part.nodes.get(part.nodes.get(part.body)?.children[0] ?? "")?.children ?? [];
 export const screenOfKey = (key: string) => key.slice(0, key.indexOf("\u0000"));
 
 // ── Rows ───────────────────────────────────────────────────────────────────────────────────────
@@ -299,6 +316,8 @@ export interface OutlineInput {
   /** What is selected: its elements show whatever they are, and what they hold is marked. */
   readonly selected: { readonly screen: string; readonly nodes: ReadonlySet<NodeId> } | null;
   readonly filter: LayerFilter;
+  /** The component a use draws, as its file reads: what the use holds, listed under it. */
+  readonly inside: (screen: string, instance: NodeId) => ScreenTree | null;
 }
 
 const isHidden = (node: ScreenNode) => node.attributes.has("hidden");
@@ -413,6 +432,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       if (node === undefined) return;
       const rowOpen = input.open.has(rowKey(listed.file, identity.uidOf.get(id) ?? null));
       const children = layerChildren(tree, id, listing).filter((child) => !isSet(tree, child));
+      const part = node.layer.kind === "component" ? input.inside(listed.file, id) : null;
       const dim = faint || isHidden(node) || node.layer.undrawn;
       push({
         key: rowKey(listed.file, identity.uidOf.get(id) ?? null),
@@ -425,7 +445,7 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         changed: setsOf(tree, node).length > 0,
         kind: node.layer.kind,
         open: rowOpen,
-        hasChildren: children.length > 0,
+        hasChildren: children.length > 0 || (part !== null && insideRoot(part).length > 0),
         hidden: isHidden(node),
         faint: dim,
         locked: node.attributes.has("data-locked"),
@@ -437,6 +457,46 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       if (!rowOpen) return;
       const inside = within || selected.has(id);
       for (const child of children) visit(child, depth + 1, dim, inside);
+      if (part !== null)
+        for (const child of insideRoot(part)) visitInner(id, part, child, depth + 1, dim);
+    };
+    // A use's own elements, as its component draws them: named `use/node`, as the canvas names them.
+    const visitInner = (
+      instance: NodeId,
+      part: ScreenTree,
+      id: NodeId,
+      depth: number,
+      faint: boolean,
+    ) => {
+      const node = part.nodes.get(id);
+      if (node === undefined) return;
+      const inner = `${instance}/${id}`;
+      const key = innerKey(listed.file, identity, inner);
+      if (key === null) return;
+      const rowOpen = input.open.has(key);
+      const dim = faint || isHidden(node) || node.layer.undrawn;
+      push({
+        key,
+        screen: listed.file,
+        node: inner,
+        depth,
+        label: input.shown(node) ?? node.label,
+        written: node.label,
+        words: null,
+        changed: false,
+        kind: node.layer.kind,
+        open: rowOpen,
+        hasChildren: node.children.length > 0,
+        hidden: isHidden(node),
+        faint: dim,
+        locked: false,
+        absolute: node.layer.absolute,
+        within: false,
+        version: false,
+        height: ELEMENT_ROW,
+      });
+      if (rowOpen)
+        for (const child of node.children) visitInner(instance, part, child, depth + 1, dim);
     };
     for (const child of under) visit(child, base + 1, false, false);
   }
@@ -463,7 +523,28 @@ export function keysAbove(
   screen: string,
   node: NodeId,
   listing: LayerListing,
+  /** The component a use inside `node` draws, for an element inside a use. */
+  part?: ScreenTree | null,
 ): ReadonlyArray<string> {
+  // Inside a use: its use's rows, the use's own, then the rows in the component above it.
+  const [instance, inner] = node.split("/");
+  if (instance !== undefined && inner !== undefined && part != null) {
+    const keys = [
+      ...keysAbove(identity, screen, instance, listing),
+      rowKey(screen, identity.uidOf.get(instance) ?? null),
+    ];
+    const root = part.nodes.get(part.body)?.children[0];
+    const above: string[] = [];
+    for (
+      let at = part.nodes.get(inner)?.parent ?? null;
+      at !== null && at !== root && at !== part.body;
+      at = part.nodes.get(at)?.parent ?? null
+    ) {
+      const key = innerKey(screen, identity, `${instance}/${at}`);
+      if (key !== null) above.unshift(key);
+    }
+    return [...keys, ...above];
+  }
   const keys = [rowKey(screen, null)];
   for (
     let at = layerParent(identity.tree, node, listing);
@@ -487,6 +568,12 @@ export function rowFor(
 ): string | null {
   const own = rowKey(screen, null);
   if (identity === null) return index.has(own) ? own : null;
+  // Inside a use: its own row when listed, else the use's.
+  if (node !== null && node.includes("/")) {
+    const key = innerKey(screen, identity, node);
+    if (key !== null && index.has(key)) return key;
+    return rowFor(index, identity, screen, node.split("/")[0] ?? null);
+  }
   for (let at: NodeId | null = node; at !== null && at !== identity.tree.body;) {
     const key = rowKey(screen, identity.uidOf.get(at) ?? null);
     if (index.has(key)) return key;

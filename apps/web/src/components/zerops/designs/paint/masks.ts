@@ -63,10 +63,17 @@ function sourceOf(node: ScreenNode, look: NodeLook, holdsWords: boolean): MaskSo
   const file = node.tag === "img" ? node.attributes.get("src")?.trim() : undefined;
   if (file) return { kind: "picture", file, box: look.box };
   if (node.tag === "svg" || holdsWords) return { kind: "outline" };
+  // A corner in % (an ellipse is half of each side) is of the shorter side; half or more is round.
+  const corner = look.style["border-top-left-radius"] ?? "";
+  const shorter = Math.min(look.box.width, look.box.height);
   return {
     kind: "shape",
     box: look.box,
-    radius: Number.parseFloat(look.style["border-top-left-radius"] ?? "") || 0,
+    radius: corner.trim().endsWith("%")
+      ? Number.parseFloat(corner) >= 50
+        ? shorter / 2
+        : (shorter * Number.parseFloat(corner)) / 100
+      : Number.parseFloat(corner) || 0,
   };
 }
 

@@ -68,6 +68,18 @@ const RING_ROOM = 1;
 
 const tintOf = (hand: PlacedHand) => readMateFace(hand.face)?.tint ?? "sky";
 
+/**
+ * A hand's name on its plate: a subagent is its Mate's hand, so the Mate's name comes first, then
+ * what it draws ("Juno · Weekend chalkboard"); never a stranger's name of its own.
+ */
+function plateName(hand: {
+  readonly by: string;
+  readonly of: string | null;
+  readonly name: string;
+}) {
+  return hand.by === "subagent" && hand.of !== null ? `${hand.of} · ${hand.name}` : hand.name;
+}
+
 /** Who a hand is, in words: a subagent says whose. */
 export function handWho(hand: PlacedHand): string {
   if (hand.by === "subagent" && hand.of !== null) return `${hand.of}'s subagent ${hand.name}`;
@@ -165,6 +177,7 @@ export const HandMarks = memo(function HandMarks({
   );
   useFollowPerson(people);
   useWordsKept(people);
+  const lately = useChangedLately(people);
   // A turn that ended leaves nothing half drawn: what its screen still draws in stands at once.
   const drawnScreens = drawn.map((hand) => hand.screen).join("\n");
   const wasDrawn = useRef<ReadonlyArray<string>>([]);
@@ -217,7 +230,7 @@ export const HandMarks = memo(function HandMarks({
       <FollowFrame people={people} />
       <DrawingNow
         hands={hands}
-        lately={<ChangedLately people={people} />}
+        lately={lately.length === 0 ? null : <ChangedLately lately={lately} />}
         onStop={onStop}
         people={people.length === 0 ? null : <RoomFaces people={people} />}
       />
@@ -462,7 +475,7 @@ function HandPointer({
     else motion.glide(corner.x, corner.y);
   }, [handoff, hand.id, hand.screen, onRest, place]);
 
-  const face = readMateFace(hand.face);
+  const plateFace = readMateFace(hand.ofFace ?? hand.face);
   const roomRight = (x: number) => {
     const { view, viewport, insetRight } = store.getState();
     return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
@@ -545,8 +558,13 @@ function HandPointer({
                 />
               }
             >
-              <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
-              {compact ? null : hand.name}
+              <MateFace
+                shape={plateFace?.shape}
+                size={16}
+                state="working"
+                tint={plateFace?.tint ?? "sky"}
+              />
+              {compact ? null : plateName(hand)}
               {compact || !idle || hand.writing ? null : (
                 <Text variant="meta">
                   {hand.waiting ? "waiting for its subagents" : "thinking"}
@@ -634,7 +652,7 @@ function WaitingPointer({
     },
     [hand.id, handoff],
   );
-  const face = readMateFace(hand.face);
+  const plateFace = readMateFace(hand.ofFace ?? hand.face);
   return (
     <Pointer
       colour={`var(--zerops-mate-tint-${readMateFace(hand.face)?.tint ?? "sky"})`}
@@ -652,8 +670,13 @@ function WaitingPointer({
       <div className="w-fit">
         <Toolbar aria-label={hand.name}>
           <span className="flex items-center gap-1.5 px-1.5 whitespace-nowrap">
-            <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
-            <Text variant="meta">{hand.name}</Text>
+            <MateFace
+              shape={plateFace?.shape}
+              size={16}
+              state="working"
+              tint={plateFace?.tint ?? "sky"}
+            />
+            <Text variant="meta">{plateName(hand)}</Text>
           </span>
         </Toolbar>
       </div>
@@ -837,12 +860,15 @@ function stopWords(hand: PlacedHand, hands: ReadonlyArray<PlacedHand>): string {
  * and under the pointer "Ana changed this 2 minutes ago". Only what the saves know: a change and
  * its time, never that they are here.
  */
-function ChangedLately({ people }: { readonly people: ReadonlyArray<RoomPerson> }) {
+function useChangedLately(people: ReadonlyArray<RoomPerson>) {
   const save = useDesignSession((s) => s.lastSave);
   const viewer = useDesignSession((s) => s.personId);
   const now = useNowMs(save !== null);
   const here = useMemo(() => new Set(people.map((person) => person.id)), [people]);
-  const lately = changedLately({ save, viewer, here, now });
+  return changedLately({ save, viewer, here, now });
+}
+
+function ChangedLately({ lately }: { readonly lately: ReturnType<typeof useChangedLately> }) {
   return lately.map((one) => (
     <Tooltip key={one.id}>
       <TooltipTrigger
@@ -902,8 +928,8 @@ function DrawingNow({
     }
     return [...seen.values()];
   }, [hands, away]);
-  const someoneLately = useDesignSession((s) => s.lastSave !== null);
-  if (writers.length === 0 && people === null && !someoneLately) return null;
+  // Nobody to show, nothing at all: never an empty bar.
+  if (writers.length === 0 && people === null && lately === null) return null;
   return (
     <div
       className="pointer-events-auto absolute top-3"
@@ -914,7 +940,7 @@ function DrawingNow({
         {lately}
         {people}
         {writers.map((hand) => {
-          const face = readMateFace(hand.face);
+          const face = readMateFace(hand.ofFace ?? hand.face);
           const on = following === hand.id;
           const where = nameOf(hand.screen);
           return (

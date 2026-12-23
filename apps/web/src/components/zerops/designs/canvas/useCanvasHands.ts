@@ -92,6 +92,10 @@ const actOfKey = (event: KeyboardEvent) =>
     alt: event.altKey,
   });
 
+/** How far round a handle a finger takes it, across: a fingertip's width. */
+const FINGER_REACH = 44;
+/** How long a finger rests on what is selected before a drag moves it rather than the view. */
+const FINGER_HOLD_MS = 350;
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
 /** The closest two fingers zoom, as far as a press of the tools goes. */
@@ -265,7 +269,14 @@ type Gesture =
       gap: { screen: string; line: Box | null; outline: Box | null } | null;
     }
   /** One finger down: a tap selects where it lifts; a drag moves the view. */
-  | { kind: "finger"; from: Point; view: { x: number; y: number }; moved: boolean }
+  | {
+      kind: "finger";
+      from: Point;
+      view: { x: number; y: number };
+      moved: boolean;
+      /** Down on what is selected or a screen's name: held a moment, it takes that, not the view. */
+      takes: { readonly at: number; readonly target: EventTarget | null } | null;
+    }
   /** Two fingers: they pan and zoom the view together. */
   | {
       kind: "pinch";
@@ -774,13 +785,42 @@ export function useCanvasHands(
         return;
       }
       if (fingers.size === 1) {
-        if (fingerTakes(event, local)) {
+        // A handle within a finger's reach takes it at once: a corner follows the finger.
+        const handle = handleNear(local);
+        if (handle) {
           mouseFinger = event.pointerId;
-          onPointerDown(asMouse(event, local));
+          onPointerDown(asMouse({ pointerId: event.pointerId, target: handle }, local));
           return;
         }
-        gesture = { kind: "finger", from: local, view: { x: view.x, y: view.y }, moved: false };
+        gesture = {
+          kind: "finger",
+          from: local,
+          view: { x: view.x, y: view.y },
+          moved: false,
+          takes: fingerTakes(event, local) ? { at: performance.now(), target: event.target } : null,
+        };
       }
+    };
+    /** The selection's handle nearest a finger, within its reach (44 px across), if one is. */
+    const handleNear = (local: Point): Element | null => {
+      const rect = stage.getBoundingClientRect();
+      const x = rect.left + local.x;
+      const y = rect.top + local.y;
+      let near: { element: Element; away: number } | null = null;
+      for (const element of stage.querySelectorAll("[data-handle]")) {
+        const box = element.getBoundingClientRect();
+        const away = Math.hypot(
+          Math.max(box.left - x, 0, x - box.right),
+          Math.max(box.top - y, 0, y - box.bottom),
+        );
+        // A corner before an edge, when both are as near.
+        const corner = (element.getAttribute("data-handle") ?? "").length === 2;
+        const weighed = corner ? away - 1 : away;
+        if (away <= FINGER_REACH / 2 && (near === null || weighed < near.away)) {
+          near = { element, away: weighed };
+        }
+      }
+      return near?.element ?? null;
     };
     const fingerMove = (event: PointerEvent) => {
       if (!fingers.has(event.pointerId)) return;
@@ -795,6 +835,17 @@ export function useCanvasHands(
           !gesture.moved &&
           Math.hypot(local.x - gesture.from.x, local.y - gesture.from.y) < DRAG_START * 2
         ) {
+          return;
+        }
+        // Held a moment on what is selected before it moved, the finger takes that; a swipe
+        // straight away always looks around.
+        const takes = gesture.takes;
+        if (!gesture.moved && takes && performance.now() - takes.at >= FINGER_HOLD_MS) {
+          const from = gesture.from;
+          gesture = null;
+          mouseFinger = event.pointerId;
+          onPointerDown(asMouse({ pointerId: event.pointerId, target: takes.target }, from));
+          moveTo(local, keysOf(asMouse(event, local)));
           return;
         }
         gesture.moved = true;
@@ -854,7 +905,10 @@ export function useCanvasHands(
       onPointerUp(pressed);
     };
     /** A finger's event as the mouse's, with no keys held, for the gestures a mouse makes. */
-    const asMouse = (event: PointerEvent, local: Point) => {
+    const asMouse = (
+      event: { readonly pointerId: number; readonly target: EventTarget | null },
+      local: Point,
+    ) => {
       const rect = stage.getBoundingClientRect();
       return {
         button: 0,
@@ -1018,9 +1072,13 @@ export function useCanvasHands(
         gesture = { kind: "height", from: local, screen, start, height: start };
         return;
       }
-      const title = (event.target as Element)
-        .closest("[data-screen-title]")
-        ?.getAttribute("data-screen-title");
+      // With a drawing tool a press at a screen's very edge is the tool's, never its name's.
+      const title =
+        tool() === "move" || tool() === "scale"
+          ? (event.target as Element)
+              .closest("[data-screen-title]")
+              ?.getAttribute("data-screen-title")
+          : null;
       if (title) {
         const already = state.selection.kind === "screens" ? state.selection.screens : [];
         const screens = event.shiftKey
@@ -2008,43 +2066,49 @@ export function useCanvasHands(
         s().setTool("move");
         return;
       }
-      if (!at) {
-        s().say("Draw inside a screen, or draw a frame on the ground for a new screen.");
-        return;
-      }
-      const box = boxBetween(inScreen(at.file, from), inScreen(at.file, to));
+      const box = at
+        ? boxBetween(inScreen(at.file, from), inScreen(at.file, to))
+        : boxBetween(from, to);
       const width = Math.max(8, Math.round(box.width < 2 ? 100 : box.width));
       const height = Math.max(8, Math.round(box.height < 2 ? 100 : box.height));
       const colours = shapeColours(s().files.get("theme.css")?.text ?? null);
       // A polygon or a star is a drawing: its corners as points, its count and its star's inner
       // reach kept on it, which the inspector changes.
-      if (shape === "polygon" || shape === "star") {
-        const count = shape === "star" ? 5 : 6;
-        const inner = shape === "star" ? 0.5 : null;
-        const points = shapePoints(width, height, count, inner);
-        const name = shape === "star" ? "Star" : "Polygon";
-        await insertAt(
-          from,
-          box,
-          (place) =>
-            `<svg class="${place} h-[${height}px] w-[${width}px] overflow-visible ${colours.fill.replace(/^bg-/u, "fill-")}" viewBox="0 0 ${width} ${height}" data-name="${name}" data-shape="${shape}" data-corners="${count}"${inner === null ? "" : ` data-inner="${inner}"`}><polygon points="${points}" /></svg>`,
+      const drawing = shape === "polygon" || shape === "star";
+      const count = shape === "star" ? 5 : 6;
+      const inner = shape === "star" ? 0.5 : null;
+      const name =
+        shape === "star"
+          ? "Star"
+          : shape === "polygon"
+            ? "Polygon"
+            : shape === "frame"
+              ? "Frame"
+              : shape === "ellipse"
+                ? "Ellipse"
+                : "Rectangle";
+      const look =
+        shape === "ellipse"
+          ? `rounded-[50%] ${colours.fill}`
+          : shape === "frame"
+            ? `flex flex-col ${colours.ground}`
+            : colours.fill;
+      const html = (place: string) =>
+        drawing
+          ? `<svg class="${place} h-[${height}px] w-[${width}px] overflow-visible ${colours.fill.replace(/^bg-/u, "fill-")}" viewBox="0 0 ${width} ${height}" data-name="${name}" data-shape="${shape}" data-corners="${count}"${inner === null ? "" : ` data-inner="${inner}"`}><polygon points="${shapePoints(width, height, count, inner)}" /></svg>`
+          : `<div class="${place} h-[${height}px] w-[${width}px] ${look}" data-name="${name}"></div>`;
+      // A shape drawn on the empty ground stands as a small screen of its own, its size: what is
+      // drawn is never only a preview.
+      if (!at) {
+        newScreenAt(
+          store,
+          { x: box.x, y: box.y, width, height },
+          { title: name, body: html("absolute left-0 top-0") },
         );
         s().setTool("move");
         return;
       }
-      const look =
-        shape === "ellipse"
-          ? `rounded-full ${colours.fill}`
-          : shape === "frame"
-            ? `flex flex-col ${colours.ground}`
-            : colours.fill;
-      const name = shape === "frame" ? "Frame" : shape === "ellipse" ? "Ellipse" : "Rectangle";
-      await insertAt(
-        from,
-        box,
-        (place) =>
-          `<div class="${place} h-[${height}px] w-[${width}px] ${look}" data-name="${name}"></div>`,
-      );
+      await insertAt(from, box, html);
       s().setTool("move");
     };
 
@@ -2071,7 +2135,8 @@ export function useCanvasHands(
       const giveUp = setTimeout(handOver, 2000);
       void insertAt(world, null, (place) => `<p class="${place}">Text</p>`).then((made) => {
         const node = made?.applied?.selection[0];
-        if (made && node) s().setEditingText({ screen: made.screen, node });
+        // The text and the words typed into it are one step: one undo takes both back.
+        if (made && node) s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
         else handOver();
         s().setTool("move");
       });

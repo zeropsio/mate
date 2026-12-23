@@ -29,6 +29,7 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   usedColors: USED_COLORS,
   usedFonts: USED_FONTS,
   assets: ASSETS,
+  texts: new Map(),
   mayEdit,
   onEdit: recordEdit,
   onPreview: recordPreview,

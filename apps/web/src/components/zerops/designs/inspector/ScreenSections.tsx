@@ -1,5 +1,13 @@
 /** A screen's own head (name, size, theme), and a component instance's props and slots. */
 import { partWords, SET_TAG } from "@t3tools/shared/design/parts";
+import {
+  HIDDEN,
+  newLookEdits,
+  propBindingsOf,
+  type PropKind,
+  SHOWN,
+  unbindingEdits,
+} from "@t3tools/shared/design/props";
 import { aliasOf } from "@t3tools/shared/design/tokens";
 import type {
   DesignPart,
@@ -28,6 +36,7 @@ import {
   takeBackAllEdits,
   takeBackEdit,
 } from "../system/instance.logic";
+import { wordsOfPicture } from "../pictures/pictures.logic";
 import { variableWords } from "../system/variables.logic";
 
 import { Button } from "~/components/ui/button";
@@ -36,11 +45,13 @@ import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { SelectButton } from "~/components/ui/select";
+import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 
 import {
   attributeEdit,
-  freePropName,
   propSpecOf,
   screenPresetOf,
   propEdit,
@@ -49,6 +60,7 @@ import {
   sharedOf,
   slotFillers,
   themeOf,
+  tokenLabel,
   type InspectedElement,
 } from "./inspector.logic";
 import {
@@ -249,6 +261,62 @@ function EmptyPlace({
   );
 }
 
+/** A use's colour for one of its component's props: its swatch opens the picker, its name or hex beside. */
+function PropColour({
+  hands,
+  name,
+  value,
+  onChoose,
+}: {
+  readonly hands: InspectorHands;
+  readonly name: string;
+  readonly value: string | null;
+  readonly onChoose: (value: string) => void;
+}) {
+  const followed = value === null ? null : (/^var\((--color-[\w-]+)\)$/u.exec(value)?.[1] ?? null);
+  const drawn =
+    followed === null
+      ? (value ?? "transparent")
+      : (hands.tokens.find((token) => token.name === followed)?.value ?? "transparent");
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+      <Popover>
+        <PopoverTrigger
+          disabled={!hands.mayEdit}
+          render={<Button aria-label={`${name}, pick a colour`} size="icon-xs" variant="ghost" />}
+        >
+          <ColorSwatch value={drawn} />
+        </PopoverTrigger>
+        <PopoverPopup align="end" side="left" sideOffset={12}>
+          <ColorPicker
+            onValueCommit={onChoose}
+            swatches={[
+              {
+                label: "The design's colours",
+                colors: hands.tokens
+                  .filter((token) => token.kind === "color")
+                  .map((token) => ({
+                    value: `var(${token.name})`,
+                    drawn: token.value,
+                    name: tokenLabel(token.name),
+                  })),
+              },
+              {
+                label: "In this design",
+                colors: hands.usedColors.map((used) => ({ value: used })),
+              },
+            ]}
+            value={drawn}
+          />
+        </PopoverPopup>
+      </Popover>
+      <Text className="min-w-0 flex-1" truncate variant="meta">
+        {followed === null ? (value ?? "Mixed") : tokenLabel(followed)}
+      </Text>
+    </span>
+  );
+}
+
 export function ComponentSection({
   hands,
   part,
@@ -259,9 +327,15 @@ export function ComponentSection({
   theme,
   onChange,
   suggest,
+  bindings,
+  assets,
 }: {
   readonly hands: InspectorHands;
   readonly part: DesignPart;
+  /** What each of its props is bound to in it: a words field, a picture, a colour, a switch. */
+  readonly bindings: ReadonlyMap<string, { readonly kind: PropKind; readonly node: NodeId }>;
+  /** The design's pictures, for a picture prop. */
+  readonly assets: ReadonlyArray<string>;
   readonly nodes: ReadonlyMap<NodeId, ScreenNode>;
   readonly onSelect: (nodes: ReadonlyArray<NodeId>) => void;
   readonly onGoToComponent: ((file: string) => void) | null;
@@ -336,6 +410,45 @@ export function ComponentSection({
               </MenuPopup>
             </Menu>
           );
+        const kind = bindings.get(prop.name)?.kind;
+        if (kind === "shown") {
+          return (
+            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+              <Text className="min-w-0 flex-1" variant="meta">
+                {value === HIDDEN ? "Hidden in this use" : "Shown"}
+              </Text>
+              <Switch
+                aria-label={partWords(prop.name)}
+                checked={value !== HIDDEN}
+                disabled={!mayEdit}
+                onCheckedChange={(checked) => set(checked ? SHOWN : HIDDEN)}
+              />
+            </InspectorRow>
+          );
+        }
+        if (kind === "picture") {
+          return (
+            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+              <ChoiceSelect
+                choices={[...new Set([prop.fallback, ...assets])].map((file) => ({
+                  value: file,
+                  label: wordsOfPicture(file),
+                }))}
+                disabled={!mayEdit}
+                name={partWords(prop.name)}
+                onChoose={set}
+                value={value}
+              />
+            </InspectorRow>
+          );
+        }
+        if (kind === "colour") {
+          return (
+            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+              <PropColour hands={hands} name={partWords(prop.name)} onChoose={set} value={value} />
+            </InspectorRow>
+          );
+        }
         return (
           <InspectorRow key={prop.name} label={partWords(prop.name)}>
             {prop.choices === null ? (
@@ -472,6 +585,7 @@ const EVERY_VARIANT = "";
 export function DefinitionSection({
   part,
   template,
+  text,
   mayEdit,
   link,
   onEdit,
@@ -483,13 +597,15 @@ export function DefinitionSection({
 }: {
   readonly part: DesignPart;
   readonly template: ScreenNode;
+  /** The card's file as it stands: what each prop is bound to. */
+  readonly text: string;
   /** The variant the card draws and edits; null: its default drawn, every variant edited. */
   readonly shownVariant: string | null;
   readonly onShowVariant: (value: string | null) => void;
   /** Where it stands against the app's file it is linked to. */
   readonly link: ReactNode;
   readonly mayEdit: boolean;
-  readonly onEdit: (edit: ScreenEdit) => void;
+  readonly onEdit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => void;
   readonly onCloseCard: (file: string) => void;
   readonly onRenameProp: (part: DesignPart, from: string, to: string) => void;
   /** Back to the instance the card was gone to from; null when it was not. */
@@ -498,94 +614,130 @@ export function DefinitionSection({
   const [renaming, setRenaming] = useState<string | null>(null);
   const setProp = (name: string, value: string | null) =>
     onEdit({ kind: "attribute", nodes: [template.id], name, value });
-  // The prop whose choices are its variants: the first with choices, as the card draws them.
+  // The prop whose choices are its looks: the first with choices, as the card draws them.
   const varying = part.props.find((prop) => prop.choices !== null);
+  const bindings = propBindingsOf(text);
+  const others = part.props.filter((prop) => prop !== varying);
+  const addLook = () => {
+    const made = newLookEdits(
+      text,
+      varying?.choices == null ? null : { prop: varying.name, values: varying.choices },
+    );
+    if (made !== null) onEdit(made.edits);
+  };
   return (
-    <InspectorSection
-      actions={
-        mayEdit ? (
-          <IconPress
-            icon={<PlusIcon />}
-            name="Add a prop"
-            onPress={() => setProp(freePropName(part), "")}
-          />
-        ) : undefined
-      }
-      title={partWords(part.name)}
-    >
+    <InspectorSection title={partWords(part.name)}>
       {link}
-      {part.props.length === 0 ? (
-        <Text variant="meta">Every use of it looks the same. Add a prop to let one differ.</Text>
-      ) : null}
-      {varying?.choices == null ? null : (
-        <>
-          <InspectorRow label="Editing">
-            <ChoiceSelect
-              choices={[
-                { value: EVERY_VARIANT, label: "Every variant" },
-                ...varying.choices.map((choice) => ({ value: choice, label: partWords(choice) })),
-              ]}
-              disabled={false}
-              name="Which variant the edits go to"
-              onChoose={(value) => onShowVariant(value === EVERY_VARIANT ? null : value)}
-              value={shownVariant ?? EVERY_VARIANT}
-            />
-          </InspectorRow>
-          {shownVariant === null ? null : (
-            <Text variant="note">
-              {`Style edits go to ${partWords(shownVariant)} only; the other variants keep theirs.`}
-            </Text>
-          )}
-        </>
-      )}
-      {part.props.map((prop) => (
-        <InspectorRow key={prop.name} label={partWords(prop.name)}>
-          {renaming === prop.name ? (
-            <WordsField
-              asked={{ onDone: () => setRenaming(null) }}
-              disabled={!mayEdit}
-              name={`${partWords(prop.name)}'s new name`}
-              onCommit={(name) => onRenameProp(part, prop.name, name)}
-              value={partWords(prop.name)}
-            />
-          ) : (
-            <WordsField
-              disabled={!mayEdit}
-              key={propSpecOf(prop)}
-              name={`${partWords(prop.name)}: its choices, or its default`}
-              onCommit={(spec) => setProp(prop.name, spec)}
-              value={propSpecOf(prop)}
-            />
-          )}
-          <Menu>
-            <MenuTrigger
-              disabled={!mayEdit}
-              render={
-                <Button
-                  aria-label={`${partWords(prop.name)}: more`}
-                  size="icon-xs"
-                  variant="ghost"
-                />
-              }
-            >
-              <EllipsisIcon />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={() => setRenaming(prop.name)}>Rename</MenuItem>
-              <MenuItem onClick={() => setProp(prop.name, null)} variant="destructive">
-                Remove
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-        </InspectorRow>
-      ))}
-      <InspectorRow label="Content">
+      {others.length === 0 ? (
         <Text variant="meta">
-          {part.slots.length === 0
-            ? "None: each use shows only what the component holds"
-            : part.slots.map((slot) => partWords(slot === "" ? "content" : slot)).join(", ")}
+          Select its words, a picture or a colour in it to let each use change that.
         </Text>
+      ) : null}
+      <InspectorRow label="Look">
+        {varying?.choices == null ? (
+          <Text className="min-w-0 flex-1" variant="meta">
+            One look
+          </Text>
+        ) : (
+          <ChoiceSelect
+            choices={[
+              { value: EVERY_VARIANT, label: "Every look" },
+              ...varying.choices.map((choice) => ({ value: choice, label: partWords(choice) })),
+            ]}
+            disabled={false}
+            name="Which look changes go to"
+            onChoose={(value) => onShowVariant(value === EVERY_VARIANT ? null : value)}
+            value={shownVariant ?? EVERY_VARIANT}
+          />
+        )}
       </InspectorRow>
+      {shownVariant === null ? null : (
+        <Text variant="note">
+          {`Changes go to ${partWords(shownVariant)} only; the other looks keep theirs.`}
+        </Text>
+      )}
+      {mayEdit ? (
+        <div className="flex">
+          <Button onClick={addLook} size="xs" variant="secondary">
+            <PlusIcon />
+            Add a look
+          </Button>
+        </div>
+      ) : null}
+      {others.map((prop) => {
+        const bound = bindings.get(prop.name);
+        return (
+          <InspectorRow key={prop.name} label={partWords(prop.name)}>
+            {renaming === prop.name ? (
+              <WordsField
+                asked={{ onDone: () => setRenaming(null) }}
+                disabled={!mayEdit}
+                name={`${partWords(prop.name)}'s new name`}
+                onCommit={(name) => onRenameProp(part, prop.name, name)}
+                value={partWords(prop.name)}
+              />
+            ) : bound?.kind === "words" || bound === undefined ? (
+              <WordsField
+                disabled={!mayEdit}
+                key={propSpecOf(prop)}
+                name={`${partWords(prop.name)}: what a use shows unless it says its own`}
+                onCommit={(spec) => setProp(prop.name, spec)}
+                value={propSpecOf(prop)}
+              />
+            ) : (
+              <Text className="min-w-0 flex-1" truncate variant="meta">
+                {bound.kind === "shown"
+                  ? "Shown, unless a use hides it"
+                  : bound.kind === "picture"
+                    ? wordsOfPicture(prop.fallback)
+                    : prop.fallback.replace(/^var\(--color-([\w-]+)\)$/u, "$1") || "None"}
+              </Text>
+            )}
+            <Menu>
+              <MenuTrigger
+                disabled={!mayEdit}
+                render={
+                  <Button
+                    aria-label={`${partWords(prop.name)}: more`}
+                    size="icon-xs"
+                    variant="ghost"
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <MenuItem onClick={() => setRenaming(prop.name)}>Rename</MenuItem>
+                <MenuItem
+                  onClick={() => {
+                    // Bound to an element, that element shows the default as its own again.
+                    const unbound =
+                      bound === undefined ? null : unbindingEdits(text, bound.node, bound.kind);
+                    onEdit(
+                      unbound ?? {
+                        kind: "attribute",
+                        nodes: [template.id],
+                        name: prop.name,
+                        value: null,
+                      },
+                    );
+                  }}
+                  variant="destructive"
+                >
+                  Every use the same
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+          </InspectorRow>
+        );
+      })}
+      {part.slots.length === 0 ? null : (
+        <InspectorRow label="Places">
+          <Text variant="meta">
+            {part.slots.map((slot) => partWords(slot === "" ? "content" : slot)).join(", ")}
+          </Text>
+        </InspectorRow>
+      )}
       <div className="flex flex-wrap gap-1.5 pt-1">
         {onBack === null ? null : (
           <Button onClick={onBack} size="xs" variant="secondary">

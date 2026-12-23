@@ -116,8 +116,16 @@ export function layersOf(session: DesignSessionStore): LayersStore {
       identities.set(screen, now);
       return now;
     },
-    keyOf: (screen, node) =>
-      rowKey(screen, node === null ? null : (get().identity(screen)?.uidOf.get(node) ?? null)),
+    keyOf: (screen, node) => {
+      const identity = get().identity(screen);
+      // Inside a use: its use's identity, then the component's node.
+      const [instance, inner] = node?.split("/") ?? [];
+      if (inner !== undefined && instance !== undefined) {
+        const uid = identity?.uidOf.get(instance);
+        return rowKey(screen, uid === undefined ? null : `${String(uid)}/${inner}`);
+      }
+      return rowKey(screen, node === null ? null : (identity?.uidOf.get(node) ?? null));
+    },
   }));
   // A screen the list has read keeps its identities through every write, seen or not: a row is
   // the same row when the column opens again.

@@ -4,6 +4,7 @@
  * halftone…). Each a row with its own amount and a minus.
  */
 import type { ScreenEdit } from "@t3tools/shared/design/model";
+import { nodeSource } from "@t3tools/shared/design/tree";
 import { GRAIN_ATTRIBUTE, inputAttribute } from "@t3tools/shared/design/shaders/code";
 import {
   EFFECT_ATTRIBUTE,
@@ -51,6 +52,7 @@ import {
   type FadeSide,
   isShadowHolder,
   maskedShadowEdits,
+  type ShadowPlace,
   masksItself,
   readDropShadows,
 } from "./effects.logic";
@@ -144,9 +146,34 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
     readCrop(first.computed.scale, first.computed["transform-origin"], first.box) !== null;
   const clip = cropped ? null : readClip(first.computed["clip-path"] ?? "none");
 
+  /** Where the masked element and its wrapper stand in the file, read when a shadow changes. */
+  const shadowPlace = (): ShadowPlace | null => {
+    if (!masked || session === null) return null;
+    const now = session.getState();
+    const selection = now.selection;
+    if (selection.kind !== "nodes") return null;
+    const tree = now.tree(selection.screen);
+    const text = now.files.get(selection.screen)?.text;
+    if (!tree || text === undefined) return null;
+    const standing = holder ?? maskedId;
+    const parentId = tree.nodes.get(standing)?.parent;
+    const parent = parentId == null ? undefined : tree.nodes.get(parentId);
+    if (!parent) return null;
+    return {
+      element: maskedId,
+      holder,
+      parent: parent.id,
+      index: parent.children.indexOf(standing),
+      markup: nodeSource(text, tree, maskedId).trim(),
+      holderClasses: holder === null ? "" : (tree.nodes.get(holder)?.attributes.get("class") ?? ""),
+    };
+  };
   const setShadows = (next: ReadonlyArray<Shadow>): ScreenEdit | ReadonlyArray<ScreenEdit> =>
     masked
-      ? maskedShadowEdits(maskedId, holder, next)
+      ? (() => {
+          const at = shadowPlace();
+          return at === null ? [] : maskedShadowEdits(at, next);
+        })()
       : styleEdit(elements, { "box-shadow": writeShadows(next) });
   /** Writes shadows; a wrapper just made is selected by the edit, so the masked one is again. */
   const putShadows = (next: ReadonlyArray<Shadow>) => {
