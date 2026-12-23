@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
 import { partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
@@ -45,6 +45,7 @@ import { innerElement, innerLine } from "./instanceSets";
 import { pressTargets } from "./presses";
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
+import { textLookOf } from "./textLook";
 import {
   copyScreens,
   newScreenAt,
@@ -281,8 +282,6 @@ type Gesture =
       kind: "draw";
       from: Point;
       tool: CanvasTool;
-      /** The gap it will stand in, where its container lays its children out. */
-      gap: { screen: string; line: Box | null; outline: Box | null } | null;
     }
   /** One finger down: a tap selects where it lifts; a drag moves the view. */
   | {
@@ -373,6 +372,15 @@ export function useCanvasHands(
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
     const worldOf = (point: Point) => toWorld(s().view, point);
+    /** Where a point of the world stands in the window now. */
+    const clientOf = (world: Point): Point => {
+      const rect = stage.getBoundingClientRect();
+      const { view } = s();
+      return {
+        x: rect.left + view.x + world.x * view.zoom,
+        y: rect.top + view.y + world.y * view.zoom,
+      };
+    };
     const screenAt = (world: Point): { file: string; box: Box } | null => {
       const state = s();
       for (const file of state.screens.toReversed()) {
@@ -430,7 +438,13 @@ export function useCanvasHands(
      * one picks against that selection, so a double press goes as far as it always did, though
      * its first press has gone one level in already.
      */
-    let lastPress: { at: number; x: number; y: number; before: CanvasSelection } | null = null;
+    let lastPress: {
+      at: number;
+      x: number;
+      y: number;
+      world: Point;
+      before: CanvasSelection;
+    } | null = null;
     /** Where the last press on a screen fell, in the world: where a paste from elsewhere lands. */
     let pastesAt: Point | null = null;
 
@@ -1152,27 +1166,16 @@ export function useCanvasHands(
         drawing === "ellipse" ||
         drawing === "polygon" ||
         drawing === "star" ||
-        drawing === "frame"
+        drawing === "frame" ||
+        drawing === "text"
       ) {
         if (state.mayEdit) {
-          const drawn: Extract<Gesture, { kind: "draw" }> = {
-            kind: "draw",
-            from: local,
-            tool: drawing,
-            gap: null,
-          };
-          gesture = drawn;
-          // In a container that lays its children out it will stand in a gap: asked once, at
-          // the press, and shown while it is drawn.
-          void landingAt(worldOf(local), "words").then((landing) => {
-            if (landing && landing.free === undefined) {
-              drawn.gap = { screen: landing.screen, line: landing.line, outline: landing.outline };
-            }
-          });
+          // It lies where it is drawn, over what stands there: it joins no row or stack.
+          gesture = { kind: "draw", from: local, tool: drawing };
         }
         return;
       }
-      if (drawing === "text" || drawing === "note") {
+      if (drawing === "note") {
         gesture = {
           kind: "press",
           from: local,
@@ -1183,7 +1186,16 @@ export function useCanvasHands(
         };
         return;
       }
-      const at = screenAt(world);
+      // A pointer event's own count is always 0: a second press near and soon is a double one.
+      // It means what the first one pressed, even where the view moved between the two (the
+      // sheet a tap brought, a page that grew): a double tap writes in the words it hit.
+      const now = performance.now();
+      const double =
+        lastPress !== null &&
+        now - lastPress.at < DOUBLE_PRESS_MS &&
+        Math.hypot(local.x - lastPress.x, local.y - lastPress.y) < DRAG_START * 2;
+      const aimed = double ? lastPress!.world : world;
+      const at = screenAt(aimed);
       if (!at) {
         if (!event.shiftKey) s().select(NOTHING_SELECTED);
         gesture = {
@@ -1208,20 +1220,14 @@ export function useCanvasHands(
       const port = s().frame(at.file);
       const tree = treeOf(at.file);
       if (!port || !tree) return;
-      // A pointer event's own count is always 0: a second press near and soon is a double one.
-      const now = performance.now();
-      const double =
-        lastPress !== null &&
-        now - lastPress.at < DOUBLE_PRESS_MS &&
-        Math.hypot(local.x - lastPress.x, local.y - lastPress.y) < DRAG_START * 2;
       const before = double ? lastPress!.before : s().selection;
-      lastPress = double ? null : { at: now, x: local.x, y: local.y, before };
+      lastPress = double ? null : { at: now, x: local.x, y: local.y, world, before };
       pastesAt = worldOf(local);
       const mode = event.metaKey || event.ctrlKey ? "deepest" : double ? "deeper" : "outer";
       const shift = event.shiftKey;
       const alt = event.altKey;
-      const pressedAt = { x: event.clientX, y: event.clientY };
-      void port.hit(inScreen(at.file, world)).then((chain) => {
+      const pressedAt = aimed === world ? { x: event.clientX, y: event.clientY } : clientOf(aimed);
+      void port.hit(inScreen(at.file, aimed)).then((chain) => {
         if (token !== pressToken) {
           settlePress(press, "none", false);
           return;
@@ -1576,13 +1582,7 @@ export function useCanvasHands(
           const from = worldOf(gesture.from);
           const to = worldOf(local);
           if (gesture.kind === "draw") {
-            s().setDrag({
-              kind: "draw",
-              tool: gesture.tool,
-              from,
-              to,
-              ...(gesture.gap === null ? {} : { gap: gesture.gap }),
-            });
+            s().setDrag({ kind: "draw", tool: gesture.tool, from, to });
           } else s().setDrag({ kind: "marquee", from, to });
           return;
         }
@@ -1636,8 +1636,7 @@ export function useCanvasHands(
             s().select({ kind: "nodes", screen: done.goIn.screen, nodes: [done.goIn.node] });
             return;
           }
-          if (tool() === "text" && s().mayEdit) placeText(world);
-          else if (tool() === "note" && s().mayEdit) placeNote(world);
+          if (tool() === "note" && s().mayEdit) placeNote(world);
           return;
         case "move":
           // ⌥ as the pointer lets go decides: a copy, or the thing itself.
@@ -1707,6 +1706,14 @@ export function useCanvasHands(
           return;
         }
         case "draw":
+          // A text: a drag is a box of that width its words wrap in; a press, words that hug.
+          if (done.tool === "text") {
+            const from = drag?.kind === "draw" ? drag.from : worldOf(done.from);
+            const wide = Math.abs(world.x - from.x) * s().view.zoom >= DRAG_START * 2;
+            if (wide) placeText(from, world);
+            else void textAt(from, local);
+            return;
+          }
           // From the press to where it let go: a press alone, or a drag too quick to be seen
           // moving, still draws (a click, the tool's own size).
           void placeShape(done.tool, drag?.kind === "draw" ? drag.from : worldOf(done.from), world);
@@ -2102,8 +2109,14 @@ export function useCanvasHands(
      * under the point of a container that lays its children out, else at the point itself, or
      * at `size`'s corner when it was drawn as a box.
      */
-    const insertAt = async (world: Point, size: Box | null, html: (place: string) => string) => {
-      const landing = await landingAt(world, "words");
+    const insertAt = async (
+      world: Point,
+      size: Box | null,
+      html: (place: string) => string,
+      look: Readonly<Record<string, string>> | null = null,
+      carried: Carried = "words",
+    ) => {
+      const landing = await landingAt(world, carried);
       if (!landing) {
         s().say("Draw inside a screen.");
         return null;
@@ -2125,10 +2138,53 @@ export function useCanvasHands(
         index: landing.index,
         html: html(place),
       });
+      // The look it starts in is its own, on the element just made: one change with it.
+      if (look !== null) {
+        const theme = s().files.get(THEME_FILE)?.text ?? null;
+        let text = s().files.get(landing.screen)?.text ?? null;
+        let made: ReadonlyArray<NodeId> = [];
+        for (const edit of edits) {
+          const done = text === null ? null : applyEdit(text, edit, theme);
+          text = done?.text ?? null;
+          made = done?.selection ?? [];
+        }
+        if (made.length > 0) edits.push({ kind: "style", nodes: made, set: look });
+      }
       return { screen: landing.screen, applied: s().edit(landing.screen, edits) };
     };
 
-    const placeShape = async (shape: CanvasTool, from: Point, to: Point) => {
+    /**
+     * A box drawn from a hair outside a page belongs to the page it lies on: the one covering at
+     * least half of it, the box cut at the page's edges. None: it starts on the ground.
+     */
+    const drawnOn = (from: Point, to: Point): readonly [Point, Point] => {
+      if (screenAt(from)) return [from, to];
+      const drawn = boxBetween(from, to);
+      const area = (box: Box) => Math.max(0, box.width) * Math.max(0, box.height);
+      let best: { box: Box; covered: number } | null = null;
+      for (const file of s().screens) {
+        const box = screenBox(s(), file);
+        if (!box || !intersects(box, drawn)) continue;
+        const x = Math.max(box.x, drawn.x);
+        const y = Math.max(box.y, drawn.y);
+        const covered = area({
+          x,
+          y,
+          width: Math.min(box.x + box.width, drawn.x + drawn.width) - x,
+          height: Math.min(box.y + box.height, drawn.y + drawn.height) - y,
+        });
+        if (covered > (best?.covered ?? 0)) best = { box, covered };
+      }
+      if (best === null || best.covered * 2 < area(drawn)) return [from, to];
+      const { box } = best;
+      const inside = (point: Point): Point => ({
+        x: Math.min(Math.max(point.x, box.x), box.x + box.width),
+        y: Math.min(Math.max(point.y, box.y), box.y + box.height),
+      });
+      return [inside(from), inside(to)];
+    };
+    const placeShape = async (shape: CanvasTool, pressed: Point, released: Point) => {
+      const [from, to] = drawnOn(pressed, released);
       const at = screenAt(from);
       // A frame on the empty ground is a new screen of its size there; a press alone, a desktop's.
       if (!at && shape === "frame") {
@@ -2184,14 +2240,14 @@ export function useCanvasHands(
         s().setTool("move");
         return;
       }
-      await insertAt(from, box, html);
+      await insertAt(from, box, html, null, "shape");
       s().setTool("move");
     };
 
     // Letters typed between a text's press and its field taking the focus: they go into the field,
     // never to the tools. Null while no text is being placed.
     let typedEarly: string | null = null;
-    const placeText = (world: Point) => {
+    const placeText = (world: Point, to: Point | null) => {
       typedEarly = "";
       const handOver = () => {
         const words = typedEarly;
@@ -2209,13 +2265,53 @@ export function useCanvasHands(
       };
       document.addEventListener("focusin", onFocus, true);
       const giveUp = setTimeout(handOver, 2000);
-      void insertAt(world, null, (place) => `<p class="${place}">Text</p>`).then((made) => {
+      const at = screenAt(world);
+      const box = at && to ? boxBetween(inScreen(at.file, world), inScreen(at.file, to)) : null;
+      // In a layout a pressed text hugs its words too, as it does where it stands free.
+      const size = (place: string) =>
+        box !== null
+          ? ` w-[${Math.round(box.width)}px]`
+          : place.startsWith("absolute")
+            ? ""
+            : " w-fit";
+      void insertAt(
+        box === null ? world : { x: Math.min(world.x, to!.x), y: world.y },
+        box,
+        (place) => `<p class="${place}${size(place)}">Text</p>`,
+        textLookOf(store),
+      ).then((made) => {
         const node = made?.applied?.selection[0];
         // The text and the words typed into it are one step: one undo takes both back.
         if (made && node) s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
         else handOver();
         s().setTool("move");
       });
+    };
+
+    /** A press of the Text tool on words writes in them, where it was pressed; elsewhere a new text. */
+    const textAt = async (world: Point, local: Point) => {
+      const at = screenAt(world);
+      const port = at ? s().frame(at.file) : null;
+      const tree = at ? treeOf(at.file) : null;
+      const chain = at && port ? await port.hit(inScreen(at.file, world)) : [];
+      const words = chain.toReversed().find((entry) => {
+        const node = tree?.nodes.get(entry.node);
+        return (
+          node?.typable === true && (node.text ?? "").trim() !== "" && entry.inner === undefined
+        );
+      });
+      if (!at || !words) {
+        placeText(world, null);
+        return;
+      }
+      const rect = stage.getBoundingClientRect();
+      s().select({ kind: "nodes", screen: at.file, nodes: [words.node] });
+      s().setEditingText({
+        screen: at.file,
+        node: words.node,
+        at: { x: rect.left + local.x, y: rect.top + local.y },
+      });
+      s().setTool("move");
     };
 
     const placeNote = (world: Point) => void putNote(store, world);
@@ -2656,7 +2752,8 @@ export function useCanvasHands(
      * a shape drawn there, and a component among its children. Only what takes things in is
      * such a container (`takesIn`): a drawn shape never is. Null off every screen.
      */
-    type Carried = "component" | "files" | "words";
+    /** What lands: a shape drawn always lies where it was drawn, on top, in no flow. */
+    type Carried = "component" | "files" | "words" | "shape";
     interface Landing extends IncomingPlace {
       readonly line: Box | null;
       readonly outline: Box | null;
@@ -2706,7 +2803,7 @@ export function useCanvasHands(
       }
       const target = await found;
       if (!target) return null;
-      if (carried !== "component" && !target.flows) {
+      if (carried === "shape" || (carried !== "component" && !target.flows)) {
         const own = parent === tree.body;
         return {
           screen: target.screen,

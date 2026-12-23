@@ -24,6 +24,7 @@ it("DSG-CHANGEWORDS: What two states of a design differ in is said in a few word
       page("Spring party", "Saturday", "RSVP to Ana"),
       page("Spring party", "Dress warm", "Saturday", "RSVP to Ana"),
       was.replace("text-4xl", "text-6xl"),
+      was.replace("text-4xl", "text-4xl left-[12px]").replace("<p>", '<p class="left-[3px]">'),
     ].map(said),
   ).toEqual([
     "“Dress very warm”",
@@ -31,7 +32,8 @@ it("DSG-CHANGEWORDS: What two states of a design differ in is said in a few word
     "Map added",
     "Dress warm deleted",
     "Order",
-    "Look of Spring party",
+    "Type of Spring party",
+    "Moved 2 parts",
   ]);
   const state = (
     sun: string,

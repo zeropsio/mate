@@ -5,7 +5,7 @@
  */
 import type { DesignPart, DesignToken, NodeId, ScreenEdit } from "@t3tools/shared/design/model";
 
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, use } from "react";
 
 import type { FileChange } from "../designSession";
 import { EmptyState } from "~/components/ui/empty";
@@ -19,7 +19,7 @@ import {
   type InspectorSectionId,
   type InspectorSelection,
 } from "./inspector.logic";
-import { InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
+import { InspectorInSheet, InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
 import { LayerSection, PathSection, StrokeSection, TypeSection } from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
 import { UsesSection } from "./UsesSection";
@@ -64,8 +64,6 @@ export interface DesignInspectorProps {
   ) => void;
   /** Several edits of the selected screen, and other files' changes, as one change. */
   readonly onChange: (edits: ReadonlyArray<ScreenEdit>, files?: ReadonlyArray<FileChange>) => void;
-  /** Back from a component's card to where it was gone to from; null when there is no way back. */
-  readonly onBackFromCard: ((file: string) => void) | null;
   /** The variant the selected card draws and edits; null for its default and every variant. */
   readonly shownVariant?: string | null;
   readonly onShowVariant?: (file: string, value: string | null) => void;
@@ -86,7 +84,7 @@ export interface DesignInspectorProps {
 
 export function DesignInspector(props: DesignInspectorProps) {
   const { selection, parts } = props;
-  const sections = inspectorSections(selection, parts);
+  const sections = inspectorSections(selection, parts, { wordsFirst: use(InspectorInSheet) });
   const hands: InspectorHands = {
     elements: targetsOf(selection),
     tokens: props.tokens,
@@ -109,11 +107,6 @@ export function DesignInspector(props: DesignInspectorProps) {
             mayEdit={props.mayEdit}
             onCloseCard={props.onCloseCard}
             onRenameProp={props.onRenameProp}
-            onBack={
-              props.onBackFromCard === null
-                ? null
-                : () => props.onBackFromCard?.(selection.part.file)
-            }
             onEdit={props.onEdit}
             link={props.partLink?.(selection.part)}
             onShowVariant={(value) => props.onShowVariant?.(selection.part.file, value)}

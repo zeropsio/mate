@@ -85,8 +85,8 @@ export function companionsLeft(
 
 /**
  * Keeping one version: it becomes the screen, under the screen's own title, its phone and tablet
- * pages becoming the screen's; every other version goes with its own. Keeping the screen itself
- * takes every version away.
+ * pages becoming the screen's; every other version goes with its own. The screen itself is never
+ * kept over its versions (`KeepVersion`).
  */
 export function keepOne(
   set: VersionSet,
@@ -98,7 +98,6 @@ export function keepOne(
     .slice(1)
     .flatMap((file) => [file, ...companionsOf(file, screens)])
     .map((file) => ({ file, text: null }));
-  if (kept === set.base) return gone;
   const text = textOf(kept);
   if (text === null) return [];
   const brought = companionsOf(kept, screens).flatMap((companion) => {

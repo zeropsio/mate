@@ -39,7 +39,6 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   onRenameProp: ignore,
   onChange: ignore,
   usesOf: () => 1,
-  onBackFromCard: null,
   themeText: null,
   slotSuggestions: () => [],
   onDetach: ignore,

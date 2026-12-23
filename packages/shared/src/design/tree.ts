@@ -158,7 +158,7 @@ export const readScreenSource = (text: string): ScreenSource => {
         children: children.get(id)!,
         attributes: attributesOf(child),
         text: wordsOf(child),
-        typable: typable(child),
+        typable: typable(child) && !linkGroup(child),
         ...(mixedLine(child) ? { mixed: true as const } : {}),
         label: "",
         layer: BODY_LAYER,
@@ -484,6 +484,21 @@ export const writesWords = (tree: Pick<ScreenTree, "nodes">, id: NodeId): boolea
       );
     })
   );
+};
+
+/**
+ * Links side by side with no words of their own between them (a nav's Shop, Care guides, Gifts)
+ * are a group of things, never one line of words: each link is written in by itself, and typing
+ * never puts one word in place of all of them.
+ */
+const linkGroup = (element: Element): boolean => {
+  let links = 0;
+  for (const child of element.childNodes) {
+    if (child.nodeName === "#text") {
+      if ((child as DefaultTreeAdapterTypes.TextNode).value.trim() !== "") return false;
+    } else if (isElement(child) && child.tagName === "a") links += 1;
+  }
+  return links > 1;
 };
 
 const typable = (element: Element): boolean =>

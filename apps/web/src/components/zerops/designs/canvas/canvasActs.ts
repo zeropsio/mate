@@ -429,6 +429,22 @@ export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, p
   session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index });
 }
 
+/** Where the last nudge put what it moved, while their page stands as it left it. */
+const nudged = new WeakMap<
+  DesignSessionStore,
+  { readonly run: string; readonly text: string; readonly places: ReadonlyMap<NodeId, Point> }
+>();
+/** Presses that came while the page was asked where the selected stand: they go with its answer. */
+const asking = new WeakMap<
+  DesignSessionStore,
+  { readonly run: string; dx: number; dy: number; across: number; down: number }
+>();
+
+/**
+ * The arrows: every press counts, at any speed, and a run of them on the same things is one step.
+ * The page is asked where they stand once; the presses after that move on from where the last one
+ * put them, never from a page not yet drawn again.
+ */
 export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   const state = store.getState();
   // Selected screens are nudged on the canvas, as their elements are inside them.
@@ -442,30 +458,64 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
           : [];
       }),
     );
-    if (moves.size > 0) state.placeScreens(moves);
+    if (moves.size > 0)
+      state.placeScreens(moves, { run: `nudge:${state.selection.screens.join()}` });
     return;
   }
   const nodes = picked(state);
   if (!nodes) return;
+  const run = `nudge:${nodes.screen}:${nodes.nodes.join()}`;
+  const textNow = () => store.getState().files.get(nodes.screen)?.text;
+  const write = (from: ReadonlyMap<NodeId, Point>, byX: number, byY: number) => {
+    const places = new Map([...from].map(([node, at]) => [node, { x: at.x + byX, y: at.y + byY }]));
+    const done = store.getState().edit(
+      nodes.screen,
+      [...places].map(([node, at]) => ({
+        kind: "style" as const,
+        nodes: [node],
+        set: { left: px(at.x), top: px(at.y) },
+      })),
+    );
+    const text = textNow();
+    if (done && text !== undefined) nudged.set(store, { run, text, places });
+  };
+  const last = nudged.get(store);
+  if (last?.run === run && last.text === textNow()) {
+    write(last.places, dx, dy);
+    return;
+  }
+  const waiting = asking.get(store);
+  if (waiting?.run === run) {
+    waiting.dx += dx;
+    waiting.dy += dy;
+    waiting.across += Math.sign(dx);
+    waiting.down += Math.sign(dy);
+    return;
+  }
+  const presses = { run, dx, dy, across: Math.sign(dx), down: Math.sign(dy) };
+  asking.set(store, presses);
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  if (asking.get(store) === presses) asking.delete(store);
   const first = looks[0];
   if (!first) return;
   if (isFree(first)) {
-    store.getState().edit(
-      nodes.screen,
-      looks.map((look) => {
-        const parent = look.parent?.box ?? { x: 0, y: 0 };
-        const left = Number.parseFloat(look.style.left ?? "");
-        const top = Number.parseFloat(look.style.top ?? "");
-        return {
-          kind: "style" as const,
-          nodes: [look.node],
-          set: {
-            left: px((Number.isFinite(left) ? left : look.box.x - parent.x) + dx),
-            top: px((Number.isFinite(top) ? top : look.box.y - parent.y) + dy),
-          },
-        };
-      }),
+    write(
+      new Map(
+        looks.map((look) => {
+          const parent = look.parent?.box ?? { x: 0, y: 0 };
+          const left = Number.parseFloat(look.style.left ?? "");
+          const top = Number.parseFloat(look.style.top ?? "");
+          return [
+            look.node,
+            {
+              x: Number.isFinite(left) ? left : look.box.x - parent.x,
+              y: Number.isFinite(top) ? top : look.box.y - parent.y,
+            },
+          ] as const;
+        }),
+      ),
+      presses.dx,
+      presses.dy,
     );
     return;
   }
@@ -473,7 +523,7 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   // row, up and down in a column, and in a grid one place sideways or one line up or down. An
   // arrow across that way does nothing: a column is not turned over by a slip onto →.
   const layout = first.parentLayout;
-  if (layout === "grid" && dy !== 0) {
+  if (layout === "grid" && presses.down !== 0) {
     const tree = store.getState().tree(nodes.screen);
     const parent = tree?.nodes.get(nodes.nodes[0]!)?.parent;
     const siblings = parent
@@ -481,11 +531,12 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
       : [];
     const top = siblings[0]?.box.y;
     const columns = siblings.filter((each) => each.box.y === top).length;
-    if (columns > 0) order(store, dy > 0 ? 1 : -1, false, columns);
+    if (columns > 0)
+      order(store, presses.down > 0 ? 1 : -1, false, columns * Math.abs(presses.down));
     return;
   }
-  const along = layout === "row" || layout === "grid" ? dx : dy;
-  if (along !== 0) order(store, along > 0 ? 1 : -1, false);
+  const along = layout === "row" || layout === "grid" ? presses.across : presses.down;
+  if (along !== 0) order(store, along > 0 ? 1 : -1, false, Math.abs(along));
 }
 
 /**
@@ -781,15 +832,63 @@ function copyStyle(store: DesignSessionStore) {
   session.say("Style copied: ⌥⌘V puts it on what you select.");
 }
 
-/** ⌥⌘V: the copied style on every selected element, its own look replaced. */
+/**
+ * What says where an element stands and how big it is, not how it looks: a pasted look leaves
+ * these as the element has them (as Figma's Paste properties does). Classes with any variant
+ * before them (`md:w-80`), and the style's declarations.
+ */
+const PLACE_CLASS =
+  /^(?:[a-z0-9-]+:)*-?(?:static|fixed|absolute|relative|sticky|(?:inset|inset-x|inset-y|top|right|bottom|left|start|end|w|h|size|min-w|max-w|min-h|max-h|m|mx|my|mt|mr|mb|ml|ms|me|translate-x|translate-y|translate|rotate|basis|self|justify-self|place-self|order|col|col-span|col-start|col-end|row|row-span|row-start|row-end|z)-.+|flex-1|flex-auto|flex-none|flex-initial|grow|grow-0|shrink|shrink-0)$/u;
+const PLACE_STYLE =
+  /^(?:position|inset|inset-.+|top|right|bottom|left|width|height|min-width|max-width|min-height|max-height|margin|margin-.+|transform|translate|rotate|flex|flex-grow|flex-shrink|flex-basis|align-self|justify-self|order|grid-column|grid-row|grid-area|z-index)$/u;
+
+const classWords = (value: string | null) => (value ?? "").split(/\s+/u).filter(Boolean);
+const declarations = (value: string | null) =>
+  (value ?? "")
+    .split(";")
+    .map((each) => each.trim())
+    .filter((each) => each.includes(":"));
+const propertyOf = (declaration: string) =>
+  declaration.slice(0, declaration.indexOf(":")).trim().toLowerCase();
+const joinedOrNull = (parts: ReadonlyArray<string>, by: string) =>
+  parts.length === 0 ? null : parts.join(by);
+
+/** ⌥⌘V: the copied look on every selected element, its own look replaced, its place and size kept. */
 function pasteStyle(store: DesignSessionStore) {
   const session = store.getState();
   const nodes = picked(session);
-  if (!nodes || !copiedStyle) return;
-  session.edit(nodes.screen, [
-    { kind: "attribute", nodes: nodes.nodes, name: "class", value: copiedStyle.className },
-    { kind: "attribute", nodes: nodes.nodes, name: "style", value: copiedStyle.style },
-  ]);
+  const tree = nodes ? session.tree(nodes.screen) : null;
+  if (!nodes || !tree || !copiedStyle) return;
+  const look = copiedStyle;
+  session.edit(
+    nodes.screen,
+    nodes.nodes.flatMap((id) => {
+      const node = tree.nodes.get(id);
+      if (!node) return [];
+      const className = joinedOrNull(
+        [
+          ...classWords(node.attributes.get("class") ?? null).filter((word) =>
+            PLACE_CLASS.test(word),
+          ),
+          ...classWords(look.className).filter((word) => !PLACE_CLASS.test(word)),
+        ],
+        " ",
+      );
+      const style = joinedOrNull(
+        [
+          ...declarations(node.attributes.get("style") ?? null).filter((each) =>
+            PLACE_STYLE.test(propertyOf(each)),
+          ),
+          ...declarations(look.style).filter((each) => !PLACE_STYLE.test(propertyOf(each))),
+        ],
+        "; ",
+      );
+      return [
+        { kind: "attribute" as const, nodes: [id], name: "class", value: className },
+        { kind: "attribute" as const, nodes: [id], name: "style", value: style },
+      ];
+    }),
+  );
 }
 
 // ── Acts on screens ────────────────────────────────────────────────────────────────────────────

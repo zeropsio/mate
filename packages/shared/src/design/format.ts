@@ -559,7 +559,8 @@ export const placeScreens = (input: Parameters<typeof layDesign>[0]): ReadonlyMa
  * app built from it at its right, so the next screen, line and row stand clear of them all. A
  * screen with neither place nor row yet (its row not written) goes on in the last row. A page of
  * the app with no screen stands at its own place, or with none in a line of its own after the
- * rest. `held` keeps a place already shown, so a design.json written without it moves nothing.
+ * rest. A component's card with no place stands in a line of its own under all of it: opening one
+ * moves nothing. `held` keeps a place already shown, so a design.json written without it moves nothing.
  */
 export const layDesign = (input: {
   readonly screens: ReadonlyArray<{ readonly file: string; readonly head: ScreenHead }>;
@@ -659,6 +660,8 @@ export const layDesign = (input: {
   const rows = new Map<number, Array<{ file: string; n: number }>>();
   const wraps = new Map<number, number>();
   const loose: string[] = [];
+  /** Components' cards with no place: a line of their own under everything, moving nothing. */
+  const cards: string[] = [];
   const own: string[] = [];
   for (const screen of input.screens) {
     if (versions.has(screen.file)) continue;
@@ -670,7 +673,8 @@ export const layDesign = (input: {
     } else if (spot) {
       rows.set(spot.at, [...(rows.get(spot.at) ?? []), { file: screen.file, n: spot.n }]);
       if (spot.wrap !== undefined) wraps.set(spot.at, Math.max(wraps.get(spot.at) ?? 0, spot.wrap));
-    } else loose.push(screen.file);
+    } else if (designFileKind(screen.file) === "part") cards.push(screen.file);
+    else loose.push(screen.file);
   }
   // Screens at their own places: their pages at their right, their versions under them.
   for (const file of own) {
@@ -766,8 +770,17 @@ export const layDesign = (input: {
     );
     for (const page of flowing) {
       const point = laid.places.get(page.id)!;
-      live.set(page.id, { ...point, width: page.width, height: page.height });
+      const box = { ...point, width: page.width, height: page.height };
+      live.set(page.id, box);
+      stand(box);
     }
+  }
+  if (cards.length > 0) {
+    const laid = layInRow(
+      cards.map((file) => ({ file, ...shown(file) })),
+      rowUnder(standing),
+    );
+    for (const file of cards) placed.set(file, { ...laid.places.get(file)!, ...sizeOfFile(file) });
   }
   return {
     // The order given, whatever had a place.
@@ -906,7 +919,10 @@ const CARD_LEAST_HEIGHT = 200;
 export const leastHeight = (head: ScreenHead, file: string): number =>
   head.height ?? (designFileKind(file) === "part" ? CARD_LEAST_HEIGHT : deviceHeight(head.width));
 
+/** Around a component on its card, each side (the card's `p-10`): the card is that much wider. */
+export const COMPONENT_CARD_PAD = 40;
+
 const sizeOf = (head: ScreenHead, file: string) => ({
-  width: head.width,
+  width: head.width + (designFileKind(file) === "part" ? COMPONENT_CARD_PAD * 2 : 0),
   height: leastHeight(head, file),
 });

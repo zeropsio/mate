@@ -22,9 +22,127 @@ interface Changed {
   readonly texts: string[];
   readonly added: string[];
   readonly deleted: string[];
-  readonly looks: string[];
+  /** Whose look changed, and what of it (`lookOf`): null for more than one thing. */
+  readonly looks: Array<{ readonly label: string; readonly what: Look | null }>;
   moved: boolean;
 }
+
+/** What of an element's look a change set, as its row says it. */
+type Look =
+  | "moved"
+  | "resized"
+  | "fill"
+  | "radius"
+  | "stroke"
+  | "type"
+  | "colour"
+  | "shadow"
+  | "opacity"
+  | "layout"
+  | "hidden"
+  | "shown"
+  | "picture"
+  | "press";
+
+/** A Tailwind class's utility, its variants (`md:`, `hover:`) and `!` left off. */
+const utilityOf = (token: string) => {
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < token.length; at++) {
+    const char = token[at];
+    if (char === "[" || char === "(") depth++;
+    else if (char === "]" || char === ")") depth--;
+    else if (char === ":" && depth === 0) from = at + 1;
+  }
+  return token.slice(from).replace(/^!|!$/gu, "").replace(/^-/u, "");
+};
+
+const TEXT_TYPE =
+  /^text-(xs|sm|base|lg|\d?xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[\d[^\]]*\])$/u;
+
+/** What a class sets, as a row names it; null for what has no word of its own. */
+const lookOfClass = (token: string): Look | null => {
+  const utility = utilityOf(token);
+  if (/^(left|top|right|bottom|inset|translate|m[trblxyse]?)-/u.test(utility)) return "moved";
+  if (/^(w|h|size|min-w|max-w|min-h|max-h|aspect)-/u.test(utility)) return "resized";
+  if (/^(bg|from|via|to|fill)-/u.test(utility) || utility === "bg") return "fill";
+  if (/^rounded(-|$)/u.test(utility)) return "radius";
+  if (/^(border|outline|ring|stroke|divide)(-|$)/u.test(utility)) return "stroke";
+  if (/^(shadow|drop-shadow|blur|backdrop)(-|$)/u.test(utility)) return "shadow";
+  if (utility.startsWith("opacity-")) return "opacity";
+  if (TEXT_TYPE.test(utility)) return "type";
+  if (utility.startsWith("text-")) return "colour";
+  if (
+    /^(font|leading|tracking|decoration|indent)-/u.test(utility) ||
+    /^(italic|not-italic|underline|overline|line-through|no-underline|uppercase|lowercase|capitalize|normal-case|truncate)$/u.test(
+      utility,
+    )
+  )
+    return "type";
+  if (
+    /^(flex|grid|inline|block|hidden|gap|p[trblxyse]?|items|justify|self|place|content|order|col|row|basis|grow|shrink|absolute|relative|fixed|static|sticky|overflow)(-|$)/u.test(
+      utility,
+    )
+  )
+    return "layout";
+  return null;
+};
+
+/** What a CSS property of an element's own `style` sets, as a row names it. */
+const lookOfProperty = (property: string): Look | null => {
+  if (/^(left|top|right|bottom|inset|translate|margin)/u.test(property)) return "moved";
+  if (/^(width|height|min-|max-|aspect)/u.test(property)) return "resized";
+  if (/^(background|fill)/u.test(property)) return "fill";
+  if (property.endsWith("radius")) return "radius";
+  if (/^(border|outline|stroke)/u.test(property)) return "stroke";
+  if (/^(box-shadow|filter|backdrop)/u.test(property)) return "shadow";
+  if (property === "opacity") return "opacity";
+  if (property === "color") return "colour";
+  if (/^(font|line-height|letter-spacing|text-)/u.test(property)) return "type";
+  return null;
+};
+
+/** What of a look differs between two sets of attributes; null for more than one kind, or none known. */
+function lookOf(was: ReadonlyMap<string, string>, now: ReadonlyMap<string, string>): Look | null {
+  const kinds = new Set<Look | null>();
+  for (const name of new Set([...was.keys(), ...now.keys()])) {
+    const [one, two] = [was.get(name), now.get(name)];
+    if (one === two) continue;
+    if (name === "class") {
+      const before = new Set((one ?? "").split(/\s+/u).filter(Boolean));
+      const after = new Set((two ?? "").split(/\s+/u).filter(Boolean));
+      for (const token of before) if (!after.has(token)) kinds.add(lookOfClass(token));
+      for (const token of after) if (!before.has(token)) kinds.add(lookOfClass(token));
+    } else if (name === "style") {
+      for (const part of `${one ?? ""};${two ?? ""}`.split(";")) {
+        const property = part.split(":")[0]?.trim();
+        if (property) kinds.add(lookOfProperty(property));
+      }
+    } else if (name === "hidden") kinds.add(two === undefined ? "shown" : "hidden");
+    else if (name === "src" || name === "srcset") kinds.add("picture");
+    else if (name === "href" || name.startsWith("data-press") || name.startsWith("data-go"))
+      kinds.add("press");
+    else kinds.add(null);
+  }
+  return kinds.size === 1 ? [...kinds][0]! : null;
+}
+
+/** A look's row: "moved Hero", "fill of 3 parts". */
+const lookWords = (what: Look | null, whose: string) => {
+  switch (what) {
+    case "moved":
+    case "resized":
+    case "hidden":
+    case "shown":
+      return `${what} ${whose}`;
+    case "press":
+      return `on press of ${whose}`;
+    case null:
+      return `look of ${whose}`;
+    default:
+      return `${what} of ${whose}`;
+  }
+};
 
 /** What differs between two states of one page, by element. */
 function comparePages(was: ScreenTree, now: ScreenTree, changed: Changed) {
@@ -40,7 +158,7 @@ function comparePages(was: ScreenTree, now: ScreenTree, changed: Changed) {
     if (node.typable && node.label !== before.label) changed.texts.push(node.text ?? node.label);
     const looks = [...new Set([...node.attributes.keys(), ...before.attributes.keys()])];
     if (looks.some((name) => node.attributes.get(name) !== before.attributes.get(name)))
-      changed.looks.push(node.label);
+      changed.looks.push({ label: node.label, what: lookOf(before.attributes, node.attributes) });
   }
   for (const node of was.nodes.values()) {
     if (!followed.has(node.id) && followed.has(node.parent ?? "")) changed.deleted.push(node.label);
@@ -162,8 +280,15 @@ export function changeWords(
     ...(added.length > 1 ? [`${String(added.length)} parts added`] : []),
     ...(deleted.length === 1 ? [`${short(deleted[0]!)} deleted`] : []),
     ...(deleted.length > 1 ? [`${String(deleted.length)} parts deleted`] : []),
-    ...(looks.length === 1 ? [`look of ${short(looks[0]!)}`] : []),
-    ...(looks.length > 1 ? [`look of ${String(looks.length)} parts`] : []),
+    ...(looks.length === 1 ? [lookWords(looks[0]!.what, short(looks[0]!.label))] : []),
+    ...(looks.length > 1
+      ? [
+          lookWords(
+            looks.every(({ what }) => what === looks[0]!.what) ? looks[0]!.what : null,
+            `${String(looks.length)} parts`,
+          ),
+        ]
+      : []),
     ...(moved ? ["order"] : []),
     ...theme,
     ...(pictures > 0 ? [countWords(pictures, "picture")] : []),

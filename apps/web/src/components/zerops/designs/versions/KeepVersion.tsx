@@ -37,6 +37,9 @@ function useSelectedSet(): { set: VersionSet; picked: ReadonlyArray<string> } | 
     if (selection.kind !== "screens" || sets.length === 0) return null;
     const set = setOf(sets, selection.screens[0]!);
     if (!set || !selection.screens.every((file) => set.members.includes(file))) return null;
+    // The screen alone, its versions beside it: it is the page as it stands, never one to keep
+    // over them. Only a version in hand is kept.
+    if (selection.screens.every((file) => file === set.base)) return null;
     return { set, picked: selection.screens };
   }, [selection, sets]);
 }
@@ -120,6 +123,8 @@ export function KeepVersion({ solid = false }: { readonly solid?: boolean }) {
     const state = store.getState();
     const textOf = (file: string) => state.files.get(file)?.text ?? null;
     const last = picked.at(-1)!;
+    const keptAt = picked.length === 1 ? screenBox(state, last) : null;
+    const baseAt = screenBox(state, set.base);
     const changes =
       picked.length === 1
         ? keepOne(set, last, state.screens, textOf)
@@ -158,6 +163,17 @@ export function KeepVersion({ solid = false }: { readonly solid?: boolean }) {
     const made = store.getState().undo.at(-1);
     if (made === undefined || made.id === before) return;
     state.select({ kind: "screens", screens: picked.length === 1 ? [set.base] : picked });
+    // The kept one stands at its screen's place: the view goes with it, at its zoom, so the
+    // page looked at is still the page in sight.
+    if (keptAt !== null && baseAt !== null) {
+      const { view } = store.getState();
+      store.getState().holdView();
+      store.getState().glideView({
+        ...view,
+        x: view.x - (baseAt.x - keptAt.x) * view.zoom,
+        y: view.y - (baseAt.y - keptAt.y) * view.zoom,
+      });
+    }
     state.say(keptWords(set, picked, nameOf), { takesBack: made.id });
   };
   return (
@@ -177,7 +193,6 @@ function keepWords(
   picked: ReadonlyArray<string>,
   nameOf: (file: string) => string,
 ): string {
-  const versions = set.members.length - 1;
   if (picked.length > 1) {
     const going = set.members.slice(1).filter((file) => !picked.includes(file)).length;
     const kept = `Keeps these ${String(picked.length)} as pages`;
@@ -185,11 +200,8 @@ function keepWords(
   }
   const kept = picked[0]!;
   const others = set.members.filter((file) => file !== kept);
-  return others.length === 1
-    ? `Keeps ${nameOf(kept)}, removes ${nameOf(others[0]!)}`
-    : kept === set.base
-      ? `Keeps ${nameOf(kept)}, removes its ${String(versions)} versions`
-      : `Keeps ${nameOf(kept)}, removes the other ${String(others.length)}`;
+  const going = oneOrMany(others.length, nameOf(others[0]!), `the other ${String(others.length)}`);
+  return `Keeps ${nameOf(kept)}, removes ${going}`;
 }
 
 /** The same once it is done, for the notice that carries its Undo. */

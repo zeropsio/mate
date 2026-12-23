@@ -211,6 +211,8 @@ const isFlexOrGrid = (element: InspectedElement) =>
 export function inspectorSections(
   selection: InspectorSelection,
   parts: ReadonlyArray<DesignPart>,
+  /** In a phone's sheet a text's type comes before its place: words are what a thumb changes. */
+  { wordsFirst = false }: { readonly wordsFirst?: boolean } = {},
 ): ReadonlyArray<InspectorSectionId> {
   if (selection.kind === "none") return [];
   if (selection.kind === "screen") return ["screen", "layout", "fill"];
@@ -225,13 +227,13 @@ export function inspectorSections(
   if (every((e) => e.node.tag === first && partOf(e.node, parts) !== undefined)) {
     sections.push("component");
   }
+  const words = every((e) => e.node.text !== null || WORDS.has(e.node.tag) || isInstance(e.node));
+  if (words && wordsFirst) sections.push("type");
   sections.push("position");
   if (every((e) => isFlexOrGrid(e) || (!VOID.has(e.node.tag) && e.node.text === null))) {
     sections.push("layout");
   }
-  if (every((e) => e.node.text !== null || WORDS.has(e.node.tag) || isInstance(e.node))) {
-    sections.push("type");
-  }
+  if (words && !wordsFirst) sections.push("type");
   // A drawn path is coloured by its own stroke and fill, not a box's background and border.
   if (every((e) => e.node.tag === "svg" || e.node.tag === "path")) {
     sections.push("path", "effects", "layer");
@@ -320,9 +322,10 @@ export function sizingOf(element: InspectedElement, axis: Axis): Sizing {
   const { declared, parent } = element;
   const set = declared[axis]?.trim();
   if (set === "100%" || set === "stretch") return "fill";
-  if (set !== undefined && set !== "auto" && set !== "fit-content" && set !== "max-content") {
-    return "fixed";
-  }
+  if (set === "fit-content" || set === "max-content") return "hug";
+  if (set !== undefined && set !== "auto") return "fixed";
+  // Taken out of the layout, it is as wide as what it holds: a text placed freely hugs.
+  if (/absolute|fixed/u.test(element.computed.position ?? "")) return "hug";
   const display = element.computed.display ?? "block";
   if (parent !== null && /flex/u.test(parent.display)) {
     const main = isRow(parent.flexDirection) === (axis === "width");

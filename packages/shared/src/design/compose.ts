@@ -171,8 +171,19 @@ const emptyPlace = (slot: string): Element => ({
   parentNode: null,
 });
 
-/** A component's card: its own content, then each other variant, side by side. */
+/**
+ * A component's card: its own content, then each other variant, side by side, inside the room the
+ * canvas gives it around the component's width (`COMPONENT_CARD_PAD`, 40 px: `p-10`).
+ */
 const COMPONENT_CARD_CLASS = "flex flex-wrap items-start gap-10 p-10";
+/** What of a page's own classes a card does not wear: the page's room and flow, not its look. */
+const PAGE_ROOM =
+  /^(?:[a-z0-9-]+:)*-?(?:p|px|py|pt|pb|pl|pr|ps|pe|m|mx|my|mt|mb|ml|mr|gap|gap-x|gap-y|space-x|space-y|w|min-w|max-w|h|min-h|max-h|flex|grid|grid-cols|items|justify|content|place-items|place-content)(?:-|$)/u;
+const cardClasses = (classes: string) =>
+  classes
+    .split(/\s+/u)
+    .filter((each) => each !== "" && !PAGE_ROOM.test(each))
+    .join(" ");
 
 const TAILWIND_IMPORT = /@import\s+(?:url\(\s*)?["']tailwindcss(?:\/[^"']*)?["']/;
 /** An `@import` statement, quoted or `url(…)`, with its media and layers. */
@@ -198,7 +209,9 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         attrs: [
           {
             name: "class",
-            value: [COMPONENT_CARD_CLASS, input.cardGround?.classes ?? ""].join(" ").trim(),
+            value: [COMPONENT_CARD_CLASS, cardClasses(input.cardGround?.classes ?? "")]
+              .join(" ")
+              .trim(),
           },
           ...(input.cardGround?.theme == null
             ? []

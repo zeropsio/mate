@@ -1,5 +1,6 @@
 /** How the selection looks: its words, fill, stroke, effects, opacity and whether it shows. */
 import type { ScreenEdit } from "@t3tools/shared/design/model";
+import { useContext } from "react";
 import { SHOW_ATTRIBUTE } from "@t3tools/shared/design/compose";
 import { partWords } from "@t3tools/shared/design/parts";
 import { aliasOf } from "@t3tools/shared/design/tokens";
@@ -35,6 +36,8 @@ import { ScrubField } from "~/components/ui/scrub-field";
 import { MenuTrigger } from "~/components/ui/menu";
 import { ratioWords } from "~/components/ui/color.logic";
 import { Text } from "~/components/ui/text";
+import { keepTextLook } from "../canvas/textLook";
+import { DesignSessionContext } from "../designSession";
 
 import {
   attributeEdit,
@@ -113,12 +116,21 @@ function followingLeading(elements: ReadonlyArray<InspectedElement>): Record<str
 }
 
 export function TypeSection({
-  hands,
+  hands: given,
   usedFonts,
 }: {
   readonly hands: InspectorHands;
   readonly usedFonts: ReadonlyArray<string>;
 }) {
+  const session = useContext(DesignSessionContext);
+  // What the person sets here is the type the next new text starts in.
+  const hands: InspectorHands = {
+    ...given,
+    edit: (edit) => {
+      if (session !== null) keepTextLook(session, given.elements[0], edit);
+      given.edit(edit);
+    },
+  };
   const { elements, mayEdit } = hands;
   const fonts = fontChoices(hands.tokens, usedFonts);
   const font = sharedOf(elements, (element) => {

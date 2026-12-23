@@ -67,6 +67,7 @@ import {
 } from "../designSession";
 import { FRAME_RUNTIME } from "../frame/runtime";
 import { HandedFrames, ScreenFrame } from "../frame/ScreenFrame";
+import { InspectorInSheet } from "../inspector/InspectorParts";
 import { layersShownPreference, propertiesShownPreference } from "../designPreferences";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
@@ -983,7 +984,7 @@ function CanvasStage({
           <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
             <HeadActs onBuild={onBuild} picture={picture} />
           </div>
-          {inspector}
+          <InspectorInSheet value>{inspector}</InspectorInSheet>
         </CanvasSheet>
       ) : null}
       <div

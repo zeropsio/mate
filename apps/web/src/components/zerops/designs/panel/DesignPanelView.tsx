@@ -35,6 +35,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { DesignSource } from "../source";
 import { ScreenPicture } from "./ScreenPicture";
 import { stylePageFiles } from "./designFiles";
+import { useStandingOrder } from "./designOrder";
 import { goneWords } from "./goneWords";
 import { StylePicker, type PickedStyle, type ProjectLook } from "./StylePicker";
 
@@ -147,6 +148,7 @@ interface GrownStyle {
 }
 
 const NO_ASSETS = () => null;
+const NO_DESIGNS: ReadonlyArray<ListedDesign> = [];
 
 /**
  * A picked style's picture grows from its card to where its first screen will stand, on the
@@ -244,6 +246,8 @@ function WayIn(
   props: DesignPanelViewProps & { readonly onGrow: (picked: PickedStyle | null) => void },
 ) {
   const { list } = props;
+  // While the list is in view its rows keep their places (`useStandingOrder`).
+  const designs = useStandingOrder(list.state === "known" ? list.designs : NO_DESIGNS);
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -311,7 +315,7 @@ function WayIn(
       {list.designs.length === 0 ? null : (
         // Its rows' names stand under the heading's first letter; a row's lit ground hangs past it.
         <List className="-mx-2.5">
-          {list.designs.map((design, index) => (
+          {designs.map((design, index) => (
             <DesignRow
               design={design}
               first={index === 0}

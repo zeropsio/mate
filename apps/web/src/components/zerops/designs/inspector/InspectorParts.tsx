@@ -73,6 +73,11 @@ export interface InspectorHands {
  * pin, a section's add) is not there.
  */
 export const InspectorLooksOnly = createContext(false);
+/**
+ * Whether the properties stand in the sheet at a phone's foot: a thumb's first drag there reaches
+ * a text's type (`inspectorSections`), which the card at the right shows under its place.
+ */
+export const InspectorInSheet = createContext(false);
 
 /** A value as one who only looks reads it: its sign or letter, then the value itself. */
 export function PlainValue({

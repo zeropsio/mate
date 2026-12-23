@@ -51,7 +51,6 @@ export function SessionInspector() {
   const files = useDesignSession((s) => s.files);
   const assets = useDesignSession((s) => s.assets);
   const mayEdit = useDesignSession((s) => s.mayEdit);
-  const cameFrom = useDesignSession((s) => s.cameFrom);
   const screen =
     selection.kind === "nodes"
       ? selection.screen
@@ -135,11 +134,6 @@ export function SessionInspector() {
         }
       }}
       onEdit={edit}
-      onBackFromCard={
-        screen !== null && cameFrom.has(screen)
-          ? (file) => store.getState().backFromPart(file)
-          : null
-      }
       onChange={(edits, files) => {
         if (screen === null) return;
         store.getState().changeDesign({

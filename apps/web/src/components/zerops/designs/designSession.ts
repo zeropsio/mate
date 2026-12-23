@@ -167,15 +167,6 @@ export type CanvasDrag =
       readonly tool: CanvasTool;
       readonly from: Point;
       readonly to: Point;
-      /**
-       * Drawn in a container that lays its children out: the gap it will stand in, as a move's
-       * drop (`line` and `outline` in that screen's pixels).
-       */
-      readonly gap?: {
-        readonly screen: string;
-        readonly line: Box | null;
-        readonly outline: Box | null;
-      };
     }
   /** A line under the Marker, in the world's pixels, until its note holds it (`drawMark`). */
   | { readonly kind: "marker"; readonly points: ReadonlyArray<Point> }
@@ -227,6 +218,16 @@ export interface DesignChange {
   readonly at: number;
   /** The text field it was typed in (`EditingText.id`): what one typing saves is one step. */
   readonly typing?: number;
+  /**
+   * The act and what it was done to (`nudge:n3,n4`): a run of the same act on the same things,
+   * each soon after the last, is one step (arrows held, a value scrubbed).
+   */
+  readonly run?: string;
+  /**
+   * What was selected before it, named in its files' texts before it: taking it back brings that
+   * back. A step taken back holds what was selected when it was, so redo brings that back.
+   */
+  readonly chosen?: CanvasSelection;
   /**
    * The change it takes back or makes again, as it was first made: whose it was and when. The
    * history names a step by this on both sides of the present.
@@ -407,12 +408,13 @@ export interface DesignSessionState {
   readonly openParts: ReadonlyArray<string>;
   /** The page shown, by name (`design.json`'s `pages`); null: the first. */
   readonly page: string | null;
-  /** What was selected when each open component's card was gone to: Back to where I was. */
+  /** What was selected, and the view, when each open component's card was gone to: its closing goes back there. */
   readonly cameFrom: ReadonlyMap<
     string,
     {
       readonly selection: CanvasSelection;
       readonly view: CanvasView;
+      readonly fitting: boolean;
       /** The width the use gone from stands at: the card draws the component that wide. */
       readonly width: number | null;
     }
@@ -551,9 +553,8 @@ export interface DesignSessionActions {
   readonly setPage: (page: string | null) => void;
   /** Puts screens (or none) on a page, a new one when it has no such name, and shows it. */
   readonly moveToPage: (screens: ReadonlyArray<string>, page: string) => void;
+  /** Closes a component's card: back to what was selected and the view when it was gone to. */
   readonly closePart: (file: string) => void;
-  /** Back to what was selected when the component's card was gone to, in view. */
-  readonly backFromPart: (file: string) => void;
   readonly setInsetRight: (pixels: number) => void;
   readonly setInsetLeft: (pixels: number) => void;
   readonly setInsetBottom: (pixels: number) => void;
@@ -634,6 +635,8 @@ export interface DesignSessionActions {
     readonly files?: ReadonlyArray<FileChange>;
     /** Saved from a text field still open, or as it closes: one step with what it saved before. */
     readonly typing?: number;
+    /** The act and what it is done to: a run of it soon after itself is one step (`DesignChange.run`). */
+    readonly run?: string;
   }) => AppliedEdit | null;
   /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
@@ -652,6 +655,8 @@ export interface DesignSessionActions {
       readonly flow?: ReadonlyArray<string>;
       /** How wide the new row's lines may run before they wrap. */
       readonly wrap?: number;
+      /** A run of the same move is one step (`DesignChange.run`). */
+      readonly run?: string;
     },
   ) => void;
   /** Screens are gliding to new places (`placeScreens` with `glide`): their marks follow. */
@@ -662,7 +667,7 @@ export interface DesignSessionActions {
    */
   readonly changeManifest: (
     change: (manifest: DesignManifest) => DesignManifest,
-    options?: { readonly history?: boolean },
+    options?: { readonly history?: boolean; readonly run?: string },
   ) => void;
   /** Writes a whole new file (a pasted screen, a new part); base null. */
   readonly createFile: (file: string, text: string) => void;
@@ -740,6 +745,8 @@ const CORNER_BAR_CLEAR = 64;
 /** The room kept between what an undo shows and the edges or what floats over them. */
 const SEEN_CLEAR = 16;
 const SCREEN_NAME_HEIGHT = 24;
+/** The tools at the canvas's foot, with their gap: a fit keeps clear of them. */
+const FOOT_TOOLS_CLEAR = 68;
 /** The least zoom a whole design opens at; smaller, the rows that came last show. */
 const READABLE_ZOOM = 0.12;
 /** How long screens take to glide to places a tidy gave them. */
@@ -768,6 +775,33 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** How long changes by the same hand to the same file count as one for undo. */
 const ONE_CHANGE_MS = 2500;
+/**
+ * The same properties set on the same elements again (an arrow held, a field's arrows, a colour
+ * dragged in its picker) are one act run on: one step while it goes on.
+ */
+const lookRun = (
+  screen: { readonly file: string; readonly edits: ReadonlyArray<ScreenEdit> } | undefined,
+  files: ReadonlyArray<FileChange>,
+): string | undefined =>
+  screen === undefined || files.length > 0 || !screen.edits.every((edit) => edit.kind === "style")
+    ? undefined
+    : `look:${screen.file}:${screen.edits
+        .map((edit) =>
+          edit.kind === "style"
+            ? `${edit.nodes.join()}=${Object.keys(edit.set).toSorted().join()}@${edit.when?.prop ?? ""}=${edit.when?.value ?? ""}`
+            : "",
+        )
+        .join("|")}`;
+
+/** Edits that change no element's place in the tree: what was selected stays selected. */
+const KEEPS_CHOICE: ReadonlySet<ScreenEdit["kind"]> = new Set([
+  "style",
+  "attribute",
+  "text",
+  "words",
+]);
+/** A held arrow repeats every 33 ms, a scrub moves each frame: a pause this long ends the run. */
+const RUN_MS = 1000;
 const HISTORY_HELD = 200;
 /** The least zoom at which a whole design is still worth showing on opening. */
 const TREES_HELD = 64;
@@ -854,6 +888,12 @@ export function createDesignSession(
   const trees = new Map<string, ScreenTree>();
   /** A zoom to the selection asked before its elements were measured, with its options. */
   let fitWaiting: { readonly upTo?: number } | null = null;
+  /** The view a fit gave and what it fitted, while nobody has moved it since (`keepFit`). */
+  let fitKept: {
+    readonly view: CanvasView;
+    readonly box: () => Box | null;
+    readonly upTo: number;
+  } | null = null;
   /** Heights a frame measured while a hand dragged, shown once it lets go. */
   const heldHeights = new Map<string, number>();
   /** The screen the followed hand was last seen on. */
@@ -1166,6 +1206,7 @@ export function createDesignSession(
         });
       if (!moved) {
         set({ heights });
+        keepFit();
         return;
       }
       const view = viewHolding(state, heights, places);
@@ -1173,11 +1214,33 @@ export function createDesignSession(
         // What is in view stands still: the view moves with it, and nothing glides.
         clearTimeout(glidingTimer);
         set({ heights, places, livePlaces, view, gliding: false });
+        keepFit();
         return;
       }
       // Seen, the rows glide to their new places; before the canvas is shown they stand there.
       if (state.shown) glide();
       set({ heights, places, livePlaces });
+      keepFit();
+    };
+
+    /**
+     * Zoom to fit, asked for and untouched since: screens that measure their height only once
+     * they are seen (out of view a page sleeps) are fitted as they turn out, so the first press
+     * is as right as a second one would be.
+     */
+    const keepFit = () => {
+      if (fitKept === null) return;
+      if (get().view !== fitKept.view) {
+        fitKept = null;
+        return;
+      }
+      const box = fitKept.box();
+      if (!box) return;
+      const view = viewToFit(box, fitKept.upTo);
+      const was = fitKept.view;
+      if (view.x === was.x && view.y === was.y && view.zoom === was.zoom) return;
+      fitKept = { ...fitKept, view };
+      set({ view });
     };
 
     /**
@@ -1350,30 +1413,37 @@ export function createDesignSession(
 
     /** Records a change for undo; answers its id. */
     const record = (change: Omit<DesignChange, "id" | "at">): number => {
-      const { undo } = get();
+      const { undo, selection } = get();
       const last = undo.at(-1);
       const now = Date.now();
-      const sameFile =
-        last &&
+      const sameFiles =
+        last !== undefined &&
+        last.files.length === change.files.length &&
+        last.files.every(({ file }, at) => change.files[at]?.file === file);
+      const joins =
+        last !== undefined &&
+        sameFiles &&
         last.by === change.by &&
         last.agent === change.agent &&
         (last.by === "You"
-          ? change.typing !== undefined && last.typing === change.typing
-          : now - last.at < ONE_CHANGE_MS) &&
-        last.files.length === 1 &&
-        change.files.length === 1 &&
-        last.files[0]!.file === change.files[0]!.file;
-      if (sameFile) {
+          ? (change.typing !== undefined && last.typing === change.typing) ||
+            (change.run !== undefined && last.run === change.run && now - last.at < RUN_MS)
+          : now - last.at < ONE_CHANGE_MS && change.files.length === 1);
+      if (joins) {
         const merged: DesignChange = {
           ...last,
           at: now,
-          files: [{ ...last.files[0]!, after: change.files[0]!.after }],
+          files: last.files.map((one, at) => ({ ...one, after: change.files[at]!.after })),
         };
         set({ undo: [...undo.slice(0, -1), merged], redo: [] });
         return merged.id;
       }
       const id = ++changeId;
-      set({ undo: [...undo, { ...change, id, at: now }].slice(-HISTORY_HELD), redo: [] });
+      const chosen = change.by === "You" ? { chosen: selection } : {};
+      set({
+        undo: [...undo, { ...change, ...chosen, id, at: now }].slice(-HISTORY_HELD),
+        redo: [],
+      });
       return id;
     };
 
@@ -1559,12 +1629,14 @@ export function createDesignSession(
         height: Math.max(120, whole.height - insetBottom),
       };
       const pad = Math.min(96, Math.max(24, Math.min(viewport.width, viewport.height) * 0.08));
-      // The corner bar stands over the top, and a screen's name over its top edge: clear of both.
+      // The corner bar stands over the top, and a screen's name over its top edge: clear of both;
+      // the tools stand over the foot.
       const top = Math.max(pad, CORNER_BAR_CLEAR + SCREEN_NAME_HEIGHT);
+      const foot = insetBottom > 0 ? pad : Math.max(pad, FOOT_TOOLS_CLEAR);
       const zoom = clamp(
         Math.min(
           (viewport.width - pad * 2) / Math.max(1, box.width),
-          (viewport.height - top - pad) / Math.max(1, box.height),
+          (viewport.height - top - foot) / Math.max(1, box.height),
           share ? (viewport.width * upTo) / Math.max(1, box.width) : upTo,
         ),
         MIN_ZOOM,
@@ -1573,7 +1645,7 @@ export function createDesignSession(
       return {
         zoom,
         x: left + viewport.width / 2 - (box.x + box.width / 2) * zoom,
-        y: top + (viewport.height - top - pad) / 2 - (box.y + box.height / 2) * zoom,
+        y: top + (viewport.height - top - foot) / 2 - (box.y + box.height / 2) * zoom,
       };
     };
 
@@ -1590,6 +1662,31 @@ export function createDesignSession(
           return revertChange(text, before, after)?.text;
         },
       }));
+
+    /**
+     * What was selected before a change, in the files as they stand once it is taken back: its
+     * elements followed from the text they were named in, what is gone left out.
+     */
+    const chosenAgain = (change: DesignChange): CanvasSelection => {
+      const chosen = change.chosen ?? NOTHING_SELECTED;
+      const { files } = get();
+      if (chosen.kind === "screens") {
+        const screens = chosen.screens.filter((file) => files.has(file));
+        return screens.length > 0 ? { kind: "screens", screens } : NOTHING_SELECTED;
+      }
+      if (chosen.kind !== "nodes") return chosen;
+      const now = files.get(chosen.screen)?.text;
+      if (now === undefined) return NOTHING_SELECTED;
+      const named = change.files.find(({ file }) => file === chosen.screen)?.before ?? null;
+      const nodes =
+        named === null || named === now
+          ? chosen.nodes.filter((node) => treeOf(now).nodes.has(node.split("/")[0]!))
+          : (() => {
+              const followed = followNodes(treeOf(named), treeOf(now), chosen.nodes);
+              return chosen.nodes.flatMap((node) => followed.get(node) ?? []);
+            })();
+      return nodes.length > 0 ? { ...chosen, nodes } : NOTHING_SELECTED;
+    };
 
     /**
      * Takes back one change of a stack: ⌘Z the person's own newest, the history menu anyone's.
@@ -1630,6 +1727,7 @@ export function createDesignSession(
         id: ++changeId,
         at: Date.now(),
         by: "You",
+        chosen: state.selection,
         was: change.was ?? {
           by: change.by,
           at: change.at,
@@ -1648,6 +1746,7 @@ export function createDesignSession(
         before !== null && after === null ? (screenBox(state, file) ?? []) : [],
       );
       queue(revertOps(change));
+      if (change.chosen !== undefined) set({ selection: chosenAgain(change) });
       void seeTakenBack(inverse.files, placesBefore, gone);
     };
 
@@ -1929,11 +2028,11 @@ export function createDesignSession(
         stopGlide();
         // A fit of the whole keeps following it; a fit of a part is the person's own view.
         if (union) {
-          set({
-            view: viewToFit(union, options?.upTo ?? 1),
-            following: null,
-            fitting: boxes === undefined,
-          });
+          const upTo = options?.upTo ?? 1;
+          const view = viewToFit(union, upTo);
+          set({ view, following: null, fitting: boxes === undefined });
+          fitKept =
+            boxes === undefined ? { view, upTo, box: () => unionBox(wholeDesign(get())) } : null;
         }
       },
       fitSelection: (options) => {
@@ -2107,15 +2206,19 @@ export function createDesignSession(
       openPart: (file) => {
         const state = get();
         if (!state.files.has(file)) return;
-        // Gone to from an instance (or anything on a screen): the way back is that.
-        if (state.selection.kind === "nodes" && state.selection.screen !== file) {
+        // Wherever it was gone to from (an instance, a page, a press in the conversation), its
+        // closing comes back to that: what was selected and the very view.
+        if (!state.cameFrom.has(file)) {
+          const { selection } = state;
           set({
             cameFrom: new Map(state.cameFrom).set(file, {
-              selection: state.selection,
+              selection,
               view: state.view,
+              fitting: state.fitting,
               width:
-                state.boxes.get(state.selection.screen)?.[state.selection.nodes[0] ?? ""]?.width ??
-                null,
+                selection.kind === "nodes" && selection.screen !== file
+                  ? (state.boxes.get(selection.screen)?.[selection.nodes[0] ?? ""]?.width ?? null)
+                  : null,
             }),
           });
         }
@@ -2123,7 +2226,10 @@ export function createDesignSession(
           show(state.files, { openParts: [...state.openParts, file] });
         }
         get().select({ kind: "screens", screens: [file] });
-        get().fitSelection();
+        // Whole, at a size that fits and never past 100 %, as a page opens; fitted again as the
+        // card measures how tall it stands.
+        get().fitSelection({ upTo: 1 });
+        fitKept = { view: get().view, upTo: 1, box: () => screenBox(get(), file) };
       },
       setPage: (page) => {
         show(get().files, { page, selection: NOTHING_SELECTED });
@@ -2161,22 +2267,32 @@ export function createDesignSession(
         });
         get().setPage(page);
       },
-      backFromPart: (file) => {
-        const from = get().cameFrom.get(file);
-        if (from === undefined) return;
-        // Back to the very view gone from, and the card goes with the errand it was opened for.
-        const cameFrom = new Map(get().cameFrom);
-        cameFrom.delete(file);
-        set({ cameFrom });
-        get().closePart(file);
-        get().select(from.selection);
-        stopGlide();
-        set({ view: from.view, fitting: false });
-      },
       closePart: (file) => {
         const state = get();
         if (!state.openParts.includes(file)) return;
-        show(state.files, { openParts: state.openParts.filter((open) => open !== file) });
+        const from = state.cameFrom.get(file);
+        const cameFrom = new Map(state.cameFrom);
+        cameFrom.delete(file);
+        const own = (selection: CanvasSelection) =>
+          selection.kind === "screens"
+            ? selection.screens.includes(file)
+            : selection.kind === "nodes" && selection.screen === file;
+        // What was selected then, unless it was the card itself; the card's own selection goes
+        // with it: nothing speaks of a card that is gone.
+        const selection =
+          from !== undefined && !own(from.selection)
+            ? from.selection
+            : own(state.selection)
+              ? NOTHING_SELECTED
+              : state.selection;
+        show(state.files, {
+          openParts: state.openParts.filter((open) => open !== file),
+          selection,
+        });
+        set({ cameFrom });
+        if (from === undefined) return;
+        stopGlide();
+        set({ view: from.view, fitting: from.fitting });
       },
       setInsetRight: (insetRight) => set({ insetRight }),
       setInsetLeft: (insetLeft) => set({ insetLeft }),
@@ -2345,7 +2461,7 @@ export function createDesignSession(
         if (applied && named.length > 0) get().select({ kind: "nodes", screen, nodes: named });
         return applied;
       },
-      changeDesign: ({ screen, files = [], typing }) => {
+      changeDesign: ({ screen, files = [], typing, run }) => {
         const state = get();
         if (!state.mayEdit) return null;
         const entries: Array<DesignChange["files"][number]> = [];
@@ -2393,18 +2509,26 @@ export function createDesignSession(
           });
         }
         if (entries.length === 0) return applied;
+        const runs = run ?? lookRun(screen, files);
         const id = record({
           by: "You",
           files: entries,
           ...(typing === undefined ? {} : { typing }),
+          ...(runs === undefined ? {} : { run: runs }),
         });
         // A screen set as a whole (its name, size, theme) stays selected as a screen.
         const setsScreen =
           state.selection.kind === "screens" &&
           (applied?.selection ?? []).every((node) => node === treeOf(applied!.text).body);
+        // A look, a value or words changed leaves the choice as it was: four things moved, spread
+        // or resized stay four. What adds, takes away or moves elements chooses what it made.
+        const keepsChoice =
+          state.selection.kind === "nodes" &&
+          state.selection.screen === screen?.file &&
+          screen.edits.every((edit) => KEEPS_CHOICE.has(edit.kind));
         queue(
           ops.map((op) => ({ ...op, id: ++opId, change: id })),
-          screen === undefined || applied === null || setsScreen
+          screen === undefined || applied === null || setsScreen || keepsChoice
             ? {}
             : {
                 selection:
@@ -2431,33 +2555,36 @@ export function createDesignSession(
         for (const file of unplace) held.delete(file);
         if (options?.glide) glide();
         const at = Date.now();
-        get().changeManifest((manifest) => ({
-          ...manifest,
-          places: Object.fromEntries(
-            Object.entries({ ...manifest.places, ...Object.fromEntries(moves) }).filter(
-              ([file]) => !unplace.includes(file),
-            ),
-          ),
-          // A screen given a place leaves its row; a screen laid anew takes its new row.
-          rows: {
-            ...Object.fromEntries(
-              Object.entries(manifest.rows).filter(
-                ([file]) => !moves.has(file) && !flow.includes(file),
+        get().changeManifest(
+          (manifest) => ({
+            ...manifest,
+            places: Object.fromEntries(
+              Object.entries({ ...manifest.places, ...Object.fromEntries(moves) }).filter(
+                ([file]) => !unplace.includes(file),
               ),
             ),
-            ...Object.fromEntries(
-              flow.map((file, n) => [
-                file,
-                options?.wrap === undefined ? { at, n } : { at, n, wrap: options.wrap },
-              ]),
-            ),
-          },
-          // A tidy of the whole design: the app's pages with no screen flow after the rest.
-          live:
-            flow.length > 0
-              ? manifest.live.map((page) => (page.placed ? { ...page, placed: false } : page))
-              : manifest.live,
-        }));
+            // A screen given a place leaves its row; a screen laid anew takes its new row.
+            rows: {
+              ...Object.fromEntries(
+                Object.entries(manifest.rows).filter(
+                  ([file]) => !moves.has(file) && !flow.includes(file),
+                ),
+              ),
+              ...Object.fromEntries(
+                flow.map((file, n) => [
+                  file,
+                  options?.wrap === undefined ? { at, n } : { at, n, wrap: options.wrap },
+                ]),
+              ),
+            },
+            // A tidy of the whole design: the app's pages with no screen flow after the rest.
+            live:
+              flow.length > 0
+                ? manifest.live.map((page) => (page.placed ? { ...page, placed: false } : page))
+                : manifest.live,
+          }),
+          options?.run === undefined ? undefined : { run: options.run },
+        );
       },
       changeManifest: (change, options) => {
         const before = get().files.get("design.json")?.text ?? null;
@@ -2466,7 +2593,11 @@ export function createDesignSession(
         const entry =
           options?.history === false
             ? undefined
-            : record({ by: "You", files: [{ file: "design.json", before, after }] });
+            : record({
+                by: "You",
+                files: [{ file: "design.json", before, after }],
+                ...(options?.run === undefined ? {} : { run: options.run }),
+              });
         queue([
           {
             id: ++opId,

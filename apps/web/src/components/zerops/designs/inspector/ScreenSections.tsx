@@ -17,7 +17,6 @@ import type {
   ScreenNode,
 } from "@t3tools/shared/design/model";
 import {
-  ArrowLeftIcon,
   CornerDownRightIcon,
   DiamondIcon,
   EllipsisIcon,
@@ -633,7 +632,6 @@ export function DefinitionSection({
   onEdit,
   onCloseCard,
   onRenameProp,
-  onBack,
   shownVariant,
   onShowVariant,
 }: {
@@ -650,8 +648,6 @@ export function DefinitionSection({
   readonly onEdit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => void;
   readonly onCloseCard: (file: string) => void;
   readonly onRenameProp: (part: DesignPart, from: string, to: string) => void;
-  /** Back to the instance the card was gone to from; null when it was not. */
-  readonly onBack: (() => void) | null;
 }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const setProp = (name: string, value: string | null) =>
@@ -781,12 +777,6 @@ export function DefinitionSection({
         </InspectorRow>
       )}
       <div className="flex flex-wrap gap-1.5 pt-1">
-        {onBack === null ? null : (
-          <Button onClick={onBack} size="xs" variant="secondary">
-            <ArrowLeftIcon />
-            Back to where I was
-          </Button>
-        )}
         <Button onClick={() => onCloseCard(part.file)} size="xs" variant="secondary">
           <XIcon />
           Close card
