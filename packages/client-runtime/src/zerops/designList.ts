@@ -44,3 +44,30 @@ export function designListView(read: Known<DesignList>): DesignListView {
   if (read.state === "failed") return { state: "failed", message: failureMessage(read.failure) };
   return READING;
 }
+
+/** A design being moved into the project: from its place, and, once done, where it went. */
+export interface DesignMove {
+  readonly from: string;
+  readonly to: string | null;
+}
+
+const folderNameOf = (path: string): string => path.replace(/\/+$/u, "").split("/").at(-1) ?? path;
+
+/**
+ * The list while a design moves into the project, one card for it throughout: until the move is
+ * done its old place stands alone (the copy taking shape at the new place is not yet a design);
+ * once done, its new place alone, the old one gone even while a read from before still lists it.
+ */
+export function designListMoving(view: DesignListView, move: DesignMove | null): DesignListView {
+  if (view.state !== "known" || move === null) return view;
+  const name = folderNameOf(move.from);
+  if (move.to === null) {
+    return {
+      ...view,
+      designs: view.designs.filter(
+        (design) => design.path === move.from || folderNameOf(design.path) !== name,
+      ),
+    };
+  }
+  return { ...view, elsewhere: view.elsewhere.filter((design) => design.path !== move.from) };
+}

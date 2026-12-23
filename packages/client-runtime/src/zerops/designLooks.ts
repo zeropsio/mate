@@ -4,6 +4,8 @@
  * what it is, "Home", never as its address.
  */
 
+import { fileWords } from "@t3tools/shared/design/naming";
+
 export interface DesignLook {
   /** The design's folder: `app/design/checkout`. */
   readonly design: string;
@@ -28,14 +30,8 @@ export function designLookOf(address: string): DesignLook | null {
   return { design, screen: screen === null || screen === "" ? null : screen };
 }
 
-/** A screen's file as a person names it: `home.html` is "Home", `pay-phone.html` "Pay phone". */
-export function screenWords(file: string): string {
-  const name = file
-    .replace(/\.html?$/u, "")
-    .replace(/[-_]+/gu, " ")
-    .trim();
-  return name === "" ? file : `${name[0]!.toUpperCase()}${name.slice(1)}`;
-}
+/** A screen known only by its file, as a person names it: the design's one rule (`fileWords`). */
+export const screenWords = fileWords;
 
 /** What a look at a design says: "Home", or "the whole design" for its sheet. */
 export function designLookWords(look: DesignLook): string {

@@ -240,6 +240,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     concept: "a Mate's designs",
     owner: [
       `${WEB}/zerops/designs/useDesign.ts`,
+      // A design as a change's commit holds it, for its review's screens before and after.
+      `${WEB}/zerops/designs/useDesignAtRevision.ts`,
       // The Design tab's reads of them, in the shapes its view and the canvas take.
       `${WEB}/components/zerops/designs/panel/designData.ts`,
       `${RUNTIME}/designList.ts`,
@@ -258,6 +260,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesignMentions",
       "useMentionedDesigns",
       "useScreenFileActs",
+      "useDesignAtRevision",
+      "DesignAtRevision",
       "useDesignsFiles",
       "useWriteDesign",
       // Its move into the project, who the project says drew it, and what git calls the one who draws.
@@ -272,6 +276,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesignWriter",
       "DesignListView",
       "designListView",
+      "designListMoving",
+      "DesignMove",
     ],
     derive: [],
   },
@@ -294,6 +300,22 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/zerops/designs/people/useDesignDoor.ts`,
     ],
     answer: ["designDoor", "DesignDoor", "noDoorWords", "useDesignDoor", "useDesignOpens"],
+    derive: [],
+  },
+  {
+    // Everyone else who has a design open, each through their own Mate, met in HQ's design room:
+    // what the person shows there and who else is there (`zeropsio/mate-hq:spec/live.md`).
+    concept: "who else has a design open",
+    owner: [`${WEB}/zerops/designs/useDesignRoom.ts`],
+    answer: ["useDesignRoom"],
+    derive: [],
+  },
+  {
+    // The conversation's composer, for a press elsewhere on its page that puts an ask in it (a
+    // reply's design follow-ups, a file's mention, the palette): the person reads and sends it.
+    concept: "the conversation's composer, for a press that puts an ask in it",
+    owner: [`${WEB}/composerHandleContext.ts`],
+    answer: ["useComposerHandleContext", "ComposerHandleContext"],
     derive: [],
   },
   {

@@ -4,6 +4,8 @@
  * save and no `main` here: a design saves by itself, merges with its Draft or by a press of its own.
  */
 import type { DesignSummary } from "@t3tools/contracts";
+import { listWords } from "@t3tools/shared/listWords";
+import { agoWords } from "@t3tools/shared/timeWords";
 
 /** What the one press does. */
 export type DesignStep = "move" | "merge" | "add-to-draft";
@@ -13,11 +15,21 @@ export interface DesignStanding {
   readonly word: string;
   /** What that means, or what the press does, in one sentence. */
   readonly line: string | null;
-  readonly step: { readonly does: DesignStep; readonly label: string } | null;
+  readonly step: {
+    readonly does: DesignStep;
+    readonly label: string;
+    /** It waits, and why, in words: a hand draws in the design this moment. */
+    readonly waits?: string;
+  } | null;
   /** It moves by itself now: saving, or on its way into the merged code. */
   readonly moving: boolean;
   /** Only this Mate has it as it stands: nobody else sees it, and nothing holds it if the Mate goes. */
   readonly held: boolean;
+  /**
+   * Its word is worth a line in the list of designs, where a colleague tells them apart (merged,
+   * in a Draft, only with a Mate); false where it says only that it is saved.
+   */
+  readonly listed: boolean;
 }
 
 const at = (word: string, line: string | null = null): DesignStanding => ({
@@ -26,6 +38,13 @@ const at = (word: string, line: string | null = null): DesignStanding => ({
   step: null,
   moving: false,
   held: false,
+  listed: true,
+});
+
+/** Saved and nothing more to say of it: its canvas says so, the list leaves it out. */
+const onlySaved = (line: string | null = null): DesignStanding => ({
+  ...at("Saved", line),
+  listed: false,
 });
 
 /**
@@ -36,12 +55,24 @@ export function designStanding(
   design: Pick<DesignSummary, "saved" | "movable">,
   mate: string,
   mayDraw: boolean,
+  /** The moment it is read at: the clock, and who draws in it now, if anybody. */
+  moment: { readonly now: number; readonly drawing: string | null } | null = null,
 ): DesignStanding | null {
   const offered = (
     word: string,
     line: string,
     step: NonNullable<DesignStanding["step"]>,
-  ): DesignStanding => (mayDraw ? { ...at(word, line), step } : at(word));
+  ): DesignStanding =>
+    mayDraw
+      ? {
+          ...at(word, line),
+          // Nothing is lost by a merge while a hand draws, yet what it writes would be newer at once.
+          step:
+            moment?.drawing == null
+              ? step
+              : { ...step, waits: `${moment.drawing} is drawing it now` },
+        }
+      : at(word);
   const { saved } = design;
   if (design.movable === true)
     return {
@@ -68,7 +99,7 @@ export function designStanding(
       held: true,
     };
   const { place } = saved;
-  if (place === undefined) return at("Saved");
+  if (place === undefined) return onlySaved();
   if (place.landing !== undefined)
     return { ...at("Merging", "HQ is adding it to the merged code."), moving: true };
   if (place.draft !== undefined) {
@@ -82,17 +113,24 @@ export function designStanding(
     );
   }
   const merge = { does: "merge", label: "Merge" } as const;
+  // A merge says the fact it rests on: who drew it last, and when.
+  const ago = moment === null ? undefined : agoWords(saved.at, moment.now, { style: "sentence" });
+  const names = saved.by.map((one) => one.name);
+  const drawnLast =
+    names.length === 0
+      ? null
+      : `Drawn last by ${listWords(names)}${ago === undefined ? "" : `, ${ago}`}.`;
   switch (place.main) {
     case "none":
-      return at("Saved", "It can merge once the project is set up.");
+      return onlySaved("It can merge once the project is set up.");
     case "new":
       return offered(
         "Not merged yet",
-        "Merging adds it to the merged code, beside the setup.",
+        drawnLast ?? "Merging adds it to the merged code, beside the setup.",
         merge,
       );
     case "ahead":
-      return offered("Newer than merged", "Merging adds what was drawn since.", merge);
+      return offered("Newer than merged", drawnLast ?? "Merging adds what was drawn since.", merge);
     case "same":
       return at("Merged");
     case "behind":

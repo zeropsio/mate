@@ -10,7 +10,21 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 
 import type { ZeropsUser } from "../zerops/api/account.ts";
-import { hqNavigationLink, type HqMoveOffers, type HqOpened, type HqWire } from "./adapters/hq.ts";
+import {
+  hqNavigationLink,
+  type HqMoveOffers,
+  type HqOpened,
+  type HqRoomAsk,
+  type HqWire,
+} from "./adapters/hq.ts";
+import type { HqRoomPerson } from "@t3tools/shared/hqStream";
+
+/** A design's room as a screen shows it: what its person says there, and who else is there. */
+export interface DesignRoomShown {
+  readonly say: (here: Readonly<Record<string, unknown>>) => void;
+  readonly hear: (listener: (people: ReadonlyArray<HqRoomPerson>) => void) => () => void;
+  readonly leave: () => void;
+}
 import { zeropsNavigationLink, type ZeropsWire } from "./adapters/zerops.ts";
 import {
   detailScopeOf,
@@ -113,6 +127,8 @@ interface RunningHq extends Omit<
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => void;
   /** Tells HQ a conversation open the page timed. */
   readonly opened: (open: HqOpened) => void;
+  /** Shows a design's room (`HqRoomShown`): the person is there, and hears the others. */
+  readonly room: (ask: HqRoomAsk) => DesignRoomShown;
   /** The person's access moved on these projects, or their membership alone: HQ reads again. */
   readonly accessChanged: (projects: ReadonlyArray<string>) => void;
   /** The person's again on an HQ detail, read whole; whether a read begun after it answered. */
@@ -149,6 +165,15 @@ function startHqNavigation(options: {
       ),
     seen: (projectId, resultIds) => void Effect.runFork(link.seen(projectId, resultIds)),
     opened: (open) => void Effect.runFork(link.opened(open)),
+    room: (ask) => {
+      const shown = link.room(ask);
+      Effect.runFork(shown.join);
+      return {
+        say: (here) => void Effect.runFork(shown.say(here)),
+        hear: shown.hear,
+        leave: () => void Effect.runFork(shown.leave()),
+      };
+    },
     accessChanged: link.accessChanged,
     rewire: link.rewire,
     stop: () => {
@@ -187,6 +212,11 @@ export interface AccountObservation {
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => void;
   /** Tells the shown organization's HQ a conversation open the page timed; none without one. */
   readonly opened: (open: HqOpened) => void;
+  /**
+   * Shows a design's room in the shown organization's HQ, following it as it changes: the person
+   * is there while HQ serves rooms, and hears who else is.
+   */
+  readonly room: (ask: HqRoomAsk) => DesignRoomShown;
   /**
    * A screen's hold on a detail while it is drawn, whichever organization is shown: held before
    * one is, it is read once one is; a switch reads it again under the new one.
@@ -299,12 +329,46 @@ export function observeAccount(options: {
       hold.release = null;
     }
   };
+  /** The design rooms the screens show: each in the shown HQ's link while one runs. */
+  interface RoomHold {
+    readonly ask: HqRoomAsk;
+    /** What the person said there, merged: said whole to a new link. */
+    said: Record<string, unknown>;
+    readonly listeners: Set<(people: ReadonlyArray<HqRoomPerson>) => void>;
+    /** Who is there, as HQ last said. */
+    people: ReadonlyArray<HqRoomPerson>;
+    in: { readonly shown: DesignRoomShown; readonly stopHearing: () => void } | null;
+  }
+  const roomHolds = new Set<RoomHold>();
+  const tellRoomHold = (hold: RoomHold, people: ReadonlyArray<HqRoomPerson>) => {
+    hold.people = people;
+    for (const listener of hold.listeners) listener(people);
+  };
+  const enterRoom = (hold: RoomHold) => {
+    if (hq === null) return;
+    const shown = hq.room(hold.ask);
+    if (Object.keys(hold.said).length > 0) shown.say(hold.said);
+    hold.in = { shown, stopHearing: shown.hear((people) => tellRoomHold(hold, people)) };
+  };
+  const leaveRoom = (hold: RoomHold) => {
+    if (hold.in === null) return;
+    hold.in.stopHearing();
+    hold.in.shown.leave();
+    hold.in = null;
+    tellRoomHold(hold, []);
+  };
   /** The screens' HQ holds move to `link`. */
   const attachHq = (link: RunningHq | null) => {
     if (hq === link) return;
-    if (hq !== null) detach("hq");
+    if (hq !== null) {
+      detach("hq");
+      for (const hold of roomHolds) leaveRoom(hold);
+    }
     hq = link;
-    if (link !== null) attach("hq");
+    if (link !== null) {
+      attach("hq");
+      for (const hold of roomHolds) enterRoom(hold);
+    }
   };
   /**
    * Observes the HQ named for the organization shown: one link, one socket.
@@ -402,6 +466,33 @@ export function observeAccount(options: {
         : hq.compare(ask),
     seen: (projectId, resultIds) => hq?.seen(projectId, resultIds),
     opened: (open) => hq?.opened(open),
+    room: (ask) => {
+      const hold: RoomHold = { ask, said: {}, listeners: new Set(), people: [], in: null };
+      roomHolds.add(hold);
+      enterRoom(hold);
+      return {
+        say: (here) => {
+          const said: Record<string, unknown> = { ...hold.said };
+          for (const [member, value] of Object.entries(here)) {
+            if (value === null) delete said[member];
+            else said[member] = value;
+          }
+          hold.said = said;
+          hold.in?.shown.say(here);
+        },
+        hear: (listener) => {
+          hold.listeners.add(listener);
+          listener(hold.people);
+          return () => {
+            hold.listeners.delete(listener);
+          };
+        },
+        leave: () => {
+          roomHolds.delete(hold);
+          leaveRoom(hold);
+        },
+      };
+    },
     demandDetail: (demand) => {
       const source = familySpec(demand.family).scope.source === "hq" ? "hq" : "zerops";
       const hold: Hold = { demand, source, release: null, letGo: false };

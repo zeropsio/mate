@@ -35,6 +35,8 @@ import {
   HqStreamMessage,
   type HqScope,
   type HqScopeDelivery,
+  HQ_ROOMS_PROTOCOL,
+  type HqRoomPerson,
   type HqStreamRequest,
 } from "@t3tools/shared/hqStream";
 import { accessEnded } from "../../zerops/hq/accessEnded.ts";
@@ -84,6 +86,28 @@ import { streamOf, type DeliveryScope, type RemovalInput, type Row } from "../re
 import { readsOfState, type AccountStore } from "../store.ts";
 import type { StreamEvent, StreamFault } from "../streamMachine.ts";
 import type { LinkOptions } from "../supervisor.ts";
+
+/** A design shown, by its application, its folder's name under `design/`, and the Mate it is read through. */
+export interface HqRoomAsk {
+  readonly appId: string;
+  readonly design: string;
+  /** The project of the person's own Mate the design is shown through; absent: looking only. */
+  readonly mate?: string | undefined;
+}
+
+/** One showing of a design's room: what its person says there, and who else is there. */
+export interface HqRoomShown {
+  /** Joins on the open socket, if its HQ serves rooms; a later socket joins by itself. */
+  readonly join: Effect.Effect<void>;
+  /** Members of what the person shows, laid over what was said (null removes one). */
+  readonly say: (here: Readonly<Record<string, unknown>>) => Effect.Effect<void>;
+  /** Hears the others (never oneself): who is there now, then each change. */
+  readonly hear: (listener: (people: ReadonlyArray<HqRoomPerson>) => void) => () => void;
+  readonly leave: () => Effect.Effect<void>;
+}
+
+/** How often a shown room tells HQ the tab is still there: HQ forgets a person silent 15 s. */
+const ROOM_STILL_HERE_MS = 4_000;
 
 /** A conversation open the page timed, as its `opened` frame tells HQ. */
 export type HqOpened = Omit<Extract<HqStreamRequest, { readonly type: "opened" }>, "type">;
@@ -267,6 +291,12 @@ export function hqNavigationLink(options: {
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => Effect.Effect<void>;
   /** Tells HQ a conversation open the page timed: on the open socket, else on the next. */
   readonly opened: (open: HqOpened) => Effect.Effect<void>;
+  /**
+   * The page shows a design: its person is in the design's room on every socket whose HQ serves
+   * rooms (`scope-ready.core.rooms`), and hears the others there. One join per showing; it leaves
+   * when it is let go.
+   */
+  readonly room: (room: HqRoomAsk) => HqRoomShown;
   /** Ends the link: every scope it holds is let go and forgotten. */
   readonly stop: () => void;
   /** The same HQ reached anew (its session's API again): the next socket opens over it. */
@@ -442,6 +472,72 @@ export function hqNavigationLink(options: {
     });
   /** Opens timed but not yet sent to HQ, the newest few. */
   const untoldOpens: HqOpened[] = [];
+  /**
+   * The design rooms the page shows, by application and design (`zeropsio/mate-hq:spec/live.md`
+   * "Design rooms"). Nothing in them is a delivery or a fact: who is there is told to its
+   * listeners as HQ says it, and forgotten with the socket.
+   */
+  const rooms = new Map<
+    string,
+    {
+      readonly ask: HqRoomAsk;
+      /** The showings holding it. */
+      shown: number;
+      /** What the person said there, merged: sent whole on each join. */
+      said: Record<string, unknown>;
+      /** What changed since the open socket was last told; null: nothing. */
+      unsent: Record<string, unknown> | null;
+      /** Joined on the open socket. */
+      joined: boolean;
+      readonly people: Map<string, HqRoomPerson>;
+      readonly listeners: Set<(people: ReadonlyArray<HqRoomPerson>) => void>;
+    }
+  >();
+  type ShownRoom = typeof rooms extends Map<string, infer R> ? R : never;
+  /** The open socket's HQ said it serves rooms; until then no room frame is sent (it closes `1007`). */
+  let roomsServed = false;
+  const roomKey = (appId: string, design: string) => `${appId}\u0000${design}`;
+  const tellRoom = (room: ShownRoom) => {
+    const people = [...room.people.values()];
+    for (const listener of room.listeners) listener(people);
+  };
+  const joinRoom = (segment: HqSegment, room: ShownRoom) =>
+    Effect.gen(function* () {
+      if (open !== segment || !roomsServed) return;
+      const { appId, design, mate } = room.ask;
+      yield* segment.send({
+        type: "room-join" as const,
+        appId,
+        design,
+        ...(mate === undefined ? {} : { mate }),
+      });
+      room.joined = true;
+      room.unsent = null;
+      if (Object.keys(room.said).length > 0)
+        yield* segment.send({ type: "room-here" as const, appId, design, here: room.said });
+    });
+  const tellHere = (segment: HqSegment, room: ShownRoom) =>
+    Effect.gen(function* () {
+      if (open !== segment || !room.joined || room.unsent === null) return;
+      const here = room.unsent;
+      room.unsent = null;
+      yield* segment.send({
+        type: "room-here" as const,
+        appId: room.ask.appId,
+        design: room.ask.design,
+        here,
+      });
+    });
+  /** The socket ended: nobody is known to be there until the next one's HQ says. */
+  const forgetRooms = () => {
+    roomsServed = false;
+    for (const room of rooms.values()) {
+      room.joined = false;
+      if (room.people.size === 0) continue;
+      room.people.clear();
+      tellRoom(room);
+    }
+  };
   const tellOpens = (segment: HqSegment) =>
     Effect.gen(function* () {
       while (open === segment && untoldOpens.length > 0) {
@@ -822,6 +918,11 @@ export function hqNavigationLink(options: {
               changed.set(hqScopeKey(message.scope), message.scope);
               return;
             case "scope-ready": {
+              // Rooms are offered once this HQ says it serves them; every shown room joins then.
+              if (!roomsServed && open !== null && message.core.rooms === HQ_ROOMS_PROTOCOL) {
+                roomsServed = true;
+                for (const room of rooms.values()) yield* joinRoom(open, room);
+              }
               const scopeKey = hqScopeKey(message.scope);
               const entry = subscribed.get(scopeKey);
               answering.delete(scopeKey);
@@ -905,6 +1006,35 @@ export function hqNavigationLink(options: {
               for (const { scope } of entry.generations)
                 yield* signal(scope, { kind: "fault", fault, jitter });
               if (message.disposition !== "refused") wakeAttempt?.();
+              return;
+            }
+            case "room":
+            case "room-moves":
+            case "room-error": {
+              const room = rooms.get(roomKey(message.appId, message.design));
+              if (room === undefined) return;
+              if (message.type === "room") {
+                room.people.clear();
+                for (const person of message.people) room.people.set(person.userId, person);
+              } else if (message.type === "room-moves") {
+                for (const move of message.moves) {
+                  const was = room.people.get(move.userId);
+                  const here: Record<string, unknown> = { ...was?.here };
+                  for (const [member, value] of Object.entries(move.here)) {
+                    if (value === null) delete here[member];
+                    else here[member] = value;
+                  }
+                  room.people.set(move.userId, { ...move, here });
+                }
+                for (const userId of message.gone) room.people.delete(userId);
+              } else {
+                // A `here` past its bound changed nothing and the person stays (`invalid`); any
+                // other error: not admitted, nobody shown there, and a new socket asks again.
+                if (message.code === "invalid") return;
+                room.joined = false;
+                room.people.clear();
+              }
+              tellRoom(room);
               return;
             }
             case "move-offers":
@@ -1123,9 +1253,11 @@ export function hqNavigationLink(options: {
                     ),
                   );
             open = opened;
+            forgetRooms();
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
                 open = null;
+                forgetRooms();
                 // An ask's answer comes on the socket that carried it: once it ends, as planned
                 // or not, none will, and the asker reads its fault and may ask on the next.
                 const closed = Effect.fail<StreamFault>({
@@ -1175,6 +1307,19 @@ export function hqNavigationLink(options: {
             }
             for (const projectId of untold.keys()) yield* tellSeen(opened, projectId);
             yield* tellOpens(opened);
+            // Each joined room says now and then that its tab is still there, and what is unsent.
+            yield* Effect.forkScoped(
+              Effect.forever(
+                Effect.gen(function* () {
+                  yield* Effect.sleep(ROOM_STILL_HERE_MS);
+                  for (const room of rooms.values()) {
+                    if (!room.joined || open !== opened) continue;
+                    room.unsent ??= {};
+                    yield* tellHere(opened, room);
+                  }
+                }),
+              ),
+            );
             wake();
             const watching = Effect.forever(
               Effect.gen(function* () {
@@ -1372,6 +1517,63 @@ export function hqNavigationLink(options: {
         if (untoldOpens.length > OPENS_UNTOLD_MAX) untoldOpens.shift();
         return open === null ? Effect.void : tellOpens(open).pipe(Effect.catch(() => Effect.void));
       }),
+    room: (ask) => {
+      const key = roomKey(ask.appId, ask.design);
+      const known = rooms.get(key);
+      const room: ShownRoom = known ?? {
+        ask,
+        shown: 0,
+        said: {},
+        unsent: null,
+        joined: false,
+        people: new Map(),
+        listeners: new Set(),
+      };
+      room.shown += 1;
+      if (known === undefined) rooms.set(key, room);
+      let left = false;
+      return {
+        join: Effect.suspend(() =>
+          known === undefined && open !== null && !room.joined
+            ? joinRoom(open, room).pipe(Effect.catch(() => Effect.void))
+            : Effect.void,
+        ),
+        say: (here) =>
+          Effect.suspend(() => {
+            if (left) return Effect.void;
+            const said: Record<string, unknown> = { ...room.said };
+            for (const [member, value] of Object.entries(here)) {
+              if (value === null) delete said[member];
+              else said[member] = value;
+            }
+            room.said = said;
+            room.unsent = { ...room.unsent, ...here };
+            return open === null
+              ? Effect.void
+              : tellHere(open, room).pipe(Effect.catch(() => Effect.void));
+          }),
+        hear: (listener) => {
+          room.listeners.add(listener);
+          listener([...room.people.values()]);
+          return () => {
+            room.listeners.delete(listener);
+          };
+        },
+        leave: () =>
+          Effect.suspend(() => {
+            if (left) return Effect.void;
+            left = true;
+            room.shown -= 1;
+            if (room.shown > 0) return Effect.void;
+            rooms.delete(key);
+            const segment = open;
+            if (segment === null || !room.joined) return Effect.void;
+            return segment
+              .send({ type: "room-leave" as const, appId: ask.appId, design: ask.design })
+              .pipe(Effect.catch(() => Effect.void));
+          }),
+      };
+    },
     rewire: (next) => {
       wire = next;
     },

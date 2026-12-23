@@ -70,6 +70,7 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
       return send(sink);
     },
     sendAsset: () => Effect.die("no picture in this case"),
+    sendCopy: () => Effect.die("no copy in this case"),
     sendMove: () => Effect.die("no move in this case"),
     sendCarry: () => Effect.die("no press in this case"),
   });

@@ -119,6 +119,10 @@
       "types": "./src/zerops/index.ts",
       "default": "./src/zerops/index.ts"
     },
+    "./zerops/subagentName": {
+      "types": "./src/zerops/subagentName.ts",
+      "default": "./src/zerops/subagentName.ts"
+    },
     "./zerops/designLooks": {
       "types": "./src/zerops/designLooks.ts",
       "default": "./src/zerops/designLooks.ts"

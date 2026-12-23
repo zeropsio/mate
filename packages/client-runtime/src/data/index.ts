@@ -5,7 +5,7 @@
  *
  * @module data
  */
-export { observeAccount, type AccountObservation } from "./account.ts";
+export { observeAccount, type AccountObservation, type DesignRoomShown } from "./account.ts";
 export {
   birthDeletionAcknowledgementId,
   birthDeletionOutcomes,
@@ -531,6 +531,7 @@ export {
   type MateDesignHand,
   type MateDesignHandsKey,
 } from "./projections/mateDesignHands.ts";
+export { designRoomFaces, type DesignRoomFaces } from "./projections/designRoomFaces.ts";
 export { type MateDesignWriteAnswer } from "./operations/mateDesignWrite.ts";
 export {
   makePersonComputersWire,

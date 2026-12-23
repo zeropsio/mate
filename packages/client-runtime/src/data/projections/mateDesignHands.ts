@@ -13,6 +13,7 @@ import type { Item } from "@t3tools/contracts";
 import { MATE_TINT_IDS } from "@t3tools/shared/brand";
 
 import { recordedMateFace } from "../../zerops/mateTints.ts";
+import { subagentName } from "../../zerops/subagentName.ts";
 import { extractChangedFiles } from "../../work-log/activityNormalization.ts";
 import { engineFactId, engineRowsKey } from "../families/mateEngine.ts";
 import type { Projection } from "../store.ts";
@@ -44,6 +45,8 @@ export interface MateDesignHand {
   readonly copy: boolean;
   /** A write of it is under way now; else it rests where it last wrote while its turn runs. */
   readonly writing: boolean;
+  /** The turn's own writer waits for the subagents it started: they are at work, not it. */
+  readonly waiting: boolean;
   /** The conversation whose turn it is: stopping that turn stops it, and its subagents with it. */
   readonly conversation: string;
 }
@@ -196,7 +199,10 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
       const subagentOf = (helperId: string, title: string | null = null) => {
         const known = subagents.get(helperId);
         if (known !== undefined) return known;
-        const made = { name: title, face: tints[subagents.size % tints.length] ?? face };
+        const made = {
+          name: title === null ? null : subagentName(title),
+          face: tints[subagents.size % tints.length] ?? face,
+        };
         subagents.set(helperId, made);
         return made;
       };
@@ -251,6 +257,8 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           of: helper === null ? null : name,
           copy: !own,
           writing: item !== null && item.state === "running" && !look,
+          waiting:
+            helper === null && row.value.state.kind === "working" && row.value.state.waitsOnHelpers,
           conversation: row.value.conversationId,
         });
       }

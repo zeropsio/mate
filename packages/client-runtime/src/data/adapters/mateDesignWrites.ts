@@ -14,6 +14,8 @@ import {
   type DesignCarried,
   type DesignFileEdit,
   type DesignMoveInput,
+  type DesignCopied,
+  type DesignCopyInput,
   type DesignPutAssetInput,
   type EnvironmentId,
   type ThreadId,
@@ -63,6 +65,26 @@ export const designAssetSend =
   (environmentId, input) =>
     sendDesignAsset(registry, environmentId, input);
 
+/** A copy carries up to a few pictures within the Mate: as long as a picture going up. */
+const sendDesignCopy = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: DesignCopyInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.designsCopy, input))
+    .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs * 2));
+
+export type DesignCopySend = (
+  environmentId: EnvironmentId,
+  input: DesignCopyInput,
+) => ReturnType<typeof sendDesignCopy>;
+
+export const designCopySend =
+  (registry: EnvironmentRegistry["Service"]): DesignCopySend =>
+  (environmentId, input) =>
+    sendDesignCopy(registry, environmentId, input);
+
 /** A move copies, saves to the project and only then clears the old place: as long as a push takes. */
 const sendDesignMove = (
   registry: EnvironmentRegistry["Service"],
@@ -109,6 +131,7 @@ export function makeDesignWrites(options: {
   readonly store: AccountStore;
   readonly send: DesignWriteSend;
   readonly sendAsset: DesignAssetSend;
+  readonly sendCopy: DesignCopySend;
   readonly sendMove: DesignMoveSend;
   readonly sendCarry: DesignCarrySend;
   readonly current: () => boolean;
@@ -225,6 +248,33 @@ export function makeDesignWrites(options: {
     throw new Error("The Mate's answer was lost: the picture may be in the design already.");
   };
 
+  /**
+   * Copies files of the design `from` into this one (a library's component taken in with its
+   * pictures); answers where each landed. A lost answer is said, never sent again.
+   */
+  const copy = async (
+    key: MateDesignKey,
+    from: string,
+    files: ReadonlyArray<string>,
+    writer: string | undefined,
+  ): Promise<DesignCopied["files"]> => {
+    const answer = await Effect.runPromise(
+      Effect.result(
+        options.sendCopy(key.environmentId as EnvironmentId, {
+          from,
+          into: key.path,
+          files,
+          ...(writer === undefined ? {} : { writer }),
+        }),
+      ),
+    );
+    if (answer._tag === "Success") return answer.success.files;
+    const error = answer.failure;
+    if (neverLeft(error)) throw new Error("The Mate is not connected, so nothing was copied.");
+    if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+    throw new Error("The Mate's answer was lost: the design shows what was copied.");
+  };
+
   /** Moves a design found outside the project into it; answers its path there. */
   const move = async (key: MateDesignKey, writer: string | undefined): Promise<string> => {
     const answer = await Effect.runPromise(
@@ -257,5 +307,5 @@ export function makeDesignWrites(options: {
   const merge = (key: MateDesignKey) => carry(key, WS_METHODS.designsMerge);
   const addToDraft = (key: MateDesignKey) => carry(key, WS_METHODS.designsAddToDraft);
 
-  return { write, putAsset, move, merge, addToDraft };
+  return { write, putAsset, copy, move, merge, addToDraft };
 }

@@ -10,6 +10,7 @@ import { makeMateDesignWire, startMateDesign } from "./mateDesign.ts";
 import {
   designAssetSend,
   designCarrySend,
+  designCopySend,
   designMoveSend,
   makeDesignWrites,
 } from "./mateDesignWrites.ts";
@@ -26,6 +27,7 @@ export function makeMateDesigns(options: {
     store,
     send: designWriteSend(registry),
     sendAsset: designAssetSend(registry),
+    sendCopy: designCopySend(registry),
     sendMove: designMoveSend(registry),
     sendCarry: designCarrySend(registry),
     current: () => !closed,
@@ -59,6 +61,7 @@ export function makeMateDesigns(options: {
     },
     write: writes.write,
     putAsset: writes.putAsset,
+    copy: writes.copy,
     move: writes.move,
     merge: writes.merge,
     addToDraft: writes.addToDraft,
