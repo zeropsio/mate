@@ -121,7 +121,7 @@ it("WSA198: A release on its way outranks the last one that failed; a failed rel
 });
 
 // witness: packages/client-runtime/src/zerops/work/mergedGate.ts |           presses: [{ press: "setUp", label: FIRST_PRESS, primary: true }], →           presses: [],
-it("WSA-FIRSTRELEASE: Before Production, the gate offers Put live, the first release as its own step since it makes Production, only where HQ's Put it live verdict lets the reader, even where the count leaves the changes out; merged work whose first release is someone else's says the same head and offers nothing; breaks: the card offers to set up an empty Production at zero merged, or hides the first release the reader may make", () => {
+it("WSA-FIRSTRELEASE: Before Production, the gate offers Put live, the first release as its own step since it makes Production, only where HQ's Put live verdict lets the reader, even where the count leaves the changes out; merged work whose first release is someone else's says the same head and offers nothing; breaks: the card offers to set up an empty Production at zero merged, or hides the first release the reader may make", () => {
   expect({
     yours: gate({ offered: false, refused: true, count: 2, putLive: true }, "first-setup"),
     uncounted: gate({ offered: false, refused: true, count: 0, putLive: true }, "first-setup"),

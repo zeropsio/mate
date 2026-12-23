@@ -1,5 +1,5 @@
 /**
- * Production's plan as the *Put it live* dialog holds it while a person sets it: the picked answer
+ * Production's plan as the *Put live* dialog holds it while a person sets it: the picked answer
  * and the edits over it (`productionPlan`), kept across a change of answer. The design page's
  * stand-in for the put-live sheet's own hold (`usePutLiveSheet`).
  */

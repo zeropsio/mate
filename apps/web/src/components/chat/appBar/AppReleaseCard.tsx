@@ -76,7 +76,7 @@ export const firstReleaseSentence = (changes: number): string =>
 /** The first release's list and press, before Production exists: what it carries, and its one act. */
 export interface FirstReleaseOffer {
   readonly rows: ReadonlyArray<ReviewReleaseRow>;
-  /** HQ's Put it live verdict lets the reader make it: the list goes live, else it waits. */
+  /** HQ's Put live verdict lets the reader make it: the list goes live, else it waits. */
   readonly can: boolean;
   readonly label: string | undefined;
   readonly onRelease: () => void;

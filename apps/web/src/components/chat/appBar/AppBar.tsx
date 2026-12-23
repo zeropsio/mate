@@ -146,7 +146,7 @@ export interface AppBarViewProps {
   readonly onProject?: (() => void) | undefined;
   /** The release's card, `close` shutting it as a press leads elsewhere; `null`: no Release here. */
   readonly releaseCard: ((shown: ReleaseCardShown) => ReactNode) | null;
-  /** Opens what has a sheet of its own (a roll back, a first Put it live), from its press. */
+  /** Opens what has a sheet of its own (a roll back, a first Put live), from its press. */
   readonly onReleaseSheet?:
     | ((opens: Exclude<ReleaseOpens, { readonly kind: "card" }>, from: HTMLElement | null) => void)
     | undefined;

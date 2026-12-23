@@ -1,5 +1,5 @@
 /**
- * *Put it live*, in `AddPlaceDialog`'s slots. First its way, where more than one is offered: Mate
+ * *Put live*, in `AddPlaceDialog`'s slots. First its way, where more than one is offered: Mate
  * runs it on Zerops, Mate pushes to the person's repository, or something else releases it (Karel
  * 12-20 14:13: already live elsewhere is another way to put it live, not an option of the first);
  * one group, one pick, the dialog's frame kept as the pick changes. Then the one thing that way

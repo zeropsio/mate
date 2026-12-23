@@ -41,7 +41,7 @@ export interface GitEnvironmentFormProps {
   /** HQ’s own reason this person cannot add a Git environment. */
   readonly unavailableReason?: string | undefined;
   /**
-   * The repository, where it was chosen before the form (Put it live's *Already live
+   * The repository, where it was chosen before the form (Put live's *Already live
    * elsewhere…*): the form starts at its token, and its Back leaves the form (`onBack`).
    */
   readonly address?: string | undefined;

@@ -169,7 +169,7 @@ export function stageSays(input: {
 export type PutLiveWay = "zerops" | "repository" | "outside";
 
 /**
- * Put it live by Mate on Zerops: the notice or the press's line, in one order: on its way,
+ * Put live by Mate on Zerops: the notice or the press's line, in one order: on its way,
  * nothing; with nothing merged and no other way, the notice; with other ways, none picked yet;
  * what HQ found; no setup files; why it waits; who it is for; a stopped try.
  */

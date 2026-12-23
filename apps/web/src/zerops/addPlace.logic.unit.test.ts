@@ -67,7 +67,7 @@ describe("addPlace.logic", () => {
   });
 
   // witness: apps/web/src/zerops/addPlace.logic.ts | if (input.nothingMerged && !input.otherWays) return { notice: "nothing-merged", foot: NONE }; → if (input.nothingMerged) return { notice: "nothing-merged", foot: NONE };
-  it("CDS-ADD-PLACE-WAYS: Put it live with nothing merged asks a way where another is offered, and says there is nothing to put live only where none is; breaks: a person who could say where it already runs is told only to merge a change", () => {
+  it("CDS-ADD-PLACE-WAYS: Put live with nothing merged asks a way where another is offered, and says there is nothing to put live only where none is; breaks: a person who could say where it already runs is told only to merge a change", () => {
     expect(putLiveSays({ ...LIVE_CALM, nothingMerged: true, otherWays: false })).toEqual({
       notice: "nothing-merged",
       foot: { kind: "none" },

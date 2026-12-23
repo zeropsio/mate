@@ -38,9 +38,9 @@ export interface ProjectReleaseRead {
   readonly offered: boolean;
   /** HQ's gate is closed for the reader: the release is not theirs to make now. */
   readonly refused: boolean;
-  /** HQ's gate says the application has no production yet (`first-setup`): Put it live makes it. */
+  /** HQ's gate says the application has no production yet (`first-setup`): Put live makes it. */
   readonly firstProduction: boolean;
-  /** HQ's Put it live verdict lets the reader start it now (navigation's `putLive`). */
+  /** HQ's Put live verdict lets the reader start it now (navigation's `putLive`). */
   readonly putLive: boolean;
   /** That verdict refuses the reader on authority alone: the first release is someone else's (`firstReleaseByOthers`). */
   readonly putLiveByOthers: boolean;
@@ -48,7 +48,7 @@ export interface ProjectReleaseRead {
   readonly putLiveEmpty: boolean;
   /**
    * A merged change waits for a release, in a part Production runs or in one it leaves out
-   * (`repos`), which `count` does not tell. An application's own setup is none: HQ's Put it live
+   * (`repos`), which `count` does not tell. An application's own setup is none: HQ's Put live
    * verdict lets the reader take it alone, with no work of anyone's waiting.
    */
   readonly merged: boolean;
@@ -83,7 +83,7 @@ export interface ProjectReleaseRead {
    */
   readonly releasers: ReadonlyArray<string> | null;
   /**
-   * The maker of the Put it live under way (HQ's `madeBy`), whose release it makes while it
+   * The maker of the Put live under way (HQ's `madeBy`), whose release it makes while it
    * makes production; `null` while none runs.
    */
   readonly putLiveBy: string | null;
@@ -179,7 +179,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
   const rolledOut = rollout !== undefined;
   const structure = knownStructure(read, appId);
-  // Production's own creation (`application.places`); a Put it live that runs: not stopped,
+  // Production's own creation (`application.places`); a Put live that runs: not stopped,
   // waiting on its maker, or ended at a review.
   const operation = placeCreations(structure, "production").at(-1)?.operation;
   const putLiveBy =
@@ -270,19 +270,19 @@ export const offeredReleases: Projection<string, ReadonlyArray<readonly [string,
 export interface ReleaseWaits {
   /** How many changes it carries (HQ's `summary.changeCount`). */
   readonly count: number;
-  /** It waits for the application's first production, which Put it live makes. */
+  /** It waits for the application's first production, which Put live makes. */
   readonly first?: true;
 }
 
 /**
  * The release that waits in an application, or none: the next release the reader may make now,
- * and, before a first production, whatever HQ's Put it live verdict lets the reader put live, a
+ * and, before a first production, whatever HQ's Put live verdict lets the reader put live, a
  * waiting release like any other, once a change is merged (`merged`): the offer's count leaves out
  * changes outside production's setup (a part it lacks), and a new project's own setup is no work
  * that waits, though that verdict lets the reader put it live. Either
- * goes while one is on its way (a release, or the Put it live that makes production). Beside a
+ * goes while one is on its way (a release, or the Put live that makes production). Beside a
  * production outside Mate it says nothing, by intent: HQ's gate names no first production there,
- * and a Put it live that would replace that production is no release waiting.
+ * and a Put live that would replace that production is no release waiting.
  */
 function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
   if (release.offered) return { count: release.count };

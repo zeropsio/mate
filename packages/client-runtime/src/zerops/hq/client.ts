@@ -474,7 +474,7 @@ export const HqOperation = Schema.Struct({
   access: Schema.optionalKey(
     Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),
   ),
-  /** A Put it live's maker, the person whose release it makes. */
+  /** A Put live's maker, the person whose release it makes. */
   madeBy: Schema.optionalKey(Schema.String),
   /** What an application's operation ended at for the person to decide (`release_review`). */
   needs: Schema.optionalKey(Schema.String),
@@ -640,7 +640,7 @@ export interface HqEnvironmentStart {
 }
 
 /**
- * *Put it live* (`POST /api/apps/:appId/put-live`, S13d), which HQ runs as its `put_live` operation
+ * *Put live* (`POST /api/apps/:appId/put-live`, S13d), which HQ runs as its `put_live` operation
  * on the person's token: the application's production made from `production`, then its first
  * release of `release`, creating only the services the person `approves`. Where the release
  * creates anything else, or reads a value production's vault lacks, the operation ends with
@@ -1071,7 +1071,7 @@ export interface HqApi {
     name: string,
     start: { readonly id: string },
   ) => Promise<void>;
-  /** Starts the application's *Put it live* (`HqPutLiveStart`). */
+  /** Starts the application's *Put live* (`HqPutLiveStart`). */
   readonly startPutLive: (appId: string, start: HqPutLiveStart) => Promise<void>;
   /**
    * Starts a project's move with the person's access token (`POST

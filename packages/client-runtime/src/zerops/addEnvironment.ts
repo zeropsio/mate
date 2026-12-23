@@ -22,7 +22,7 @@ export function environmentOffersOf(can: HqOffers | undefined): EnvironmentOffer
     production: offered("add_production"),
   };
   const tiers = { stage: offered("add_stage"), production: zerops.production };
-  // HQ's Put it live verdict words a refusal, its code beside the sentence (`HqDecision`); where it
+  // HQ's Put live verdict words a refusal, its code beside the sentence (`HqDecision`); where it
   // sends none, nothing is refused and no door offers production.
   const production = can.add_production;
   const refusal =

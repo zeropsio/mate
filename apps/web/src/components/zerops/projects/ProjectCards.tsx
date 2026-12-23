@@ -810,7 +810,7 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
 
 /**
  * A project's card, top to bottom: its name, which opens its page, and its ···; production and
- * each stage, one line each, which open the place — production's one slot holding *Put it live*,
+ * each stage, one line each, which open the place — production's one slot holding *Put live*,
  * its run or its address (`ProductionRow`); what waits on the viewer; its Board's Drafts and Backlog (`CardBoard`); and its
  * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
  */
@@ -855,7 +855,7 @@ function ProjectCard<T>({
   );
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
-  // Production's one slot (`ProductionRow`): Put it live and its run, or its own line.
+  // Production's one slot (`ProductionRow`): Put live and its run, or its own line.
   const slot = useProductionSlot(
     group.groupId,
     props.productionOffer?.(entry) ?? NO_PRODUCTION_OFFER,

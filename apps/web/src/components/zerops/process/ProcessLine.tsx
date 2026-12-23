@@ -619,7 +619,7 @@ function StepClock({ since }: { readonly since: number }) {
 
 /**
  * A question the surface asks on its own step, in the line's grammar: the reader's dot while it
- * waits on them, a tick once answered, its words, and its answers under them (a Put it live's
+ * waits on them, a tick once answered, its words, and its answers under them (a Put live's
  * who it is for).
  */
 export function ProcessAsk({

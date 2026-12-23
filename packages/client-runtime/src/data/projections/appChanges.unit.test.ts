@@ -133,7 +133,7 @@ it("PJ-CHANGE-HELD-START: Adding a place is held by the project's rename or dele
   }).toEqual({
     stageBeside: undefined,
     stageRenaming: "Renaming the project is under way on Sachy. Add a Stage once it ends.",
-    secondProduction: "Putting Production live is under way on Sachy. Put it live once it ends.",
+    secondProduction: "Putting Production live is under way on Sachy. Put live once it ends.",
     productionBesideStage: undefined,
   });
 });

@@ -17,7 +17,7 @@ it("MN-NOSECONDRELEASE: While a release is on its way, by the offer's own tag, i
 });
 
 // witness: apps/web/src/components/zerops/releaseOffer.logic.ts |   if (inFlight !== undefined || puttingLive) →   if (inFlight !== undefined)
-it("MN-PUTLIVEOFFER: While a first Put it live runs, before HQ tags its release, the offer stands withdrawn as for a release in flight; breaks: Address on alfa 12-20, the bar said Releasing… while the Board's Merged lane offered Release v0.1.1 with Mate can't tell which of these Production already has", () => {
+it("MN-PUTLIVEOFFER: While a first Put live runs, before HQ tags its release, the offer stands withdrawn as for a release in flight; breaks: Address on alfa 12-20, the bar said Releasing… while the Board's Merged lane offered Release v0.1.1 with Mate can't tell which of these Production already has", () => {
   const offer = {
     offered: true,
     refused: false,

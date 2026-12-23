@@ -244,7 +244,7 @@ export const placeRowsFixtures = {
     }),
   ),
   p2empty: rows(NOT_LIVE, NO_STAGE),
-  // A sample project whose Put it live stopped at its deploy key after production was placed.
+  // A sample project whose Put live stopped at its deploy key after production was placed.
   teashop: rows(
     row({
       id: "teashop-production",

@@ -254,7 +254,7 @@ const HELD_VERB: Readonly<Record<ChangeHeldPress["act"], string>> = {
   "remove-stage": "Remove this Stage",
   "remove-production": "Remove Production",
   "add-stage": "Add a Stage",
-  "put-live": "Put it live",
+  "put-live": "Put live",
 };
 
 /**

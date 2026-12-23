@@ -43,7 +43,7 @@ export default {
     {
       id: "teashop-place-no-key",
       label:
-        "Tea shop Production: placed by a Put it live that stopped at its deploy key; Renew the key",
+        "Tea shop Production: placed by a Put live that stopped at its deploy key; Renew the key",
     },
     {
       id: "xyz-place-inside",

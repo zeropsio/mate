@@ -1,7 +1,7 @@
 /**
  * *Add a Stage*: a project's Stage in one press, from any door to it, over the page the door stands
  * on — *No Stage*'s *Add stage* where a release is previewed (`StageMissing`), Places' *Add a
- * Stage…*, a failed setup's *Start again*. Its sheet is *Put it live*'s anatomy (`WorkCardSheet`,
+ * Stage…*, a failed setup's *Start again*. Its sheet is *Put live*'s anatomy (`WorkCardSheet`,
  * `ProcessLine`, the `add-stage` process): the reader's step with its one press, then the Stage set
  * up with the parts it makes, what it costs, and the run under way in the same steps. It asks
  * nothing it already knows: the Stage's name follows the project, it gets the project's people at

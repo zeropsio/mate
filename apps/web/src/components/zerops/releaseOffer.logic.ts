@@ -20,7 +20,7 @@ export function releaseInFlightOf(
 }
 
 /**
- * `puttingLive`: the application's first Put it live runs (HQ's `put_live` operation going), so
+ * `puttingLive`: the application's first Put live runs (HQ's `put_live` operation going), so
  * its first release is on its way before HQ tags it: a Release then would be a second one.
  */
 export function offerWhileInFlight(

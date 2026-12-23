@@ -1,5 +1,5 @@
 /**
- * How a project's *Put it live* stands: HQ's `put_live` operation on the application, as its
+ * How a project's *Put live* stands: HQ's `put_live` operation on the application, as its
  * navigation shows it to every device (`putLiveOf`); what production's row holds in its one slot
  * (`productionSlotOf`), and where its presses go. Its sheet is asked for through `placeSheet.ts`.
  */
@@ -42,7 +42,7 @@ const UNTOLD = Atom.make<AppEnvironmentsRead>({
 });
 
 /**
- * How a project's *Put it live* stands at HQ, for the person signed in (`putLiveOf`): Production's
+ * How a project's *Put live* stands at HQ, for the person signed in (`putLiveOf`): Production's
  * own creation, its entry of HQ's `application.places`.
  */
 export function usePutLiveStanding(groupId: string): PutLiveStanding {
@@ -128,7 +128,7 @@ export function useProductionSlot(
 }
 
 /**
- * The one press of every door to the application's next release (`nextReleaseDoor`): Put it live
+ * The one press of every door to the application's next release (`nextReleaseDoor`): Put live
  * while it has no production, else the release's sheet, from the element pressed.
  */
 export function useOpenNextRelease(groupId: string): (from?: HTMLElement) => void {

@@ -28,7 +28,7 @@ it("PDR-RELEASESUM: A place row sums the next release up as how many changes and
     ],
     [
       { standing: { kind: "first", count: 2 }, carries: by("axel", "axel"), tag: undefined },
-      { kind: "waits", name: "First release", count: 2, makers: ["axel"] },
+      { kind: "waits", name: "Put live", count: 2, makers: ["axel"] },
     ],
     [
       { standing: { kind: "first", count: 2 }, carries: by("axel"), tag: "v0.1.0" },

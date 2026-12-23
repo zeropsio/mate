@@ -55,7 +55,7 @@ export interface ApplicationFacts {
   readonly placements: ReadonlyArray<{ readonly projectId: string; readonly kind: string }>;
   /** Who merges its changes, where it limits that; absent: whoever may push. */
   readonly mergers?: MergeLimit | null | undefined;
-  /** HQ's verdict on this reader starting Put it live (navigation's `putLive`), where it sent one. */
+  /** HQ's verdict on this reader starting Put live (navigation's `putLive`), where it sent one. */
   readonly putLive?: HqDecision | undefined;
   /** HQ lists it to this reader, by its see-an-application rule (`madeByReader`). */
   readonly listed?: boolean | undefined;
@@ -87,7 +87,7 @@ const structureOffers = (structure: HqDecision): HqOffers => ({
   add_git_environment: structure,
 });
 
-/** HQ's verdict on this reader's Put it live, the one way a production is made; absent where HQ sends none. */
+/** HQ's verdict on this reader's Put live, the one way a production is made; absent where HQ sends none. */
 const putLiveOffer = (app: Pick<ApplicationFacts, "putLive">): HqOffers =>
   app.putLive === undefined ? {} : { add_production: app.putLive };
 
@@ -115,7 +115,7 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
 
 /**
  * The application's verbs that wait for none of its projects: those the organization role decides
- * alone, and HQ's Put it live verdict. `add_mate` is absent where only a project could show that
+ * alone, and HQ's Put live verdict. `add_mate` is absent where only a project could show that
  * the reader sees the application.
  */
 export function applicationOffersBeforeProjects(

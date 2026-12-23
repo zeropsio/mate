@@ -34,7 +34,7 @@ import { productionOffer } from "@t3tools/client-runtime/zerops/groupEnvironment
 import { releaseAskOf } from "@t3tools/client-runtime/zerops/work/mergedGate";
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : { unplacedProjectId: standing.unplacedProjectId }), → : {}),
-it("MN130: A failed Put it live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.", () => {
+it("MN130: A failed Put live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.", () => {
   const operation: HqOperation = {
     id: "op-1",
     kind: "put_live",
@@ -71,7 +71,7 @@ const going: PutLiveStanding = {
 };
 
 // witness: apps/web/src/zerops/putLive.logic.ts |       return input.offer.kind === "offered" →       return true
-it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any offer, Put it live again only for a reader HQ still offers production, and with no run what HQ offers the reader, the same on both doors; breaks: a reader HQ refuses is pressed into a sheet that cannot start, or a run is hidden behind Put it live", () => {
+it("MN-PRODUCTION-SLOT: Production's one slot holds a run HQ shows before any offer, Put live again only for a reader HQ still offers production, and with no run what HQ offers the reader, the same on both doors; breaks: a reader HQ refuses is pressed into a sheet that cannot start, or a run is hidden behind Put live", () => {
   const kinds = ["offered", "refused", "nothing-yet", "none"] as const;
   const slot = (standing: PutLiveStanding, kind: (typeof kinds)[number]) =>
     productionSlotOf({
@@ -117,8 +117,8 @@ it("MN-PRODUCTION-SLOT-REVIEW: On the doors, as in the sheet, only the run's mak
 });
 
 // witness: packages/client-runtime/src/zerops/groupEnvironments.ts |   return refusal === undefined ? NO_PRODUCTION_OFFER : { kind: "refused", reason: refusal.reason }; →   return { kind: "refused", reason: refusal?.reason ?? "" };
-it("MN-PRODUCTION-WHO-CAN: Where HQ's Put it live verdict refuses the reader, the doors name who can in HQ's words, carried from its can record through the production offer; where HQ sends no verdict, no door offers production; breaks: a reader reads who can put it live where a production stands or nothing waits for one", () => {
-  const reason = "Only the people who may merge this project's changes put it live.";
+it("MN-PRODUCTION-WHO-CAN: Where HQ's Put live verdict refuses the reader, the doors name who can in HQ's words, carried from its can record through the production offer; where HQ sends no verdict, no door offers production; breaks: a reader reads who can put it live where a production stands or nothing waits for one", () => {
+  const reason = "Only the people who may merge this project's changes release it.";
   const refusedBy = (decision?: { allow: false; reason: string; code: string }) =>
     productionOffer({
       held: { stages: 0, production: false },
@@ -247,7 +247,7 @@ it("MN-PUT-LIVE-REACHED: Once production is placed, the sheet's title and what i
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED; →   const unoffered = input.refusal;
-it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can, in HQ's words, where it refuses the reader; else its hold, such as production's setup file being read, absent or unreadable; never nothing; breaks: a reader HQ allows opens a sheet titled Put it live with no press and no words", () => {
+it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put live says why: who can, in HQ's words, where it refuses the reader; else its hold, such as production's setup file being read, absent or unreadable; never nothing; breaks: a reader HQ allows opens a sheet titled Put live with no press and no words", () => {
   const unoffered: Parameters<typeof putLiveSheetOf>[0] = {
     standing: { kind: "none" },
     pressedHere: false,
@@ -268,7 +268,7 @@ it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can,
     const sheet = putLiveSheetOf({ ...unoffered, ...input });
     return [sheet.press, sheet.hold !== undefined && sheet.hold.length > 0];
   };
-  const reason = "Only the people who may merge this project's changes put it live.";
+  const reason = "Only the people who may merge this project's changes release it.";
   expect(putLiveSheetOf({ ...unoffered, refusal: reason }).hold).toBe(reason);
   expect(putLiveSheetOf(unoffered).hold).toBe(unoffered.hold);
   expect([said({ hold: undefined }), said({ standing: failed, hold: undefined })]).toEqual([
@@ -278,7 +278,7 @@ it("MN-PUT-LIVE-UNOFFERED: A sheet that offers no Put it live says why: who can,
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |       if (input.outside === true) return { kind: "place" }; →       if (input.outside === false) return { kind: "place" };
-it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, the slot is that production's own line whatever HQ offers, with no Put it live: its Change takes it back into Mate first; breaks: a reader reads Put it live beside a production that already runs, or Not live yet about it", () => {
+it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, the slot is that production's own line whatever HQ offers, with no Put live: its Change takes it back into Mate first; breaks: a reader reads Put live beside a production that already runs, or Not live yet about it", () => {
   const slot = (offer: ProductionOffer, outside: boolean) =>
     productionSlotOf({
       standing: { kind: "none" },
@@ -291,7 +291,7 @@ it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, the slot is that prod
     { kind: "offered" },
     {
       kind: "refused",
-      reason: "Only the people who may merge this project's changes put it live.",
+      reason: "Only the people who may merge this project's changes release it.",
     },
     { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
   ];
@@ -300,7 +300,7 @@ it("MN-PUT-LIVE-OUTSIDE: Beside a production outside Mate, the slot is that prod
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |             { hold: input.placed ? PRODUCTION_STANDS : unoffered }, →             { hold: unoffered },
-it("MN-PUT-LIVE-STOPPED-PLACED: A Put it live that stopped after its production was placed says production is there and sends the reader to production's own row, never that Put it live isn't open to them; breaks: a run that made production reads Put it live isn't open to you yet, with nowhere to go", () => {
+it("MN-PUT-LIVE-STOPPED-PLACED: A Put live that stopped after its production was placed says production is there and sends the reader to production's own row, never that Put live isn't open to them; breaks: a run that made production reads Put live isn't open to you yet, with nowhere to go", () => {
   const stopped = (placed: boolean) =>
     putLiveSheetOf({
       standing: failed,
@@ -347,8 +347,8 @@ it("MN-PRODUCTION-ROWS: Each door draws production's own line alone where its sl
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |             ...(input.offer.kind === "refused" ? { reason: input.offer.reason } : {}), →             ...{},
-it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a reader HQ refuses who can put it live again, on the doors and in the sheet, in HQ's words; breaks: a Basic user outside the merge limit reads Didn't go live with no press and no reason", () => {
-  const reason = "Only the people who may merge this project's changes put it live.";
+it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put live that stopped tells a reader HQ refuses who can put it live again, on the doors and in the sheet, in HQ's words; breaks: a Basic user outside the merge limit reads Didn't go live with no press and no reason", () => {
+  const reason = "Only the people who may merge this project's changes release it.";
   expect(
     productionSlotOf({
       standing: failed,
@@ -377,8 +377,8 @@ it("MN-PUT-LIVE-AGAIN-WHO-CAN: A colleague's Put it live that stopped tells a re
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   const unoffered = input.refusal ?? input.hold ?? PUT_LIVE_UNOFFERED; →   const unoffered = input.hold ?? PUT_LIVE_UNOFFERED;
-it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put it live who opens the sheet from the menu's mark or Next release reads who can in HQ's words, with no press; breaks: the sheet stands ready with nothing to press and no reason", () => {
-  const reason = "Only the people who may merge this project's changes put it live.";
+it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put live who opens the sheet from the menu's mark or Next release reads who can in HQ's words, with no press; breaks: the sheet stands ready with nothing to press and no reason", () => {
+  const reason = "Only the people who may merge this project's changes release it.";
   const sheet = putLiveSheetOf({
     standing: { kind: "none" },
     pressedHere: false,
@@ -399,7 +399,7 @@ it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put it live who opens the she
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING); →     if (firstRelease === "checking") return ready(label);
-it("MN-PUT-LIVE-FIRST-REVIEW: Put it live is offered only once HQ's review of the first release passed: while it reads the press waits and says why, where it blocks nothing is offered that would set production up, its Mate's fix is the one press, and where someone else acts the reader may check again; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
+it("MN-PUT-LIVE-FIRST-REVIEW: Put live is offered only once HQ's review of the first release passed: while it reads the press waits and says why, where it blocks nothing is offered that would set production up, its Mate's fix is the one press, and where someone else acts the reader may check again; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
   const ready = {
     standing: { kind: "none" } as const,
     pressedHere: false,
@@ -470,7 +470,7 @@ const firstAt = (over: Partial<Parameters<typeof firstReleaseOf>[0]>) => ({
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   if (input.reviewing === null || review.kind === "pending") return "checking"; →   if (input.reviewing !== null && review.kind === "pending") return "checking";
-it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its review is wanted and not asked yet or not answered, clear once it passed, blocked on HQ's findings (the start's own refusal first), refused where HQ refuses the reader; breaks: while the candidate is re-read the sheet offers a Put it live HQ never checked", () => {
+it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its review is wanted and not asked yet or not answered, clear once it passed, blocked on HQ's findings (the start's own refusal first), refused where HQ refuses the reader; breaks: while the candidate is re-read the sheet offers a Put live HQ never checked", () => {
   const at = (over: Partial<Parameters<typeof firstReleaseOf>[0]>) => firstReleaseOf(firstAt(over));
   expect(at({ reviewing: null })).toBe("checking");
   expect(at({})).toBe("checking");
@@ -500,7 +500,7 @@ it("MN-PUT-LIVE-FIRST-RELEASE-OF: The first release stands checking while its re
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   input.start !== undefined && input.start.over === input.reviewing ? input.start : undefined; →   input.start;
-it("MN-PUT-LIVE-SUPERSEDED: A start HQ refused on its findings stands until a review of another request answers: once the Mate's fix is merged and its review passes, Put it live is offered again, the old findings gone; breaks: the sheet stays blocked on a fix already made until it is closed", () => {
+it("MN-PUT-LIVE-SUPERSEDED: A start HQ refused on its findings stands until a review of another request answers: once the Mate's fix is merged and its review passes, Put live is offered again, the old findings gone; breaks: the sheet stays blocked on a fix already made until it is closed", () => {
   const start = {
     problems: [finding("release_code_unpinned", "author")],
     moved: false,
@@ -559,7 +559,7 @@ it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start 
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     input.standing.kind === "none" && !input.placed && input.offered && input.hold === undefined →     input.standing.kind === "none" && !input.placed && input.offered
-it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet could offer Put it live: no run, no production, HQ offering it, nothing else holding the press; breaks: HQ is asked a review for a sheet whose press waits on something else, or one with a run under way", () => {
+it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet could offer Put live: no run, no production, HQ offering it, nothing else holding the press; breaks: HQ is asked a review for a sheet whose press waits on something else, or one with a run under way", () => {
   const gate = {
     standing: { kind: "none" } as const,
     placed: false,
@@ -579,7 +579,7 @@ it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet 
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |         operation.kind === "create" ? [operation.service] : [], →         [operation.service],
-it("MN-PUT-LIVE-APPROVES: Put it live approves the services HQ's review creates and no other, else those production's setup files name; breaks: the press approves a deploy or an update HQ then runs unreviewed", () => {
+it("MN-PUT-LIVE-APPROVES: Put live approves the services HQ's review creates and no other, else those production's setup files name; breaks: the press approves a deploy or an update HQ then runs unreviewed", () => {
   const plan = {
     operations: [
       { kind: "create", service: "db" },
@@ -595,7 +595,7 @@ it("MN-PUT-LIVE-APPROVES: Put it live approves the services HQ's review creates 
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     if (typeof firstRelease === "object") return ready(label, firstRelease.refused); →     // dropped
-it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who may release here), Put it live is held with HQ's words before anything is set up; breaks: the press is offered and HQ refuses it only after the reader presses", () => {
+it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who may release here), Put live is held with HQ's words before anything is set up; breaks: the press is offered and HQ refuses it only after the reader presses", () => {
   const ready = {
     standing: { kind: "none" } as const,
     pressedHere: false,
@@ -618,7 +618,7 @@ it("MN-PUT-LIVE-WHO: Where HQ refuses the reader the first release itself (who m
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | ...(standing.endable === true ? { endable: true as const } : {}), → ...({}),
-it("MN73: A Put it live waiting on a lost answer can be ended by whoever HQ offers its End, and by nobody else; breaks: the application stays held with no way out", () => {
+it("MN73: A Put live waiting on a lost answer can be ended by whoever HQ offers its End, and by nobody else; breaks: the application stays held with no way out", () => {
   const waiting = (offers: ReadonlyArray<string>): HqOperation => ({
     id: "op-1",
     kind: "put_live",
@@ -772,7 +772,7 @@ it("MN-STAGE-BLOCKED: Where HQ refuses the Stage on findings its Mate fixes, the
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |     rolledOut: input.rolledOut, →     rolledOut: false,
-it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only until production's flow says a release is on its way or failed, or HQ holds a release's rollout in production, whatever its services read meanwhile or HQ's Put it live still reads as; breaks: the project page says Waits for your review while the menu and the app bar say Releasing, flips between the two while a first release creates its services, or says it on a live application after a cold load or a failed platform read", () => {
+it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only until production's flow says a release is on its way or failed, or HQ holds a release's rollout in production, whatever its services read meanwhile or HQ's Put live still reads as; breaks: the project page says Waits for your review while the menu and the app bar say Releasing, flips between the two while a first release creates its services, or says it on a live application after a cold load or a failed platform read", () => {
   const stop = (served: string | undefined) =>
     ({ served: served === undefined ? undefined : { label: served } }) as unknown as GroupFlowStop;
   const rows: ReadonlyArray<
@@ -845,7 +845,7 @@ it("MN-SLOT-RELEASE-STATE: Production's row waits for the reader's review only u
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   if (input.removing === true) return { kind: "removing" }; →   if (false) return { kind: "removing" };
-it("MN-PROD-REMOVING: While HQ removes Production its one row says Being removed on every device, over whatever Put it live or its place read, with no press; breaks: Production stays Live or Not live yet while it is removed, or offers Put it live during its removal", () => {
+it("MN-PROD-REMOVING: While HQ removes Production its one row says Being removed on every device, over whatever Put live or its place read, with no press; breaks: Production stays Live or Not live yet while it is removed, or offers Put live during its removal", () => {
   const slot = (removing: boolean) =>
     productionSlotOf({
       standing: { kind: "none" },
@@ -982,7 +982,7 @@ it("MN-STAGE-STANDS: The Stage sheet stands as HQ's operation for a Stage does, 
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   if (madeBy !== undefined && madeBy === reader.id) return reader; →   return reader;
-it("MN-STAGE-MAKER: A Stage set-up and Put it live name their maker as HQ's operation does: the reader only where it is theirs, a colleague by name, one whose name is not read never as the reader; waiting on a colleague they say whom they wait for, and a Stage offers the End HQ offers; breaks: a colleague's set-up reads Started · You and waits on nobody named", () => {
+it("MN-STAGE-MAKER: A Stage set-up and Put live name their maker as HQ's operation does: the reader only where it is theirs, a colleague by name, one whose name is not read never as the reader; waiting on a colleague they say whom they wait for, and a Stage offers the End HQ offers; breaks: a colleague's set-up reads Started · You and waits on nobody named", () => {
   const dana = { id: "dana", name: "Dana" };
   const personOf = (userId: string) => (userId === "ada" ? { id: "ada", name: "Ada" } : undefined);
   expect(makerOf("dana", dana, personOf)).toBe(dana);
@@ -1037,14 +1037,14 @@ it("MN-STAGE-MAKER: A Stage set-up and Put it live name their maker as HQ's oper
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts | ): boolean => under === standing.kind; → ): boolean => true;
-it("MN-PUT-LIVE-REFUSAL-STANDS: A start HQ refused because a colleague's run took the slot mid-press holds the sheet only while HQ's run stands as it did then; once that run stops, Put it live again is the reader's; breaks: the reader's sheet stays held by a refusal over a run that has ended", () => {
+it("MN-PUT-LIVE-REFUSAL-STANDS: A start HQ refused because a colleague's run took the slot mid-press holds the sheet only while HQ's run stands as it did then; once that run stops, Put live again is the reader's; breaks: the reader's sheet stays held by a refusal over a run that has ended", () => {
   expect(startRefusalStands("none", { kind: "none" })).toBe(true);
   expect(startRefusalStands("none", failed)).toBe(false);
   expect(startRefusalStands("failed", failed)).toBe(true);
 });
 
 // witness: apps/web/src/zerops/putLive.logic.ts |   return release.firstProduction ? "put-live" : "release"; →   return "release";
-it("MN-NEXT-RELEASE-DOOR: While the application has no production, the doors to its next release (the menu's release mark, Next release) open Put it live, whose first production is that release; once it has one, the release's sheet; breaks: a row that says a change waits for its first production opens a sheet that only says there is no production to release to", () => {
+it("MN-NEXT-RELEASE-DOOR: While the application has no production, the doors to its next release (the menu's release mark, Next release) open Put live, whose first production is that release; once it has one, the release's sheet; breaks: a row that says a change waits for its first production opens a sheet that only says there is no production to release to", () => {
   expect(nextReleaseDoor({ firstProduction: true })).toBe("put-live");
   expect(nextReleaseDoor({ firstProduction: false })).toBe("release");
 });

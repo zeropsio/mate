@@ -1,5 +1,5 @@
 /**
- * The place sheet's faces (`PlaceSheetHost.tsx`): *Put it live* and *Add a Stage*, each first its
+ * The place sheet's faces (`PlaceSheetHost.tsx`): *Put live* and *Add a Stage*, each first its
  * confirm (`AddPlaceDialog`) before anything runs, then, opened from the place's row, its run's
  * steps (`PutLiveSheet`, `StageSheet`), each with the Git form its sheet leads to. The confirm
  * closes itself once HQ took its press: the place's row carries the run from there. Their code loads on the first sheet opened, not with every page.

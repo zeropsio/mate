@@ -831,7 +831,7 @@ export function setupMergedWhere(
     return production === "stands" && merged?.reach?.production !== false
       ? "Production doesn't change"
       : undefined;
-  if (production === "none") return "Production starts with it at its first release";
+  if (production === "none") return "Production starts with it when the app is first put live";
   if (production !== "stands" || merged?.reach?.production === false) return undefined;
   const adds = setup?.adds ?? [];
   return [

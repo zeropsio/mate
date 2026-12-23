@@ -816,7 +816,7 @@ export function ChangeReviewView({
       case "drop":
         if (!writeDisabled && offeredDrop !== undefined) setConfirmation(offeredDrop);
         return;
-      // Its way to its users: Put it live while the application has no production, else its release.
+      // Its way to its users: Put live while the application has no production, else its release.
       case "release":
         openNextRelease();
         return;

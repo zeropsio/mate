@@ -140,7 +140,7 @@ it("PJ-REMOVING-QUIET: A project's menu row marks a Stage or Production HQ remov
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectSites.ts |       input.releasing || →       false ||
-it("PJ297: A project's menu row marks Production being created quietly while HQ's Put it live of the project runs or its first release goes out, a dot named Production being created, and says Deploying otherwise; breaks: the row grows a Deploying or Releasing word over a first setup, or shows nothing while Production is created", () => {
+it("PJ297: A project's menu row marks Production being created quietly while HQ's Put live of the project runs or its first release goes out, a dot named Production being created, and says Deploying otherwise; breaks: the row grows a Deploying or Releasing word over a first setup, or shows nothing while Production is created", () => {
   const deploying = { production: stop("prod", "Production"), building: true };
   const made = {
     tone: "busy",

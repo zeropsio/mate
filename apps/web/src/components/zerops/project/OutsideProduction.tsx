@@ -1,7 +1,7 @@
 /**
  * A production said to be deployed outside Mate, on the project's page: the short form that changes
  * its address or takes it back (`OutsideProductionDialog`), opened by *Change* in the slot of
- * Production's row (`OutsideProductionForm`). Saying it the first time is the Put it live sheet's
+ * Production's row (`OutsideProductionForm`). Saying it the first time is the Put live sheet's
  * other answer (`PutLiveElsewhere`). An Owner or Admin presses; anyone else reads the row.
  *
  * It is what somebody said, never something Mate saw: no word here says a deploy ran.

@@ -30,7 +30,7 @@ import { PlaceFooterLine, PlacesView } from "./PlacesView";
 /**
  * The Places tab: every place as one card (`PlacesView`), a place's own page (`PlacePage`), or
  * one of its Addresses and Vault pages (`PlaceSubPage`). Each place's action runs where HQ offers
- * it; Add stage, on the card that says there is no Stage, opens its sheet over Places. Put it live
+ * it; Add stage, on the card that says there is no Stage, opens its sheet over Places. Put live
  * is production's own row's, on the project's card and page.
  */
 export function PlacesSection({

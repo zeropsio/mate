@@ -720,7 +720,7 @@ const setupCardSays = (
 };
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |       ? `Production gets ${listWords(adds)} with its next release` →       ? "Production takes it with its next release"
-it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears beside it what no release changes on its running services; with none, Production starts with it at its first release; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache reads that Production takes it with its next release, one that makes a database highly available drops that it goes out or never says no release can make it so, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
+it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words, by whether its application's environments hold a Production and by HQ's verdict on its merge, on its card in the conversation and in its merge tip: with one, Production takes it with its next release, gets the services it adds with its next release, and hears beside it what no release changes on its running services; with none, Production starts with it when the app is first put live; nothing while the environments are untold or Production is deployed outside Mate; and nothing of Stage, which differs between a change HQ landed and one a person merged; its merge and merged steps, which read no environments, say nothing of where it goes; its card has no Live stop where HQ's Work says no release carries it; breaks: a merge that adds a cache reads that Production takes it with its next release, one that makes a database highly available drops that it goes out or never says no release can make it so, an application with no Production reads that Production takes it with its next release, one surface says it differently from another, a surface says what Stage does with it, or its card waits on a Live stop no entry ever reaches", () => {
   // HQ's navigation record of the application, as far as its environments go.
   const told = (environments: ReadonlyArray<{ tier: string; target: { kind: string } }>) =>
     projectProduction.derive(
@@ -789,8 +789,8 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
     },
     both: "Production gets cache and queue with its next release; a release can't make its running db highly available",
     none: {
-      card: "Production starts with it at its first release",
-      tip: "Adds it to the merged code: Production starts with it at its first release",
+      card: "Production starts with it when the app is first put live",
+      tip: "Adds it to the merged code: Production starts with it when the app is first put live",
     },
     untold: { card: "Merged", tip: "Adds it to the merged code" },
     outside: { card: "Merged", tip: "Adds it to the merged code" },

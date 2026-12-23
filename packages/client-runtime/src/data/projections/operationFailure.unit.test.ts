@@ -323,7 +323,7 @@ const decodeFailure = (failure: unknown) =>
   }).failure!;
 
 // witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | const DEPLOY_TOKEN_RESTARTS: ReadonlySet<string> = new Set(["deploy_key"]); → const DEPLOY_TOKEN_RESTARTS: ReadonlySet<string> = new Set(["deploy_key", "environment", "put_live"]);
-it("PJ-DEPLOY-TOKEN-RESTART: A deploy-token stop says to start it again only for a deploy key's own operation; a Stage's or a Put it live's, which already hold their environment, says which tokens to delete and never to start it again; breaks: a Stage or a Put it live stopped at its key tells the person to start it again, and HQ refuses the second start", () => {
+it("PJ-DEPLOY-TOKEN-RESTART: A deploy-token stop says to start it again only for a deploy key's own operation; a Stage's or a Put live's, which already hold their environment, says which tokens to delete and never to start it again; breaks: a Stage or a Put live stopped at its key tells the person to start it again, and HQ refuses the second start", () => {
   const minted = {
     step: "key",
     code: "deploy_token_mint_failed",

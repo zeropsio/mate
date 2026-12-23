@@ -167,7 +167,7 @@ declare module "../model.ts" {
       readonly id: string;
     };
     /**
-     * The application's *Put it live*, which HQ runs as its `put_live` operation `start.id` on the
+     * The application's *Put live*, which HQ runs as its `put_live` operation `start.id` on the
      * person's token: its production made, then released to.
      */
     readonly "start-put-live": {

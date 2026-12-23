@@ -1041,9 +1041,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "the web release and rollback surfaces read their application, flow, operations and prepared view through `useReleaseSheetRead`, `useReleaseSheetData` and `useRollbackSheetData`",
   },
   {
-    // Put it live's two doors (production's row on the card and the page) and its one sheet read
+    // Put live's two doors (production's row on the card and the page) and its one sheet read
     // HQ's `put_live` operation, production's offer and the first release through these owners.
-    concept: "put it live",
+    concept: "put live",
     owner: [
       `${WEB}/zerops/putLive.ts`,
       `${WEB}/zerops/putLive.logic.ts`,
@@ -1594,7 +1594,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // What a person may press on a failed deploy, wherever the failure is said: a place's Work
-    // page, a release's failed step in its sheet and Put it live's read this one decision, over
+    // page, a release's failed step in its sheet and Put live's read this one decision, over
     // facts each reads from the same sources and `wayOutInputOf` alone turns into its input: HQ's
     // finding on the job the step draws (its cause), the key as it is now, what is on its way,
     // HQ's offer of Run again, and the person's own Mate. A release's step reads its facts

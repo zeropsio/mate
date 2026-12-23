@@ -53,7 +53,7 @@ export type HqOperationStanding =
       readonly again?: true;
     }
   /**
-   * It ended at a decision its target's person has not made (`needs`: a Put it live's
+   * It ended at a decision its target's person has not made (`needs`: a Put live's
    * `release_review`): nothing runs, and the decision is offered.
    */
   | { readonly kind: "needs"; readonly needs: string };

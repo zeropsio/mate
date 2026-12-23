@@ -1,5 +1,5 @@
 /**
- * What every door to *Add a Stage* and *Put it live* asks: which tiers HQ offers this person to add
+ * What every door to *Add a Stage* and *Put live* asks: which tiers HQ offers this person to add
  * to an application (`environmentOffersOf`), and the facts its environments are told from. Each
  * door opens its sheet over the page it stands on (`placeSheet.ts`).
  */

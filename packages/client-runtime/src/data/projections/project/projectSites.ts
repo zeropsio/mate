@@ -324,7 +324,7 @@ function removedTag(titles: ReadonlyArray<string>): PlaceTag {
 /**
  * The places tag of one application, from its places as their lines say them: what each place is
  * doing (coming up, serving, deploying), HQ's merge deploys on its Stages, the setup HQ runs, and
- * whether HQ's Put it live of the project runs, which says itself in the pill and on the Board, so
+ * whether HQ's Put live of the project runs, which says itself in the pill and on the Board, so
  * the tag says nothing of Production moving meanwhile.
  */
 export function applicationSites(input: {
@@ -340,7 +340,7 @@ export function applicationSites(input: {
   readonly jobsOf: (stopId: string) => HqDeliveryEnvironment["jobs"] | undefined;
   /** The setups HQ runs on the application, each place's own (`projectSetup`). */
   readonly setup: ReadonlyArray<HqOperation>;
-  /** HQ's Put it live of the project runs. */
+  /** HQ's Put live of the project runs. */
   readonly releasing: boolean;
   /** The places HQ removes now, each as its page heads it ("Stage 2", "Production"). */
   readonly removing: ReadonlyArray<string>;
@@ -390,7 +390,7 @@ export function applicationSites(input: {
   });
   const tagOnly = (leave: SitesChange | undefined, leaveRelease: boolean) => {
     const placed = placesTag({ lines, line, deploys, setup: input.setup, leave, leaveRelease });
-    // Production being created (HQ's Put it live runs, or its first release goes out while it
+    // Production being created (HQ's Put live runs, or its first release goes out while it
     // serves nothing yet) is marked as a Stage being created is: a quiet dot, never a word over
     // what the pill and its row say (Karel, 12-20 10:55); a trouble tag still speaks over it.
     const prodChip = lines.production;

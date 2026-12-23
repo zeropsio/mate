@@ -1,5 +1,5 @@
 /**
- * The *Add a Stage* sheet, in Put it live's anatomy (`WorkCardSheet`, `ProcessLine`): the
+ * The *Add a Stage* sheet, in Put live's anatomy (`WorkCardSheet`, `ProcessLine`): the
  * project over its title, its name, source, rule and who can open it, what it starts with, the
  * reader's step with its one press, the Stage set up with the parts it makes, then what HQ found where it refused and what it
  * costs (`addStage.logic.ts`). Why the press waits stands right under it, said once. The same

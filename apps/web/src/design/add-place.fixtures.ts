@@ -40,7 +40,7 @@ export const LIVE_CREATES = [
 
 const READY: PutLiveSheetView = {
   at: "ready",
-  title: "First release",
+  title: "Put live",
   press: { act: "put-live", label: "Put live", held: true },
   hold: undefined,
   elsewhere: true,

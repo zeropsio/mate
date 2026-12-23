@@ -1,5 +1,5 @@
 /**
- * What the *Put it live* sheet reads and does for one application, its every face: the steps from
+ * What the *Put live* sheet reads and does for one application, its every face: the steps from
  * the press to live (`putLiveSheetOf`, `processSteps`' `put-live`), who production is for, what
  * goes out, and the press, a start HQ runs as its `put_live` operation on the person's token; its
  * other answer, *Already live elsewhere…* (who may say so, and the repositories Mate may push to);
@@ -246,7 +246,7 @@ export function usePutLiveSheet(groupId: string) {
     (release?.groupHead === undefined || release.entries.length === 0);
   const gitOffered = git?.offered.add === true;
   // HQ's review of the first release, before anything is set up: production is set up only for a
-  // release that can go out. Asked while the sheet could offer Put it live, with who it is for.
+  // release that can go out. Asked while the sheet could offer Put live, with who it is for.
   const wanted = firstReviewWanted({
     standing,
     placed,
@@ -281,9 +281,9 @@ export function usePutLiveSheet(groupId: string) {
     version,
     offered:
       environments.production.kind === "offered" ||
-      // Again after a stop: HQ's Put it live verdict itself, never the Git setup offered beside it.
+      // Again after a stop: HQ's Put live verdict itself, never the Git setup offered beside it.
       (standing.kind === "failed" && (offers?.zerops?.production ?? offers?.production) === true),
-    // HQ's sentence where its Put it live verdict refuses the reader: who can, or nothing merged.
+    // HQ's sentence where its Put live verdict refuses the reader: who can, or nothing merged.
     refusal: offers?.productionRefusal?.reason,
     shapes: shapes?.length,
     shape,
@@ -403,7 +403,7 @@ export function usePutLiveSheet(groupId: string) {
   const process: PutLiveProcess = {
     process: "put-live",
     ...(started === undefined ? {} : { started }),
-    // The reader's step holds their press: Put it live, the ask that its setup be completed, or,
+    // The reader's step holds their press: Put live, the ask that its setup be completed, or,
     // where the run stopped for them, its review or their Continue.
     mayPress: view.press !== undefined,
     waitsOnReader: view.press?.act === "review" || view.press?.act === "continue",

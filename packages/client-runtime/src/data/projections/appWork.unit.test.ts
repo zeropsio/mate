@@ -497,7 +497,7 @@ it("PJ306: The release offer says its gate in the web's words from HQ's codes: a
     [{ ...releaseOffer, gate: closed("in-flight"), inFlight: "v1.4.0" }, "Releasing v1.4.0…"],
     [
       { ...releaseOffer, gate: closed("first-setup") },
-      "No Production yet: the first release makes it.",
+      "No Production yet: putting the app live makes it.",
     ],
     [
       { ...releaseOffer, gate: closed("not_releaser") },

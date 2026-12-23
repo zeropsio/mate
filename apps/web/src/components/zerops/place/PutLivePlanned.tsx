@@ -1,5 +1,5 @@
 /**
- * *Put it live* with production's services set before it is created: the dialog as it is, the
+ * *Put live* with production's services set before it is created: the dialog as it is, the
  * picked answer the preset and the person's edits over it (`useProductionPlan`). A prototype
  * standing in for HQ's plan (Karel 12-21 14:07, #1545).
  */

@@ -99,7 +99,7 @@ it("ZV-GATE-OTHER-TIERS: A release gate closed because what is merged since the 
 });
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts |   return putLive !== undefined && !putLive.allow && FIRST_OTHERS_REFUSALS.has(codeOf(putLive)); →   return putLive !== undefined && !putLive.allow;
-it("ZV-FIRSTASK: Before Production, a first release HQ's Put it live refuses a developer on authority alone (their role may not create projects, or they are outside the merge limit) is someone else's to make, and not one it refuses for what main holds or a reader's role; breaks: a reader is told someone else makes it where nobody can, or a developer outside the limit is not told", () => {
+it("ZV-FIRSTASK: Before Production, a first release HQ's Put live refuses a developer on authority alone (their role may not create projects, or they are outside the merge limit) is someone else's to make, and not one it refuses for what main holds or a reader's role; breaks: a reader is told someone else makes it where nobody can, or a developer outside the limit is not told", () => {
   const refused = (code: string) => ({ allow: false, reason: "HQ's sentence.", code }) as const;
   expect({
     role: firstReleaseByOthers(refused("cannot_create_projects")),
@@ -119,7 +119,7 @@ it("ZV-FIRSTASK: Before Production, a first release HQ's Put it live refuses a d
 });
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts |     count === 0 || (putLive !== undefined && !putLive.allow && codeOf(putLive) === "nothing_merged") →     count === 0
-it("ZV-FIRSTEMPTY: Before Production, nothing waits for the first release when the candidate carries no change or HQ's Put it live refuses it nothing_merged, whatever else it refuses first; breaks: a first release with nothing merged offers a release or an ask HQ refuses", () => {
+it("ZV-FIRSTEMPTY: Before Production, nothing waits for the first release when the candidate carries no change or HQ's Put live refuses it nothing_merged, whatever else it refuses first; breaks: a first release with nothing merged offers a release or an ask HQ refuses", () => {
   const refused = (code: string) => ({ allow: false, reason: "HQ's sentence.", code }) as const;
   expect({
     authority: firstReleaseEmpty(refused("cannot_create_projects"), 0),
@@ -131,7 +131,7 @@ it("ZV-FIRSTEMPTY: Before Production, nothing waits for the first release when t
 });
 
 // witness: packages/client-runtime/src/zerops/appOffers.ts |   if (putLive !== undefined && !putLive.allow && codeOf(putLive) === SETUP_NOT_MERGED) return false; →   if (putLive === null) return false;
-it("ZV-FIRSTSETUP: Before Production, a Put it live HQ refuses setup_not_merged (code on main, the project's setup not yet) is no empty first release, whatever the count, and says what it waits for in HQ's sentence, or in the web's where HQ sends only the code; a refusal for nothing merged or for who releases says no why of its own; breaks: a person whose code is merged is told to merge a change first", () => {
+it("ZV-FIRSTSETUP: Before Production, a Put live HQ refuses setup_not_merged (code on main, the project's setup not yet) is no empty first release, whatever the count, and says what it waits for in HQ's sentence, or in the web's where HQ sends only the code; a refusal for nothing merged or for who releases says no why of its own; breaks: a person whose code is merged is told to merge a change first", () => {
   const refused = (code: string, reason = "HQ's sentence.") =>
     ({ allow: false, reason, code }) as const;
   const named = refused("setup_not_merged", "Waits for Lark's setup to be merged into main.");

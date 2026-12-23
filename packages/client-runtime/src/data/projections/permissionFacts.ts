@@ -172,7 +172,7 @@ export function decided<T>(
 /**
  * An application as the offers read it (`ApplicationFacts`): the projects HQ holds in it, each by
  * its kind there, where it releases to — its production's project, a Git production, or none — and
- * who merges its changes where it limits that, and the reader's Put it live verdict from its releases.
+ * who merges its changes where it limits that, and the reader's Put live verdict from its releases.
  */
 export function applicationFacts(
   deploys: Pick<HqAppDeploysValue, "environments"> | undefined,

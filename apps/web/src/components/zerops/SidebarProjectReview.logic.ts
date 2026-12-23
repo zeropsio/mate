@@ -30,7 +30,7 @@ export function applicationChangeStandings<
 export interface ReleaseWaiting {
   /** How many changes the release carries (HQ's `summary.changeCount`). */
   readonly count: number;
-  /** It waits for the project's first production, which Put it live makes. */
+  /** It waits for the project's first production, which Put live makes. */
   readonly first?: true;
 }
 

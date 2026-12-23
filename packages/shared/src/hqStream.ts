@@ -1156,7 +1156,7 @@ export const HqNavigationAppChanges = Schema.Struct({
 });
 export type HqNavigationAppChanges = typeof HqNavigationAppChanges.Type;
 /**
- * An application's release offer, the reader's Put it live verdict and the application's problems,
+ * An application's release offer, the reader's Put live verdict and the application's problems,
  * as navigation's `releases:<appId>` carries them (spec/live.md), apart from its `app:<appId>`:
  * served with it and withdrawn `no-access` with it.
  */
@@ -1165,7 +1165,7 @@ export const HqNavigationAppReleases = Schema.Struct({
   /** The reader's release offer; null where the reader reaches none of its projects. */
   releaseOffer: HqNavigationRelease,
   /**
-   * Whether this reader may start Put it live, by the verdict its start is decided by: a closed
+   * Whether this reader may start Put live, by the verdict its start is decided by: a closed
    * one's `reason` is the sentence a person reads (who can put it live, or that nothing is merged
    * yet) and its `code` the verdict's reason (`not_app_merger`, `nothing_merged`, …). Sent only
    * while the application has a release offer and no production; absent once a production stands.

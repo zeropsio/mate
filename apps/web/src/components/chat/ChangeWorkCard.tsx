@@ -315,7 +315,7 @@ function useChangePresses({
       }
       case "drop":
         return openReview(target, { confirmDrop: true });
-      // Its way to its users: Put it live while the application has no production, else its release.
+      // Its way to its users: Put live while the application has no production, else its release.
       case "release":
         return openNextRelease();
       case "live-release":

@@ -1,6 +1,6 @@
 /**
- * The place sheet over whatever is on screen (`placeSheet.ts`): *Put it live* or *Add a Stage*, each
- * one press, one start at HQ, and the address stays the page's. *Put it live* is `start-put-live`:
+ * The place sheet over whatever is on screen (`placeSheet.ts`): *Put live* or *Add a Stage*, each
+ * one press, one start at HQ, and the address stays the page's. *Put live* is `start-put-live`:
  * HQ makes production with what the project already says — its name after the project, who reaches
  * it, no agent — and the one thing it cannot know, who production is for, then releases to it as
  * its `put_live` operation on the person's token. Its sheet stays through the run and ends on the

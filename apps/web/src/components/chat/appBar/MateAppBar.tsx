@@ -168,7 +168,7 @@ const AT_WORK = new Set([
   "finishing",
 ]);
 
-/** A first Put it live that runs: its own sheet says how far it is. */
+/** A first Put live that runs: its own sheet says how far it is. */
 const PUT_LIVE_RUNS: MateBarRelease = {
   look: "releasing",
   said: PRODUCTION_SLOT_WORDS.releasing,
@@ -306,7 +306,7 @@ function useProjectParts(groupId: string | null) {
   const clock = useHourClock();
   const gateView = mergedGateView(gate, nowMs, clock);
   const openReview = useOpenReview();
-  // A first Put it live that runs is the project's mark, as a release on its way is: its steps,
+  // A first Put live that runs is the project's mark, as a release on its way is: its steps,
   // and its sheet one press away.
   const putLive = usePutLiveStanding(groupId ?? "");
   const openPutLive = useOpenPutLive();

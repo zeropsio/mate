@@ -305,7 +305,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     "HQ could not read whether this Mate may ring you, so nothing changed. Reload the page and try again.",
   // Claiming a Mate (`POST /api/mates/:projectId/owner`) another person owns already.
   mate_owned: "Another person owns this Mate now.",
-  // Put it live before the project's setup is merged (`mate-hq spec/structure.md` S13d).
+  // Put live before the project's setup is merged (`mate-hq spec/structure.md` S13d).
   setup_not_merged: "Waits for this project's setup to be merged into main.",
   combine_not_own:
     "A change can only combine with its own Mate's other open changes in the same repository. Ask your Mate to combine others.",
@@ -317,7 +317,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   bad_branch: "Git does not accept this branch name. Enter another one.",
   after_merge: "HQ does not accept this rule for a Stage. Reload the page and pick again.",
   not_stage: "Only a Stage builds from a source by its own rule. Reload the page.",
-  // Put it live's start where production's setup files hold no production (`release_tier_absent`),
+  // Put live's start where production's setup files hold no production (`release_tier_absent`),
   // HQ's sentence as its reason.
   "This project's setup has no production tier.":
     "This project's setup doesn't describe production yet, so it can't go live. Ask your Mate to add it.",
@@ -638,8 +638,8 @@ export const HQ_NOT_OPEN = "This organization's HQ is not open here.";
  * the offer names them (`releaseOfferWords`).
  */
 export const RELEASE_GATE_WORDS: { readonly [R in HqGateReason]: string } = {
-  // A way forward, not a dead end: Production comes with the first release (Put it live).
-  "first-setup": "No Production yet: the first release makes it.",
+  // A way forward, not a dead end: Production comes with the first release.
+  "first-setup": "No Production yet: putting the app live makes it.",
   "outside-production":
     "This project's production runs outside Mate, so Mate releases nothing to it.",
   pending: "Reading what a release would carry…",

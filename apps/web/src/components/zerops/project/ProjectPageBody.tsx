@@ -275,7 +275,7 @@ export function ProjectPageBody<T>({
  * (which opens it) saying how it stands and what it runs, then its doors, Sites and Vault; on a
  * place that is not well the person's Mate to ask before its doors; under production a release on its
  * way or refused, whoever started it. No change's title stands here: a release says how many
- * changes and who made them, and its sheet lists them. Production not live yet, or under a Put it
+ * changes and who made them, and its sheet lists them. Production not live yet, or under a Put
  * live, is its one row with its one slot (`ProductionRow`); said to run outside Mate, its quiet
  * line with *Change* in that slot. Every row is a place: with no Stage, the missing Stage is one
  * quiet line (`StageMissing`) and no row stands for a release nothing runs; a half-made place offers
@@ -439,7 +439,7 @@ function ProjectPlaces<T>({
   };
   const productionLine = lines.find(({ kind }) => kind === "production");
   /**
-   * Production's row while it is not live here, or a Put it live runs (`ProductionRow`); a
+   * Production's row while it is not live here, or a Put live runs (`ProductionRow`); a
    * production outside Mate is that production's own line (`productionRowsOf`), with its *Change*
    * where the reader may.
    */
@@ -471,7 +471,7 @@ function ProjectPlaces<T>({
   const placeCard = (slot: EnvironmentSlotRow) => {
     const tier = slot.kind === "devstage" ? "stage" : slot.tier;
     if (tier !== "production") return ownPlaceCard(slot);
-    // A Put it live under way or at its review is production's one row, whatever stands; one that
+    // A Put live under way or at its review is production's one row, whatever stands; one that
     // stopped after production was placed stands beside production's own row.
     if (slot.kind === "slot") return productionRow("production", false);
     const rows = productionRowsOf(productionSlot.slot, true);

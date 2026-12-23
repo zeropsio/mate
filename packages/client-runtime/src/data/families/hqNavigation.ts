@@ -1,6 +1,6 @@
 /**
  * What HQ's one `navigation` scope holds of the organization, as fact families: the organization's
- * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`), its open changes with the reader's asks (`hqAppChanges`), its release offer, Put it live verdict and problems (`hqAppReleases`), its environments and rollouts (`hqAppDeploys`) and its Board revision and task intake (`hqAppBoard`), where HQ places each project and what
+ * own record with the reader's Mates in no application (`hqOrganization`), how its HQ stands (`hqStatus`, apart: it ticks), its applications (`hqApp`), each one's structure (`hqStructure`), its open changes with the reader's asks (`hqAppChanges`), its release offer, Put live verdict and problems (`hqAppReleases`), its environments and rollouts (`hqAppDeploys`) and its Board revision and task intake (`hqAppBoard`), where HQ places each project and what
  * it computed of the reader for it (`placement`), a Mate's work inventory (`mateInventory`: it moves
  * while the Mate works) and its other parts the reader may see (`mateParts`: who signs it in, what
  * runs for it), both on its `mate:<projectId>` apart from its placement, and its open births in
@@ -113,7 +113,7 @@ const AppChanges = navigationRecord({
   ...HqNavigationAppChanges.fields,
   changes: Schema.Array(Schema.Unknown),
 });
-/** An application's release offer, Put it live verdict and problems (`releases:<appId>`). */
+/** An application's release offer, Put live verdict and problems (`releases:<appId>`). */
 const AppReleases = navigationRecord(HqNavigationAppReleases.fields);
 /** An application's structure (`structure:<appId>`), each field read on its own as the application's. */
 const Structure = navigationRecord({
@@ -185,7 +185,7 @@ export type HqAppChangesValue = Omit<typeof AppChanges.Type, "changes"> & {
   readonly unreadChanges?: ReadonlyArray<string>;
 };
 /**
- * An application's release offer, the reader's Put it live verdict and its problems, as its
+ * An application's release offer, the reader's Put live verdict and its problems, as its
  * `releases:<appId>` carries them; each absent where HQ leaves it unsaid.
  */
 export type HqAppReleasesValue = typeof AppReleases.Type;
@@ -554,7 +554,7 @@ export function knownAppChanges(
 }
 
 /**
- * An application's release offer, the reader's Put it live verdict and its problems
+ * An application's release offer, the reader's Put live verdict and its problems
  * (`releases:<appId>`) once read; `undefined` while awaited (not read yet, withheld or withdrawn),
  * never drawn as none.
  */

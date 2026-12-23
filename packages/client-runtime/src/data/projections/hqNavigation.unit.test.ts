@@ -782,7 +782,7 @@ it("PJ171: An application whose navigation record carries no change list this bu
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |     operation?.kind === "put_live" && →     operation?.kind === "environment" &&
-it("PJ370: A Put it live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped", () => {
+it("PJ370: A Put live that runs names its maker as the one releasing to everyone who sees the project, and one stopped or ended at its review names nobody; breaks: the release sheet says a role releases while a named person puts the project live, or still names them after it stopped", () => {
   const putLive = (extra: Record<string, unknown>) =>
     hqStructureFamily.hq!.decode(
       {
@@ -836,7 +836,7 @@ it("PJ370: A Put it live that runs names its maker as the one releasing to every
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts |   return release.firstProduction && release.putLive && release.putLiveBy === null && release.merged →   return release.firstProduction && release.putLive && release.putLiveBy === null
-it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put it live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where nothing is merged but the project's own setup; breaks: a new project's menu row says a release waits before anyone merged a change, or the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
+it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly where HQ's Put live verdict lets the reader put it live, said as one for its first production, though the offer counts none of its changes (merged outside production's setup); nothing waits for a reader HQ refuses, or where nothing is merged but the project's own setup; breaks: a new project's menu row says a release waits before anyone merged a change, or the menu says nothing while a merged change waits for the first production, or tells a reader a release waits that HQ will not let them make", () => {
   const waitsWith = (
     changeCount: number,
     putLive: { allow: boolean; reason?: string; code?: string },
@@ -852,7 +852,7 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
           summary: { subjects: [], changeCount, total: changeCount, more: 0, atLeast: false },
           gate: {
             allow: false,
-            reason: "No Production yet: the first release makes it.",
+            reason: "No Production yet: putting the app live makes it.",
             code: "first-setup",
           },
           inFlight: null,
@@ -899,7 +899,7 @@ it("PJ-FIRST-RELEASE-WAITS: Before a first production, a release waits exactly w
   ).toEqual([]);
   const refused = {
     allow: false,
-    reason: "Only the people who may merge this project's changes put it live.",
+    reason: "Only the people who may merge this project's changes release it.",
     code: "not_app_merger",
   };
   expect(waitsWith(1, refused)).toEqual([]);

@@ -534,7 +534,7 @@ function emptyRow(id: string, kind: PlaceRowRead["kind"]): PlaceRowRead {
 /**
  * Every place of an application as one row: Production (live, failed, not live yet, outside Mate,
  * or out of the reader's reach with Ask for read access), each Stage (or the row that says there
- * is none, `noStage`), then Dev. Each action is offered only where HQ offers it. Put it live is
+ * is none, `noStage`), then Dev. Each action is offered only where HQ offers it. Put live is
  * production's own row's on the project's card and page, never offered here.
  */
 export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {

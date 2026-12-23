@@ -35,7 +35,7 @@ export interface MergedGateRelease {
   /** Production is a project Zerops does not list to the reader (HQ's `hiddenEnvironments`). */
   readonly hidden: boolean;
   /**
-   * Before a first Production: HQ's Put it live verdict lets the reader make it now (navigation's
+   * Before a first Production: HQ's Put live verdict lets the reader make it now (navigation's
    * `putLive`), which the first release does. Absent: HQ said nothing of it.
    */
   readonly putLive?: boolean;
@@ -178,7 +178,7 @@ export type MergedGateState =
       readonly count: number;
     } & GateAsks)
   /**
-   * The application has no Production yet: its first release makes it. `putLive`: HQ's Put it
+   * The application has no Production yet: its first release makes it. `putLive`: HQ's Put
    * live verdict lets the reader make that release now.
    */
   | ({
@@ -190,7 +190,7 @@ export type MergedGateState =
   | { readonly g: "outside" };
 
 /**
- * Who makes the first release, before Production exists, as HQ's Put it live verdict and its
+ * Who makes the first release, before Production exists, as HQ's Put live verdict and its
  * offer's `releasers` say: the reader (`yours`; `empty`: only the application's own setup is
  * merged, so no change waits for it); someone else, named where HQ names them (`theirs`); nobody may now (`nobody`); or it waits (`waits`: nothing merged, or HQ refuses
  * the reader for more than who releases, `says` why where it does: its setup not merged yet, …).
@@ -360,7 +360,7 @@ export function releaseAskOf(
   return release.mayRequest === true || own !== undefined ? "may" : undefined;
 }
 
-/** Who makes the first release (`FirstReleaser`): HQ's Put it live verdict first, then its releasers. */
+/** Who makes the first release (`FirstReleaser`): HQ's Put live verdict first, then its releasers. */
 function firstReleaseOf(
   release: MergedGateRelease,
   count: number,
@@ -887,9 +887,9 @@ export function mergedGateView(
         ],
       };
     case "noProduction":
-      // Production comes with the first release, which Put it live makes; nothing is released
+      // Production comes with the first release, which Put live makes; nothing is released
       // before something is merged. The count may leave out changes outside production's setup,
-      // so HQ's Put it live verdict, not the count, says whether the first release waits.
+      // so HQ's Put live verdict, not the count, says whether the first release waits.
       if (gate.first.kind === "yours")
         return {
           head: FIRST_HEAD,

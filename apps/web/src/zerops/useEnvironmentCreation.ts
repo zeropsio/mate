@@ -3,7 +3,7 @@ import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess"
 /**
  * Stands one environment up in a group — a Mate, a stage or a production — from whatever surface
  * asked for it: the New Mate dialog over any view (`ZeropsNewMateHost`), the projects page's own
- * adds and Put it live. This gathers the inputs — the group's agents, who asked — and makes one
+ * adds and Put live. This gathers the inputs — the group's agents, who asked — and makes one
  * start at HQ; nothing of the setup runs in this tab, and closing it changes nothing.
  *
  * An environment with a Mate is one Create at HQ (`create-birth`): HQ runs its birth as its

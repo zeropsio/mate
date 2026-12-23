@@ -1,5 +1,5 @@
 /**
- * *Put it live*: its two doors and its one sheet, every state.
+ * *Put live*: its two doors and its one sheet, every state.
  *
  * - Default: production's row on the overview card and on the project page, side by side, in each
  *   state its slot holds (`ProductionSlot`), then the place lines a live, outside or empty
@@ -276,16 +276,16 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     name: "Not live, you may not",
     slot: {
       kind: "who-can",
-      reason: "Only the people who may merge this project's changes put it live.",
+      reason: "Only the people who may merge this project's changes release it.",
     },
   },
   {
     name: "Not live, you may ask",
-    slot: { kind: "who-can", reason: "Ana can put it live.", ask: "may" },
+    slot: { kind: "who-can", reason: "Ana can release it.", ask: "may" },
   },
   {
     name: "Not live, you asked",
-    slot: { kind: "who-can", reason: "Ana can put it live.", ask: "asked" },
+    slot: { kind: "who-can", reason: "Ana can release it.", ask: "asked" },
   },
   {
     name: "Nothing merged yet",
@@ -318,7 +318,7 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     slot: {
       kind: "again",
       may: false,
-      reason: "Only the people who may merge this project's changes put it live.",
+      reason: "Only the people who may merge this project's changes release it.",
     },
   },
 ];
@@ -666,7 +666,7 @@ function sheetState(name: string): {
   readonly hold?: string;
   /** HQ's verdict refuses the reader, in its words: no press, who can instead. */
   readonly refusal?: string;
-  /** The doors offer no Put it live though HQ allows it (production's setup file absent). */
+  /** The doors offer no Put live though HQ allows it (production's setup file absent). */
   readonly unoffered?: true;
   readonly process: Omit<PutLiveProcess, "process" | "mayPress" | "parts">;
 } {
@@ -681,7 +681,7 @@ function sheetState(name: string): {
     case "who-can":
       return {
         standing: { kind: "none" },
-        refusal: "Only the people who may merge this project's changes put it live.",
+        refusal: "Only the people who may merge this project's changes release it.",
         process: { setup: { state: "next" }, steps: RELEASE_STEPS_AHEAD, tag: "v0.1.0" },
       };
     case "waiting-other":
@@ -781,7 +781,7 @@ function sheetState(name: string): {
         // Its production was placed before it stopped: HQ offers no second one.
         ...(name === "failed-placed" ? { placed: true, unoffered: true } : {}),
         ...(name === "failed-who-can"
-          ? { refusal: "Only the people who may merge this project's changes put it live." }
+          ? { refusal: "Only the people who may merge this project's changes release it." }
           : {}),
         process: {
           setup: {

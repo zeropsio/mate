@@ -51,7 +51,7 @@ this page adds only what a design needs on top. User-facing words are the
 - **Project without a Mate** (V: **Application**): Its production still runs, so people keep seeing
   it: the menu and Overview's Mine stand it like a project of their own, and its page shows
   Production's live state and address, because people should still see somewhere that its production
-  runs. A deleted Production reads as never offered on the Production screen, with Put it live.
+  runs. A deleted Production reads as never offered on the Production screen, with Put live.
 - **Mate** (V: **Mate**): Has its own Zerops project, its computer and its conversations.
 - **Mate computer** (copy glossary): The name `zcp` appears only in a tooltip.
 - **Task** (V: **Task**): Closes naturally when its work reaches Production.

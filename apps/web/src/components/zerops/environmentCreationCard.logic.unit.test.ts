@@ -63,7 +63,7 @@ it("MN25: A stage submitted from Projects in this account offers Start again whe
 });
 
 // witness: apps/web/src/zerops/useEnvironmentCreation.ts |       named(appId, name); →       void name;
-it("MN467: Each place's add reads its own place's creation from HQ's application.places, also when Projects is mounted again: a Stage being created holds no other Stage nor Production, only its name, which the next Stage skips; a Production being created holds a second Production only, and the project's rename holds every add; breaks: a second Stage sheet offers the name of the one being created and HQ refuses it environment_name_taken, a second Add a Stage waits for the first Stage, or a second Put it live is offered while HQ creates the first (Karel #1372)", () => {
+it("MN467: Each place's add reads its own place's creation from HQ's application.places, also when Projects is mounted again: a Stage being created holds no other Stage nor Production, only its name, which the next Stage skips; a Production being created holds a second Production only, and the project's rename holds every add; breaks: a second Stage sheet offers the name of the one being created and HQ refuses it environment_name_taken, a second Add a Stage waits for the first Stage, or a second Put live is offered while HQ creates the first (Karel #1372)", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   registry.set(accountReadsAtom, {

@@ -14,7 +14,7 @@
  * pushes for the scopes with positions, with no `retry` to ask them; generation 3 reads an
  * application's structure from `structure:<appId>` alone, so `app:<appId>` may leave it out;
  * generation 4 reads its open changes and the reader's asks from `changes:<appId>` alone;
- * generation 5 reads its release offer, the reader's Put it live verdict and its problems from
+ * generation 5 reads its release offer, the reader's Put live verdict and its problems from
  * `releases:<appId>` alone; generation 7 reads a Zerops environment's jobs and an application's
  * rollouts from its `app-deploys` scope alone, navigation carrying the environment's brief;
  * generation 8 reads what runs for a Mate from its `mate-detail` scope alone, navigation's

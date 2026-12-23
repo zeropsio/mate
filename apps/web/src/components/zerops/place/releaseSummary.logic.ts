@@ -37,7 +37,7 @@ export function makersOf(
 export const changesWords = (count: number): string => countWords(count, "change", "changes");
 
 const RELEASE_SUMMARY_WORDS = {
-  first: "First release",
+  first: "Put live",
   /** A Stage that runs what Production runs. */
   same: "Same as Live",
 } as const;
@@ -45,7 +45,7 @@ const RELEASE_SUMMARY_WORDS = {
 /**
  * The next release as Stage's row says it: unread; nothing waits (before anything is live, that it
  * is not live yet; after, that Stage runs the same as Live); or what waits — named by the version
- * its slide makes, or while that is unread First release before anything is live — with how many
+ * its slide makes, or while that is unread Put live before anything is live — with how many
  * changes (none where HQ does not count them) and who made them.
  */
 export type NextReleaseSummary =

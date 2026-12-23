@@ -42,7 +42,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
   // On its way as the Merged gate reads it (`mergedGateOf`): the offer's, else the Work answer's,
   // so no surface offers a second release, or says what one would take, while one runs.
   const inFlight = releaseInFlightOf(release.inFlight, standing?.inFlight, workRelease?.inFlight);
-  // A first Put it live that runs is its release on its way, as the app bar's Release says it.
+  // A first Put live that runs is its release on its way, as the app bar's Release says it.
   const puttingLive = usePutLiveStanding(groupId).kind === "going";
   return {
     ...offerWhileInFlight(release, inFlight, puttingLive),

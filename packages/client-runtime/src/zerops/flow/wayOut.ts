@@ -107,7 +107,7 @@ export function failedDeployWayOut(input: {
 
 /**
  * What a failed deploy's way out is decided over, as every surface that says the failure reads
- * it: a place's Work page, a release's sheet, a Put it live's sheet. Each reads these from the
+ * it: a place's Work page, a release's sheet, a Put live's sheet. Each reads these from the
  * same sources; `wayOutInputOf` alone turns them into the decision's input.
  */
 export interface WayOutFacts {

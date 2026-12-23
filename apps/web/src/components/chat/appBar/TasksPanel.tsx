@@ -353,7 +353,7 @@ function NoWork({
 export interface PanelRelease {
   readonly release: MateBarRelease;
   readonly card: (shown: ReleaseCardShown) => ReactNode;
-  /** Opens what has a sheet of its own: a roll back on its way, a first Put it live. */
+  /** Opens what has a sheet of its own: a roll back on its way, a first Put live. */
   readonly onSheet: (opens: Exclude<ReleaseOpens, { readonly kind: "card" }>) => void;
 }
 

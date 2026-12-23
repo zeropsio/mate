@@ -184,7 +184,7 @@ their environments, placed projects, Mates and open births their members and, as
 stages and productions HQ holds a setup press of and lists no project of yet; the Mates it
 lists in no application (`ungroupedMates`) are the ungrouped ones, but the reader's own Chief it
 marks there, which the menu's header alone draws, also where an application places it. Add
-environment, Put it live and New Mate read their group from it as the menu and the projects page do. Each member is joined by
+environment, Put live and New Mate read their group from it as the menu and the projects page do. Each member is joined by
 project id to the person's Zerops roster, which adds facts and never removes a member. A birth and
 the Mate born of it are one member under one key, the birth's id, from its first frame on. A roster
 project HQ names nowhere is a Platform project. Every order is HQ's own
@@ -365,7 +365,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   `placeLineAtom`. `chipWords` says a chip in one sentence; the web keeps only its dots.
 - The project door's `projectSites` projection is a menu row's one places tag. It names the most
   urgent of the places' lines, HQ's merge deploys on the Stages and HQ's setup, and holds back
-  Production moving while Put it live runs. The row reads it through `shownProjectSitesAtom`.
+  Production moving while Put live runs. The row reads it through `shownProjectSitesAtom`.
   What the tab watched land speaks only while the tag is calm.
 - The client runtime owns the shared Places wording in `placeStandingLine`. `stageLine` owns Stage wording
   and `productionStanding` owns Production wording from the release outcome, requester and
@@ -379,7 +379,7 @@ exceptions. Inside the client runtime `data` imports `zerops` and never the reve
   setup by its operation's tier and publishes its place once the environment is placed.
   A Work row's Production and Stage positions come from HQ's `stands`. For Stage, Work's
   `busy` and `failed` report activity. A matching job can fill in progress or a failure reason.
-- A place sheet over the page it was asked from (`PlaceSheetHost`) owns adding a Stage or Production. Production's one door is its row on the project's card and page, both reading one offer (`productionOffer`) from navigation alone: HQ's Put it live verdict (`putLive`, its words and code), which refuses where production's setup files hold no production and allows beside a production outside Mate, which Put it live replaces. The menu's mark for a first release reads the same verdict. A Stage's _Set up yourself…_ opens the project's own form there. The account's
+- A place sheet over the page it was asked from (`PlaceSheetHost`) owns adding a Stage or Production. Production's one door is its row on the project's card and page, both reading one offer (`productionOffer`) from navigation alone: HQ's Put live verdict (`putLive`, its words and code), which refuses where production's setup files hold no production and allows beside a production outside Mate, which Put live replaces. The menu's mark for a first release reads the same verdict. A Stage's _Set up yourself…_ opens the project's own form there. The account's
   in-flight form submission and HQ's open environment operation hold Add for that application
   across Projects, the sidebar and the project page. Setup cards read progress from HQ navigation.
 - HQ application Work supplies the making, checked and Live memberships, the queued keys and the

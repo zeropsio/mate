@@ -204,7 +204,7 @@ export interface EnvironmentOffers {
   /** The Zerops path alone, where Git setup is offered beside it. */
   readonly zerops?: { readonly stage?: boolean; readonly production: boolean };
   /**
-   * HQ's Put it live verdict where it refuses this reader production: its sentence, naming who can
+   * HQ's Put live verdict where it refuses this reader production: its sentence, naming who can
    * or saying nothing is merged yet, and its code.
    */
   readonly productionRefusal?: { readonly reason: string; readonly code: string } | undefined;
@@ -241,12 +241,12 @@ export interface ApplicationEnvironmentFacts {
 
 /**
  * What production's slot offers the person reading, the one answer both doors draw (the overview
- * card's Production row and the project page's): *Put it live*; who can, where HQ refuses this
- * reader, in its own words (its Put it live verdict's `reason`, navigation's `putLive`); nothing
+ * card's Production row and the project page's): *Put live*; who can, where HQ refuses this
+ * reader, in its own words (its Put live verdict's `reason`, navigation's `putLive`); nothing
  * to put live yet, where that verdict says nothing is merged (`nothing_merged`); or nothing, where
  * production is held or HQ sends no verdict. HQ's verdict alone decides the rest: it refuses where
  * production's setup files hold no production, and allows beside a production outside Mate, which
- * Put it live replaces.
+ * Put live replaces.
  */
 export type ProductionOffer =
   | { readonly kind: "offered" | "none" }
@@ -260,7 +260,7 @@ interface ApplicationEnvironments {
   readonly tiers: ReturnType<typeof heldTiers>;
   /** Whether a stage may be added. */
   readonly stageAddable: boolean;
-  /** What production's slot offers (`ProductionOffer`): *Put it live* is how production is added. */
+  /** What production's slot offers (`ProductionOffer`): *Put live* is how production is added. */
   readonly production: ProductionOffer;
   /** What an absent stage's slot says: not added, or waiting for the recipe to hold it. */
   readonly stageAbsentLine: string;
@@ -342,7 +342,7 @@ export function applicationEnvironments(
   };
 }
 
-/** HQ's Put it live verdict's code where nothing is merged to put live yet. */
+/** HQ's Put live verdict's code where nothing is merged to put live yet. */
 const NOTHING_MERGED = "nothing_merged";
 
 /** Production's slot offers nothing: held, or HQ has not said. */
@@ -350,8 +350,8 @@ export const NO_PRODUCTION_OFFER: ProductionOffer = { kind: "none" };
 
 /**
  * The one rule for production's slot (`ProductionOffer`), over HQ's verdicts alone: none while
- * production is held or HQ has not said; nothing to put live yet where its Put it live verdict
- * says nothing is merged; *Put it live* where it allows the reader; else who can, in HQ's words,
+ * production is held or HQ has not said; nothing to put live yet where its Put live verdict
+ * says nothing is merged; *Put live* where it allows the reader; else who can, in HQ's words,
  * or nothing where HQ sends no verdict.
  */
 export function productionOffer(input: {

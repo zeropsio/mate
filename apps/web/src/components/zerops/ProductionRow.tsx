@@ -1,8 +1,8 @@
 /**
- * Production's row, the one door to *Put it live*, the same on the overview card's Production and
+ * Production's row, the one door to *Put live*, the same on the overview card's Production and
  * the project page's: one line with one slot at its end (`productionSlotOf`). The slot holds, in
- * turn, *Put it live*; who can; nothing to put live yet; the run — its step, a meter and its clock,
- * the row opening the sheet; the release's review; the maker's Continue; *Put it live again*. It
+ * turn, *Put live*; who can; nothing to put live yet; the run — its step, a meter and its clock,
+ * the row opening the sheet; the release's review; the maker's Continue; *Put live again*. It
  * adds nothing under the row, so the card never grows, but for HQ's reason why the reader may not: it
  * stands whole, on a line of its own where the row has no room. Live, outside Mate or made with nothing
  * deployed, production's own line stands instead (`slot.kind === "place"`).
@@ -77,11 +77,11 @@ export function ProductionRowView({
   readonly slot: ProductionSlot;
   readonly density: ProductionRowDensity;
   /**
-   * It stands beside production's own line, which names Production: the row names the run, Put it
+   * It stands beside production's own line, which names Production: the row names the run, Put
    * live, on both doors, so two rows never read as two productions.
    */
   readonly beside?: boolean;
-  /** Opens the sheet: Put it live, again, or the run in it. */
+  /** Opens the sheet: Put live, again, or the run in it. */
   readonly onOpen: () => void;
   readonly onReview: (from: HTMLElement) => void;
   /** The maker's Continue of a run that waits for them; absent for anyone else. */
@@ -92,8 +92,8 @@ export function ProductionRowView({
    */
   readonly continuing?: Pick<OperationPresses, "continue" | "failure" | "line"> | undefined;
   /**
-   * The reader may say production already runs elsewhere: where HQ refuses Put it live or nothing
-   * is merged, the row's *Put it live…* still opens its dialog, whose first question offers that
+   * The reader may say production already runs elsewhere: where HQ refuses Put live or nothing
+   * is merged, the row's *Put live…* still opens its dialog, whose first question offers that
    * way (`PutLiveWays`, Karel 12-20 15:01: one press in one seat in every state). Else the press is
    * held in its seat, its reason beside it; while HQ's verdict is not read, the dialog reads it.
    */
@@ -286,7 +286,7 @@ function rowParts(
         words: WORDS.notLive,
         end: presses.ask?.() ?? (
           <>
-            {/* HQ's own words: its Put it live verdict names who can, or why not. */}
+            {/* HQ's own words: its Put live verdict names who can, or why not. */}
             {presses.quiet(slot.reason)}
             {presses.putLiveHeld()}
           </>

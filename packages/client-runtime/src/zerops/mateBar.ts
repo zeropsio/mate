@@ -131,7 +131,7 @@ export type ReleaseButtonLook =
 
 /**
  * What the Release button opens: the release's card under it (with a `tag`, that release's own),
- * or the sheet of what has no card: a roll back to the release `tag` on its way, a first Put it
+ * or the sheet of what has no card: a roll back to the release `tag` on its way, a first Put
  * live while it runs.
  */
 export type ReleaseOpens =
@@ -246,7 +246,7 @@ export function mateBarRelease(
       // Nobody can tell which merged changes Production has: a number would claim it.
       return { look: "offered", ...says, opens: card, waits: { can: true, count: null } };
     case "noProduction":
-      // HQ's Put it live verdict says the first release is the reader's, whatever the count; with
+      // HQ's Put live verdict says the first release is the reader's, whatever the count; with
       // only the application's own setup merged it is an offer nobody's work waits on.
       if (gate.first.kind === "yours" && !gate.first.empty)
         return {

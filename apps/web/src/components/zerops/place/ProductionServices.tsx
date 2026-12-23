@@ -1,5 +1,5 @@
 /**
- * Production's services in the *Put it live* dialog, under who it is for: one row a service, its
+ * Production's services in the *Put live* dialog, under who it is for: one row a service, its
  * plan in words and what it costs from, opened in place (one at a time) to the few settings a
  * person may change before production is created. What the rows offer is decided by
  * `productionPlan`; this draws it, and the press creates production with it. Fine tuning (database profiles, disk, scaling thresholds) is

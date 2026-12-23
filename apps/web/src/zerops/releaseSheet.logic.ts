@@ -664,7 +664,7 @@ const RUN_AGAIN_TIP = "Builds and deploys the same commit again.";
 
 /**
  * A failed deploy's way out (`failedDeployWayOut`) as the presses of the step that failed, on a
- * release's sheet and a Put it live's alike: Run again says Running again… and holds while asked;
+ * release's sheet and a Put live's alike: Run again says Running again… and holds while asked;
  * Renew key stands where the key's state is said, never on the step.
  */
 export function wayOutStepPresses(

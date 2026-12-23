@@ -1,10 +1,10 @@
 /**
- * The *Put it live* sheet, in the release sheet's anatomy (`WorkCardSheet`, `ProcessLine`): its
+ * The *Put live* sheet, in the release sheet's anatomy (`WorkCardSheet`, `ProcessLine`): its
  * project over its title; who it is for, two tiles with their figures; the reader's step with the
  * press and the sheet's one other answer, *Already live elsewhere…*; then production set up and its
  * first release's steps (build, deploy, check, live), the same rows from ready to live — rings, a
  * spinner, ticks — and under the rule what goes out. Stopped, the step that stopped says why and
- * the press reads *Put it live again* in its slot; live, the address stands where the press stood.
+ * the press reads *Put live again* in its slot; live, the address stands where the press stood.
  */
 import type {
   ProcessPress,

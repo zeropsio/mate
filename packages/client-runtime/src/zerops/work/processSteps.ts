@@ -495,7 +495,7 @@ export interface ReleaseProcess {
 }
 
 /**
- * An application's first *Put it live*: the reader's press, production set up (HQ's `put_live`
+ * An application's first *Put live*: the reader's press, production set up (HQ's `put_live`
  * phases before its release), then its first release's steps in production, from ready to live.
  * The steps stand the same from the press to live: rings, a spinner, then ticks.
  */
@@ -504,7 +504,7 @@ export interface PutLiveProcess {
   /** Who pressed it and when; absent before the press, and after a stop it can be pressed again. */
   readonly started?: { readonly by: ProcessPerson; readonly at: string } | undefined;
   /**
-   * The reader has a press on the run: Put it live, again after it stopped, or, while HQ's run
+   * The reader has a press on the run: Put live, again after it stopped, or, while HQ's run
    * waits on them (`waitsOnReader`), its review or their Continue.
    */
   readonly mayPress: boolean;
@@ -535,7 +535,7 @@ export interface PutLiveProcess {
 }
 
 /**
- * A project's Stage being added, in Put it live's grammar: the reader's press, then the Stage set
+ * A project's Stage being added, in Put live's grammar: the reader's press, then the Stage set
  * up from its setup files (HQ's `environment` operation for tier `stage`). The steps stand the
  * same from the press to done.
  */
@@ -1747,9 +1747,9 @@ function releaseStepViews(
   return [first, ...rest];
 }
 
-/** The words of a Put it live's own steps: production set up, then live at its address. */
+/** The words of a Put live's own steps: production set up, then live at its address. */
 const PUT_LIVE_STEP = {
-  press: "Put it live",
+  press: "Put live",
   started: "Started",
   setup: {
     next: "Set up Production",
@@ -1777,7 +1777,7 @@ function rolloutStepAct(
 }
 
 /**
- * A first Put it live's steps as its sheet draws them: the reader's press (theirs while it is not
+ * A first Put live's steps as its sheet draws them: the reader's press (theirs while it is not
  * pressed, or once it stopped) or who started it, or where it went live once it did; production
  * set up; then its first release's steps in production (`releaseStepViews`' words), its deploy
  * naming the version once it is pressed. A step that stopped says why on its line.
