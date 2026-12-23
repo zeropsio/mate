@@ -909,10 +909,22 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const nobody = whoLivesHere.kind === "nobody";
   // The person's other Mates their messages name with `@`: one matcher for the list, none in a
   // crewmate's conversation, where `@` names none.
+  const personWords = useMemo(
+    () =>
+      rows.flatMap((row) =>
+        row.kind === "queued-message"
+          ? [row.queuedMessage.prompt]
+          : row.kind === "message" && row.message.role === "user"
+            ? [row.message.text]
+            : [],
+      ),
+    [rows],
+  );
   const mentionableMates = useMentionableMates(
     mate?.projectId,
     crew === null,
     activeThreadEnvironmentId,
+    personWords,
   );
   const mateMentions = useMemo(() => mateMentionMatcher(mentionableMates), [mentionableMates]);
   const speaker = useMemo(

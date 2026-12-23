@@ -104,9 +104,9 @@ export function useMentionedDesigns(
   environmentId: EnvironmentId | null,
   reading: boolean,
 ): { readonly designs: ReadonlyArray<MentionedDesign>; readonly guide: string | null } {
-  const read = useDesigns(environmentId);
+  const read = useDesigns(reading ? environmentId : null);
   const list = useMemo(() => designListView(read), [read]);
-  const known = !reading || list.state !== "known" ? NO_DESIGNS : list.designs;
+  const known = list.state !== "known" ? NO_DESIGNS : list.designs;
   const paths = useMemo(() => known.map((design) => design.path), [known]);
   const files = useDesignsRead(environmentId, paths);
   const designs = useMemo(
@@ -371,7 +371,7 @@ export function usePointedDesign(
   environmentId: EnvironmentId | null,
   path: string | null,
 ): MentionedDesign | null {
-  const read = useDesigns(environmentId);
+  const read = useDesigns(path === null ? null : environmentId);
   const list = useMemo(() => designListView(read), [read]);
   const listed =
     path === null || list.state !== "known"

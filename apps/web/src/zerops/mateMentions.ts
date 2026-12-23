@@ -19,6 +19,11 @@ import { standsAsWord } from "@t3tools/shared/proseWord";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useContext, useEffect, useMemo } from "react";
 
+import {
+  composerDraftWords,
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "../composerDraftStore";
 import { workspaceQuery } from "../state/workspace";
 import { useAccountOrgId, useProjection } from "./accountData";
 import { peerAskWhy } from "./peerAskWords";
@@ -26,12 +31,17 @@ import { peerAskWhy } from "./peerAskWords";
 export type { MentionableMate };
 
 const NONE: ReadonlyArray<MentionableMate> = [];
+const NO_WORDS: ReadonlyArray<string> = [];
 const NO_MATES = Atom.make(NONE);
 
 type Faces = Readonly<Record<string, MateDrawnFace>>;
 const NO_FACES = Atom.make<Faces>({});
 const matePeers = workspaceQuery("matePeers");
 const NO_PEERS = Atom.make<ZeropsMatePeersResult>({ read: "silent" });
+/** Whether a Mate's colleagues are needed: somebody types, or a message names a stranger. */
+const peersWanted = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(false).pipe(Atom.keepAlive, Atom.withLabel(`mate-peers-wanted:${environmentId}`)),
+);
 
 /** A colleague's Mate HQ names without a face here: neutral until navigation places it. */
 const UNKNOWN_FACE = { tint: "slate", shape: "squircle" } as const satisfies Pick<
@@ -80,21 +90,28 @@ export function withPeers(
 /**
  * The Mates a conversation of the Mate of `ownProjectId` names: the person's own, then its
  * colleagues' Mates as that Mate's server hears them from HQ (`environmentId`, the conversation's
- * Mate); none where `offered` is false.
+ * Mate) once somebody types or `words` name somebody else; none where `offered` is false.
  */
 export function useMentionableMates(
   ownProjectId: string | undefined,
   offered: boolean,
   environmentId?: EnvironmentId | null,
+  words: ReadonlyArray<string> = NO_WORDS,
 ): ReadonlyArray<MentionableMate> {
   const orgId = useAccountOrgId();
   const mates = useProjection(mentionableMates, orgId, NO_MATES);
   const identities = useProjection(mateFaces, orgId, NO_FACES);
+  const strangerNamed = useMemo(() => {
+    const matcher = mateMentionMatcher(mates);
+    return offered && words.some((text) => namesUnknownMate(text, matcher));
+  }, [mates, offered, words]);
+  useMatePeersFor(environmentId, strangerNamed);
   const peersAtom = useMemo(
     () =>
       !offered || environmentId == null || ownProjectId === undefined
         ? NO_PEERS
         : Atom.make((get) => {
+            if (!get(peersWanted(environmentId))) return { read: "silent" } as const;
             const result = get(matePeers({ environmentId, input: {} }));
             return AsyncResult.isSuccess(result) ? result.value : ({ read: "silent" } as const);
           }),
@@ -113,13 +130,31 @@ export function useMentionableMates(
 /**
  * Asks HQ again who this Mate may name as the `@` menu opens (`open`): an owner's change of who may
  * ask, or an HQ silent a moment ago, reads at the next `@`. The list held stays until it answers;
- * a conversation that reads no colleagues asks nothing.
+ * a conversation that reads no colleagues asks nothing. The first ask is the list's own.
  */
-export function useMatePeersReadAgain(environmentId: EnvironmentId, open: boolean): void {
+export function useMatePeersReadAgain(
+  environmentId: EnvironmentId,
+  open: boolean,
+  draft: ComposerThreadTarget,
+): void {
   const registry = useContext(RegistryContext);
   useEffect(() => {
-    if (open) registry.refresh(matePeers({ environmentId, input: {} }));
+    if (!open) return;
+    if (registry.get(peersWanted(environmentId)))
+      registry.refresh(matePeers({ environmentId, input: {} }));
+    else registry.set(peersWanted(environmentId), true);
   }, [environmentId, open, registry]);
+  // Asked with the first word, so the colleagues stand in the list when an `@` follows it.
+  const written = useComposerDraftStore((store) => composerDraftWords(store, draft).trim() !== "");
+  useMatePeersFor(environmentId, written);
+}
+
+/** Has the colleagues' Mates read once they are `needed`. */
+function useMatePeersFor(environmentId: EnvironmentId | null | undefined, needed: boolean): void {
+  const registry = useContext(RegistryContext);
+  useEffect(() => {
+    if (needed && environmentId != null) registry.set(peersWanted(environmentId), true);
+  }, [environmentId, needed, registry]);
 }
 
 /** What the `@` menu says beside a Mate's name: its project; for a colleague's, whose it is and why it waits. */
@@ -237,6 +272,17 @@ export function findMateMentions(
     found.push({ start, end, source: match[0], mates });
   }
   return found;
+}
+
+const NAME_TOKEN = /@(?:"[^"\n]+"|[\p{L}\p{N}][\p{L}\p{N}_-]*)/gu;
+
+/** Whether `text` names with `@` somebody `matcher` does not know; a path or an address names nobody. */
+export function namesUnknownMate(text: string, matcher: MateMentionMatcher | null): boolean {
+  if (!text.includes("@")) return false;
+  const known = new Set(findMateMentions(text, matcher).map((piece) => piece.start));
+  for (const { index, 0: token } of text.matchAll(NAME_TOKEN))
+    if (!known.has(index) && standsAsWord(text, index, index + token.length)) return true;
+  return false;
 }
 
 /**

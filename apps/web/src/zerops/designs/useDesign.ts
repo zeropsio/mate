@@ -447,7 +447,7 @@ export function useDesign(
     },
     [environmentId, root, workspace],
   );
-  const list = useDesigns(environmentId);
+  const list = useDesigns(path === null ? null : environmentId);
   const pages = useMemo(() => {
     const view = designListView(list);
     return view.state === "known" && view.pages;

@@ -1263,7 +1263,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // A crewmate `@` (the lead's chat) offers files after the crewmates, so it
   // searches them as a file `@` does.
   const isPathTrigger = composerTriggerKind === "path" || composerTriggerKind === "crewmate";
-  useMatePeersReadAgain(environmentId, isPathTrigger);
+  useMatePeersReadAgain(environmentId, isPathTrigger, composerDraftTarget);
   const pathTriggerQuery = isPathTrigger ? (composerTrigger?.query ?? "") : "";
   const workspaceEntries = useComposerPathSearch({
     environmentId,
