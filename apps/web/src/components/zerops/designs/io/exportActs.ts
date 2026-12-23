@@ -513,6 +513,9 @@ export async function siteOf(store: DesignSessionStore): Promise<{
   const tailwind = await designFileAsData(designTailwindUrl());
   if (tailwind === null) throw new Error("Tailwind could not be put in the folder.");
   const viewer = await designViewer();
+  // The pictures and fonts the screens name, by their names in the design, as data.
+  const own = new Map<string, string>();
+  const theirs = new Map<string, string>();
   // Three screens drawn at a time: each is a page of its own to lay out and compile.
   const drawn: SiteScreen[] = Array.from({ length: screens.length });
   let next = 0;
@@ -524,9 +527,6 @@ export async function siteOf(store: DesignSessionStore): Promise<{
       }
     }),
   );
-  // The pictures and fonts the screens name, by their names in the design, as data.
-  const own = new Map<string, string>();
-  const theirs = new Map<string, string>();
   async function drawSite(screen: string): Promise<SiteScreen> {
     // The page Play runs, as the folder runs it: the press runtime is the folder's own.
     const composed = await pageWithFilesInside(session, screen, {
