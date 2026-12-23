@@ -323,6 +323,15 @@ export function DesignPanel(props: DesignPanelProps) {
   const [acting, setActing] = useState<{ readonly path: string; readonly act: DesignAct } | null>(
     null,
   );
+  const mayAct = list.state === "known" && list.home !== null && uses;
+  // The open design has the same acts from its own canvas as from its card in the list.
+  const hostActs = useMemo(
+    () =>
+      mayAct && path !== null
+        ? { ...screenFile, designAct: (act: DesignAct) => setActing({ path, act }) }
+        : screenFile,
+    [mayAct, path, screenFile],
+  );
 
   // A design is called by its design.json name wherever it is said: its tab, its chip.
   const listed = (at: string) =>
@@ -752,7 +761,7 @@ export function DesignPanel(props: DesignPanelProps) {
                     }}
                     onBringBack={bringOpenBack}
                     readPast={readPast}
-                    screenFile={screenFile}
+                    hostActs={hostActs}
                     onPoint={point}
                     onShown={() => {
                       if (asked !== null) useDesignReveal.getState().settle(asked.at);
@@ -813,11 +822,7 @@ export function DesignPanel(props: DesignPanelProps) {
                 : undefined
             }
             onOpen={openDesign}
-            onAct={
-              list.state === "known" && list.home !== null && uses
-                ? (at, act) => setActing({ path: at, act })
-                : undefined
-            }
+            onAct={mayAct ? (at, act) => setActing({ path: at, act }) : undefined}
             onStart={uses ? start : undefined}
             fromApp={props.codeFolder !== null}
             system={system}

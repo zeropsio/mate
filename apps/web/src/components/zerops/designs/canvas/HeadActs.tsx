@@ -6,14 +6,7 @@
  * line of its own would push everything under the name down each time. With the column hidden the
  * same acts are in the thing's own menu and in ⌘P.
  */
-import {
-  ComponentIcon,
-  EllipsisIcon,
-  HammerIcon,
-  PlayIcon,
-  SmartphoneIcon,
-  SparklesIcon,
-} from "lucide-react";
+import { EllipsisIcon, HammerIcon, PlayIcon, SmartphoneIcon, SparklesIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -26,7 +19,7 @@ import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { AppThemeLine, useAppTheme } from "../system/AppTheme";
 import { KeepVersion, useVersionsSelected } from "../versions/KeepVersion";
 import type { PhonePageAsk } from "../versions/usePhonePage";
-import { actById } from "./canvasActs";
+import { actById, type CanvasActHost } from "./canvasActs";
 import { useCanvasAsk, useCanvasMate } from "./canvasAsk";
 import { Tip } from "./Tip";
 
@@ -123,17 +116,39 @@ export function PhoneSign({ phone }: { readonly phone: PhonePageAsk | null }) {
   );
 }
 
+/** What the head's dots offer first, by what is in hand: nothing chosen is the design itself. */
+const MORE_OF = {
+  none: ["design-rename", "design-duplicate", "design-delete"],
+  screens: ["duplicate", "rename", "delete"],
+  nodes: ["duplicate", "make-component"],
+} as const;
+
 /**
- * The rest of what can be done with the thing in hand, at its name's end: making it a component
- * (as its right press and ⌥⌘K do) and building a part of a screen as a page of the app. Nothing
- * where there is nothing more.
+ * The rest of what can be done with the thing in hand, at its name's end: the design itself, a
+ * page or a part of one duplicated, renamed, deleted or made a component, as their right press and
+ * keys do, and building a part of a screen as a page of the app. Nothing where there is nothing
+ * more.
  */
-export function HeadMore({ onBuild }: { readonly onBuild: (() => void) | undefined }) {
+export function HeadMore({
+  designAct,
+  onBuild,
+}: {
+  readonly designAct: CanvasActHost["designAct"];
+  readonly onBuild: (() => void) | undefined;
+}) {
   const store = useDesignSessionStore();
   const part = useDesignSession((s) => s.selection.kind === "nodes");
-  const make = actById("make-component");
-  const makes = useDesignSession((s) => make?.can(s) === true);
-  if (!part || (!onBuild && !makes)) return null;
+  const host = { designAct };
+  const offered = useDesignSession((s) =>
+    MORE_OF[s.selection.kind]
+      .filter((id) => {
+        const act = actById(id);
+        return act !== undefined && act.offered?.(host, s) !== false && act.can(s);
+      })
+      .join(" "),
+  );
+  const builds = part && onBuild !== undefined;
+  if (offered === "" && !builds) return null;
   return (
     <Menu>
       <Tip label="More">
@@ -142,19 +157,20 @@ export function HeadMore({ onBuild }: { readonly onBuild: (() => void) | undefin
         </MenuTrigger>
       </Tip>
       <MenuPopup align="end" side="bottom">
-        {make && makes ? (
-          <MenuItem onClick={() => make.run(store, {})}>
-            <ComponentIcon aria-hidden />
-            {make.name}
-            {make.keys ? <MenuShortcut>{make.keys}</MenuShortcut> : null}
-          </MenuItem>
-        ) : null}
-        {onBuild ? (
-          <MenuItem onClick={onBuild}>
-            <HammerIcon aria-hidden />
-            Build this
-          </MenuItem>
-        ) : null}
+        {offered
+          .split(" ")
+          .flatMap((id) => actById(id) ?? [])
+          .map((act) => (
+            <MenuItem
+              key={act.id}
+              onClick={() => act.run(store, host)}
+              {...(act.id.endsWith("delete") ? { variant: "destructive" as const } : {})}
+            >
+              {act.name}
+              {act.keys ? <MenuShortcut>{act.keys}</MenuShortcut> : null}
+            </MenuItem>
+          ))}
+        {builds ? <MenuItem onClick={onBuild}>Build this</MenuItem> : null}
       </MenuPopup>
     </Menu>
   );

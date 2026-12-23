@@ -186,8 +186,11 @@ export interface DesignCanvasProps {
   readonly playing?: Playing | undefined;
   /** Drawn in the canvas's world beside the screens, reading the same session: the app's pages. */
   readonly beside?: ReactNode;
-  /** A screen's file, as its menu offers it: opened in the Files tab, or a link to it copied. */
-  readonly screenFile?: Pick<CanvasActHost, "openFile" | "copyLink"> | undefined;
+  /**
+   * What the app around the canvas does for its menus: a screen's file opened in the Files tab, a
+   * link to it copied, and the design itself renamed, duplicated or deleted.
+   */
+  readonly hostActs?: Pick<CanvasActHost, "openFile" | "copyLink" | "designAct"> | undefined;
   /** While nothing is drawn yet and the Mate is at work on it: "Opal is starting". */
   readonly starting?: string | undefined;
   /**
@@ -237,7 +240,7 @@ export function DesignCanvas({
   playing,
   room,
   agent,
-  screenFile,
+  hostActs,
   session,
   heights,
   onStands,
@@ -315,7 +318,7 @@ export function DesignCanvas({
               look={look}
               onOpen={onOpen}
               agent={agent}
-              screenFile={screenFile}
+              hostActs={hostActs}
               source={source}
               starting={starting}
               tailwindUrl={tailwindUrl}
@@ -395,7 +398,7 @@ function CanvasStage({
   onStopHand,
   room,
   agent,
-  screenFile,
+  hostActs,
   starting,
   viewed,
   onStands,
@@ -411,7 +414,7 @@ function CanvasStage({
   readonly onStopHand: DesignCanvasProps["onStopHand"];
   readonly room: DesignCanvasProps["room"];
   readonly agent: DesignCanvasProps["agent"];
-  readonly screenFile: DesignCanvasProps["screenFile"];
+  readonly hostActs: DesignCanvasProps["hostActs"];
   readonly source: DesignSource;
   readonly tailwindUrl: string;
   readonly inspector: ReactNode;
@@ -841,7 +844,7 @@ function CanvasStage({
           ask: onAsk,
           find: () => findLayer(store),
           agent,
-          ...screenFile,
+          ...hostActs,
         }}
         stage={stage}
       />
@@ -937,7 +940,7 @@ function CanvasStage({
             <>
               {picture}
               <PhoneSign phone={phone} />
-              <HeadMore onBuild={onBuild} />
+              <HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
             </>
           }
           onClose={() => setPropertiesOpen(false)}
@@ -1248,7 +1251,7 @@ function PropertiesColumn({
           <div className="flex h-7 items-center gap-1">
             {selected ? <SelectionName /> : <DesignName />}
             {/* Its sign ends on the line every field under it ends on. */}
-            {selected ? <span className="-me-1.25 flex shrink-0">{more}</span> : null}
+            <span className="-me-1.25 flex shrink-0 empty:hidden">{more}</span>
           </div>
           {selected ? acts : null}
         </header>

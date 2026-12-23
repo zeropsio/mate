@@ -408,7 +408,7 @@ const canvasOf = (
     mate: MATE,
     me: DREW.dana,
   },
-  screenFile: { openFile: ignore, copyLink: ignore },
+  hostActs: { openFile: ignore, copyLink: ignore },
   sign: (
     <DesignSign
       name={name}

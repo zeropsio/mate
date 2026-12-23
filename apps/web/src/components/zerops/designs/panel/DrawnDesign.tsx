@@ -55,8 +55,8 @@ export interface DrawnDesignProps {
   /** The place a sent chip asks for, until `onShown`. */
   readonly asked: PointedPlace | null;
   readonly onShown: () => void;
-  /** A screen's file, as the canvas's menu offers it (`DesignCanvasProps.screenFile`). */
-  readonly screenFile?: DesignCanvasProps["screenFile"];
+  /** What the app does for the canvas's menus (`DesignCanvasProps.hostActs`). */
+  readonly hostActs?: DesignCanvasProps["hostActs"];
   /** Hands the panel the canvas's session, for what its head adds to the design. */
   readonly onSession?: ((session: DesignSessionStore) => void) | undefined;
   /** A session this design's canvas had before (`DesignCanvasProps.session`). */
@@ -143,7 +143,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
       session={props.session}
       heights={props.heights}
       onStands={props.onStands}
-      screenFile={props.screenFile}
+      hostActs={props.hostActs}
       source={source}
       starting={props.starting}
       tailwindUrl={designTailwindUrl()}

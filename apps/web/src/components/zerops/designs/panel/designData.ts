@@ -74,7 +74,7 @@ export function useDesignFiles(
 export function useScreenFileActs(
   threadRef: ScopedThreadRef,
   design: string | null,
-): DesignCanvasProps["screenFile"] {
+): DesignCanvasProps["hostActs"] {
   const root = useDesignRoot(threadRef.environmentId);
   return useMemo(
     () =>

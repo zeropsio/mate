@@ -75,7 +75,7 @@ import {
   wordsChangedHere,
   wordsEverywhere,
 } from "./instanceSets";
-import { copyScreens } from "./screenCopies";
+import { addScreen, copyScreens } from "./screenCopies";
 import { focusCanvas, focusProperties, focusProperty, stageOf } from "./canvasFocus";
 
 /** What the canvas's host does for an act it cannot do itself. */
@@ -93,6 +93,8 @@ export interface CanvasActHost {
   readonly openFile?: ((file: string) => void) | undefined;
   /** Copies a link that opens the conversation with this screen in view. */
   readonly copyLink?: ((file: string) => void) | undefined;
+  /** Renames, duplicates or deletes the open design itself; absent for one who only looks. */
+  readonly designAct?: ((act: "rename" | "duplicate" | "delete") => void) | undefined;
 }
 
 export type CanvasActGroup =
@@ -1753,6 +1755,33 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     },
   },
   {
+    id: "design-rename",
+    name: "Rename the design",
+    group: "Screens",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (host) => host.designAct !== undefined,
+    run: (_store, host) => host.designAct?.("rename"),
+  },
+  {
+    id: "design-duplicate",
+    name: "Duplicate the design",
+    group: "Screens",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (host) => host.designAct !== undefined,
+    run: (_store, host) => host.designAct?.("duplicate"),
+  },
+  {
+    id: "design-delete",
+    name: "Delete the design",
+    group: "Screens",
+    keys: null,
+    can: (session) => session.mayEdit,
+    offered: (host) => host.designAct !== undefined,
+    run: (_store, host) => host.designAct?.("delete"),
+  },
+  {
     id: "tidy",
     name: "Tidy up screens",
     group: "Screens",
@@ -1785,6 +1814,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
       const picked = session.selection;
       if (picked.kind === "nodes") session.edit(picked.screen, instanceResets(session));
     },
+  },
+  {
+    id: "new-screen",
+    name: "New screen",
+    group: "Screens",
+    keys: null,
+    can: (session) => session.mayEdit,
+    run: (store) => addScreen(store),
   },
   {
     id: "new-page",

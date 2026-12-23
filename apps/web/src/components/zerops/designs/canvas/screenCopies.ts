@@ -82,6 +82,23 @@ export function newScreenAt(
   return file;
 }
 
+/**
+ * An empty desktop screen at the end of the design's last row, in sight and in hand: the menu's
+ * own way to a page drawn by hand, beside the frame drawn on the ground.
+ */
+export function addScreen(store: DesignSessionStore): void {
+  const session = store.getState();
+  const boxes = session.screens.flatMap((screen) => {
+    const place = session.places.get(screen);
+    return place ? [{ ...place, height: session.heights.get(screen) ?? place.height }] : [];
+  });
+  const y = Math.max(0, ...boxes.map((box) => box.y));
+  const row = boxes.filter((box) => box.y + box.height > y);
+  const end = row.length === 0 ? 0 : Math.max(...row.map((box) => box.x + box.width)) + COPY_GAP;
+  const box = { x: end, y, width: 1440, height: 900 };
+  if (newScreenAt(store, box) !== null) store.getState().see([box]);
+}
+
 /** A screen's file under the name its copy gets (`Home 2`). */
 const copyText = (text: string, named: string) => {
   const escaped = named.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
@@ -111,6 +128,7 @@ export function copyScreens(
   const files: FileChange[] = [];
   const places = new Map<string, Point>();
   const copies: string[] = [];
+  const boxes: Box[] = [];
   /** Past the last screen (or copy) standing level with this height: free room in its row. */
   const rowEnd = (y: number, height: number) => {
     let end = -Infinity;
@@ -138,10 +156,13 @@ export function copyScreens(
     files.push(created(session.files, file, copyText(text, named)));
     places.set(file, { x: Math.round(where.x), y: Math.round(where.y) });
     copies.push(file);
+    boxes.push({ x: where.x, y: where.y, width: place.width, height });
   }
   if (copies.length === 0) return [];
   session.changeDesign({ files: [...files, placesChange(places)] });
   session.select({ kind: "screens", screens: copies });
+  // Put at its row's end by us, it may stand past the edge or under a card: it comes into sight.
+  if (at === undefined) store.getState().see(boxes);
   return copies;
 }
 

@@ -185,8 +185,8 @@ const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
 ];
 
 const NOTHING_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
+  ["new-screen", "new-page", "design-duplicate"],
   ["zoom-fit", "tidy", "layers"],
-  ["new-page"],
 ];
 
 /** The selected screens onto another page of the design, or a new one. */
