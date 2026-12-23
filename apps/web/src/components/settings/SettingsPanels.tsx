@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveX, SlidersHorizontalIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveX, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -35,20 +35,24 @@ import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgro
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
 import { APP_COMMIT, APP_VERSION } from "../../branding";
-import { readAppearanceModePreference, useTheme } from "../../hooks/useTheme";
+import {
+  readAppearanceModePreference,
+  type ThemePreferenceMode,
+  useTheme,
+} from "../../hooks/useTheme";
+import { getThemeColorsForAppearance, ZEROPS_THEME } from "@t3tools/shared/themePalettes";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { expressClientId } from "../express/expressSdk";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { askConfirm } from "../../confirmDialog";
 import { readLocalApi } from "../../localApi";
-import { isMacPlatform } from "../../lib/utils";
+import { cn, isMacPlatform } from "../../lib/utils";
 import { useProjects } from "../../state/entities";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { EmptyState } from "../ui/empty";
 import { Loading } from "../ui/loading";
-import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -67,7 +71,6 @@ import {
   isMonospaceFamily,
   resolveDefaultFamilyLabel,
   resolveTerminalFontPreference,
-  resolveTerminalFontSizePreference,
   typographyAdvancedPreference,
 } from "../../appearanceFonts";
 import { CodeFontPreview, PromptFontPreview, TerminalFontPreview } from "./SettingsFontPreviews";
@@ -83,7 +86,6 @@ import {
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Slider } from "../ui/slider";
 import { Switch } from "../ui/switch";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   backgroundActivityOverrideSettings,
@@ -100,8 +102,13 @@ import {
   SettingsPageContainer,
   SettingsRow,
   SettingsSection,
+  useSettingsSearchTarget,
   useSettingsSearchTargetId,
 } from "./settingsLayout";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { MessageBubble } from "../ui/message-bubble";
+import { Radio, RadioGroup } from "../ui/radio-group";
+import { Row } from "../ui/row";
 import { SettingsChoice, type SettingsOption } from "./settingsParts";
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -182,17 +189,17 @@ export function useSettingsRestore(onRestored?: () => void) {
 
   const changedSettingLabels = useMemo(
     () => [
-      ...(appearanceMode !== "system" ? ["Color scheme"] : []),
+      ...(appearanceMode !== "system" ? ["Light or dark"] : []),
       ...(settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast
         ? ["Contrast"]
         : []),
-      ...(settings.glassOpacity !== DEFAULT_UNIFIED_SETTINGS.glassOpacity ? ["Glass opacity"] : []),
+      ...(settings.glassOpacity !== DEFAULT_UNIFIED_SETTINGS.glassOpacity ? ["Glass"] : []),
       ...(settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme
-        ? ["Diff colors"]
+        ? ["Added and removed lines"]
         : []),
       ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat ? ["Time"] : []),
       ...(settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut ? ["Send with"] : []),
-      ...(settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? ["Word wrap"] : []),
+      ...(settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? ["Wrap long lines"] : []),
       ...getChangedTypographySettingLabels(settings),
       ...(settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
         ? ["Hide whitespace in changes"]
@@ -441,166 +448,283 @@ function BackgroundActivityAdvancedDialog({
   );
 }
 
-const COLOR_SCHEMES = [
-  { mode: "system", label: "System" },
+const LOOKS = [
+  { mode: "system", label: "As your system" },
   { mode: "light", label: "Light" },
   { mode: "dark", label: "Dark" },
-] as const;
+] as const satisfies ReadonlyArray<{ readonly mode: ThemePreferenceMode; readonly label: string }>;
+
+const LOOK_INKS = {
+  light: getThemeColorsForAppearance(ZEROPS_THEME, "light"),
+  dark: getThemeColorsForAppearance(ZEROPS_THEME, "dark"),
+} as const;
+
+const MINI_FACES = ["sky", "amber", "olive", "rose", "violet"] as const;
+
+/**
+ * Mate itself, small, in one appearance's own colours whatever the page wears: its menu with the
+ * capsule at the top, faces with their two lines, a conversation and the box you write in.
+ */
+function MiniMate({ look }: { readonly look: "light" | "dark" }) {
+  const ink = LOOK_INKS[look];
+  if (ink === null) return null;
+  return (
+    <svg
+      aria-hidden="true"
+      className="block size-full"
+      preserveAspectRatio="xMidYMid slice"
+      viewBox="0 0 264 150"
+    >
+      <rect fill={ink.canvas} height="150" width="264" />
+      <rect fill={ink.sidebar} height="150" width="86" />
+      <rect fill={ink.updateSurface} height="13" rx="6.5" width="34" x="8" y="8" />
+      <rect fill={ink.update} height="7" rx="2" width="6" x="13" y="11" />
+      <circle cx="28" cy="14.5" fill="var(--zerops-mate-tint-sand)" r="4.5" />
+      {MINI_FACES.map((tint, at) => (
+        <g key={tint} transform={`translate(0 ${String(32 + at * 23)})`}>
+          <rect fill={`var(--zerops-mate-tint-${tint})`} height="12" rx="4.5" width="12" x="9" />
+          <rect
+            fill={ink.text}
+            height="3"
+            opacity="0.8"
+            rx="1.5"
+            width={[30, 26, 34, 22, 28][at]}
+            x="27"
+            y="1.5"
+          />
+          <rect
+            fill={ink.mutedForeground}
+            height="3"
+            opacity="0.45"
+            rx="1.5"
+            width={[46, 42, 38, 48, 36][at]}
+            x="27"
+            y="7.5"
+          />
+        </g>
+      ))}
+      <rect fill={ink.messageSurface} height="16" rx="6" width="74" x="172" y="24" />
+      <rect
+        fill={ink.mutedForeground}
+        height="3"
+        opacity="0.45"
+        rx="1.5"
+        width="56"
+        x="181"
+        y="30.5"
+      />
+      {[54, 63, 72].map((y, at) => (
+        <rect
+          fill={ink.text}
+          height="3"
+          key={y}
+          opacity="0.62"
+          rx="1.5"
+          width={[118, 104, 66][at]}
+          x="104"
+          y={y}
+        />
+      ))}
+      <rect fill={ink.surface} height="26" rx="7" stroke={ink.border} width="142" x="104" y="112" />
+      <rect
+        fill={ink.mutedForeground}
+        height="3"
+        opacity="0.45"
+        rx="1.5"
+        width="60"
+        x="113"
+        y="121"
+      />
+      <circle cx="235" cy="125" fill={ink.text} r="6" />
+    </svg>
+  );
+}
+
+/** The system's look: light on its left, dark on a diagonal to its right. */
+const SYSTEM_SPLIT = { clipPath: "polygon(58% 0, 100% 0, 100% 100%, 42% 100%)" } as const;
+
+/** Light, dark or as the system: one radio group, each choice drawn as Mate in that look. */
+function LookChoice() {
+  const { appearanceMode, setAppearanceMode } = useTheme();
+  const { id, title } = searchableSetting("color-scheme");
+  const targetRef = useSettingsSearchTarget<HTMLDivElement>(id);
+  return (
+    <RadioGroup
+      aria-label={title}
+      id={id}
+      layout="row"
+      onValueChange={(next) => {
+        const picked = LOOKS.find((look) => look.mode === next);
+        if (picked === undefined || setAppearanceMode(picked.mode)) return;
+        noticeDoor.add(
+          noticeDoor.stacked({
+            type: "error",
+            title: "Couldn’t save the look",
+            description: "Try again.",
+          }),
+        );
+      }}
+      ref={targetRef}
+      tabIndex={-1}
+      value={appearanceMode}
+    >
+      {LOOKS.map((look) => (
+        <label className="group/look grid min-w-0 cursor-pointer gap-2.5" key={look.mode}>
+          <span
+            className={cn(
+              "relative block aspect-video overflow-hidden rounded-card transition-shadow duration-150 ease-out-strong",
+              appearanceMode === look.mode
+                ? "ring-2 ring-primary"
+                : "ring-1 ring-border group-hover/look:ring-foreground/30",
+            )}
+          >
+            {look.mode === "system" ? (
+              <>
+                <MiniMate look="light" />
+                <span className="absolute inset-0" style={SYSTEM_SPLIT}>
+                  <MiniMate look="dark" />
+                </span>
+              </>
+            ) : (
+              <MiniMate look={look.mode} />
+            )}
+          </span>
+          <Text className="flex min-w-0 items-center gap-2" variant="heading">
+            <Radio value={look.mode} />
+            <span className="truncate">{look.label}</span>
+          </Text>
+        </label>
+      ))}
+    </RadioGroup>
+  );
+}
+
+/**
+ * What the rows under it change, drawn by the app's own parts: the person's message, an answer and
+ * a change in the diff panel's renderer, so contrast, the diff's colours and the fonts show here as
+ * everywhere.
+ */
+function AppearanceSample() {
+  return (
+    <div className="flex flex-col gap-4 px-5 py-5">
+      <div className="flex justify-end ps-16">
+        <MessageBubble>Say hello by name on the start page.</MessageBubble>
+      </div>
+      <p className="m-0 text-prose text-foreground">
+        Done. It greets people by their first name and falls back to “Hello” when there is none.
+      </p>
+      {/* The diff renders a beat after the page: its room is held so nothing under it moves. */}
+      <div className="min-h-32">
+        <CodeFontPreview />
+      </div>
+    </div>
+  );
+}
+
+const DIFF_CHOICES: ReadonlyArray<SettingsOption<UnifiedSettings["diffColorScheme"]>> = [
+  { value: "red-green", label: "Green and red" },
+  { value: "blue-orange", label: "Blue and orange" },
+];
+
+/** A slider and its value in figures, the value read out with it. */
+function PercentSlider({
+  id,
+  label,
+  min,
+  max,
+  value,
+  onChange,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly min: number;
+  readonly max: number;
+  readonly value: number;
+  readonly onChange: (value: number) => void;
+}) {
+  return (
+    <div className="flex w-full items-center gap-3 sm:w-60">
+      <Slider
+        aria-label={label}
+        className="min-w-0 flex-1"
+        id={id}
+        max={max}
+        min={min}
+        onValueChange={onChange}
+        step={5}
+        value={value}
+      />
+      <Text className="w-10 shrink-0 text-end" render={<output htmlFor={id} />} variant="meta">
+        {value} %
+      </Text>
+    </div>
+  );
+}
 
 export function AppearanceSettingsPanel() {
-  const { appearanceMode, setAppearanceMode } = useTheme();
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
   return (
     <SettingsPageContainer>
-      <SettingsSection id="appearance" title="Appearance">
-        <SettingsRow
-          {...searchableSetting("color-scheme")}
-          description="Light, dark, or the same as your system."
-          control={
-            <ToggleGroup
-              aria-label="Color scheme"
-              onValueChange={(next) => {
-                const picked = COLOR_SCHEMES.find((scheme) => scheme.mode === next[0]);
-                if (picked === undefined || setAppearanceMode(picked.mode)) return;
-                noticeDoor.add(
-                  noticeDoor.stacked({
-                    type: "error",
-                    title: "Couldn’t save the color scheme",
-                    description: "Try again.",
-                  }),
-                );
-              }}
-              value={[appearanceMode]}
-              variant="segmented"
-            >
-              {COLOR_SCHEMES.map((scheme) => (
-                <Toggle key={scheme.mode} value={scheme.mode}>
-                  {scheme.label}
-                </Toggle>
-              ))}
-            </ToggleGroup>
-          }
-        />
-
+      <LookChoice />
+      <SettingsGroup title="Try it here">
+        <AppearanceSample />
         <SettingsRow
           {...searchableSetting("setting-appearance-contrast")}
-          description="Adjust the contrast of colors and borders across the interface."
-          resetAction={
-            settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast ? (
-              <SettingResetButton
-                label="contrast"
-                onClick={() =>
-                  updateSettings({
-                    appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
-                  })
-                }
-              />
-            ) : null
-          }
+          resetAction={resetTo(
+            settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
+            "contrast",
+            () =>
+              updateSettings({ appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast }),
+          )}
           control={
-            <div className="flex w-full items-center gap-3 sm:w-52">
-              <span className="flex w-12 shrink-0 justify-center">
-                <Badge count render={<output htmlFor="appearance-contrast" />}>
-                  {settings.appearanceContrast}%
-                </Badge>
-              </span>
-              <Slider
-                aria-label="Contrast"
-                className="min-w-0 flex-1"
-                id="appearance-contrast"
-                max={MAX_APPEARANCE_CONTRAST}
-                min={MIN_APPEARANCE_CONTRAST}
-                onValueChange={(appearanceContrast) => updateSettings({ appearanceContrast })}
-                step={5}
-                value={settings.appearanceContrast}
-              />
-            </div>
+            <PercentSlider
+              id="appearance-contrast"
+              label="Contrast"
+              max={MAX_APPEARANCE_CONTRAST}
+              min={MIN_APPEARANCE_CONTRAST}
+              onChange={(appearanceContrast) => updateSettings({ appearanceContrast })}
+              value={settings.appearanceContrast}
+            />
           }
         />
-
         <SettingsRow
           {...searchableSetting("setting-glass-opacity")}
-          description="Control how transparent glass surfaces are. Higher values make the notices and tabs on the composer more solid."
-          resetAction={
-            settings.glassOpacity !== DEFAULT_UNIFIED_SETTINGS.glassOpacity ? (
-              <SettingResetButton
-                label="glass opacity"
-                onClick={() =>
-                  updateSettings({ glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity })
-                }
-              />
-            ) : null
-          }
+          description="The notices and tabs over the box you write in"
+          resetAction={resetTo(
+            settings.glassOpacity !== DEFAULT_UNIFIED_SETTINGS.glassOpacity,
+            "glass",
+            () => updateSettings({ glassOpacity: DEFAULT_UNIFIED_SETTINGS.glassOpacity }),
+          )}
           control={
-            <div className="flex w-full items-center gap-3 sm:w-52">
-              <span className="flex w-12 shrink-0 justify-center">
-                <Badge count render={<output htmlFor="glass-opacity" />}>
-                  {settings.glassOpacity}%
-                </Badge>
-              </span>
-              <Slider
-                aria-label="Glass opacity"
-                className="min-w-0 flex-1"
-                id="glass-opacity"
-                max={MAX_GLASS_OPACITY}
-                min={MIN_GLASS_OPACITY}
-                onValueChange={(glassOpacity) => updateSettings({ glassOpacity })}
-                step={5}
-                value={settings.glassOpacity}
-              />
-            </div>
+            <PercentSlider
+              id="glass-opacity"
+              label="Glass"
+              max={MAX_GLASS_OPACITY}
+              min={MIN_GLASS_OPACITY}
+              onChange={(glassOpacity) => updateSettings({ glassOpacity })}
+              value={settings.glassOpacity}
+            />
           }
         />
         <SettingsRow
           {...searchableSetting("diff-color-scheme")}
-          description="Choose colors for additions and deletions, including change counts."
-          resetAction={
-            settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme ? (
-              <SettingResetButton
-                label="diff colors"
-                onClick={() =>
-                  updateSettings({ diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme })
-                }
-              />
-            ) : null
-          }
+          resetAction={resetTo(
+            settings.diffColorScheme !== DEFAULT_UNIFIED_SETTINGS.diffColorScheme,
+            "added and removed lines",
+            () => updateSettings({ diffColorScheme: DEFAULT_UNIFIED_SETTINGS.diffColorScheme }),
+          )}
           control={
-            <div className="w-full sm:w-40">
-              <Select
-                value={settings.diffColorScheme}
-                onValueChange={(value) => {
-                  if (value === "red-green" || value === "blue-orange")
-                    updateSettings({ diffColorScheme: value });
-                }}
-              >
-                <SelectTrigger size="sm" className="w-full min-w-0" aria-label="Diff colors">
-                  <span
-                    aria-hidden="true"
-                    className={
-                      settings.diffColorScheme === "blue-orange"
-                        ? "flex shrink-0 flex-row-reverse gap-1"
-                        : "flex shrink-0 gap-1"
-                    }
-                  >
-                    <span className="size-2 rounded-full bg-diff-deletion" />
-                    <span className="size-2 rounded-full bg-diff-addition" />
-                  </span>
-                  <SelectValue>
-                    {settings.diffColorScheme === "blue-orange" ? "Blue & orange" : "Red & green"}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup align="end" alignItemWithTrigger={false}>
-                  <SelectItem value="red-green">Red & green (default)</SelectItem>
-                  <SelectItem value="blue-orange">Blue & orange</SelectItem>
-                </SelectPopup>
-              </Select>
-            </div>
+            <SettingsChoice
+              label="Added and removed lines"
+              onChange={(diffColorScheme) => updateSettings({ diffColorScheme })}
+              options={DIFF_CHOICES}
+              value={settings.diffColorScheme}
+            />
           }
         />
-      </SettingsSection>
-
-      <TypographySection />
+        <TypeRows />
+      </SettingsGroup>
     </SettingsPageContainer>
   );
 }
@@ -625,14 +749,13 @@ function useFontDefaultFamilies() {
   };
 }
 
-function InterfaceFontRow({ preview }: { preview?: ReactNode }) {
+function InterfaceFontRow() {
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
   const defaults = useFontDefaultFamilies();
   return (
     <FontFamilySettingsRow
       {...searchableSetting("interface-font")}
-      description="Everything outside code blocks and the terminal."
       defaultFamily={defaults.sans}
       defaultValue={DEFAULT_UNIFIED_SETTINGS.fontFamilySans}
       value={settings.fontFamilySans}
@@ -644,14 +767,13 @@ function InterfaceFontRow({ preview }: { preview?: ReactNode }) {
         })
       }
       size={{
-        label: "Interface font size",
+        label: "Size of words",
         min: MIN_INTERFACE_FONT_SIZE,
         max: MAX_INTERFACE_FONT_SIZE,
         value: settings.fontSizeInterface,
         defaultValue: DEFAULT_UNIFIED_SETTINGS.fontSizeInterface,
         onChange: (fontSizeInterface) => updateSettings({ fontSizeInterface }),
       }}
-      {...(preview !== undefined ? { preview } : {})}
     />
   );
 }
@@ -663,7 +785,7 @@ function PromptFontRow() {
   return (
     <FontFamilySettingsRow
       {...searchableSetting("prompt-font")}
-      description="Only the box you write prompts in. Mono works well here."
+      description="Mono works well here"
       defaultFamily={defaults.interfaceFamily}
       defaultValue={DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer}
       value={settings.fontFamilyComposer}
@@ -675,7 +797,7 @@ function PromptFontRow() {
         })
       }
       size={{
-        label: "Prompt font size",
+        label: "Size in the writing box",
         min: MIN_PROMPT_FONT_SIZE,
         max: MAX_PROMPT_FONT_SIZE,
         value: settings.fontSizePrompt,
@@ -687,23 +809,15 @@ function PromptFontRow() {
   );
 }
 
-function CodeFontRow({
-  title,
-  description = "Code blocks, diffs, and file previews.",
-  preview,
-}: {
-  title?: string;
-  description?: string;
-  preview?: ReactNode;
-}) {
+/** Code's font; the terminal's too until More about type gives the terminal its own. */
+function CodeFontRow({ ownTerminal }: { readonly ownTerminal: boolean }) {
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
   const defaults = useFontDefaultFamilies();
   return (
     <FontFamilySettingsRow
       {...searchableSetting("code-font")}
-      {...(title !== undefined ? { title } : {})}
-      description={description}
+      {...(ownTerminal ? { title: "Code" } : {})}
       defaultFamily={defaults.code}
       defaultValue={DEFAULT_UNIFIED_SETTINGS.fontFamilyCode}
       value={settings.fontFamilyCode}
@@ -716,14 +830,13 @@ function CodeFontRow({
       }
       requireMonospace
       size={{
-        label: "Code font size",
+        label: "Size of code",
         min: MIN_CODE_FONT_SIZE,
         max: MAX_CODE_FONT_SIZE,
         value: settings.fontSizeCode,
         defaultValue: DEFAULT_UNIFIED_SETTINGS.fontSizeCode,
         onChange: (fontSizeCode) => updateSettings({ fontSizeCode }),
       }}
-      preview={preview ?? <CodeFontPreview />}
     />
   );
 }
@@ -735,7 +848,6 @@ function TerminalFontRow() {
   return (
     <FontFamilySettingsRow
       {...searchableSetting("terminal-font")}
-      description="Terminal output, independent from code blocks and diffs."
       defaultFamily={defaults.code}
       defaultValue={DEFAULT_UNIFIED_SETTINGS.fontFamilyTerminal}
       value={settings.fontFamilyTerminal}
@@ -748,7 +860,7 @@ function TerminalFontRow() {
       }
       requireMonospace
       size={{
-        label: "Terminal font size",
+        label: "Size in the terminal",
         min: MIN_TERMINAL_FONT_SIZE,
         max: MAX_TERMINAL_FONT_SIZE,
         value: settings.fontSizeTerminal,
@@ -776,22 +888,17 @@ function FontSmoothingRow() {
   return (
     <SettingsRow
       {...searchableSetting("font-smoothing")}
-      description="Render text with thinner grayscale anti-aliasing instead of macOS's heavier default."
-      resetAction={
-        settings.fontSmoothing !== DEFAULT_UNIFIED_SETTINGS.fontSmoothing ? (
-          <SettingResetButton
-            label="font smoothing"
-            onClick={() =>
-              updateSettings({ fontSmoothing: DEFAULT_UNIFIED_SETTINGS.fontSmoothing })
-            }
-          />
-        ) : null
-      }
+      description="Thinner strokes than the Mac's own"
+      resetAction={resetTo(
+        settings.fontSmoothing !== DEFAULT_UNIFIED_SETTINGS.fontSmoothing,
+        "lighter letters",
+        () => updateSettings({ fontSmoothing: DEFAULT_UNIFIED_SETTINGS.fontSmoothing }),
+      )}
       control={
         <Switch
+          aria-label="Lighter letters"
           checked={settings.fontSmoothing}
           onCheckedChange={(checked) => updateSettings({ fontSmoothing: Boolean(checked) })}
-          aria-label="Font smoothing"
         />
       }
     />
@@ -804,76 +911,26 @@ function WordWrapRow() {
   return (
     <SettingsRow
       {...searchableSetting("word-wrap")}
-      description="Wrap long lines in code blocks, tables, diffs, and file previews by default."
-      resetAction={
-        settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap ? (
-          <SettingResetButton
-            label="word wrapping"
-            onClick={() => updateSettings({ wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap })}
-          />
-        ) : null
-      }
+      description="Code, tables, changes and files"
+      resetAction={resetTo(
+        settings.wordWrap !== DEFAULT_UNIFIED_SETTINGS.wordWrap,
+        "wrap long lines",
+        () => updateSettings({ wordWrap: DEFAULT_UNIFIED_SETTINGS.wordWrap }),
+      )}
       control={
         <Switch
+          aria-label="Wrap long lines"
           checked={settings.wordWrap}
           onCheckedChange={(checked) => updateSettings({ wordWrap: Boolean(checked) })}
-          aria-label="Wrap code, tables, diffs, and file previews by default"
         />
       }
     />
   );
 }
 
-function FontSettingsGroup() {
-  return (
-    <>
-      <InterfaceFontRow />
-      <PromptFontRow />
-      <CodeFontRow />
-      <TerminalFontRow />
-      <FontSmoothingRow />
-    </>
-  );
-}
-
-/**
- * The two-font view: one sans, one monospace. The prompt follows the
- * interface font and the terminal follows the monospace font, so the demos
- * under each row show every surface the choice reaches.
- */
-function SimpleFontRows() {
-  const settings = usePrimarySettings();
-  return (
-    <>
-      <InterfaceFontRow preview={<PromptFontPreview />} />
-      <CodeFontRow
-        title="Monospace font"
-        description="Code blocks, diffs, file previews, and the terminal."
-        preview={
-          <>
-            <CodeFontPreview />
-            <TerminalFontPreview
-              family={resolveTerminalFontPreference({
-                advanced: false,
-                code: settings.fontFamilyCode,
-                terminal: settings.fontFamilyTerminal,
-              })}
-              size={resolveTerminalFontSizePreference({
-                advanced: false,
-                code: settings.fontSizeCode,
-                terminal: settings.fontSizeTerminal,
-              })}
-            />
-          </>
-        }
-      />
-    </>
-  );
-}
-
 // Font smoothing only renders on macOS, so a search jump to it elsewhere
-// must not flip the section - the target would never mount to be scrolled to.
-const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
+// must not unfold the type rows: the target would never mount to be scrolled to.
+const MORE_ABOUT_TYPE_TARGET_IDS: ReadonlySet<string> = new Set([
   "prompt-font",
   "terminal-font",
   ...(typeof navigator !== "undefined" && isMacPlatform(navigator.platform)
@@ -882,42 +939,58 @@ const ADVANCED_TYPOGRAPHY_TARGET_IDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The two-font view by default - one sans, one monospace, each cascading to
- * every surface it reaches - with an Advanced switch in the section header
- * that reveals the per-surface override rows. The choice persists locally,
- * and a settings-search jump to an override row flips Advanced on so the
- * target exists to scroll to.
+ * The fonts: words, and code with the terminal, in sight; More about type unfolds in place the
+ * writing box and the terminal with fonts of their own (the terminal then no longer follows code)
+ * and the Mac's lighter letters. Unfolded stays unfolded on this device, and a search jump to a row
+ * inside unfolds it so the row is there to land on.
  */
-function TypographySection() {
-  const [advanced, setAdvanced] = typographyAdvancedPreference.useValue();
+function TypeRows() {
+  const [ownFonts, setOwnFonts] = typographyAdvancedPreference.useValue();
   const searchTargetId = useSettingsSearchTargetId();
-  // Flip Advanced on once per search jump so the hidden target can mount and
-  // scroll; tracking the handled id lets the user turn it back off without
-  // the still-set target immediately re-expanding the section.
-  const lastExpandedTargetRef = useRef<string | null>(null);
+  // Unfold once per search jump; the handled id lets the person fold it again without the
+  // still-set target unfolding it at once.
+  const lastUnfoldedTargetRef = useRef<string | null>(null);
   useEffect(() => {
-    if (searchTargetId === null || !ADVANCED_TYPOGRAPHY_TARGET_IDS.has(searchTargetId)) return;
-    if (lastExpandedTargetRef.current === searchTargetId) return;
-    lastExpandedTargetRef.current = searchTargetId;
-    setAdvanced(true);
-  }, [searchTargetId, setAdvanced]);
+    if (searchTargetId === null || !MORE_ABOUT_TYPE_TARGET_IDS.has(searchTargetId)) return;
+    if (lastUnfoldedTargetRef.current === searchTargetId) return;
+    lastUnfoldedTargetRef.current = searchTargetId;
+    setOwnFonts(true);
+  }, [searchTargetId, setOwnFonts]);
   return (
-    <SettingsSection
-      title="Typography"
-      headerAction={
-        <Text className="flex cursor-pointer items-center gap-2" render={<label />} variant="label">
-          Advanced
-          <Switch
-            checked={advanced}
-            onCheckedChange={(checked) => setAdvanced(Boolean(checked))}
-            aria-label="Show advanced typography settings"
-          />
-        </Text>
-      }
-    >
-      {advanced ? <FontSettingsGroup /> : <SimpleFontRows />}
+    <>
+      <InterfaceFontRow />
+      <CodeFontRow ownTerminal={ownFonts} />
       <WordWrapRow />
-    </SettingsSection>
+      <Collapsible onOpenChange={(open) => setOwnFonts(open)} open={ownFonts}>
+        <div className="px-2.5 py-1">
+          <CollapsibleTrigger
+            nativeButton={false}
+            render={
+              <Row
+                control={
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className="size-4 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-180 motion-reduce:transition-none"
+                  />
+                }
+                controlStays
+                line="The writing box and the terminal each with a font of their own"
+                lineWraps
+                pressable
+                title="More about type"
+              />
+            }
+          />
+        </div>
+        <CollapsiblePanel>
+          <List edges="top">
+            <PromptFontRow />
+            <TerminalFontRow />
+            <FontSmoothingRow />
+          </List>
+        </CollapsiblePanel>
+      </Collapsible>
+    </>
   );
 }
 
@@ -936,7 +1009,7 @@ function FontFamilySettingsRow({
 }: {
   id?: string;
   title: string;
-  description: string;
+  description?: string;
   /** What an unset preference renders as, e.g. "Menlo". */
   defaultFamily: string;
   /** The persisted family value supplied by the unified settings defaults. */
@@ -1109,11 +1182,11 @@ function FontFamilySettingsRow({
     <SettingsRow
       {...(id !== undefined ? { id } : {})}
       title={title}
-      description={description}
+      {...(description === undefined ? {} : { description })}
       resetAction={resetAction}
       control={control}
     >
-      {preview}
+      {preview === undefined ? null : <div className="px-2.5 pb-2">{preview}</div>}
     </SettingsRow>
   );
 }
@@ -1147,16 +1220,8 @@ function TokenStreamingWarningDialog({
   );
 }
 
-/** A row's way back to its default, shown only while its value differs. */
-function ResetTo({
-  label,
-  changed,
-  onReset,
-}: {
-  readonly label: string;
-  readonly changed: boolean;
-  readonly onReset: () => void;
-}) {
+/** A row's way back to its default, there only while its value differs. */
+function resetTo(changed: boolean, label: string, onReset: () => void): ReactNode {
   return changed ? <SettingResetButton label={label} onClick={onReset} /> : null;
 }
 
@@ -1189,15 +1254,11 @@ export function GeneralSettingsPanel() {
       <SettingsGroup title="Writing to a Mate">
         <SettingsRow
           {...searchableSetting("send-shortcut")}
-          resetAction={
-            <ResetTo
-              changed={settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut}
-              label="send with"
-              onReset={() =>
-                updateSettings({ sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut })
-              }
-            />
-          }
+          resetAction={resetTo(
+            settings.sendShortcut !== DEFAULT_UNIFIED_SETTINGS.sendShortcut,
+            "send with",
+            () => updateSettings({ sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut }),
+          )}
           control={
             <SettingsChoice
               label="Send with"
@@ -1209,13 +1270,11 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("follow-up-behavior")}
-          resetAction={
-            <ResetTo
-              changed={settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps}
-              label="a message while it works"
-              onReset={() => updateSettings({ followUps: DEFAULT_UNIFIED_SETTINGS.followUps })}
-            />
-          }
+          resetAction={resetTo(
+            settings.followUps !== DEFAULT_UNIFIED_SETTINGS.followUps,
+            "a message while it works",
+            () => updateSettings({ followUps: DEFAULT_UNIFIED_SETTINGS.followUps }),
+          )}
           control={
             <SettingsChoice
               label="A message while it works"
@@ -1228,19 +1287,14 @@ export function GeneralSettingsPanel() {
         <SettingsRow
           {...searchableSetting("skills-in-slash-menu")}
           description="Always there when you type $"
-          resetAction={
-            <ResetTo
-              changed={
-                settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu
-              }
-              label="skills in the / menu"
-              onReset={() =>
-                updateSettings({
-                  showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
-                })
-              }
-            />
-          }
+          resetAction={resetTo(
+            settings.showSkillsInSlashMenu !== DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
+            "skills in the / menu",
+            () =>
+              updateSettings({
+                showSkillsInSlashMenu: DEFAULT_UNIFIED_SETTINGS.showSkillsInSlashMenu,
+              }),
+          )}
           control={
             <Switch
               aria-label="Skills in the / menu"
@@ -1256,19 +1310,14 @@ export function GeneralSettingsPanel() {
       <SettingsGroup title="Reading">
         <SettingsRow
           {...searchableSetting("response-streaming")}
-          resetAction={
-            <ResetTo
-              changed={
-                settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode
-              }
-              label="answers appear"
-              onReset={() =>
-                updateSettings({
-                  responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
-                })
-              }
-            />
-          }
+          resetAction={resetTo(
+            settings.responseStreamingMode !== DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
+            "answers appear",
+            () =>
+              updateSettings({
+                responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
+              }),
+          )}
           control={
             <>
               <SettingsChoice
@@ -1298,15 +1347,11 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("time-format")}
-          resetAction={
-            <ResetTo
-              changed={settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat}
-              label="time"
-              onReset={() =>
-                updateSettings({ timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat })
-              }
-            />
-          }
+          resetAction={resetTo(
+            settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat,
+            "time",
+            () => updateSettings({ timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat }),
+          )}
           control={
             <SettingsChoice
               label="Time"
@@ -1318,19 +1363,14 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("hide-whitespace-changes")}
-          resetAction={
-            <ResetTo
-              changed={
-                settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace
-              }
-              label="hide whitespace in changes"
-              onReset={() =>
-                updateSettings({
-                  diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
-                })
-              }
-            />
-          }
+          resetAction={resetTo(
+            settings.diffIgnoreWhitespace !== DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
+            "hide whitespace in changes",
+            () =>
+              updateSettings({
+                diffIgnoreWhitespace: DEFAULT_UNIFIED_SETTINGS.diffIgnoreWhitespace,
+              }),
+          )}
           control={
             <Switch
               aria-label="Hide whitespace in changes"
@@ -1347,13 +1387,9 @@ export function GeneralSettingsPanel() {
         <SettingsRow
           {...searchableSetting("background-activity")}
           {...(setByHand ? { description: "Set by hand" } : {})}
-          resetAction={
-            <ResetTo
-              changed={canResetBackgroundActivity}
-              label="check in the background"
-              onReset={() => updateSettings(resetBackgroundActivitySettings())}
-            />
-          }
+          resetAction={resetTo(canResetBackgroundActivity, "check in the background", () =>
+            updateSettings(resetBackgroundActivitySettings()),
+          )}
           control={
             <>
               <Tooltip>
@@ -1386,20 +1422,15 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...searchableSetting("provider-update-checks")}
-          resetAction={
-            <ResetTo
-              changed={
-                settings.enableProviderUpdateChecks !==
-                DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks
-              }
-              label="look for newer coding agents"
-              onReset={() =>
-                updateSettings({
-                  enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
-                })
-              }
-            />
-          }
+          resetAction={resetTo(
+            settings.enableProviderUpdateChecks !==
+              DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
+            "look for newer coding agents",
+            () =>
+              updateSettings({
+                enableProviderUpdateChecks: DEFAULT_UNIFIED_SETTINGS.enableProviderUpdateChecks,
+              }),
+          )}
           control={
             <Switch
               aria-label="Look for newer coding agents"
@@ -1415,13 +1446,9 @@ export function GeneralSettingsPanel() {
       <SettingsGroup title="The menu">
         <SettingsRow
           {...searchableSetting("menu-order")}
-          resetAction={
-            <ResetTo
-              changed={projectOrder.order !== DEFAULT_PROJECT_ORDER}
-              label="Mates by"
-              onReset={() => projectOrder.choose(DEFAULT_PROJECT_ORDER, readMenuProjectOrder())}
-            />
-          }
+          resetAction={resetTo(projectOrder.order !== DEFAULT_PROJECT_ORDER, "Mates by", () =>
+            projectOrder.choose(DEFAULT_PROJECT_ORDER, readMenuProjectOrder()),
+          )}
           control={
             <SettingsChoice
               label="Mates by"

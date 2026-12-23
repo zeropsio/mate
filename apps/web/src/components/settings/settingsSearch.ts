@@ -69,9 +69,9 @@ export function settingsPageOffered(
 export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "color-scheme",
-    title: "Color scheme",
+    title: "Light or dark",
     to: "/settings/appearance",
-    searchTerms: ["dark light system mode theme appearance"],
+    searchTerms: ["color scheme dark light system mode theme appearance look"],
   },
   {
     // Prefixed because the slider control already owns the `appearance-contrast` id.
@@ -82,44 +82,53 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     // Prefixed because the slider control already owns the `glass-opacity` id.
     id: "setting-glass-opacity",
-    title: "Glass opacity",
+    title: "Glass",
     to: "/settings/appearance",
+    searchTerms: ["glass opacity transparent notices tabs"],
   },
   {
     id: "diff-color-scheme",
-    title: "Diff colors",
+    title: "Added and removed lines",
     to: "/settings/appearance",
-    searchTerms: ["red green blue orange additions deletions changes counts palette colorblind"],
+    searchTerms: [
+      "diff colors red green blue orange additions deletions changes counts palette colorblind",
+    ],
   },
   {
     id: "interface-font",
-    title: "Interface font",
+    title: "Words",
     to: "/settings/appearance",
-  },
-  {
-    id: "prompt-font",
-    title: "Prompt font",
-    to: "/settings/appearance",
+    searchTerms: ["interface font size typography"],
   },
   {
     id: "code-font",
-    title: "Code font",
+    title: "Code and terminal",
     to: "/settings/appearance",
-  },
-  {
-    id: "terminal-font",
-    title: "Terminal font",
-    to: "/settings/appearance",
-  },
-  {
-    id: "font-smoothing",
-    title: "Font smoothing",
-    to: "/settings/appearance",
+    searchTerms: ["code font monospace mono size typography"],
   },
   {
     id: "word-wrap",
-    title: "Word wrap",
+    title: "Wrap long lines",
     to: "/settings/appearance",
+    searchTerms: ["word wrap code tables diffs files"],
+  },
+  {
+    id: "prompt-font",
+    title: "Writing box",
+    to: "/settings/appearance",
+    searchTerms: ["prompt font composer size typography"],
+  },
+  {
+    id: "terminal-font",
+    title: "Terminal",
+    to: "/settings/appearance",
+    searchTerms: ["terminal font monospace size typography"],
+  },
+  {
+    id: "font-smoothing",
+    title: "Lighter letters",
+    to: "/settings/appearance",
+    searchTerms: ["font smoothing antialiasing thin mac"],
   },
   {
     id: "notify-me-here",
