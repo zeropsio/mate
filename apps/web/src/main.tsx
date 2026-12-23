@@ -14,14 +14,12 @@ import {
 } from "./lib/windowControlsOverlay";
 import { AppRoot } from "./AppRoot";
 import { keepBootFrame, rememberBootPageOnLeave } from "./zerops/bootFrame";
-import { warmAppChunksAfterSettling } from "./lib/appChunks";
 import { appBasePath } from "./basePath";
 import { keepChatLinkCode } from "./zerops/chatLinkCode";
 import { githubReturn } from "./components/zerops/github/githubReturn";
 import { markOpens } from "./zerops/openMarks";
+import { fetchCodeInOrder } from "./firstScreenCode";
 import { hearBrowserErrors, hearCaughtRender } from "./zerops/browserErrors";
-import { preloadChatView } from "./components/ChatViewBoundary";
-import { preloadMateStage } from "./components/zerops/MateLinkStageLazy";
 import { appShellWorkerMode, startAppShellWorker } from "./appShell/appShellClient";
 import { pathToOpen } from "./appShell/bell.logic";
 import { isHostedStaticApp } from "./hostedPairing";
@@ -44,43 +42,14 @@ hearBrowserErrors(() => router.state.matches.at(-1)?.routeId);
 // Each conversation open, timed from here to its painted messages, for HQ's open line.
 markOpens(router);
 
-// Once the first frame has painted, load conversation code on every address, the Mate's page every
-// menu door passes on its way to a conversation (420 ms on production, Pepa, loaded at the press), and
-// the project's Board and settings, which every conversation's pill opens in one press: without their code here the
-// press shows an empty pane while it loads (637 ms on production, t1 chat -> Board). The route
-// chunks carry no Mate data; their guards and loaders still run only when a person navigates there.
-// A dev server serves that code as about 700 modules, one request each: there they load when used.
-if (!import.meta.env.DEV)
-  window.requestAnimationFrame(() => {
-    window.requestAnimationFrame(() => {
-      const preload = () => {
-        preloadMateStage();
-        preloadChatView();
-        for (const id of [
-          "/_chat",
-          "/_chat/draft/$draftId",
-          "/_chat/mate/$projectId",
-          "/_chat/group/$groupId/board",
-          "/_chat/group/$groupId/settings",
-        ] as const) {
-          void router.loadRouteChunk(router.routesById[id])?.catch(() => undefined);
-        }
-      };
-      if (typeof window.requestIdleCallback === "function")
-        window.requestIdleCallback(preload, { timeout: 2_000 });
-      else window.setTimeout(preload, 0);
-    });
-  });
+// A dev server serves code as its modules, one request each, on the page's one connection: there it
+// loads when used.
+if (!import.meta.env.DEV) fetchCodeInOrder(router);
 
 if (isElectron) {
   syncDocumentElectronPlatformClasses(navigator.platform);
   syncDocumentWindowControlsOverlayClass();
 }
-
-// The surfaces of what the person opened load once the page settles (`appChunks.ts`). A dev
-// server serves each surface as its modules, one request each, on the page's one connection: there a
-// surface loads when opened.
-if (!import.meta.env.DEV) warmAppChunksAfterSettling();
 
 // The hosted client's worker keeps its page for offline loads and its chunks for open tabs
 // (`appShell/appShellClient.ts`).

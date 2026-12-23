@@ -26,6 +26,7 @@ import { buildHasRoom, DESIGN_HARNESS_PASS } from "./scripts/designHarnessPass.t
 import { pageModulesPlugin } from "./scripts/pageModules.ts";
 import { realChangesPlugin } from "./scripts/realChanges.ts";
 import { cacheReactCompiler } from "./scripts/reactCompilerCache.ts";
+import { startupScriptPlugin } from "./scripts/startupScript.ts";
 
 import { normalizeBasePath } from "@t3tools/shared/basePath";
 import { DEV_PROXIED_PATH_PREFIXES } from "@t3tools/shared/devProxy";
@@ -862,6 +863,9 @@ export default defineConfig(({ command, mode }) => {
             writesPage: harnessBuild,
           })),
       ...(base === "/" ? [pageModulesPlugin()] : []),
+      ...(harnessBuild
+        ? []
+        : [startupScriptPlugin(NodePath.resolve(import.meta.dirname, "../.."))]),
       // Without room, the harness pass is a process of its own after this build (`build:harness`).
       ...(designHarness === "beside" && !harnessBuild && buildHasRoom
         ? [designHarnessBesidePlugin()]

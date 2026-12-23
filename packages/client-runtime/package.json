@@ -409,6 +409,10 @@
       "types": "./src/zerops/mcpFinished.ts",
       "default": "./src/zerops/mcpFinished.ts"
     },
+    "./data/crewHome": {
+      "types": "./src/data/projections/crewHome.ts",
+      "default": "./src/data/projections/crewHome.ts"
+    },
     "./data/agentContext": {
       "types": "./src/data/projections/agentContext.ts",
       "default": "./src/data/projections/agentContext.ts"

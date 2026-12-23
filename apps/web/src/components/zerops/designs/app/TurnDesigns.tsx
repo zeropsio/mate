@@ -45,6 +45,7 @@ import type { DesignLibrary } from "../source";
 import { useDesignReveal } from "../panel/designReveal";
 import { useDesignOn } from "../panel/useDesignOn";
 import { ScreenPicture } from "../panel/ScreenPicture";
+import { touchesDesigns, type DrawnFile } from "./drawnFiles.logic";
 import {
   SHEET_LINE_GAP,
   SHEET_GAP,
@@ -52,11 +53,9 @@ import {
   hasDrawing,
   laySheets,
   sheetsOf,
-  touchesDesigns,
   turnDesigns,
   writtenSoFar,
   type DesignSheets,
-  type DrawnFile,
   type TurnDesign,
 } from "./turnDesigns.logic";
 import { namedHover } from "../versions/namedInReply";

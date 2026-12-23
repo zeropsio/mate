@@ -22,7 +22,7 @@
  * facts from outside it, each undefined while unread — a row stays as the run
  * left it until its fact is known.
  */
-import { pagesDrawn } from "../zerops/designs/app/turnDesigns.logic";
+import { pagesDrawn } from "../zerops/designs/app/drawnFiles.logic";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {

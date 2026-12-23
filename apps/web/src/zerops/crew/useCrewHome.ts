@@ -4,19 +4,22 @@
  * parsed by the shared format (`parseCrewHome`), and written back file by
  * file — an editor sends only the files it changed, then reads them again.
  */
-import type { CrewCommand, CrewFiles } from "@t3tools/contracts";
-import { crewHome } from "@t3tools/client-runtime/data";
+import { useAtomValue } from "@effect/atom-react";
+import type { CrewCommand, CrewFiles, EnvironmentId } from "@t3tools/contracts";
+import { crewHome, crewmatesOfMate } from "@t3tools/client-runtime/data/crewHome";
 import {
   CREW_HOME_FILE,
   CREWMATES_FILE,
   renderCrewHome,
   type CrewDefinition,
   type CrewDefinitionIssue,
+  type MateCrewmate,
 } from "@t3tools/shared/crewHome";
 import { useCallback, useMemo } from "react";
 
 import { crewHomeWritten } from "./crewHome";
-import type { UseCrewCommand } from "./useCrewCommand";
+import { crewFilesAtom } from "./crewCommands";
+import { UNREAD_FILES, type UseCrewCommand } from "./useCrewCommand";
 
 export interface CrewHomeRead {
   /** `null` while reading, or when the read failed (the command's error says why). */
@@ -83,4 +86,22 @@ export function useCrewHome(
     save,
     reload,
   };
+}
+
+/**
+ * The Mate's crewmates (`crewmates.yaml`), which every crew's files carry, as `crewId`'s files read
+ * them; `null` while unread or for no crew to read them from. A new crew the page holds has no files
+ * on the Mate: it reads them through a crew that stands.
+ */
+export function useMateCrewmates(
+  environmentId: EnvironmentId | null,
+  crewId: string | null,
+): ReadonlyArray<MateCrewmate> | null {
+  return crewmatesOfMate(
+    useAtomValue(
+      environmentId === null || crewId === null
+        ? UNREAD_FILES
+        : crewFilesAtom(environmentId)(crewId),
+    ),
+  );
 }

@@ -64,7 +64,8 @@ import {
 } from "./timelineContext";
 import { useTimelineRowReading } from "./timelineRowReads";
 import { TurnDesigns } from "../zerops/designs/app/TurnDesigns";
-import { isDesignPage, touchesDesigns } from "../zerops/designs/app/turnDesigns.logic";
+import { touchesDesigns } from "../zerops/designs/app/drawnFiles.logic";
+import { isDesignPage } from "../zerops/designs/app/turnDesigns.logic";
 import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import { useTurnThread } from "../zerops/designs/app/turnThread";
 

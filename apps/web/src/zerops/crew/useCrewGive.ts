@@ -19,22 +19,11 @@
 import { crewHoldOf } from "@t3tools/client-runtime/zerops/crew/crews";
 import type { BoardOffers } from "@t3tools/client-runtime/data";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
-import type {
-  CrewCommand,
-  CrewFiles,
-  CrewSnapshot,
-  EnvironmentId,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { CrewCommand, CrewSnapshot, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { HqPutTaskRequest, HqTakeTaskRequest } from "@t3tools/shared/hqIntake";
-import {
-  CREW_BRIEF_FILE,
-  CREW_HOME_FILE,
-  parseCrewHome,
-  renderCrewHome,
-} from "@t3tools/shared/crewHome";
 import { useMemo } from "react";
 
+import { neededFile } from "../../lib/staleChunk";
 import { useMateOfEnvironment } from "../accountEnvironments";
 import { useBoardOffers, useMateMainConversation } from "../useBoardTasks";
 import { taskNotStarted } from "@t3tools/client-runtime/zerops/work/taskWork";
@@ -47,7 +36,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useMateAppId } from "../useTaskSession";
 import { useMateTakesCrews } from "./useMateMakesCrews";
 import { crewCommands } from "./crewCommands";
-import { withBrief } from "./crewHome";
 import type { CrewFailureCause, CrewRequests, UseCrewCommand } from "./useCrewCommand";
 
 /** Why a Give gave nothing: the source's own answer where one came, else what stood in the way. */
@@ -93,9 +81,6 @@ export interface CrewGive {
     start: Extract<CrewCommand, { readonly _tag: "start" }>,
   ) => Promise<CrewGiven>;
 }
-
-/** The crew home's files a Give writes: the brief, and the home that names its title. */
-const BRIEF_FILES: ReadonlySet<string> = new Set([CREW_HOME_FILE, CREW_BRIEF_FILE]);
 
 /** A Board task as a Give reads it: whether it started, and the words its brief is written from. */
 type GivableTask = Parameters<typeof taskNotStarted>[0] & {
@@ -179,13 +164,6 @@ export async function giveCrewTask(
   };
   const refused = (why: CrewGiveRefusal): CrewGiven => ({ given: false, why });
   const crewRefused = (): CrewGiven => refused({ kind: "crew", failure: commands.lastFailure() });
-  /** The brief and the home that names it, as the crew had them, written and applied again. */
-  const restore = async (had: CrewFiles["files"]) => {
-    const files = had.filter((file) => BRIEF_FILES.has(file.path));
-    if (await commands.writeFiles({ files })) {
-      await commands.send({ _tag: "briefSave", apply: "nextTurn" });
-    }
-  };
   const task = to.tasks.find((row) => row.id === taskId);
   if (task === undefined) return refused({ kind: "task-gone" });
   if (writes === null || mateProjectId === undefined) return refused({ kind: "board-unwritable" });
@@ -200,15 +178,12 @@ export async function giveCrewTask(
   }
   // The crew's card stands in the main conversation; without one there is nowhere to hold it.
   if (main === undefined) return refused({ kind: "no-main" });
+  const { crewTaskBrief } = await neededFile(import("./crewTaskBrief"));
   const files = await commands.readFiles();
   if (files === null) return crewRefused();
-  const definition = parseCrewHome("crew", files.files).definition;
-  if (definition === undefined) return refused({ kind: "home-unreadable" });
-  const brief = `${task.title}\n\n${task.brief ?? ""}`.trim();
-  const written = renderCrewHome(withBrief(definition, task.title, `${brief}\n`)).filter((file) =>
-    BRIEF_FILES.has(file.path),
-  );
-  if (!(await commands.writeFiles({ files: written }))) return crewRefused();
+  const brief = crewTaskBrief(files.files, task);
+  if (brief === null) return refused({ kind: "home-unreadable" });
+  if (!(await commands.writeFiles({ files: brief.written }))) return crewRefused();
   const from = { conversationId: main, task: taskId };
   const started =
     (await commands.send({ _tag: "briefSave", apply: "nextTurn" })) !== null &&
@@ -216,7 +191,10 @@ export async function giveCrewTask(
   if (!started) {
     // Read before the restore's own requests replace it.
     const failed = crewRefused();
-    await restore(files.files);
+    // The brief and the home that names it, as the crew had them, written and applied again.
+    if (await commands.writeFiles({ files: brief.had })) {
+      await commands.send({ _tag: "briefSave", apply: "nextTurn" });
+    }
     return failed;
   }
   const taken = await writes.take(taskId, mateProjectId);

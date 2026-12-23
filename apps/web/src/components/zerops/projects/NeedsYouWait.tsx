@@ -6,8 +6,9 @@
  * Somebody's ask for a release is answered on its row too: Not now beside the press that reads it.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { appLazy } from "~/lib/appChunks";
 import { cn } from "~/lib/utils";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
@@ -36,10 +37,20 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { githubHoldLocation } from "../gitMirror.logic";
 import { namesOriginReturn } from "../github/githubReturn";
-import { ProposalCardContainer } from "../proposal/ProposalCardContainer";
 import { ActButton, ActSaid } from "../review/ReleaseAsk";
 import { CardWaitFace } from "./CardWaitFace";
-import { MateAnswer, OpenConversation } from "./NeedsYouAnswer";
+import { OpenConversation } from "./OpenConversation";
+
+// What a row opens to draws Markdown and the editor, which no first screen needs: a plain import
+// here puts them in the start-up script, and the build refuses it (`scripts/startupScript.ts`).
+const MateAnswer = appLazy(() =>
+  import("./NeedsYouAnswer").then((module) => ({ default: module.MateAnswer })),
+);
+const ProposalCard = appLazy(() =>
+  import("../proposal/ProposalCardContainer").then((module) => ({
+    default: module.ProposalCardContainer,
+  })),
+);
 
 /** Opens a Mate's conversation by its project; `then` once it is known, as a crew's wait opens. */
 export type OpenMateIn = (
@@ -329,15 +340,17 @@ function WaitBody({
   readonly item: WaitingMateItem;
 }) {
   switch (act.body) {
-    case "answer":
+    case "answer": {
+      const { name, projectId, threadId } = item.mate;
+      const onOpen = () => askMate(projectId, "", { send: false, threadId });
       return (
-        <MateAnswer
-          item={item}
-          onOpen={() =>
-            askMate(item.mate.projectId, "", { send: false, threadId: item.mate.threadId })
-          }
-        />
+        <Suspense
+          fallback={<OpenConversation onOpen={onOpen} reading={`Reading what ${name} asks`} />}
+        >
+          <MateAnswer item={item} onOpen={onOpen} />
+        </Suspense>
       );
+    }
     case "reply":
       return <ReplyBody askMate={askMate} item={item} />;
     case "send":
@@ -359,12 +372,17 @@ function SendBody({
 }) {
   const { mate } = item;
   const card = useSendCard(mate.environmentId, mate.threadId, mate.send?.proposalId);
-  if (card != null) return <ProposalCardContainer {...card} />;
-  return (
+  const wayOn = (reading: boolean) => (
     <OpenConversation
       onOpen={() => askMate(mate.projectId, "", { send: false, threadId: mate.threadId })}
-      reading={card === undefined ? `Reading ${mate.name}'s question` : undefined}
+      reading={reading ? `Reading ${mate.name}'s question` : undefined}
     />
+  );
+  if (card == null) return wayOn(card === undefined);
+  return (
+    <Suspense fallback={wayOn(true)}>
+      <ProposalCard {...card} />
+    </Suspense>
   );
 }
 

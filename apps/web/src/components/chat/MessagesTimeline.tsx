@@ -77,6 +77,7 @@ import {
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { BareChangeNumbersProvider } from "../zerops/BareChangeNumber";
+import { firstScreenStands } from "~/lib/firstScreen";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
@@ -1258,6 +1259,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         stage: "paint",
       });
       openTiming.mark({ kind: "paint", environmentId: activeThreadEnvironmentId, threadId });
+      firstScreenStands();
     });
     return () => cancelAnimationFrame(frame);
   }, [drawn, kept?.shown, routeThreadKey, activeThreadEnvironmentId]);

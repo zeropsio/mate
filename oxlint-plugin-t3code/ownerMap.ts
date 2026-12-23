@@ -2153,10 +2153,10 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "the Mate's crewmates",
-    owner: [`${WEB}/zerops/crew/useCrewCommand.ts`],
+    owner: [`${WEB}/zerops/crew/useCrewHome.ts`],
     answer: ["useMateCrewmates"],
     derive: [],
-    read: "`useMateCrewmates` from `zerops/crew/useCrewCommand.ts`: a crew's empty seat offers the Mate's crewmates it does not seat, read through a crew that stands",
+    read: "`useMateCrewmates` from `zerops/crew/useCrewHome.ts`: a crew's empty seat offers the Mate's crewmates it does not seat, read through a crew that stands",
   },
   {
     concept: "how a crew run's report says it ended",

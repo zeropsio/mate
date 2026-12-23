@@ -16,18 +16,11 @@ import {
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { screenNameIn } from "../screenName";
+import type { DrawnFile } from "./drawnFiles.logic";
 
 /** A screen's name as every surface says it: the design's one rule (`screenName.ts`). */
 export function screenTitleOf(files: ReadonlyMap<string, DesignText>, screen: string): string {
   return screenNameIn(files, screen);
-}
-
-/** A file of a design the server saw a run's agent change: the design's folder name and the file. */
-export interface DrawnFile {
-  readonly design: string;
-  readonly file: string;
-  /** What the run did to it, where the server says: absent from a Mate before it did. */
-  readonly how?: "added" | "changed" | "removed";
 }
 
 /** A design's folder's own name: `app/design/checkout` is `checkout`. */
@@ -282,27 +275,6 @@ export function writtenSoFar(steps: ReadonlyArray<WritingStep>): {
 export const isDesignPage = (page: string): boolean =>
   /\/api\/mate\/design\/(?:screen|sheet)(?:[?#]|$)/u.test(page);
 
-/** A path a call wrote that a reply shows of some design: a screen, a component or its theme. */
-const DESIGN_SHOWN_PATH = /(?:^|\/)design\/[^/]+\/(?:(?:parts\/)?[^/]+\.html?|theme\.css)$/u;
-
-const showsOf = (file: string): boolean => {
-  const kind = designFileKind(file);
-  return kind === "screen" || kind === "part" || kind === "theme";
-};
-
-/**
- * Whether a turn touched a design at all, before the Mate's designs are read: its reply keeps room
- * for their row from its first paint.
- */
-export const touchesDesigns = (
-  wrote: ReadonlyArray<string>,
-  looked: ReadonlyArray<string>,
-  drew: ReadonlyArray<DrawnFile> = [],
-): boolean =>
-  wrote.some((path) => DESIGN_SHOWN_PATH.test(path)) ||
-  drew.some((drawn) => showsOf(drawn.file)) ||
-  looked.some((address) => designLookOf(address) !== null);
-
 /** A file of one of the Mate's designs, as a person names it. */
 export interface DesignFileNamed {
   readonly design: string;
@@ -356,23 +328,6 @@ export function endsOnName(words: string, name: string): boolean {
   const called = plain(name);
   if (called.length === 0) return false;
   return said.endsWith(called) || said.replace(DEVICE_AFTER, "").endsWith(called);
-}
-
-/**
- * The designs, by folder name, a turn drew in: those its calls' paths write into
- * (`…/design/<name>/<screen>.html`) and those the server saw its agent change (`drew`).
- */
-export function designsDrawnIn(
-  wrote: ReadonlyArray<string>,
-  drew: ReadonlyArray<DrawnFile> = [],
-): ReadonlyArray<string> {
-  const names = new Set<string>();
-  for (const path of wrote) {
-    const name = /(?:^|\/)design\/([^/]+)\/[^/]+\.html?$/u.exec(path)?.[1];
-    if (name !== undefined) names.add(name);
-  }
-  for (const drawn of drew) if (designFileKind(drawn.file) === "screen") names.add(drawn.design);
-  return [...names];
 }
 
 /** A design's folder name as `designsDrawnIn` names it: `app/design/checkout` is `checkout`. */
@@ -495,25 +450,4 @@ export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: num
       lines.reduce((sum, line) => sum + line.height + NAME_ROOM, 0) +
       SHEET_LINE_GAP * (lines.length - 1),
   };
-}
-
-/**
- * How many pages of the Mate's designs a turn drew, each once: what its line says in place of the
- * files it edited. A page the run took away is none.
- */
-export function pagesDrawn(
-  wrote: ReadonlyArray<string>,
-  drew: ReadonlyArray<DrawnFile> = [],
-): number {
-  const pages = new Set<string>();
-  for (const path of wrote) {
-    const found = /(?:^|\/)design\/([^/]+)\/([^/]+\.html?)$/u.exec(path);
-    if (found !== null) pages.add(`${found[1]!}/${found[2]!}`);
-  }
-  for (const drawn of drew) {
-    if (designFileKind(drawn.file) !== "screen") continue;
-    if (drawn.how === "removed") pages.delete(`${drawn.design}/${drawn.file}`);
-    else pages.add(`${drawn.design}/${drawn.file}`);
-  }
-  return pages.size;
 }

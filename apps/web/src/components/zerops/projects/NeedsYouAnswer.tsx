@@ -21,6 +21,7 @@ import {
   useWaitingVault,
 } from "./useWaitingAnswer";
 import type { WaitingMateItem } from "~/zerops/waiting.logic";
+import { OpenConversation } from "./OpenConversation";
 
 import { StartAsk } from "../../ask/StartAsk";
 import { ApprovalCautions, CautionMark } from "../../chat/ApprovalCautions";
@@ -32,7 +33,6 @@ import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Failure } from "../../ui/failure";
-import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardAskCardContainer } from "../board/BoardAskCardContainer";
@@ -45,27 +45,6 @@ type Write = Waiting["write"];
 type ThreadRef = NonNullable<Waiting["threadRef"]>;
 type Ask = NonNullable<Waiting["ask"]>;
 type Asked = Extract<Ask, { readonly kind: "question" }>["question"];
-
-/** The way to the conversation: while it is read, and where the row cannot hold the answer. */
-export function OpenConversation({
-  onOpen,
-  reading,
-}: {
-  readonly onOpen: () => void;
-  /** What is still being read, its place drawn meanwhile. */
-  readonly reading?: string | undefined;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-1.5">
-      {reading === undefined ? null : (
-        <Skeleton aria-label={reading} className="h-24 w-full" role="status" />
-      )}
-      <Button onClick={onOpen} size="sm" variant="secondary">
-        Open its conversation
-      </Button>
-    </div>
-  );
-}
 
 /** A waiting Mate's ask or plan under its row. */
 export function MateAnswer({

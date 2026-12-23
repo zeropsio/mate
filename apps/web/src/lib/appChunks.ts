@@ -1,10 +1,10 @@
 /**
  * The lazy surfaces of what this page opened (the conversation's panels, a review), loaded once
- * the page has settled, so opening one answers on the click's own commit. The conversation and its
- * routes are warmed separately at boot. An open tab keeps the chunks of its build through the
- * app-shell worker's asset cache, and a chunk a later deploy removed recovers by the guarded reload
- * (`staleChunk.ts`). Content renderers (syntax grammars, diagrams, image decoders) stay on demand;
- * they recover in place.
+ * the first screen stands and the page has settled, so opening one answers on the click's own commit.
+ * The conversation and its routes are fetched ahead of them (`firstScreenCode.ts`). An open tab
+ * keeps the chunks of its build through the app-shell worker's asset cache, and a chunk a later
+ * deploy removed recovers by the guarded reload (`staleChunk.ts`). Content renderers (syntax
+ * grammars, diagrams, image decoders) stay on demand; they recover in place.
  *
  * One at a time, each in an idle slice, after the page's first seconds: warming never competes
  * with what the person waits on. A surface that registers while warming (the conversation's
@@ -118,11 +118,11 @@ function makeChunkWarmer(host: ChunkWarmerHost) {
   return { warm };
 }
 
-/** How long the page settles before its surfaces are warmed. */
+/** How long the page settles, its first screen standing, before its surfaces are warmed. */
 const SETTLE_MS = 4_000;
 
 /**
- * Warms the declared surfaces in this page. Started once, after the page's first seconds; a
+ * Warms the declared surfaces in this page. Started once, when the first screen stands; a
  * surface declared later (opening a conversation declares its panels) starts another pass.
  */
 export function warmAppChunksAfterSettling(): void {

@@ -5,6 +5,8 @@
  */
 import { useSyncExternalStore } from "react";
 
+import { firstScreenStands } from "~/lib/firstScreen";
+
 let filled = false;
 const listeners = new Set<() => void>();
 
@@ -13,6 +15,7 @@ function cardRowFilled(): void {
   if (filled) return;
   filled = true;
   for (const listener of listeners) listener();
+  firstScreenStands();
 }
 
 const subscribe = (listener: () => void) => {
