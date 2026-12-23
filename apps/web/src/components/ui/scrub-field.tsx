@@ -46,7 +46,7 @@ export interface ScrubFieldProps {
 }
 
 /**
- * A number in a dense property panel (a design's inspector), 28 px tall and as wide as its share
+ * A number in a dense property panel (a design's inspector), 28 px tall (44 under a finger) and as wide as its share
  * of the row, on the dense field's ground, with no edge until the pointer or the caret is in it.
  * A value at its rest (`quiet`) is in quiet ink, so what a person set stands out among its rows.
  * At rest it reads rounded to one decimal, degrees as `°`; the caret brings the exact value. It takes a sum (`100/3`), keeps a
@@ -129,7 +129,8 @@ export function ScrubField({
   return (
     <span
       className={cn(
-        "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control text-caption tabular-nums outline-none",
+        // Under a finger it is a finger's height: a row of 28 px fields cannot be pressed one by one.
+        "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control text-caption tabular-nums outline-none pointer-coarse:h-11",
         !bare &&
           "bg-dense-field transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring",
         quiet ? "text-muted-foreground focus-within:text-foreground" : "text-foreground",

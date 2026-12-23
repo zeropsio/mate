@@ -2,14 +2,13 @@
  * What is selected, by the name the layers and the composer's chip give it: the element's own
  * name, the screen's title, or how many. It heads the inspector.
  */
-import { versionOfFile } from "@t3tools/shared/design/format";
+import { ownVersionName, versionOfFile } from "@t3tools/shared/design/format";
 import { countWords } from "@t3tools/shared/listWords";
 
 import { TooltipWhole } from "~/components/ui/tooltip";
 
 import { innerElement } from "../canvas/instanceSets";
 import { useDesignSession } from "../designSession";
-import { ownVersionName } from "../versions/versions.logic";
 import { KindMark, type MarkKind } from "./KindMark";
 import { wordsShown } from "./wordsShown";
 

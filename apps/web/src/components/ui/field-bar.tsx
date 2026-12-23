@@ -10,6 +10,7 @@ import { cn } from "~/lib/utils";
  * One bar across a row of a dense property panel (a design's inspector), for a value made of
  * several parts: a colour's swatch, six characters and opacity; a variable's name and the press
  * that lets it go; an item of a list (a fill, a shader) with its own press at its end. 28 px tall
+ * (44 under a finger)
  * on the dense field's ground, as `ScrubField` is beside it: no edge until the pointer is on it,
  * a ring while one of its parts is in hand or open. Its parts stand in it with no ground of their
  * own: `FieldBarPress`, `FieldBarInput`, a `bare` `ScrubField`, icon presses. `bare` is a bar
@@ -29,7 +30,7 @@ function FieldBar({
   return (
     <span
       className={cn(
-        "flex h-7 min-w-0 items-center text-caption text-foreground",
+        "flex h-7 min-w-0 items-center text-caption text-foreground pointer-coarse:h-11",
         bare
           ? "flex-1"
           : "w-full rounded-control bg-dense-field px-0.5 transition-shadow duration-150 hover:inset-ring hover:inset-ring-border has-focus-visible:inset-ring has-focus-visible:inset-ring-ring has-data-popup-open:inset-ring has-data-popup-open:inset-ring-ring has-disabled:hover:inset-ring-0",

@@ -15,6 +15,7 @@ import { readCodeHead } from "@t3tools/shared/design/shaders/code";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { SelectButton } from "~/components/ui/select";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { parseColor } from "~/components/ui/color.logic";
 import { Input } from "~/components/ui/input";
@@ -199,12 +200,13 @@ function CodeColor({
     <Popover onOpenChange={(open) => (open ? undefined : onPreview(null))}>
       <PopoverTrigger
         disabled={disabled}
+        // A field among the row's fields, on their ground: it was a bordered press beside them.
         render={
-          <Button
+          <SelectButton
             aria-label={`${name}, pick a colour`}
-            className="min-w-0 flex-1 justify-start"
-            size="xs"
-            variant="secondary"
+            icon={null}
+            size="field"
+            variant="flat"
           />
         }
       >

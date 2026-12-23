@@ -849,7 +849,8 @@ export function ColorProp({
         onCommit={(next) => hands.edit(set(next))}
         value={value}
       />
-      <span className="w-11 shrink-0">
+      {/* A colour that is several has no one opacity: the bar says Mixed once, where the colour stands. */}
+      <span className={parsed === null ? "hidden" : "w-11 shrink-0"}>
         <ScrubField
           bare
           disabled={held || parsed === null}
@@ -926,7 +927,8 @@ function ColorText({
           event.currentTarget.blur();
         }
       }}
-      placeholder={value === null ? "Mixed" : undefined}
+      // Several colours, or one the page cannot say as one (a drawing's own shapes): Mixed.
+      placeholder={parsed === null ? "Mixed" : undefined}
       value={draft ?? shown}
     />
   );

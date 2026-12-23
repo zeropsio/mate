@@ -78,7 +78,8 @@ function Input({
     size === "hero" &&
       "h-11.5 px-[calc(--spacing(4)-1px)] text-emphasis leading-11.5 sm:h-11.5 sm:text-emphasis sm:leading-11.5",
     size === "title" && "h-9 leading-9 sm:h-9 sm:leading-9",
-    size === "field" && "h-7 px-2 text-caption leading-7 sm:h-7 sm:text-caption sm:leading-7",
+    size === "field" &&
+      "h-7 px-2 text-caption leading-7 sm:h-7 sm:text-caption sm:leading-7 pointer-coarse:h-11 pointer-coarse:leading-11",
     size === "inline" &&
       "field-sizing-content h-auto min-w-[1ch] px-0 leading-[inherit] [text-align:inherit] sm:h-auto sm:leading-[inherit]",
     props.type === "search" &&

@@ -238,7 +238,10 @@ export function PositionSection({
           <span className="min-w-0" data-row="corners.radius">
             {radius.all}
           </span>
-        ) : null}
+        ) : (
+          // What has no corners keeps the seat, so the angle stands where it does for a box.
+          <span />
+        )}
       </InspectorRow>
       {corners && radius.each ? <InspectorRow>{radius.four}</InspectorRow> : null}
     </InspectorSection>

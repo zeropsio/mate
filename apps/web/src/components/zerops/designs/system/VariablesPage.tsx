@@ -534,12 +534,18 @@ function VariableRow({
     (each) =>
       each.kind === token.kind && each.name !== token.name && !leadsTo(tokens, each, token.name),
   );
-  // A value no theme changes is said once, across the themes' columns: a font's name whole, where
-  // each theme's column would cut the same words twice.
-  const unset = columns.filter(
-    (theme): theme is string => theme !== null && token.themes[theme] === undefined,
-  );
-  const once = columns.length > 1 && columns[0] === null && unset.length === columns.length - 1;
+  // A value that is the same in every theme is said once, across the themes' columns: a font's
+  // name whole, where each theme's column would cut the same words. The row's menu parts it into
+  // a value for each theme again.
+  const [apart, setApart] = useState(false);
+  const same =
+    columns.length > 1 &&
+    columns[0] === null &&
+    columns.every(
+      (theme) =>
+        (theme === null ? token.value : (token.themes[theme] ?? token.value)) === token.value,
+    );
+  const once = same && !apart;
   const menu = (
     <Menu>
       <MenuTrigger
@@ -556,21 +562,8 @@ function VariableRow({
       </MenuTrigger>
       <MenuPopup align="end">
         <MenuItem onClick={onStartRename}>Rename</MenuItem>
-        {/* Said once across the themes: a theme takes a value of its own from here. */}
-        {once
-          ? unset.map((theme) => (
-              <MenuItem
-                key={theme}
-                onClick={() =>
-                  store.getState().changeDesign({
-                    files: [valueChange(token.name, theme, token.value)],
-                  })
-                }
-              >
-                Its own value in {keyWords(theme)}
-              </MenuItem>
-            ))
-          : null}
+        {/* Said once across the themes: from here it stands as a value for each again. */}
+        {once ? <MenuItem onClick={() => setApart(true)}>A value for each theme</MenuItem> : null}
         {pointable.length === 0 ? null : (
           <MenuSub>
             <MenuSubTrigger>Point at another</MenuSubTrigger>

@@ -45,9 +45,9 @@ const selectTriggerVariants = cva(
         lg: "min-h-10 px-[calc(--spacing(3)-1px)] sm:min-h-9",
         sm: "min-h-8 gap-1.5 px-[calc(--spacing(2.5)-1px)] sm:min-h-7",
         xs: "h-7 gap-1 rounded-control px-[calc(--spacing(2)-1px)] text-body sm:h-6 sm:text-caption [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
-        /** `ScrubField`'s height and type: 28 px at every width, caption words. */
+        /** `ScrubField`'s height and type: 28 px at every width (44 under a finger), caption words. */
         field:
-          "h-7 gap-1 rounded-control px-[calc(--spacing(2)-1px)] text-caption sm:text-caption [&_svg:not([class*='size-'])]:size-3.5",
+          "h-7 pointer-coarse:h-11 gap-1 rounded-control px-[calc(--spacing(2)-1px)] text-caption sm:text-caption [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
   },
