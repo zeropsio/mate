@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 
 import { useMateImage } from "~/assets/MateImages";
 import { useTheme } from "~/hooks/useTheme";
+import { cn } from "~/lib/utils";
 import { usePageLink } from "~/zerops/useAppLinks";
 import { watchIntersections } from "~/lib/restingIntersections";
 import { Button } from "../ui/button";
@@ -14,6 +15,7 @@ import { Failure } from "../ui/failure";
 import { Skeleton } from "../ui/skeleton";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { PagePublicLink } from "./PageLink";
+import { TEXT_EDGE, TEXT_EDGE_OUT } from "./runTray";
 import { useTimelineRowSettling } from "./timelineRowReads";
 import {
   knownPageHeights,
@@ -434,36 +436,42 @@ export function PublishedPage(props: {
   const failed = bytes.read.kind === "failed" || (bytes.read.kind === "ready" && !bytes.read.blob);
   return (
     <figure className="group/page grid min-w-0 gap-1.5" aria-label={page.title}>
-      <Text
-        className="flex min-w-0 items-center justify-between gap-2"
-        render={<figcaption />}
-        variant="note"
-      >
-        <span className="min-w-0 truncate">{page.title}</span>
-        {/* Its presses show where the pointer is on the page, or a key reaches them, or while the
-            link's popover is open; always on touch. */}
-        <span className="flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/page:opacity-100 group-focus-within/page:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-          {link.offered ? (
-            <PagePublicLink
-              link={link}
-              onOpenChange={setLinkOpen}
-              open={linkOpen}
-              ready={html !== null}
-              title={page.title}
-            />
-          ) : null}
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="ghost"
-            aria-label={`Open ${page.title} full size`}
-            disabled={html === null}
-            onClick={() => setFull(true)}
-          >
-            <Maximize2Icon />
-          </Button>
-        </span>
-      </Text>
+      {/* The page may go wider than the words; its title and presses keep to their column. */}
+      <figcaption className={TEXT_EDGE_OUT}>
+        <Text
+          className={cn(
+            TEXT_EDGE,
+            "mx-auto flex w-full min-w-0 max-w-3xl items-center justify-between gap-2",
+          )}
+          render={<div />}
+          variant="note"
+        >
+          <span className="min-w-0 truncate">{page.title}</span>
+          {/* Its presses show where the pointer is on the page, or a key reaches them, or while the
+              link's popover is open; always on touch. */}
+          <span className="flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/page:opacity-100 group-focus-within/page:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+            {link.offered ? (
+              <PagePublicLink
+                link={link}
+                onOpenChange={setLinkOpen}
+                open={linkOpen}
+                ready={html !== null}
+                title={page.title}
+              />
+            ) : null}
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label={`Open ${page.title} full size`}
+              disabled={html === null}
+              onClick={() => setFull(true)}
+            >
+              <Maximize2Icon />
+            </Button>
+          </span>
+        </Text>
+      </figcaption>
       <PublishedPageFrame
         title={page.title}
         html={html}
