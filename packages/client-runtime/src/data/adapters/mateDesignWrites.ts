@@ -16,6 +16,7 @@ import {
   type DesignMoveInput,
   type DesignCopied,
   type DesignCopyInput,
+  type DesignVectoriseInput,
   type DesignPutAssetInput,
   type EnvironmentId,
   type ThreadId,
@@ -85,6 +86,26 @@ export const designCopySend =
   (environmentId, input) =>
     sendDesignCopy(registry, environmentId, input);
 
+/** A picture traced to SVG on the Mate: a moment, bounded by the server at 30 s. */
+const sendDesignVectorise = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: DesignVectoriseInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.designsVectorise, input))
+    .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs * 2));
+
+export type DesignVectoriseSend = (
+  environmentId: EnvironmentId,
+  input: DesignVectoriseInput,
+) => ReturnType<typeof sendDesignVectorise>;
+
+export const designVectoriseSend =
+  (registry: EnvironmentRegistry["Service"]): DesignVectoriseSend =>
+  (environmentId, input) =>
+    sendDesignVectorise(registry, environmentId, input);
+
 /** A move copies, saves to the project and only then clears the old place: as long as a push takes. */
 const sendDesignMove = (
   registry: EnvironmentRegistry["Service"],
@@ -135,6 +156,7 @@ export function makeDesignWrites(options: {
   readonly send: DesignWriteSend;
   readonly sendAsset: DesignAssetSend;
   readonly sendCopy: DesignCopySend;
+  readonly sendVectorise: DesignVectoriseSend;
   readonly sendMove: DesignMoveSend;
   readonly sendCarry: DesignCarrySend;
   readonly current: () => boolean;
@@ -278,6 +300,24 @@ export function makeDesignWrites(options: {
     throw new Error("The Mate's answer was lost: the design shows what was copied.");
   };
 
+  /** One of the design's pictures traced to SVG; nothing is written. A lost answer is said. */
+  const vectorise = async (
+    key: MateDesignKey,
+    file: string,
+    look: DesignVectoriseInput["look"],
+  ): Promise<string> => {
+    const answer = await Effect.runPromise(
+      Effect.result(
+        options.sendVectorise(key.environmentId as EnvironmentId, { path: key.path, file, look }),
+      ),
+    );
+    if (answer._tag === "Success") return answer.success.svg;
+    const error = answer.failure;
+    if (neverLeft(error)) throw new Error("The Mate is not connected, so nothing was traced.");
+    if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+    throw new Error("The Mate's answer was lost: try again.");
+  };
+
   /** Moves a design found outside the project into it; answers its path there. */
   const move = async (key: MateDesignKey, writer: string | undefined): Promise<string> => {
     const answer = await Effect.runPromise(
@@ -311,5 +351,5 @@ export function makeDesignWrites(options: {
   const addToDraft = (key: MateDesignKey) => carry(key, WS_METHODS.designsAddToDraft);
   const bringIn = (key: MateDesignKey) => carry(key, WS_METHODS.designsBringIn);
 
-  return { write, putAsset, copy, move, merge, addToDraft, bringIn };
+  return { write, putAsset, copy, vectorise, move, merge, addToDraft, bringIn };
 }

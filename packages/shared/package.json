@@ -560,6 +560,10 @@
       "types": "./src/design/shaders/gallery.ts",
       "import": "./src/design/shaders/gallery.ts"
     },
+    "./design/shaders/effects": {
+      "types": "./src/design/shaders/effects.ts",
+      "import": "./src/design/shaders/effects.ts"
+    },
     "./design/shaders/runtime": {
       "types": "./src/design/shaders/runtime.ts",
       "import": "./src/design/shaders/runtime.ts"

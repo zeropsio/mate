@@ -194,7 +194,9 @@ export type LayerKind =
   | "table"
   | "group"
   | "shape"
-  | "line";
+  | "line"
+  /** What a mask group is masked by: its first child, unseen. */
+  | "mask";
 
 /**
  * Why a list of the page leaves an element out, or null when it is a row: `wrapper` stands around

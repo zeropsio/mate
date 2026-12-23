@@ -7,6 +7,7 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import { partFileOf, partNameOf, readPart } from "../parts.ts";
+import { applyEffects, effectsHolder } from "../shaders/effects.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -287,6 +288,18 @@ export function toReact(input: {
 }): string {
   const used = new Set<string>();
   const fragment = parseFragment(input.markup.replace(/<\/?body[^>]*>/giu, ""));
+  // Its effects as the page draws them: each element's filter, the filters at the end.
+  const filters: string[] = [];
+  const withEffects = (parent: ParentNode) => {
+    for (const child of parent.childNodes) {
+      if (!isElement(child)) continue;
+      applyEffects(child, filters);
+      withEffects(child);
+    }
+  };
+  withEffects(fragment);
+  if (filters.length > 0)
+    fragment.childNodes.push(...parseFragment(effectsHolder(filters)).childNodes);
   const writing: Writing = { props: new Set(), parts: input.parts, used, root: null };
   const body = fragment.childNodes.map((child) => write(child, "      ", writing)).filter(Boolean);
   // Each component the screen names, and those they name in turn, once.

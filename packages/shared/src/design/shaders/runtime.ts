@@ -412,7 +412,164 @@ function paintRuntime(
   // ── The loop ─────────────────────────────────────────────────────────────────────────────
 
   let frame = 0;
+  /**
+   * The motion of the page's effects (SMIL in their filters, `effects.ts`) follows the shaders':
+   * moving only while the page may move, held at their first moment otherwise. Written out here,
+   * as this function is sent as its own text: `data-mate-effects` is `EFFECTS_HOLDER_ATTRIBUTE`.
+   */
+  let effectsMoving: boolean | null = null;
+  const holdEffects = () => {
+    const moving = live && !sleeping && !motion.matches;
+    const holders = Array.from(
+      document.querySelectorAll("[data-mate-effects]"),
+    ) as unknown as ReadonlyArray<{
+      pauseAnimations(): void;
+      unpauseAnimations(): void;
+      setCurrentTime(seconds: number): void;
+      dataset: Record<string, string | undefined>;
+    }>;
+    if (moving === effectsMoving && holders.every((holder) => holder.dataset.held !== undefined))
+      return;
+    effectsMoving = moving;
+    for (const holder of holders) {
+      holder.dataset.held = "";
+      if (moving) holder.unpauseAnimations();
+      else {
+        holder.pauseAnimations();
+        holder.setCurrentTime(0);
+      }
+    }
+  };
+
+  // ── Masks a text or a drawing makes ──────────────────────────────────────────────────────────
+  // A group's first child that says `data-mask` (naming.ts's MASK_ATTRIBUTE) masks its group by its
+  // own outline: each word as SVG text in its own font where the page set it, a drawing as a copy
+  // of itself. They stand in one hidden `<svg data-mate-masks>`; the group's mask points there.
+  // Drawn again only when what they would draw changed, so a page's own edits cost one compare.
+  interface MaskNode {
+    readonly isConnected: boolean;
+    readonly parentElement: MaskNode | null;
+    readonly textContent: string | null;
+    readonly outerHTML: string;
+    readonly style: {
+      getPropertyValue(name: string): string;
+      setProperty(name: string, value: string): void;
+      visibility: string;
+    };
+    getBoundingClientRect(): { left: number; top: number; width: number; height: number };
+    cloneNode(deep: boolean): MaskNode;
+    closest(selector: string): MaskNode | null;
+    setAttribute(name: string, value: string): void;
+    removeAttribute(name: string): void;
+    readonly localName: string;
+    innerHTML: string;
+    append(node: MaskNode): void;
+  }
+  const pageDocument = document as unknown as {
+    readonly body: MaskNode;
+    createElementNS(namespace: string, tag: string): MaskNode;
+    createRange(): {
+      setStart(node: MaskNode, at: number): void;
+      setEnd(node: MaskNode, at: number): void;
+      getBoundingClientRect(): { left: number; top: number; width: number };
+    };
+    createTreeWalker(root: MaskNode, show: number): { nextNode(): MaskNode | null };
+    querySelectorAll(selector: string): ArrayLike<MaskNode>;
+    readonly fonts?: { addEventListener(type: string, listener: () => void): void };
+  };
+  const styleOf = page.getComputedStyle as unknown as (node: MaskNode) => Record<string, string>;
+  const escapeXml = (text: string) =>
+    text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+  const maskIds = new WeakMap<MaskNode, string>();
+  const maskDrawn = new WeakMap<MaskNode, string>();
+  let maskHolder: MaskNode | null = null;
+  let maskCount = 0;
+  const outlineOf = (source: MaskNode, at: { left: number; top: number }): string => {
+    const box = source.getBoundingClientRect();
+    if (source.localName === "svg") {
+      const copy = source.cloneNode(true);
+      copy.removeAttribute("class");
+      copy.removeAttribute("data-node");
+      copy.removeAttribute("data-mask");
+      copy.setAttribute("x", String(box.left - at.left));
+      copy.setAttribute("y", String(box.top - at.top));
+      copy.setAttribute("width", String(box.width));
+      copy.setAttribute("height", String(box.height));
+      copy.style.visibility = "visible";
+      return copy.outerHTML;
+    }
+    const out: string[] = [];
+    const walker = pageDocument.createTreeWalker(source, 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const holder = node.parentElement;
+      if (holder === null) continue;
+      const look = styleOf(holder);
+      const font = `font-family="${escapeXml(look.fontFamily ?? "")}" font-size="${look.fontSize}" font-weight="${look.fontWeight}" font-style="${look.fontStyle}" letter-spacing="${look.letterSpacing === "normal" ? "0" : look.letterSpacing}"`;
+      const text = node.textContent ?? "";
+      const cased = (word: string) =>
+        look.textTransform === "uppercase"
+          ? word.toUpperCase()
+          : look.textTransform === "lowercase"
+            ? word.toLowerCase()
+            : word;
+      for (const match of text.matchAll(/\S+/gu)) {
+        const range = pageDocument.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const word = range.getBoundingClientRect();
+        if (word.width === 0) continue;
+        out.push(
+          `<text x="${Math.round((word.left - at.left) * 10) / 10}" y="${Math.round((word.top - at.top) * 10) / 10}" dominant-baseline="text-before-edge" ${font} fill="#fff">${escapeXml(cased(match[0]))}</text>`,
+        );
+      }
+    }
+    return out.join("");
+  };
+  const drawMasks = () => {
+    const sources = Array.from(pageDocument.querySelectorAll("[data-mask]"));
+    if (sources.length === 0) return;
+    if (maskHolder === null || !maskHolder.isConnected) {
+      maskHolder = pageDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
+      maskHolder.setAttribute("data-mate-masks", "");
+      maskHolder.setAttribute("aria-hidden", "true");
+      maskHolder.setAttribute("width", "0");
+      maskHolder.setAttribute("height", "0");
+      maskHolder.setAttribute("style", "position:absolute;width:0;height:0;overflow:hidden");
+      pageDocument.body.append(maskHolder);
+    }
+    for (const source of sources) {
+      const group = source.parentElement;
+      if (group === null || source.closest("[data-mate-masks]") !== null) continue;
+      let id = maskIds.get(group);
+      if (id === undefined) maskIds.set(group, (id = `mate-mask-${(maskCount += 1)}`));
+      const at = group.getBoundingClientRect();
+      const markup = `<mask id="${id}" style="mask-type:alpha" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="0" y="0" width="${at.width}" height="${at.height}">${outlineOf(source, at)}</mask>`;
+      if (maskDrawn.get(group) !== markup) {
+        maskDrawn.set(group, markup);
+        const old = Array.from(
+          (
+            maskHolder as unknown as {
+              querySelectorAll(selector: string): ArrayLike<{ remove(): void }>;
+            }
+          ).querySelectorAll(`#${id}`),
+        );
+        for (const each of old) each.remove();
+        maskHolder.innerHTML += markup;
+      }
+      const wanted = `url("#${id}")`;
+      if (group.style.getPropertyValue("mask-image") !== wanted) {
+        group.style.setProperty("mask-image", wanted);
+        group.style.setProperty("-webkit-mask-image", wanted);
+      }
+    }
+  };
+  pageDocument.fonts?.addEventListener("loadingdone", () => {
+    drawMasks();
+  });
+
   const wake = () => {
+    holdEffects();
+    drawMasks();
     if (frame === 0 && !sleeping) frame = requestAnimationFrame(tick);
   };
 
@@ -513,6 +670,7 @@ function paintRuntime(
     if (data.message?.kind === "sleep") {
       sleeping = data.message.asleep === true;
       if (!sleeping) wake();
+      else holdEffects();
       return;
     }
     if (data.paint === "budget") {

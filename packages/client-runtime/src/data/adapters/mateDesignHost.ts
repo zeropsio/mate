@@ -23,6 +23,7 @@ import {
   designAssetSend,
   designCarrySend,
   designCopySend,
+  designVectoriseSend,
   designMoveSend,
   makeDesignWrites,
 } from "./mateDesignWrites.ts";
@@ -45,6 +46,7 @@ export function makeMateDesigns(options: {
     send: designWriteSend(registry),
     sendAsset: designAssetSend(registry),
     sendCopy: designCopySend(registry),
+    sendVectorise: designVectoriseSend(registry),
     sendMove: designMoveSend(registry),
     sendCarry: designCarrySend(registry),
     current: () => !closed,
@@ -79,6 +81,7 @@ export function makeMateDesigns(options: {
     write: writes.write,
     putAsset: writes.putAsset,
     copy: writes.copy,
+    vectorise: writes.vectorise,
     move: writes.move,
     /**
      * Brings a page of the web into the design as a new screen, read by the Mate's own browser;

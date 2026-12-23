@@ -234,6 +234,33 @@ export interface NamingSource {
   readonly width: number;
 }
 
+/** On the element a mask is drawn from: its outline masks what stands after it in its group. */
+export const MASK_ATTRIBUTE = "data-mask";
+
+/**
+ * A group masked by its first child, which stands unseen in it: the child names itself the mask
+ * (`data-mask`, a text's or a drawing's outline), or the group carries a shape's or a picture's
+ * outline as CSS (`[clip-path:…]`, `[mask-image:…]`) over an invisible first child.
+ */
+export const isMaskGroup = (
+  node: ScreenNode,
+  nodeOf: (id: NodeId) => ScreenNode | undefined,
+): boolean => {
+  const first = nodeOf(node.children[0] ?? "");
+  if (first === undefined || node.children.length < 2) return false;
+  if (first.attributes.has(MASK_ATTRIBUTE)) return true;
+  return (
+    /\[(?:mask-image|clip-path):/u.test(node.attributes.get("class") ?? "") &&
+    /(?:^|\s)invisible(?:\s|$)/u.test(first.attributes.get("class") ?? "")
+  );
+};
+
+/** The mask of a mask group: its first child. */
+const isMask = (node: ScreenNode, source: NamingSource) => {
+  const parent = node.parent === null ? undefined : source.node(node.parent);
+  return parent !== undefined && parent.children[0] === node.id && isMaskGroup(parent, source.node);
+};
+
 const isPart = (node: ScreenNode) => node.tag.startsWith("x-") && node.tag.length > 2;
 const role = (node: ScreenNode) => node.attributes.get("role")?.trim().toLowerCase() ?? "";
 
@@ -330,6 +357,7 @@ const kindIn = (node: ScreenNode, source: NamingSource): LayerKind => {
 };
 
 const readKind = (node: ScreenNode, source: NamingSource): LayerKind => {
+  if (isMask(node, source)) return "mask";
   if (isPart(node)) return "component";
   if (node.tag === "svg") {
     const size = sizeOf(node, source.width);
@@ -388,7 +416,8 @@ const plain = (node: ScreenNode, source: NamingSource, among: ReadonlySet<string
   role(node) === "" &&
   !isWords(node, source) &&
   !painted(node, source.width) &&
-  !layoutOf(node, source.width).absolute;
+  !layoutOf(node, source.width).absolute &&
+  !isMaskGroup(node, source.node);
 
 /** Around one element and nothing else: a list shows the element in its place. */
 const foldsIntoChild = (node: ScreenNode, source: NamingSource) =>
@@ -726,6 +755,7 @@ const containerName = (node: ScreenNode, source: NamingSource): string => {
 export const nameOf = (node: ScreenNode, source: NamingSource): string => {
   const given = givenName(node);
   if (given !== null) return given;
+  if (isMaskGroup(node, source.node)) return "Mask group";
   if (isPart(node)) return partWords(node.tag.slice(2));
   const said = node.attributes.get("aria-label")?.trim();
   const label = said ? cutWords(said) : null;

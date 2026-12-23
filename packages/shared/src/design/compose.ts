@@ -14,7 +14,9 @@ import {
   GRAIN_ATTRIBUTE,
   readCodeHead,
 } from "./shaders/code.ts";
+import { applyEffects, effectsHolder } from "./shaders/effects.ts";
 import { paintRuntimeScript } from "./shaders/runtime.ts";
+import { MASK_ATTRIBUTE } from "./naming.ts";
 import { readTokens, themeAxes, themedValue } from "./tokens.ts";
 import { isElement, readScreenSource, standsWide } from "./tree.ts";
 
@@ -160,6 +162,8 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const source = readScreenSource(input.text);
   const idOf = new Map<Element, NodeId>();
   for (const [id, element] of source.elements) idOf.set(element, id);
+  // Each element's effects are filters the page holds at its end; the element's filter points there.
+  const effectFilters: string[] = [];
   const fileRoot = source.elements.get(source.tree.body);
   // A component's file draws as its card: what its template holds, then its other variants.
   const component = fileRoot?.tagName === "template" ? fileRoot : null;
@@ -233,6 +237,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         continue;
       }
       resolveElement(child, own.within === "library" ? resolveInLibrary : resolve);
+      applyEffects(child, effectFilters);
       const id = own.owner ?? idOf.get(child) ?? null;
       const theme = chosenAt(child, own.theme);
       // Shown while a switch variable is on (`data-show="var(--show-badge)"`): off in the theme it
@@ -437,9 +442,14 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       return `<script type="${CODE_SCRIPT_TYPE}" data-file="${escapeAttribute(file)}" data-inputs="${escapeAttribute(JSON.stringify(inputs))}">${text.replace(/<\/script/gi, "<\\/script")}</script>`;
     })
     .join("");
-  const body = drawn + code;
+  const body = drawn + effectsHolder(effectFilters) + code;
   // The canvas's pages always carry the paint runtime: a shader may be added to one already open.
-  const painted = input.marked || codeFiles.length > 0 || drawn.includes(`${GRAIN_ATTRIBUTE}=`);
+  const painted =
+    input.marked ||
+    codeFiles.length > 0 ||
+    effectFilters.length > 0 ||
+    drawn.includes(`${GRAIN_ATTRIBUTE}=`) ||
+    drawn.includes(`${MASK_ATTRIBUTE}=`);
 
   // The page's own choice of each axis gives way to the one it is shown in.
   const shownAxes = new Set(["theme", ...Object.keys(input.showAxes ?? {})]);

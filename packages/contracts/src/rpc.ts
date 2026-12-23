@@ -231,6 +231,7 @@ import {
   DesignPath,
   DesignPutAssetInput,
   DesignCopyInput,
+  DesignVectoriseInput,
   DesignCopied,
   DesignPast,
   DesignPastInput,
@@ -262,6 +263,7 @@ export const WS_METHODS = {
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
   designsCopy: "designs.copy",
+  designsVectorise: "designs.vectorise",
   designsMove: "designs.move",
   designsMerge: "designs.merge",
   designsAddToDraft: "designs.addToDraft",
@@ -1146,6 +1148,13 @@ const WsDesignsCopyRpc = Rpc.make(WS_METHODS.designsCopy, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Traces one of a design's pictures to SVG; writes nothing: the canvas puts it in. */
+const WsDesignsVectoriseRpc = Rpc.make(WS_METHODS.designsVectorise, {
+  payload: DesignVectoriseInput,
+  success: Schema.Struct({ svg: Schema.String }),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** Takes a saved design into the project's main, as a change HQ merges. */
 const WsDesignsMergeRpc = Rpc.make(WS_METHODS.designsMerge, {
   payload: DesignCarryInput,
@@ -1437,6 +1446,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
   WsDesignsCopyRpc,
+  WsDesignsVectoriseRpc,
   WsDesignsBringPageRpc,
   WsDesignsMoveRpc,
   WsDesignsMergeRpc,

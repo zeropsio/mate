@@ -285,6 +285,17 @@ export const DesignBrought = Schema.Union([
 ]);
 export type DesignBrought = typeof DesignBrought.Type;
 
+/**
+ * One of a design's pictures traced to SVG, to stand in a screen as a drawing: `flat` keeps its
+ * colours as flat shapes (a logo, an illustration), `bw` one colour on none (a mark, a line drawing).
+ */
+export const DesignVectoriseInput = Schema.Struct({
+  path: DesignPath,
+  file: DesignFileName,
+  look: Schema.Literals(["flat", "bw"]),
+});
+export type DesignVectoriseInput = typeof DesignVectoriseInput.Type;
+
 /** A design found outside the project, to be the project's from now on. */
 export const DesignMoveInput = Schema.Struct({
   path: DesignPath,
