@@ -1,33 +1,18 @@
 /**
  * A design at a public link (`hqArtifacts`): the folder `siteFiles` makes, as a link takes it. A
  * link's page loads nothing but the link's own files, at most 200 of them and 20 MiB together, and
- * refuses some kinds of file outright (`.ttf`, `.otf`). So a font goes as a file of its own, woff2 or
- * woff, and any other font is left for the visitor's own; whatever a screen loads from another site
- * does not show. What will not come along is said before the press, from the design's own files
- * (`linkLeaves`); the folder is made fit for the link when it is sent (`siteForLink`).
+ * refuses some kinds of file outright (`.ttf`, `.otf`). So a font goes as a file of its own: a woff2
+ * or woff as it is, a TrueType or OpenType one as the woff it packs into (`sfntToWoff`), so the
+ * design opens at its link in its own faces. Whatever a screen loads from another site does not
+ * show: said before the press (`linkLeaves`); the folder is made fit when it is sent (`siteForLink`).
  */
+import { zlibSync } from "fflate";
 
 /** HQ's bounds on one link (`mate-hq spec/artifacts.md`). */
 export const LINK_FILES_MAX = 200;
 export const LINK_BYTES_MAX = 20 * 1024 * 1024;
 
 type FontKind = "woff2" | "woff" | "ttf" | "otf" | "unknown";
-
-/** The one rule: the fonts a link carries as its own files. */
-const linkTakesFont = (kind: FontKind) => kind === "woff2" || kind === "woff";
-
-const FONT_EXTENSIONS: Readonly<Record<string, FontKind>> = {
-  woff2: "woff2",
-  woff: "woff",
-  ttf: "ttf",
-  otf: "otf",
-};
-
-/** A font file's kind by its name; null for a file that is no font. */
-function fontKindOfName(file: string): FontKind | null {
-  const extension = /\.([a-z0-9]+)$/iu.exec(file)?.[1]?.toLowerCase();
-  return extension === undefined ? null : (FONT_EXTENSIONS[extension] ?? null);
-}
 
 /** A font's kind by its first bytes, whatever its name or type said. */
 function fontKindOfBytes(bytes: Uint8Array): FontKind {
@@ -51,27 +36,86 @@ const OUTSIDE_LOADS = [
 const outsideLoadsIn = (text: string) =>
   OUTSIDE_LOADS.reduce((count, pattern) => count + (text.match(pattern)?.length ?? 0), 0);
 
-/** What a design's link leaves out, as the person is told before they make it. */
-export interface LinkLeaves {
-  /** The design's fonts a link refuses, by file name: the visitor's own font stands in. */
-  readonly fonts: ReadonlyArray<string>;
-  /** How many things its screens load from other sites, which show nowhere at a link. */
-  readonly outside: number;
+/**
+ * What a link of the design leaves out, as the person is told before they make it: how many things
+ * its screens' texts load from other sites, which show nowhere at a link.
+ */
+export function linkLeaves(texts: Iterable<string>): number {
+  let outside = 0;
+  for (const text of texts) outside += outsideLoadsIn(text);
+  return outside;
 }
 
-/** What a link of the design leaves out: from its own files' names and its texts. */
-export function linkLeaves(input: {
-  readonly assets: Iterable<string>;
-  readonly texts: Iterable<string>;
-}): LinkLeaves {
-  const fonts: string[] = [];
-  for (const file of input.assets) {
-    const kind = fontKindOfName(file);
-    if (kind !== null && !linkTakesFont(kind)) fonts.push(file.split("/").at(-1) ?? file);
+/** A number of bytes rounded up to a whole four, as sfnt and woff tables are laid. */
+const padded = (length: number) => (length + 3) & ~3;
+
+/**
+ * A TrueType or OpenType font as WOFF 1.0 (W3C): the same tables, each deflated (zlib) where that
+ * makes it smaller and kept as it is where not, behind a 44-byte header and a directory of 20 bytes
+ * a table, sorted by tag. Null for bytes that are no sfnt.
+ */
+export function sfntToWoff(sfnt: Uint8Array): Uint8Array | null {
+  if (sfnt.byteLength < 12) return null;
+  const font = new DataView(sfnt.buffer, sfnt.byteOffset, sfnt.byteLength);
+  const flavor = font.getUint32(0);
+  // 1.0 (TrueType), "OTTO" (OpenType with CFF), "true" (Apple's TrueType).
+  if (flavor !== 0x00010000 && flavor !== 0x4f54544f && flavor !== 0x74727565) return null;
+  const count = font.getUint16(4);
+  if (12 + count * 16 > sfnt.byteLength) return null;
+  const tables: Array<{ tag: number; checksum: number; data: Uint8Array; packed: Uint8Array }> = [];
+  for (let at = 0; at < count; at++) {
+    const record = 12 + at * 16;
+    const offset = font.getUint32(record + 8);
+    const length = font.getUint32(record + 12);
+    if (offset + length > sfnt.byteLength) return null;
+    const data = sfnt.subarray(offset, offset + length);
+    const deflated = zlibSync(data, { level: 9 });
+    tables.push({
+      tag: font.getUint32(record),
+      checksum: font.getUint32(record + 4),
+      data,
+      packed: deflated.byteLength < data.byteLength ? deflated : data,
+    });
   }
-  let outside = 0;
-  for (const text of input.texts) outside += outsideLoadsIn(text);
-  return { fonts, outside };
+  tables.sort((one, other) => one.tag - other.tag);
+  const header = 44 + count * 20;
+  const total = tables.reduce((sum, table) => sum + padded(table.packed.byteLength), header);
+  const woff = new Uint8Array(total);
+  const out = new DataView(woff.buffer);
+  out.setUint32(0, 0x774f4646); // "wOFF"
+  out.setUint32(4, flavor);
+  out.setUint32(8, total);
+  out.setUint16(12, count);
+  out.setUint32(
+    16,
+    tables.reduce((sum, table) => sum + padded(table.data.byteLength), 12 + count * 16),
+  );
+  out.setUint16(20, 1);
+  // No metadata and no private block: their offsets and lengths stay 0.
+  let offset = header;
+  tables.forEach((table, at) => {
+    const entry = 44 + at * 20;
+    out.setUint32(entry, table.tag);
+    out.setUint32(entry + 4, offset);
+    out.setUint32(entry + 8, table.packed.byteLength);
+    out.setUint32(entry + 12, table.data.byteLength);
+    out.setUint32(entry + 16, table.checksum);
+    woff.set(table.packed, offset);
+    offset += padded(table.packed.byteLength);
+  });
+  return woff;
+}
+
+/** A font's bytes as a link takes them, and their kind; null for none it can carry. */
+function fontFile(
+  data: Uint8Array | null,
+): { readonly kind: "woff2" | "woff"; readonly bytes: Uint8Array } | null {
+  if (data === null) return null;
+  const kind = fontKindOfBytes(data);
+  if (kind === "woff2" || kind === "woff") return { kind, bytes: data };
+  if (kind === "unknown") return null;
+  const woff = sfntToWoff(data);
+  return woff === null ? null : { kind: "woff", bytes: woff };
 }
 
 /** A data address's bytes: base64 or escaped words. Null where it reads as neither. */
@@ -91,9 +135,10 @@ const FONT_FACE = /@font-face\s*\{[^}]*\}/giu;
 const DATA_URL = /url\(\s*(["']?)data:[^;,)"']*((?:;[^;,)"']*)*?)(;base64)?,([^)"']*)\1\s*\)/giu;
 
 /**
- * The folder as a link takes it: each font inside a page's style moved to a file of its own when a
- * link carries its kind, and its whole `@font-face` dropped when not, so the visitor's own font
- * stands in; and whether it fits a link (`over`).
+ * The folder as a link takes it: each font inside a page's style moved to a file of its own, a
+ * woff2 or woff as it is and a TrueType or OpenType one as its woff (`sfntToWoff`), the same font in
+ * every page once; one that is none of those has its whole `@font-face` dropped, so the visitor's
+ * own font stands in. And whether it fits a link (`over`).
  */
 export function siteForLink(site: ReadonlyMap<string, Uint8Array>): {
   readonly files: ReadonlyMap<string, Uint8Array>;
@@ -113,18 +158,17 @@ export function siteForLink(site: ReadonlyMap<string, Uint8Array>): {
     const fitted = text.replace(FONT_FACE, (rule) => {
       let keeps = true;
       const moved = rule.replace(DATA_URL, (whole, _quote, _rest, base64, payload) => {
-        const data = dataBytes(base64 !== undefined, payload as string);
-        const kind = data === null ? "unknown" : fontKindOfBytes(data);
-        if (data === null || !linkTakesFont(kind)) {
-          keeps = false;
-          droppedFonts.add(whole);
-          return whole;
-        }
         let file = fonts.get(whole);
         if (file === undefined) {
-          file = `assets/font-${String(fonts.size + 1)}.${kind}`;
+          const font = fontFile(dataBytes(base64 !== undefined, payload as string));
+          if (font === null) {
+            keeps = false;
+            droppedFonts.add(whole);
+            return whole;
+          }
+          file = `assets/font-${String(fonts.size + 1)}.${font.kind}`;
           fonts.set(whole, file);
-          files.set(file, data);
+          files.set(file, font.bytes);
         }
         return `url("${file}")`;
       });

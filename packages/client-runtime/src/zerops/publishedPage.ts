@@ -457,17 +457,20 @@ export function pageLinkMade(mateProjectId: string, title: string, version: stri
 }
 
 /**
- * A design's link, named as a page's is: its name, `design:<folder>` it is of, and the design's
- * state (`designLinkVersion`) as its version, so a link made before a change reads as changed.
+ * A design's link, named as a page's is: its name; `design:<folder>`, the design's own folder name,
+ * which is the same from every Mate of the project, so whoever shares it meets the link there is
+ * (HQ keeps one link a source); and the design's state (`designLinkVersion`) as its version, so a
+ * link made before a change reads as changed.
  */
 export function designLinkMade(design: {
   readonly path: string;
   readonly name: string;
   readonly version: string;
 }): PageLinkMade {
+  const folder = design.path.replace(/\/+$/u, "").split("/").at(-1) ?? design.path;
   return {
     title: kept(design.name, ARTIFACT_TITLE_MAX) || "Design",
-    source: kept(`design:${design.path}`, ARTIFACT_SOURCE_MAX),
+    source: kept(`design:${folder}`, ARTIFACT_SOURCE_MAX),
     version: design.version,
   };
 }
