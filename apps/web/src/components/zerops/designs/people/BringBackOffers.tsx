@@ -60,7 +60,7 @@ export function BringBackOffers({ at }: { readonly at: "head" | "foot" }) {
     >
       <Card variant="float">
         {offers.length === 1 ? (
-          <Offer offer={only!} press="Bring mine back">
+          <Offer offer={only!} press={only!.press ?? "Bring mine back"}>
             {only!.line}
           </Offer>
         ) : (
@@ -69,7 +69,7 @@ export function BringBackOffers({ at }: { readonly at: "head" | "foot" }) {
               {who.size === 1 ? only!.who : "Others"} changed {offers.length} things you did too
             </span>
             {offers.map((offer) => (
-              <Offer key={offer.id} offer={offer} press="Bring back">
+              <Offer key={offer.id} offer={offer} press={offer.press ?? "Bring back"}>
                 <span className="text-muted-foreground first-letter:uppercase">
                   {who.size === 1 ? offer.what : `${offer.what}, by ${offer.who}`}
                 </span>
@@ -105,7 +105,7 @@ function Offer({
         {press}
       </Button>
       <Button
-        aria-label="Let mine go"
+        aria-label="Leave it as it is"
         onClick={() => store.getState().answerOffer(offer.id, false)}
         size="icon-sm"
         variant="ghost"

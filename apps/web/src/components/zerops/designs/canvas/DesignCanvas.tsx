@@ -377,7 +377,9 @@ function CanvasStage({
   useEffect(
     () =>
       store.subscribe((now, before) => {
-        if (now.selection !== before.selection && now.selection.kind !== "none") {
+        // A pick on the canvas brings the inspector; one made in the list leaves the list in use.
+        const inList = document.activeElement?.closest("[data-layers]") != null;
+        if (now.selection !== before.selection && now.selection.kind !== "none" && !inList) {
           setFront("inspector");
         }
         if (now.layersOpen && !before.layersOpen) setFront("list");
@@ -755,11 +757,19 @@ function StandingLine({ mate }: { readonly mate: string | undefined }) {
   const following = useDesignSession((s) => s.hands.find((h) => h.id === s.following) ?? null);
   const follow = useDesignSession((s) => s.follow);
   const libraryGone = useDesignSession((s) => libraryStanding(s).kind === "gone");
+  // Edits waiting for the Mate: leaving the page asks first, as the browser does.
+  const held = useDesignSession((s) => s.heldForMate);
+  useEffect(() => {
+    if (!held) return;
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [held]);
   const standing =
     state === "away"
       ? {
-          words: `Look only while ${mate ?? "the Mate"} is away`,
-          more: "You see the files it last sent.",
+          words: `Saves when ${mate ?? "the Mate"} is back`,
+          more: `${mate ?? "The Mate"} restarts or cannot be reached: go on drawing, nothing is lost. Asking it, pictures and tracing wait for it.`,
         }
       : !mayEdit && state === "live"
         ? { words: "Look only", more: "Only this Mate's people change its designs." }
@@ -915,30 +925,67 @@ function ScreenFrames({
   const store = useDesignSessionStore();
   const screens = useDesignSession((s) => s.screens);
   const inputs = useComposeInputs(source);
-  // Screens come in a few at a time, nearest the view first: sixty composed and loaded in one
-  // task held the page for a second.
+  // Screens come in one a frame, nearest the view first, and none while the view moves fast: sixty
+  // composed and loaded in one task held the page for a second, and a pan through a long design
+  // stuttered as every screen it came near mounted under it. One waiting shows a blank page.
   const [mounted, setMounted] = useState<ReadonlySet<string>>(
-    () => new Set(nearestFirst(store.getState(), screens).slice(0, SCREENS_PER_TASK)),
+    () => new Set(nearestFirst(store.getState(), screens).slice(0, SCREENS_AT_ONCE)),
   );
+  const moving = useRef(0);
+  useEffect(() => {
+    let last = store.getState().view;
+    return store.subscribe(({ view }) => {
+      if (view === last) return;
+      const step = Math.hypot(view.x - last.x, view.y - last.y);
+      if (step > FAST_STEP || view.zoom !== last.zoom) moving.current = performance.now();
+      last = view;
+    });
+  }, [store]);
   useEffect(() => {
     const waiting = screens.filter((screen) => !mounted.has(screen));
     if (waiting.length === 0) return;
-    const timer = setTimeout(() => {
-      const next = nearestFirst(store.getState(), waiting).slice(0, SCREENS_PER_TASK);
-      setMounted((before) => new Set([...before, ...next]));
-    }, 0);
-    return () => clearTimeout(timer);
+    let frame = 0;
+    const next = () => {
+      if (performance.now() - moving.current < CALM_MS) {
+        frame = requestAnimationFrame(next);
+        return;
+      }
+      const nearest = nearestFirst(store.getState(), waiting)[0]!;
+      setMounted((before) => new Set(before).add(nearest));
+    };
+    frame = requestAnimationFrame(next);
+    return () => cancelAnimationFrame(frame);
   }, [screens, mounted, store]);
   return (
     <>
       {screens.map((screen) =>
         mounted.has(screen) ? (
           <CanvasScreen inputs={inputs} key={screen} screen={screen} tailwindUrl={tailwindUrl} />
-        ) : null,
+        ) : (
+          <WaitingScreen key={screen} screen={screen} />
+        ),
       )}
     </>
   );
 }
+
+/** A screen not loaded yet: a blank page where it stands, as tall as it was last seen. */
+const WaitingScreen = memo(function WaitingScreen({ screen }: { readonly screen: string }) {
+  const place = useDesignSession((s) => s.places.get(screen));
+  const height = useDesignSession((s) => s.heights.get(screen));
+  if (!place) return null;
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute top-0 left-0 bg-background"
+      style={{
+        width: place.width,
+        height: height ?? place.height,
+        transform: `translate(${place.x}px, ${place.y}px)`,
+      }}
+    />
+  );
+});
 
 /** The page shown, chosen from the design's pages; only once there are two. */
 function PageChooser() {
@@ -1022,8 +1069,12 @@ function PlayPresses() {
   );
 }
 
-/** How many screens are composed and loaded in one task. */
-const SCREENS_PER_TASK = 3;
+/** How many screens the canvas opens with at once, nearest the view; the rest come one a frame. */
+const SCREENS_AT_ONCE = 3;
+/** A view step longer than this, in the stage's pixels, is a fast move: no screen mounts under it. */
+const FAST_STEP = 24;
+/** How long after the last fast move a screen may mount again. */
+const CALM_MS = 150;
 
 /** The screens by how far they stand from the middle of the view, nearest first. */
 function nearestFirst(

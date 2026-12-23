@@ -745,6 +745,7 @@ export function useCanvasHands(
       }
       const view = s().view;
       if (fingers.size === 2) {
+        mouseFinger = null;
         // A second finger takes over: what the first began goes.
         if (gesture?.kind === "move") {
           s().preview(gesture.screen, null);
@@ -756,6 +757,11 @@ export function useCanvasHands(
         return;
       }
       if (fingers.size === 1) {
+        if (fingerTakes(event, local)) {
+          mouseFinger = event.pointerId;
+          onPointerDown(asMouse(event, local));
+          return;
+        }
         gesture = { kind: "finger", from: local, view: { x: view.x, y: view.y }, moved: false };
       }
     };
@@ -763,6 +769,10 @@ export function useCanvasHands(
       if (!fingers.has(event.pointerId)) return;
       const local = localOf(event);
       fingers.set(event.pointerId, local);
+      if (mouseFinger === event.pointerId) {
+        moveTo(local, keysOf(asMouse(event, local)));
+        return;
+      }
       if (gesture?.kind === "finger") {
         if (
           !gesture.moved &&
@@ -802,6 +812,11 @@ export function useCanvasHands(
       if (!fingers.has(event.pointerId)) return;
       const local = localOf(event);
       fingers.delete(event.pointerId);
+      if (mouseFinger === event.pointerId) {
+        mouseFinger = null;
+        release(local, keysOf(asMouse(event, local)));
+        return;
+      }
       const done = gesture;
       if (done?.kind === "pinch") {
         // The finger left holds nothing: the view stays as the two left it.
@@ -817,8 +832,14 @@ export function useCanvasHands(
       const tool = s().heldTool ?? s().tool;
       // A finger draws nothing; it places a note, as one who looks and comments does.
       if (tool !== "move" && tool !== "hand" && tool !== "note") s().setTool("move");
+      const pressed = asMouse(event, local);
+      onPointerDown(pressed);
+      onPointerUp(pressed);
+    };
+    /** A finger's event as the mouse's, with no keys held, for the gestures a mouse makes. */
+    const asMouse = (event: PointerEvent, local: Point) => {
       const rect = stage.getBoundingClientRect();
-      const pressed = {
+      return {
         button: 0,
         pointerId: event.pointerId,
         pointerType: "mouse",
@@ -830,14 +851,47 @@ export function useCanvasHands(
         shiftKey: false,
         altKey: false,
       } as unknown as PointerEvent;
-      onPointerDown(pressed);
-      onPointerUp(pressed);
     };
+    /**
+     * Whether a finger takes what it lands on rather than the view: what is selected, or a screen's
+     * name. Then it presses, drags and lets go as the mouse does; anywhere else it pans.
+     */
+    const fingerTakes = (event: PointerEvent, local: Point) => {
+      if ((event.target as Element).closest("[data-screen-title]")) return true;
+      const world = worldOf(local);
+      const state = s();
+      const within = (box: Box) =>
+        world.x >= box.x &&
+        world.x <= box.x + box.width &&
+        world.y >= box.y &&
+        world.y <= box.y + box.height;
+      const { selection } = state;
+      if (selection.kind === "screens") {
+        return selection.screens.some((screen) => {
+          const box = screenBox(state, screen);
+          return box !== null && within(box);
+        });
+      }
+      if (selection.kind !== "nodes") return false;
+      const place = screenBox(state, selection.screen);
+      const boxes = state.boxes.get(selection.screen) ?? {};
+      return (
+        place !== null &&
+        selection.nodes.some((node) => {
+          const box = boxes[node];
+          return box !== undefined && within({ ...box, x: box.x + place.x, y: box.y + place.y });
+        })
+      );
+    };
+    /** The finger that works as the mouse now, if one does. */
+    let mouseFinger: number | null = null;
 
     const onPointerDown = (event: PointerEvent) => {
       if ((event.target as Element).closest("[data-canvas-chrome]")) return;
-      // A press on the canvas is the person taking the view: from now on it stays put.
+      // A press on the canvas is the person taking the view: from now on it stays put. An open
+      // note folds to its mark.
       s().holdView();
+      s().setOpenNote(null);
       if (event.pointerType === "touch") {
         fingerDown(event);
         return;
@@ -1602,21 +1656,31 @@ export function useCanvasHands(
         }
         return;
       }
-      // Into another screen: its source goes in there and, unless ⌥ copied it, out of here.
+      // Into another screen: its source goes in there and, unless ⌥ copied it, out of here, as one
+      // change: one undo puts it back where it was, never in neither screen.
       if (drop.screen !== done.screen) {
         const html = sourceOf(done.screen, done.nodes);
-        if (!done.duplicate) session.edit(done.screen, { kind: "remove", nodes: done.nodes });
-        else settleRoom();
-        if (
-          !session.edit(drop.screen, {
-            kind: "insert",
-            parent: drop.parent,
-            index: drop.index,
-            html,
-          })
-        ) {
-          session.say("That element cannot go there.");
-        }
+        const text = session.files.get(done.screen)?.text;
+        const insert = {
+          file: drop.screen,
+          edits: [{ kind: "insert" as const, parent: drop.parent, index: drop.index, html }],
+        };
+        const nodes = done.nodes;
+        const put = done.duplicate
+          ? session.changeDesign({ screen: insert })
+          : session.changeDesign({
+              screen: insert,
+              files: [
+                {
+                  file: done.screen,
+                  apply: (now) =>
+                    now === text ? applyEdit(now, { kind: "remove", nodes })?.text : undefined,
+                  refused: "What you dragged was changed meanwhile, so it stayed where it was.",
+                },
+              ],
+            });
+        settleRoom();
+        if (!put) session.say("That element cannot go there.");
         return;
       }
       // The copies come in after the originals, which stay; the copies move. A place after the
@@ -1945,6 +2009,7 @@ export function useCanvasHands(
       const personId = s().personId;
       s().setTool("move");
       s().setWriteNote(id);
+      s().setOpenNote(id);
       void (on === null ? Promise.resolve(null) : noteAnchorAt(store, on.file, local)).then(
         (anchor) =>
           // Applied again over the saved file when it lands: a note there already is not added twice.

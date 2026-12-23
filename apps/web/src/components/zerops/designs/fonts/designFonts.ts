@@ -15,6 +15,7 @@ import {
   removeFontFamily,
 } from "@t3tools/shared/design/fonts";
 import type { DesignToken } from "@t3tools/shared/design/model";
+import { failureWords } from "@t3tools/shared/failureWords";
 
 import type { DesignSessionStore } from "../designSession";
 
@@ -67,6 +68,35 @@ export async function addDesignFont(store: DesignSessionStore, file: File): Prom
     ],
   });
   return named.family;
+}
+
+/**
+ * Takes an open font into the design by its name: the Mate fetches its files (and its licence)
+ * into the design, and each file's face is written into the theme, in one change. Answers the
+ * family, or null when it did not come: the Mate's own words are said.
+ */
+export async function takeOpenFont(store: DesignSessionStore, id: string): Promise<string | null> {
+  if (!store.getState().mayEdit) return null;
+  try {
+    const taken = await store.getState().takeFont(id);
+    store.getState().changeDesign({
+      files: [
+        {
+          file: THEME_FILE,
+          apply: (text) =>
+            taken.files.reduce(
+              (theme, each) => addFontFace(theme, { ...each.font, file: each.file }),
+              text ?? "",
+            ),
+          refused: "The font could not be added to the theme.",
+        },
+      ],
+    });
+    return taken.family;
+  } catch (error) {
+    store.getState().say(failureWords(error, "The font could not be taken into the design."));
+    return null;
+  }
 }
 
 /** Takes a family out of the design's fonts: its faces leave the theme file, in one change. */

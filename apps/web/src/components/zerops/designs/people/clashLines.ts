@@ -9,6 +9,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/naming";
 import { listWords } from "@t3tools/shared/listWords";
 
+import type { BringBackOffer } from "../designSession";
 import { screenNameIn } from "../screenName";
 import { variableWords } from "../system/variables.logic";
 
@@ -39,6 +40,7 @@ const short = (label: string) => (label.length > 40 ? `${label.slice(0, 39).trim
 
 /** What the clash is about, in a person's words: "Home's heading", "where Home stands". */
 function about(clash: DesignClash, screen: string): string {
+  if (clash.removal) return `“${short(clash.label)}”, which was deleted,`;
   switch (clash.of) {
     case "words":
       return `the words of ${screen}'s ${kindOfTag(clash.tag ?? "")}`;
@@ -59,12 +61,39 @@ function about(clash: DesignClash, screen: string): string {
   }
 }
 
+/** An element that is a line of words, not a part that holds others. */
+const LINE = /^(?:h[1-6]|p|li|a|button|span|label|small|strong|em|blockquote)$/u;
+
+/** Said where all that is overruled is what somebody took away. */
+function removalWords(who: string, clashes: ReadonlyArray<DesignClash>) {
+  const [only] = clashes;
+  if (clashes.length > 1)
+    return {
+      what: `${String(clashes.length)} things you deleted`,
+      line: `${who} changed ${String(clashes.length)} things you deleted, so they stand.`,
+      press: "Delete them",
+    };
+  const what = `“${short(only!.label)}”, which you deleted`;
+  return {
+    what,
+    line: LINE.test(only!.tag ?? "")
+      ? `${who} wrote in the line you deleted, so it stands.`
+      : `${who} changed ${what}, so it stands.`,
+    press: "Delete it",
+  };
+}
+
 /** Named one by one up to this many. */
 const NAMED = 3;
 
 /** The file a clash is in: where a screen stands, a note and the design's own settings are its list's. */
 const fileOf = (clash: DesignClash) =>
   clash.of === "place" && clash.tag === undefined ? MANIFEST_FILE : clash.file;
+
+/** What a person is told of one file where their own word does not stand, and offered. */
+interface Overruled extends Omit<BringBackOffer, "id" | "change"> {
+  readonly file: string;
+}
 
 /**
  * What one saved change could keep of one side only, file by file: `mine` to a person whose own
@@ -75,15 +104,10 @@ export function clashWords(
   nameOf: (screen: string) => string,
   viewer: string | null,
 ): {
-  readonly mine: ReadonlyArray<{
-    readonly file: string;
-    readonly who: string;
-    readonly what: string;
-    readonly line: string;
-  }>;
+  readonly mine: ReadonlyArray<Overruled>;
   readonly news: string[];
 } {
-  const mine: Array<{ file: string; who: string; what: string; line: string }> = [];
+  const mine: Overruled[] = [];
   const news: string[] = [];
   for (const file of new Set(clashes.map(fileOf))) {
     const here = clashes.filter((clash) => fileOf(clash) === file);
@@ -97,8 +121,12 @@ export function clashWords(
       mine.push({
         file,
         who,
-        what,
-        line: `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`,
+        ...(here.every((clash) => clash.removal)
+          ? removalWords(who, here)
+          : {
+              what,
+              line: `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`,
+            }),
       });
     else
       news.push(

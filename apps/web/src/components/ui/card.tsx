@@ -31,7 +31,8 @@ import { cn } from "~/lib/utils";
  * hairline: `ok` running or done, `busy` under way, `attention` waiting on the person, `failed`
  * a thing that broke (a tool call that failed); a `wash` card wears it as its ground too.
  * `sticky` is a note on a design's canvas, in the `paint` its writer picked: a colour that sorts
- * notes, never a state. `float` is a panel standing over a working canvas (a design's inspector, its
+ * notes, never a state; its quiet words and placeholders are drawn from its own ink, so they read
+ * on the paint as well in the dark as in the light. `float` is a panel standing over a working canvas (a design's inspector, its
  * layers): the popup's ground and lift, the material of the `stage` `Toolbar` beside it, clipped to
  * its corner so what scrolls inside never crosses it.
  */
@@ -67,7 +68,7 @@ const cardVariants = cva("", {
         "relative flex flex-col overflow-hidden rounded-card border border-border bg-popover [--mark-ground:var(--color-popover)] text-popover-foreground shadow-popup",
       /** A note someone left on a canvas: a wash of the paint its writer picked, never a state. */
       sticky:
-        "relative flex flex-col rounded-card border border-[color-mix(in_oklab,var(--sticky-paint)_40%,transparent)] bg-[color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] [--mark-ground:color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] text-card-foreground shadow-xs/5",
+        "relative flex flex-col rounded-card border border-[color-mix(in_oklab,var(--sticky-paint)_40%,transparent)] bg-[color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] [--mark-ground:color-mix(in_oklab,var(--sticky-paint)_22%,var(--color-card))] [--contrast-muted-foreground:color-mix(in_oklab,currentColor_74%,transparent)] [--contrast-placeholder:color-mix(in_oklab,currentColor_58%,transparent)] text-card-foreground shadow-xs/5",
     },
     paint: {
       amber: "[--sticky-paint:var(--zerops-mate-tint-amber)]",

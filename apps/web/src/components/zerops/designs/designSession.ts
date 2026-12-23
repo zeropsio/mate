@@ -247,8 +247,15 @@ export interface DesignSessionState {
   readonly path: string;
   readonly sourceState: DesignSource["state"];
   readonly mayEdit: boolean;
+  /**
+   * Edits made while the Mate could not be reached wait to be sent: they stand on the canvas and
+   * in undo, and go once it is back.
+   */
+  readonly heldForMate: boolean;
   /** The Mate's own browser can bring a page of the web in as a screen. */
   readonly pagesOffered: boolean;
+  /** The Mate finds open fonts by name and fetches them (`DesignSource.findFonts`). */
+  readonly fontsFound: boolean;
   /**
    * Who is drawing, each on the screen it works on now: where its calls said, or the screen whose
    * file changed under its turn (`whoWrote`). A turn that touched no screen yet is not here.
@@ -299,6 +306,8 @@ export interface DesignSessionState {
   readonly keysHeld: boolean;
   /** The note this person just put down: it takes their keys as it shows, nobody else's does. */
   readonly writeNote: string | null;
+  /** The one note this person has open; every other stands folded to its mark. */
+  readonly openNote: string | null;
   /** Boxes of selected and hovered elements, per screen, as their frames last measured. */
   readonly boxes: ReadonlyMap<string, Readonly<Record<NodeId, Box>>>;
   /** How many changes each screen's frame has drawn: looks are asked again at each. */
@@ -385,6 +394,8 @@ export interface BringBackOffer {
   readonly what: string;
   /** Both in one sentence, for one alone. */
   readonly line: string;
+  /** The press that brings it back, where it says more than that. */
+  readonly press?: string;
   readonly change: FileAside;
 }
 
@@ -431,6 +442,7 @@ export interface DesignSessionActions {
   readonly glideView: (to: CanvasView) => void;
   readonly setKeysHeld: (held: boolean) => void;
   readonly setWriteNote: (note: string | null) => void;
+  readonly setOpenNote: (note: string | null) => void;
   /** The person takes the view (a press on the canvas): it stops following the design. */
   readonly holdView: () => void;
   readonly setScreenTheme: (theme: string | null) => void;
@@ -470,6 +482,10 @@ export interface DesignSessionActions {
    * the Mate read it (`DesignSource.putFont`); a source that reads no fonts answers the name alone.
    */
   readonly putFont: NonNullable<DesignSource["putFont"]>;
+  /** The open fonts meant by what was typed; nothing where `fontsFound` is false. */
+  readonly findFonts: NonNullable<DesignSource["findFonts"]>;
+  /** Takes an open font into the design (`DesignSource.takeFont`). */
+  readonly takeFont: NonNullable<DesignSource["takeFont"]>;
   /** One of its pictures traced to SVG on the Mate; writes nothing. */
   readonly vectorise: (file: string, look: "flat" | "bw") => Promise<string>;
   /** Files of the design at `from` copied into this one; where each landed. */
@@ -611,6 +627,8 @@ const READABLE_ZOOM = 0.12;
 export const SCREENS_GLIDE_MS = 260;
 /** A view that follows arriving screens moves quicker than one the person asked for. */
 const REFIT_GLIDE_MS = 250;
+/** How soon edits the Mate could not take are sent again while it reads as live. */
+const SEND_AGAIN_MS = 4000;
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
@@ -1111,6 +1129,49 @@ export function createDesignSession(
       return id;
     };
 
+    /**
+     * New screens of the person's called otherwise since somebody else's took their names: what is
+     * open, selected, on its way or to be taken back goes with each, and nothing of it to the other.
+     */
+    const followNames = (told: Iterable<DesignText>) => {
+      for (const { file, was } of told) {
+        const mine = was === undefined || confirmed.has(file) ? undefined : confirmed.get(was);
+        if (was === undefined || mine === undefined) continue;
+        confirmed.delete(was);
+        confirmed.set(file, mine);
+        own.renamed(was, file);
+        const named = (screen: string) => (screen === was ? file : screen);
+        const moved = <V>(map: ReadonlyMap<string, V>) =>
+          new Map([...map].map(([screen, value]) => [named(screen), value]));
+        const steps = (changes: ReadonlyArray<DesignChange>) =>
+          changes.map((change) => ({
+            ...change,
+            files: change.files.map((one) => ({ ...one, file: named(one.file) })),
+          }));
+        pending = pending.map((op) => ({ ...op, file: named(op.file) }));
+        const { selection, editingText, offers, ...now } = get();
+        set({
+          files: moved(now.files),
+          heights: moved(now.heights),
+          boxes: moved(now.boxes),
+          ownTexts: moved(now.ownTexts),
+          undo: steps(now.undo),
+          redo: steps(now.redo),
+          editingText: editingText && { ...editingText, screen: named(editingText.screen) },
+          offers: offers.map((offer) => ({
+            ...offer,
+            change: { ...offer.change, file: named(offer.change.file) },
+          })),
+          selection:
+            selection.kind === "screens"
+              ? { ...selection, screens: selection.screens.map(named) }
+              : selection.kind === "nodes"
+                ? { ...selection, screen: named(selection.screen) }
+                : selection,
+        });
+      }
+    };
+
     /** Every change of the person's own goes through here, an undo and a redo too: it is theirs. */
     const queue = (ops: ReadonlyArray<PendingOp>, extra: Parameters<typeof show>[1] = {}) => {
       pending = [...pending, ...ops];
@@ -1126,8 +1187,14 @@ export function createDesignSession(
       void flush();
     };
 
+    let againTimer: ReturnType<typeof setTimeout> | undefined;
     const flush = async (): Promise<void> => {
       if (writing || pending.length === 0) return;
+      // The Mate is away: the edits wait, shown and undoable, until it is back (`sync`).
+      if (get().sourceState !== "live") {
+        if (!get().heldForMate) set({ heldForMate: true });
+        return;
+      }
       writing = true;
       set({ writing: true });
       try {
@@ -1145,8 +1212,15 @@ export function createDesignSession(
           const answer = await latest.write(edits);
           sending = new Set();
           own.answered(answer.kind);
+          if (answer.kind === "failed" && answer.again === true) {
+            // Nobody refused them, the Mate could not be reached: they wait, and go again soon.
+            set({ heldForMate: true });
+            clearTimeout(againTimer);
+            againTimer = setTimeout(() => void flush(), SEND_AGAIN_MS);
+            break;
+          }
           if (answer.kind === "failed") {
-            // Nothing was written: the edits leave the screen, and undo forgets them.
+            // Refused: nothing was written, the edits leave the screen, and undo forgets them.
             const lost = new Set(
               pending.flatMap((op) => (sent.has(op.id) && op.change ? [op.change] : [])),
             );
@@ -1157,6 +1231,7 @@ export function createDesignSession(
             say(`Not saved: ${answer.message}`);
             break;
           }
+          followNames(answer.files);
           for (const file of answer.files) confirmed.set(file.file, file);
           if (answer.kind === "written") {
             for (const file of touched) {
@@ -1170,6 +1245,7 @@ export function createDesignSession(
           show(files);
           for (const words of dropped) say(words);
         }
+        if (pending.length === 0 && get().heldForMate) set({ heldForMate: false });
       } finally {
         writing = false;
         set({ writing: false });
@@ -1273,8 +1349,11 @@ export function createDesignSession(
       library: source.library ?? null,
       lastSave: source.lastSave ?? null,
       appWrites: source.appWrites ?? null,
-      mayEdit: source.mayEdit && source.state === "live",
+      // Drawing goes on while the Mate is away: what is drawn waits and is saved when it is back.
+      mayEdit: source.mayEdit,
+      heldForMate: false,
       pagesOffered: source.bringPage !== undefined,
+      fontsFound: source.findFonts !== undefined,
       hands: placeHands(source.hands),
       waitingHands: notYetDrawing(source.hands),
       files: new Map(),
@@ -1296,6 +1375,7 @@ export function createDesignSession(
       offers: [],
       keysHeld: false,
       writeNote: null,
+      openNote: null,
       boxes: new Map(),
       looks: [],
       drawn: new Map(),
@@ -1324,8 +1404,10 @@ export function createDesignSession(
 
       sync: (next) => {
         const first = confirmed.size === 0;
+        const back = get().sourceState !== "live" && next.state === "live";
         const told = first ? NOTHING_TOLD : latest.files;
         latest = next;
+        followNames(next.files.values());
         if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
@@ -1376,9 +1458,9 @@ export function createDesignSession(
         show(files, {
           path: next.path,
           sourceState: next.state,
-          // While the Mate is away a write cannot land: the files are for looking.
-          mayEdit: next.mayEdit && next.state === "live",
+          mayEdit: next.mayEdit,
           pagesOffered: next.bringPage !== undefined,
+          fontsFound: next.findFonts !== undefined,
           hands: placeHands(next.hands),
           waitingHands: notYetDrawing(next.hands),
           clashes: next.clashes ?? null,
@@ -1387,6 +1469,8 @@ export function createDesignSession(
           appWrites: next.appWrites ?? null,
         });
         for (const words of dropped) say(words);
+        // Back: what was drawn meanwhile goes now, through the one write path.
+        if (back) void flush();
         // The first files are where the session starts, not a change.
         if (!first) {
           for (const change of changes)
@@ -1583,6 +1667,9 @@ export function createDesignSession(
         if (get().keysHeld !== keysHeld) set({ keysHeld });
       },
       setWriteNote: (writeNote) => set({ writeNote }),
+      setOpenNote: (openNote) => {
+        if (get().openNote !== openNote) set({ openNote });
+      },
       holdView: () => {
         if (get().fitting) set({ fitting: false });
       },
@@ -1689,12 +1776,24 @@ export function createDesignSession(
         }
         glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);
       },
-      putAsset: (file) => latest.putAsset(file),
-      putFont: async (file) =>
-        latest.putFont ? latest.putFont(file) : { file: await latest.putAsset(file) },
+      // A picture or a font is stored by the Mate: it waits for it, said at the press.
+      putAsset: (file) =>
+        get().sourceState === "live" ? latest.putAsset(file) : Promise.reject(awayWithFile()),
+      putFont: async (file) => {
+        if (get().sourceState !== "live") throw awayWithFile();
+        return latest.putFont ? latest.putFont(file) : { file: await latest.putAsset(file) };
+      },
+      findFonts: async (query) => (latest.findFonts ? latest.findFonts(query) : []),
+      takeFont: async (id) => {
+        if (get().sourceState !== "live") throw awayWithFile();
+        if (!latest.takeFont) throw new Error("Open fonts cannot be reached from here.");
+        return latest.takeFont(id);
+      },
       vectorise: (file, look) =>
-        latest.vectorise?.(file, look) ??
-        Promise.reject(new Error("Pictures cannot be traced here.")),
+        get().sourceState !== "live"
+          ? Promise.reject(new Error("Tracing waits until the Mate is back."))
+          : (latest.vectorise?.(file, look) ??
+            Promise.reject(new Error("Pictures cannot be traced here."))),
       copyFrom: (from, files) =>
         latest.copyFrom?.(from, files) ??
         Promise.reject(new Error("This design cannot copy from another here.")),
@@ -1949,6 +2048,8 @@ export function createDesignSession(
 /** Which pictures and fonts a design holds, each as it stands: another key, another file or state of one. */
 const assetsKey = (assets: DesignSource["assets"]) =>
   [...assets].map(([file, asset]) => `${file}@${asset.revision}`).join("\n");
+
+const awayWithFile = () => new Error("Pictures and fonts are added once the Mate is back.");
 
 /** Whether what was overruled is still so where the file reads `now`: neither back nor changed again. */
 function isOpen({ file, theirs, mine }: FileAside, now: string): boolean {

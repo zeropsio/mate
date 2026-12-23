@@ -12,6 +12,8 @@ import {
   PresentationIcon,
   RotateCcwIcon,
   XIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
@@ -30,6 +32,7 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { cn } from "~/lib/utils";
 
 import { useSecondsNowMs } from "~/zerops/useNowMs";
 
@@ -113,7 +116,27 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
   /** Where the screen stands: the whole player, or the presenter's left side. */
   const stage = useRef<HTMLDivElement | null>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
+  /** The page at its own size, scrolled, rather than fitted: a desktop page read on a phone. */
+  const [actual, setActual] = useState(false);
   const presenter = playing.kind === "present" && playing.presenter === true;
+  // While it plays, the player is the whole canvas for the keyboard: what stands behind it is
+  // inert (Tab never walks the hidden tools), and the keys start on its bar.
+  useEffect(() => {
+    const element = root.current;
+    const parent = element?.parentElement;
+    if (!element || !parent) return;
+    const behind = [...parent.children].filter(
+      (child): child is HTMLElement =>
+        child !== element && child instanceof HTMLElement && !child.inert,
+    );
+    for (const child of behind) child.inert = true;
+    element
+      .querySelector<HTMLElement>("button:not([aria-disabled])")
+      ?.focus({ preventScroll: true });
+    return () => {
+      for (const child of behind) child.inert = false;
+    };
+  }, []);
   // The talk's clock starts as the player opens.
   const now = useSecondsNowMs(presenter);
   const [began] = useState(now);
@@ -241,7 +264,7 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
   // A screen that names its height (a phone's, a slide's) is shown whole at it; one without
   // fills the room and scrolls.
   const fitHeight = head?.height ?? (playing.kind === "present" ? (width * 9) / 16 : null);
-  const scale =
+  const fitted =
     room.width === 0
       ? 1
       : Math.min(
@@ -249,6 +272,7 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
           (room.width - MARGIN * 2) / width,
           fitHeight === null ? 1 : (room.height - MARGIN * 2) / fitHeight,
         );
+  const scale = actual ? 1 : fitted;
   const shownHeight = fitHeight ?? Math.max(1, (room.height - MARGIN * 2) / Math.max(scale, 0.01));
 
   const register = (id: number) => (element: HTMLIFrameElement | null) => {
@@ -262,22 +286,122 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
       ? playing.state.path.length <= 1 && playing.state.over.length === 0
       : playing.index === 0;
 
+  const bar = (
+    <Toolbar aria-label="Player" size="stage">
+      <Tip label={playing.kind === "play" ? "Back" : "Previous slide"} side="bottom">
+        <Button
+          aria-disabled={atStart || undefined}
+          aria-label={playing.kind === "play" ? "Back" : "Previous slide"}
+          onClick={atStart ? undefined : back}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <ChevronLeftIcon aria-hidden />
+        </Button>
+      </Tip>
+      {playing.kind === "present" ? (
+        <Tip label="Next slide" side="bottom">
+          <Button
+            aria-disabled={playing.index >= playing.slides.length - 1 || undefined}
+            aria-label="Next slide"
+            onClick={forward}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <ChevronRightIcon aria-hidden />
+          </Button>
+        </Tip>
+      ) : null}
+      <span className="px-2">
+        <Text truncate variant="meta">
+          {playing.kind === "present"
+            ? `${playing.index + 1} / ${playing.slides.length} · ${name}`
+            : name}
+        </Text>
+      </span>
+      {playing.kind === "play" ? (
+        <Tip label="Start again" side="bottom">
+          <Button
+            aria-label="Start again"
+            onClick={() =>
+              setPlaying({ kind: "play", state: startPlay(playing.state.path[0]!.screen) })
+            }
+            size="icon-sm"
+            variant="ghost"
+          >
+            <RotateCcwIcon aria-hidden />
+          </Button>
+        </Tip>
+      ) : null}
+      {playing.kind === "present" ? (
+        <Tip keys="P" label="Presenter view" side="bottom">
+          <Button
+            aria-label="Presenter view"
+            aria-pressed={presenter}
+            data-pressed={presenter || undefined}
+            onClick={() => setPlaying({ ...playing, presenter: !presenter })}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <PresentationIcon aria-hidden />
+          </Button>
+        </Tip>
+      ) : null}
+      {fitted < 1 ? (
+        <Tip label={actual ? "Fit the page" : "Actual size"} side="bottom">
+          <Button
+            aria-label={actual ? "Fit the page" : "Actual size"}
+            aria-pressed={actual}
+            data-pressed={actual || undefined}
+            onClick={() => setActual((now) => !now)}
+            size="icon-sm"
+            variant="ghost"
+          >
+            {actual ? <ZoomOutIcon aria-hidden /> : <ZoomInIcon aria-hidden />}
+          </Button>
+        </Tip>
+      ) : null}
+      {typeof document !== "undefined" && document.fullscreenEnabled ? (
+        <Tip label="Full screen" side="bottom">
+          <Button
+            aria-label="Full screen"
+            onClick={() => void root.current?.requestFullscreen?.()}
+            size="icon-sm"
+            variant="ghost"
+          >
+            <MaximizeIcon aria-hidden />
+          </Button>
+        </Tip>
+      ) : null}
+      <Tip keys="Esc" label="Close" side="bottom">
+        <Button aria-label="Close" onClick={close} size="icon-sm" variant="ghost">
+          <XIcon aria-hidden />
+        </Button>
+      </Tip>
+    </Toolbar>
+  );
+
   return (
     <div
       aria-label={playing.kind === "play" ? "Playing the design" : "Presenting the design"}
+      aria-modal
       className="absolute inset-0 z-50 flex flex-col bg-muted"
       data-canvas-chrome
       ref={root}
       role="dialog"
     >
+      <div className="flex shrink-0 p-3">{bar}</div>
       <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1 overflow-hidden" ref={stage}>
+        <div
+          className={cn("relative min-w-0 flex-1", actual ? "overflow-auto" : "overflow-hidden")}
+          ref={stage}
+        >
           <div
-            className="absolute top-1/2 left-1/2"
+            className={actual ? "relative mx-auto" : "absolute top-1/2 left-1/2"}
             style={{
               width: width * scale,
               height: shownHeight * scale,
-              transform: "translate(-50%, -50%)",
+              ...(actual ? {} : { transform: "translate(-50%, -50%)" }),
             }}
           >
             <PictureFrame className="size-full" render={<div />}>
@@ -327,84 +451,6 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
             slide={base}
           />
         ) : null}
-      </div>
-      <div className="absolute top-3 left-3">
-        <Toolbar aria-label="Player" size="stage">
-          <Tip label={playing.kind === "play" ? "Back" : "Previous slide"} side="bottom">
-            <Button
-              aria-disabled={atStart || undefined}
-              aria-label={playing.kind === "play" ? "Back" : "Previous slide"}
-              onClick={atStart ? undefined : back}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <ChevronLeftIcon aria-hidden />
-            </Button>
-          </Tip>
-          {playing.kind === "present" ? (
-            <Tip label="Next slide" side="bottom">
-              <Button
-                aria-disabled={playing.index >= playing.slides.length - 1 || undefined}
-                aria-label="Next slide"
-                onClick={forward}
-                size="icon-sm"
-                variant="ghost"
-              >
-                <ChevronRightIcon aria-hidden />
-              </Button>
-            </Tip>
-          ) : null}
-          <span className="px-2">
-            <Text truncate variant="meta">
-              {playing.kind === "present"
-                ? `${playing.index + 1} / ${playing.slides.length} · ${name}`
-                : name}
-            </Text>
-          </span>
-          {playing.kind === "play" ? (
-            <Tip label="Start again" side="bottom">
-              <Button
-                aria-label="Start again"
-                onClick={() =>
-                  setPlaying({ kind: "play", state: startPlay(playing.state.path[0]!.screen) })
-                }
-                size="icon-sm"
-                variant="ghost"
-              >
-                <RotateCcwIcon aria-hidden />
-              </Button>
-            </Tip>
-          ) : null}
-          {playing.kind === "present" ? (
-            <Tip keys="P" label="Presenter view" side="bottom">
-              <Button
-                aria-label="Presenter view"
-                aria-pressed={presenter}
-                data-pressed={presenter || undefined}
-                onClick={() => setPlaying({ ...playing, presenter: !presenter })}
-                size="icon-sm"
-                variant="ghost"
-              >
-                <PresentationIcon aria-hidden />
-              </Button>
-            </Tip>
-          ) : null}
-          <Tip label="Full screen" side="bottom">
-            <Button
-              aria-label="Full screen"
-              onClick={() => void root.current?.requestFullscreen?.()}
-              size="icon-sm"
-              variant="ghost"
-            >
-              <MaximizeIcon aria-hidden />
-            </Button>
-          </Tip>
-          <Tip keys="Esc" label="Close" side="bottom">
-            <Button aria-label="Close" onClick={close} size="icon-sm" variant="ghost">
-              <XIcon aria-hidden />
-            </Button>
-          </Tip>
-        </Toolbar>
       </div>
     </div>
   );

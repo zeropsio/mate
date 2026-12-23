@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { joinFile } from "@t3tools/shared/design/join";
+import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
@@ -96,4 +97,36 @@ it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, U
   expect(store.getState().files.get(HOME)?.text).toBe(invite("Sunday, at noon", "RSVP to Ana"));
   store.getState().undoChange();
   expect(store.getState().files.get(HOME)?.text).toBe(invite("Saturday", "RSVP to Ana"));
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | pending = pending.map((op) => ({ ...op, file: named(op.file) })); → pending = [...pending];
+it("PPL-NEWNAME: When another person's new screen took the name mine was made under, what I have open, selected and on its way stays with my screen under its new name, and Undo with it; breaks: the text I add next lands in the other person's screen", () => {
+  const NEW = "screen-3.html";
+  const [mine, theirs] = [page("Mine"), page("Theirs")];
+  const design = (files: Readonly<Record<string, Partial<DesignText> & { text: string }>>) => ({
+    ...source(page("Home")),
+    files: new Map(
+      Object.entries(files).map(([file, one]) => [file, { file, revision: one.text, ...one }]),
+    ),
+  });
+  const store = createDesignSession(design({ [NEW]: { text: mine } }));
+  store.getState().sync(design({ [NEW]: { text: mine } }));
+  const node = line(mine, "Mine")!;
+  store.getState().select({ kind: "nodes", screen: NEW, nodes: [node] });
+  store.getState().setEditingText({ screen: NEW, node });
+  store.getState().edit(NEW, { kind: "text", node, text: "Mine still" });
+
+  store
+    .getState()
+    .sync(design({ [NEW]: { text: theirs }, "screen-4.html": { text: mine, was: NEW } }));
+  const state = store.getState();
+  expect([...state.files].map(([file, { text }]) => [file, text])).toEqual([
+    ["screen-4.html", page("Mine still")],
+    [NEW, theirs],
+  ]);
+  expect(state.selection).toMatchObject({ screen: "screen-4.html", nodes: [node] });
+  expect(state.editingText).toMatchObject({ screen: "screen-4.html", node });
+  state.undoChange();
+  expect(store.getState().files.get("screen-4.html")?.text).toBe(mine);
+  expect(store.getState().files.get(NEW)?.text).toBe(theirs);
 });

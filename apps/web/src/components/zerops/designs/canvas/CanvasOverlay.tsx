@@ -324,10 +324,34 @@ function SelectionMark() {
 }
 
 /**
+ * An edge's resize strip lies just outside its edge: what is inside the selection, small as it may
+ * be seen, is pressed through to what lies under it (a headline at the edge of its section at 13 %).
+ */
+const EDGE_OUTSIDE: Readonly<Record<string, string>> = {
+  n: "-translate-x-1/2 -translate-y-full",
+  s: "-translate-x-1/2",
+  w: "-translate-x-full -translate-y-1/2",
+  e: "-translate-y-1/2",
+};
+
+/** Below this many pixels on its shorter side, as seen, a selection's corners stand outside it. */
+const SMALL_SELECTION = 64;
+const CORNER_OUTSIDE: Readonly<Record<string, string>> = {
+  nw: "-translate-x-full -translate-y-full",
+  ne: "-translate-y-full",
+  sw: "-translate-x-full",
+  se: "",
+};
+
+/**
  * Four corner handles drawn; the edges resize along their whole length and draw nothing, so the
  * selection stays a line and four points.
  */
 function Handles({ box }: { readonly box: Box }) {
+  // Seen small, the corners stand just outside it too, as the edges do: inside is the element's.
+  const small = useDesignSession(
+    (s) => Math.min(box.width, box.height) * s.view.zoom < SMALL_SELECTION,
+  );
   return (
     <>
       {RESIZE_HANDLES.map((handle) => {
@@ -336,7 +360,7 @@ function Handles({ box }: { readonly box: Box }) {
         if (handle.length === 2) {
           return (
             <div
-              className={`pointer-events-auto absolute top-0 left-0 size-2 -translate-x-1/2 -translate-y-1/2 border border-info bg-stage-foreground shadow-xs ${HANDLE_CURSOR[handle]}`}
+              className={`pointer-events-auto absolute top-0 left-0 size-2 ${small ? CORNER_OUTSIDE[handle] : "-translate-x-1/2 -translate-y-1/2"} border border-info bg-stage-foreground shadow-xs ${HANDLE_CURSOR[handle]}`}
               data-handle={handle}
               key={handle}
               style={at}
@@ -346,7 +370,7 @@ function Handles({ box }: { readonly box: Box }) {
         const along = handle === "n" || handle === "s";
         return (
           <div
-            className={`pointer-events-auto absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 ${HANDLE_CURSOR[handle]}`}
+            className={`pointer-events-auto absolute top-0 left-0 ${EDGE_OUTSIDE[handle]} ${HANDLE_CURSOR[handle]}`}
             data-handle={handle}
             key={handle}
             style={{

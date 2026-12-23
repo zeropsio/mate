@@ -47,6 +47,12 @@ export function ownWrites() {
               ),
         );
     },
+    /** What was written under `was` stands under `file` now. */
+    renamed: (was: string, file: string) => {
+      const sent = files.get(was) ?? [];
+      files.delete(was);
+      keep(file, sent);
+    },
     /** The Mate tells a file anew: whose text that is. */
     told: (file: string, text: string | null): Whose => {
       const sent = files.get(file) ?? [];

@@ -7,7 +7,7 @@ import { fontFamilies } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
-import { useContext, type ReactNode } from "react";
+import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useStore } from "zustand";
 
 import {
@@ -33,6 +33,7 @@ import {
   removeDesignFont,
   sampleFamily,
 } from "./designFonts";
+import { OpenFonts } from "./OpenFonts";
 import { useDesignFontFaces } from "./useDesignFontFaces";
 
 export interface FontSelectProps {
@@ -69,6 +70,14 @@ function DesignFontList(props: FontSelectProps & { readonly session: DesignSessi
   const theme = useStore(props.session, (s) => s.files.get(THEME_FILE)?.text ?? "");
   useDesignFontFaces(props.session);
   return <FontList {...props} families={fontFamilies(theme)} />;
+}
+
+/** Whether the Mate finds open fonts by name for this design; never outside a canvas. */
+function useFontsFound(session: DesignSessionStore | null): boolean {
+  return useSyncExternalStore(
+    (changed) => session?.subscribe(changed) ?? (() => undefined),
+    () => session?.getState().fontsFound ?? false,
+  );
 }
 
 /** Asks for font files and puts each into the design; answers the family of the last one taken. */
@@ -110,8 +119,10 @@ function FontList({
         fonts.find((choice) => choice.value === value)?.label ??
         value);
   const held = !mayEdit;
+  const [open, setOpen] = useState(false);
+  const fontsFound = useFontsFound(session);
   return (
-    <Menu>
+    <Menu onOpenChange={setOpen} open={open}>
       {trigger ?? (
         <MenuTrigger
           aria-label="Font"
@@ -128,6 +139,20 @@ function FontList({
               Add a font
               <Text variant="meta">up to 2 MB</Text>
             </MenuItem>
+            {fontsFound ? (
+              <MenuSub>
+                <MenuSubTrigger>Find an open font</MenuSubTrigger>
+                <MenuSubPopup>
+                  <OpenFonts
+                    onTaken={(family) => {
+                      onChoose(valueOf(family));
+                      setOpen(false);
+                    }}
+                    session={session}
+                  />
+                </MenuSubPopup>
+              </MenuSub>
+            ) : null}
             <MenuSeparator />
           </>
         )}

@@ -74,6 +74,12 @@ const TEXT_ALIGNS = [
   { value: "justify", label: TEXT_ALIGN_NAMES.justify, icon: <AlignJustifyIcon /> },
 ] as const;
 
+const TEXT_LINES = [
+  { value: "none", label: "No line", icon: <MinusIcon /> },
+  { value: "underline", label: "Underline", icon: <UnderlineIcon /> },
+  { value: "line-through", label: "Strike through", icon: <StrikethroughIcon /> },
+] as const;
+
 const CASES = [
   { value: "none", label: "As typed", icon: <CaseSensitiveIcon /> },
   { value: "uppercase", label: "Upper case", icon: <CaseUpperIcon /> },
@@ -196,18 +202,28 @@ export function TypeSection({
             return CASES.find((choice) => choice.value === value)?.value ?? "none";
           })}
         />
-        {(["underline", "line-through"] as const).map((line) => (
-          <TogglePress
-            disabled={!mayEdit}
-            icon={line === "underline" ? <UnderlineIcon /> : <StrikethroughIcon />}
-            key={line}
-            name={line === "underline" ? "Underline" : "Strike through"}
-            onPressedChange={(pressed) =>
-              hands.edit(styleEdit(elements, { "text-decoration-line": pressed ? line : null }))
-            }
-            pressed={decoration(line)}
-          />
-        ))}
+      </InspectorRow>
+      {/* A row of its own: beside the four cases, the two lines hung off the panel's edge. */}
+      <InspectorRow label="Lines">
+        <Choices
+          choices={TEXT_LINES}
+          disabled={!mayEdit}
+          name="Lines through the words"
+          onChoose={(value) =>
+            hands.edit(
+              styleEdit(elements, { "text-decoration-line": value === "none" ? null : value }),
+            )
+          }
+          value={
+            decoration("underline") && decoration("line-through")
+              ? null
+              : decoration("underline")
+                ? "underline"
+                : decoration("line-through")
+                  ? "line-through"
+                  : "none"
+          }
+        />
       </InspectorRow>
       <InspectorRow label="Colour">
         <ColorProp hands={hands} name="Text colour" property="color" />

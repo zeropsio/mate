@@ -222,11 +222,13 @@ export async function exportSelection(
         } else {
           const picture = await rasterize(drawn, setting.scale, PICTURE_TYPES[setting.format]);
           const drawnAt = pictureScale(drawn, setting.scale);
-          if (drawnAt < setting.scale) {
-            finer.add(`${item.name} at ${Math.round(drawnAt * 10) / 10}×`);
-          }
-          download(picture, `${stem}.${setting.format === "jpeg" ? "jpg" : setting.format}`);
-          saved.push(`${stem}.${setting.format === "jpeg" ? "jpg" : setting.format}`);
+          // Drawn smaller than asked (too long for a browser's picture): its name says the scale it is.
+          const at = Math.round(drawnAt * 100) / 100;
+          const named = drawnAt < setting.scale ? `${fileStem(item.name)}@${at}x` : stem;
+          if (drawnAt < setting.scale) finer.add(`${item.name} at ${at}×`);
+          const file = `${named}.${setting.format === "jpeg" ? "jpg" : setting.format}`;
+          download(picture, file);
+          saved.push(file);
         }
       }
     }

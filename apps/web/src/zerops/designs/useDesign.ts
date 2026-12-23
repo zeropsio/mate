@@ -23,6 +23,8 @@ import {
   ThreadId,
   type DesignAsset,
   type DesignAssetPut,
+  type DesignFontsFound,
+  type DesignFontTaken,
   type DesignBrought,
   type DesignPictured,
   type DesignBy,
@@ -113,6 +115,13 @@ export interface DesignRead {
    * Mate read it. Absent where nothing reads fonts: a font is then called by its file's name.
    */
   readonly putFont?: (file: File) => Promise<DesignAssetPut>;
+  /**
+   * The open fonts a person means by what they typed of a name, looked for by the Mate. Absent
+   * where nothing looks (a fixture): finding a font by name is then not offered.
+   */
+  readonly findFonts?: (query: string) => Promise<DesignFontsFound["fonts"]>;
+  /** Takes an open font into the design; answers its files there, each with what it says. */
+  readonly takeFont?: (id: string) => Promise<DesignFontTaken>;
   /**
    * Copies files of the design at `from` into this one (a library's component and its pictures);
    * answers where each landed: a name taken here gets the next free one, the copied texts follow.
@@ -336,6 +345,20 @@ export function useDesign(
           ),
     [host, key, writer],
   );
+  const findFonts = useCallback(
+    (query: string) =>
+      host === null || environmentId === null
+        ? Promise.reject(new Error("The Mate is not connected, so no font was looked for."))
+        : host.findFonts(environmentId, query),
+    [host, environmentId],
+  );
+  const takeFont = useCallback(
+    (id: string) =>
+      host === null || key === null
+        ? Promise.reject(new Error("The Mate is not connected, so the font was not added."))
+        : host.takeFont(key, id, writer),
+    [host, key, writer],
+  );
   const vectorise = useCallback(
     (file: string, look: "flat" | "bw") =>
       host === null || key === null
@@ -471,6 +494,8 @@ export function useDesign(
       write,
       putAsset,
       putFont,
+      findFonts,
+      takeFont,
       copyFrom,
       vectorise,
       appFiles,
@@ -492,6 +517,8 @@ export function useDesign(
       pages,
       putAsset,
       putFont,
+      findFonts,
+      takeFont,
       read.files,
       read.state,
       vectorise,

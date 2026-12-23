@@ -21,6 +21,21 @@ import type {
 
 export const DESIGN_PATH = "app/design/checkout";
 
+/** How long the stand-in Mate takes to fetch an open font: long enough to see the line wait. */
+const OPEN_FONT_FETCH_MS = 1400;
+
+const OPEN_FONTS = [
+  { id: "fraunces", family: "Fraunces", category: "serif", weights: [100, 400, 900], italic: true },
+  {
+    id: "cormorant-garamond",
+    family: "Cormorant Garamond",
+    category: "serif",
+    weights: [300, 400, 500, 600, 700],
+    italic: true,
+  },
+  { id: "gabarito", family: "Gabarito", category: "display", weights: [400, 700], italic: false },
+];
+
 /** The shop's own code beside the design: its stylesheet's theme, a shade apart from the design's. */
 const APP_FILES: Readonly<Record<string, string>> = {
   "app/src/app.css": `@import "tailwindcss";
@@ -663,6 +678,26 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     mayEdit: kind !== "look-only",
     write,
     putAsset: assets.put,
+    // Open fonts as a Mate finds them: three families, and a take that answers after a moment.
+    findFonts: async (query) =>
+      OPEN_FONTS.filter((font) => font.family.toLowerCase().includes(query.toLowerCase())),
+    takeFont: (id) =>
+      new Promise((resolve) => {
+        const font = OPEN_FONTS.find((each) => each.id === id) ?? OPEN_FONTS[0]!;
+        setTimeout(
+          () =>
+            resolve({
+              family: font.family,
+              files: [
+                {
+                  file: `assets/${font.id}.ttf`,
+                  font: { family: font.family, weight: "100 900", style: "normal" },
+                },
+              ],
+            }),
+          OPEN_FONT_FETCH_MS,
+        );
+      }),
     appFiles: async (query) => Object.keys(APP_FILES).filter((file) => file.includes(query)),
     appFile: async (file) => APP_FILES[file] ?? null,
     hands,
