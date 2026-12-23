@@ -16,6 +16,14 @@ export function threadTimesOf(schedstat: string): { workedMs: number; waitedMs: 
     : { workedMs: worked / 1e6, waitedMs: waited / 1e6 };
 }
 
+/** A conversation's `synchronized` names its `head`; the menu's rows end theirs without one. */
+const isConversationSent = (value: unknown) =>
+  typeof value === "object" &&
+  value !== null &&
+  "type" in value &&
+  value.type === "synchronized" &&
+  "head" in value;
+
 const readThreadTimes = Effect.promise(() =>
   NodeFSP.readFile("/proc/self/schedstat", "utf8").then(threadTimesOf, () => null),
 );
@@ -56,11 +64,7 @@ export const makeConnectionTiming = Effect.fnUntraced(function* (
       ...protocol,
       send: (clientId, response, transferables) => {
         const sent = protocol.send(clientId, response, transferables);
-        return !told &&
-          response._tag === "Chunk" &&
-          response.values.some(
-            (value) => (value as { type?: unknown } | null)?.type === "synchronized",
-          )
+        return !told && response._tag === "Chunk" && response.values.some(isConversationSent)
           ? Effect.andThen(
               sent,
               Effect.suspend(() => tell({ wordsMs: since() })),

@@ -7,6 +7,7 @@
 import { shownHqNavigationAtom, type HqOpened } from "@t3tools/client-runtime/data";
 import { DEFAULT_ZEROPS_API_BASE } from "@t3tools/client-runtime/zerops";
 import {
+  OPEN_MAX_MS,
   openTiming,
   type OpenPlace,
   type OpenAsks,
@@ -20,13 +21,15 @@ import type { AppRouter } from "../router";
 import { storedValue } from "../lib/storedState";
 import { configuredHq } from "./accountHq";
 
+const MATE_ROUTE = "/_chat/mate/$projectId";
+
 /** Routes that lead on to the page the person asked for. */
 const LEADS: ReadonlySet<string> = new Set<keyof AppRouter["routesById"]>([
   "/_chat/",
   "/_chat/group/$groupId/",
   "/_chat/group/$groupId/$projectId",
   "/_chat/group/$groupId/flow",
-  "/_chat/mate/$projectId",
+  MATE_ROUTE,
   "/settings",
   "/settings/$",
   "/service-stack/$serviceId/deploy/$appVersionId",
@@ -39,11 +42,21 @@ const CONVERSATION_ROUTE = "/_chat/$environmentId/$threadId";
 function placeOf(router: AppRouter, location: ParsedLocation): OpenPlace {
   const match = router.matchRoutes(location).at(-1);
   const route = match === undefined || match.routeId === "__root__" ? "/" : match.routeId;
-  if (LEADS.has(route)) return { route, leads: true };
-  const { environmentId, threadId } = (match?.params ?? {}) as Record<string, string | undefined>;
+  const path = location.pathname;
+  const { environmentId, threadId, projectId } = (match?.params ?? {}) as Record<
+    string,
+    string | undefined
+  >;
+  if (LEADS.has(route))
+    return {
+      route,
+      path,
+      leads: true,
+      ...(route === MATE_ROUTE && projectId !== undefined ? { projectId } : {}),
+    };
   return route !== CONVERSATION_ROUTE || environmentId === undefined || threadId === undefined
-    ? { route }
-    : { route, conversation: { environmentId, threadId } };
+    ? { route, path }
+    : { route, path, conversation: { environmentId, threadId } };
 }
 
 /** A part of the page still on its way (`Loading`, `Skeleton`), the menu's own left out. */
@@ -60,16 +73,18 @@ const EACH_FRAME_MS = 10_000;
 
 let page: AppRouter | null = null;
 let looking = false;
+let lookingSince = 0;
 
 /** Looks until the page's words were painted, for as long as the timer waits for them. */
 function lookForWords(): void {
   const router = page;
+  lookingSince = performance.now();
   if (looking || router === null) return;
   looking = true;
-  const from = performance.now();
   const look = () => {
     const route = openTiming.waitsFor();
-    if (route === null) {
+    const looked = performance.now() - lookingSince;
+    if (route === null || looked > OPEN_MAX_MS) {
       looking = false;
     } else if (wordsStand(router)) {
       // The frame after the one they were drawn for: they were painted.
@@ -78,7 +93,7 @@ function lookForWords(): void {
         openTiming.mark({ kind: "words", route });
         lookForWords();
       });
-    } else if (performance.now() - from < EACH_FRAME_MS) requestAnimationFrame(look);
+    } else if (looked < EACH_FRAME_MS) requestAnimationFrame(look);
     else setTimeout(look, 250);
   };
   look();
@@ -105,7 +120,7 @@ function countRequests(): void {
 const lastBuild = storedValue("mate:opened-build", Schema.NullOr(Schema.String), null);
 let visit: HqOpened["visit"];
 
-/** An opening as HQ's `opened` frame takes it, with the build, the visit and the screen. */
+/** An opening as HQ's `opened` frame takes it, with the build, the visit and the browser. */
 export function openedFrame(open: OpenRecord & OpenAsks): HqOpened {
   const build = import.meta.env.APP_BUILD;
   if (visit === undefined) {
@@ -119,6 +134,7 @@ export function openedFrame(open: OpenRecord & OpenAsks): HqOpened {
     build,
     visit,
     phone: window.matchMedia("(pointer: coarse) and (max-width: 767px)").matches,
+    automated: navigator.webdriver,
   };
 }
 

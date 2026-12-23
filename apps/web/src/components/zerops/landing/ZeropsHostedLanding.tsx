@@ -2,7 +2,8 @@ import { Button } from "../../ui/button";
 import { Failure } from "../../ui/failure";
 import { MateMark } from "../../MateMark";
 import { Spinner } from "../../ui/spinner";
-import { useSyncExternalStore } from "react";
+import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
+import { useEffect, useSyncExternalStore } from "react";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 import { zeropsHqLoginUrl, type ZeropsHqPrompt, type ZeropsHqPrompts } from "~/zerops/zeropsHq";
 import { ZeropsProjectsPage } from "../ZeropsProjectsPage";
@@ -29,6 +30,10 @@ export function ZeropsHostedLanding() {
   const { status, signOut, verifyAgain, retrying, zeropsHq } = useZeropsSession();
   // A server render reads the prompt as the browser would: nothing differs before hydration.
   const prompt = useSyncExternalStore(zeropsHq.subscribe, zeropsHq.state, zeropsHq.state);
+  const asksPerson = status === "signed-out";
+  useEffect(() => {
+    if (asksPerson) openTiming.mark({ kind: "sign-in" });
+  }, [asksPerson]);
   if (status === "signed-in") return <ZeropsProjectsPage />;
   if (status === "loading")
     return <ZeropsFrameWait label="Checking your Zerops account…" signedIn={false} />;

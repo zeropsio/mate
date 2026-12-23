@@ -56,8 +56,11 @@ export function sourceWords(root: string) {
   return { texts, names, parts };
 }
 
-/** What a service runs, in the words of Zerops's own catalogue. */
-const catalogue = /^(?:base|os|serviceStackTypeName)$/u;
+/** What a service runs, in the words of Zerops's own catalogue; HQ names a commit `base` too. */
+const inCatalogue = (key: string, value: unknown) =>
+  key === "base"
+    ? typeof value === "string" && /^[a-z][\w/:.-]*@[\d.]+$/u.test(value)
+    : key === "os" || key === "serviceStackTypeName";
 
 export interface PublicForm {
   /** The ids in it belong to the whole organisation: a copy of its projects keeps them. */
@@ -168,7 +171,7 @@ export function publicForm(words: ReturnType<typeof sourceWords>): PublicForm {
     return Object.fromEntries(
       Object.entries(value).map(([key, inner]) => [
         words.names.has(key) && !written.has(key) ? key : text(key),
-        catalogue.test(key) ? kept(inner) : of(inner, writtenKeys.test(key)),
+        inCatalogue(key, inner) ? kept(inner) : of(inner, writtenKeys.test(key)),
       ]),
     );
   };

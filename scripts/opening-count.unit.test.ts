@@ -29,12 +29,13 @@ it("GA-OPENINGS-ROOM: Questions are held to the one, files and elements to a ten
   expect(ceilingOf(counts, overview)).toEqual({ ...counts, files: 110, elements: 1400 });
 });
 
-// witness: scripts/opening-count/public-form.ts | catalogue.test(key) ? kept(inner) : of(inner, writtenKeys.test(key)) → of(inner)
+// witness: scripts/opening-count/public-form.ts | typeof value === "string" && /^[a-z][\w/:.-]*@[\d.]+$/u.test(value) → true
 it("GA-OPENINGS-PUBLIC: A recording keeps the source's own words and one made-up id for each real one, and no name, address or id of the real organisation; breaks: the public repository names a customer", () => {
   const id = "Ab3dEf6hIj9kLm2nOp5qRs";
+  const commit = "4f1c".repeat(10);
   const words = {
     texts: new Set(["ACTIVE", "Harbour"]),
-    names: new Set(["status", "name", "projectId", "url"]),
+    names: new Set(["status", "name", "projectId", "url", "base"]),
     parts: new Set(["project"]),
   };
   const form = publicForm(words);
@@ -42,10 +43,14 @@ it("GA-OPENINGS-PUBLIC: A recording keeps the source's own words and one made-up
     form.of([
       { status: "ACTIVE", name: "Harbour", projectId: id },
       { url: `/project/${id}/harbour-shop.example` },
+      { base: "alpine/nodejs@24" },
+      { base: commit },
     ]),
   );
   expect(said).toContain('"status":"ACTIVE"');
   expect(said).not.toMatch(/harbour|shop|example/iu);
+  expect(said).toContain('"base":"alpine/nodejs@24"');
+  expect(said).not.toContain(commit);
   expect(said).not.toContain(id);
   expect(said.match(/Openings\d{14}/gu)).toEqual(
     Array.from({ length: 2 }, () => "Openings00000000000001"),

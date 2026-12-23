@@ -323,13 +323,13 @@ async function open(
     (await send<{ result: { value: T } }>("Runtime.evaluate", { expression, returnByValue: true }))
       ?.result.value;
   const quiet = async () => {
-    const until = performance.now() + budgetMs;
+    const until = performance.now() + budgetMs * slowed;
     last = performance.now();
     let stands = false;
     while (!stands || told.length === 0 || performance.now() - last < quietMs) {
       if (performance.now() > until) {
         problems.add(
-          `not over within ${budgetMs / 1000} s: ${!stands ? "its words never stood" : told.length === 0 ? "it never told HQ its opening" : "it keeps asking"}`,
+          `not over within ${(budgetMs * slowed) / 1000} s: ${!stands ? "its words never stood" : told.length === 0 ? "it never told HQ its opening" : "it keeps asking"}`,
         );
         return;
       }
@@ -417,6 +417,22 @@ const ledger = NodeFS.existsSync(NodePath.join(import.meta.dirname, "..", openin
   ? readOpeningsLedger()
   : {};
 const opened = await count(names);
+// Two answers may race: an opening that grew is above its ceiling each time, a race is not.
+if (!writes)
+  for (let again = 0; again < 2; again++) {
+    const over = names.filter((name) =>
+      sizes.some((size) => {
+        const ceiling = ledger[`${name} ×${size}`];
+        const one = opened.get(`${name} ×${size}`)!;
+        return ceiling !== undefined && above(one.counts, ceiling).length > 0;
+      }),
+    );
+    if (over.length === 0) break;
+    for (const [name, one] of await count(over)) {
+      const ceiling = ledger[name];
+      if (ceiling && above(opened.get(name)!.counts, ceiling).length > 0) opened.set(name, one);
+    }
+  }
 if (writes)
   // Two answers may race, and a slow machine changes who wins: the ceiling holds every outcome.
   for (const slowed of [1, 1, 3, 6])

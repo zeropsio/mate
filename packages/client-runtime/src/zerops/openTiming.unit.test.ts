@@ -186,6 +186,56 @@ it("ZV-OPENEARLY: Words painted before the page knew whose conversation it is ar
   ]);
 });
 
+// witness: packages/client-runtime/src/zerops/openTiming.ts | ? a.route === b.route && a.path === b.path → ? a.route === b.route
+it("ZV-OPENTWO: Another page of the same route starts an opening of its own, and the same address with another search does not; breaks: going from one project to the next is told nowhere", () => {
+  const of = (group: string): OpenPlace => ({
+    route: "/_chat/group/$groupId/settings",
+    path: group,
+  });
+  expect(
+    told([
+      [{ kind: "page", load: "cold", at: of("/group/a/settings") }, 0],
+      [{ kind: "words", route: of("").route }, 700],
+      [{ kind: "route", at: of("/group/a/settings") }, 1000],
+      [{ kind: "words", route: of("").route }, 1100],
+      [{ kind: "route", at: of("/group/b/settings") }, 2000],
+      [{ kind: "words", route: of("").route }, 2090],
+    ]).map(({ kind, ms }) => [kind, ms]),
+  ).toEqual([
+    ["cold", 700],
+    ["first", 90],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/openTiming.ts | projectId: place.projectId ?? null → projectId: null
+it("ZV-OPENOWN: A Mate's own page gives its start and its wait to that Mate's conversation alone, whether an address, a press or a link led there, and signing in ends what was timed; breaks: minutes on a stopped Mate's page, or spent typing a password, are told as an overview that opened slowly", () => {
+  const mateOf = (projectId: string): OpenPlace => ({
+    ...MATE,
+    path: `/mate/${projectId}`,
+    projectId,
+  });
+  expect(
+    told([
+      [{ kind: "page", load: "cold", at: mateOf("p1") }, 0],
+      [{ kind: "route", at: HOME }, 180_000],
+      [{ kind: "words", route: HOME.route }, 180_200],
+      [{ kind: "organization", orgId: "o1" }, 180_300],
+      [{ kind: "menu", orgId: "o1" }, 180_300],
+      [{ kind: "route", at: mateOf("p2") }, 190_000],
+      [ticket("e2", "p2"), 190_100],
+      [linked("e2", "p2"), 190_400],
+      [{ kind: "route", at: on(D) }, 190_500],
+      [{ kind: "paint", ...D }, 190_700],
+      [{ kind: "route", at: HOME }, 200_000],
+      [{ kind: "sign-in" }, 200_100],
+      [{ kind: "words", route: HOME.route }, 250_000],
+    ]).map(({ kind, ms, ticketMs, dialMs }) => [kind, ms, ticketMs, dialMs]),
+  ).toEqual([
+    ["first", 200, undefined, undefined],
+    ["first", 700, 100, 400],
+  ]);
+});
+
 // witness: packages/client-runtime/src/zerops/openTiming.ts | if (open.place.route !== mark.route) return same; →
 it("ZV-OPENPAGE: A page that is no conversation is timed to its own words, cold or warm as the document, held once its organization's menu stands, first or back when another organization is shown, with when the app could draw and the menu stood; breaks: only conversations are measured and an overview that grows slow is seen by nobody", () => {
   const SETTINGS: OpenPlace = { route: "/settings/team" };

@@ -22,6 +22,8 @@ export type OpenMark =
   | { readonly kind: "draw" }
   /** A door pressed for a Mate that is up, opening its conversation through the Mate's page. */
   | { readonly kind: "door"; readonly projectId: string }
+  /** The person is asked to sign in: what they type is no wait of a page. */
+  | { readonly kind: "sign-in" }
   /** The Mate's page shows a Mate still being born: its wait is a birth, not an opening. */
   | { readonly kind: "born" }
   | ({ readonly kind: "ticket" } & MateAt)
@@ -43,9 +45,13 @@ type Conversation = { readonly environmentId: string; readonly threadId: string 
 export type OpenPlace = {
   /** The route's pattern, never the address with its ids. */
   readonly route: string;
+  /** The address itself, which tells two pages of one route apart; it is never told. */
+  readonly path?: string;
   readonly conversation?: Conversation;
   /** The route only leads to the page the person asked for, which takes its opening over. */
   readonly leads?: true;
+  /** The Mate whose own page it is. */
+  readonly projectId?: string;
 };
 
 /** One finished opening; a leg is absent when the opening did not wait on it. */
@@ -124,11 +130,11 @@ const sameConversation = (a: Conversation | undefined, b: Conversation | undefin
   a.environmentId === b.environmentId &&
   a.threadId === b.threadId;
 
-/** One conversation is one place under each of its addresses; another page is its route. */
+/** One conversation is one place under each of its addresses; another page is its address. */
 const samePlace = (a: OpenPlace | null, b: OpenPlace) =>
   a !== null &&
   (a.conversation === undefined && b.conversation === undefined
-    ? a.route === b.route
+    ? a.route === b.route && a.path === b.path
     : sameConversation(a.conversation, b.conversation));
 
 /** An opening made in the page: its Mate still linked, linked before, or never linked. */
@@ -146,6 +152,28 @@ function environmentOf(state: OpenTimingState, projectId: string): string | unde
   return undefined;
 }
 
+const kindOfMate = (state: OpenTimingState, projectId: string): HqOpenKind => {
+  const environmentId = environmentOf(state, projectId);
+  return environmentId === undefined ? "first" : mateKind(state, environmentId);
+};
+
+const kindOf = (state: OpenTimingState, { conversation, projectId }: OpenPlace): HqOpenKind =>
+  conversation !== undefined
+    ? mateKind(state, conversation.environmentId)
+    : projectId !== undefined
+      ? kindOfMate(state, projectId)
+      : pageKind(state);
+
+/** A way that reaches a Mate's own page is that Mate's from then on. */
+const wayThrough = (state: OpenTimingState, way: Way, { projectId }: OpenPlace): Way =>
+  projectId === undefined || way.projectId !== null
+    ? way
+    : {
+        ...way,
+        projectId,
+        kind: way.kind === "cold" || way.kind === "warm" ? way.kind : kindOfMate(state, projectId),
+      };
+
 function begin(
   state: OpenTimingState,
   place: OpenPlace,
@@ -156,7 +184,13 @@ function begin(
   if (place.leads === true)
     return {
       open: null,
-      way: { projectId: null, kind, start, tickets: new Map(), dials: new Map() },
+      way: {
+        projectId: place.projectId ?? null,
+        kind,
+        start,
+        tickets: new Map(),
+        dials: new Map(),
+      },
     };
   const linked =
     place.conversation !== undefined && state.linked.has(place.conversation.environmentId);
@@ -248,13 +282,19 @@ export function openStep(
     case "route": {
       if (samePlace(state.at, mark.at)) return same;
       const told = unknownMates(state);
-      // The Mate's own page a press passes keeps the press.
-      if (mark.at.leads === true && way !== null)
-        return { state: { ...state, at: mark.at, open: null }, told };
+      const { projectId } = mark.at;
+      // The Mate's own page a press passes keeps the press; another Mate's starts its own.
+      if (
+        mark.at.leads === true &&
+        way !== null &&
+        (projectId === undefined || way.projectId === null || way.projectId === projectId)
+      ) {
+        const through = wayThrough(state, way, mark.at);
+        return { state: { ...state, at: mark.at, open: null, way: through }, told };
+      }
       const led = way === null ? null : fromWay(state, way, mark.at);
       if (led !== null) return { state: { ...state, at: mark.at, open: led, way: null }, told };
-      const at = mark.at.conversation;
-      const kind = at === undefined ? pageKind(state) : mateKind(state, at.environmentId);
+      const kind = kindOf(state, mark.at);
       return { state: { ...state, at: mark.at, ...begin(state, mark.at, kind, now) }, told };
     }
     case "organization": {
@@ -280,8 +320,7 @@ export function openStep(
       return { state: { ...state, drawAt: now }, told: null };
     case "door": {
       if (state.hidden) return same;
-      const environmentId = environmentOf(state, mark.projectId);
-      const kind = environmentId === undefined ? "first" : mateKind(state, environmentId);
+      const kind = kindOfMate(state, mark.projectId);
       const pressed: Way = {
         projectId: mark.projectId,
         kind,
@@ -291,6 +330,8 @@ export function openStep(
       };
       return { state: { ...state, open: null, way: pressed }, told: unknownMates(state) };
     }
+    case "sign-in":
+      return { state: { ...state, open: null, way: null }, told: null };
     case "born":
       return way === null ? same : { state: { ...state, way: null }, told: null };
     case "ticket":

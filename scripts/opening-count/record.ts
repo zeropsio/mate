@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalTimers:off globalDate:off -- Host tooling for the openings count.
 /**
- * Renews `recording.json`, what HQ, Zerops and a Mate answered while each page of the openings count
- * opened once in production. Only the public form (`public-form.ts`) is ever written or printed.
+ * Renews `recording.json`, what HQ, Zerops and a Mate answered in production while the web built here
+ * (`vp build` in `apps/web`) opened each page of the openings count once. Only the public form (`public-form.ts`) is ever written or printed.
  *
  *   node scripts/opening-count/record.ts <DevTools address of a browser signed in to Zerops>
  *
@@ -11,16 +11,18 @@
  */
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
-import { DevTools, type PageEvent } from "../kit-render.ts";
+import { DevTools, distFile, type PageEvent } from "../kit-render.ts";
 import { publicForm, sourceWords } from "./public-form.ts";
 import { type Question, type Recording, sameQuestion, writeRecording } from "./recording.ts";
 
 const web = "https://mate.zerops.io";
 const hq = "mate-hq.zerops.io";
 const zerops = "api.app-prg1.zerops.io";
+/** The recorded organisation holds this many applications, whatever the real one has grown to. */
+const applications = 9;
 /** A list longer than this lends no more to a count than its first rows. */
 const longest = 40;
-const restMs = 10_000;
+const restMs = 20_000;
 
 type Json = Record<string, unknown>;
 const parsed = (text: string | undefined): unknown => {
@@ -51,12 +53,25 @@ export async function gather({ send, observe }: RecordedPage) {
   const keep = (question: Question, status: number, answer: unknown) => {
     const key = JSON.stringify(question);
     const before = answers.get(key);
-    if (before === undefined) answers.set(key, { ...question, status, answer });
+    if (before === undefined || before.status !== 200)
+      answers.set(key, { ...question, status, answer });
+  };
+  const serve = async ({ requestId, request }: any) => {
+    const file = (await distFile(new URL(request.url).pathname)) ?? (await distFile("/index.html"));
+    if (file === undefined) throw new Error("No built web: run `vp build` in apps/web");
+    await send("Fetch.fulfillRequest", {
+      requestId,
+      responseCode: 200,
+      responseHeaders: [{ name: "content-type", value: file.type }],
+      body: file.body.toString("base64"),
+    }).catch(() => {});
   };
   observe((event) => {
     // The one reader of these events: their fields are Chrome's own, by its protocol.
     const p = event.params as any;
-    if (event.method === "Network.requestWillBeSent") {
+    if (event.method === "Fetch.requestPaused") {
+      waits.push(serve(p));
+    } else if (event.method === "Network.requestWillBeSent") {
       const url = new URL(p.request.url);
       const to = partyOf(url.host);
       if (to === null || p.request.method === "OPTIONS") return;
@@ -108,6 +123,8 @@ export async function gather({ send, observe }: RecordedPage) {
     }
   });
   await send("Network.enable", { maxTotalBufferSize: 400e6, maxResourceBufferSize: 100e6 });
+  await send("Network.setBypassServiceWorker", { bypass: true });
+  await send("Fetch.enable", { patterns: [{ urlPattern: `${web}/*` }] });
   await send("Page.enable");
   await send("Runtime.enable");
   const visit = async (path: string) => {
@@ -145,12 +162,41 @@ export async function gather({ send, observe }: RecordedPage) {
   };
 }
 
-export function publicRecording({
-  place,
-  answers: heard,
-  scopes,
-  calls,
-}: Awaited<ReturnType<typeof gather>>) {
+type Heard = Awaited<ReturnType<typeof gather>>;
+
+/** What was heard of the opened application and the oldest ones beside it. */
+function ofFewApplications({ place, answers, scopes, calls }: Heard): Heard {
+  const menu = scopes.find(({ scope }) => (scope as Json)["kind"] === "navigation")!;
+  const [frame, ...later] = menu.frames as Array<{
+    values: ReadonlyArray<{ key: string; value: any }>;
+  }>;
+  const apps = frame!.values
+    .filter(({ key }) => key.startsWith("structure:"))
+    .map(({ value }) => value as { id: string; createdAt: string; projectIds: string[] })
+    .toSorted(
+      (a, b) =>
+        Number(b.id === place.app) - Number(a.id === place.app) ||
+        a.createdAt.localeCompare(b.createdAt),
+    );
+  if (apps.length < applications)
+    throw new Error(
+      `The organisation has ${apps.length} applications, the recording needs ${applications}`,
+    );
+  const left = apps.slice(applications).flatMap(({ id, projectIds }) => [id, ...projectIds]);
+  const about = (text: string) => left.some((id) => text.includes(id));
+  const values = frame!.values.filter(({ key }) => !about(key));
+  return {
+    place,
+    calls,
+    answers: answers.filter(({ path }) => !about(path)),
+    scopes: scopes
+      .filter(({ scope }) => !about(JSON.stringify(scope)))
+      .map((one) => (one === menu ? { ...menu, frames: [{ ...frame, values }, ...later] } : one)),
+  };
+}
+
+export function publicRecording(whole: Heard) {
+  const { place, answers: heard, scopes, calls } = ofFewApplications(whole);
   const answers = new Map(heard.map((one) => [sameQuestion(one), one]));
   const menu = scopes.find(({ scope }) => (scope as Json)["kind"] === "navigation")!.frames[0] as {
     values: ReadonlyArray<{ key: string; value: any }>;

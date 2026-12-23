@@ -21,8 +21,8 @@ it.effect(
       ];
       const threadTimes = Effect.sync(() => times.shift() ?? null);
       const protocol = { send: () => Effect.void } as unknown as RpcServer.Protocol["Service"];
-      const chunk = (type: string) =>
-        ({ _tag: "Chunk", requestId: "1", values: [{ type }] }) as unknown as Parameters<
+      const chunk = (...values: ReadonlyArray<object>) =>
+        ({ _tag: "Chunk", requestId: "1", values }) as unknown as Parameters<
           RpcServer.Protocol["Service"]["send"]
         >[1];
       yield* Effect.gen(function* () {
@@ -32,10 +32,10 @@ it.effect(
         now = 1100;
         timing.yes();
         const over = timing.over(protocol);
-        yield* over.send(0, chunk("snapshot"));
+        yield* over.send(0, chunk({ type: "snapshot" }, { type: "synchronized", epoch: 1 }));
         now = 1180;
-        yield* over.send(0, chunk("synchronized"));
-        yield* over.send(0, chunk("synchronized"));
+        yield* over.send(0, chunk({ type: "synchronized", epoch: 1, head: 4 }));
+        yield* over.send(0, chunk({ type: "synchronized", epoch: 1, head: 4 }));
         yield* timing.ended;
         const empty = yield* makeConnectionTiming(() => now, threadTimes);
         empty.ticket();

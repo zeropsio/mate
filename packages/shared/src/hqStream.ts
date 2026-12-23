@@ -261,6 +261,8 @@ export const HqStreamRequest = Schema.Union([
     build: Schema.optionalKey(Schema.String),
     visit: Schema.optionalKey(Schema.Literals(["first", "updated", "returning"])),
     phone: Schema.optionalKey(Schema.Boolean),
+    /** A program drives the browser: a test's. */
+    automated: Schema.optionalKey(Schema.Boolean),
     kind: HqOpenKind,
     ms: Schema.Number,
     drawMs: Schema.optionalKey(Schema.Number),
