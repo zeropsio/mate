@@ -6,6 +6,7 @@ import {
   placeScreens,
   readManifest,
   SCREEN_GAP,
+  withNotesOf,
   writeManifest,
 } from "./format.ts";
 
@@ -188,4 +189,24 @@ it("DSG-DRAWINGS: What a person drew over a screen stands in the file beside its
     notes: [JSON.parse(note)],
     drawings: { n1: [[0, 0, 40, 12]] },
   });
+});
+
+// witness: packages/shared/src/design/format.ts | const TALK = ["notes", "drawings"] as const; → const TALK = ["notes"] as const;
+it("DSG-PASTNOTES: An earlier state of a design comes back with the notes it has now, their answers and drawn lines, and with its own places, pages and name as they were; one that had no list then gets only the notes, and the same notes leave the file as it was; breaks: a whole conversation of two people goes with the drawing one of them took back", () => {
+  const list = (said: object) => JSON.stringify(said);
+  const asked = { id: "n1", text: "Hours?", replies: [] };
+  const answered = { ...asked, replies: [{ by: "Ana", at: "2026-12-23T12:51:06Z", text: "Noon" }] };
+  const drawn = { id: "n2", text: "", replies: [] };
+  const then = list({ name: "Invite", places: { "home.html": { x: 0, y: 0 } }, notes: [asked] });
+  const talk = { notes: [answered, drawn], drawings: { n2: [[0, 0, 4, 4]] } };
+  const now = list({ name: "Party", places: { "home.html": { x: 90, y: 7 } }, ...talk });
+  const read = (text: string | null) => JSON.parse(text!);
+  expect(read(withNotesOf(then, now))).toEqual({ ...read(then), ...talk });
+  expect(read(withNotesOf(now, then))).toEqual({
+    name: "Party",
+    places: { "home.html": { x: 90, y: 7 } },
+    notes: [asked],
+  });
+  expect(read(withNotesOf(null, now))).toEqual(talk);
+  expect([withNotesOf(then, then), withNotesOf(null, null)]).toEqual([then, null]);
 });

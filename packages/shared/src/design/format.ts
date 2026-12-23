@@ -343,6 +343,24 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
   return `${JSON.stringify(out, null, 2)}\n`;
 };
 
+/** What of the file is people's talk about the design, never the design: its notes and their lines. */
+const TALK = ["notes", "drawings"] as const;
+
+/**
+ * An earlier `design.json` as it comes back: with the notes of `now`, which are talk about the
+ * design and nobody's to undo. The very same text where the notes are the same; null for no file.
+ */
+export const withNotesOf = (then: string | null, now: string | null): string | null => {
+  const [past, present] = [readJson(then) ?? {}, readJson(now) ?? {}];
+  if (TALK.every((key) => JSON.stringify(past[key]) === JSON.stringify(present[key]))) return then;
+  const next = { ...past };
+  for (const key of TALK) {
+    if (present[key] === undefined) delete next[key];
+    else next[key] = present[key];
+  }
+  return `${JSON.stringify(next, null, 2)}\n`;
+};
+
 /**
  * A screen's version (`home.v2.html` is the second of `home.html`): its screen and its number;
  * null for a screen of its own.

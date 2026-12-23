@@ -562,13 +562,16 @@ export const tokenUses = (text: string, name: string): number => {
  * value, `bg-brand` → `bg-[#2f6f4f]`. Its declarations are `setToken`'s to remove.
  */
 export const inlineToken = (text: string, name: string, value: string): string => {
-  let out = text.replace(
-    new RegExp(`var\\(\\s*${escapeRegExp(name)}\\s*(?:,[^)]*)?\\)`, "g"),
-    value,
-  );
+  const uses = new RegExp(`var\\(\\s*${escapeRegExp(name)}\\s*(?:,[^)]*)?\\)`, "g");
+  const arbitrary = value.trim().replace(/\s+/g, "_");
+  // Inside a class (`bg-[linear-gradient(90deg,var(--color-brand),…)]`) a space ends the class:
+  // the value goes in as Tailwind writes one, spaces as `_`.
+  let out = mapClasses(text, (utility) => {
+    const written = utility.replace(uses, arbitrary);
+    return written === utility ? null : written;
+  }).replace(uses, value);
   const match = classMatcher(name);
   if (match !== null) {
-    const arbitrary = value.trim().replace(/\s+/g, "_");
     out = mapClasses(out, (utility) => {
       const found = match(utility);
       return found === null ? null : `${found[1]}[${arbitrary}]${found[2]}`;

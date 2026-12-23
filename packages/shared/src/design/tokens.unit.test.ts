@@ -86,6 +86,14 @@ it("DSG-TOKEN-RENAME: A variable renamed follows into its declarations, every va
   );
 });
 
+// witness: packages/shared/src/design/tokens.ts |     const written = utility.replace(uses, arbitrary); →     const written = utility;
+it("DSG-TOKEN-INLINE-GRADIENT: A deleted variable a gradient class names goes into that class as Tailwind writes a value, its spaces as _, so the gradient stays; breaks: the bar turns plain once its colour variable is deleted", () => {
+  const bar = `<div class="h-2 bg-[linear-gradient(90deg,var(--color-brand),var(--color-signal))]"></div>`;
+  expect(inlineToken(bar, "--color-brand", "oklch(0.55 0.18 250)")).toBe(
+    `<div class="h-2 bg-[linear-gradient(90deg,oklch(0.55_0.18_250),var(--color-signal))]"></div>`,
+  );
+});
+
 // witness: packages/shared/src/design/tokens.ts | === place.app.trim()) return []; → !== place.app.trim()) return [];
 it("DSG-TOKEN-APP: An app's stylesheet, its :root and its .dark as a theme, brings in only the values the design states otherwise, and says each one", () => {
   const app = `:root {\n  --color-brand: oklch(0.6 0.2 250);\n  --color-surface: #fafafa;\n}\n.dark {\n  --color-surface: #000;\n}\n`;

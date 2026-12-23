@@ -23,7 +23,12 @@ import {
   type DesignPlace,
   type DesignSaved,
 } from "@t3tools/contracts";
-import { designFileKind, MANIFEST_FILE, readManifest } from "@t3tools/shared/design/format";
+import {
+  designFileKind,
+  MANIFEST_FILE,
+  readManifest,
+  withNotesOf,
+} from "@t3tools/shared/design/format";
 import {
   joinFile,
   mergeManifest,
@@ -1527,9 +1532,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }),
     );
 
+  /** An earlier state with the notes the design has now. */
+  const withNotes = (then: DesignFiles, now: DesignFiles) =>
+    Effect.gen(function* () {
+      const [past, present] = yield* Effect.all(
+        [then, now].map((files) => {
+          const id = files.get(MANIFEST_FILE);
+          return id === undefined ? Effect.succeed(null) : textOf(id);
+        }),
+      );
+      const manifest = withNotesOf(past ?? null, present ?? null);
+      const next = new Map(then);
+      if (manifest !== null) next.set(MANIFEST_FILE, yield* git.keepText(manifest));
+      for (const { picture } of readManifest(manifest).notes) {
+        const content = picture === null || next.has(picture) ? undefined : now.get(picture);
+        if (picture !== null && content !== undefined) next.set(picture, content);
+      }
+      return next as DesignFiles;
+    });
+
   /**
-   * Makes a design again what it was, saved first as it stands: nothing is lost to it. `landed` is
-   * told under the folder's lock.
+   * Makes a design again what it was, saved first as it stands: nothing is lost to it. Its notes
+   * stay today's, with the pictures in them. `landed` is told under the folder's lock.
    */
   const bringBack = (
     name: string,
@@ -1539,7 +1563,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   ): Effect.Effect<void, DesignError> =>
     pressed(
       Effect.gen(function* () {
-        const next = yield* stateAt(name, id);
+        const then = yield* stateAt(name, id);
         const at = yield* git.madeAt(id);
         touchedNames.add(name);
         hurried.add(name);
@@ -1557,6 +1581,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
             // Drawn on in this very moment: what was drawn is not saved yet.
             if (!sameFiles(ours, settledAs.get(name) ?? NO_FILES)) return false;
+            const next = yield* withNotes(then, ours);
             const edits = yield* editsTo(folder, ours, next);
             if (edits === null) return false;
             if (edits.length === 0) return true;
