@@ -46,7 +46,7 @@ export function focusCanvas(store: DesignSessionStore) {
  * where it has none. A sheet folded at a narrow canvas's foot opens first. Tab walks it from there.
  */
 export function focusProperties(store: DesignSessionStore) {
-  // The bar or the column, never the view corner's press that bears the same name.
+  // The column, never the view corner's press that bears the same name.
   const properties = stages
     .get(store)
     ?.querySelector<HTMLElement>('aside[aria-label="Properties"]');
@@ -69,8 +69,8 @@ export function focusProperties(store: DesignSessionStore) {
 
 /**
  * Goes to one property of what is selected ("colour", "size", "font" typed in ⌘P): the first of
- * `rows` (the ids rows wear) that stands on the selection's bar or in the column. Where neither
- * shows it, the column opens first. A colour's picker and a font's list open; a number is selected
+ * `rows` (the ids rows wear) that stands in the column. Where the column is hidden, it
+ * opens first. A colour's picker and a font's list open; a number is selected
  * to be typed over.
  */
 export function focusProperty(store: DesignSessionStore, rows: ReadonlyArray<string>) {
@@ -99,7 +99,7 @@ export function focusProperty(store: DesignSessionStore, rows: ReadonlyArray<str
   };
   const here = find();
   if (here) return go(here);
-  // Not among the bar's few: the column holds every one.
+  // The column is hidden: it opens first.
   stage
     .querySelector<HTMLElement>('button[aria-label="Properties"][aria-pressed="false"]')
     ?.click();

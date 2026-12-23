@@ -1073,7 +1073,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   tool("pen", "Pen", "P", true),
   tool("note", "Note", "N", true),
   tool("marker", "Marker", "M", true),
-  // One property by its word, as a person types it in ⌘P: its control on the bar or in the column.
+  // One property by its word, as a person types it in ⌘P: its control in the column.
   {
     id: "property-colour",
     name: "Go to the colour",

@@ -682,6 +682,7 @@ export function DesignPanel(props: DesignPanelProps) {
                           name={shown.name}
                           onStep={(step) => takeFurther(shown.path, step)}
                           standing={standing}
+                          past={look.past}
                           onOpen={setSignOpen}
                           history={
                             saved === null

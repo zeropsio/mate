@@ -20,8 +20,7 @@ import {
   type InspectorSectionId,
   type InspectorSelection,
 } from "./inspector.logic";
-import { barKindOf, barRowsOf } from "./bar.logic";
-import { InspectorBarRows, InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
+import { InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
 import { LayerSection, PathSection, StrokeSection, TypeSection } from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
 import { UsesSection } from "./UsesSection";
@@ -45,8 +44,6 @@ export interface DesignInspectorProps {
   readonly texts: ReadonlyMap<string, string>;
   /** False for a person who may only look: every control is held. */
   readonly mayEdit: boolean;
-  /** Drawn as the selection's bar: the rows its table names, side by side. */
-  readonly bar?: boolean;
   /** One edit, or several as one change (one undo). */
   readonly onEdit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => void;
   /** A value while it is dragged; null ends the preview, after `onEdit` when it set one. */
@@ -192,33 +189,6 @@ export function DesignInspector(props: DesignInspectorProps) {
         return <LayerSection hands={hands} key={name} />;
     }
   };
-  // As the selection's bar: the same sections, giving only the rows the bar's table names.
-  if (props.bar) {
-    const first = hands.elements[0];
-    const rows = barRowsOf(
-      barKindOf({
-        selection: selection.kind,
-        count: selection.kind === "elements" ? selection.elements.length : 0,
-        use: sections.includes("component"),
-        words: sections.includes("type"),
-        picture: first?.node.tag === "img",
-        stacks: /flex|grid/u.test(first?.computed.display ?? ""),
-      }),
-    );
-    if (rows.length === 0) return null;
-    return (
-      <aside
-        aria-label="Properties"
-        className="flex min-w-0 items-center gap-2 text-foreground"
-        data-zerops-surface="design-inspector"
-        key={key}
-      >
-        <InspectorLooksOnly value={!props.mayEdit}>
-          <InspectorBarRows value={rows}>{sections.map(section)}</InspectorBarRows>
-        </InspectorLooksOnly>
-      </aside>
-    );
-  }
   return (
     <aside
       aria-label="Properties"

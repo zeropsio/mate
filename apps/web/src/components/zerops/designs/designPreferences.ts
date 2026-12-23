@@ -6,9 +6,24 @@ import * as Schema from "effect/Schema";
 
 import { storedValue } from "~/lib/storedState";
 
-/** Whether the properties column stands at the canvas's right edge. */
-export const propertiesOpenPreference = storedValue(
-  "t3code:design-properties-open",
+/**
+ * Whether the properties stand at the canvas's right edge. They do unless the person hid them:
+ * the key is of the days since they stand by themselves, so an earlier "closed" that nobody chose
+ * does not count.
+ */
+export const propertiesShownPreference = storedValue(
+  "t3code:design-properties-shown",
   Schema.Boolean,
-  false,
+  true,
+);
+
+/**
+ * Whether the layers, components and variables stand at the canvas's left edge, as the person left
+ * them; null until they chose. Until then the column is closed beside the conversation and open
+ * where the panel fills the window.
+ */
+export const layersShownPreference = storedValue(
+  "t3code:design-layers-shown",
+  Schema.NullOr(Schema.Boolean),
+  null,
 );

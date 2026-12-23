@@ -1,7 +1,7 @@
 /**
  * A screen and its phone page: what Ask offers about the pair. A screen that has a phone or tablet
  * page beside it can have them follow it; one that has none can get one. A change the person just
- * made on such a screen brings the offer to the selection's bar, once per change.
+ * made on such a screen brings the offer to the head of the properties, once per change.
  */
 import { desktopOf } from "@t3tools/shared/design/format";
 
@@ -36,7 +36,7 @@ export function phonePageOf(input: {
   return { kind: "draw", screen };
 }
 
-/** A press's words for it: said the same on the bar and in Ask's menu; `short` where room is tight. */
+/** A press's words for it: said the same at the head of the properties and in Ask's menu; `short` where room is tight. */
 export function phonePageWords(page: PhonePage): {
   readonly words: string;
   readonly short: string;
@@ -50,7 +50,7 @@ export function phonePageWords(page: PhonePage): {
 }
 
 /**
- * The person's newest own change of a screen, by its id, or null where they made none: the bar's
+ * The person's newest own change of a screen, by its id, or null where they made none: the
  * offer stands while this is newer than the last one the phone page was asked to follow.
  */
 export function ownChangeOf(

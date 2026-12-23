@@ -582,7 +582,7 @@ function FillLayers({
             />
           </InspectorRow>
           {screen === null ? null : <PictureCrop hands={hands} screen={screen} />}
-          <InspectorRow bar="fill.fit" label="Fit">
+          <InspectorRow row="fill.fit" label="Fit">
             <Choices
               choices={OBJECT_FITS}
               disabled={!mayEdit}
@@ -669,7 +669,7 @@ function FillRow({
   // One who only looks reads the fill as it is written down.
   if (held) {
     return (
-      <InspectorRow bar="fill.layer" label={label}>
+      <InspectorRow row="fill.layer" label={label}>
         <PlainValue label={<ColorSwatch value={fillSwatch(layer.fill)} />}>
           {describe(layer.fill)}
           {opacity === null || opacity >= 1 ? "" : ` · ${String(Math.round(opacity * 100))}%`}
@@ -678,7 +678,7 @@ function FillRow({
     );
   }
   return (
-    <InspectorRow bar="fill.layer" label={label}>
+    <InspectorRow row="fill.layer" label={label}>
       {/* While its editor is open, the fill's own handles stand on the element. */}
       {active && screen !== null && only !== undefined && !held ? (
         <FillHandles

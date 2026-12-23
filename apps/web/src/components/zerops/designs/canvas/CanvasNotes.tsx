@@ -9,6 +9,7 @@ import { ArrowUpIcon, CheckIcon, EllipsisIcon, XIcon } from "lucide-react";
 import {
   memo,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -80,8 +81,12 @@ const noteAt = (x: number, y: number): CSSProperties => ({
 const NOTE_BESIDE_PX = 28;
 /** The pin's width, for where the line from it starts. */
 const MARK_PX = 30;
-/** What an open note takes down to its press, with the bar at the canvas's foot under it. */
+/** What an open note takes down to its press before it is measured. */
 const NOTE_REACH_PX = 280;
+/** The bars at the canvas's foot, which an open note's own foot stays clear of. */
+const NOTE_FOOT_PX = 104;
+/** The longest line from a pin to its note: past it the note is too far for a line to help. */
+const NOTE_LINE_MOST_PX = 160;
 /** An open note's width (`w-72`). */
 const NOTE_WIDTH_PX = 288;
 
@@ -473,7 +478,13 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       // Done and folded, it recedes: still there to be opened again, no longer asking to be read.
       data-settled={note.done && !open ? "" : undefined}
       onPointerDown={open ? drag : undefined}
-      style={noteAt(x, y)}
+      // Settled, it leaves the page's own words: it stands on the page's edge, level with where
+      // it was pinned, and is back at its place while it is open.
+      style={
+        note.done && !open && pinned !== null
+          ? { ...noteAt(pinned.x + pinned.width, y), marginLeft: -MARK_PX / 2 }
+          : noteAt(x, y)
+      }
     >
       <Card
         aria-expanded={open}
@@ -816,6 +827,17 @@ function OpenNote({
   const at = (x: number, y: number) => ({ x: view.x + x * view.zoom, y: view.y + y * view.zoom });
   const from = at(mark.x, mark.y);
   const height = useDesignSession((s) => s.viewport.height);
+  // Its own height, so it is lifted only as far as its foot needs to clear the canvas's bar.
+  const [tall, setTall] = useState(0);
+  const measured = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = measured.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setTall(element.offsetHeight));
+    observer.observe(element);
+    setTall(element.offsetHeight);
+    return () => observer.disconnect();
+  }, []);
   let card = { x: from.x + MARK_PX + 8, y: from.y };
   if (about !== null) {
     const topLeft = at(about.x, about.y);
@@ -835,7 +857,7 @@ function OpenNote({
   }
   if (level === "about" && about !== null && card.y === from.y) card.y = at(about.x, about.y).y;
   // Never below where its words and its press can be reached, over the bar at the canvas's foot.
-  card.y = Math.min(card.y, Math.max(8, height - NOTE_REACH_PX));
+  card.y = Math.min(card.y, Math.max(8, height - NOTE_FOOT_PX - (tall || NOTE_REACH_PX)));
   // Never under the inspector or the list beside the stage: it stands in what is free.
   card = {
     x: Math.min(Math.max(card.x, roomLeft + 8), roomRight - NOTE_WIDTH_PX - 8),
@@ -846,21 +868,27 @@ function OpenNote({
   const end = { x: card.x < start.x ? card.x + NOTE_WIDTH_PX : card.x, y: card.y + 16 };
   const length = Math.hypot(end.x - start.x, end.y - start.y);
   const angle = Math.atan2(end.y - start.y, end.x - start.x);
+  // A line only where the card had to stand away from its pin, and never a long one across the
+  // pages: beside its pin it needs none.
+  const lined = length > MARK_PX && length <= NOTE_LINE_MOST_PX;
   return (
     <>
-      <div
-        aria-hidden
-        className="pointer-events-none absolute top-0 left-0 h-px origin-left bg-foreground/40"
-        style={{
-          width: length,
-          transform: `translate(${String(start.x)}px, ${String(start.y)}px) rotate(${String(angle)}rad)`,
-        }}
-      />
+      {lined ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute top-0 left-0 h-px origin-left bg-foreground/40"
+          style={{
+            width: length,
+            transform: `translate(${String(start.x)}px, ${String(start.y)}px) rotate(${String(angle)}rad)`,
+          }}
+        />
+      ) : null}
       <div
         className="absolute top-0 left-0 z-20 grid w-72 animate-arrive motion-reduce:animate-none"
         data-canvas-chrome
         onFocusCapture={onFocusCapture}
         onPointerDownCapture={onPointerDownCapture}
+        ref={measured}
         style={{ translate: `${String(card.x)}px ${String(card.y)}px` }}
       >
         {children}

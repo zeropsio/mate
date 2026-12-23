@@ -1,13 +1,13 @@
 /**
  * A design's history: its sittings with a picture of what each left, under the sign in the canvas's
- * corner; and, while one is looked at, the line over the canvas that says so and brings it back.
+ * corner; and, while one is looked at, that corner's own bar, which says so and brings it back.
  */
 import { sittingWords, whereWords } from "@t3tools/client-runtime/zerops/designSitting";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -16,6 +16,7 @@ import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Row } from "~/components/ui/row";
+import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
@@ -181,14 +182,31 @@ function SittingPicture(props: {
 
 const NO_ASSETS: DesignSource["assets"] = new Map();
 
-/** Over a canvas that shows the design as it was. */
-export function PastLine(props: {
+/** What the corner says of an earlier state looked at: when it was, or why it is not there yet. */
+export function pastWords(input: {
   readonly at: string;
   readonly now: number;
+  readonly reading: boolean;
+  readonly waitsFor?: string | undefined;
+}): string {
+  if (input.reading && input.waitsFor !== undefined)
+    return `${input.waitsFor}. It opens right after.`;
+  const ago = agoWords(input.at, input.now, { style: "sentence" });
+  return `${input.reading ? "Reading it as it was" : "As it was"} ${ago}`;
+}
+
+/**
+ * The canvas's corner while it shows the design as it was: the way back to now, which state this
+ * is (its press opens the history, to look at another), and the one act, bringing it back. What
+ * that takes along is said under it, before the press.
+ */
+export function PastLine(props: {
+  /** When it was, as the corner says it (`pastWords`). */
+  readonly words: string;
+  /** The same words as the press that opens the history; absent where there is none to open. */
+  readonly history?: ReactNode;
   /** Still being read or drawn: what stood before is under the line meanwhile. */
   readonly reading: boolean;
-  /** Why it is not read yet, where its Mate is not there: "Opal is restarting". */
-  readonly waitsFor?: string | undefined;
   /** Whose work since then goes with it, as it is brought back. */
   readonly since?: ReadonlyArray<string> | undefined;
   /** How many notes are on pages it did not have yet. */
@@ -208,7 +226,7 @@ export function PastLine(props: {
       : [
           ...(since.length === 0
             ? []
-            : [`Bring back also undoes what ${listWords(since)} did since`]),
+            : [`Bringing it back also undoes what ${listWords(since)} did since`]),
           ...(notesWithoutPage === 0
             ? []
             : [
@@ -220,37 +238,41 @@ export function PastLine(props: {
               ]),
         ];
   return (
-    <div className="flex flex-col items-center gap-2">
-      <Toolbar aria-label="The design as it was" size="stage">
-        <span className="flex items-center gap-1.5 ps-2 pe-1 text-caption whitespace-nowrap text-foreground">
-          {props.reading || props.leaving ? <Spinner size="xs" /> : null}
-          {props.reading && props.waitsFor !== undefined
-            ? `${props.waitsFor}. It opens right after.`
-            : `${props.reading ? "Reading it as it was" : "As it was"} ${agoWords(props.at, props.now, { style: "sentence" })}`}
-        </span>
-        {onBringBack === undefined ? null : (
-          <Button
-            aria-busy={going}
-            disabled={going || props.reading || props.leaving}
-            onClick={() => {
-              setGoing(true);
-              setFailure(null);
-              void onBringBack().then((why) => {
-                setGoing(false);
-                setFailure(why);
-              });
-            }}
-            size="sm"
-            variant="secondary"
-          >
-            {going ? <Spinner size="xs" /> : null}
-            Bring back
-          </Button>
-        )}
-        <Button disabled={props.leaving} onClick={props.onNow} size="sm" variant="ghost-muted">
-          <ChevronLeftIcon aria-hidden="true" />
-          Back to now
+    <div className="flex flex-col items-start gap-2" data-canvas-chrome>
+      <Toolbar aria-label="The design as it was" className="min-h-9" size="stage">
+        <Button disabled={props.leaving} onClick={props.onNow} size="xs" variant="ghost">
+          {props.leaving ? <Spinner size="xs" /> : <ChevronLeftIcon aria-hidden="true" />}
+          <span className="@max-md:hidden">Back to now</span>
         </Button>
+        <Separator className="mx-1 h-4" orientation="vertical" />
+        {props.history ?? (
+          <span className="flex items-center gap-1.5 px-2 text-line whitespace-nowrap text-foreground">
+            {props.reading ? <Spinner size="xs" /> : null}
+            {props.words}
+          </span>
+        )}
+        {onBringBack === undefined ? null : (
+          <>
+            <Separator className="mx-1 h-4" orientation="vertical" />
+            <Button
+              aria-busy={going}
+              disabled={going || props.reading || props.leaving}
+              onClick={() => {
+                setGoing(true);
+                setFailure(null);
+                void onBringBack().then((why) => {
+                  setGoing(false);
+                  setFailure(why);
+                });
+              }}
+              size="xs"
+              variant="ghost"
+            >
+              {going ? <Spinner size="xs" /> : null}
+              Bring it back
+            </Button>
+          </>
+        )}
       </Toolbar>
       {said.length === 0 ? null : (
         <Card variant="float">

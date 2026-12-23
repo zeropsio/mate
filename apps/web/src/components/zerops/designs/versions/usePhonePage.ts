@@ -1,7 +1,7 @@
 /**
  * What Ask offers about the phone page of the screen in hand, read off the session, and the press
  * that asks it. `fresh` while the person changed that screen by hand since its phone page was last
- * asked to follow: the selection's bar then carries the offer at its end.
+ * asked to follow: the head of the properties then carries the offer.
  */
 import { useState } from "react";
 
@@ -12,7 +12,7 @@ import { ownChangeOf, phonePageOf, phonePageWords } from "./phonePage.logic";
 
 export interface PhonePageAsk {
   readonly words: string;
-  /** The same in two words, where the bar is tight. */
+  /** The same in two words, where room is tight. */
   readonly short: string;
   readonly fresh: boolean;
   readonly ask: () => void;

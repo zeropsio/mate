@@ -1,6 +1,6 @@
 /**
  * Versions of a screen are chosen on the canvas itself: they stand beside their screen, each under
- * its own name, and the one in hand carries Keep this one on the selection's bar, as every other
+ * its own name, and the one in hand carries Keep this one at the head of the properties, as every other
  * act of a screen stands there. Keeping takes the others away at once and says so in a notice whose
  * Undo brings them back: the press needs no sentence and asks nothing. ← and → on the canvas walk
  * from one to the next, the view gliding to each at the zoom it has.
@@ -98,7 +98,7 @@ export function useVersionsSelected(): boolean {
  * Keep this one: the one act of a version in hand. With several in hand, each becomes a page of
  * its own. What goes is said under the pointer before and in the notice after, never on the press.
  */
-export function KeepVersion() {
+export function KeepVersion({ solid = false }: { readonly solid?: boolean }) {
   const store = useDesignSessionStore();
   const selected = useSelectedSet();
   const mayEdit = useDesignSession((s) => s.mayEdit);
@@ -161,7 +161,8 @@ export function KeepVersion() {
   };
   return (
     <Tip label={keepWords(set, picked, nameOf)}>
-      <Button onClick={keep} size="xs" variant="ghost">
+      {/* At the head of the properties it is the thing's one solid press; in a sheet's line, quiet. */}
+      <Button onClick={keep} size={solid ? "sm" : "xs"} variant={solid ? "primary" : "ghost"}>
         <CheckIcon aria-hidden />
         {oneOrMany(picked.length, "Keep this one", `Keep these ${String(picked.length)}`)}
       </Button>

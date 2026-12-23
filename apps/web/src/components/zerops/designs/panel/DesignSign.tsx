@@ -3,7 +3,7 @@
  * means and the one press that takes the design further. It saves by itself, so nothing here saves.
  */
 import type { DesignStanding, DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
-import { CloudCheckIcon, CloudOffIcon } from "lucide-react";
+import { ChevronDownIcon, CloudCheckIcon, CloudOffIcon, HistoryIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -20,6 +20,11 @@ export function DesignSign(props: {
   readonly onOpen?: (open: boolean) => void;
   /** Answers why it could not, or null once it is done. */
   readonly onStep: (step: DesignStep) => Promise<string | null>;
+  /**
+   * An earlier state is looked at: the sign is that state's line in the canvas's corner ("As it
+   * was 26 minutes ago"), and opens the history alone, to look at another.
+   */
+  readonly past?: { readonly words: string; readonly busy: boolean } | undefined;
 }) {
   const { standing } = props;
   const [open, setOpen] = useState(false);
@@ -39,6 +44,25 @@ export function DesignSign(props: {
       setFailure(why);
     });
   };
+  const { past } = props;
+  if (past !== undefined) {
+    return (
+      <Popover onOpenChange={change} open={open}>
+        <PopoverTrigger
+          render={
+            <Button aria-label={`${past.words}. The design's history`} size="xs" variant="ghost" />
+          }
+        >
+          {past.busy ? <Spinner size="xs" /> : <HistoryIcon aria-hidden="true" />}
+          <span className="@max-md:hidden">{past.words}</span>
+          <ChevronDownIcon aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverPopup align="start" side="bottom" sideOffset={8} width="lg">
+          {props.history?.(() => change(false))}
+        </PopoverPopup>
+      </Popover>
+    );
+  }
   return (
     <Popover onOpenChange={change} open={open}>
       <PopoverTrigger

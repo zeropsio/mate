@@ -10,7 +10,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { DesignSessionStore } from "../designSession";
 import type { DesignLibrary, DesignSource } from "../source";
-import { PastLine } from "./DesignPast";
+import { PastLine, pastWords } from "./DesignPast";
 import { DrawnDesign, type DrawnDesignProps } from "./DrawnDesign";
 
 /** A sitting of the design's history as it is looked at. */
@@ -48,10 +48,15 @@ const idOf = (one: "now" | Pick<Then, "state">) => (one === "now" ? "now" : one.
 
 interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "sign" | "heights" | "onStands"> {
   readonly now: number;
-  /** The corner's sign: `shown` is the state looked at, `onLook` looks at one, null for now. */
+  /**
+   * The corner's sign: `shown` is the state looked at, `onLook` looks at one, null for now. While
+   * an earlier state is looked at, `past` is what the sign says in place of where the design
+   * stands, and the sign opens the history alone.
+   */
   readonly sign: (look: {
     readonly shown: string | null;
     readonly onLook: (state: PastState | null) => void;
+    readonly past?: { readonly words: string; readonly busy: boolean } | undefined;
   }) => ReactNode;
   /** Whose work went in after a state, by name: bringing it back takes that along. */
   readonly since?: ((id: string) => ReadonlyArray<string>) | undefined;
@@ -80,27 +85,40 @@ export function DesignLookedAt({
 }) {
   const { source } = drawn;
   const wanted = asked(looking);
-  const corner = sign({ shown: wanted === "now" ? null : wanted.state.id, onLook });
   /** The line says what was asked for; going back to now, what still stands meanwhile. */
   const said = wanted !== "now" ? wanted : looking.shows === "now" ? null : looking.shows;
+  const reading = looking.next !== null && wanted !== "now";
+  const words =
+    said === null
+      ? null
+      : pastWords({
+          at: said.state.at,
+          now,
+          reading,
+          waitsFor:
+            restarting || source.state === "away"
+              ? `${drawn.mate ?? "The Mate"} is ${restarting ? "restarting" : "away"}`
+              : undefined,
+        });
+  const corner = sign({
+    shown: wanted === "now" ? null : wanted.state.id,
+    onLook,
+    ...(words === null ? {} : { past: { words, busy: reading } }),
+  });
   const homeless = said !== null && isRead(said) ? notesWithoutPage(source, said.source) : 0;
+  // While an earlier state is looked at the corner is its line, the sign inside it.
   const line =
-    said === null ? undefined : (
+    said === null || words === null ? undefined : (
       <PastLine
-        at={said.state.at}
+        history={corner}
         key={said.state.id}
         leaving={wanted === "now"}
-        now={now}
         notesWithoutPage={homeless}
         onBringBack={source.mayEdit ? () => onBringBack(said.state.id) : undefined}
         onNow={() => onLook(null)}
-        reading={looking.next !== null && wanted !== "now"}
+        reading={reading}
         since={since?.(said.state.id)}
-        waitsFor={
-          restarting || source.state === "away"
-            ? `${drawn.mate ?? "The Mate"} is ${restarting ? "restarting" : "away"}`
-            : undefined
-        }
+        words={words}
       />
     );
   // Nothing is drawn on the design as it is under a line that says it is being read as it was.
@@ -123,7 +141,7 @@ export function DesignLookedAt({
                 {...drawn}
                 onStands={stands}
                 past={line}
-                sign={corner}
+                sign={line === undefined ? corner : undefined}
                 source={present}
               />
             ) : (
@@ -133,7 +151,7 @@ export function DesignLookedAt({
                 onStands={stands}
                 past={line}
                 present={source}
-                sign={corner}
+                sign={line === undefined ? corner : undefined}
                 then={canvas}
               />
             )}

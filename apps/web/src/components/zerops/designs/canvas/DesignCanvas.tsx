@@ -1,7 +1,7 @@
 /**
  * A design drawn on an endless canvas: every screen in its own frame, placed as `design.json` says,
  * with its two columns (the layers at the left, the properties a host hands in at the right) docked
- * at its edges on a press, the selection's bar and the tools at the bottom. The canvas
+ * at its edges, and the tools at the bottom. The canvas
  * holds no copy of the files: its session (`designSession.ts`) shows the source's, with the
  * person's own edits laid over until they are written.
  */
@@ -9,12 +9,13 @@ import bundledTailwind from "@tailwindcss/browser?url";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
+  ChevronRightIcon,
   ComponentIcon,
   LayersIcon,
   PanelRightIcon,
-  ShapesIcon,
   PlayIcon,
   PresentationIcon,
+  ShapesIcon,
   VariableIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
@@ -29,6 +30,7 @@ import type { Box } from "@t3tools/shared/design/model";
 import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
 import { Button } from "~/components/ui/button";
+import { Kbd } from "~/components/ui/kbd";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import {
   Menu,
@@ -62,11 +64,11 @@ import {
 } from "../designSession";
 import { FRAME_RUNTIME } from "../frame/runtime";
 import { ScreenFrame } from "../frame/ScreenFrame";
-import { propertiesOpenPreference } from "../designPreferences";
+import { layersShownPreference, propertiesShownPreference } from "../designPreferences";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
-import { InspectorOnBar } from "../inspector/InspectorParts";
 import { SelectionName } from "../layers/SelectionName";
+import { WhereIAm } from "../layers/WhereIAm";
 import { BringBackOffers } from "../people/BringBackOffers";
 import { SystemColumn } from "../system/SystemColumn";
 import { usePaintBudget } from "../paint/usePaintBudget";
@@ -77,7 +79,8 @@ import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasSheet, SheetValues } from "./CanvasSheet";
 import { AskPress } from "./AskPress";
-import { BarActs } from "./BarActs";
+import { HeadActs, HeadMore } from "./HeadActs";
+import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, UndoPresses, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
 import { play, present } from "../io/playing";
@@ -427,18 +430,40 @@ function CanvasStage({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [stage]);
-  const roomForBoth = stageWidth >= BOTH_COLUMNS;
-  // Too narrow even for one column beside the screens: the one standing is a sheet at the foot.
-  const roomForOne = stageWidth >= ONE_COLUMN;
+  // Wide enough for the properties beside the screens: the columns dock at the canvas's edges.
+  // Narrower, the one in use is a sheet at the foot.
+  const roomForOne = stageWidth >= COLUMNS_DOCK_FROM;
   const selected = useDesignSession((s) => s.selection.kind !== "none");
-  // The properties column stands when the person asked for it, and stays as they left it.
-  // It is remembered where storage answers; the press works where it does not.
-  const [propertiesKept, keepProperties] = propertiesOpenPreference.useValue();
+  // The properties stand at the right, always: selecting changes what they say, never whether
+  // they are there. Only the person's own press hides them, and that is remembered.
+  const [propertiesKept, keepProperties] = propertiesShownPreference.useValue();
   const [propertiesOpen, setPropertiesOpenNow] = useState(propertiesKept);
   const setPropertiesOpen = (open: boolean) => {
     setPropertiesOpenNow(open);
     keepProperties(open);
   };
+  // The left column: as the person left it; until they choose, closed beside the conversation
+  // and open where the panel fills the window. It is remembered where storage answers; the choice holds where it does not.
+  const [layersKept, keepLayers] = layersShownPreference.useValue();
+  const [layersChosen, setLayersChosen] = useState(layersKept);
+  const filling = stage?.closest('[data-preview-panel-maximized="true"]') != null && roomForOne;
+  const layersByItself = useRef(false);
+  useEffect(() => {
+    const wanted = layersChosen ?? filling;
+    if (store.getState().layersOpen === wanted) return;
+    layersByItself.current = true;
+    store.getState().setLayersOpen(wanted);
+    layersByItself.current = false;
+  }, [filling, layersChosen, store]);
+  useEffect(
+    () =>
+      store.subscribe((now, before) => {
+        if (now.layersOpen === before.layersOpen || layersByItself.current) return;
+        setLayersChosen(now.layersOpen);
+        keepLayers(now.layersOpen);
+      }),
+    [keepLayers, store],
+  );
   const insetLeft = useDesignSession((s) => s.insetLeft);
   const insetRight = useDesignSession((s) => s.insetRight);
   const [front, setFront] = useState<"list" | "inspector">("list");
@@ -472,13 +497,8 @@ function CanvasStage({
         : selected && inspector
           ? "inspector"
           : null;
-  const listShown =
-    layersOpen && roomForOne && (roomForBoth || front === "list" || !propertiesOpen);
-  const propertiesShown =
-    Boolean(inspector) &&
-    propertiesOpen &&
-    roomForOne &&
-    (roomForBoth || front === "inspector" || !layersOpen);
+  const listShown = layersOpen && roomForOne;
+  const propertiesShown = Boolean(inspector) && propertiesOpen && roomForOne && open;
   // The list comes pulled up, as it was asked for; the inspector folded, as a tap is to look.
   const [sheetUp, setSheetUp] = useState(false);
   const [sheetOf, setSheetOf] = useState(sheet);
@@ -490,6 +510,11 @@ function CanvasStage({
     listUp.current = sheet === "list" && sheetUp;
   }, [sheet, sheetUp]);
   const footRoom = useDesignSession((s) => s.insetBottom);
+  // What the columns took before this render: more now means one comes, less that one goes.
+  const footInsets = useRef(0);
+  useEffect(() => {
+    footInsets.current = insetLeft + insetRight;
+  }, [insetLeft, insetRight]);
 
   useCanvasHands(stage, store, {
     onAsk,
@@ -656,10 +681,7 @@ function CanvasStage({
                     aria-label="Properties"
                     aria-pressed={propertiesOpen}
                     data-pressed={propertiesOpen || undefined}
-                    onClick={() => {
-                      setPropertiesOpen(!propertiesOpen);
-                      if (!propertiesOpen) setFront("inspector");
-                    }}
+                    onClick={() => setPropertiesOpen(!propertiesOpen)}
                     size="icon-sm"
                     variant="ghost"
                   >
@@ -702,41 +724,49 @@ function CanvasStage({
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
       ) : blank && starting !== undefined ? (
-        <Standing title={starting}>
+        // The page the Mate is about to draw stands there already, and says who is coming.
+        <FirstSheet title={starting}>
           <Spinner aria-label={starting} size="md" />
-        </Standing>
+        </FirstSheet>
       ) : !hasScreens ? (
-        <Standing
-          action={
-            onAsk && mayEdit ? (
-              <div className="flex w-full flex-col gap-2">
-                {FIRST_SCREENS.map((first) => (
-                  <Button
-                    key={first.label}
-                    onClick={() => onAsk(first.ask)}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {first.label}
-                  </Button>
-                ))}
-              </div>
-            ) : undefined
+        <FirstSheet
+          title={
+            mayEdit
+              ? onAsk && mate !== undefined
+                ? `Tell ${mate} what to draw`
+                : "Nothing is drawn here yet"
+              : "Nothing is drawn here yet"
           }
-          title="No screens yet"
         >
-          {mayEdit
-            ? onAsk && mate !== undefined
-              ? `Pick one for ${mate} to draw, or press F and draw a frame.`
-              : "Press F and draw a frame."
-            : "Nothing is drawn here yet."}
-        </Standing>
+          {onAsk && mayEdit ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              {FIRST_SCREENS.map((first) => (
+                <Button
+                  key={first.label}
+                  onClick={() => onAsk(first.ask)}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {first.label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          {mayEdit ? (
+            <Text className="flex items-center gap-1.5" variant="note">
+              or press <Kbd>F</Kbd> and draw a frame yourself
+            </Text>
+          ) : null}
+        </FirstSheet>
       ) : null}
       <div
-        className="absolute top-3 transition-[left] duration-200 ease-out-strong empty:hidden motion-reduce:transition-none"
-        style={{ left: insetLeft + 12 }}
+        className="absolute top-3 empty:hidden"
+        style={{ left: insetLeft + 12, ...slideWith(insetLeft > 0, ["left"]) }}
       >
-        {onBack || open || sign ? (
+        {past ? (
+          // An earlier state looked at: the corner is its own bar, back to now first.
+          past
+        ) : onBack || open || sign ? (
           <Toolbar aria-label="Design" data-canvas-chrome size="stage">
             {onBack ? (
               <Tip label="All designs" side="bottom">
@@ -780,18 +810,21 @@ function CanvasStage({
               : null}
             {open && mayEdit ? <UndoPresses /> : null}
             {sign}
+            {open ? <LookingLine look={look} /> : null}
           </Toolbar>
         ) : null}
       </div>
       {open ? <LayersFloat folded={!listShown} /> : null}
-      {past ? (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 @5xl:top-3" data-canvas-chrome>
-          {past}
-        </div>
-      ) : open ? (
-        <StandingLine look={look} mate={mate} />
+      {!past && open ? <StandingLine mate={mate} /> : null}
+      {inspector ? (
+        <PropertiesColumn
+          acts={<HeadActs onBuild={onBuild} phone={phone} picture={picture} />}
+          more={<HeadMore onBuild={onBuild} />}
+          shown={propertiesShown}
+        >
+          {inspector}
+        </PropertiesColumn>
       ) : null}
-      {inspector ? <PropertiesColumn shown={propertiesShown}>{inspector}</PropertiesColumn> : null}
       <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
         <BringBackOffers at="head" />
       </div>
@@ -831,57 +864,24 @@ function CanvasStage({
           up={sheetUp}
         >
           <div className="flex shrink-0 items-center justify-end gap-1 border-b border-rule px-1.5 py-1.5 empty:hidden">
-            <BarActs onBuild={onBuild} onProperties={undefined} phone={phone} picture={picture} />
+            <HeadActs onBuild={onBuild} phone={phone} picture={picture} />
           </div>
           {inspector}
         </CanvasSheet>
       ) : null}
       <div
-        className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2 transition-[translate,left,right] duration-200 ease-out-strong motion-reduce:transition-none"
+        className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2"
         style={{
           left: insetLeft,
           right: insetRight,
+          // The tools stand in the middle of the room the columns leave, and go there with them.
+          ...slideWith(insetLeft + insetRight > footInsets.current, ["translate", "left", "right"]),
           ...(sheet === null ? {} : { translate: `0 ${String(-footRoom)}px` }),
         }}
       >
         <BringBackOffers at="foot" />
         <Brought />
         <Notice />
-        {/* What is in hand stands on the tools, at every width, while its column is away; it
-              comes with the pages it is on. */}
-        {open && shown && selected && sheet === null && !propertiesShown ? (
-          <div className="pointer-events-auto max-w-full animate-arrive motion-reduce:animate-none">
-            <Toolbar aria-label="What is selected" data-canvas-chrome size="stage">
-              <span
-                className={`flex min-w-0 items-center ps-2 pe-1 ${versions ? "max-w-64" : "max-w-44 @max-4xl:max-w-28"}`}
-              >
-                <SelectionName />
-              </span>
-              {/* The column's own controls for this kind of thing, its first few. */}
-              {versions ? (
-                <>
-                  <Separator className="mx-1 h-4" orientation="vertical" />
-                  <KeepVersion />
-                </>
-              ) : (
-                <InspectorOnBar value>{inspector}</InspectorOnBar>
-              )}
-              <BarActs
-                onBuild={onBuild}
-                onProperties={
-                  inspector && roomForOne
-                    ? () => {
-                        setPropertiesOpen(true);
-                        setFront("inspector");
-                      }
-                    : undefined
-                }
-                phone={phone}
-                picture={picture}
-              />
-            </Toolbar>
-          </div>
-        ) : null}
         {open ? (
           <div className="pointer-events-auto">
             <CanvasToolbar
@@ -947,10 +947,8 @@ const leftOf = (element: HTMLElement): number =>
   element.offsetLeft +
   (element.offsetParent instanceof HTMLElement ? leftOf(element.offsetParent) : 0);
 
-/** The least canvas width for the list and the properties both, with 320 px of canvas between. */
-const BOTH_COLUMNS = 272 + INSPECTOR_ROOM + 320;
-/** The least canvas width for one of them beside 320 px of canvas. */
-const ONE_COLUMN = INSPECTOR_ROOM + 320;
+/** The least canvas width at which the columns dock at its edges; under it they are sheets. */
+const COLUMNS_DOCK_FROM = 900;
 
 /**
  * Everything about what is selected, docked at the canvas's right edge while the person has it
@@ -959,9 +957,15 @@ const ONE_COLUMN = INSPECTOR_ROOM + 320;
  */
 function PropertiesColumn({
   children,
+  acts,
+  more,
   shown,
 }: {
   readonly children: ReactNode;
+  /** What can be done with the thing in hand, under its name. */
+  readonly acts: ReactNode;
+  /** The rest of it, behind one press at the name's end. */
+  readonly more: ReactNode;
   readonly shown: boolean;
 }) {
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
@@ -973,11 +977,16 @@ function PropertiesColumn({
     setInsetRight(shown ? INSPECTOR_ROOM + (coarse ? INSPECTOR_FINGER_MORE : 0) : 0);
   }, [coarse, shown, setInsetRight]);
   useEffect(() => () => setInsetRight(0), [setInsetRight]);
-  if (!shown) return null;
+  const slide = useSlide(shown, "right");
+  if (!slide.mounted) return null;
   return (
     <div
-      className="absolute inset-y-0 right-0 flex w-66 animate-arrive flex-col border-s border-rule bg-background motion-reduce:animate-none pointer-coarse:w-77"
+      className="absolute inset-y-0 right-0 flex w-66 flex-col border-s border-rule bg-background pointer-coarse:w-77"
       data-canvas-chrome
+      inert={!shown}
+      onTransitionEnd={slide.onTransitionEnd}
+      ref={slide.ref}
+      style={slide.style}
       // A field left by Enter or Escape gives the keys back to the canvas: the next arrow nudges.
       onBlur={(event) => {
         if (event.relatedTarget !== null) return;
@@ -986,9 +995,15 @@ function PropertiesColumn({
           ?.focus({ preventScroll: true });
       }}
     >
-      {/* Its head is the name alone, whole. */}
-      <header className="flex h-11 shrink-0 items-center border-b border-rule px-3.5">
-        {selected ? <SelectionName /> : <DesignName />}
+      {/* Its head: where the thing stands, its name, whole, and under it what can be done with
+          it. */}
+      <header className="flex shrink-0 flex-col gap-1 border-b border-rule px-3.5 py-2.5">
+        {selected ? <WhereIAm /> : null}
+        <div className="flex min-h-6 items-center gap-1">
+          {selected ? <SelectionName /> : <DesignName />}
+          {selected ? more : null}
+        </div>
+        {selected ? acts : null}
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </div>
@@ -1006,14 +1021,50 @@ function DesignName() {
   );
 }
 
-/** What stands true of the whole design right now: away, look only, following someone. */
-function StandingLine({
-  mate,
-  look,
-}: {
-  readonly mate: string | undefined;
-  readonly look: DesignCanvasProps["look"];
-}) {
+/**
+ * A design opened to look, said where the corner says where one is: whose it is, and the one way
+ * on ("Ana's design · Edit in Mira"), or "View only". Nothing on a design the person may edit.
+ */
+function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
+  const mayEdit = useDesignSession((s) => s.mayEdit);
+  if (mayEdit) return null;
+  const looking = look ?? { words: "View only", press: null };
+  return (
+    <>
+      <Separator className="mx-1 h-4" orientation="vertical" />
+      <span className="flex h-7 items-center px-2 whitespace-nowrap">
+        <Text variant="remark">{looking.words}</Text>
+      </span>
+      {looking.press ? (
+        <Button onClick={looking.press.onPress} size="xs" variant="ghost">
+          {looking.press.label}
+          <ChevronRightIcon aria-hidden />
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Where the first screen will stand: a blank page on the canvas, at a page's shape, holding what
+ * is said while there is none (what to do first, or who is about to draw).
+ */
+function FirstSheet({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center p-6 pb-24">
+      <div
+        className="pointer-events-auto flex aspect-16/10 w-160 max-w-full flex-col items-center justify-center gap-4 bg-background p-6 text-center ring-1 ring-foreground/10"
+        data-canvas-chrome
+      >
+        <Text variant="headline">{title}</Text>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** What stands true of the whole design right now: away, following someone. */
+function StandingLine({ mate }: { readonly mate: string | undefined }) {
   const state = useDesignSession((s) => s.sourceState);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const following = useDesignSession((s) => s.hands.find((h) => h.id === s.following) ?? null);
@@ -1027,33 +1078,19 @@ function StandingLine({
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [held]);
-  // Looking at a colleague's design: whose it is and the way on, nothing else said of it.
-  const looking = !mayEdit ? (look ?? { words: "View only", press: null }) : null;
   const standing =
-    looking === null && state === "away"
+    mayEdit && state === "away"
       ? {
           words: `Saves when ${mate ?? "the Mate"} is back`,
           more: `${mate ?? "The Mate"} restarts or cannot be reached: go on drawing, nothing is lost. Asking it, pictures and tracing wait for it.`,
         }
       : null;
-  if (!looking && !standing && !following && !libraryGone) return null;
+  if (!standing && !following && !libraryGone) return null;
   return (
     <div
       className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2"
       data-canvas-chrome
     >
-      {looking ? (
-        <Toolbar aria-label="Whose design this is" size="stage">
-          <span className="flex h-7 items-center px-2 whitespace-nowrap">
-            <Text variant="note">{looking.words}</Text>
-          </span>
-          {looking.press ? (
-            <Button onClick={looking.press.onPress} size="sm" variant="ghost">
-              {looking.press.label}
-            </Button>
-          ) : null}
-        </Toolbar>
-      ) : null}
       {standing ? (
         // A state sign's why opens under a tap as under the pointer: one popover for both.
         <Popover>
@@ -1765,8 +1802,8 @@ function useWritingHoldsView(store: DesignSessionStore, stage: HTMLElement | nul
 const FLOAT_CLEAR = 16;
 /** The corner bar and a screen's name over its top edge. */
 const CORNER_CLEAR = 88;
-/** The tools and the selection's bar on them, standing at the foot, with their gaps. */
-const FOOT_TOOLS = 92;
+/** The tools standing at the foot, with their gap. */
+const FOOT_TOOLS = 60;
 /** Of a selection taller than the room, this much in sight is enough. */
 const SHOWN_AT_LEAST = 96;
 

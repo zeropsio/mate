@@ -51,6 +51,7 @@ import {
   type FrameWalk,
   type PlacedHand,
 } from "../designSession";
+import { slideWith } from "../canvas/useSlide";
 import { changedLately } from "../people/changedLately";
 import { Pointer, type PointerMotion } from "../people/Pointer";
 import type { DesignHand } from "../source";
@@ -1028,7 +1029,7 @@ function DrawingNow({
     <div
       className="pointer-events-auto absolute top-3"
       data-canvas-chrome
-      style={{ right: 12 + inset }}
+      style={{ right: 12 + inset, ...slideWith(inset > 0, ["right"]) }}
     >
       <Toolbar aria-label="Who is here, and the view" size="stage">
         {lately}

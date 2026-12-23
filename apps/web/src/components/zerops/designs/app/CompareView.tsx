@@ -5,15 +5,18 @@
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
 import type { DesignText, LiveScreen } from "@t3tools/shared/design/model";
-import { XIcon } from "lucide-react";
+import { ChevronLeftIcon } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
-import { PanelBar } from "~/components/ui/panel-bar";
+import { Separator } from "~/components/ui/separator";
 import { Slider } from "~/components/ui/slider";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { Toolbar } from "~/components/ui/toolbar";
+
+import { Tip } from "../canvas/Tip";
 
 import { FramedPage } from "../../mateBrowser/FramedPage";
 import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFiles";
@@ -33,6 +36,8 @@ const MODE_WORDS: Readonly<Record<CompareMode, string>> = {
 
 /** The room between the view's edge and the two pictures. */
 const EDGE = 24;
+/** The room over them: the corner's bar and its air. */
+const HEAD = 64;
 
 export function CompareView(props: {
   readonly page: LiveScreen;
@@ -121,36 +126,51 @@ export function CompareView(props: {
   return (
     <section
       aria-label="Compare"
-      className="absolute inset-0 z-10 flex flex-col bg-muted"
+      className="@container absolute inset-0 z-10 flex flex-col bg-muted [&_svg.lucide]:[stroke-width:1.5]"
       data-canvas-chrome
     >
-      <PanelBar>
-        <Text className="min-w-0 flex-1" truncate variant="heading">
-          {`${screen?.title ?? "Screen"} and ${name}`}
-        </Text>
-        <ToggleGroup
-          aria-label="How they are compared"
-          onValueChange={([value]) => {
-            if (value === "side" || value === "slider" || value === "difference") setMode(value);
-          }}
-          value={[mode]}
-        >
-          {(Object.keys(MODE_WORDS) as CompareMode[]).map((each) => (
-            <Toggle key={each} value={each}>
-              {MODE_WORDS[each]}
-            </Toggle>
-          ))}
-        </ToggleGroup>
-        <Button onClick={() => props.onFix(page)} size="sm" variant="secondary">
-          Fix the differences
-        </Button>
-        <Button aria-label="Close" onClick={onClose} size="icon-sm" title="Close" variant="ghost">
-          <XIcon />
-        </Button>
-      </PanelBar>
-      <div className="min-h-0 flex-1 overflow-auto" ref={setRoom} style={{ padding: EDGE }}>
+      {/* The mode's own bar, in the canvas's corner as every mode's is: the way back first, what
+          is compared, how, and its one act. */}
+      <div className="absolute top-3 left-3 z-10 max-w-[calc(100%-1.5rem)]">
+        <Toolbar aria-label="Compare" className="min-h-9" size="stage">
+          <Tip keys="Esc" label="Leave the comparison" side="bottom">
+            <Button aria-label="Back to the design" onClick={onClose} size="xs" variant="ghost">
+              <ChevronLeftIcon aria-hidden />
+              <span className="@max-2xl:hidden">Back to the design</span>
+            </Button>
+          </Tip>
+          <Separator className="mx-1 h-4" orientation="vertical" />
+          <span className="min-w-0 px-2 @max-lg:hidden">
+            <Text truncate variant="remark">
+              {`${screen?.title ?? "Screen"} and ${name}`}
+            </Text>
+          </span>
+          <ToggleGroup
+            aria-label="How they are compared"
+            onValueChange={([value]) => {
+              if (value === "side" || value === "slider" || value === "difference") setMode(value);
+            }}
+            value={[mode]}
+          >
+            {(Object.keys(MODE_WORDS) as CompareMode[]).map((each) => (
+              <Toggle key={each} value={each}>
+                {MODE_WORDS[each]}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+          <Separator className="mx-1 h-4" orientation="vertical" />
+          <Button onClick={() => props.onFix(page)} size="xs" variant="ghost">
+            Fix the differences
+          </Button>
+        </Toolbar>
+      </div>
+      <div
+        className="min-h-0 flex-1 overflow-auto"
+        ref={setRoom}
+        style={{ padding: EDGE, paddingTop: HEAD }}
+      >
         {scale === 0 ? null : mode === "side" ? (
-          <div className="flex items-start" style={{ gap: EDGE }}>
+          <div className="mx-auto flex w-fit items-start" style={{ gap: EDGE }}>
             {[
               { label: "Design", child: screenFrame },
               { label: "App", child: pageFrame },
@@ -166,7 +186,7 @@ export function CompareView(props: {
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-2">
+          <div className="mx-auto flex w-fit flex-col gap-2">
             {/* The line over the picture keeps its height in every mode: switching moves nothing. */}
             {mode === "slider" ? (
               <div className="flex h-7 items-center gap-3" style={{ width: box.width }}>

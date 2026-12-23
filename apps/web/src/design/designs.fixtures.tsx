@@ -298,6 +298,7 @@ const canvasOf = (
     <DesignSign
       name="Checkout"
       onStep={async () => "HQ did not answer: try again in a moment"}
+      past={look.past}
       standing={scene.standing}
       history={(close) => (
         <DesignPastList

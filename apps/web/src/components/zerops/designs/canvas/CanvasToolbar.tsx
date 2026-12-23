@@ -104,8 +104,17 @@ export const CanvasToolbar = memo(function CanvasToolbar({
   };
 
   return (
-    <Toolbar aria-label="Canvas tools" data-canvas-chrome size="stage">
-      {toolButton(MOVE_TOOL)}
+    // One who only looks has one tool under a pointer, which is no choice: the bar is then Ask
+    // alone, or not there; under a finger Move and Hand still take their seats.
+    <Toolbar
+      aria-label="Canvas tools"
+      className={mayEdit || ask ? undefined : "hidden pointer-coarse:flex"}
+      data-canvas-chrome
+      size="stage"
+    >
+      <span className={mayEdit ? "contents" : "hidden pointer-coarse:contents"}>
+        {toolButton(MOVE_TOOL)}
+      </span>
       <span className="hidden pointer-coarse:contents">{toolButton(HAND_TOOL)}</span>
       {mayEdit ? (
         <>
@@ -124,7 +133,9 @@ export const CanvasToolbar = memo(function CanvasToolbar({
       ) : null}
       {ask ? (
         <>
-          <Separator className="mx-1 h-4" orientation="vertical" />
+          <span className={mayEdit ? "contents" : "hidden pointer-coarse:contents"}>
+            <Separator className="mx-1 h-4" orientation="vertical" />
+          </span>
           {ask}
         </>
       ) : null}

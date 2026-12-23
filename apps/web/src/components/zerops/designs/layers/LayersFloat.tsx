@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 
+import { useSlide } from "../canvas/useSlide";
 import { useDesignSession } from "../designSession";
 import { SystemColumn } from "../system/SystemColumn";
 
@@ -52,14 +53,20 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
       if (document.activeElement === document.body) stage.focus({ preventScroll: true });
     };
   }, [shown]);
-  if (!shown) return null;
+  const slide = useSlide(shown, "left");
+  if (!slide.mounted) return null;
   return (
     <div
-      className="absolute inset-y-0 left-0 grid max-w-[calc(100%-1.5rem)] animate-arrive border-e border-rule bg-background motion-reduce:animate-none"
+      className="absolute inset-y-0 left-0 grid max-w-[calc(100%-1.5rem)] border-e border-rule bg-background"
       data-canvas-chrome
       data-layers
-      ref={float}
-      style={{ ...ONE_CELL, width }}
+      inert={!shown}
+      onTransitionEnd={slide.onTransitionEnd}
+      ref={(element) => {
+        float.current = element;
+        slide.ref.current = element;
+      }}
+      style={{ ...ONE_CELL, width, ...slide.style }}
     >
       <SystemColumn />
       <div

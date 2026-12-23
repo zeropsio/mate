@@ -242,6 +242,10 @@ function HoverMark() {
     s.hover?.node ? s.boxes.get(s.hover.screen)?.[s.hover.node] : undefined,
   );
   const selectionBox = useSelectionBox();
+  // What a press would take, by the name the layers give it: said at the outline before the press.
+  const named = useDesignSession((s) =>
+    s.hover?.node ? (s.tree(s.hover.screen)?.nodes.get(s.hover.node)?.label ?? null) : null,
+  );
   const [alt, setAlt] = useState(false);
   useEffect(() => {
     const on = (event: KeyboardEvent) => setAlt(event.altKey);
@@ -258,6 +262,16 @@ function HoverMark() {
   return (
     <>
       <div className="absolute top-0 left-0 ring-1 ring-info" style={worldBox(box)} />
+      {named === null ? null : (
+        <div
+          className="absolute top-0 left-0 -translate-y-full pb-0.5"
+          style={worldPoint(box.x, box.y)}
+        >
+          <span className="block max-w-48 truncate rounded-mark bg-info px-1.5 py-px text-2xs font-medium text-stage-foreground">
+            {named}
+          </span>
+        </div>
+      )}
       {alt && selectionBox && hover.node ? <Guides guides={distances(selectionBox, box)} /> : null}
     </>
   );
