@@ -30,6 +30,11 @@ export interface PlanService {
   readonly haOffered: boolean;
   /** The servers a highly available managed service runs on; `undefined` where it is not counted. */
   readonly servers?: number | undefined;
+  /**
+   * The containers a runtime's setup declares: For real customers HQ keeps them where they are above
+   * its 2 to 4 (mate-hq spec/delivery.md, production shape).
+   */
+  readonly declared?: { readonly least: number; readonly most: number | undefined } | undefined;
   /** A runtime's line; `undefined` until HQ's review answers it, and on a managed service. */
   readonly line?: ContainersLine | undefined;
   /** What the organization may set it to (`serviceTypeLimits`, `useServiceTypeLimits`). */
@@ -131,6 +136,12 @@ const CUSTOMERS_UP_TO = 4;
 /** The containers a highly available runtime starts with: Zerops keeps it up through maintenance. */
 const HA_CONTAINERS = 2;
 
+/** A service's settings as it runs with them: what it starts with follows from the rest. */
+export interface RunSettings extends ServiceSettings {
+  /** The fewest containers a runtime runs on; one on a managed service, whose variant counts them. */
+  readonly least: number;
+}
+
 export type PlanEdits = Readonly<Record<string, Partial<ServiceSettings>>>;
 
 /**
@@ -144,7 +155,10 @@ export function presetOf(service: PlanService, shape: ProductionShape): ServiceS
   const several = !service.managed && service.line?.kind === "several";
   return {
     ha: customers && service.haOffered && (service.managed || several),
-    upTo: customers && several ? CUSTOMERS_UP_TO : 1,
+    upTo:
+      customers && several
+        ? Math.max(CUSTOMERS_UP_TO, service.declared?.least ?? 0, service.declared?.most ?? 0)
+        : 1,
     cpu: "shared",
     cores: 2,
     memory: 2,
@@ -165,7 +179,7 @@ export const memoryOf = (typed: number, limits: ServiceLimits) =>
   );
 
 /** The fewest containers a runtime runs on: two when highly available. */
-export const leastContainers = (settings: Pick<ServiceSettings, "ha">) =>
+const leastContainers = (settings: Pick<ServiceSettings, "ha">) =>
   settings.ha ? HA_CONTAINERS : 1;
 
 /**
@@ -184,16 +198,26 @@ function containerSettings(
   return { ha: grown > 1, upTo: grown };
 }
 
-/** The settings a service runs with: the answer's preset under the person's edits. */
+/**
+ * The settings a service runs with: the answer's preset under the person's edits. A number the
+ * person set starts at two, whatever the setup declares; unset, HQ keeps a higher declared least.
+ */
 export function settingsOf(
   service: PlanService,
   shape: ProductionShape,
   edits: PlanEdits,
-): ServiceSettings {
-  const merged = { ...presetOf(service, shape), ...edits[service.hostname] };
+): RunSettings {
+  const preset = presetOf(service, shape);
+  const merged = { ...preset, ...edits[service.hostname] };
   const { limits } = service;
+  const containers = containerSettings(service, merged);
+  const declared =
+    shape === "available" && service.line?.kind === "several" && merged.upTo === preset.upTo
+      ? (service.declared?.least ?? 0)
+      : 0;
   return {
-    ...containerSettings(service, merged),
+    ...containers,
+    least: service.managed || !containers.ha ? 1 : Math.max(leastContainers(containers), declared),
     cpu: limits.freeTier ? "shared" : merged.cpu,
     cores: clamp(Math.round(merged.cores), limits.cores.least, limits.cores.most),
     memory: memoryOf(merged.memory, limits),
@@ -243,9 +267,9 @@ export const PRICE_LIST = {
 /** The containers a service runs on: at rest and when it has grown to its limit. */
 export function containersOf(
   service: PlanService,
-  settings: ServiceSettings,
+  settings: RunSettings,
 ): { readonly rest: number; readonly grown: number } | undefined {
-  if (!service.managed) return { rest: leastContainers(settings), grown: settings.upTo };
+  if (!service.managed) return { rest: settings.least, grown: settings.upTo };
   if (!settings.ha) return { rest: 1, grown: 1 };
   return service.servers === undefined
     ? undefined
@@ -258,7 +282,7 @@ export interface Price {
 }
 
 /** A month of the service in dollars; `undefined` where its containers are not counted. */
-export function priceOf(service: PlanService, settings: ServiceSettings): Price | undefined {
+export function priceOf(service: PlanService, settings: RunSettings): Price | undefined {
   const containers = containersOf(service, settings);
   if (containers === undefined) return undefined;
   const core = PRICE_LIST.core[settings.cpu];
@@ -276,12 +300,12 @@ export const gigabytes = (value: number) => `${String(value)} GB`;
 const cores = (count: number) => `${count} ${oneOrMany(count, "core", "cores")}`;
 
 /** How many containers: "2 to 4 containers", "1 container", "3 servers". */
-function containerWords(service: PlanService, settings: ServiceSettings): string {
+function containerWords(service: PlanService, settings: RunSettings): string {
   if (service.managed) {
     if (!settings.ha) return "1 server";
     return service.servers === undefined ? "several servers" : `${service.servers} servers`;
   }
-  return containersWords(leastContainers(settings), settings.upTo);
+  return containersWords(settings.least, settings.upTo);
 }
 
 /**
@@ -290,7 +314,7 @@ function containerWords(service: PlanService, settings: ServiceSettings): string
  */
 function planParts(
   service: PlanService,
-  settings: ServiceSettings,
+  settings: RunSettings,
   containers: string | undefined,
 ): ReadonlyArray<string> {
   return [
@@ -303,7 +327,7 @@ function planParts(
 
 export interface PlanRow {
   readonly service: PlanService;
-  readonly settings: ServiceSettings;
+  readonly settings: RunSettings;
   /** Its plan, part by part: "2 to 4 containers", "Shared, up to 2 cores", "up to 2 GB". */
   readonly parts: ReadonlyArray<string>;
   /** Why it runs one, whole: "1 container, because it keeps uploads on its disk."; its number is said here alone. */
@@ -329,11 +353,7 @@ export interface ProductionPlan {
 }
 
 /** Only what differs from the answer, as it will run: "1 container, dedicated, up to 4 GB". */
-function changeWords(
-  service: PlanService,
-  shape: ProductionShape,
-  settings: ServiceSettings,
-): string {
+function changeWords(service: PlanService, shape: ProductionShape, settings: RunSettings): string {
   const preset = settingsOf(service, shape, {});
   const words: string[] = [];
   // What it runs on, never "non-HA": the person's question is whether their app runs as several

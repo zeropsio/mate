@@ -873,6 +873,7 @@ export function putLivePlanServices(
     managed: !service.runtime,
     haOffered: service.runtime || HA_VARIANTS.test(service.type),
     servers: service.runtime ? undefined : highlyAvailableCopies(service.type),
+    declared: service.runtime ? { least: service.copies, most: service.mostCopies } : undefined,
     limits: limitsOf(service.type),
   }));
 }

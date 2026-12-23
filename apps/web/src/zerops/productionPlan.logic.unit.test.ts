@@ -129,7 +129,7 @@ describe("productionPlan", () => {
       settingsOf(freeApp, "available", {
         app: { cpu: "dedicated", cores: 8, memory: 20, upTo: 9 },
       }),
-    ).toEqual({ ha: true, upTo: 3, cpu: "shared", cores: 3, memory: 6 });
+    ).toEqual({ ha: true, upTo: 3, least: 2, cpu: "shared", cores: 3, memory: 6 });
     expect(memoryOf(0.5, free)).toBe(1);
     expect(limitsOf(undefined, false)).toEqual(PLATFORM_LIMITS);
   });
@@ -172,6 +172,17 @@ describe("productionPlan", () => {
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |     total: services.some(unread) ? undefined : total, →     total,
+  // witness: apps/web/src/zerops/productionPlan.logic.ts | service.declared?.most ?? 0) → 0)
+  it("CDS-PLAN-DECLARED: A part that can run as several and whose setup declares more containers than 2 to 4 says the setup's numbers for customers, and a number the person sets starts at two; breaks: the sheet says 2 to 4 and Production grows to 10 on its bill", () => {
+    const wide = { ...app, declared: { least: 3, most: 10 } };
+    const said = (service: PlanService, edits: PlanEdits = {}) =>
+      productionPlan([service], "available", edits).rows[0]?.parts[0];
+    expect(said(wide)).toBe("3 to 10 containers");
+    expect(said({ ...app, declared: { least: 1, most: 2 } })).toBe("2 to 4 containers");
+    expect(said(wide, { app: { upTo: 4 } })).toBe("2 to 4 containers");
+    expect(said({ ...wide, line: { kind: "none" } })).toBe("1 container");
+  });
+
   it("CDS-PLAN-LINES: Each runtime takes the line HQ's review names for it, none where it names no row, one says its reason beside its number, and until the review answers no runtime has a number and no answer for customers a price; breaks: a person reads 1 container before anyone knows, or a part runs one with no word why", () => {
     const said = (services: ReadonlyArray<PlanService>) =>
       productionPlan(services, "available", {}).rows.map(({ why, parts }) => why ?? parts[0]);

@@ -110,7 +110,7 @@ function ServiceStanding({
     );
   if (!line.stopped)
     return line.scaling === undefined ? null : (
-      <Text className="block min-w-0" truncate variant="meta">
+      <Text className="block min-w-0" variant="meta">
         {line.scaling}
       </Text>
     );
@@ -192,7 +192,8 @@ function ServiceLineRow({
       </Tooltip>
     );
   // How it stands is a sentence: a Mate's row's standing, or why a service runs one container.
-  const told = line.standing !== undefined || (line.why !== undefined && !line.stopped);
+  const reasoned = line.standing === undefined && line.why !== undefined && !line.stopped;
+  const told = line.standing !== undefined || reasoned;
   const row = (
     <Row
       className={action === undefined ? "items-center" : "row-start-1 items-center"}
@@ -235,7 +236,11 @@ function ServiceLineRow({
         </span>
         <span
           className={
-            told ? "flex min-w-0 empty:hidden" : "flex min-w-0 empty:hidden @2xl/services:hidden"
+            reasoned
+              ? "hidden min-w-0 @2xl/services:flex"
+              : told
+                ? "flex min-w-0 empty:hidden"
+                : "flex min-w-0 empty:hidden @2xl/services:hidden"
           }
         >
           <ServiceStanding line={line} />
@@ -258,6 +263,12 @@ function ServiceLineRow({
           </span>
         )}
       </Text>
+      {reasoned ? (
+        // Narrow the name's column is too short for a sentence: it runs under the meters too.
+        <span className="col-span-5 col-start-2 min-w-0 @2xl/services:hidden">
+          <ServiceStanding line={line} />
+        </span>
+      ) : null}
     </Row>
   );
   if (action === undefined) return row;

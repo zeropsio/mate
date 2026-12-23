@@ -227,6 +227,7 @@ export function recipeTierRunning(yaml: string):
       readonly runtime: boolean;
       readonly highlyAvailable: boolean;
       readonly copies: number;
+      readonly mostCopies: number | undefined;
     }>
   | undefined {
   const tier = parseTier(yaml);
@@ -235,6 +236,7 @@ export function recipeTierRunning(yaml: string):
     const type = ownScalar(item, "type") ?? "";
     if (item.hostname === undefined || type.startsWith("object-storage")) return [];
     const copies = Number(ownScalar(item, "minContainers") ?? "1");
+    const most = Number(ownScalar(item, "maxContainers") ?? "0");
     return [
       {
         hostname: item.hostname,
@@ -242,6 +244,7 @@ export function recipeTierRunning(yaml: string):
         runtime: roleOf(item) !== "managed",
         highlyAvailable: type.includes(":ha") || ownScalar(item, "mode") === "HA",
         copies: Number.isFinite(copies) && copies >= 1 ? copies : 1,
+        mostCopies: Number.isFinite(most) && most >= 1 ? most : undefined,
       },
     ];
   });

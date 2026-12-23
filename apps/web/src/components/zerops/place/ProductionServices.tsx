@@ -14,7 +14,6 @@ import {
   PRICE_LIST,
   UNITS,
   gigabytes,
-  leastContainers,
   memoryOf,
   type CpuMode,
   type PlanRow,
@@ -252,7 +251,7 @@ function Settings({
             switched
               ? "Zerops adds and removes containers with load."
               : settings.ha
-                ? "At least 2, so it keeps serving when one fails. Zerops adds more with load."
+                ? `At least ${settings.least}, so it keeps serving when one fails. Zerops adds more with load.`
                 : "One container: down while it fails."
           }${freeMost(String(limits.containers.most))}`}
         >
@@ -260,7 +259,7 @@ function Settings({
             disabled={disabled}
             label="Containers, up to"
             max={limits.containers.most}
-            min={switched ? leastContainers(settings) : 1}
+            min={switched ? settings.least : 1}
             onChange={(upTo) => onEdit({ upTo })}
             value={settings.upTo}
           />
