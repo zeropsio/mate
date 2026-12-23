@@ -137,6 +137,33 @@ export const DesignAsset = Schema.Struct({
 });
 export type DesignAsset = typeof DesignAsset.Type;
 
+/**
+ * One thing two people changed at once, each their own way: what the project held already stands,
+ * and the other stays in the design's history. Everything else both changed is there.
+ */
+export const DesignClash = Schema.Struct({
+  /** The file it is in; for a screen's place, the screen. */
+  file: DesignFileName,
+  of: Schema.Literals([
+    "words",
+    "look",
+    "place",
+    "settings",
+    "note",
+    "variable",
+    /** The whole file: the two could not be read as one. */
+    "all",
+  ]),
+  /** What it is called: an element's name, a variable's; empty where the file says it. */
+  label: Schema.String,
+  /** The element's tag, for one of a page. */
+  tag: Schema.optionalKey(Schema.String),
+  /** Whose stands, and whose does not. */
+  who: Schema.Array(DesignBy),
+  lost: Schema.Array(DesignBy),
+});
+export type DesignClash = typeof DesignClash.Type;
+
 export const DesignSnapshot = Schema.TaggedStruct("snapshot", {
   path: DesignPath,
   files: Schema.Array(DesignFile),
@@ -153,6 +180,8 @@ export const DesignEvent = Schema.Union([
     files: Schema.Array(DesignFile),
     assets: Schema.Array(DesignAsset),
     removed: Schema.Array(DesignFileName),
+    /** What this change could keep of one person only: told once, as it happens. */
+    clashes: Schema.optionalKey(Schema.Array(DesignClash)),
   }),
   /** The folder is gone: deleted here or by another Mate, or moved. */
   Schema.TaggedStruct("gone", {}),
@@ -201,6 +230,25 @@ export const DesignPutAssetInput = Schema.Struct({
   writer: Schema.optionalKey(DesignWriterName),
 });
 export type DesignPutAssetInput = typeof DesignPutAssetInput.Type;
+
+/**
+ * Files of one design copied into another of this Mate's: a library's component taken in with the
+ * pictures it names. A name the other design holds already gets the next free one, and the copied
+ * text files name it so.
+ */
+export const DesignCopyInput = Schema.Struct({
+  from: DesignPath,
+  into: DesignPath,
+  files: Schema.Array(DesignFileName).check(Schema.isMinLength(1), Schema.isMaxLength(32)),
+  writer: Schema.optionalKey(DesignWriterName),
+});
+export type DesignCopyInput = typeof DesignCopyInput.Type;
+
+/** Where each file landed in the design it was copied into. */
+export const DesignCopied = Schema.Struct({
+  files: Schema.Array(Schema.Struct({ from: DesignFileName, file: DesignFileName })),
+});
+export type DesignCopied = typeof DesignCopied.Type;
 
 /** A design found outside the project, to be the project's from now on. */
 export const DesignMoveInput = Schema.Struct({

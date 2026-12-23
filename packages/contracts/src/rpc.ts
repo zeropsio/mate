@@ -228,6 +228,8 @@ import {
   DesignMoveInput,
   DesignPath,
   DesignPutAssetInput,
+  DesignCopyInput,
+  DesignCopied,
   DesignSubscribeInput,
   DesignWriteInput,
   DesignWriteResult,
@@ -253,6 +255,7 @@ export const WS_METHODS = {
   subscribeDesign: "subscribeDesign",
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
+  designsCopy: "designs.copy",
   designsMove: "designs.move",
   designsMerge: "designs.merge",
   designsAddToDraft: "designs.addToDraft",
@@ -1124,6 +1127,13 @@ const WsDesignsPutAssetRpc = Rpc.make(WS_METHODS.designsPutAsset, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Copies files of one design into another of this Mate's; answers where each landed. */
+const WsDesignsCopyRpc = Rpc.make(WS_METHODS.designsCopy, {
+  payload: DesignCopyInput,
+  success: DesignCopied,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** Takes a saved design into the project's main, as a change HQ merges. */
 const WsDesignsMergeRpc = Rpc.make(WS_METHODS.designsMerge, {
   payload: DesignCarryInput,
@@ -1370,6 +1380,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeDesignRpc,
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
+  WsDesignsCopyRpc,
   WsDesignsMoveRpc,
   WsDesignsMergeRpc,
   WsDesignsAddToDraftRpc,
