@@ -4,6 +4,7 @@
  * stands whole behind it, so the canvas changes once. The design itself keeps its session meanwhile
  * (its view, what is selected, its undo), so back to now is the canvas they left.
  */
+import { MANIFEST_FILE, readManifest, withNotesOf } from "@t3tools/shared/design/format";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -39,9 +40,10 @@ const NOW: Looking = { shows: "now", next: null };
 const nothing = () => undefined;
 
 const asked = ({ shows, next }: Looking) => next ?? shows;
+const isRead = (one: Then | Pick<Then, "state">): one is Then => "source" in one;
 /** What is drawn behind what stands, once there is something to draw. */
 const behind = ({ next }: Looking): "now" | Then | null =>
-  next !== null && (next === "now" || "source" in next) ? next : null;
+  next !== null && (next === "now" || isRead(next)) ? next : null;
 const idOf = (one: "now" | Pick<Then, "state">) => (one === "now" ? "now" : one.state.id);
 
 interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "sign" | "heights" | "onStands"> {
@@ -81,6 +83,7 @@ export function DesignLookedAt({
   const corner = sign({ shown: wanted === "now" ? null : wanted.state.id, onLook });
   /** The line says what was asked for; going back to now, what still stands meanwhile. */
   const said = wanted !== "now" ? wanted : looking.shows === "now" ? null : looking.shows;
+  const homeless = said !== null && isRead(said) ? notesWithoutPage(source, said.source) : 0;
   const line =
     said === null ? undefined : (
       <PastLine
@@ -88,6 +91,7 @@ export function DesignLookedAt({
         key={said.state.id}
         leaving={wanted === "now"}
         now={now}
+        notesWithoutPage={homeless}
         onBringBack={source.mayEdit ? () => onBringBack(said.state.id) : undefined}
         onNow={() => onLook(null)}
         reading={looking.next !== null && wanted !== "now"}
@@ -128,6 +132,7 @@ export function DesignLookedAt({
                 library={source.library ?? null}
                 onStands={stands}
                 past={line}
+                present={source}
                 sign={corner}
                 then={canvas}
               />
@@ -139,18 +144,47 @@ export function DesignLookedAt({
   );
 }
 
+/** Notes on a page the design has now and did not have then: they stay without it. */
+const notesWithoutPage = (now: DesignSource, then: DesignSource): number =>
+  readManifest(now.files.get(MANIFEST_FILE)?.text ?? null).notes.filter(
+    ({ screen }) => screen !== null && now.files.has(screen) && !then.files.has(screen),
+  ).length;
+
+/** The design as it was and as it would come back: with the notes and their pictures of now. */
+function withTalk(then: DesignSource, now: DesignSource): DesignSource {
+  const [was, is] = [then, now].map(({ files }) => files.get(MANIFEST_FILE)?.text ?? null);
+  const text = withNotesOf(was!, is!);
+  if (text === null || text === was) return then;
+  const pictures = readManifest(text).notes.flatMap(({ picture }) => {
+    const asset =
+      picture === null || then.assets.has(picture) ? undefined : now.assets.get(picture);
+    return asset === undefined ? [] : [[picture!, asset] as const];
+  });
+  const list = { file: MANIFEST_FILE, revision: text, text };
+  return {
+    ...then,
+    files: new Map(then.files).set(MANIFEST_FILE, list),
+    ...(pictures.length === 0 ? {} : { assets: new Map([...then.assets, ...pictures]) }),
+  };
+}
+
 /** The design as it was, only to look at. */
 function DesignThen(props: {
   readonly drawn: DrawnDesignProps;
   readonly then: Then;
+  /** The design as it is: its notes stand on the earlier state too. */
+  readonly present: DesignSource;
   /** The library it draws from today: its own state then is not known. */
   readonly library: DesignLibrary | null;
   readonly past: ReactNode;
   readonly sign: ReactNode;
   readonly onStands: (() => void) | undefined;
 }) {
-  const { library, then } = props;
-  const source = useMemo((): DesignSource => ({ ...then.source, library }), [library, then]);
+  const { library, then, present } = props;
+  const source = useMemo(
+    (): DesignSource => ({ ...withTalk(then.source, present), library }),
+    [library, present, then],
+  );
   return (
     <DrawnDesign
       {...props.drawn}

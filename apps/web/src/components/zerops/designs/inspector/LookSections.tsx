@@ -88,6 +88,26 @@ const CASES = [
   { value: "capitalize", label: "Title case", icon: <ALargeSmallIcon /> },
 ] as const;
 
+/**
+ * A line height nobody set follows the size: one the element takes from its parent (20 px from
+ * a page's text-sm) or from its old size's class goes as its share of the size, which every later
+ * size keeps. One the element sets itself (`leading-7`) stays.
+ */
+function followingLeading(elements: ReadonlyArray<InspectedElement>): Record<string, string> {
+  const unset = elements.every((element) => {
+    const own = (element.node.attributes.get("class") ?? "")
+      .split(/\s+/u)
+      .some((token) => token.slice(token.lastIndexOf(":") + 1).startsWith("leading-"));
+    return !own && !/(?:^|;)\s*line-height\s*:/u.test(element.node.attributes.get("style") ?? "");
+  });
+  const first = elements[0];
+  if (!unset || first === undefined) return {};
+  const line = Number.parseFloat(first.computed["line-height"] ?? "");
+  const size = Number.parseFloat(first.computed["font-size"] ?? "");
+  if (!Number.isFinite(line) || !Number.isFinite(size) || size <= 0) return {};
+  return { "line-height": String(Math.round((line / size) * 100) / 100) };
+}
+
 export function TypeSection({
   hands,
   usedFonts,
@@ -158,6 +178,9 @@ export function TypeSection({
           name="Size"
           property="font-size"
           variables="length"
+          write={(value) =>
+            styleEdit(elements, { "font-size": value, ...followingLeading(elements) })
+          }
         />
       </InspectorRow>
       <InspectorRow label="Spacing">

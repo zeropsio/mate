@@ -38,6 +38,11 @@ export interface DesignSource extends DesignRead {
   readonly appWrites?: DesignAppWrites | null;
   /** Its last save: when, and whose hands (`changedLately`). Absent or null: not saved yet. */
   readonly lastSave?: DesignLastSave | null;
+  /**
+   * What the conversation beside the canvas has its Mate do now, as its working card says it
+   * (`handDoingWords`): its hand comes with the first word and says it. Absent or null: no turn.
+   */
+  readonly doing?: { readonly conversation: string; readonly words: string } | null;
 }
 
 export interface DesignLastSave {

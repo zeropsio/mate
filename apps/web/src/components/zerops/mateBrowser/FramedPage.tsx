@@ -5,6 +5,7 @@
  */
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { ArrowUpRightIcon } from "lucide-react";
+import { useRef } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
@@ -20,6 +21,7 @@ export function FramedPage({
   title,
   width,
   refusal: shownRefusal,
+  onWentOn,
 }: {
   /** The address the page answers at; its Mate is asked. None: a page of another site. */
   readonly address: AppAddress | undefined;
@@ -34,6 +36,11 @@ export function FramedPage({
   readonly width?: number | undefined;
   /** The header a design's page refuses framing by; a real page's own Mate is asked. */
   readonly refusal?: string | undefined;
+  /**
+   * The frame loaded again without being asked: a link in the page went on. Of another site
+   * nothing more can be known, neither where to nor whether it refuses being shown.
+   */
+  readonly onWentOn?: () => void;
 }) {
   const frame =
     address === undefined
@@ -41,6 +48,8 @@ export function FramedPage({
       : previewFrameNavigation({ ...address, url }, revision);
   const asked = useFrameRefusal(address, url, revision, asker);
   const refusal = shownRefusal ?? asked;
+  // Loads of the frame now shown: its first is the address asked for, any after it the page's own.
+  const loads = useRef({ key: frame.key, count: 0 });
   if (refusal !== undefined) return <FrameRefused header={refusal} url={url} />;
   return (
     <iframe
@@ -49,6 +58,11 @@ export function FramedPage({
         width === undefined ? "w-full flex-1" : "max-w-full ring-1 ring-rule",
       )}
       key={frame.key}
+      onLoad={() => {
+        if (loads.current.key !== frame.key) loads.current = { key: frame.key, count: 0 };
+        loads.current.count += 1;
+        if (loads.current.count > 1) onWentOn?.();
+      }}
       referrerPolicy="no-referrer"
       sandbox={`${previewFrameSandbox(frame.src)} allow-modals allow-storage-access-by-user-activation`}
       src={frame.src}

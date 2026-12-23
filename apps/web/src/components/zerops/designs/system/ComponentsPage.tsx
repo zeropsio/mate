@@ -277,7 +277,7 @@ export function ComponentsPage() {
                   "Delete"
                 ) : (
                   <MenuItemText
-                    description={`Its ${countWords(uses, "instance")} ${oneOrMany(uses, "becomes", "become")} plain elements`}
+                    description={`Its ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} what ${oneOrMany(uses, "it shows", "they show")}`}
                     descriptionId={`${part.file}-delete`}
                     label="Delete"
                   />

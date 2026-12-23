@@ -114,7 +114,13 @@ export interface InspectedElement {
 export type InspectorSelection =
   | { readonly kind: "none" }
   /** A screen itself: its `<title>`, viewport and theme, and its body's look. */
-  | { readonly kind: "screen"; readonly head: ScreenHead; readonly body: InspectedElement }
+  | {
+      readonly kind: "screen";
+      readonly head: ScreenHead;
+      readonly body: InspectedElement;
+      /** The screen's tree: what its body holds. */
+      readonly nodes: ReadonlyMap<NodeId, ScreenNode>;
+    }
   /** A component's own card: its props are its template's attributes, its slots its `<slot>`s. */
   | {
       readonly kind: "component";
@@ -502,6 +508,76 @@ export function layoutEdit(
         "grid-template-columns": "repeat(2, minmax(0, 1fr))",
       });
   }
+}
+
+const FLEX_ALIGN = ["flex-start", "center", "flex-end"] as const;
+
+/** How a child shares its parent's flow, by its own classes and style: grows, stretches, placed. */
+const shareOf = (node: ScreenNode) => {
+  const tokens = (node.attributes.get("class") ?? "").split(/\s+/u);
+  const style = node.attributes.get("style") ?? "";
+  return {
+    grows:
+      tokens.some((token) => /^(?:flex-1|grow|flex-auto)$/u.test(token)) ||
+      /(?:^|;)\s*flex(?:-grow)?\s*:\s*[1-9]/u.test(style),
+    stretches: tokens.includes("self-stretch") || /(?:^|;)\s*align-self\s*:\s*stretch/u.test(style),
+    placed:
+      tokens.some((token) => token === "absolute" || token === "fixed") ||
+      /(?:^|;)\s*position\s*:\s*(?:absolute|fixed)/u.test(style),
+  };
+};
+
+/**
+ * A layout chosen with what it holds kept as it stood: from a row to a column (or back) a child
+ * that filled the width still fills it and one that filled the height still fills it, and where
+ * they sat (middle left) stays where they sit; turned on, what lay pinned in it joins the flow.
+ */
+export function layoutEdits(
+  elements: ReadonlyArray<InspectedElement>,
+  mode: LayoutMode,
+  nodes: ReadonlyMap<NodeId, ScreenNode>,
+): ReadonlyArray<ScreenEdit> {
+  const edits: ScreenEdit[] = [layoutEdit(elements, mode)];
+  for (const element of elements) {
+    const was = layoutOf(element);
+    const children = element.node.children.flatMap((id) => {
+      const child = nodes.get(id);
+      return child !== undefined && !child.tag.startsWith("x-set") ? [child] : [];
+    });
+    const turned = (was === "row" && mode === "column") || (was === "column" && mode === "row");
+    if (turned) {
+      const pad = padOf(element);
+      // The pad's dot stands where it stood: the axes swap, so the two values do.
+      edits.push(
+        styleEdit([element], {
+          "justify-content": FLEX_ALIGN[mode === "column" ? pad.y : pad.x],
+          "align-items": FLEX_ALIGN[mode === "column" ? pad.x : pad.y],
+        }),
+      );
+      for (const child of children) {
+        const share = shareOf(child);
+        if (share.grows === share.stretches) continue;
+        edits.push({
+          kind: "style",
+          nodes: [child.id],
+          set: share.grows
+            ? { flex: null, "flex-grow": null, "align-self": "stretch" }
+            : { "align-self": null, flex: "1 1 0%" },
+        });
+      }
+    }
+    if (was === "none" && mode !== "none") {
+      const placed = children.filter((child) => shareOf(child).placed).map((child) => child.id);
+      if (placed.length > 0) {
+        edits.push({
+          kind: "style",
+          nodes: placed,
+          set: { position: null, left: null, top: null, right: null, bottom: null },
+        });
+      }
+    }
+  }
+  return edits;
 }
 
 /** A cell of the 3 × 3 alignment pad: 0 start, 1 centre, 2 end on each axis. */
@@ -897,7 +973,9 @@ export function selectionFromCanvas(input: {
   };
   if (nodes === null) {
     const body = inspected(tree.body);
-    return body === null ? { kind: "none" } : { kind: "screen", head: tree.head, body };
+    return body === null
+      ? { kind: "none" }
+      : { kind: "screen", head: tree.head, body, nodes: tree.nodes };
   }
   const elements = nodes.map(inspected);
   if (elements.length === 0 || elements.some((element) => element === null))

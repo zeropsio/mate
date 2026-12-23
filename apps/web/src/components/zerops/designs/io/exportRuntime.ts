@@ -1110,6 +1110,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
         }
         out.push(...edges);
       }
+      if (visible && style.display === "list-item") out.push(markerOf(element, style, x));
       for (const child of element.childNodes) {
         if (child.nodeType === Node.TEXT_NODE) {
           if (visible) out.push(textOf(child as Text, style));
@@ -1194,6 +1195,66 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       }
       textShadows.set(value, id);
       return id;
+    };
+    /**
+     * A list item's marker (a bullet, its number) where the browser puts one outside the item:
+     * before its first line, on that line's baseline. A marker that is a picture is left out.
+     */
+    const markerOf = (element: Element, style: CSSStyleDeclaration, x: number) => {
+      const kind = style.listStyleType;
+      if (style.listStylePosition !== "outside" || style.listStyleImage !== "none") return "";
+      let index = 1;
+      const list = element.parentElement;
+      if (list?.localName === "ol") {
+        const start = Number.parseInt(list.getAttribute("start") ?? "1", 10);
+        index = (Number.isFinite(start) ? start : 1) + [...list.children].indexOf(element);
+      }
+      const symbol =
+        kind === "disc" || kind === "circle" || kind === "square"
+          ? kind
+          : kind === "decimal"
+            ? `${index}.`
+            : kind === "lower-alpha" || kind === "lower-latin"
+              ? `${String.fromCodePoint(96 + Math.min(26, index))}.`
+              : kind === "upper-alpha" || kind === "upper-latin"
+                ? `${String.fromCodePoint(64 + Math.min(26, index))}.`
+                : null;
+      if (symbol === null) return "";
+      // Its first line: where its first words stand, else its own top.
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let first: DOMRect | null = null;
+      for (let node = walker.nextNode(); node && !first; node = walker.nextNode()) {
+        if ((node.textContent ?? "").trim() === "") continue;
+        range.selectNodeContents(node);
+        const rects = range.getClientRects();
+        if (rects.length > 0) first = rects[0]!;
+      }
+      const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const { ascent, descent } = fontMetrics(font);
+      const top = first?.top ?? element.getBoundingClientRect().top;
+      const height = first?.height ?? ascent + descent;
+      const baseline = top + (height - (ascent + descent)) / 2 + ascent - origin.top;
+      const start =
+        x +
+        (Number.parseFloat(style.borderLeftWidth) || 0) +
+        (Number.parseFloat(style.paddingLeft) || 0);
+      const em = Number.parseFloat(style.fontSize) || 16;
+      // A bullet as Chrome draws one: a small shape three quarters of a letter before the item,
+      // a third of one above its baseline.
+      if (kind === "disc" || kind === "circle" || kind === "square") {
+        const cx = start - 0.75 * em;
+        const cy = baseline - 0.31 * em;
+        const r = 0.185 * em;
+        if (kind === "square")
+          return `<rect x="${round(cx - r)}" y="${round(cy - r)}" width="${round(2 * r)}" height="${round(2 * r)}"${paint("fill", style.color)}/>`;
+        return kind === "disc"
+          ? `<circle cx="${round(cx)}" cy="${round(cy)}" r="${round(r)}"${paint("fill", style.color)}/>`
+          : `<circle cx="${round(cx)}" cy="${round(cy)}" r="${round(r - 0.5)}" fill="none"${paint("stroke", style.color)} stroke-width="1"/>`;
+      }
+      measure.font = font;
+      // A number as a browser sets it: it and a space, ending at the item's start.
+      const width = measure.measureText(`${symbol} `).width;
+      return `<text x="${round(start - width)}" y="${round(baseline)}" font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${paint("fill", style.color)}>${escapeXml(symbol)}</text>`;
     };
     const range = document.createRange();
     const textOf = (node: Text, style: CSSStyleDeclaration) => {

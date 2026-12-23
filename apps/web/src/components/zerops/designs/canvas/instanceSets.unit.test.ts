@@ -4,7 +4,13 @@ import { expect, it } from "vite-plus/test";
 
 import { withEdits } from "@t3tools/shared/design/props";
 
-import { innerElement, innerLine, wordsAsProp, wordsMarkup } from "./instanceSets";
+import {
+  innerElement,
+  innerLine,
+  partWithSetWords,
+  wordsAsProp,
+  wordsMarkup,
+} from "./instanceSets";
 
 const HERO = `<template>
   <section>
@@ -100,4 +106,21 @@ it("CNV-USE-PROP: Plain words written in one use make a choice of every use name
   expect(written).toContain('<h3 data-name="Title">{title}</h3>');
   const line = innerElement(shop, "shop.html", `${second}/${at("p")}`)!;
   expect(wordsAsProp(CARD, line, "Glazed", ["Glazed"])).toBeNull();
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/instanceSets.ts |   const written = `${openingOf(source)}${inside.trim()}</${element.tag}>`; →   const written = `${openingOf(source)}</${element.tag}>`;
+it("CNV-USE-EVERYWHERE: Change it everywhere writes what one use says of a line into the component, words and marks as the use wrote them, in the line's own tags; breaks: the press empties the headline in every use, or drops the slanted word's colour", () => {
+  const changed = partWithSetWords(
+    HERO,
+    part,
+    idOf("h1"),
+    '<x-set name="Title">Lunch at <em class="text-brand">Ida\'s own</em>.<br />Every weekend.</x-set>',
+  );
+  expect(changed).toBe(
+    HERO.replace(
+      /<h1[\s\S]*<\/h1>/u,
+      '<h1 class="font-display">Lunch at <em class="text-brand">Ida\'s own</em>.<br />Every weekend.</h1>',
+    ),
+  );
+  expect(partWithSetWords(HERO, part, "n99", "<x-set>Words</x-set>")).toBeNull();
 });

@@ -94,6 +94,10 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   const changeManifest = useDesignSession((s) => s.changeManifest);
   const store = useDesignSessionStore();
   const [revision, setRevision] = useState(0);
+  // A link inside the page went on from its address: said in the head, with the way back. Kept by
+  // the frame it happened in: another address typed, or a reload, starts clean.
+  const [wentFrom, setWentFrom] = useState<string | null>(null);
+  const backHome = () => setRevision((count) => count + 1);
   const [by, setBy] = useState<{ x: number; y: number } | null>(null);
   const dragged = useRef<{ x: number; y: number; zoom: number } | null>(null);
   const shell = useRef<HTMLDivElement>(null);
@@ -111,6 +115,8 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   const box = by === null ? placed : { ...placed, x: placed.x + by.x, y: placed.y + by.y };
   const at = page.url === null ? liveAt(app.addresses, app.from, page.service, page.path) : null;
   const url = page.url ?? (at?.kind === "open" ? at.url : null);
+  const frameKey = `${url ?? ""}:${String(revision)}`;
+  const wentOn = wentFrom === frameKey;
   const size = liveSizeOf(page);
   const name =
     page.title ??
@@ -412,9 +418,9 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         {active && mayEdit ? (
           <AddressLine key={url ?? ""} label={`Address of ${name}`} onType={type} url={url ?? ""} />
         ) : (
-          <span className="min-w-0 flex-1 truncate text-caption">
-            {name}
-            {at?.kind === "open" ? (
+          <span className={`min-w-0 truncate text-caption ${wentOn ? "" : "flex-1"}`}>
+            {wentOn ? `Went on from ${name}` : name}
+            {wentOn ? null : at?.kind === "open" ? (
               <span className="opacity-70">{` · ${liveCopyWords(at.address)}`}</span>
             ) : null}
             {refusal === undefined ? null : (
@@ -422,6 +428,14 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             )}
           </span>
         )}
+        {wentOn && active ? (
+          <span className="shrink-0 text-caption opacity-70">{`Went on from ${name}`}</span>
+        ) : null}
+        {wentOn ? (
+          <Button aria-label={`Back to ${name}`} onClick={backHome} size="2xs" variant="ghost">
+            Back
+          </Button>
+        ) : null}
         {!active ? null : element !== null ? (
           // An element picked: what it is, and what can be done with it alone.
           <>
@@ -565,12 +579,19 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
           <FramedPage
             address={undefined}
             asker={app.environmentId}
+            onWentOn={() => setWentFrom(frameKey)}
             revision={revision}
             title={name}
             url={page.url}
           />
         ) : at?.kind === "open" ? (
-          <FramedPage address={at.address} revision={revision} title={name} url={at.url} />
+          <FramedPage
+            address={at.address}
+            onWentOn={() => setWentFrom(frameKey)}
+            revision={revision}
+            title={name}
+            url={at.url}
+          />
         ) : at?.kind === "asleep" ? (
           <div className="pointer-events-auto flex flex-1">
             <PreviewWake address={at.address} appId={app.groupId} />

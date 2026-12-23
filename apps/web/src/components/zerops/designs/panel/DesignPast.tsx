@@ -6,7 +6,7 @@ import { sittingWords } from "@t3tools/client-runtime/zerops/designSitting";
 import { changeWords } from "@t3tools/shared/design/changed";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { listWords } from "@t3tools/shared/listWords";
+import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { useEffect, useMemo, useState } from "react";
 
@@ -201,6 +201,8 @@ export function PastLine(props: {
   readonly waitsFor?: string | undefined;
   /** Whose work since then goes with it, as it is brought back. */
   readonly since?: ReadonlyArray<string> | undefined;
+  /** How many notes are on pages it did not have yet. */
+  readonly notesWithoutPage?: number | undefined;
   /** Back to now was pressed: the design is about to stand in its place. */
   readonly leaving: boolean;
   /** Absent for a person who may only look. */
@@ -209,7 +211,24 @@ export function PastLine(props: {
 }) {
   const [going, setGoing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const { onBringBack } = props;
+  const { onBringBack, since = [], notesWithoutPage = 0 } = props;
+  const said =
+    onBringBack === undefined
+      ? []
+      : [
+          ...(since.length === 0
+            ? []
+            : [`Bring back also undoes what ${listWords(since)} did since`]),
+          ...(notesWithoutPage === 0
+            ? []
+            : [
+                oneOrMany(
+                  notesWithoutPage,
+                  "A note is on a page it didn't have yet, and stays on the canvas without it",
+                  `${String(notesWithoutPage)} notes are on pages it didn't have yet, and stay on the canvas without them`,
+                ),
+              ]),
+        ];
   return (
     <div className="flex flex-col items-center gap-2">
       <Toolbar aria-label="The design as it was" size="stage">
@@ -243,15 +262,17 @@ export function PastLine(props: {
           Back to now
         </Button>
       </Toolbar>
-      {onBringBack !== undefined && props.since !== undefined && props.since.length > 0 ? (
+      {said.length === 0 ? null : (
         <Card variant="float">
-          <div className="px-3 py-1.5">
-            <Text variant="note">
-              Bring back also undoes what {listWords(props.since)} did since
-            </Text>
+          <div className="flex flex-col px-3 py-1.5">
+            {said.map((words) => (
+              <Text key={words} variant="note">
+                {words}
+              </Text>
+            ))}
           </div>
         </Card>
-      ) : null}
+      )}
       {failure === null ? null : <Failure cause={failure} />}
     </div>
   );

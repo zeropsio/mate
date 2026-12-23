@@ -1,6 +1,14 @@
 import { expect, it } from "vite-plus/test";
 
-import { cornersOf, lengthOf, type InspectedElement } from "./inspector.logic";
+import { readScreen } from "@t3tools/shared/design/tree";
+
+import {
+  cornersOf,
+  layoutEdit,
+  layoutEdits,
+  lengthOf,
+  type InspectedElement,
+} from "./inspector.logic";
 
 const element = (
   computed: Record<string, string>,
@@ -54,4 +62,43 @@ it("INS-READBACK: A length reads in pixels as the element measures it, whatever 
   expect(cornersOf(element(corners("16777200px"), {}))).toEqual(["Full", "Full", "Full", "Full"]);
   expect(cornersOf(element(corners("22px"), {}))).toEqual(["Full", "Full", "Full", "Full"]);
   expect(cornersOf(element(corners("21px"), {}))).toEqual(["21px", "21px", "21px", "21px"]);
+});
+
+// witness: apps/web/src/components/zerops/designs/inspector/inspector.logic.ts |           "justify-content": FLEX_ALIGN[mode === "column" ? pad.y : pad.x], →           "justify-content": FLEX_ALIGN[mode === "column" ? pad.x : pad.y],
+it("INS-LAYOUT-TURN: A row turned into a column keeps its children as they stood: one that filled the width still fills it, one that filled the height still fills it, and what sat middle left still sits middle left; turned on, what lay pinned in it joins the flow; breaks: cards that filled a row come out 167 wide and centred", () => {
+  const tree = readScreen(
+    `<body><div class="flex items-center"><article class="flex-1">A</article><aside class="self-stretch">B</aside><p class="absolute left-4 top-2">C</p></div></body>`,
+  );
+  const row = tree.nodes.get("n1")!;
+  const inspected = (display: string, direction: string): InspectedElement => ({
+    ...element(
+      {
+        display,
+        "flex-direction": direction,
+        "justify-content": "normal",
+        "align-items": "center",
+      },
+      {},
+    ),
+    node: row,
+  });
+  expect(layoutEdits([inspected("flex", "row")], "column", tree.nodes)).toEqual([
+    layoutEdit([inspected("flex", "row")], "column"),
+    {
+      kind: "style",
+      nodes: ["n1"],
+      set: { "justify-content": "center", "align-items": "flex-start" },
+    },
+    {
+      kind: "style",
+      nodes: ["n2"],
+      set: { flex: null, "flex-grow": null, "align-self": "stretch" },
+    },
+    { kind: "style", nodes: ["n3"], set: { "align-self": null, flex: "1 1 0%" } },
+  ]);
+  expect(layoutEdits([inspected("block", "row")], "row", tree.nodes).at(-1)).toEqual({
+    kind: "style",
+    nodes: ["n4"],
+    set: { position: null, left: null, top: null, right: null, bottom: null },
+  });
 });

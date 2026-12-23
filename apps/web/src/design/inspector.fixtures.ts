@@ -415,7 +415,7 @@ const HEAD: ScreenHead = { title: "Pricing", width: 1440, height: null };
 
 export const SELECTIONS = {
   none: { kind: "none" },
-  screen: { kind: "screen", head: HEAD, body },
+  screen: { kind: "screen", head: HEAD, body, nodes: NODES },
   frame: { kind: "elements", elements: [card], nodes: NODES, card: null },
   text: { kind: "elements", elements: [heading], nodes: NODES, card: null },
   long: { kind: "elements", elements: [longHeadline], nodes: NODES, card: null },

@@ -49,6 +49,8 @@ import {
   saidNothing,
 } from "./runCard.logic";
 import { useEngineLiveNow } from "./useEngineLiveMessage";
+import { handDoingWords } from "./handDoing.logic";
+import { liveDoingKey, useLiveDoing } from "~/zerops/designs/liveDoing";
 import { TimelineRowActivityCtx, TimelineRowCtx } from "./timelineContext";
 import { operationNowWords, stepNowWords } from "~/zerops/runSteps/nowWords";
 import type { WorkStep } from "~/zerops/runSteps/steps";
@@ -320,6 +322,16 @@ export function NowLine({
     stopping: isStopping === true,
     asker: ctx.asker,
   });
+  // The design beside the conversation says on its Mate's hand what this card says it does.
+  const doing = status.live ? handDoingWords(baseLine) : null;
+  const thread = ctx.threadRef;
+  useEffect(() => {
+    // Only the live card tells; a settled one says nothing, never clearing the live one's words.
+    if (!thread || doing === null) return;
+    const key = liveDoingKey(thread);
+    useLiveDoing.getState().tell(key, doing);
+    return () => useLiveDoing.getState().tell(key, null);
+  }, [doing, thread]);
   const restarted =
     !status.live && status.interruption !== undefined
       ? mateRestartWords(ctx.speaker.name, status.interruption, (iso) =>

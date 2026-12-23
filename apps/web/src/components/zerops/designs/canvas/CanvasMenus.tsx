@@ -143,7 +143,7 @@ function CommandList_({
 
 /** The acts under a right press, in sections: the first few stand on top, the rest under More. */
 const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
-  ["edit-words"],
+  ["edit-words", "words-everywhere"],
   ["duplicate", "delete"],
   ["rename", "hide", "lock"],
   ["group", "ungroup", "frame-selection", "make-component", "flex-layout"],
@@ -162,6 +162,7 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
  */
 const FIRST_ACTS: ReadonlyArray<string> = [
   "edit-words",
+  "words-everywhere",
   "duplicate",
   "delete",
   "rename",

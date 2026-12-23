@@ -333,6 +333,105 @@ export function writeInnerWords(
   session.changeDesign({ screen: { file: screen, edits }, files });
 }
 
+/**
+ * Whether a line inside a use reads differently there than the component writes it: this use set
+ * a prop for it, or holds words of its own for it. Then "Change it everywhere" has something to do.
+ */
+export function wordsChangedHere(
+  session: Pick<DesignSession, "tree" | "files">,
+  screen: string,
+  node: NodeId,
+): boolean {
+  const inner = innerElement(session, screen, node);
+  if (!inner || inner.own) return false;
+  if (inner.prop !== null) {
+    return session.tree(screen)?.nodes.get(inner.instance)?.attributes.has(inner.prop) === true;
+  }
+  return inner.set !== null && inner.wordsAt?.node === inner.set;
+}
+
+/**
+ * The component's text with one of its elements holding what a use's set holds for it: the set's
+ * words and marks as written, in the element's own tags. Null when the element is not found once.
+ */
+export function partWithSetWords(
+  partText: string,
+  partTree: ScreenTree,
+  partNode: NodeId,
+  setSource: string,
+): string | null {
+  const element = partTree.nodes.get(partNode);
+  if (!element) return null;
+  const source = nodeSource(partText, partTree, partNode);
+  const inside = /^\s*<[^>]*>([\s\S]*)<\/[^>]*>\s*$/u.exec(setSource)?.[1];
+  if (inside === undefined || partText.split(source).length !== 2) return null;
+  // The element's own place in its file (the white space around it) stays.
+  const [lead, trail] = [/^\s*/u.exec(source)![0], /\s*$/u.exec(source)![0]];
+  const written = `${openingOf(source)}${inside.trim()}</${element.tag}>`;
+  return partText.replace(source, () => `${lead}${written}${trail}`);
+}
+
+/**
+ * "Change it everywhere": what one use says of a line becomes what the component says, for every
+ * use, and this use stops saying it. One change, one undo step.
+ */
+export function wordsEverywhere(store: DesignSessionStore, screen: string, node: NodeId) {
+  const session = store.getState();
+  const inner = innerElement(session, screen, node);
+  const tree = session.tree(screen);
+  const text = session.files.get(screen)?.text;
+  if (!inner || !tree || text === undefined || !wordsChangedHere(session, screen, node)) return;
+  const refused = "The component changed meanwhile, so nothing was changed everywhere.";
+  if (inner.prop !== null) {
+    const prop = inner.prop;
+    const words = inner.words;
+    session.changeDesign({
+      screen: {
+        file: screen,
+        edits: [{ kind: "attribute", nodes: [inner.instance], name: prop, value: null }],
+      },
+      files: [
+        {
+          file: inner.part,
+          apply: (part) => {
+            if (part === null) return undefined;
+            const template = readScreen(part).body;
+            return (
+              applyEdit(part, { kind: "attribute", nodes: [template], name: prop, value: words })
+                ?.text ?? undefined
+            );
+          },
+          refused,
+        },
+      ],
+    });
+    return;
+  }
+  const set = inner.set === null ? undefined : tree.nodes.get(inner.set);
+  if (!set) return;
+  const setSource = nodeSource(text, tree, set.id);
+  // A set that says more than words (a colour of this use's own) stays, without its words.
+  const wordsOnly = set.attributes.size <= 1;
+  session.changeDesign({
+    screen: {
+      file: screen,
+      edits: [
+        wordsOnly ? { kind: "remove", nodes: [set.id] } : { kind: "words", node: set.id, runs: [] },
+      ],
+    },
+    files: [
+      {
+        file: inner.part,
+        apply: (part) =>
+          part === null
+            ? undefined
+            : (partWithSetWords(part, readScreen(part), inner.partNode, setSource) ?? undefined),
+        refused,
+      },
+    ],
+  });
+}
+
 /** Whether an edit names an element inside an instance. */
 const namesInner = (edit: ScreenEdit): boolean =>
   ("nodes" in edit && edit.nodes.some((node) => node.includes("/"))) ||

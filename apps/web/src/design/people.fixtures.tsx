@@ -24,7 +24,7 @@ import {
 } from "./canvas.fixtures";
 import { NOW } from "./time.fixtures";
 
-export type PeopleSceneKind = "walk" | "several" | "live" | "visit" | "view-only";
+export type PeopleSceneKind = "walk" | "several" | "live" | "visit" | "view-only" | "asked";
 
 const HOME = DESIGN_FILES["home.html"]!;
 const CART = DESIGN_FILES["cart.html"]!;
@@ -230,12 +230,14 @@ const WRITE_MS = 2600;
 export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(DESIGN_FILES);
   let hands: ReadonlyArray<DesignHand> =
-    kind === "walk" || kind === "visit" || kind === "view-only"
+    kind === "walk" || kind === "visit" || kind === "view-only" || kind === "asked"
       ? [JUNO]
       : kind === "live"
         ? LIVE.map((one) => ({ ...one.hand, screen: null }))
         : [JUNO, SUBAGENT, ANA];
   let session: DesignSessionStore | null = null;
+  // What Juno's turn does now, as its working card would say it.
+  let doing: string | null = null;
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
     state: "live",
@@ -246,6 +248,7 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
     write,
     putAsset: async (file) => `assets/${file.name}`,
     hands,
+    doing: doing === null ? null : { conversation: JUNO.conversation, words: doing },
     // Ana saved a minute ago through her own Mate, with no room to show her: the saves say it.
     ...(kind === "walk"
       ? {
@@ -290,9 +293,34 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
       setTimeout(live, 2000);
     }, longest + 6000);
   };
+  const asked = () => {
+    // The person had Home selected as they asked: the turn's words come as its working card's.
+    session?.getState().select({ kind: "screens", screens: ["home.html"] });
+    const said: ReadonlyArray<readonly [number, string | null]> = [
+      [600, "starting"],
+      [1400, "reading your pages"],
+      [3200, "thinking"],
+      [3500, "drawing"],
+      [9000, "looking at the page"],
+      [12000, null],
+    ];
+    for (const [at, words] of said)
+      setTimeout(() => {
+        doing = words;
+        sync();
+      }, at);
+    setTimeout(() => {
+      put("home.html", HOME_STEPS[1]!);
+      sync();
+    }, 6000);
+  };
   const start = () => {
     if (kind === "live") {
       live();
+      return;
+    }
+    if (kind === "asked") {
+      asked();
       return;
     }
     let tick = 0;

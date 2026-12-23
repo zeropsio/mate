@@ -11,6 +11,7 @@ import {
   memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -293,6 +294,58 @@ function walkUnder(steps: FrameWalk["steps"]): { x: number; y: number } | null {
   return { x: left + 14, y: bottom + 28 };
 }
 
+/** The widest each hand's doing has been, by hand: its plate never narrows while it works. */
+const widestDoing = new Map<string, number>();
+
+/** How long one word of a hand's doing stays at least, so its plate never flickers. */
+const DOING_HELD_MS = 1500;
+
+/** What a hand says it does, where it is the conversation's own turn's; null for any other. */
+function useHandDoing(hand: { readonly conversation: string; readonly by: string }): string | null {
+  return useDesignSession((s) =>
+    s.doing !== null && s.doing.conversation === hand.conversation && hand.by !== "subagent"
+      ? s.doing.words
+      : null,
+  );
+}
+
+/** Words that change at most every DOING_HELD_MS: each new one waits until the last was read. */
+function useHeldDoing(words: string | null): string | null {
+  const [shown, setShown] = useState(words);
+  const since = useRef(0);
+  useEffect(() => {
+    if (words === shown) return;
+    const wait = Math.max(0, since.current + DOING_HELD_MS - performance.now());
+    const timer = setTimeout(() => {
+      since.current = performance.now();
+      setShown(words);
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [shown, words]);
+  return shown;
+}
+
+/**
+ * What a hand does, on its plate after its name ("Hana · reading your pages"): as wide as the
+ * widest it said, so the plate never jumps narrower and back.
+ */
+function PlateDoing({ id, words }: { readonly id: string; readonly words: string }) {
+  const own = useRef<HTMLSpanElement>(null);
+  // Kept by the hand, not the plate: its waiting pointer's plate hands its width on to its writing one.
+  const [widest, setWidest] = useState(() => widestDoing.get(id) ?? 0);
+  useLayoutEffect(() => {
+    const width = own.current?.offsetWidth ?? 0;
+    if (width <= widest) return;
+    widestDoing.set(id, width);
+    setWidest(width);
+  });
+  return (
+    <span className="inline-flex" ref={own} style={widest > 0 ? { minWidth: widest } : undefined}>
+      <Text variant="meta">· {words}</Text>
+    </span>
+  );
+}
+
 /** How long a writer rests between writes before its plate says it is thinking. */
 const IDLE_SAID_MS = 10_000;
 
@@ -476,6 +529,8 @@ function HandPointer({
   }, [handoff, hand.id, hand.screen, onRest, place]);
 
   const plateFace = readMateFace(hand.ofFace ?? hand.face);
+  // The turn's own hand says what its working card says it does, a word held long enough to read.
+  const doing = useHeldDoing(useHandDoing(hand));
   const roomRight = (x: number) => {
     const { view, viewport, insetRight } = store.getState();
     return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
@@ -565,7 +620,9 @@ function HandPointer({
                 tint={plateFace?.tint ?? "sky"}
               />
               {compact ? null : plateName(hand)}
-              {compact || !idle || hand.writing ? null : (
+              {compact ? null : doing !== null ? (
+                <PlateDoing id={hand.id} words={doing} />
+              ) : !idle || hand.writing ? null : (
                 <Text variant="meta">
                   {hand.waiting ? "waiting for its subagents" : "thinking"}
                 </Text>
@@ -623,6 +680,13 @@ function WaitingPointer({
     const boxes = s.screens.flatMap((screen) => screenBox(s, screen) ?? []);
     const zoom = s.view.zoom;
     const gap = (index * WAITING_GAP_PX) / zoom;
+    // The turn's own hand comes to the page it was asked about, just inside its corner.
+    const asked =
+      s.doing?.conversation === hand.conversation && s.askedScreen !== null
+        ? screenBox(s, s.askedScreen)
+        : null;
+    if (asked)
+      return `${String(Math.round(asked.x + 40 / zoom))} ${String(Math.round(asked.y + 40 / zoom))} ${String(zoom)}`;
     const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
     let x = (s.viewport.width / 2 - s.view.x) / zoom;
     let y = (s.viewport.height / 3 - s.view.y) / zoom + gap;
@@ -653,6 +717,8 @@ function WaitingPointer({
     [hand.id, handoff],
   );
   const plateFace = readMateFace(hand.ofFace ?? hand.face);
+  // The turn's own hand says what its working card says it does, a word held long enough to read.
+  const waitingDoing = useHeldDoing(useHandDoing(hand));
   return (
     <Pointer
       colour={`var(--zerops-mate-tint-${readMateFace(hand.face)?.tint ?? "sky"})`}
@@ -677,6 +743,7 @@ function WaitingPointer({
               tint={plateFace?.tint ?? "sky"}
             />
             <Text variant="meta">{plateName(hand)}</Text>
+            {waitingDoing === null ? null : <PlateDoing id={hand.id} words={waitingDoing} />}
           </span>
         </Toolbar>
       </div>

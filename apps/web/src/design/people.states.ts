@@ -20,6 +20,11 @@ export default {
       label: "Juno and two subagents draw three versions a section at a time, as a real run saves",
     },
     {
+      id: "asked",
+      group: mates,
+      label: "Asked about Home: Juno's hand comes with its first word and says what it does",
+    },
+    {
       id: "visit",
       group: "A colleague's design",
       label: "Ana's design, looked at while Juno draws it: Edit in Mira",

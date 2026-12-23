@@ -49,6 +49,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { innerEdits } from "./canvas/instanceSets";
 import { revertChange } from "./canvas/textPatch";
+import { changedElements, viewToSee } from "./canvas/undoSight";
 import { screenNameIn } from "./screenName";
 import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
 import { madeMeanwhileLine, names } from "./people/clashLines";
@@ -272,6 +273,13 @@ export interface DesignSessionState {
    * pointer waits at the design's edge with their name until they draw.
    */
   readonly waitingHands: ReadonlyArray<DesignHand>;
+  /** What the conversation beside the canvas has its Mate do now (`DesignSource.doing`). */
+  readonly doing: { readonly conversation: string; readonly words: string } | null;
+  /**
+   * The screen the person was on as that turn began: what they asked about, where its Mate's hand
+   * comes in and waits. Null for none (a new design: the hand comes where its page will stand).
+   */
+  readonly askedScreen: string | null;
   /** The design it uses as its library, as it stands; null for none. Never written through here. */
   readonly library: DesignLibrary | null;
   /** The design's last save, for who else changed it lately (`changedLately`). */
@@ -665,6 +673,8 @@ const GLIDE_MS = 420;
 const NOTE_ROOM = { width: 240, height: 120 };
 /** How far down the corner bar reaches over the canvas, and the room a screen's name takes. */
 const CORNER_BAR_CLEAR = 64;
+/** The room kept between what an undo shows and the edges or what floats over them. */
+const SEEN_CLEAR = 16;
 const SCREEN_NAME_HEIGHT = 24;
 /** The least zoom a whole design opens at; smaller, the rows that came last show. */
 const READABLE_ZOOM = 0.12;
@@ -682,6 +692,14 @@ const WATCH_GLIDE_MS = 600;
 /** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
 const WATCH_EDGE = 48;
 const WATCH_BOTTOM = 120;
+/** The screen a selection is on, one only; null for none or several. */
+const selectedScreen = (selection: CanvasSelection): string | null =>
+  selection.kind === "nodes"
+    ? selection.screen
+    : selection.kind === "screens" && selection.screens.length === 1
+      ? (selection.screens[0] ?? null)
+      : null;
+
 /** A first page drawn into an empty view takes at most this share of the window's width. */
 const FIRST_PAGE_SHARE = 0.6;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -785,9 +803,12 @@ export function createDesignSession(
     }
     return placed;
   };
-  const notYetDrawing = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<DesignHand> => {
-    // A Mate starting says so on the page itself: its own pointer comes in with its first
-    // subagent, or with its first write, never before.
+  const notYetDrawing = (
+    hands: ReadonlyArray<DesignHand>,
+    doing: DesignSessionState["doing"],
+  ): ReadonlyArray<DesignHand> => {
+    // A Mate's own pointer comes in with its turn's first word (its plate says what it does), or
+    // with its first subagent; never a pointer that says nothing.
     const subagents = hands.some((hand) => hand.by === "subagent");
     const waiting = hands.filter(
       (hand) =>
@@ -795,7 +816,7 @@ export function createDesignSession(
         !hand.copy &&
         !hand.waiting &&
         !claims.has(hand.id) &&
-        (hand.by === "subagent" || subagents),
+        (hand.by === "subagent" || subagents || hand.conversation === doing?.conversation),
     );
     return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
   };
@@ -1421,7 +1442,59 @@ export function createDesignSession(
           ? { undo: rest, redo: [...state.redo, inverse].slice(-HISTORY_HELD) }
           : { redo: rest, undo: [...state.undo, inverse].slice(-HISTORY_HELD) },
       );
+      // A page taken away is seen where it stood; what moved, where it went.
+      const placesBefore = state.places;
+      const gone = inverse.files.flatMap(({ file, before, after }) =>
+        before !== null && after === null ? (screenBox(state, file) ?? []) : [],
+      );
       queue(revertOps(change));
+      void seeTakenBack(inverse.files, placesBefore, gone);
+    };
+
+    /**
+     * What an undo or a redo changed is seen: in view already, nothing moves; else the view glides
+     * just far enough to hold it, at its zoom, and goes out only when it does not fit (`viewToSee`).
+     */
+    const seeTakenBack = async (
+      files: DesignChange["files"],
+      placesBefore: ReadonlyMap<string, Box>,
+      gone: ReadonlyArray<Box>,
+    ) => {
+      const now = get();
+      const boxes: Box[] = [...gone];
+      for (const [file, place] of now.places) {
+        const was = placesBefore.get(file);
+        if (was !== undefined && (was.x !== place.x || was.y !== place.y)) {
+          const box = screenBox(now, file);
+          if (box) boxes.push(box);
+        }
+      }
+      for (const { file, before, after } of files) {
+        if (designFileKind(file) !== "screen" || after === null) continue;
+        const place = screenBox(now, file);
+        if (!place) continue;
+        const nodes = before === null ? [] : changedElements(before, after);
+        // The frame answers once it has the page as it stands after the step.
+        const looks = nodes.length > 0 ? ((await frames.get(file)?.looks(nodes)) ?? []) : [];
+        if (looks.length === 0) boxes.push(place);
+        for (const look of looks) {
+          boxes.push({ ...look.box, x: look.box.x + place.x, y: look.box.y + place.y });
+        }
+      }
+      const seen = unionBox(boxes);
+      if (!seen) return;
+      const { view, viewport, insetLeft, insetRight } = get();
+      const to = viewToSee(
+        view,
+        {
+          left: insetLeft + SEEN_CLEAR,
+          top: CORNER_BAR_CLEAR,
+          right: viewport.width - insetRight - SEEN_CLEAR,
+          bottom: viewport.height - CORNER_BAR_CLEAR,
+        },
+        seen,
+      );
+      if (to) glideView(to);
     };
 
     return {
@@ -1436,7 +1509,9 @@ export function createDesignSession(
       pagesOffered: source.bringPage !== undefined,
       fontsFound: source.findFonts !== undefined,
       hands: placeHands(source.hands),
-      waitingHands: notYetDrawing(source.hands),
+      waitingHands: notYetDrawing(source.hands, source.doing ?? null),
+      doing: source.doing ?? null,
+      askedScreen: null,
       files: new Map(),
       assets: source.assets,
       screens: [],
@@ -1552,7 +1627,15 @@ export function createDesignSession(
           pagesOffered: next.bringPage !== undefined,
           fontsFound: next.findFonts !== undefined,
           hands: placeHands(next.hands),
-          waitingHands: notYetDrawing(next.hands),
+          waitingHands: notYetDrawing(next.hands, next.doing ?? null),
+          doing: next.doing ?? null,
+          // As the turn begins, what the person was on is what they asked about.
+          askedScreen:
+            (next.doing ?? null) === null
+              ? null
+              : get().doing === null
+                ? selectedScreen(get().selection)
+                : get().askedScreen,
           clashes: next.clashes ?? null,
           ...(taken.length === 0 ? {} : { taken }),
           library: next.library ?? null,

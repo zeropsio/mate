@@ -14,7 +14,8 @@ import {
 } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { THEME_FILE } from "@t3tools/shared/design/format";
-import { partFileOf, partNameOf } from "@t3tools/shared/design/parts";
+import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import { nodeSource } from "@t3tools/shared/design/tree";
 
@@ -29,6 +30,7 @@ import type { NodeLook } from "../frame/protocol";
 import type { DesignAgent } from "../agent";
 import type { PointedDesign } from "../pointed";
 import { makeComponent } from "../system/ComponentsPage";
+import { deletedComponent, usesOf } from "../system/components.logic";
 import {
   pictureActFits,
   PICTURE_SIGN_INS,
@@ -62,7 +64,13 @@ import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { lieOf, unionOf } from "./geometry";
 import { wrapEdits } from "./wrapPlaced";
-import { innerElement, resetEdits, splitInner } from "./instanceSets";
+import {
+  innerElement,
+  resetEdits,
+  splitInner,
+  wordsChangedHere,
+  wordsEverywhere,
+} from "./instanceSets";
 import { copyScreens } from "./screenCopies";
 
 /** What the canvas's host does for an act it cannot do itself. */
@@ -492,21 +500,46 @@ async function addFlexLayout(store: DesignSessionStore) {
   if (only && only.children.length > 0) {
     const [look, ...inside] = await looksOf(store, nodes.screen, [only.id, ...only.children]);
     const flex = look?.style.display?.includes("flex");
-    const lie = lieOf(inside.filter((each) => !isFree(each)).map((each) => each.box));
-    store.getState().edit(nodes.screen, {
-      kind: "style",
-      nodes: nodes.nodes,
-      set: flex
-        ? { display: null, "flex-direction": null, gap: null }
-        : { display: "flex", "flex-direction": lie.direction, gap: px(lie.gap) },
-    });
+    if (flex) {
+      store.getState().edit(nodes.screen, {
+        kind: "style",
+        nodes: nodes.nodes,
+        set: { display: null, "flex-direction": null, gap: null },
+      });
+      return;
+    }
+    // What lies in it pinned where it was joins the flow, as Figma's auto layout takes it in.
+    const free = inside.filter(isFree);
+    const lie = lieOf(inside.map((each) => each.box));
+    store.getState().edit(nodes.screen, [
+      {
+        kind: "style",
+        nodes: nodes.nodes,
+        set: { display: "flex", "flex-direction": lie.direction, gap: px(lie.gap) },
+      },
+      ...(free.length === 0
+        ? []
+        : [
+            {
+              kind: "style" as const,
+              nodes: free.map((each) => each.node),
+              set: { position: null, left: null, top: null, right: null, bottom: null },
+            },
+          ]),
+    ]);
     return;
   }
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
   const boxes = looks.map((look) => look.box);
   const lie = lieOf(boxes);
   const parent = looks[0]?.parent?.box;
-  const fills = parent !== undefined && boxes.some((box) => box.width >= parent.width - 1);
+  // A text stands as wide as its words in it: one alone is hugged, never stretched to the column.
+  const words = nodes.nodes.every((id) => {
+    const node = tree?.nodes.get(id);
+    return node !== undefined && node.text !== null && node.children.length === 0;
+  });
+  const fills =
+    !words && parent !== undefined && boxes.some((box) => box.width >= parent.width - 1);
   store.getState().edit(
     nodes.screen,
     wrapEdits(
@@ -1089,7 +1122,34 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
       const session = store.getState();
       const nodes = picked(session);
       if (nodes) session.edit(nodes.screen, { kind: "remove", nodes: nodes.nodes });
-      else if (session.selection.kind === "screens") session.removeFiles(session.selection.screens);
+      else if (session.selection.kind === "screens") {
+        const screens = session.selection.screens;
+        // A component in use goes as its menu deletes it: each use keeps what it shows.
+        const parts = screens.flatMap((file) => {
+          const text = session.files.get(file)?.text;
+          return designFileKind(file) === "part" && text !== undefined
+            ? [readPart(file, text)]
+            : [];
+        });
+        const uses = parts.reduce(
+          (sum, part) => sum + usesOf(part, session.files).reduce((all, use) => all + use.count, 0),
+          0,
+        );
+        if (parts.length > 0) {
+          for (const part of parts) session.closePart(part.file);
+          session.changeDesign({
+            files: parts.flatMap((part) => deletedComponent(part, store.getState().files)),
+          });
+          const done = parts.every((part) => !store.getState().files.has(part.file));
+          if (done && uses > 0) {
+            session.say(
+              `${parts.length === 1 ? partWords(parts[0]!.name) : countWords(parts.length, "component")} deleted: ${countWords(uses, "use")} ${oneOrMany(uses, "keeps", "keep")} what ${oneOrMany(uses, "it shows", "they show")}, as plain elements.`,
+            );
+          }
+        }
+        const rest = screens.filter((file) => designFileKind(file) !== "part");
+        if (rest.length > 0) session.removeFiles(rest);
+      }
     },
   },
   toggled("hide", "Hide or show", "⇧⌘H", "hidden"),
@@ -1530,6 +1590,21 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: "↵",
     can: (session) => wordsOf(session) !== null,
     run: (store) => editWords(store),
+  },
+  {
+    // A line this use of a component reads differently: what it says here, said by the component.
+    id: "words-everywhere",
+    name: "Change it everywhere",
+    group: "Edit",
+    keys: null,
+    can: (session) => {
+      const words = wordsOf(session);
+      return words !== null && wordsChangedHere(session, words.screen, words.node);
+    },
+    run: (store) => {
+      const words = wordsOf(store.getState());
+      if (words !== null) wordsEverywhere(store, words.screen, words.node);
+    },
   },
   {
     id: "go-in",

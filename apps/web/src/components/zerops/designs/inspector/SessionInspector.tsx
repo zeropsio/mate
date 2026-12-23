@@ -5,9 +5,16 @@
  */
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenEdit } from "@t3tools/shared/design/model";
-import { detachInstance, partWords, readPart } from "@t3tools/shared/design/parts";
+import {
+  detachInstance,
+  partFileOf,
+  partNameOf,
+  partWords,
+  readPart,
+} from "@t3tools/shared/design/parts";
+import { propBindingsOf } from "@t3tools/shared/design/props";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
-import { nodeSource } from "@t3tools/shared/design/tree";
+import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
 import { useMemo } from "react";
 
 import { LinkLine } from "../code/LinkLine";
@@ -18,7 +25,7 @@ import { goToComponent } from "../libraries/goToComponent";
 import { editsForVariant, renamedProp, slotSuggestions } from "../system/components.logic";
 import { paintSlot } from "../paint/paintSlot";
 import { variableUses } from "../system/variables.logic";
-import { withInnerNodes } from "../canvas/instanceSets";
+import { withInnerNodes, wordsEverywhere } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
@@ -123,6 +130,20 @@ export function SessionInspector() {
           screen: { file: screen, edits },
           ...(files === undefined ? {} : { files }),
         });
+      }}
+      onWordsEverywhere={(instance, line) => {
+        if (screen === null || tree === null) return;
+        const name = partNameOf(tree.nodes.get(instance)?.tag ?? "");
+        const partText = name === null ? undefined : files.get(partFileOf(name))?.text;
+        if (partText === undefined) return;
+        // The line in the component: the element its prop's words stand in, or the one so named.
+        const node =
+          "prop" in line
+            ? propBindingsOf(partText).get(line.prop)?.node
+            : [...readScreen(partText).nodes.values()].find(
+                (each) => each.attributes.get("data-name") === line.name,
+              )?.id;
+        if (node !== undefined) wordsEverywhere(store, screen, `${instance}/${node}`);
       }}
       usesOf={(variable) =>
         variableUses(variable, files).reduce((sum, each) => sum + each.count, 0)

@@ -58,6 +58,11 @@ export interface DesignInspectorProps {
   readonly onRenameProp: (part: DesignPart, from: string, to: string) => void;
   /** How many times the design's files use a variable. */
   readonly usesOf: (variable: string) => number;
+  /** What a use says of a line becomes what its component says, for every use. */
+  readonly onWordsEverywhere?: (
+    instance: NodeId,
+    line: { readonly prop: string } | { readonly name: string },
+  ) => void;
   /** Several edits of the selected screen, and other files' changes, as one change. */
   readonly onChange: (edits: ReadonlyArray<ScreenEdit>, files?: ReadonlyArray<FileChange>) => void;
   /** Back from a component's card to where it was gone to from; null when there is no way back. */
@@ -148,13 +153,24 @@ export function DesignInspector(props: DesignInspectorProps) {
             part={part}
             bindings={propBindingsOf(props.texts.get(part.file) ?? "")}
             assets={props.assets}
+            onEverywhere={props.onWordsEverywhere ?? null}
           />
         );
       }
       case "position":
         return <PositionSection hands={hands} key={name} />;
       case "layout":
-        return <LayoutSection hands={hands} key={name} />;
+        return (
+          <LayoutSection
+            hands={hands}
+            key={name}
+            nodes={
+              selection.kind === "elements" || selection.kind === "screen"
+                ? selection.nodes
+                : new Map()
+            }
+          />
+        );
       case "type":
         return <TypeSection hands={hands} key={name} usedFonts={props.usedFonts} />;
       case "fill":

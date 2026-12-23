@@ -45,6 +45,7 @@ import { DesignPicture } from "./DesignPicture";
 import { DesignSign } from "./DesignSign";
 import { pointingContext, pointingKey } from "./designPointing";
 import { useOpenMate } from "~/zerops/useOpenMate";
+import { liveDoingKey, useLiveDoing } from "~/zerops/designs/liveDoing";
 
 import { useDesignReveal } from "./designReveal";
 import { lookLine } from "../people/designDoor";
@@ -473,12 +474,19 @@ export function DesignPanel(props: DesignPanelProps) {
   // The canvas learns who saved last, for who else changed it lately when no room shows them.
   const savedAt = saved?.at ?? null;
   const savedBy = saved?.by;
+  // What the conversation's turn does now, as its working card says it: its Mate's hand says so.
+  const doingWords = useLiveDoing((state) => state.doing.get(liveDoingKey(threadRef)) ?? null);
   const drawnSource = useMemo(
     () =>
-      source === null || savedBy === undefined
+      source === null
         ? source
-        : { ...source, lastSave: { at: savedAt, by: savedBy } },
-    [savedAt, savedBy, source],
+        : {
+            ...source,
+            ...(savedBy === undefined ? {} : { lastSave: { at: savedAt, by: savedBy } }),
+            doing:
+              doingWords === null ? null : { conversation: threadRef.threadId, words: doingWords },
+          },
+    [doingWords, savedAt, savedBy, source, threadRef.threadId],
   );
   // Read while the sign is open, and once as the design opens: what changed while the person
   // was away is said then (`awayLine`), once.
@@ -596,7 +604,12 @@ export function DesignPanel(props: DesignPanelProps) {
                       holdSession(threadRef, source.path, store);
                     }}
                     key={source.path}
-                    starting={props.working && startedHere ? `${mate} is starting` : undefined}
+                    // Where the Mate's hand is there, saying what it does, the card gives way to it.
+                    starting={
+                      props.working && startedHere && doingWords === null
+                        ? `${mate} is starting`
+                        : undefined
+                    }
                     acts={<BuildThis onBuild={build} screen={buildable} />}
                     mate={mate}
                     now={now}

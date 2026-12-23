@@ -307,6 +307,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What a Mate does at this moment: the working card's one line, and the same said on its hand
+    // beside the conversation, on a design's canvas.
+    concept: "what a Mate does now",
+    owner: [`${WEB}/components/chat/runCard.logic.ts`, `${WEB}/components/chat/handDoing.logic.ts`],
+    answer: ["nowLineOf", "handDoingWords"],
+    derive: [],
+  },
+  {
     // How a Mate's design opens for the person reading it: to use on their own Mate, to look at on
     // a colleague's, their own Mate of the project named where they have one.
     concept: "where a design opens for this person",

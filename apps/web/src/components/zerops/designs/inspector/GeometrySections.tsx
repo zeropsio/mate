@@ -1,5 +1,5 @@
 /** Where the selection stands and how big it is, how it lays out what it holds, and its corners. */
-import type { ScreenEdit } from "@t3tools/shared/design/model";
+import type { NodeId, ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
 import {
   AlignCenterHorizontalIcon,
   AlignCenterVerticalIcon,
@@ -35,7 +35,7 @@ import {
   cornersOf,
   freePlacementEdits,
   isPlacedFreely,
-  layoutEdit,
+  layoutEdits,
   layoutOf,
   padEdit,
   padOf,
@@ -204,7 +204,14 @@ const LAYOUTS: ReadonlyArray<{
   { value: "grid", label: "Grid", icon: <LayoutGridIcon /> },
 ];
 
-export function LayoutSection({ hands }: { readonly hands: InspectorHands }) {
+export function LayoutSection({
+  hands,
+  nodes,
+}: {
+  readonly hands: InspectorHands;
+  /** The screen's elements: what the laid-out ones hold, kept as it stood when the flow turns. */
+  readonly nodes: ReadonlyMap<NodeId, ScreenNode>;
+}) {
   const { elements, mayEdit } = hands;
   const mode = sharedOf(elements, layoutOf);
   const laidOut = mode !== null && mode !== "none";
@@ -215,7 +222,7 @@ export function LayoutSection({ hands }: { readonly hands: InspectorHands }) {
           choices={LAYOUTS}
           disabled={!mayEdit}
           name="Layout"
-          onChoose={(next) => hands.edit(layoutEdit(elements, next))}
+          onChoose={(next) => hands.edit(layoutEdits(elements, next, nodes))}
           value={mode}
         />
       </InspectorRow>

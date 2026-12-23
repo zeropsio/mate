@@ -22,6 +22,7 @@ import {
   DiamondIcon,
   EllipsisIcon,
   PlusIcon,
+  CopyCheckIcon,
   Undo2Icon,
   UnlinkIcon,
   XIcon,
@@ -317,6 +318,21 @@ function PropColour({
   );
 }
 
+/** The line of words a change of a use is, when it is one: a words prop, or words of its own set. */
+const wordsLineOf = (
+  change: ReturnType<typeof instanceChanges>[number],
+): { readonly prop: string } | { readonly name: string } | null =>
+  change.kind === "prop" && change.value !== ""
+    ? { prop: change.name }
+    : change.kind === "inside" && change.words !== null && change.words.trim() !== ""
+      ? { name: change.name }
+      : null;
+
+const isWordsLine = (
+  line: ReturnType<typeof wordsLineOf>,
+  bindings: ReadonlyMap<string, { readonly kind: PropKind }>,
+) => line !== null && ("name" in line || bindings.get(line.prop)?.kind === "words");
+
 export function ComponentSection({
   hands,
   part,
@@ -329,9 +345,17 @@ export function ComponentSection({
   suggest,
   bindings,
   assets,
+  onEverywhere,
 }: {
   readonly hands: InspectorHands;
   readonly part: DesignPart;
+  /**
+   * What this use says of a line becomes what the component says, for every use: the use and the
+   * line by its prop or its name in the component. Null where it cannot be offered.
+   */
+  readonly onEverywhere:
+    | ((instance: NodeId, line: { readonly prop: string } | { readonly name: string }) => void)
+    | null;
   /** What each of its props is bound to in it: a words field, a picture, a colour, a switch. */
   readonly bindings: ReadonlyMap<string, { readonly kind: PropKind; readonly node: NodeId }>;
   /** The design's pictures, for a picture prop. */
@@ -524,6 +548,14 @@ export function ComponentSection({
               <Text className="min-w-0 flex-1" truncate variant="meta">
                 {instanceChangeWords(change)}
               </Text>
+              {onEverywhere === null || !isWordsLine(wordsLineOf(change), bindings) ? null : (
+                <IconPress
+                  disabled={!mayEdit}
+                  icon={<CopyCheckIcon />}
+                  name={`Change ${instanceChangeWords(change)} everywhere`}
+                  onPress={() => onEverywhere(single.node.id, wordsLineOf(change)!)}
+                />
+              )}
               <IconPress
                 disabled={!mayEdit}
                 icon={<Undo2Icon />}
