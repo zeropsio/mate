@@ -66,10 +66,6 @@ it("AD-AHEADTICKET: the Mate's ticket asked while the app loads goes to HQ with 
 function socketAhead(clock: { now: number }) {
   const socket = { readyState: 0 };
   const opened: Array<string> = [];
-  let dial = () => {};
-  const dialled = new Promise<void>((resolve) => {
-    dial = resolve;
-  });
   const host: TicketAheadHost = {
     storage: signedIn,
     pathname: "/v6/v9",
@@ -78,7 +74,6 @@ function socketAhead(clock: { now: number }) {
     socketUrl: (origin) => `${origin.replace(/^http/u, "ws")}/v14`,
     openSocket: (url) => {
       opened.push(url);
-      dial();
       return socket as unknown as WebSocket;
     },
     nowMs: () => clock.now,
@@ -88,13 +83,17 @@ function socketAhead(clock: { now: number }) {
     { userId: "v3", orgId: "v4", session: SESSION },
     host,
   )!;
-  /** The ticket taken, and its answer's socket made. */
-  const answered = async () => {
-    await asked.ticket.take("v5", SESSION);
-    await dialled;
-  };
+  /** The ticket taken: its answer comes with the socket made. */
+  const answered = () => asked.ticket.take("v5", SESSION);
   return { socket, asked, opened, answered };
 }
+
+// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | await dial(response.clone()).catch(() => undefined); → void dial(response.clone());
+it("AD-AHEADONESOCKET: the ticket is handed on with its socket already made, so the attempt that took it dials no second one", async () => {
+  const ahead = socketAhead({ now: NOW });
+  await ahead.answered();
+  expect(ahead.asked.socket("wss://v15.test/v14")).toBe(ahead.socket);
+});
 
 // witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | if (socketTaken || held === null || held.url !== url) return null; → if (held === null) return null;
 it("AD-AHEADSOCKET: HQ's answer opens the Mate's socket at the origin it names, and only the attempt dialling that address takes it, once", async () => {

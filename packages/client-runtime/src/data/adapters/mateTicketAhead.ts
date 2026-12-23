@@ -140,9 +140,10 @@ export function makeMateTicketAhead(
     })
     // A refusal or a failure is the client's own request's to hear: it asks again.
     .then(
-      (response) => {
+      async (response) => {
         if (!response.ok) return "refused" as const;
-        void dial(response.clone());
+        // The answer is handed on with its socket made, or the attempt would dial a second one.
+        await dial(response.clone()).catch(() => undefined);
         return response;
       },
       () => "failed" as const,
