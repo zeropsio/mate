@@ -14,8 +14,6 @@ export default {
       id: "N-merged-checks-unread",
       label: "Merged unchecked, and its checks on the merged code were not read",
     },
-    { id: "N-settled", label: "Conflict notice after a merge" },
-    { id: "N-dropped", label: "Conflict notice after a drop" },
     { id: "N-repair-dropped", label: "Dropped after a conflict notice" },
     { id: "N-repair-merged", label: "Merged after a conflict notice" },
     { id: "N-commented", label: "A comment told to the Mate" },

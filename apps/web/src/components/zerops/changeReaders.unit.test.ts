@@ -463,6 +463,24 @@ it("MN249: A Merge or Drop in the transcript also settles the repair notice for 
   }
 });
 
+// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (fromMate.kind === "notice" && noticeMoot(fromMate.about, fromMate.settled)) return null; → if (fromMate.kind === "answer") return null;
+it("MN-ENDEDNOROW: A notice settled because its change merged or was dropped before its Mate was told takes no row in the conversation, while one its change moved past keeps its line; breaks: a lone Merged #N, or its empty gap, stands under the card that already says it merged", () => {
+  const [repair] = mergedRepair.props.timelineEntries;
+  if (repair?.kind !== "message" || repair.message.mateMessage?.kind !== "notice")
+    throw new Error("Expected a repair notice");
+  const { mateMessage } = repair.message;
+  const rows = (settled: "merged" | "closed" | "obsolete") =>
+    deriveMessagesTimelineRows({
+      runCards: {},
+      timelineEntries: [
+        { ...repair, message: { ...repair.message, mateMessage: { ...mateMessage, settled } } },
+      ],
+      isWorking: false,
+      activeTurnStartedAt: null,
+    }).filter((row) => row.kind === "mate-message").length;
+  expect([rows("merged"), rows("closed"), rows("obsolete")]).toEqual([0, 0, 1]);
+});
+
 // witness: apps/web/src/components/chat/runResult.logic.ts | words: line.words ?? null, → words: line.step.explain ?? null,
 it("MN182: The chat uses the strip's standing phrase and offers for each HQ answer; breaks: the chat says ready to merge above a strip that says it conflicts.", () => {
   const chats = navigationStandingLiterals.map((change) =>

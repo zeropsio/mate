@@ -134,6 +134,7 @@ import {
 import { type MirrorAskPlace, mirrorAskRowId } from "../zerops/mirror/mirrorAsk.logic";
 import type { StartAskPlace } from "../ask/startAsk.logic";
 import { type BoardAskPlace, boardAskRowId } from "../zerops/board/boardAsk.logic";
+import { noticeMoot } from "../zerops/MateMessageRow.logic";
 import { taskAskHeads } from "../zerops/taskChapter.logic";
 import type { OriginAskPlace } from "../zerops/origin/originAsk.logic";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
@@ -3741,6 +3742,8 @@ export function deriveMessagesTimelineRows(input: {
     const fromMate = entry.message.mateMessage;
     if (fromMate !== undefined) {
       if (lastOfMateMessage.get(fromMate.id) !== entry.id) return null;
+      // Settled before its Mate was told: no row, not an empty one that keeps its gap.
+      if (fromMate.kind === "notice" && noticeMoot(fromMate.about, fromMate.settled)) return null;
       // The change ended: its box says how, and the repair it asked for is moot.
       if (
         fromMate.kind === "notice" &&

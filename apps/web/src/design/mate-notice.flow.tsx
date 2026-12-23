@@ -36,8 +36,6 @@ export default defineFlow(states, {
       undefined,
       mergedChecksNotices.unread,
     ),
-    "N-settled": noticeWithChange(noticeChanges.merged),
-    "N-dropped": noticeWithChange(noticeChanges.dropped),
     "N-repair-dropped": droppedRepair,
     "N-repair-merged": mergedRepair,
     "N-commented": commentedNotice,

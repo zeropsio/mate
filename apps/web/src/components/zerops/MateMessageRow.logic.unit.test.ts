@@ -2,7 +2,11 @@ import { mateMessageNoticeHeading } from "@t3tools/contracts";
 import { failedTryOnMain } from "@t3tools/client-runtime/zerops/__fixtures__/changeNotices";
 import { noticeStackLiterals } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { expect, it } from "vite-plus/test";
-import { noticeChanges, repairNotice } from "../../design/mate-notice.fixtures.ts";
+import {
+  mergedChecksNotices,
+  noticeChanges,
+  repairNotice,
+} from "../../design/mate-notice.fixtures.ts";
 import { approvedByWords, mateNoticeLook, noticePersonSentence } from "./MateMessageRow.logic.ts";
 
 // witness: packages/contracts/src/mateMessage.ts | if (previewBuild && github) → if (previewBuild || github)
@@ -85,7 +89,7 @@ it("MN319: A delivered repair notice reads failure details only from the build i
   expect(mateNoticeLook(notice, newer).heading).not.toContain(previewBuild.reason);
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || item.settled === "not-asked"; →     item.settled === "not-asked";
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || noticeMoot(about, settled); →     noticeMoot(about, settled);
 it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the head HQ refused, or is not read yet, and not once a push moved the change's branch on; a conflict notice keeps its own settlement; breaks: the person reads that HQ couldn't merge a change whose new head HQ has not judged yet", () => {
   const head = "a".repeat(40);
   const refusal = {
@@ -114,7 +118,7 @@ it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the hea
   }).toEqual({ atItsHead: false, unread: false, noHead: false, pushed: true, conflict: false });
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || item.settled === "not-asked"; →     "refused" in about && moved != null && moved !== about.head;
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | (settled === "merged" || settled === "closed" || settled === "not-asked"); → (settled === "merged" || settled === "closed");
 it("MN-REFUSALNOTASKED: A refusal notice settled as never its Mate's is not drawn, though its change still stands at the head HQ refused; breaks: a line under the change's card repeats that HQ couldn't merge it, beside the card that already says why", () => {
   const head = "a".repeat(40);
   const refusal = {
@@ -141,4 +145,32 @@ it('MN-APPROVEDBY: A request another Mate sent with a person\'s approval says "a
   expect(approvedByWords("you")).toBe("approved by you");
   expect(approvedByWords("Ana")).toBe("approved by Ana");
   expect(approvedByWords(null)).toBe("approved");
+});
+
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | (settled === "merged" || settled === "closed" || settled === "not-asked"); → (settled === "merged" || settled === "not-asked");
+it("MN-NOTICEENDED: A notice of a change that merged or was dropped is not drawn, whether it was settled so before its Mate was told or its change ended since, while GitHub's checks on a forced Merge stay said; breaks: a lone line under a merged change's card repeats that it merged", () => {
+  const { item } = repairNotice;
+  const checks = noticeStackLiterals.previewFailure.item;
+  expect({
+    waits: mateNoticeLook(item, noticeChanges.conflict).hidden,
+    mergedSince: mateNoticeLook(item, noticeChanges.merged).hidden,
+    droppedSince: mateNoticeLook(item, noticeChanges.dropped).hidden,
+    checksMergedFirst: mateNoticeLook({ ...checks, settled: "merged" }, undefined).hidden,
+    checksDroppedFirst: mateNoticeLook({ ...checks, settled: "closed" }, undefined).hidden,
+    movedOn: mateNoticeLook({ ...checks, settled: "obsolete" }, undefined).hidden,
+    forcedMerge: mateNoticeLook(
+      { ...mergedChecksNotices.failed.item, settled: "merged" } as Parameters<
+        typeof mateNoticeLook
+      >[0],
+      noticeChanges.merged,
+    ).hidden,
+  }).toEqual({
+    waits: false,
+    mergedSince: true,
+    droppedSince: true,
+    checksMergedFirst: true,
+    checksDroppedFirst: true,
+    movedOn: false,
+    forcedMerge: false,
+  });
 });

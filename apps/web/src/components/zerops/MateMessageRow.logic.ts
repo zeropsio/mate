@@ -7,11 +7,23 @@ import type { HqChange } from "@t3tools/shared/hqChanges";
 export const noticePersonSentence = (mate: string): string => `${mate} was told.`;
 
 /**
+ * A notice its change's card already answers for, so it draws nothing: the change merged or was
+ * dropped, or HQ never asked its Mate (`not-asked`). A forced Merge's checks are said nowhere else
+ * and stay, however the notice settled.
+ */
+export const noticeMoot = (
+  about: Extract<MateMessageItem, { kind: "notice" }>["about"],
+  settled: Extract<MateMessageItem, { kind: "notice" }>["settled"],
+): boolean =>
+  !("mergedChecks" in about) &&
+  (settled === "merged" || settled === "closed" || settled === "not-asked");
+
+/**
  * A conflict notice follows the change's current standing after it was delivered; it names the
  * change by the Work title on its own record (`workTitleOf`) once the change is read. A refusal
  * notice is of the head HQ refused (`about.head`): once the change's branch there stands at another
  * head, the push ended that refusal and it is `hidden`; before the change is read it stands. One
- * settled `not-asked` is hidden too: it was never its Mate's, and the change's card says the refusal.
+ * its change's card answers for is hidden too (`noticeMoot`).
  */
 export function mateNoticeLook(
   item: Extract<MateMessageItem, { kind: "notice" }>,
@@ -32,14 +44,14 @@ export function mateNoticeLook(
   const { about } = item;
   const there = change?.repos?.find(({ repo }) => repo === about.repo);
   const moved = there?.head ?? there?.headSha;
-  const hidden =
-    ("refused" in about && moved != null && moved !== about.head) || item.settled === "not-asked";
   const standing = change?.standing?.change?.kind;
   let settled = item.settled;
   if ("conflict" in item.about) {
     if (standing === "merged") settled = "merged";
     if (standing === "dropped") settled = "closed";
   }
+  const hidden =
+    ("refused" in about && moved != null && moved !== about.head) || noticeMoot(about, settled);
   const title = change === undefined ? undefined : workTitleOf(item.about.number, change.work);
   // A settled check notice says how its change moved on, not the failure it no longer tells.
   if (

@@ -2102,6 +2102,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses; `crewAgentRefusal`: the reason its agent refused its piece, while it still runs on what refused",
   },
   {
+    concept: "Whether a change's card answers for HQ's notice",
+    owner: [`${WEB}/components/zerops/MateMessageRow.logic.ts`],
+    answer: ["noticeMoot"],
+    derive: [],
+    read: "`noticeMoot` from `components/zerops/MateMessageRow.logic.ts`: such a notice draws no row",
+  },
+  {
     concept: "Whether a person sees Adobe Express",
     owner: [`${WEB}/components/express/useExpressOn.ts`],
     answer: ["useExpressOn"],
