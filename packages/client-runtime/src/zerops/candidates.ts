@@ -223,6 +223,10 @@ const SERVICE_PROVISIONING_STATUSES: ReadonlySet<BareServiceWord> = new Set([
   "READY_TO_DEPLOY",
 ]);
 
+/** The container is made or started and does not run yet. */
+export const containerComing = (status: ServiceStatus): boolean =>
+  serviceStatusIn(status, SERVICE_PROVISIONING_STATUSES);
+
 /**
  * A project on its way up, read against the platform's verdict on its
  * creation when the caller has one. NEW is a boot until `project.create`

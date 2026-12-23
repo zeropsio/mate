@@ -9,6 +9,7 @@
  */
 import type { HqScope } from "@t3tools/shared/hqStream";
 import type * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 import type { Authority, Family, FamilyValues, MemberState, ScopeKey, Source } from "../model.ts";
 
@@ -379,3 +380,16 @@ export const scopeOf = (spec: AnyFamilySpec, linkOwner: string, ownerId?: string
   ownerId === undefined
     ? `${spec.scope.source}:${linkOwner}:${spec.scope.suffix}`
     : `${spec.scope.source}:${linkOwner}:${spec.scope.suffix}:${ownerId}`;
+
+/** How a scope of the whole organization is observed: one record per id, keyed `<prefix><id>`. */
+export const organizationRecords = <Value>(
+  kind: "mate-computers" | "repositories",
+  prefix: string,
+  decode: (raw: unknown) => Option.Option<Value>,
+): HqFamilySource<Value> => ({
+  scope: kind,
+  wireScope: () => ({ kind }),
+  idOf: (key) => (key.startsWith(prefix) ? key.slice(prefix.length) : null),
+  keyOf: (id) => `${prefix}${id}`,
+  decode: (raw) => Option.getOrNull(decode(raw)),
+});

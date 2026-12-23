@@ -27,6 +27,7 @@
  */
 import {
   APP_WORK_PROTOCOL,
+  MATE_COMPUTERS_PROTOCOL,
   HQ_STREAM_FRAME_SCOPES,
   HQ_SCOPE_POSITION_NONE,
   hasScopePosition,
@@ -113,6 +114,12 @@ const ROOM_STILL_HERE_MS = 4_000;
 export type HqOpened = Omit<Extract<HqStreamRequest, { readonly type: "opened" }>, "type">;
 /** The opens kept while no socket is open, the newest. */
 const OPENS_UNTOLD_MAX = 8;
+
+/** One opening's comparison of HQ's states of the Mates' computers with Zerops' list. */
+export type HqComputersCompared = Omit<
+  Extract<HqStreamRequest, { readonly type: "computers-compared" }>,
+  "type"
+>;
 
 const WORK_READ_INCOMPLETE: StreamFault = {
   outcome: "definitive-refusal",
@@ -308,6 +315,13 @@ export function hqNavigationLink(options: {
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => Effect.Effect<void>;
   /** Tells HQ a conversation open the page timed: on the open socket, else on the next. */
   readonly opened: (open: HqOpened) => Effect.Effect<void>;
+  /** Tells an HQ that serves `mate-computers` one opening's comparison: on the open socket, else on the next. */
+  readonly compared: (comparison: HqComputersCompared) => Effect.Effect<void>;
+  /**
+   * Asks HQ to read a held detail again on the registration it has: the detail stays live until
+   * the answer. For a scope whose changes HQ does not push.
+   */
+  readonly askAgain: (demand: DetailDemand) => void;
   /**
    * The page shows a design: its person is in the design's room on every socket whose HQ serves
    * rooms (`scope-ready.core.rooms`), and hears the others there. One join per showing; it leaves
@@ -549,6 +563,12 @@ export function hqNavigationLink(options: {
     });
   /** Opens timed but not yet sent to HQ, the newest few. */
   const untoldOpens: HqOpened[] = [];
+  /** Comparisons not yet sent to HQ, the newest few. */
+  const untoldCompared: HqComputersCompared[] = [];
+  /** Whether the open socket's HQ serves `mate-computers`; it closes the socket on the frames otherwise. */
+  let computersServed = false;
+  /** Held details to ask again on the open socket ({@link HqNavigationLink.askAgain}). */
+  const rereads = new Set<ScopeKey>();
   /**
    * The design rooms the page shows, by application and design (`zeropsio/mate-hq:spec/live.md`
    * "Design rooms"). Nothing in them is a delivery or a fact: who is there is told to its
@@ -620,6 +640,13 @@ export function hqNavigationLink(options: {
       while (open === segment && untoldOpens.length > 0) {
         yield* segment.send({ type: "opened" as const, ...untoldOpens[0]! });
         untoldOpens.shift();
+      }
+    });
+  const tellCompared = (segment: HqSegment) =>
+    Effect.gen(function* () {
+      while (open === segment && computersServed && untoldCompared.length > 0) {
+        yield* segment.send({ type: "computers-compared" as const, ...untoldCompared[0]! });
+        untoldCompared.shift();
       }
     });
   /** The asks sent on the open socket that HQ has not answered yet, by request id. */
@@ -1016,6 +1043,8 @@ export function hqNavigationLink(options: {
               const core = decodeHqProtocol(message.core);
               if (workServed === undefined) {
                 workServed = core.appWork === APP_WORK_PROTOCOL;
+                computersServed = core.mateComputers === MATE_COMPUTERS_PROTOCOL;
+                if (open !== null) yield* tellCompared(open);
                 wakeAttempt?.();
               }
               if (supportsChanges === undefined) {
@@ -1050,6 +1079,7 @@ export function hqNavigationLink(options: {
                           core.build ?? null,
                           core.protocol ?? null,
                           core.appWork ?? null,
+                          core.mateComputers ?? null,
                         ]),
                       ),
                     },
@@ -1180,6 +1210,7 @@ export function hqNavigationLink(options: {
         const held = demands.scopes().flatMap((scope) => {
           const registered = detailOf(scope);
           if (registered === null) return [];
+          if (registered.wire.kind === "mate-computers") return computersServed ? [registered] : [];
           if (registered.wire.kind !== "app-work") return [registered];
           return workServed ? [registered] : [];
         });
@@ -1229,6 +1260,9 @@ export function hqNavigationLink(options: {
         // turn's publication, which a gathering of its own would end.
         const settle = store.gather();
         yield* again(fresh).pipe(Effect.ensuring(Effect.sync(settle)));
+        for (const { families, wire } of wanted)
+          if (rereads.delete(families[0]!.scope)) changed.set(hqScopeKey(wire), wire);
+        rereads.clear();
         const asking = new Set(fresh.map(({ wire }) => hqScopeKey(wire)));
         // A scope asked on a new registration is read by that ask.
         for (const scopeKey of asking) changed.delete(scopeKey);
@@ -1324,6 +1358,7 @@ export function hqNavigationLink(options: {
           Effect.gen(function* () {
             supportsChanges = undefined;
             workServed = undefined;
+            computersServed = false;
             incompleteWork.clear();
             pendingChanges.clear();
             changeReadiness = Deferred.makeUnsafe<void, StreamFault>();
@@ -1362,6 +1397,7 @@ export function hqNavigationLink(options: {
             // This segment's subscriptions read every scope anew.
             answering.clear();
             changed.clear();
+            rereads.clear();
             // The last socket's asks end with it: a fenced scope waits for this one's ask.
             unended.clear();
             for (const scopeKey of fenced.keys()) fenced.set(scopeKey, "unasked");
@@ -1385,6 +1421,7 @@ export function hqNavigationLink(options: {
                 return (
                   registered.wire.kind !== "discussion" &&
                   registered.wire.kind !== "app-work" &&
+                  registered.wire.kind !== "mate-computers" &&
                   !(registered === nav && opened.navigationAsked === true) &&
                   phase !== "refused" &&
                   phase !== "recovering"
@@ -1608,6 +1645,18 @@ export function hqNavigationLink(options: {
         if (untoldOpens.length > OPENS_UNTOLD_MAX) untoldOpens.shift();
         return open === null ? Effect.void : tellOpens(open).pipe(Effect.catch(() => Effect.void));
       }),
+    compared: (comparison) =>
+      Effect.suspend(() => {
+        untoldCompared.push(comparison);
+        if (untoldCompared.length > OPENS_UNTOLD_MAX) untoldCompared.shift();
+        return open === null
+          ? Effect.void
+          : tellCompared(open).pipe(Effect.catch(() => Effect.void));
+      }),
+    askAgain: (demand) => {
+      rereads.add(detailScopeOf(orgId, demand));
+      wakeAttempt?.();
+    },
     room: (ask) => {
       const key = roomKey(ask.appId, ask.design);
       const known = rooms.get(key);

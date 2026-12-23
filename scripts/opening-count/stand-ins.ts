@@ -9,6 +9,7 @@ import {
   AUTO_UPDATE_POLICY_PROTOCOL,
   APP_WORK_PROTOCOL,
   HQ_NAVIGATION_PROTOCOL,
+  MATE_COMPUTERS_PROTOCOL,
 } from "@t3tools/shared/hqStream";
 import { AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { type Question, type Recording, sameQuestion } from "./recording.ts";
@@ -43,6 +44,40 @@ export interface Answer {
   readonly body: unknown;
 }
 
+/** What HQ says of the Mates' computers, made of the menu's Mates and Zerops' own rows. */
+function computersOf(
+  scopes: Recording["scopes"],
+  rows: readonly Json[],
+): Recording["scopes"][number] {
+  const scope = { kind: "mate-computers" };
+  const menu = (scopes.find((one) => (one.scope as Json)["kind"] === "navigation")?.frames ??
+    []) as readonly Json[];
+  const mates = menu
+    .flatMap((frame) => (frame["values"] ?? []) as readonly { readonly key: string }[])
+    .flatMap(({ key }) => (key.startsWith("mate:") ? [key.slice("mate:".length)] : []));
+  const values = mates.map((id) => ({
+    key: `computer:${id}`,
+    value: {
+      id,
+      project: rows.find((row) => row["id"] === id)?.["status"] ?? "ACTIVE",
+      containers: [
+        ...new Map(
+          rows
+            .filter((row) => row["projectId"] === id && String(row["base"]).startsWith("zcp@"))
+            .map((row) => [row["id"], { id: row["id"], status: row["status"] }]),
+        ).values(),
+      ],
+    },
+  }));
+  return {
+    scope,
+    frames: [
+      { type: "scope-reset", scope, values, removals: [] },
+      { type: "scope-ready", scope, core: {} },
+    ],
+  };
+}
+
 export function standIns(recording: Recording, size: number) {
   const copies = Array.from({ length: size }, (_, index) => String(index).padStart(2, "0"));
   const answers = new Map(recording.answers.map((one) => [sameQuestion(one), one]));
@@ -70,7 +105,10 @@ export function standIns(recording: Recording, size: number) {
     return lists.get(listed(question)) ?? (row && { status: 200, answer: row });
   };
   const scopes = new Map(
-    recording.scopes.map(({ scope, frames }) => [sameQuestion({ ask: scope }), frames]),
+    [...recording.scopes, computersOf(recording.scopes, rows)].map(({ scope, frames }) => [
+      sameQuestion({ ask: scope }),
+      frames,
+    ]),
   );
   /**
    * A project's own list where only the whole organisation's was recorded: which of the two a page
@@ -168,6 +206,7 @@ export function standIns(recording: Recording, size: number) {
                 autoUpdatePolicy: AUTO_UPDATE_POLICY_PROTOCOL,
                 agentUsage: AGENT_USAGE_REPORT_PROTOCOL,
                 appWork: APP_WORK_PROTOCOL,
+                mateComputers: MATE_COMPUTERS_PROTOCOL,
               },
             }
           : {}),

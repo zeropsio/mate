@@ -89,6 +89,8 @@ const AppDetailScope = Schema.Struct({ kind: Schema.Literal("app-detail"), appId
 const AppWorkScope = Schema.Struct({ kind: Schema.Literal("app-work"), appId: Schema.String });
 /** Every application's repositories in brief, for a screen that lists them all: one `repos:<appId>` each. */
 const RepositoriesScope = Schema.Struct({ kind: Schema.Literal("repositories") });
+/** The states of the Mates' computers the reader may see, one `computer:<projectId>` each, read from Zerops as asked. */
+const MateComputersScope = Schema.Struct({ kind: Schema.Literal("mate-computers") });
 /** One application's `deploys:<appId>` whole: environments with their jobs, and its rollouts. */
 const AppDeploysScope = Schema.Struct({
   kind: Schema.Literal("app-deploys"),
@@ -131,6 +133,7 @@ export const HqScope = Schema.Union([
   AppDeploysScope,
   MateDetailScope,
   RepositoriesScope,
+  MateComputersScope,
   DiscussionScope,
   AttentionScope,
 ]);
@@ -222,6 +225,9 @@ export const HqRoomPerson = Schema.Struct({
 });
 export type HqRoomPerson = typeof HqRoomPerson.Type;
 export type HqOpenKind = typeof HqOpenKind.Type;
+/** HQ closes the socket (`1007`) on a frame outside these bounds. */
+const ComparedMs = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 600_000 }));
+const ComparedWord = Schema.String.check(Schema.isPattern(/^[a-z-]{1,24}$/u));
 export const HqStreamRequest = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("retry"),
@@ -281,6 +287,28 @@ export const HqStreamRequest = Schema.Union([
     dialMs: Schema.optionalKey(Schema.Number),
     syncMs: Schema.optionalKey(Schema.Number),
   }),
+  /**
+   * How HQ's states of the Mates' computers compared with Zerops' own list as an organization
+   * opened. Times are whole milliseconds since the opening began.
+   */
+  Schema.Struct({
+    type: Schema.Literal("computers-compared"),
+    ms: ComparedMs,
+    /** Absent when Zerops' list did not answer. */
+    listMs: Schema.optionalKey(ComparedMs),
+    mates: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+    /** HQ had no states to compare. */
+    unread: Schema.optionalKey(Schema.Literal(true)),
+    apart: Schema.Array(
+      Schema.Struct({
+        projectId: Schema.String,
+        hq: ComparedWord,
+        list: ComparedWord,
+        /** Which of the two changed to the other's word afterwards; `stayed` when neither did. */
+        then: Schema.Literals(["list-followed", "hq-followed", "both-moved", "stayed"]),
+      }),
+    ).check(Schema.isMaxLength(20)),
+  }),
   Schema.Struct({ type: Schema.Literal("pong") }),
   Schema.Struct({
     type: Schema.Literal("room-join"),
@@ -326,12 +354,15 @@ export const HqScopeChanged = Schema.Struct({
 export const HQ_NAVIGATION_PROTOCOL = 2;
 export const AUTO_UPDATE_POLICY_PROTOCOL = 1;
 export const APP_WORK_PROTOCOL = 1;
+export const MATE_COMPUTERS_PROTOCOL = 1;
 export const HqCoreProtocol = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   build: Schema.optionalKey(Schema.String),
   autoUpdatePolicy: Schema.Literal(AUTO_UPDATE_POLICY_PROTOCOL),
   agentUsage: Schema.Literal(AGENT_USAGE_REPORT_PROTOCOL),
   appWork: Schema.Literal(APP_WORK_PROTOCOL),
+  /** Serves the `mate-computers` scope and takes `computers-compared`. */
+  mateComputers: Schema.optionalKey(Schema.Literal(MATE_COMPUTERS_PROTOCOL)),
 });
 export type HqCoreProtocol = typeof HqCoreProtocol.Type;
 
@@ -419,6 +450,7 @@ export const hqScopeKey = (scope: HqScope): string => {
   switch (scope.kind) {
     case "navigation":
     case "repositories":
+    case "mate-computers":
       return scope.kind;
     case "agentUsage":
       return usageCanonical([scope.kind, scope.query, scope.detail ?? null]);
@@ -874,6 +906,13 @@ export const HqAppRepositories = Schema.Struct({
   ),
 });
 export type HqAppRepositories = typeof HqAppRepositories.Type;
+/** One Mate's project and its Mate containers, each status in Zerops' own word. */
+export const HqMateComputer = Schema.Struct({
+  id: Schema.String,
+  project: Schema.String,
+  containers: Schema.Array(Schema.Struct({ id: Schema.String, status: Schema.String })),
+});
+export type HqMateComputer = typeof HqMateComputer.Type;
 export const HqNavigationChange = NavigationChangeRecord.pipe(
   Schema.decodeTo(
     Schema.toType(NavigationChangeRecord),

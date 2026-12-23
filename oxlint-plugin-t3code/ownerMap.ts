@@ -64,7 +64,14 @@ export const OBJECTS: ReadonlyArray<ObjectRow> = [
   {
     object: "Mate",
     directory: `${PROJECTIONS}/mate`,
-    families: ["hqMate", "hqMateReport", "mateLink", "mateAttention", "mateUpdateAvailability"],
+    families: [
+      "hqMate",
+      "hqMateReport",
+      "hqMateComputers",
+      "mateLink",
+      "mateAttention",
+      "mateUpdateAvailability",
+    ],
   },
   { object: "place", directory: `${PROJECTIONS}/place`, families: ["placeSpend"] },
   { object: "work", directory: `${PROJECTIONS}/work`, families: [] },
@@ -1787,6 +1794,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     owner: [
       `${PROJECTIONS}/mate/index.ts`,
       `${PROJECTIONS}/mate/mateUp.ts`,
+      `${PROJECTIONS}/mate/mateComputer.ts`,
       `${PROJECTIONS}/mate/mateMoment.ts`,
       `${PROJECTIONS}/mate/mateName.ts`,
       `${PROJECTIONS}/mate/mateSignInAsk.ts`,
@@ -1795,6 +1803,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "mateAwake",
       "zeropsContainerOf",
+      "mateComputerOf",
       "mateMomentOf",
       "placedMateName",
       "mateRow",

@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { ChangeMetadataResponse } from "@t3tools/shared/hqChanges";
 import type { ReleaseServicePlan } from "@t3tools/shared/hqRelease";
+import type { HqStreamRequest } from "@t3tools/shared/hqStream";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -30,6 +31,7 @@ import { changeReadOwner } from "../families/hqChangeRead.ts";
 import { releaseReviewOwner } from "../families/hqReleaseReview.ts";
 import { hqMateFamily } from "../families/hqMate.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
+import { hqMateComputersScope, mateComputersDemand } from "../families/hqMateComputers.ts";
 import { hqAppWorkScope } from "../families/hqAppWork.ts";
 import { hqAppsScope, matePartsFamily, placementsScope } from "../families/hqNavigation.ts";
 import type { ReadAfresh } from "../demand.ts";
@@ -41,6 +43,7 @@ import { waitForOperationApplied } from "../operations/applied.ts";
 import { appWork } from "../projections/appWork.ts";
 import { hqChangeMetadata } from "../projections/hqChangeMetadata.ts";
 import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
+import { scopeFreshness } from "../projections/freshness.ts";
 import { organizationRepositories } from "../projections/project/index.ts";
 import { environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
@@ -2416,6 +2419,79 @@ it.effect(
       yield* settle;
       expect(listed()).toEqual({ apps: { docs: [] }, complete: true, failure: null });
       for (const release of releases) release();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (registered.wire.kind === "mate-computers") return computersServed ? [registered] : []; → if (registered.wire.kind === "mate-computers") return [registered];
+it.effect(
+  "AD-MATE-COMPUTERS: Only an HQ that says it serves the Mates' computers is asked for them and told how they compared; asked again they stay live, and the next socket asks for them anew; breaks: an older HQ closes the socket on a scope it does not know, or each new read blinks to Zerops' list",
+  () =>
+    Effect.gen(function* () {
+      const scope = { kind: "mate-computers" as const };
+      const demand = mateComputersDemand("org");
+      const comparison = { ms: 40, listMs: 900, mates: 1, apart: [] };
+      const about = (requests: ReadonlyArray<{ readonly request: HqStreamRequest }>) =>
+        requests.flatMap(({ request }) =>
+          request.type === "computers-compared"
+            ? [request.type]
+            : (request.type === "subscribe"
+                ? request.scopes.map((each) => ({ kind: each.scope.kind, position: each.position }))
+                : request.type === "retry"
+                  ? (request.scopes ?? [])
+                  : []
+              ).flatMap((each) =>
+                each.kind === "mate-computers"
+                  ? [
+                      `${request.type}${"position" in each && each.position !== undefined ? " positioned" : ""}`,
+                    ]
+                  : [],
+              ),
+        );
+      const older = yield* opened("org");
+      older.link.demandDetail(demand);
+      yield* older.link.compared(comparison);
+      yield* older.fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      expect(about(older.fixture.sent)).toEqual([]);
+      older.link.stop();
+      yield* Fiber.interrupt(older.fiber);
+
+      const { store, fixture, link, fiber } = yield* opened("org");
+      const served = (of: Parameters<typeof scopeReady>[0]) => {
+        const ready = scopeReady(of);
+        return { ...ready, core: { ...ready.core, mateComputers: 1 } };
+      };
+      const live = () =>
+        scopeFreshness(readsOfState(store.state()), hqMateComputersScope("org")).live;
+      link.demandDetail(demand);
+      yield* link.compared(comparison);
+      yield* fixture.send(served(NAVIGATION));
+      yield* settle;
+      expect(about(fixture.sent)).toEqual(["computers-compared", "subscribe"]);
+      expect(live()).toBe(false);
+      yield* fixture.send({
+        type: "scope-reset",
+        scope,
+        values: [{ key: "computer:m", value: { id: "m", project: "ACTIVE", containers: [] } }],
+        removals: [],
+      });
+      yield* fixture.send(served(scope));
+      yield* settle;
+      expect(live()).toBe(true);
+      link.askAgain(demand);
+      link.askAgain(demand);
+      yield* settle;
+      expect(about(fixture.sent).slice(2)).toEqual(["retry"]);
+      expect(live()).toBe(true);
+      yield* fixture.send(served(scope));
+      yield* fixture.endSegment;
+      yield* settle;
+      expect(live()).toBe(true);
+      yield* fixture.send(served(NAVIGATION));
+      yield* settle;
+      expect(about(fixture.sent).slice(3)).toEqual(["subscribe"]);
       link.stop();
       yield* Fiber.interrupt(fiber);
     }),

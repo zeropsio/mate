@@ -6,11 +6,10 @@
  * @module data/families/hqRepositories
  */
 import { HqAppRepositories } from "@t3tools/shared/hqStream";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import { organizationRecords, scopeOf, type FamilySpec } from "./spec.ts";
 
 declare module "../model.ts" {
   interface FamilyValues {
@@ -18,20 +17,11 @@ declare module "../model.ts" {
   }
 }
 
-const KEY = "repos:";
-const decode = Schema.decodeUnknownOption(HqAppRepositories);
-
 export const hqRepositoriesFamily: FamilySpec<"hqRepositories"> = {
   family: "hqRepositories",
   authority: "hq",
   scope: { source: "hq", suffix: "hq-repositories", leaving: "removed", demand: "detail" },
-  hq: {
-    scope: "repositories",
-    wireScope: () => ({ kind: "repositories" }),
-    idOf: (key) => (key.startsWith(KEY) ? key.slice(KEY.length) : null),
-    keyOf: (id) => `${KEY}${id}`,
-    decode: (raw) => Option.getOrNull(decode(raw)),
-  },
+  hq: organizationRecords("repositories", "repos:", Schema.decodeUnknownOption(HqAppRepositories)),
 };
 
 /** The organization is the scope's one owner. */

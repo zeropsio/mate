@@ -55,7 +55,8 @@ import { projectServices } from "../services.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
 import { placedMateName } from "./mateName.ts";
 import { mateStopStanding } from "./mateState.ts";
-import { mateAwake, zeropsContainerOf } from "./mateUp.ts";
+import { mateComputerOf } from "./mateComputer.ts";
+import { mateAwake } from "./mateUp.ts";
 import { projectMatesOf } from "./projectMates.ts";
 import { engineConversationId, type EngineConversationKey } from "../../families/mateEngine.ts";
 import {
@@ -248,11 +249,11 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
   name: "mateRow",
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   derive: (read, key) => {
-    const container = zeropsContainerOf(read, key.projectId);
+    const container = mateComputerOf(read, key);
     const project = read.fact("project", key.projectId);
     const zeropsName = project.kind === "known" ? (project.value.name?.trim() ?? "") : "";
-    // Where its computer stands in a stop and a start, as Zerops lists its project and container —
-    // said late, so never of a Mate HQ holds linked now.
+    // Where its computer stands in a stop and a start (`mateComputerOf`): never of a Mate HQ holds
+    // linked now, whose container runs.
     const stop =
       read.derived(hqMateLink, key) === "live" ? undefined : mateStopStanding(container ?? {});
     // On its way off Zerops: HQ's deletion of it where HQ places it, or Zerops' word on its project.

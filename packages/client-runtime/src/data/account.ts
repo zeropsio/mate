@@ -13,6 +13,7 @@ import type { ZeropsUser } from "../zerops/api/account.ts";
 import {
   HQ_KEPT_MS,
   hqNavigationLink,
+  type HqComputersCompared,
   type HqKept,
   type HqMoveOffers,
   type HqOpened,
@@ -38,6 +39,7 @@ import { familySpec } from "./families/index.ts";
 import { rereadOnAccessChangeEnds } from "./operations/accessChangeEnds.ts";
 import type { RegisteredOperationKind } from "./operations/kind.ts";
 import { holdStandingDemands } from "./operations/standing.ts";
+import { holdMateComputers } from "./mateComputers.ts";
 import { holdPlacedProjectRows } from "./placedRows.ts";
 import { detailReadAnswer } from "./projections/detailRead.ts";
 import { linkKeys } from "./model.ts";
@@ -131,6 +133,10 @@ interface RunningHq extends Omit<
   readonly seen: (projectId: string, resultIds: ReadonlyArray<string>) => void;
   /** Tells HQ a conversation open the page timed. */
   readonly opened: (open: HqOpened) => void;
+  /** Tells HQ how its states of the Mates' computers compared with Zerops' list. */
+  readonly compared: (comparison: HqComputersCompared) => void;
+  /** Asks HQ to read a held detail again; it stays live until the answer. */
+  readonly askAgain: (demand: DetailDemand) => void;
   /** Shows a design's room (`HqRoomShown`): the person is there, and hears the others. */
   readonly room: (ask: HqRoomAsk) => DesignRoomShown;
   /** The person's access moved on these projects, or their membership alone: HQ reads again. */
@@ -170,6 +176,8 @@ function startHqNavigation(options: {
       ),
     seen: (projectId, resultIds) => void Effect.runFork(link.seen(projectId, resultIds)),
     opened: (open) => void Effect.runFork(link.opened(open)),
+    compared: (comparison) => void Effect.runFork(link.compared(comparison)),
+    askAgain: link.askAgain,
     room: (ask) => {
       const shown = link.room(ask);
       Effect.runFork(shown.join);
@@ -293,6 +301,8 @@ export function observeAccount(options: {
 }): AccountObservation {
   let shown: { readonly orgId: string; readonly link: RunningLink } | null = null;
   let hidden = false;
+  /** No organization was shown yet: the first one's opening began with the page. */
+  let firstOpening = true;
   /**
    * Lets go of what the shown organization holds beside its link: the own rows of the Mates HQ
    * places that the roster does not list yet, and the member list that names HQ's people.
@@ -483,7 +493,17 @@ export function observeAccount(options: {
         orgId,
         revalidate: link.revalidate,
       });
+      const stopComputers = holdMateComputers({
+        store: options.store,
+        orgId,
+        openedAt: firstOpening ? 0 : performance.now(),
+        demandDetail: observation.demandDetail,
+        askAgain: (demand) => hq?.askAgain(demand),
+        compared: (comparison) => hq?.compared(comparison),
+      });
+      firstOpening = false;
       stopPlaced = () => {
+        stopComputers();
         stopRows();
         stopMembers();
         stopAccessEnds();
