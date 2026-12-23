@@ -921,7 +921,7 @@ function mateRowState(activity: ZeropsAgentActivity, face: MateMarkState): MateR
  * | coming up, deleting, outside, no container | that, in its own words                      |
  * | its deletion failed                        | that, with Zerops' code, in the fail colour |
  * | moved, restarted or handed over by HQ      | that, while it runs; at rest once it ended  |
- * | a service of its project didn't build      | that, at rest                               |
+ * | a service of its project didn't build      | that, at rest, never over what it asks      |
  * | waiting for its sign-in                    | the sign-in                                 |
  * | at its limit                               | that it is                                  |
  * | its run broke off                          | its card's line (`mateStoppedLine`)         |

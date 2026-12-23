@@ -132,16 +132,27 @@ it("MN-SERVICES-FAILED: a Mate at rest says which services of its project didn't
       what,
       text: text === undefined ? undefined : { kind: "services-failed", text },
     });
-  const line = (state: "idle" | "working") =>
+  const line = (state: "idle" | "working" | "needs", asks = false, signsIn = false) =>
     mateLineOf({
-      view: { state, reply: undefined, slot: { kind: "age" } },
-      askLine: undefined,
+      view: {
+        state,
+        reply: { kind: "words", text: "Which one?", tone: "muted" },
+        slot: { kind: "age" },
+      },
+      askLine: signsIn ? { kind: "sign-in", text: "Sign in", waitsOnViewer: true } : undefined,
+      asks,
       servicesFailed: mateServicesFailedLine([worker], [waits]),
       outsideHq: false,
       noContainer: false,
       mine: true,
     }).kind;
-  expect([line("idle"), line("working")]).toEqual(["services-failed", "none"]);
+  expect([line("idle"), line("working")]).toEqual(["services-failed", "reply"]);
+  // What only the reader can answer stands over it: a question, also one remembered, and a sign-in.
+  expect([line("needs", true), line("idle", true), line("idle", false, true)]).toEqual([
+    "reply",
+    "reply",
+    "sign-in",
+  ]);
 });
 
 // witness: apps/web/src/components/zerops/SidebarMateRow.logic.ts | const runSince = activity.runSince; → const runSince = activity.runSince || activity.at;
