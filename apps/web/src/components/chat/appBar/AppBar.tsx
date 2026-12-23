@@ -399,12 +399,13 @@ function ReleaseRoom() {
   );
 }
 
-/** Whether the bar was drawn once: a count that mounts after that arrived while the person looked. */
+/** Whether the bar has stood past its own reading: a count that mounts after that is news. */
+const BAR_READING_MS = 2_000;
 const BarDrawnContext = createContext<{ readonly current: boolean } | null>(null);
 
 /**
- * A count in the bar. One that comes after the bar was drawn opens its room as it fades in, so what
- * stands beside it slides over and never jumps; one drawn with the bar is simply there.
+ * A count in the bar. One that comes to a standing bar opens its room as it fades in, so what
+ * stands beside it slides over and never jumps; one the bar reads as it opens is simply there.
  */
 function BarCount({ children }: { readonly children: ReactNode }) {
   const drawn = use(BarDrawnContext);
@@ -578,7 +579,10 @@ export function AppBarView({
       : null;
   const drawnRef = useRef(false);
   useEffect(() => {
-    drawnRef.current = true;
+    const standing = setTimeout(() => {
+      drawnRef.current = true;
+    }, BAR_READING_MS);
+    return () => clearTimeout(standing);
   }, []);
 
   const mateLook = (current: BarFace) => {

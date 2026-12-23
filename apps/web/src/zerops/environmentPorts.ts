@@ -9,10 +9,17 @@ import {
   EnvironmentRegistry,
   connectionAdmission,
   connectionCatalogDisplayUrl,
+  zeropsMateSocketAddress,
   type SupervisorConnectionState,
   type ZeropsMateConnectionRegistration,
 } from "@t3tools/client-runtime/connection";
-import { mateContainerReads, webFailureKindOf } from "@t3tools/client-runtime/data";
+import {
+  mateContainerReads,
+  mateSocketOpening,
+  mateSocketsAhead,
+  webFailureKindOf,
+  hqMateAddressAtom,
+} from "@t3tools/client-runtime/data";
 import type {
   AccountEnvironmentPorts,
   DoorCredential,
@@ -34,7 +41,12 @@ import { AsyncResult, type AtomRegistry } from "effect/reactivity";
 
 import { appBasePath } from "~/basePath";
 import { environmentCatalog } from "~/connection/catalog";
-import { primeMateTicket, reportMateNotOpened, reportMateOpened } from "~/connection/platform";
+import {
+  clientMetadata,
+  primeMateTicket,
+  reportMateNotOpened,
+  reportMateOpened,
+} from "~/connection/platform";
 import { connectionAtomRuntime } from "~/connection/runtime";
 import { environmentIdFromAddress } from "~/routes/-environmentRoute";
 import { hqMatesAtom, hqProjectOrRemembered } from "~/state/zerops";
@@ -208,6 +220,7 @@ function hqIndexPort(
 ): NonNullable<AccountEnvironmentPorts["hqIndex"]> {
   return {
     projectOf: (environmentId) => hqProjectOrRemembered(registry.get(hqMatesAtom), environmentId),
+    addressOf: (projectId) => registry.get(hqMateAddressAtom(projectId)),
     // Read once as it mounts, so the listener hears HQ's next word, not the atom's own first read.
     subscribe: (listener) => {
       let mounted = false;
@@ -240,6 +253,11 @@ export function webEnvironmentPorts(registry: AtomRegistry.AtomRegistry): Accoun
         const ticket = request.asked
           ? primeMateTicket({ orgId: request.organizationId, projectId: request.projectId })
           : undefined;
+        // Dialled beside that question: the attempt that presents the ticket takes the socket.
+        if (request.asked && !mateSocketOpening(request.projectId))
+          mateSocketsAhead.open(
+            zeropsMateSocketAddress(request.origin, clientMetadata()).socketUrl,
+          );
         const answer = await exchangeAtMate(
           {
             readDescriptor: (httpBaseUrl) =>

@@ -16,8 +16,6 @@ import type { ExecutionEnvironmentUpdate } from "@t3tools/contracts";
 export const MATE_MOMENTS = [
   /** Hello: a little hop, a head tilt, a wink. */
   "wink",
-  /** A conversation opening: it rises from below its box, looks about, finds you, pops up. */
-  "peek",
   /** A question raised: a high jump that lands with a splat and pops back. */
   "boing",
   /** Done, merged, deployed: a hop left, a hop right, a pirouette. */
@@ -43,13 +41,11 @@ export type MateMoment = (typeof MATE_MOMENTS)[number];
 /**
  * A fact a face greets when it becomes true while the face is on screen: the moment it plays and
  * the fact's identity. A fact the face mounts with, or keeps holding, plays nothing — so a reload,
- * a remount or a re-render replays nothing. `arrives`: the fact is the face's own arrival (a
- * conversation opened), which plays on the face's first paint too.
+ * a remount, an opened conversation or a re-render replays nothing.
  */
 export interface MateFaceCue {
   readonly moment: MateMoment;
   readonly key: string;
-  readonly arrives?: true;
 }
 
 /**
@@ -69,7 +65,7 @@ export function mateRowCues(
   ];
 }
 
-/** A chat becoming durable after its first message is a hello; Mate navigation owns arrival. */
+/** A chat becoming durable after its first message is a hello. */
 export function conversationCue(
   previous: string | null | undefined,
   current: string | null,

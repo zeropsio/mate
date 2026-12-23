@@ -1215,6 +1215,8 @@ export const HqMateParts = Schema.Struct({
    * operate the Mate. Read as a string, so a state that HQ adds later still decodes.
    */
   state: Schema.optionalKey(Schema.String),
+  /** Its address, linked now or not; absent where the reader may not open it, and before its first link. */
+  origin: Schema.optionalKey(Schema.String),
   /** What the Mate waits for waits on the reader. */
   waitsOnViewer: Schema.optionalKey(Schema.Boolean),
   /** Its results that the reader has not seen; `null` while HQ has no evidence to count them. */

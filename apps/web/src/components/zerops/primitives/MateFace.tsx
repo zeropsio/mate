@@ -235,7 +235,7 @@ function useMoment(input: {
     state,
     known,
     cueKeys,
-    player: startMoments(cues, known && !prefersStill()),
+    player: startMoments(cues),
   }));
   const still = prefersStill();
   if ((still || !known) && seen.player.playing !== undefined) {

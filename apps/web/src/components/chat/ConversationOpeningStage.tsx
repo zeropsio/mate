@@ -1,6 +1,3 @@
-import type { TimestampFormat } from "@t3tools/contracts/settings";
-import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
-import { openingLimitWords } from "../../zerops/mateOpeningStage";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import {
   createContext,
@@ -27,12 +24,10 @@ import {
   type MateFaceSlot,
 } from "../zerops/ZeropsMateEmptyState";
 import type { MateFaceProps } from "../zerops/primitives/MateFace";
+import { ConversationWait } from "./ConversationWait";
 
 export type OpeningPhase = "waiting" | "wake" | "hand-off" | "complete";
 type OpeningProps = {
-  readonly activity?: ZeropsAgentActivity | undefined;
-  readonly timestampFormat?: TimestampFormat | undefined;
-  readonly notice?: ReactNode;
   /**
    * HQ's words on the last attempt to enter the Mate, where HQ refused it with words: said
    * verbatim in place of the opening's own line while it still tries (`mateNoticeVoice`).
@@ -40,8 +35,13 @@ type OpeningProps = {
   readonly refusal?: string | undefined;
   readonly threadKey?: string | undefined;
   readonly ready: boolean;
-  /** A held source skips the waiting pose; placement still owns `ready`. */
+  /** `false`: its words are held already, so nothing is waited for; placement still owns `ready`. */
   readonly readPending?: boolean | undefined;
+  /**
+   * A birth's or a sign-in's own composition, its face large: it opens the sequence that hands that
+   * face over to the conversation. A stage without one draws the quiet wait (`ConversationWait`),
+   * and only carries a sequence on where one is under way.
+   */
   readonly children?: ReactElement<{ readonly faceSlot?: MateFaceSlot }> | undefined;
   readonly name: string | undefined;
   readonly mate: Pick<
@@ -56,7 +56,37 @@ const Opening = createContext<{
   readonly setStage: (stage: StageSlot) => void;
   readonly setAvatar: (avatar: AvatarSlot) => void;
   readonly releaseStage: (node: HTMLDivElement) => void;
+  readonly waits: { current: Waited | null };
 } | null>(null);
+
+/** The conversation last waited for, and since when: a wait goes on across the surfaces drawing it. */
+interface Waited {
+  readonly projectId: string | undefined;
+  readonly since: number;
+  /** When the surface drawing it left, until another draws it on. */
+  leftAt: number | null;
+}
+const WAIT_CARRIES_MS = 250;
+
+function waitGoesOn(last: Waited | null, projectId: string | undefined, now: number): boolean {
+  return (
+    last !== null &&
+    (last.leftAt === null || now - last.leftAt < WAIT_CARRIES_MS) &&
+    (last.projectId === undefined || projectId === undefined || last.projectId === projectId)
+  );
+}
+
+function waitedFor(waits: { current: Waited | null }, projectId: string | undefined): number {
+  const now = performance.now();
+  const last = waits.current;
+  const goesOn = waitGoesOn(last, projectId, now);
+  waits.current = {
+    projectId: projectId ?? (goesOn ? last?.projectId : undefined),
+    since: goesOn && last !== null ? last.since : now,
+    leftAt: null,
+  };
+  return now - waits.current.since;
+}
 
 /**
  * How what belongs to the conversation stands while a stage opens it: held in its place unseen
@@ -123,15 +153,13 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
     [],
   );
   const [host] = useState(() => document.createElement("div"));
+  const waits = useRef<Waited | null>(null);
   const registerStage = useCallback(
     (next: StageSlot) =>
       setStage((current) => {
         if (
           current.stage?.node === next.node &&
           current.stage.ready === next.ready &&
-          current.stage.activity === next.activity &&
-          current.stage.timestampFormat === next.timestampFormat &&
-          current.stage.notice === next.notice &&
           current.stage.refusal === next.refusal &&
           current.stage.readPending === next.readPending &&
           current.stage.children === next.children &&
@@ -142,6 +170,10 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
           return current;
         const newOpening =
           current.lastStage !== null && opensAnew(current.lastStage, next, completed.current);
+        if (next.children === undefined && (current.lastStage === null || newOpening))
+          return current.stage === null && current.lastStage === null
+            ? current
+            : { ...current, stage: null, lastStage: null };
         return { stage: next, lastStage: next, cycle: current.cycle + (newOpening ? 1 : 0) };
       }),
     [],
@@ -173,7 +205,7 @@ export function ConversationOpeningProvider({ children }: { readonly children: R
     return () => host.remove();
   }, [host, sourceNode]);
   const context = useMemo(
-    () => ({ stage, setStage: registerStage, setAvatar, releaseStage }),
+    () => ({ stage, setStage: registerStage, setAvatar, releaseStage, waits }),
     [stage, registerStage, releaseStage],
   );
   return (
@@ -334,15 +366,12 @@ export function ConversationOpeningLayer({ children }: { readonly children: Reac
 export const ConversationOpeningStage = gatedPortal(OpeningStage);
 
 function OpeningStage({
-  activity,
-  timestampFormat,
   ready,
   name,
   mate,
   threadKey,
   readPending,
   children,
-  notice,
   refusal,
 }: OpeningProps) {
   const opening = use(Opening);
@@ -359,59 +388,74 @@ function OpeningStage({
   useLayoutEffect(() => {
     if (ref.current !== null)
       setStage?.({
-        activity,
-        timestampFormat,
         ready,
         name,
         mate,
         threadKey,
         readPending,
         children,
-        notice,
         refusal,
         node: ref.current,
       });
-  }, [
-    activity,
-    timestampFormat,
-    ready,
-    name,
-    mate,
-    threadKey,
-    readPending,
-    children,
-    notice,
-    refusal,
-    setStage,
-  ]);
-  const content =
-    opening === null ? (
-      <OpeningSequence
-        activity={activity}
-        timestampFormat={timestampFormat}
-        ready={ready}
-        name={name}
-        mate={mate}
-        readPending={readPending}
-        notice={notice}
-        refusal={refusal}
-        avatar={null}
-      >
-        {children}
-      </OpeningSequence>
-    ) : (
-      <div className="pointer-events-none absolute inset-0 z-10" ref={ref} />
-    );
+  }, [ready, name, mate, threadKey, readPending, children, refusal, setStage]);
+  // Words that were waited for keep the wait until they stand placed, never an empty pane between.
+  const [waiting, setWaiting] = useState(() =>
+    waitGoesOn(opening?.waits.current ?? null, mate?.projectId, performance.now()),
+  );
+  const waits =
+    children === undefined &&
+    !ready &&
+    (waiting || readPending !== false) &&
+    (opening?.stage ?? null) === null;
+  if (waits !== waiting) setWaiting(waits);
+  const content = (
+    <>
+      {waits ? (
+        <OpeningWaitStage name={name} projectId={mate?.projectId} refusal={refusal} />
+      ) : null}
+      {opening !== null ? (
+        <div className="pointer-events-none absolute inset-0 z-10" ref={ref} />
+      ) : children === undefined ? null : (
+        <OpeningSequence
+          ready={ready}
+          name={name}
+          mate={mate}
+          readPending={readPending}
+          refusal={refusal}
+          avatar={null}
+        >
+          {children}
+        </OpeningSequence>
+      )}
+    </>
+  );
   return layer === null ? content : createPortal(content, layer);
 }
 
+function OpeningWaitStage({
+  name,
+  projectId,
+  refusal,
+}: {
+  readonly name: string | undefined;
+  readonly projectId: string | undefined;
+  readonly refusal: string | undefined;
+}) {
+  const waits = use(Opening)?.waits;
+  const [waited] = useState(() => (waits === undefined ? 0 : waitedFor(waits, projectId)));
+  useEffect(
+    () => () => {
+      if (waits?.current) waits.current.leftAt = performance.now();
+    },
+    [waits],
+  );
+  return <ConversationWait name={name} refusal={refusal} waited={waited} />;
+}
+
 function OpeningSequence({
-  activity,
-  timestampFormat,
   ready,
   name,
   mate,
-  notice,
   refusal,
   avatar,
   onPhase,
@@ -433,10 +477,7 @@ function OpeningSequence({
     content: children,
     name,
     mate,
-    notice,
     refusal,
-    activity,
-    timestampFormat,
   });
   if (phase === "complete" && scene.content !== undefined) {
     setScene({
@@ -444,10 +485,7 @@ function OpeningSequence({
       content: undefined,
       name,
       mate,
-      notice,
       refusal,
-      activity,
-      timestampFormat,
     });
   } else if (phase === "skipped" && !ready && children !== undefined) {
     setScene({
@@ -455,10 +493,7 @@ function OpeningSequence({
       content: children,
       name,
       mate,
-      notice,
       refusal,
-      activity,
-      timestampFormat,
     });
     setPhase("waiting");
   } else if (
@@ -468,28 +503,19 @@ function OpeningSequence({
     (scene.content !== children ||
       scene.name !== name ||
       scene.mate !== mate ||
-      scene.notice !== notice ||
-      scene.refusal !== refusal ||
-      scene.activity !== activity ||
-      scene.timestampFormat !== timestampFormat)
+      scene.refusal !== refusal)
   ) {
     setScene({
       node,
       content: children,
       name,
       mate,
-      notice,
       refusal,
-      activity,
-      timestampFormat,
     });
-  } else if (
-    phase === "waiting" &&
-    ((scene.activity === undefined && activity !== undefined) || scene.refusal !== refusal)
-  ) {
-    // What the Mate was last on fills a composition that had none to say, and HQ's words on a
-    // refused attempt to enter it follow the link as they come and go, whichever stage read them.
-    setScene({ ...scene, activity: scene.activity ?? activity, refusal });
+  } else if (phase === "waiting" && scene.refusal !== refusal) {
+    // HQ's words on a refused attempt to enter the Mate follow the link as they come and go,
+    // whichever stage read them.
+    setScene({ ...scene, refusal });
   }
   useLayoutEffect(() => {
     onPhase?.(phase === "skipped" ? "complete" : phase);
@@ -654,7 +680,6 @@ function OpeningSequence({
           })
         ) : (
           <MateConnectionState
-            notice={scene.notice}
             mate={scene.mate}
             face="waking"
             faceSlot={carryFace}
@@ -665,11 +690,7 @@ function OpeningSequence({
                 ? `${scene.name} is opening the conversation.`
                 : "Opening the conversation."
             }
-            secondary={
-              scene.refusal ??
-              openingLimitWords(scene.activity, scene.name || "The Mate", scene.timestampFormat) ??
-              "Picking up where it left off."
-            }
+            secondary={scene.refusal ?? "Picking up where it left off."}
             actions={null}
           />
         )}

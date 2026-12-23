@@ -6,9 +6,10 @@
  * whether to hand over to an existing conversation, offer sign-in, prepare the first conversation
  * for an operator, or wait for one as a watcher. The door gives that machine what it holds
  * (`matePageDoor`): where the machine hands over at once — a return to a conversation this tab
- * holds — the door opens that conversation without the page's route between, as the page would a
- * frame later, so the conversation on screen and the ones kept beside it stay mounted; anything
- * else enters the page. The menu never guesses from the partial conversations it happens to hold.
+ * holds, or one HQ names in a Mate with nothing in its way — the door opens that conversation
+ * without the page's route between, as the page would a frame later, so the conversation on screen
+ * and the ones kept beside it stay mounted; anything else enters the page. The menu never guesses
+ * from the partial conversations it happens to hold.
  *
  * A Mate whose conversation cannot be opened yet opens its own view (`/mate/$projectId`), never the
  * projects screen (the owner, 2026-09-30: "all of the sudden when I now try to open Quinn or Wren it
@@ -28,13 +29,14 @@
  * A Mate still in its first minutes (`mateComing`) opens its own view, where it comes up and hands
  * over to its conversation once it is up (the owner, 2026-09-29).
  */
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { RegistryContext } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import type { AtomRegistry } from "effect/reactivity";
-import { useCallback, useContext } from "react";
+import { useCallback, useContext, useState } from "react";
 
 import {
   heldProjectServicesAtom,
@@ -44,7 +46,9 @@ import {
   mateDeletionOfProject,
   mateGoing,
   sharedBirthsAtom,
+  shownHqMateDirectoryAtom,
   shownHqProjectPeopleAtom,
+  shownMateVisibilityAtom,
 } from "@t3tools/client-runtime/data";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { UNKNOWN_MATE_SIGN_IN } from "@t3tools/client-runtime/zerops/mateSignIn";
@@ -68,13 +72,30 @@ import { useZeropsDetailCandidates } from "./useZeropsCandidates";
 import { zeropsMatesAtom } from "./useZeropsMates";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
+const candidateOf = (
+  listing: ReturnType<typeof useZeropsDetailCandidates>["listing"],
+  projectId: string,
+) => heldCandidates(listing).rows.find((row) => row.project.id === projectId);
+
+const deletionOf = (
+  registry: AtomRegistry.AtomRegistry,
+  candidate: ZeropsCandidate | undefined,
+  projectId: string,
+) =>
+  candidate === undefined
+    ? mateDeletionOf({
+        operation: registry.get(hqPlacementsAtom)?.get(projectId)?.operation,
+        status: undefined,
+      })
+    : mateDeletionOfProject(candidate.project);
+
 /**
  * What the door holds for the page's machine, read at the press and demanding nothing: a
  * conversation's words only where this tab holds them now (the one on screen, or one left within
  * its grace, as the page's own first read of it would paint them), never a read started to find out. What the door cannot
  * read is left unproven: anything that may take the page (a deletion, a refusal HQ or Zerops holds,
  * a Chief to register, a birth or a creation of this tab) reads `blocked`, and its link is never
- * claimed, so only the page's held return opens from here.
+ * claimed, so only a conversation known already opens from here.
  */
 function doorEvidence(
   registry: AtomRegistry.AtomRegistry,
@@ -82,26 +103,28 @@ function doorEvidence(
   projectId: string,
   personId: string | undefined,
 ): OpeningEvidence | null {
-  if (candidate === undefined) return null;
   // The environment the page would open: its link (its machine) first, else its connected row's.
   const environmentId = mateConversationEnvironment(
-    readMateLink(registry, { key: candidate.key, project: candidate.project }),
+    readMateLink(registry, { key: candidate?.key ?? projectId, project: { id: projectId } }),
     candidate,
   );
-  const thread = matePrimaryThread(
-    environmentId,
-    readThreadShells(),
-    registry.get(hqMainChatsAtom)[projectId]?.chat,
-  );
-  if (environmentId === null || thread === null) return null;
+  const hqMain = registry.get(hqMainChatsAtom)[projectId]?.chat;
+  const thread =
+    matePrimaryThread(environmentId, readThreadShells(), hqMain) ??
+    (environmentId === null && hqMain !== undefined
+      ? scopeThreadRef(hqMain.environmentId, hqMain.threadId)
+      : null);
+  if (thread === null) return null;
   const births = personId === undefined ? null : registry.get(sharedBirthsAtom(personId));
   const fromBirth =
-    births === null || mateBirthReadOf(births, projectId).kind === "open" || creationsHeld();
+    births === null || mateBirthReadOf(births, projectId).kind !== "none" || creationsHeld();
   const blocked =
-    mateDeletionOfProject(candidate.project).kind !== "none" ||
-    isChief(candidate.project) ||
+    deletionOf(registry, candidate, projectId).kind !== "none" ||
+    (candidate !== undefined && isChief(candidate.project)) ||
+    registry.get(shownHqMateDirectoryAtom).chiefProjectIds.includes(projectId) ||
     registry.get(heldProjectServicesAtom(projectId)).unavailableReason !== undefined ||
-    registry.get(shownHqProjectPeopleAtom)[projectId]?.keyRefused === true;
+    registry.get(shownHqProjectPeopleAtom)[projectId]?.keyRefused === true ||
+    registry.get(shownMateVisibilityAtom(projectId)) === "listed";
   return {
     route: blocked ? "blocked" : "loading",
     project: null,
@@ -110,12 +133,40 @@ function doorEvidence(
     detailReady: false,
     held:
       !fromBirth && registry.get(environmentThreadHeldAtom(thread.environmentId, thread.threadId)),
+    ahead: fromBirth || hqMain === undefined ? null : thread,
     emptyConversation: false,
-    named: zeropsMateAt(registry.get(zeropsMatesAtom), environmentId).kind === "mate",
+    named: zeropsMateAt(registry.get(zeropsMatesAtom), thread.environmentId).kind === "mate",
     authSettled: false,
     write: undefined,
     signIn: UNKNOWN_MATE_SIGN_IN,
   };
+}
+
+/** Where a press on the Mate leads: its conversation where it is known now, else its page. */
+function readDoor(
+  registry: AtomRegistry.AtomRegistry,
+  candidate: ZeropsCandidate | undefined,
+  projectId: string,
+  personId: string | undefined,
+) {
+  const going = mateGoing(deletionOf(registry, candidate, projectId));
+  const evidence = going ? null : doorEvidence(registry, candidate, projectId, personId);
+  return { opening: matePageDoor({ going, evidence }), held: evidence?.held === true };
+}
+
+/**
+ * The conversation an address of a Mate's page opens in the page's place, as a press would: read
+ * once, as the address is entered. `null` leaves it to the page.
+ */
+export function useKnownMateConversation(projectId: string): ScopedThreadRef | null {
+  const registry = useContext(RegistryContext);
+  const personId = useZeropsSession().user?.id;
+  const { listing } = useZeropsDetailCandidates();
+  const [known] = useState(() => {
+    const { opening } = readDoor(registry, candidateOf(listing, projectId), projectId, personId);
+    return opening.kind === "conversation" ? opening.thread : null;
+  });
+  return known;
 }
 
 /** Opens a Mate — its row, or its project where the caller holds no row — as every door does. */
@@ -129,33 +180,19 @@ export function useOpenMate(): OpenMate {
   const registry = useContext(RegistryContext);
   const personId = useZeropsSession().user?.id;
   const { listing } = useZeropsDetailCandidates();
-  const placements = useAtomValue(hqPlacementsAtom);
   return useCallback<OpenMate>(
     (mate, then) => {
       const projectId = "key" in mate ? mate.project.id : mate.projectId;
-      const candidate =
-        "key" in mate
-          ? mate
-          : heldCandidates(listing).rows.find((row) => row.project.id === projectId);
+      const candidate = "key" in mate ? mate : candidateOf(listing, projectId);
       // What an earlier door asked of its view is this door's to replace, whatever opens.
       awaitMateConversation(projectId, undefined);
       // Who reads does not change whether it opens: no viewer is asked.
-      const deletion =
-        candidate === undefined
-          ? mateDeletionOf({
-              operation: placements?.get(projectId)?.operation,
-              status: undefined,
-            })
-          : mateDeletionOfProject(candidate.project);
-      const going = mateGoing(deletion);
-      const opening = matePageDoor({
-        going,
-        evidence: going ? null : doorEvidence(registry, candidate, projectId, personId),
-      });
+      const { opening, held } = readDoor(registry, candidate, projectId, personId);
       switch (opening.kind) {
         case "going":
           break;
         case "conversation": {
+          if (!held) openTiming.mark({ kind: "door", projectId });
           then?.(opening.thread);
           const view = {
             to: "/$environmentId/$threadId" as const,
@@ -180,6 +217,6 @@ export function useOpenMate(): OpenMate {
       }
       return opening.kind;
     },
-    [listing, personId, placements, registry, router],
+    [listing, personId, registry, router],
   );
 }

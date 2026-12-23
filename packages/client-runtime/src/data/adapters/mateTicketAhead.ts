@@ -102,6 +102,8 @@ interface AskedAhead {
    * another address, once taken, given up, closed, or open too long for the Mate to wait on it.
    */
   readonly socket: (url: string) => WebSocket | null;
+  /** Whether `projectId`'s Mate has its socket here, or gets it with HQ's answer. */
+  readonly dials: (projectId: string) => boolean;
 }
 
 /**
@@ -141,12 +143,19 @@ export function makeMateTicketAhead(
     // A refusal or a failure is the client's own request's to hear: it asks again.
     .then(
       async (response) => {
-        if (!response.ok) return "refused" as const;
+        // No socket comes with a refusal.
+        if (!response.ok) {
+          socketTaken = true;
+          return "refused" as const;
+        }
         // The answer is handed on with its socket made, or the attempt would dial a second one.
         await dial(response.clone()).catch(() => undefined);
         return response;
       },
-      () => "failed" as const,
+      () => {
+        socketTaken = true;
+        return "failed" as const;
+      },
     );
   let taken = false;
   const release = () => {
@@ -179,6 +188,10 @@ export function makeMateTicketAhead(
         host.nowMs() - held.madeAtMs < SOCKET_HELD_MS;
       return fresh ? held.made : null;
     },
+    dials: (asked) =>
+      asked === projectId &&
+      !socketTaken &&
+      (opened === null || host.nowMs() - opened.madeAtMs < SOCKET_HELD_MS),
   };
 }
 
@@ -216,6 +229,11 @@ export function releaseMateTicketAhead(): void {
 /** The socket the boot entry opened at `url`, once, if it opened one there in time. */
 export function mateSocketAhead(url: string): WebSocket | null {
   return page.__mateTicketAhead?.socket(url) ?? null;
+}
+
+/** Whether the boot entry opens the socket of `projectId`'s Mate: nobody else dials it ahead. */
+export function mateSocketOpening(projectId: string): boolean {
+  return page.__mateTicketAhead?.dials(projectId) ?? false;
 }
 
 /** The ticket asked ahead of `orgId`'s HQ at `address`, if the boot entry asked one. */

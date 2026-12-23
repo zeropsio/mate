@@ -1,13 +1,13 @@
 /**
  * Going from one page to another is one view transition: the page's content cross-fades and nothing
  * else changes (`index.css`, "pages"). The menu stands, and where both pages have the app bar its
- * raised place slides from the project to its Mate or back. Among settings' own pages the bar
- * stands and the page fades under it (`settings`). A New project's
- * Create is one too: the New project page, or an account's first run, gives way to its first
- * Mate's view, and the Mate's face goes from the one to the other (`mate-birth`).
+ * raised place slides between the project's pages, and from its Mate back to it. Among settings'
+ * own pages the bar stands and the page fades under it (`settings`). A New project's Create is one
+ * too: the New project page, or an account's first run, gives way to its first Mate's view, and the
+ * Mate's face goes from the one to the other (`mate-birth`).
  *
- * From one conversation to another it cuts: that is the move of the whole day, and it answers in
- * the press's own frame.
+ * Into a conversation it cuts, wherever the press was: that is the move of the whole day, and it
+ * answers in the press's own frame. A transition would hold the page still for its snapshot.
  *
  * It is the router's default, decided here from where a navigation leaves and where it lands, so
  * no link or `navigate` asks for it and none can forget to.
@@ -87,8 +87,8 @@ function trailInView(): boolean {
 
 /**
  * The view transition types of one navigation, as the router asks for them; none (`false`: no
- * transition at all) from one conversation to another, on the same page with another search, for
- * an address that is no page beside the menu, and for a person who asked for less motion.
+ * transition at all) into a conversation, on the same page with another search, for an address
+ * that is no page beside the menu, and for a person who asked for less motion.
  */
 export function pageTransitionTypes(change: {
   readonly fromLocation?: PageAddress | undefined;
@@ -100,7 +100,7 @@ export function pageTransitionTypes(change: {
   const from = kindOf(change.fromLocation.pathname);
   const to = kindOf(change.toLocation.pathname);
   if (from === "other" || to === "other") return false;
-  if (from === "conversation" && to === "conversation") return false;
+  if (to === "conversation") return false;
   if (from === "settings" && to === "settings") {
     const [left, landed] = [change.fromLocation, change.toLocation].map(
       ({ pathname }) => settingsPlaceOf(pathname)?.room,

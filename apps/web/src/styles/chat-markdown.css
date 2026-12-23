@@ -641,28 +641,6 @@
   animation: ultrathink-chroma-shift 10s linear infinite;
 }
 
-/* The timeline shows a conversation once the list has put it in place (its
-   rows are held at opacity 0 until then). It was a cut from nothing to the
-   whole conversation in one frame on every switch between Mates; it now
-   comes in over 200 ms. Only the showing is eased: hiding stays instant, so
-   rows the list has not placed yet are never seen on their way out. */
-.timeline-legend-list .legend-list-content-container > div[style*="opacity"] {
-  transition: opacity var(--duration-base) var(--ease-out-strong);
-}
-
-.timeline-legend-list .legend-list-content-container > div[style*="opacity: 0"] {
-  transition-duration: 0ms;
-}
-
-/* The conversation its own draft just became: the draft's frame showed its rows, so they show
-   again in place at once — eased in, they would read as the message thrown away and resent. */
-[data-timeline-from-draft]
-  .timeline-legend-list
-  .legend-list-content-container
-  > div[style*="opacity"] {
-  transition-duration: 0ms;
-}
-
 /* Placement runs again when the draft's conversation mounts; its already visible rows stay shown. */
 [data-timeline-from-draft][data-timeline-placing],
 [data-timeline-from-draft][data-timeline-placing]
@@ -670,10 +648,4 @@
   .legend-list-content-container
   > div[style*="opacity"] {
   opacity: 1 !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .timeline-legend-list .legend-list-content-container > div[style*="opacity"] {
-    transition: none;
-  }
 }

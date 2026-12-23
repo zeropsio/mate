@@ -11,17 +11,13 @@ export interface MateMomentPlayer {
   readonly runs: number;
 }
 
-/**
- * A face's first paint. Facts it mounts with happened before anyone watched; only its own
- * arrival plays, when it may (`live`: motion allowed and the state read, not standing in).
- */
-export function startMoments(cues: ReadonlyArray<MateFaceCue>, live: boolean): MateMomentPlayer {
-  const arrival = live ? cues.find((cue) => cue.arrives === true) : undefined;
+/** A face's first paint. Facts it mounts with happened before anyone watched: none of them plays. */
+export function startMoments(cues: ReadonlyArray<MateFaceCue>): MateMomentPlayer {
   return {
     present: new Set(cues.map((cue) => cue.key)),
-    playing: arrival,
+    playing: undefined,
     next: undefined,
-    runs: arrival === undefined ? 0 : 1,
+    runs: 0,
   };
 }
 

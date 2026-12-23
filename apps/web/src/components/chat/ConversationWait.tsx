@@ -1,0 +1,77 @@
+/**
+ * A conversation whose words are still read, under its header and its own composer: its quiet
+ * outline, a question at the right and an answer under it, resting where the newest words will
+ * stand and fading out upward. It moves nothing, comes only once the read has outlasted a blink,
+ * and the words take its place in one frame. One line under it says what is waited for: HQ's words
+ * where it refused the Mate, else, once the wait is long, whose answer it is.
+ */
+import type { CSSProperties, ReactNode } from "react";
+
+import { Loading } from "../ui/loading";
+import { Skeleton } from "../ui/skeleton";
+import { Text } from "../ui/text";
+
+const OUTLINE_AFTER_MS = 300;
+const LINE_AFTER_MS = 4_000;
+
+/** Comes at `at` of the wait, whichever surface drew its beginning (`waited`). */
+const comesAt = (at: number, waited: number): CSSProperties => ({
+  animationDelay: `${Math.round(at - waited)}ms`,
+});
+
+function Answer({ children }: { readonly children: ReactNode }) {
+  return <span className="flex flex-col gap-3.5">{children}</span>;
+}
+
+export function ConversationWait({
+  name,
+  refusal,
+  waited = 0,
+}: {
+  readonly name: string | undefined;
+  /** HQ's words on the last attempt to enter the Mate, where it refused it (`mateNoticeVoice`). */
+  readonly refusal?: string | undefined;
+  /** Ms this conversation was already waited for on another surface. */
+  readonly waited?: number;
+}) {
+  return (
+    <Loading
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+      data-conversation-wait=""
+      label="The conversation"
+    >
+      <div className="flex h-full flex-col justify-end ps-(--workspace-gutter-start) pe-(--workspace-gutter-end) pb-34 sm:pb-48">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 sm:px-5">
+          <div
+            className="flex animate-still-reading flex-col gap-8 mask-t-from-45% motion-reduce:animate-none"
+            data-part="outline"
+            style={comesAt(OUTLINE_AFTER_MS, waited)}
+          >
+            <Skeleton className="ml-auto h-11 w-2/5 shrink-0" shape="card" still surface="card" />
+            <Answer>
+              <Skeleton className="h-3 w-11/12" still surface="card" />
+              <Skeleton className="h-3 w-full" still surface="card" />
+              <Skeleton className="h-3 w-3/5" still surface="card" />
+            </Answer>
+            <Skeleton className="ml-auto h-11 w-1/3 shrink-0" shape="card" still surface="card" />
+            <Answer>
+              <Skeleton className="h-3 w-full" still surface="card" />
+              <Skeleton className="h-3 w-10/12" still surface="card" />
+              <Skeleton className="h-3 w-2/5" still surface="card" />
+            </Answer>
+          </div>
+          <div
+            className="h-6 animate-still-reading motion-reduce:animate-none"
+            data-part="line"
+            key={refusal === undefined ? "waiting" : "refused"}
+            style={comesAt(refusal === undefined ? LINE_AFTER_MS : 0, waited)}
+          >
+            <Text className="block" truncate variant="voice">
+              {refusal ?? `Waiting for ${name || "the Mate"}…`}
+            </Text>
+          </div>
+        </div>
+      </div>
+    </Loading>
+  );
+}

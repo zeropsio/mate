@@ -5,7 +5,7 @@ import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { hqMateReportScope } from "../families/hqMateReport.ts";
 import { hqStructureFamily } from "../families/hqNavigation.ts";
 import { makeAccountStore } from "../store.ts";
-import { hqMateLinkRefusal, hqMateRefusal } from "./hqMates.ts";
+import { hqMateAddress, hqMateLinkRefusal, hqMateRefusal } from "./hqMates.ts";
 
 const key = (projectId: string) => ({ orgId: "org", projectId });
 
@@ -92,6 +92,31 @@ it("PJ154: A new Mate's refused link is what HQ put on its own project's open bi
     registry.get(store.data.project(hqMateLinkRefusal, key(projectId)));
   expect([refused.projectId!, "quiet", "other"].map(refusalOf)).toEqual([
     { code: "key_refused", at: "v28" },
+    null,
+    null,
+  ]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/hqMates.ts | if (overviewOf(read, key)?.presence.online !== true) return null; → if (overviewOf(read, key) === null) return null;
+it("PJ-MENUADDRESS: HQ's menu names where an online Mate is served, and nowhere for one that is not online or whose address the reader is not told; breaks: opening a conversation dials a sleeping Mate", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const presence = (online: boolean) => ({
+    presence: { online, since: "1970-01-01T00:00:00.000Z", overview: "none" as const },
+  });
+  seedHqNavigation(store, "org", {
+    mates: { up: presence(true), asleep: presence(false), untold: presence(true) },
+    served: {
+      up: { serviceId: "s-up", origin: "https://up.test" },
+      asleep: { serviceId: "s-asleep", origin: "https://asleep.test" },
+      untold: { serviceId: "s-untold" },
+    },
+  });
+  const addressOf = (projectId: string) =>
+    registry.get(store.data.project(hqMateAddress, key(projectId)));
+  expect(["up", "asleep", "untold"].map(addressOf)).toEqual([
+    { origin: "https://up.test", serviceId: "s-up" },
     null,
     null,
   ]);

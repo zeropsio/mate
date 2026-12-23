@@ -18,7 +18,6 @@ import {
   PROJECT_SERVICES,
   PROJECTS_SERVICES,
   projectServicesScope,
-  ROUTE_SERVICE,
   ROUTE_SERVICES,
   servicesScope,
 } from "../families/service.ts";
@@ -178,7 +177,7 @@ it.effect(
           readInitAt: async () => null,
           intents: { read: () => null, write: () => {} },
           catalog: { listen: idle },
-          hqIndex: { projectOf: () => null, subscribe: idle },
+          hqIndex: { projectOf: () => null, addressOf: () => null, subscribe: idle },
         },
       });
       account.environments.setActiveOrganization(ORG);
@@ -258,7 +257,11 @@ it.effect(
           intents: { read: () => null, write: () => {} },
           catalog: { listen: idle },
           route: () => route,
-          hqIndex: { projectOf: (id) => (id === route ? "v33" : null), subscribe: idle },
+          hqIndex: {
+            projectOf: (id) => (id === route ? "v33" : null),
+            addressOf: () => null,
+            subscribe: idle,
+          },
         },
       });
       account.environments.setActiveOrganization(ORG);
@@ -279,70 +282,84 @@ it.effect(
     }),
 );
 
+const SHOP = { origin: "https://mate-shop.prg1.zerops.app", serviceId: "s33" };
+type Named = typeof SHOP | null;
+/** A load of v33's conversation: what its first dial asked, and what Zerops was asked by then. */
+const loadedWith = (named: { readonly ticket: Promise<Named>; readonly atMenu: Named }) =>
+  Effect.gen(function* () {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    const organization = fixtureOrganization(ORG);
+    const fixture = fixtureWire(
+      platform(() => ({ items: [] })),
+      {
+        opening: Effect.never,
+      },
+    );
+    const { fiber, link } = yield* running(store, fixture);
+    registry.set(accountReadsAtom, {
+      data: store.data,
+      organization,
+      demandDetail: link.demandDetail,
+      renewHeld: () => {},
+    });
+
+    const route = EnvironmentId.make("env-shop");
+    let door: DoorRequest | undefined;
+    let readsAtDoor: ReadonlyArray<string> = [];
+    const idle = () => () => {};
+    const account = yield* makeAccountRuntime({
+      account: { account: organization.account, epoch: AccountEpoch.make(1) },
+      signals: { hidden: () => false, online: () => true, listen: idle },
+      atomRegistry: registry,
+      store,
+      environments: {
+        clock: { now: () => ({ wall: 0, mono: 0 }), random: () => 0.5, setTimer: idle },
+        door: {
+          exchange: (request) => {
+            door = request;
+            readsAtDoor = fixture.requests.map(({ path }) => path);
+            return new Promise(() => {});
+          },
+          readDescriptor: () => new Promise(() => {}),
+          retryLink: () => {},
+          remove: () => {},
+          park: () => {},
+          unpark: () => {},
+          primeTicket: () => named.ticket,
+        },
+        probe: async () => ({ reading: { kind: "unreachable" }, sentAt: { wall: 0, mono: 0 } }),
+        readInitAt: async () => null,
+        intents: { read: () => null, write: () => {} },
+        catalog: { listen: idle },
+        route: () => route,
+        hqIndex: {
+          projectOf: (id) => (id === route ? "v33" : null),
+          addressOf: () => named.atMenu,
+          subscribe: idle,
+        },
+      },
+    });
+    account.environments.setActiveOrganization(ORG);
+    yield* TestClock.adjust(1_000);
+    yield* settle;
+    const readsBeforeClose = fixture.requests.map(({ path }) => path);
+    yield* account.close("application-close");
+    yield* Fiber.interrupt(fiber);
+    store.close();
+    registry.dispose();
+    return { door, readsAtDoor, readsBeforeClose };
+  });
+
 // witness: packages/client-runtime/src/data/accountRuntime/environments.ts | !listsProjectRows(listed, projectId) && !previewWaits(projectId) → !listsProjectRows(listed, projectId)
 it.effect(
   "AD-TICKET-NAMES: A load finds its route's Mate from HQ's ticket answer — the project with the service it names, at the origin it names — and dials it before the platform's project and service reads, which wait for that Mate's socket; breaks: every load reads the project and its services from Zerops before the Mate's socket can open.",
   () =>
     Effect.gen(function* () {
-      const registry = AtomRegistry.make();
-      const store = makeAccountStore(registry);
-      const organization = fixtureOrganization(ORG);
-      const fixture = fixtureWire(
-        platform(() => ({ items: [] })),
-        {
-          opening: Effect.never,
-        },
-      );
-      const { fiber, link } = yield* running(store, fixture);
-      registry.set(accountReadsAtom, {
-        data: store.data,
-        organization,
-        demandDetail: link.demandDetail,
-        renewHeld: () => {},
+      const { door, readsAtDoor, readsBeforeClose } = yield* loadedWith({
+        ticket: Promise.resolve(SHOP),
+        atMenu: null,
       });
-
-      const route = EnvironmentId.make("env-shop");
-      let door: DoorRequest | undefined;
-      let readsAtDoor: ReadonlyArray<string> = [];
-      const idle = () => () => {};
-      const account = yield* makeAccountRuntime({
-        account: { account: organization.account, epoch: AccountEpoch.make(1) },
-        signals: { hidden: () => false, online: () => true, listen: idle },
-        atomRegistry: registry,
-        store,
-        environments: {
-          clock: { now: () => ({ wall: 0, mono: 0 }), random: () => 0.5, setTimer: idle },
-          door: {
-            exchange: (request) => {
-              door = request;
-              readsAtDoor = fixture.requests.map(({ path }) => path);
-              return new Promise(() => {});
-            },
-            readDescriptor: () => new Promise(() => {}),
-            retryLink: () => {},
-            remove: () => {},
-            park: () => {},
-            unpark: () => {},
-            primeTicket: () =>
-              Promise.resolve({ origin: "https://mate-shop.prg1.zerops.app", serviceId: "s33" }),
-          },
-          probe: async () => ({ reading: { kind: "unreachable" }, sentAt: { wall: 0, mono: 0 } }),
-          readInitAt: async () => null,
-          intents: { read: () => null, write: () => {} },
-          catalog: { listen: idle },
-          route: () => route,
-          hqIndex: { projectOf: (id) => (id === route ? "v33" : null), subscribe: idle },
-        },
-      });
-      account.environments.setActiveOrganization(ORG);
-      yield* TestClock.adjust(1_000);
-      yield* settle;
-      const readsBeforeClose = fixture.requests.map(({ path }) => path);
-      yield* account.close("application-close");
-      yield* Fiber.interrupt(fiber);
-      store.close();
-      registry.dispose();
-
       expect(door).toMatchObject({
         key: "v33:s33",
         projectId: "v33",
@@ -352,6 +369,16 @@ it.effect(
       expect(readsAtDoor.filter((path) => path.startsWith("/project/v33"))).toEqual([]);
       // The socket never connects here: the project waits unread.
       expect(readsBeforeClose.filter((path) => path.startsWith("/project/v33"))).toEqual([]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/accountRuntime/environments.ts | namedBy(ports.hqIndex.addressOf(projectId)) ?? { → {
+it.effect(
+  "AD-MENU-NAMES: A load dials its route's Mate at the address HQ's menu says it is served at while the ticket is still asked; breaks: a conversation opened from a link waits for the ticket's answer before its socket is dialled.",
+  () =>
+    Effect.gen(function* () {
+      const { door } = yield* loadedWith({ ticket: new Promise(() => {}), atMenu: SHOP });
+      expect(door).toMatchObject({ key: "v33:s33", projectId: "v33", origin: SHOP.origin });
     }),
 );
 
@@ -411,7 +438,11 @@ it.effect(
           intents: { read: () => null, write: () => {} },
           catalog: { listen: idle },
           route: () => route,
-          hqIndex: { projectOf: (id) => (id === route ? "v33" : null), subscribe: idle },
+          hqIndex: {
+            projectOf: (id) => (id === route ? "v33" : null),
+            addressOf: () => null,
+            subscribe: idle,
+          },
         },
       });
       account.environments.setActiveOrganization(ORG);
@@ -1980,36 +2011,30 @@ it.effect(
       const store = makeAccountStore(AtomRegistry.make());
       const service = { id: "v2", projectId: "v3", name: "v4", status: "ACTIVE", _version: 2 };
       const path = `/service-stack/${service.id}`;
-      let listed: ReadonlyArray<typeof service> = [];
       const fixture = fixtureWire(
         platform(
-          (search) => ({ items: search === SERVICE_SEARCH ? listed : [] }),
+          (search) => ({ items: search === SERVICE_SEARCH ? [service] : [] }),
           (get) => ({ status: get === path ? 404 : 403, body: null }),
         ),
       );
       const { fiber, link } = yield* running(store, fixture);
-      const route = { family: "service", listing: ROUTE_SERVICE, ownerId: service.id } as const;
-      const detail = { ...route, listing: "service" };
+      const detail = { family: "service", listing: "service", ownerId: service.id } as const;
       const read = () => readsOfState(store.state());
-      const release = link.demandDetail(route);
+      yield* fixture.push(fixture.subscription(SERVICE_SEARCH, "listStream"), {
+        delete: [service.id],
+      });
       yield* settle;
-      expect(fixture.requests).toContainEqual({ method: "GET", path, rest: true });
+      expect(fixture.requests).toContainEqual({ method: "GET", path });
       expect(read().fact("service", service.id).kind).toBe("deleted");
       const afterDeletion = fixture.requests.length;
 
       // The receiver reconnects and its search index still lists the deleted service.
-      listed = [service];
       yield* reopened(store, fixture);
       expect(read().members(servicesScope(ORG)).ids).toEqual([]);
       expect(read().fact("service", service.id).kind).toBe("deleted");
-      yield* fixture.push(fixture.subscription(SERVICE_SEARCH, "listStream"), {
-        delete: [service.id],
-      });
       link.demandDetail(detail);
       yield* settle;
       link.retryDetail(detail);
-      release();
-      link.demandDetail(route);
       yield* settle;
 
       expect(

@@ -168,7 +168,6 @@
   {"path":"apps/web/src/zerops/useHqAppDetail.ts","kind":"wire-type","fingerprint":"import RepoListEntry","owner":"HQ Settings read hosts","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/useLinkedChange.ts","kind":"wire-type","fingerprint":"import ChangeLink","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/useNeedsYou.ts","kind":"wire-type","fingerprint":"import HqWorkAsk","owner":"work state words","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
-  {"path":"apps/web/src/zerops/useOpenMate.ts","kind":"derive-define","fingerprint":"useOpenMate","owner":"open Mate route","reason":"The existing open action shares the route reader's name.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/useReleaseComparisons.ts","kind":"wire-type","fingerprint":"import CompareResponse","owner":"release failure","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/useReleaseServicePlan.ts","kind":"wire-type","fingerprint":"import ProductionShape","owner":"release failure","reason":"Existing app import of an HQ or Mate wire record.","expires":"owner-map"},
   {"path":"apps/web/src/zerops/useReleaseSheet.ts","kind":"input","fingerprint":"ProjectFlowRow.rollBack","owner":"release failure","reason":"Existing read of a raw input outside its reader.","expires":"owner-map"},

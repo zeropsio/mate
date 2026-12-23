@@ -35,6 +35,7 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 
 import { useSettingsReadHost } from "./accountSettingsReads";
+import { letGoAfterHandOver } from "./useDetailHolds";
 import { useHqDetailTarget } from "./useHqDetailTarget";
 import { useAccountOrgId, useAccountStoreForAdapters, useProjection } from "./accountData";
 import type { TaskAnswer } from "./waiting.logic";
@@ -142,7 +143,7 @@ export function useAppTaskSource<F extends AppSetting>(
     const hold = family === "hqAppWebhooks" ? host.holdWebhooks(key) : () => {};
     return () => {
       hold();
-      release();
+      letGoAfterHandOver(release);
     };
   }, [family, host, key]);
   return {

@@ -37,6 +37,7 @@ const linked: Evidence = {
   project,
   listed: true,
   thread: null,
+  ahead: null,
   detailReady: false,
   held: false,
   emptyConversation: false,
@@ -107,6 +108,16 @@ it("MN284: An existing conversation takes over only once its detail and the Mate
   const unnamed = read(initialMatePageOpening, { thread, detailReady: true, named: false });
   expect(unnamed.kind).toBe("loading");
   expect(read(unnamed, { thread, detailReady: true }).kind).toBe("ready");
+});
+
+// witness: apps/web/src/zerops/matePageOpening.ts | : input.ahead; → : null;
+it("MN-AHEADOPENS: A conversation HQ names is opened at once, unless its Mate is blocked", () => {
+  for (const route of ["loading", "link", "linked"] as const)
+    expect(read(initialMatePageOpening, { route, listed: false, ahead: thread })).toMatchObject({
+      kind: "ready",
+      conversation: { kind: "existing", thread },
+    });
+  expect(read(initialMatePageOpening, { route: "blocked", ahead: thread }).kind).toBe("blocked");
 });
 
 // witness: apps/web/src/zerops/matePageOpening.ts | const conversation = existing ?? heldDraft; → const conversation = heldDraft ?? existing;

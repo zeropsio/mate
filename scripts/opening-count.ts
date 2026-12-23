@@ -43,8 +43,6 @@ const restMs = 40;
  * first named first: of the orders tried it is the one under which the pages ask the most.
  */
 const lateAnswers: readonly RegExp[] = [/^hq scope navigation$/u, /^zerops POST .*\/search$/u];
-/** Answered at once: with its ticket in hand a page asks its Mate's descriptor twice. */
-const firstAnswer = /^hq POST \/api\/mates\/[^/]+\/ticket$/u;
 const budgetMs = 45_000;
 
 const recording = readRecording();
@@ -207,7 +205,6 @@ async function open(
   let held: Array<{ readonly late: number; readonly answer: () => void }> = [];
   const turnOf = async (to: Question["to"], what: string) => {
     const asked = `${to} ${what}`;
-    if (firstAnswer.test(asked)) return;
     await new Promise<void>((answer) => {
       held.push({ late: lateAnswers.findIndex((one) => one.test(asked)), answer });
     });

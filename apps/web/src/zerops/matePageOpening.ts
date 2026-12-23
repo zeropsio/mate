@@ -48,7 +48,7 @@ export type MatePageDoor =
  * The door asks the page's machine (`advanceMatePageOpening`), never a rule of its own: a return to a
  * conversation the page would hold opens it without the page's route between, so the conversation
  * already on screen and the ones kept beside it stay mounted. Evidence a door cannot read stays
- * unproven (`route: "loading"`, or `"blocked"` where it may block), and only the held return opens.
+ * unproven (`route: "loading"`, or `"blocked"` where it may block), and only a conversation known already opens.
  */
 export function matePageDoor(input: {
   readonly going: boolean;
@@ -92,6 +92,8 @@ export interface OpeningEvidence {
   /** The list naming the Mate's conversations has answered whole (`threadsListedAtom`). */
   readonly listed: boolean;
   readonly thread: ScopedThreadRef | null;
+  /** The conversation a Mate that is no birth is known to have, nothing standing in its way. */
+  readonly ahead: ScopedThreadRef | null;
   readonly detailReady: boolean;
   /** The page holds the conversation's words from before: a return, never a birth's first read. */
   readonly held: boolean;
@@ -125,16 +127,12 @@ function sameConversation(a: Conversation | null, b: Conversation | null): boole
 
 function followEvidence(state: MatePageOpening, input: OpeningEvidence): MatePageOpening {
   const { draft } = state;
-  // A conversation the page already holds opens at once, whatever its link says: its route shows
-  // it under the Mate's verdict, the composer disabled until the Mate is ready (`selectRouteGate`).
-  if (
-    input.held &&
-    input.thread !== null &&
-    input.named &&
-    input.route !== "blocked" &&
-    state.kind !== "failed"
-  ) {
-    const conversation: ExistingConversation = { kind: "existing", thread: input.thread };
+  // A conversation known already, by its held words or by its name alone, opens at once, whatever
+  // its link says: its route shows it under the Mate's verdict, the composer sending nothing until
+  // the Mate is ready (`selectRouteGate`).
+  const known = input.held && input.named && input.thread !== null ? input.thread : input.ahead;
+  if (known !== null && input.route !== "blocked" && state.kind !== "failed") {
+    const conversation: ExistingConversation = { kind: "existing", thread: known };
     return state.kind === "ready" && sameConversation(state.conversation, conversation)
       ? state
       : { kind: "ready", conversation, draft };

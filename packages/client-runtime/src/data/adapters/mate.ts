@@ -337,8 +337,9 @@ interface KnownStatus {
   readonly service: ServiceStatus | null;
 }
 
+/** The first status heard moved nothing: an address known before it is read by its exchange. */
 const statusMoved = (known: KnownStatus, platform: PlatformStatus): boolean =>
-  !sameStatus(platform.project, known.project) ||
+  (known.project !== null && !sameStatus(platform.project, known.project)) ||
   (platform.service !== null &&
     known.service !== null &&
     !sameStatus(platform.service, known.service));
@@ -1367,8 +1368,9 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
           entry.userReason = reason;
           connects.set(key, [...(connects.get(key) ?? []), resolve]);
           // The person's Try now reads the container too: a level past its cap, or a server that
-          // stopped answering, is read again at once.
-          requestFor(entry, { fresh: true }, { overHq: true });
+          // stopped answering, is read again at once. An exchange under way reads it itself.
+          if (entry.environment.credential.kind !== "exchanging")
+            requestFor(entry, { fresh: true }, { overHq: true });
           step(entry, { type: "USER_RETRY" });
         });
       }),

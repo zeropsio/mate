@@ -21,7 +21,6 @@ import {
 } from "../threadRoutes";
 import { resolveThreadSyncPhase } from "../threadSync";
 import { EnvironmentId } from "@t3tools/contracts";
-import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
 import { SidebarInset } from "~/components/ui/sidebar";
@@ -29,10 +28,10 @@ import { LazyOpeningView } from "~/components/zerops/MateLinkStageLazy";
 import { Loading } from "~/components/ui/loading";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ObserveAuthorizationKeeper } from "~/zerops/useObserveAuthorization";
+import { useShownThreadShell } from "~/zerops/aheadConversation";
 import { useThreadDetail, useThreadShell, useThreadStatus } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
 import { environmentShell } from "../state/shell";
-import { useEnvironmentThread } from "../state/threads";
 import { RouteGateWords } from "./-routeGate";
 import { useEnvironmentReachability, useRouteMate } from "./-environmentTargets";
 
@@ -71,7 +70,8 @@ function ChatThreadRouteView() {
   const shell = useEnvironmentQuery(
     threadRef === null ? null : environmentShell.stateAtom(threadRef.environmentId),
   );
-  const serverThreadShell = useThreadShell(threadRef);
+  const ownThreadShell = useThreadShell(threadRef);
+  const serverThreadShell = useShownThreadShell(threadRef);
   const serverThreadDetail = useThreadDetail(threadRef);
   const serverThreadStatus = useThreadStatus(threadRef);
   const draftThreadExists = useComposerDraftStore((store) =>
@@ -82,7 +82,8 @@ function ChatThreadRouteView() {
   );
   const shellStatus = shell.data?.status ?? "empty";
   const renderState = resolveThreadRouteRenderState({
-    serverThreadShellExists: serverThreadShell !== null,
+    // Its Mate's list decides its absence, whatever HQ last heard of it.
+    serverThreadShellExists: ownThreadShell !== null,
     serverThreadDetailExists: serverThreadDetail !== null,
     serverThreadDetailDeleted: serverThreadStatus === "deleted",
     draftThreadExists,
@@ -100,11 +101,6 @@ function ChatThreadRouteView() {
   const reachability = useEnvironmentReachability(threadRef?.environmentId ?? null);
   // HQ's words where it refused the last attempt to enter the Mate, said under an opening's end.
   const refusal = reachabilityRefusalWords(reachability);
-  const [conversationShown, setConversationShown] = useState(false);
-  // Its messages' read failed: the conversation opens from its list entry.
-  const readFailed = Option.isSome(
-    useEnvironmentThread(threadRef?.environmentId ?? null, threadRef?.threadId ?? null).error,
-  );
   const { stopped } = useRouteMate(projectId, serviceId);
   // The stage's one wait: for a thread nothing names yet, the route's deadline, after which the
   // opening ends. A verdict with words of its own (not answering, restarting, stopped) keeps saying
@@ -122,14 +118,10 @@ function ChatThreadRouteView() {
   const stage = resolveThreadRouteStage({
     renderState,
     serverThreadShellExists: serverThreadShell !== null,
-    conversationShown,
     nobodyLivesHere: routeMate.kind === "nobody",
-    readFailed,
     findGivenUp,
     shellLive: shellStatus === "live",
   });
-  // Once shown, the pane keeps its conversation through a switch to one still being read.
-  if (stage === "conversation" && !conversationShown) setConversationShown(true);
   useEffect(() => {
     if (!threadRef || !serverThreadStarted || !draftThread) {
       return;
@@ -155,8 +147,8 @@ function ChatThreadRouteView() {
     return null;
   }
 
-  // Its conversation not read yet (a reload, before the catalog names its thread or its messages
-  // arrive): the Mate's own view, its header's place held until the directory names who lives
+  // Nothing names its conversation yet (a reload, before HQ or the Mate has answered): the Mate's
+  // own view, its header's place held until the directory names who lives
   // here, until the whole conversation takes over — never a blank pane, never a guessed face.
   if (stage === "opening") {
     return (

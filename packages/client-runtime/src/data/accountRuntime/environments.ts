@@ -182,6 +182,8 @@ export interface AccountEnvironmentPorts {
    */
   readonly hqIndex: {
     readonly projectOf: (environmentId: EnvironmentId) => string | null;
+    /** Where the project's Mate is served, while HQ says it is online; null otherwise. */
+    readonly addressOf: (projectId: string) => TicketNamedMate | null;
     readonly subscribe: (listener: () => void) => () => void;
   };
 }
@@ -764,19 +766,24 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     loadRoute = null;
     const asked = ports.door.primeTicket?.({ orgId: organizationId, projectId });
     if (asked === undefined) return;
-    ticketed = { state: "asking", projectId };
+    const namedBy = (mate: TicketNamedMate | null): typeof ticketed => {
+      const at = mate === null ? null : origin(mate.origin);
+      return mate === null || at === null
+        ? null
+        : {
+            state: "named",
+            projectId,
+            orgId: organizationId,
+            key: `${projectId}:${mate.serviceId}`,
+            origin: at,
+          };
+    };
+    // HQ's menu names the Mate before the ticket's answer does: its socket is dialled beside it.
+    ticketed = namedBy(ports.hqIndex.addressOf(projectId)) ?? { state: "asking", projectId };
+    if (ticketed.state === "named") updateTargets();
     void asked.then((named) => {
-      if (closed || ticketed?.state !== "asking" || ticketed.projectId !== projectId) return;
-      ticketed =
-        named !== null && origin(named.origin) !== null
-          ? {
-              state: "named",
-              projectId,
-              orgId: organizationId,
-              key: `${projectId}:${named.serviceId}`,
-              origin: origin(named.origin)!,
-            }
-          : { state: "none", projectId };
+      if (closed || ticketed?.projectId !== projectId) return;
+      ticketed = namedBy(named) ?? { state: "none", projectId };
       updateTargets();
       updateRoute();
       updateActions();

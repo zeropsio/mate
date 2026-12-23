@@ -1,32 +1,24 @@
+import type { WebMateVoice } from "./mateNoticeVoice";
+
+type Spoken = Exclude<WebMateVoice, { readonly surface: "none" }>;
+
 /** Whether the link verdict has a state line for the Mate's conversation composition. */
-import type { MateVoice } from "@t3tools/client-runtime/zerops/environments";
-import type { TimestampFormat } from "@t3tools/contracts/settings";
-import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
-import { lastKnownMateWords } from "./lastKnownMate.logic";
-import { usageLimitHistoryWords } from "./noticeWords";
-
-type Spoken = Exclude<MateVoice, { readonly surface: "none" }>;
-
 export function stageSpeaks(voice: Spoken): boolean {
   // A diagnostic-only line does not supply the composition's headline.
   return voice.text !== null && !voice.processes;
 }
 
-/** Opening history preserves known refusal evidence without claiming a current admission state. */
-export function openingLimitWords(
-  activity: ZeropsAgentActivity | undefined,
-  name: string,
-  timestampFormat: TimestampFormat = "locale",
-): string | undefined {
-  if (activity?.limitHistory === undefined) return undefined;
+/**
+ * Whether the stage only opens the conversation: nothing to say but that it is on its way. A
+ * stage with words of its own (a Mate down or restarting, a conversation gone, a wait past its
+ * bound) is no opening: no conversation is coming yet, so it holds none of its frame.
+ */
+export function stageOpens(voice: Spoken): boolean {
   return (
-    lastKnownMateWords(activity, name, timestampFormat) ??
-    usageLimitHistoryWords(
-      activity.limitHistory.provider,
-      activity.at ?? null,
-      activity.limitHistory.resetsAt,
-      name,
-      timestampFormat,
-    )
+    voice.opening === true ||
+    (voice.text === null &&
+      !voice.processes &&
+      voice.actions.length === 0 &&
+      voice.restarting !== true)
   );
 }

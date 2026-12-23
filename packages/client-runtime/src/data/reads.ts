@@ -29,7 +29,7 @@ import { mateVariables } from "./projections/mateVariables.ts";
 import { projectProcesses } from "./projections/processes.ts";
 import type { ProjectProcesses } from "../zerops/projectProcesses.ts";
 import { ROUTE_PROJECT, type ProjectValue } from "./families/project.ts";
-import { PROJECT_SERVICES, ROUTE_SERVICE, ROUTE_SERVICES } from "./families/service.ts";
+import { PROJECT_SERVICES, ROUTE_SERVICES } from "./families/service.ts";
 import {
   projectContainers,
   projectServices,
@@ -71,6 +71,7 @@ import {
   hqMateAnswered,
   hqMateLink,
   hqMateLinkRefusal,
+  hqMateAddress,
   hqMatePresence,
   hqMates,
   mateWakesDevCopies,
@@ -682,8 +683,8 @@ export const hqMateServiceIdAtom = Atom.family((projectId: string) =>
 );
 
 /**
- * Holds the project's own row, its services and the Mate's service ahead of the organization's
- * listings.
+ * Holds the project's own row and its services, the Mate's among them, ahead of the
+ * organization's listings.
  */
 export function holdRoutePreview(
   registry: AtomRegistry.AtomRegistry,
@@ -699,10 +700,7 @@ export function holdRoutePreview(
       release = null;
       demandHeld = account?.demandDetail;
       if (account === null) return;
-      // The project's own services answer this hold, and what its conversation draws of them
-      // (a turn's report) before the organization's listing; HQ's named service is read beside
-      // them where known, even if HQ names it while that read is underway.
-      const serviceId = registry.get(hqMateServiceIdAtom(projectId));
+      // What its conversation draws of them (a turn's report) is not kept waiting for the listing.
       const project = account.demandDetail({
         family: "project",
         listing: ROUTE_PROJECT,
@@ -713,14 +711,9 @@ export function holdRoutePreview(
         listing: ROUTE_SERVICES,
         ownerId: projectId,
       });
-      const service =
-        serviceId === null
-          ? null
-          : account.demandDetail({ family: "service", listing: ROUTE_SERVICE, ownerId: serviceId });
       release = () => {
         project();
         services();
-        service?.();
       };
     },
     { immediate: true },
@@ -866,6 +859,7 @@ const mateKey = (orgId: string, projectId: string) => ({ orgId, projectId });
 export const hqMateOverviewAtom = projectReader(hqMateOverview, mateKey, null);
 export const hqMateRefusalAtom = projectReader(hqMateRefusal, mateKey, null);
 export const hqMateAnsweredAtom = projectReader(hqMateAnswered, mateKey, false);
+export const hqMateAddressAtom = projectReader(hqMateAddress, mateKey, null);
 export const hqMatePresenceAtom = projectReader(hqMatePresence, mateKey, null);
 export const mateWakesPreviewsAtom = projectReader(mateWakesPreviews, mateKey, false);
 export const mateWakesDevCopiesAtom = projectReader(mateWakesDevCopies, mateKey, false);

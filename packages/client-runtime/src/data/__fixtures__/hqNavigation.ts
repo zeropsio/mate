@@ -74,6 +74,10 @@ export interface SeededHq {
   readonly person?: SeededPerson;
   /** Who is signed in now on each Mate, by project and login id. */
   readonly signedInNow?: Readonly<Record<string, MatePartsValue["signedInNow"]>>;
+  /** Each Mate's service and the address HQ names it at, by project. */
+  readonly served?: Readonly<
+    Record<string, { readonly serviceId: string; readonly origin?: string }>
+  >;
   readonly releaseOffers?: Readonly<Record<string, HqAppReleasesValue["releaseOffer"]>>;
   /** The reader's own word on whether each Mate rings them, by project; unsaid by an HQ before it. */
   readonly bell?: Readonly<Record<string, boolean>>;
@@ -187,10 +191,16 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
       scope,
       generation: store.state().streams.get(scope)?.generation ?? 0,
     }));
-  const mateOf = (mate: NonNullable<HqStructure["ungrouped"][number]["mate"]>) => ({
+  const mateOf = (
+    mate: NonNullable<HqStructure["ungrouped"][number]["mate"]>,
+    projectId: string,
+  ) => ({
     face: mate.face,
     madeBy: mate.madeBy ?? null,
     standupRequestedBy: mate.standupRequestedBy ?? null,
+    ...(seed.served?.[projectId] === undefined
+      ? {}
+      : { serviceId: seed.served[projectId].serviceId }),
     ...(mate.birthId == null ? {} : { birthId: mate.birthId }),
     ...(mate.importProcessId === undefined ? {} : { importProcessId: mate.importProcessId }),
     ...(mate.automated === undefined ? {} : { automated: mate.automated }),
@@ -205,6 +215,9 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     revision,
     value: {
       everSignedIn: {},
+      ...(seed.served?.[projectId]?.origin === undefined
+        ? {}
+        : { origin: seed.served[projectId].origin }),
       ...(seed.signedInNow?.[projectId] === undefined
         ? {}
         : { signedInNow: seed.signedInNow[projectId] }),
@@ -334,7 +347,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
           appId: app.id,
           name: project.name,
           kind: project.kind,
-          mate: project.mate == null ? null : mateOf(project.mate),
+          mate: project.mate == null ? null : mateOf(project.mate, project.projectId),
           person,
         },
       })),
@@ -351,7 +364,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         appId: null,
         name: project.name,
         kind: "mate",
-        mate: mateOf(project.mate),
+        mate: mateOf(project.mate, project.projectId),
         person,
         ...(project.operation === undefined ? {} : { operation: project.operation }),
       },

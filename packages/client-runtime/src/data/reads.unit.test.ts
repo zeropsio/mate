@@ -7,9 +7,7 @@ import {
   ORG,
   zeropsVersion,
 } from "./__fixtures__/account.ts";
-import { projectsServicesScope, ROUTE_SERVICE, ROUTE_SERVICES } from "./families/service.ts";
-import { seedHqNavigation } from "./__fixtures__/hqNavigation.ts";
-import { placementsScope } from "./families/hqNavigation.ts";
+import { projectsServicesScope, ROUTE_SERVICES } from "./families/service.ts";
 import { projectServices } from "./projections/services.ts";
 import { detailScopeOf, type DetailDemand } from "./demand.ts";
 import type { StreamEvent } from "./streamMachine.ts";
@@ -356,32 +354,10 @@ it("ST-COVER: A project's services shown alone become known when a listing of a 
   registry.dispose();
 });
 
-// witness: packages/client-runtime/src/data/reads.ts | listing: ROUTE_SERVICES, → listing: serviceId === null ? ROUTE_SERVICES : ROUTE_SERVICE,
-it("ST-ROUTE-SERVICES: A Mate opened by its address has its project's services read ahead of the organization's listings also where HQ names its service, which is read beside them; breaks: a reload's turn report draws a service it had dropped once the conversation is shown, when the project's own listing answers late", () => {
+// witness: packages/client-runtime/src/data/reads.ts | listing: ROUTE_SERVICES, → listing: PROJECT_SERVICES,
+it("ST-ROUTE-SERVICES: A Mate opened by its address has its project's services read once, ahead of the organization's listings; breaks: a reload's turn report draws a service it had dropped once the conversation is shown, when the project's own listing answers late", () => {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
-  seedHqNavigation(store, ORG, {
-    structure: { apps: [], ungrouped: [{ projectId: "p1", name: "p1", mate: { face: "" } }] },
-  });
-  // HQ names the Mate's service on its placement.
-  const placed = readsOfState(store.state()).fact("placement", "p1");
-  if (placed.kind !== "known" || placed.value.mate == null) throw new Error("not placed");
-  const scope = placementsScope(ORG);
-  store.dispatch({
-    kind: "delivery",
-    via: "hq-stream",
-    scopes: [{ scope, generation: store.state().streams.get(scope)?.generation ?? 0 }],
-    reset: false,
-    rows: [
-      {
-        family: "placement",
-        id: "p1",
-        revision: { kind: "hq", incarnation: "seed", revision: 9 },
-        value: { ...placed.value, mate: { ...placed.value.mate, serviceId: "zcp1" } },
-      },
-    ],
-    removals: [],
-  });
   const demands: DetailDemand[] = [];
   registry.set(accountReadsAtom, {
     data: store.data,
@@ -393,8 +369,9 @@ it("ST-ROUTE-SERVICES: A Mate opened by its address has its project's services r
     renewHeld: () => {},
   });
   const release = holdRoutePreview(registry, "p1");
-  expect(demands).toContainEqual({ family: "service", listing: ROUTE_SERVICES, ownerId: "p1" });
-  expect(demands).toContainEqual({ family: "service", listing: ROUTE_SERVICE, ownerId: "zcp1" });
+  expect(demands.filter(({ family }) => family === "service")).toEqual([
+    { family: "service", listing: ROUTE_SERVICES, ownerId: "p1" },
+  ]);
   release();
   store.close();
   registry.dispose();

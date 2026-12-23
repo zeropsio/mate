@@ -1,5 +1,4 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { useClientSettings } from "~/hooks/useSettings";
 /**
  * A Mate's page while its conversation cannot show yet (a reload before the catalog names its
  * thread, the route's link being made, the Mate down): its header — the face and the name — as its
@@ -21,31 +20,16 @@ import { useMateDetailRead, useTryMateAgain } from "~/zerops/accountEnvironments
 import { MateDetailFailure } from "./MateDetailFailure";
 
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
+import { stageOpens } from "~/zerops/mateOpeningStage";
 import { useMateVoice } from "~/zerops/mateVoiceContext";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useThreadDetail } from "~/state/entities";
-import { useToldActivity } from "~/zerops/useMenuMateReadings";
 import { MateLinkLine, type Spoken } from "./MateLinkLine";
 import { RouteStandIn } from "./RouteStandIn";
 import { HeaderControlsStandIn, MateComingFrame, MateComingHeader } from "./ZeropsMateComingPage";
 import { MateEmptyStateView } from "./ZeropsMateEmptyState";
 
 const SILENT_STAGE: Spoken = { surface: "stage", text: null, actions: [], processes: false };
-
-/**
- * Whether the stage only opens the conversation: nothing to say but that it is on its way. A
- * stage with words of its own (a Mate down or restarting, a conversation gone, a wait past its
- * bound) is no opening: no hand-over is coming, so it holds none of the conversation's frame.
- */
-function stageOpens(voice: Spoken): boolean {
-  return (
-    voice.opening === true ||
-    (voice.text === null &&
-      !voice.processes &&
-      voice.actions.length === 0 &&
-      voice.restarting !== true)
-  );
-}
 
 /**
  * The route's page while its conversation cannot show. A route whose environment holds no Mate it
@@ -125,10 +109,7 @@ function MateLinkStageOf({
   readonly failure: { readonly message: string } | null;
   readonly again: () => void;
 }) {
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const at = useZeropsMate(environmentId);
-  // What HQ last said of the Mate, a usage limit included.
-  const activity = useToldActivity(projectId ?? "");
   // Try now asks its Mate again, its exchange as well as its link, as the banner's does.
   const tryAgain = useTryMateAgain();
   // Where its conversation's panel was left open, the page splits now, as the conversation will.
@@ -174,53 +155,41 @@ function MateLinkStageOf({
           ready={false}
           name={known?.name}
           mate={mate}
-          activity={activity}
           refusal={voice.refusal}
-          timestampFormat={timestampFormat}
           threadKey={threadKey}
           readPending={readPending}
         />
       ) : (
-        <ConversationOpeningStage
-          ready={false}
-          name={known?.name}
+        <MateEmptyStateView
+          coming={{
+            kind: "reaching",
+            face: voice.text === null ? "sleep" : voice.face,
+            severity: voice.severity,
+            headline:
+              voice.headline ??
+              voice.text ??
+              `${known?.name || "The Mate"} is opening the conversation.`,
+            sentence: voice.secondary,
+            restarting: voice.restarting === true,
+            restartLines: voice.restartLines,
+            below: (
+              <MateLinkLine
+                mateServiceId={mate?.serviceId}
+                onTryNow={onTryNow}
+                projectId={projectId}
+                projectUrl={
+                  mate?.projectUrl ?? (projectId === null ? undefined : zeropsProjectUrl(projectId))
+                }
+                voice={{ ...voice, text: null }}
+              />
+            ),
+          }}
           mate={mate}
-          activity={activity}
-          timestampFormat={timestampFormat}
-          threadKey={threadKey}
-        >
-          <MateEmptyStateView
-            coming={{
-              kind: "reaching",
-              face: voice.text === null ? "sleep" : voice.face,
-              severity: voice.severity,
-              headline:
-                voice.headline ??
-                voice.text ??
-                `${known?.name || "The Mate"} is opening the conversation.`,
-              sentence: voice.secondary,
-              restarting: voice.restarting === true,
-              restartLines: voice.restartLines,
-              below: (
-                <MateLinkLine
-                  mateServiceId={mate?.serviceId}
-                  onTryNow={onTryNow}
-                  projectId={projectId}
-                  projectUrl={
-                    mate?.projectUrl ??
-                    (projectId === null ? undefined : zeropsProjectUrl(projectId))
-                  }
-                  voice={{ ...voice, text: null }}
-                />
-              ),
-            }}
-            mate={mate}
-            phase={null}
-            signIn={null}
-            signInStanding={null}
-            unknown={null}
-          />
-        </ConversationOpeningStage>
+          phase={null}
+          signIn={null}
+          signInStanding={null}
+          unknown={null}
+        />
       )}
     </MateComingFrame>
   );

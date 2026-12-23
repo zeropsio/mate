@@ -1,5 +1,4 @@
 import type { MateContainerLevel } from "@t3tools/client-runtime/zerops/environments";
-import { useClientSettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
 import { useMateRecovery } from "~/zerops/useMateRecovery";
 import { useHqMateRefusal } from "~/zerops/useHqMateRefusal";
@@ -71,11 +70,8 @@ import { mayRemoveMate } from "./ZeropsProjectRow.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { useMateSetUpPress } from "./useMateSetUpPress";
 import { useMateRow } from "~/zerops/useMateRow";
-import {
-  comingDeletionStage,
-  comingHandOverDestination,
-  type ComingDeletionStage,
-} from "./ZeropsMateComingPage.logic";
+import { comingHandOverDestination } from "~/threadRoutes";
+import { comingDeletionStage, type ComingDeletionStage } from "./ZeropsMateComingPage.logic";
 import { HQ_UNFOLLOWED, useAccountOperationsOptional } from "~/zerops/accountOperations";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
 import { useOwnChief } from "~/zerops/ownChief";
@@ -498,7 +494,6 @@ function ExistingMateComingPage({
   readonly birth: MateBirthRead;
   readonly birthReady: boolean;
 }) {
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const openBirth = birth.kind === "open" ? birth.birth : undefined;
   const birthStartedAt = openBirth?.startedAt;
   // The birth's start, kept while this page stands: HQ ends the birth at the Mate's hello, and the
@@ -1211,6 +1206,25 @@ function ExistingMateComingPage({
           : "link";
   // A return to a conversation the page holds: it opens at once, its stage never waits.
   const conversationHeld = !fromBirth && detail !== null && detail.messages.length > 0;
+  // An existing Mate whose conversation HQ names, nothing standing in its way: its route opens it
+  // while its link is made.
+  const ahead = useMemo(
+    () =>
+      hqMain === undefined ||
+      birth.kind !== "none" ||
+      fromBirth ||
+      listedOnly ||
+      shown !== undefined ||
+      page?.kind === "coming" ||
+      page?.kind === "no-container" ||
+      page?.kind === "unreachable"
+        ? null
+        : (threadRef ??
+          (environmentId === null || environmentId === hqMain.environmentId
+            ? { environmentId: hqMain.environmentId, threadId: hqMain.threadId }
+            : null)),
+    [birth.kind, environmentId, fromBirth, hqMain, listedOnly, page?.kind, shown, threadRef],
+  );
   const observed = {
     kind: "read",
     evidence: {
@@ -1223,6 +1237,7 @@ function ExistingMateComingPage({
       thread: threadRef,
       detailReady: status === "live" || (!fromBirth && detail !== null),
       held: conversationHeld,
+      ahead,
       emptyConversation: detail !== null && detail.messages.length === 0,
       named: namedThere,
       authSettled: empty.signInKnown,
@@ -1351,8 +1366,6 @@ function ExistingMateComingPage({
             opening={opening}
             name={named.name}
             mate={shownMate === null ? null : { ...shownMate, connected: stageAwake }}
-            activity={liveActivity ?? toldActivity}
-            timestampFormat={timestampFormat}
             refusal={linkVoice.surface === "none" ? undefined : linkVoice.refusal}
             empty={empty}
             offer={offer}

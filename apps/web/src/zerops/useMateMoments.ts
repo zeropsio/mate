@@ -139,26 +139,12 @@ export function useMateFaceWatch(input: {
   };
 }
 
-/**
- * The header's own events, before its Mate's (`mateFace`): opening a Mate, and a chat it shows
- * becoming durable. On its project's page nobody opened it, so its face stands as it was left.
- */
-export function useMateHeaderCues(input: {
-  readonly opens: boolean;
-  readonly environmentId: EnvironmentId;
-  readonly currentThreadId: ThreadId | null;
-}): ReadonlyArray<MateFaceCue> {
-  const opening = (environmentId: EnvironmentId): MateFaceCue | undefined =>
-    input.opens ? { moment: "peek", key: `mate-open:${environmentId}`, arrives: true } : undefined;
-  const navigation = useChangeCue(
-    input.environmentId,
-    () => opening(input.environmentId),
-    (_previous, next) => opening(next),
-  );
+/** The header's own event, before its Mate's (`mateFace`): a chat it shows becoming durable. */
+export function useMateHeaderCues(currentThreadId: ThreadId | null): ReadonlyArray<MateFaceCue> {
   const conversation = useChangeCue<ThreadId | null>(
-    input.currentThreadId,
+    currentThreadId,
     () => undefined,
-    (previous, next) => conversationCue(previous, next),
+    conversationCue,
   );
-  return [navigation, conversation].filter((cue): cue is MateFaceCue => cue !== undefined);
+  return conversation === undefined ? [] : [conversation];
 }

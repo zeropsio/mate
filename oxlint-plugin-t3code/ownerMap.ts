@@ -133,6 +133,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A conversation shown before its Mate has answered: named by what HQ has read of it.
+    concept: "a conversation ahead of its Mate",
+    owner: [`${WEB}/zerops/aheadConversation.ts`],
+    answer: ["useShownThreadShell", "aheadShell", "FocusAhead"],
+    derive: [],
+  },
+  {
     // A Mate's voice key (Karel 12-21): whether there is one, whose, its language, and the call
     // on it. The composer and the Voice page render these answers and never read the stream themselves.
     concept: "a Mate's voice",
@@ -2399,8 +2406,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "open Mate route",
-    owner: [`${WEB}/threadRoutes.ts`, `${WEB}/routes/-environmentTargets.ts`],
-    answer: ["useOpenMate", "useOpenMateFromRouter", "resolveThreadRouteRef"],
+    owner: [
+      `${WEB}/threadRoutes.ts`,
+      `${WEB}/routes/-environmentTargets.ts`,
+      `${WEB}/zerops/useOpenMate.ts`,
+    ],
+    answer: [
+      "useOpenMate",
+      "useOpenMateFromRouter",
+      "resolveThreadRouteRef",
+      "useKnownMateConversation",
+      "comingHandOverDestination",
+    ],
     derive: ["selectOpenMatePathname", "matchOpenMateRoute", "resolveOpenMateConversation"],
     restricted: ["openMenuMate", "useRouteMateProject"],
     wireTypes: ["HqChatLink"],

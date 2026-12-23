@@ -54,24 +54,18 @@ export function resolveThreadRouteRenderState(input: {
 type ThreadRouteStage = "opening" | "conversation" | "quiet" | OpeningEnd;
 
 /**
- * The thread route's stage. The conversation is drawn the moment its messages are read, so its
- * first frame is whole — header, messages and composer at once — rather than a header over an
- * empty pane; what HQ adds (the header's identity, rows of its own) is placed when it arrives and
- * waits for nothing. Before its messages are read the Mate's opening holds, except where the pane
- * already shows a conversation (it repaints that thread's last timeline meanwhile), where nobody
- * lives (no Mate's view to hold), or where the read failed: then the conversation opens from its
- * list entry. Where nothing names the thread by the route's deadline, the opening ends saying why:
- * its Mate not answering, or, where it answers, the conversation not found.
+ * The thread route's stage. The conversation is drawn as soon as a row names it — its Mate's, or
+ * HQ's before the Mate has answered — so its header and its own composer stand at once and its
+ * words come into the place held for them (`ConversationWait`). Before anything names it the Mate's
+ * opening holds. Where nothing names the thread by the route's deadline, the opening ends saying
+ * why: its Mate not answering, or, where it answers, the conversation not found.
  */
 export function resolveThreadRouteStage(input: {
   readonly renderState: ThreadRouteRenderState;
+  /** A row names it: its Mate's own, or HQ's of the Mate. */
   readonly serverThreadShellExists: boolean;
-  /** This pane has shown a conversation since the route mounted. */
-  readonly conversationShown: boolean;
   /** The directory has decided no Mate lives in the route's environment. */
   readonly nobodyLivesHere: boolean;
-  /** The read of its messages failed. */
-  readonly readFailed: boolean;
   /**
    * The route's deadline (`STILL_READING_PATIENCE_MS`) passed while nothing named the thread: no
    * row of it in its environment's shell and no detail of it.
@@ -82,15 +76,9 @@ export function resolveThreadRouteStage(input: {
 }): ThreadRouteStage {
   if (input.renderState === "ready") return "conversation";
   if (input.renderState === "missing") return "missing";
-  if (
-    input.serverThreadShellExists &&
-    (input.conversationShown || input.nobodyLivesHere || input.readFailed)
-  ) {
-    return "conversation";
-  }
+  if (input.serverThreadShellExists) return "conversation";
   if (input.nobodyLivesHere) return "quiet";
-  if (input.findGivenUp && !input.serverThreadShellExists)
-    return input.shellLive ? "not-found" : "not-answering";
+  if (input.findGivenUp) return input.shellLive ? "not-found" : "not-answering";
   return "opening";
 }
 
@@ -101,6 +89,21 @@ export function buildThreadRouteParams(ref: ScopedThreadRef): {
   return {
     environmentId: ref.environmentId,
     threadId: ref.threadId,
+  };
+}
+
+/**
+ * Where a coming Mate's page hands over once its conversation is up: that conversation's own
+ * route, in place of the coming page in history, so the person stays on the Mate they opened; at
+ * the card of the task its address named (`?task=`, a taken task's Open its conversation), which
+ * the conversation scrolls to.
+ */
+export function comingHandOverDestination(threadRef: ScopedThreadRef, task?: string) {
+  return {
+    to: "/$environmentId/$threadId" as const,
+    params: buildThreadRouteParams(threadRef),
+    replace: true,
+    ...(task === undefined ? {} : { search: { task } }),
   };
 }
 

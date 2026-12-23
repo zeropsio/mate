@@ -6,18 +6,21 @@ import * as Socket from "effect/socket/Socket";
 import { remoteHttpClientLayer } from "../../rpc/http.ts";
 import { browserTransportFetch } from "./browserFetch.ts";
 import { makeDescriptorShare } from "./descriptorShare.ts";
+import { mateSocketsAhead } from "./mateSocketsAhead.ts";
 import { mateSocketAhead } from "./mateTicketAhead.ts";
 import type { ExchangeClock } from "../../zerops/environments/exchange.ts";
 
 export const browserHttpClientLayer = remoteHttpClientLayer(browserTransportFetch);
 /**
- * The browser's sockets: a Mate's socket the page's boot entry opened at the address an attempt
- * dials is taken (`mateSocketAhead`), any other is opened.
+ * The browser's sockets: a Mate's socket the page's boot entry (`mateSocketAhead`) or the person's
+ * press (`mateSocketsAhead`) opened at the address an attempt dials is taken, any other is opened.
  */
 export const browserWebSocketLayer = Layer.succeed(Socket.WebSocketConstructor)((url, options) => {
   if (options !== undefined && typeof options !== "string" && !Array.isArray(options))
     throw new TypeError("The browser's socket takes no client options");
-  return mateSocketAhead(url) ?? new globalThis.WebSocket(url, options);
+  return (
+    mateSocketAhead(url) ?? mateSocketsAhead.take(url) ?? new globalThis.WebSocket(url, options)
+  );
 });
 
 export function browserPrimaryHttpLayer(credentials: NonNullable<RequestInit["credentials"]>) {

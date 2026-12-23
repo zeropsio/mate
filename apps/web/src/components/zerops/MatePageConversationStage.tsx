@@ -1,6 +1,4 @@
-import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { Link } from "@tanstack/react-router";
-import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { ArrivalOffer } from "~/zerops/mateArrival";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import type { MatePageOpening } from "~/zerops/matePageOpening";
@@ -20,11 +18,9 @@ export interface MatePageConversationStageProps {
   readonly offer: ArrivalOffer;
   readonly onRetry: () => void;
   readonly focusOnArrival?: boolean;
-  readonly activity?: ZeropsAgentActivity | undefined;
-  readonly timestampFormat?: TimestampFormat | undefined;
   readonly refusal?: string | undefined;
   readonly arrivalView?: MateEmptyComing | null;
-  /** The page holds the conversation already: its opening skips the waiting pose. */
+  /** The page holds the conversation already: nothing is waited for. */
   readonly held?: boolean;
 }
 
@@ -37,8 +33,6 @@ export function MatePageConversationStage({
   offer,
   onRetry,
   focusOnArrival,
-  activity,
-  timestampFormat,
   refusal,
   arrivalView,
   held = false,
@@ -87,8 +81,6 @@ export function MatePageConversationStage({
       mate={mate}
       ready={false}
       readPending={!held}
-      activity={activity}
-      timestampFormat={timestampFormat}
       refusal={refusal}
     >
       {signIn || arrivalView != null ? (

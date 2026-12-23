@@ -82,7 +82,9 @@ import {
   useRouteConversation,
   useRouteGateInputs,
 } from "./-environmentTargets";
+import { useShownThreadShell } from "../zerops/aheadConversation";
 import { mateNoticeVoice, settlesQuietly } from "../zerops/mateNoticeVoice";
+import { stageOpens } from "../zerops/mateOpeningStage";
 import { LazyLinkStage } from "../components/zerops/MateLinkStageLazy";
 import { RouteStandIn } from "../components/zerops/RouteStandIn";
 import { OpenMateRouteProvider, useOpenMate } from "../threadRoutes";
@@ -205,7 +207,12 @@ function SignedInRootRouteView() {
   useMateHeld(door.shell === "bare" ? null : (draftEnvironmentId ?? linkedEnvironmentId));
   // A draft is its environment's conversation too, and C1b suppresses it with the thread's.
   const conversation = useRouteConversation(door.shell === "bare" ? null : openMate.environmentId);
-  const gate = selectRouteGate(gateInputs.target);
+  const waited = selectRouteGate(gateInputs.target);
+  // A conversation known by its row — its Mate's, or HQ's before the Mate has answered.
+  const conversationKnown =
+    useShownThreadShell(
+      door.shell !== "bare" && openMate.draftId === null ? openMate.threadRef : null,
+    ) !== null;
   // The link's one voice (`mateVoice`): the banner over a mounted conversation, the stage where
   // none can show yet; the Mate by its own name, never its container's host.
   const speakingMate = useZeropsMate(openMate.environmentId ?? NO_ENVIRONMENT);
@@ -215,17 +222,15 @@ function SignedInRootRouteView() {
   const linkReachability =
     routeEnvironmentId === null
       ? draftReachability
-      : gate.kind === "outlet"
-        ? (gate.banner ?? READY)
-        : gate.kind === "wait" || gate.kind === "unavailable"
-          ? gate.reachability
+      : waited.kind === "outlet"
+        ? (waited.banner ?? READY)
+        : waited.kind === "wait" || waited.kind === "unavailable"
+          ? waited.reachability
           : null;
   const { recovery } = gateInputs;
   const nowMs = useSecondsNowMs(reachabilityCountsDown(linkReachability));
   const recoveryPhrase = recoveryNotice(recovery, speakingMateName ?? gateInputs.mateName);
   const projectUnavailable = mateProjectUnavailable(recovery.standing);
-  const gatePhrase =
-    recoveryPhrase ?? routeGatePhrase(gate, { nowMs, mateName: gateInputs.mateName });
   const speakingName = speakingMateName ?? "The Mate";
   const speakingProjectId =
     openMate.environmentId === null ? undefined : (openMate.projectId ?? undefined);
@@ -241,7 +246,8 @@ function SignedInRootRouteView() {
   );
   const speaksFor = openMate.environmentId;
   const hqKey = useAtomValue(serverEnvironment.hqKeyValueAtom(speaksFor));
-  const conversationShown = gate.kind === "outlet" && conversation.kind === "shown";
+  const conversationShown = waited.kind === "outlet" && conversation.kind === "shown";
+  const knownAhead = waited.kind === "wait" && conversationKnown;
   // One stretch however the lost link alternates between reconnecting and retrying, and only
   // while the tab is shown: a link lost while the person was away is not slow when they return,
   // it starts being waited for then.
@@ -252,20 +258,16 @@ function SignedInRootRouteView() {
     (linkReachability?.kind === "reconnecting" || linkReachability?.kind === "retrying");
   // A link not up yet is as quiet as a lost one: a Mate opened after a while away whose first probe
   // goes unanswered, or whose HQ link is not held yet, paints no notice it takes back a moment later.
-  const linkSettling =
-    linkLost ||
-    (conversationShown &&
-      tabShown &&
-      linkReachability !== null &&
-      linkReachability !== undefined &&
-      settlesQuietly(linkReachability));
+  const settling =
+    linkReachability !== null && linkReachability !== undefined && settlesQuietly(linkReachability);
+  const linkSettling = linkLost || ((conversationShown || knownAhead) && tabShown && settling);
   const linkHeld = useHeldFor(linkSettling, MATE_VOICE_QUIET_MS);
   const linkSlow = useHeldFor(linkLost, MATE_VOICE_SLOW_MS);
   const voice =
     speaksFor !== null &&
-    (gate.kind === "outlet" ||
-      gate.kind === "wait" ||
-      (gate.kind === "unavailable" && gate.reachability !== null))
+    (waited.kind === "outlet" ||
+      waited.kind === "wait" ||
+      (waited.kind === "unavailable" && waited.reachability !== null))
       ? mateNoticeVoice({
           reachability: linkReachability,
           recovery,
@@ -283,6 +285,20 @@ function SignedInRootRouteView() {
             : undefined,
         })
       : SILENT_VOICE;
+  // A known conversation is drawn while its Mate is only on its way, its composer sending nothing
+  // until the Mate is ready; a Mate with words of its own (stopped, restarting, not answering)
+  // keeps its stage.
+  const gate: typeof waited =
+    knownAhead &&
+    waited.kind === "wait" &&
+    waited.reachability !== null &&
+    (voice.surface === "none" ||
+      (voice.surface === "stage" && stageOpens(voice)) ||
+      (waited.reachability.kind !== "container" && settling && !linkHeld))
+      ? { kind: "outlet", banner: waited.reachability, composer: "disabled" }
+      : waited;
+  const gatePhrase =
+    recoveryPhrase ?? routeGatePhrase(gate, { nowMs, mateName: gateInputs.mateName });
   // The conversation the route names, for the stand-in its stage draws.
   const routeThreadRef = openMate.draftId === null ? openMate.threadRef : null;
   const handOverId = useLocation({ select: (location) => location.state.mateHandOver });

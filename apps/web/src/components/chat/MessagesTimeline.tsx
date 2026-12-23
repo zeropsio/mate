@@ -84,6 +84,7 @@ import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { mateRow } from "@t3tools/client-runtime/data/projections/mate";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
+import { useMateVoice } from "~/zerops/mateVoiceContext";
 import { TaskAtWorkContext } from "~/zerops/useTaskSession";
 import { mateMentionMatcher, useMentionableMates } from "~/zerops/mateMentions";
 import type { ArrivalOffer } from "~/zerops/mateArrival";
@@ -121,7 +122,6 @@ import { useLoadFill } from "~/lib/loadFills";
  * menu's fill; the rest pays for the pass that takes the hold's end to the stage.
  */
 const PAGE_HOLDS_FOR_MENU_MS = 32;
-import { useZeropsThreadActivity } from "../../zerops/useZeropsAgentActivity";
 import {
   TimelineCrewCardsCtx,
   TimelineCrewEndsCtx,
@@ -931,6 +931,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     () => conversationSpeaker({ crewmate, mate: mate ?? null, nobody }),
     [crewmate, mate, nobody],
   );
+  const voice = useMateVoice();
   const openingName = crewmate !== null ? speaker.name : mate?.name;
   // What the conversation held when it opened, on the server's clock: a
   // message newer than that arrived while the person watched. Measured per
@@ -1017,7 +1018,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     here: standUpAsk !== null,
     written,
   });
-  const openingActivity = useZeropsThreadActivity(threadRef);
   // The room a pause's stage takes, where one stands. With none, what the composer covers is no
   // row's to know: a draft wrapping to a new line changes the list's end and draws no row again.
   const pauseStageHeight =
@@ -1443,10 +1443,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       <ConversationOpeningWaits
         as="div"
         whole
-        // The list is out of sight until it has placed itself (`data-timeline-placing`), then
-        // shows at once: placement proves readiness, and the opening stage owns the
-        // conversation's entrance.
-        className="h-full min-h-0 *:data-timeline-placing:opacity-0"
+        // The list is out of sight until it is filled and has placed itself
+        // (`data-timeline-placing`), then shows at once, in the place of its wait.
+        className={cn("h-full min-h-0 *:data-timeline-placing:opacity-0", !filled && "opacity-0")}
         data-conversation-content=""
       >
         <TaskAtWorkContext value={taskAtWork}>
@@ -1460,10 +1459,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
           ready={filled}
           readPending={onItsWay}
           name={openingName}
+          refusal={"refusal" in voice ? voice.refusal : undefined}
           mate={mate ?? null}
           threadKey={routeThreadKey}
-          activity={openingActivity}
-          timestampFormat={timestampFormat}
         />
       )}
     </BareChangeNumbersProvider>

@@ -201,6 +201,27 @@ export const hqMatePresence: Projection<MateProjectKey, MateLiveView["presence"]
   derive: (read, key) => overviewOf(read, key)?.presence ?? null,
   equals: sameValue,
 };
+/**
+ * Where HQ's menu says an online Mate is served; null for one that is not online, whose address
+ * nothing should dial, or that the reader may not open.
+ */
+export const hqMateAddress: Projection<
+  MateProjectKey,
+  { readonly origin: string; readonly serviceId: string } | null
+> = {
+  name: "hqMateAddress",
+  keyOf: hqMateOverview.keyOf,
+  derive: (read, key) => {
+    if (overviewOf(read, key)?.presence.online !== true) return null;
+    const parts = read.fact("mateParts", key.projectId);
+    const placement = read.fact("placement", key.projectId);
+    if (parts.kind !== "known" || placement.kind !== "known") return null;
+    const { origin } = parts.value;
+    const serviceId = placement.value.mate?.serviceId;
+    return origin == null || serviceId == null ? null : { origin, serviceId };
+  },
+  equals: sameValue,
+};
 /** The open births HQ holds on the project: under its applications and in none. */
 function projectBirths(
   read: ProjectionReads,

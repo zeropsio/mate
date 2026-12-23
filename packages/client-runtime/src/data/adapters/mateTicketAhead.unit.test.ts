@@ -98,24 +98,26 @@ it("AD-AHEADONESOCKET: the ticket is handed on with its socket already made, so 
 // witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | if (socketTaken || held === null || held.url !== url) return null; → if (held === null) return null;
 it("AD-AHEADSOCKET: HQ's answer opens the Mate's socket at the origin it names, and only the attempt dialling that address takes it, once", async () => {
   const ahead = socketAhead({ now: NOW });
-  await ahead.answered();
+  await ahead.asked.ticket.take("v5", SESSION);
   expect(ahead.opened).toEqual(["wss://v15.test/v14"]);
   expect(ahead.asked.socket("wss://v16.test/v14")).toBeNull();
+  expect([ahead.asked.dials("v5"), ahead.asked.dials("v6")]).toEqual([true, false]);
   expect(ahead.asked.socket("wss://v15.test/v14")).toBe(ahead.socket);
   expect(ahead.asked.socket("wss://v15.test/v14")).toBeNull();
+  expect(ahead.asked.dials("v5")).toBe(false);
 });
 
 // witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | host.nowMs() - held.madeAtMs < SOCKET_HELD_MS; → true;
 it("AD-AHEADSOCKETAGE: the socket is handed over under 4 s from its making, open or not, since the Mate's 5 s for a ticket runs from its upgrade after it", async () => {
   const clock = { now: NOW };
   const young = socketAhead(clock);
-  await young.answered();
+  await young.asked.ticket.take("v5", SESSION);
   young.socket.readyState = 1;
   clock.now += 3_999;
   expect(young.asked.socket("wss://v15.test/v14")).toBe(young.socket);
   clock.now = NOW;
   const old = socketAhead(clock);
-  await old.answered();
+  await old.asked.ticket.take("v5", SESSION);
   clock.now += 4_000;
   expect(old.asked.socket("wss://v15.test/v14")).toBeNull();
 });

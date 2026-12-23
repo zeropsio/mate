@@ -858,6 +858,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // the thread's own selection instead of swapping in the setup button and
   // back once the catalog lands.
   const providerCatalogPending = providerState === "pending";
+  // A conversation still named by HQ alone (`aheadShell`) has no model until its Mate says it.
+  const modelPending = providerCatalogPending || activeThreadModelSelection?.model === "";
   const showProviderUnavailable = providerState === "unavailable";
   const providerSetupInstanceId = noProviderAvailable ? unavailableProviderInstanceId : undefined;
   // The agent the conversation asked for while none is picked: Send names it as away.
@@ -1006,7 +1008,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     [activeThreadModelSelection, modelOptionsByInstance],
   );
   const reserveContextWindowMeter = shouldReserveContextWindowMeter({
-    detailLoading: props.threadDetailLoading,
+    detailLoading: props.threadDetailLoading || providerCatalogPending,
     threadStarted,
     providerReportsContextWindow: selectedProviderStatus
       ? selectedProviderStatus.reportsContextWindow === true
@@ -1301,6 +1303,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const mcpCommandOffered = props.onMcpCommand !== undefined;
   const boardTaskReading = props.boardTask === "reading";
+  // Whether a task may be put is the Mate's to say: until it has, the chip's room is held.
+  const modeRoomHeld = boardTaskReading || (props.threadDetailLoading && props.boardTask === null);
   const boardTask = props.boardTask === "reading" ? null : (props.boardTask ?? null);
   const boardOffered = boardTask !== null;
   // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
@@ -1712,6 +1716,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerTerminalContextsRef.current = composerTerminalContexts;
   }, [composerTerminalContexts, composerTerminalContextsRef]);
 
+  // The draft as the box stood ahead of its conversation's words: what is typed into an empty one
+  // goes on into the answer of a question that comes with them, and stays in sight.
+  const draftAheadRef = useRef<string | null>(null);
+  useEffect(() => {
+    draftAheadRef.current = props.threadDetailLoading ? draftWords() : null;
+    // Read once a conversation, as its box stands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeThreadId]);
+
   const lastSyncedPendingInputRef = useRef<{
     requestId: string | null;
     questionId: string | null;
@@ -1747,6 +1760,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       lastSyncedPendingInputRef.current?.requestId !== nextRequestId ||
       lastSyncedPendingInputRef.current?.questionId !== nextQuestionId;
     const textChangedExternally = promptRef.current !== nextCustomAnswer;
+    const question = activePendingProgress?.activeQuestion;
+    if (questionChanged && draftAheadRef.current === "" && nextCustomAnswer === "") {
+      const words = draftWords();
+      draftAheadRef.current = null;
+      if (words.trim() !== "" && question && question.allowCustomAnswer !== false) {
+        setPrompt("");
+        onChangeActivePendingUserInputCustomAnswer(
+          question.id,
+          words,
+          words.length,
+          words.length,
+          false,
+        );
+        return;
+      }
+    }
 
     lastSyncedPendingInputRef.current = {
       requestId: nextRequestId,
@@ -1764,10 +1793,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerHighlightedItemId(null);
   }, [
     activePendingProgress?.customAnswer,
-    activePendingProgress?.activeQuestion?.id,
+    activePendingProgress?.activeQuestion,
     activePendingUserInput?.requestId,
     composerDraftTarget,
     draftWordsBehindAnswer,
+    onChangeActivePendingUserInputCustomAnswer,
+    setPrompt,
     promptRef,
     resetComposerTrigger,
     setComposerCursor,
@@ -4018,16 +4049,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? "composer.effort"
                             : "composer.effort composer.mode",
                         }}
-                        disabled={providerCatalogPending}
-                        catalogPending={providerCatalogPending}
+                        disabled={modelPending}
+                        catalogPending={modelPending}
                         rememberAs={composerThreadControlKey(scopedThreadKey(routeThreadRef))}
                         activeInstanceId={
-                          providerCatalogPending
+                          modelPending
                             ? (activeThreadModelSelection?.instanceId ?? selectedInstanceId)
                             : selectedInstanceId
                         }
                         model={
-                          providerCatalogPending
+                          modelPending
                             ? (activeThreadModelSelection?.model ??
                               selectedModelForPickerWithCustomFallback)
                             : selectedModelForPickerWithCustomFallback
@@ -4085,9 +4116,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       />
                     </span>
                     {showMobilePendingAnswerActions ? null : attachFilesButton}
-                    {boardTaskReading && activePendingProgress === null ? (
-                      <ComposerModeRoom />
-                    ) : null}
+                    {modeRoomHeld && activePendingProgress === null ? <ComposerModeRoom /> : null}
                     {boardTask === null || activePendingProgress !== null ? null : (
                       <>
                         <ComposerModeChip

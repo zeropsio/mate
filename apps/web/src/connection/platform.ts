@@ -76,7 +76,7 @@ const wakeupsLayer = Wakeups.layer({
   ),
 });
 
-function clientMetadata() {
+export function clientMetadata() {
   return clientPresentationMetadata({
     appVersion: APP_VERSION,
     hosted: isHostedStaticApp(),

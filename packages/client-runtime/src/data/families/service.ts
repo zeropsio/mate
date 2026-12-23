@@ -220,8 +220,6 @@ const decodeClient = Schema.decodeUnknownOption(ClientRow);
 
 /** The route's project's services read ahead of the organization's listing. */
 export const ROUTE_SERVICES = "route-services";
-/** The route's HQ-named service read ahead of the organization's listing. */
-export const ROUTE_SERVICE = "route-service";
 /** One project's services, every kind, read while a screen draws them. */
 export const PROJECT_SERVICES = "project-services";
 /**
@@ -299,13 +297,6 @@ export const serviceFamily: FamilySpec<"service"> = {
       suffix: "service",
       leaving: "absent-unverified",
       member: true,
-      zerops: serviceById,
-    },
-    {
-      suffix: ROUTE_SERVICE,
-      leaving: "absent-unverified",
-      member: true,
-      ahead: true,
       zerops: serviceById,
     },
     {

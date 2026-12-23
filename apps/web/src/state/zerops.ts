@@ -311,7 +311,8 @@ export const takenBotNamesAtom = Atom.make((get): TakenBotNames =>
 /**
  * The derived half of the environment → project index (DESIGN §2.C C3): the project each
  * registered environment's descriptor states, and the one each listing row that reaches an
- * environment belongs to. A registration record is the third source (`environmentProjectRef`).
+ * environment belongs to, or the one HQ says its Mate serves. A registration record is the third
+ * source (`environmentProjectRef`).
  */
 export interface EnvironmentProjects {
   readonly described: ReadonlyMap<EnvironmentId, string>;
@@ -332,6 +333,11 @@ export const environmentProjectsAtom = Atom.make((get): EnvironmentProjects => {
     if (environmentId !== undefined && !listed.has(environmentId))
       listed.set(environmentId, row.project.id);
   }
+  for (const [projectId, { identity }] of get(hqMatesAtom)?.mates ?? []) {
+    const environmentId = identity?.environmentId;
+    if (environmentId !== undefined && !listed.has(environmentId))
+      listed.set(environmentId, projectId);
+  }
   return { described, listed };
 }).pipe(
   Atom.withEquality<EnvironmentProjects>(
@@ -343,8 +349,8 @@ export const environmentProjectsAtom = Atom.make((get): EnvironmentProjects => {
 
 /**
  * The project an environment belongs to (C3): its descriptor's word first, then the Mate this tab
- * read serving it, then a listing row that reaches it — each resolved to the inventory's one
- * operable reference. Null while none of them places it in a project the inventory holds.
+ * read serving it, then a listing row that reaches it or HQ's word — each resolved to the
+ * inventory's one operable reference. Null while none of them places it in a project the inventory holds.
  */
 export function environmentProjectRef(input: {
   readonly environmentId: EnvironmentId;

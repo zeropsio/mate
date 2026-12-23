@@ -41,6 +41,14 @@ export const mateOpeningFixtures = {
     processes: false,
     opening: true,
   }),
+  refused: fixture({
+    surface: "stage",
+    text: null,
+    actions: [],
+    processes: false,
+    opening: true,
+    refusal: "Too many people are opening Mates. Trying again.",
+  }),
   reconnecting: fixture({
     surface: "stage",
     text: "Wren cannot be reached. Trying again.",

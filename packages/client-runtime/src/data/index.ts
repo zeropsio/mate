@@ -428,6 +428,7 @@ export {
   hqMateAnsweredAtom,
   hqMateLinkAtom,
   hqMateLinkRefusalAtom,
+  hqMateAddressAtom,
   hqMatePresenceAtom,
   mateWakesDevCopiesAtom,
   mateWakesPreviewsAtom,
@@ -699,6 +700,8 @@ export {
   browserPrimaryHttpLayer,
   makeBrowserMateDescriptors,
 } from "./adapters/mateTransport.ts";
+export { mateSocketsAhead } from "./adapters/mateSocketsAhead.ts";
+export { mateSocketOpening } from "./adapters/mateTicketAhead.ts";
 
 export { demandLocationLatency } from "./adapters/locationLatency.ts";
 export { demandGithubVisibility } from "./adapters/githubVisibility.ts";

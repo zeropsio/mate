@@ -325,7 +325,14 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             </span>
           )}
           <Tooltip>
-            <TooltipTrigger render={<span className="min-w-0 truncate" />}>
+            <TooltipTrigger
+              render={
+                <span
+                  // Room held without a word: neither its name nor its press is known yet.
+                  className={cn("min-w-0 truncate", control.kind === "unknown" && "invisible")}
+                />
+              }
+            >
               {control.kind === "unknown"
                 ? "Reading models…"
                 : shownLabel === null
@@ -356,7 +363,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
               Text only
             </Badge>
           ) : null}
-          <ChevronDownIcon aria-hidden="true" />
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn(control.kind === "unknown" && "invisible")}
+          />
         </PopoverTrigger>
         <PopoverPopup
           align="start"

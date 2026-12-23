@@ -10,7 +10,8 @@ import {
   mateDotLabel,
   mateRowView,
 } from "./SidebarMateRow.logic.ts";
-import { comingDeletionStage, comingHandOverDestination } from "./ZeropsMateComingPage.logic.ts";
+import { comingHandOverDestination } from "../../threadRoutes.ts";
+import { comingDeletionStage } from "./ZeropsMateComingPage.logic.ts";
 
 // witness: packages/client-runtime/src/data/projections/mateArrival.ts | since: birth.startedAt, → since: undefined,
 it("MN20: A Mate's coming line and clock are its HQ birth's from the press to the hello, on every device; breaks: two devices show different clocks or lines for one Mate coming", () => {
@@ -85,7 +86,7 @@ it("MN40: A Mate's deletion takes its coming page while it runs, waits or failed
   ]);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsMateComingPage.logic.ts | to: "/$environmentId/$threadId" as const, → to: "/zerops" as const,
+// witness: apps/web/src/threadRoutes.ts | to: "/$environmentId/$threadId" as const, → to: "/zerops" as const,
 it("MN59: A coming Mate's page hands over to its own conversation's route in place of itself, never to the Overview; breaks: a Mate started from its page lands the person on the Overview", () => {
   const threadRef = {
     environmentId: EnvironmentId.make("env-rye"),

@@ -8,6 +8,12 @@ import { useEffect, useRef } from "react";
 
 import { useAccountDataOptional } from "./ZeropsAccountData";
 
+/**
+ * Lets a leaving view's hold go once the view taking its place has mounted in the same commit: what
+ * both draw is held throughout, never asked for twice.
+ */
+export const letGoAfterHandOver = (release: () => void): void => queueMicrotask(release);
+
 export function useDetailHolds(
   ownerIds: ReadonlyArray<string>,
   demandOf: (ownerId: string) => DetailDemand,
@@ -37,7 +43,7 @@ export function useDetailHolds(
   }, [demandDetail, demandOf, key]);
   useEffect(
     () => () => {
-      for (const release of holds.current.released.values()) release();
+      for (const release of holds.current.released.values()) letGoAfterHandOver(release);
       holds.current = { demandDetail: undefined, released: new Map() };
     },
     [],

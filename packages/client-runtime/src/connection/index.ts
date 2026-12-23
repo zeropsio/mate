@@ -11,6 +11,7 @@ export * as Connectivity from "./connectivity.ts";
 export * as CredentialExpiry from "./credentialExpiry.ts";
 export * as CredentialStore from "./credentialStore.ts";
 export * from "./errors.ts";
+export { zeropsMateSocketAddress } from "./mateSocketAddress.ts";
 export * as Connection from "./layer.ts";
 export * from "./model.ts";
 export * from "./presentation.ts";

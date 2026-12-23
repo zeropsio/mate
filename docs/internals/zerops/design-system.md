@@ -76,6 +76,9 @@ A UI change that departs from a line of this guide edits that line in the same c
   its clock and any action text around the time.
 - Condensed text never quotes credentials.
 - Only new arrivals animate. Opening or restoring content places it.
+- A conversation opens in its own header and real message box, from what HQ's menu says. Words still read leave
+  nothing for 300 ms, then a still outline (`ConversationWait`), after 4 s one line naming whose answer it is; the
+  words replace it in one frame. A Mate's large face is for a birth, a missing computer and a sign-in.
 - A view opens or changes place when the person asks; background work does not choose it.
 - Resolve a view's destination before painting it.
 - Name a Mate's own state in third person; address the person directly for other facts.

@@ -13,7 +13,7 @@
   "conversation ×1": {
     "hq": 10,
     "zerops": 35,
-    "mate": 15,
+    "mate": 14,
     "files": 174,
     "elements": 1735,
     "decision": "d_27f7ee9282c4a1cfb3b5de6eedb15ecf"
@@ -21,13 +21,13 @@
   "conversation ×10": {
     "hq": 10,
     "zerops": 53,
-    "mate": 15,
+    "mate": 14,
     "files": 174,
     "elements": 2631,
     "decision": "d_27f7ee9282c4a1cfb3b5de6eedb15ecf"
   },
-  "press on a Mate ×1": { "hq": 8, "zerops": 12, "mate": 15, "files": 160, "elements": 1735 },
-  "press on a Mate ×10": { "hq": 8, "zerops": 12, "mate": 15, "files": 160, "elements": 2599 },
+  "press on a Mate ×1": { "hq": 7, "zerops": 12, "mate": 14, "files": 160, "elements": 1432 },
+  "press on a Mate ×10": { "hq": 7, "zerops": 12, "mate": 14, "files": 160, "elements": 2599 },
   "change of organisation ×1": { "hq": 6, "zerops": 22, "mate": 0, "files": 6, "elements": 1213 },
   "change of organisation ×10": { "hq": 2, "zerops": 39, "mate": 0, "files": 6, "elements": 2530 },
   "git ×1": { "hq": 15, "zerops": 25, "mate": 0, "files": 117, "elements": 1862 },
