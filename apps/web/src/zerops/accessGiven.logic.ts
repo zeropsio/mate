@@ -41,10 +41,20 @@ export function givenBeyond(
     const level = levelOf(roleCode) ?? "hidden";
     return clientUserId !== shown.maker &&
       RANK[level] > RANK[shown.levels[clientUserId] ?? "hidden"]
-      ? [`${nameOf(clientUserId) ?? "Someone"} (${LEVEL_WORDS[level]})`]
+      ? [{ name: nameOf(clientUserId), level: LEVEL_WORDS[level] }]
       : [];
   });
-  const named = more.length > FEW + 1 ? [...more.slice(0, FEW), `${more.length - FEW} more`] : more;
+  // Somebody with no name here is counted, never named "Someone" beside another "Someone".
+  const known = more.flatMap(({ name, level }) =>
+    name === undefined ? [] : [`${name} (${level})`],
+  );
+  const few = more.length > FEW + 1 ? known.slice(0, FEW) : known;
+  const rest = more.length - few.length;
+  const counted =
+    few.length > 0
+      ? `${rest} more`
+      : oneOrMany(rest, `Someone (${more[0]?.level})`, `${rest} people`);
+  const named = rest === 0 ? few : [...few, counted];
   return more.length === 0
     ? null
     : `${listWords(named)} ${oneOrMany(more.length, "also has", "also have")} access to ${shown.name}`;

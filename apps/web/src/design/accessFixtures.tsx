@@ -71,7 +71,6 @@ const ALL = membersOf(PEOPLE);
 const ALIKE = membersOf(NAMESAKES);
 const DRAFT: Omit<DraftInput, "list" | "members"> = {
   kind: "mate",
-  app: { projects: [], grants: {}, owners: {} },
   pictures: {},
   creator: { membershipId: "cu-me", userId: "u-me" },
 };

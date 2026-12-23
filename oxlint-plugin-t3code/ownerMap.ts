@@ -1530,6 +1530,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`projectAccessOf` over the reads `useProjectAccessReads` holds",
   },
   {
+    concept: "who reaches a new project",
+    owner: [`${PROJECTIONS}/hqNewProjectAccess.ts`, `${WEB}/zerops/useNewProjectAccess.ts`],
+    answer: ["NewProjectAccessRead", "newProjectAccess", "NewProjectKind", "useNewProjectAccess"],
+    derive: [],
+    read: "`useNewProjectAccess` in a creation dialog: HQ's own answer, asked as the dialog opens",
+  },
+  {
     concept: "project sites",
     owner: [`${PROJECTIONS}/project/projectSites.ts`, `${WEB}/zerops/applicationFlow.ts`],
     answer: [

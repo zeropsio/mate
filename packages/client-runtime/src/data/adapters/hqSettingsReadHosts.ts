@@ -2,6 +2,7 @@ import type { AccountStore } from "../store.ts";
 import { makeActivity } from "./hqActivity.ts";
 import { makeAutomationSettings } from "./hqAutomation.ts";
 import { makeGitCredentials } from "./hqGitCredentials.ts";
+import { makeNewProjectAccess } from "./hqNewProjectAccess.ts";
 import { makeObserveCredential } from "./hqObserveCredential.ts";
 import { makeReadAccessRequests } from "./hqReadAccess.ts";
 import { makeRepoGovernance } from "./hqRepoGovernance.ts";
@@ -16,6 +17,7 @@ const factories = {
   activity: makeActivity,
   automation: makeAutomationSettings,
   gitCredentials: makeGitCredentials,
+  newProjectAccess: makeNewProjectAccess,
   observeCredential: makeObserveCredential,
   readAccessRequests: makeReadAccessRequests,
   repoGovernance: makeRepoGovernance,

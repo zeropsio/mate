@@ -4,10 +4,12 @@ import { type HqProblem, HqRefusal } from "@t3tools/shared/hqProblems";
 import {
   HqAccessOffers,
   HqGitStageAccess,
+  HqNewProjectAccess,
   HqRepoStorage,
   ReadAccessRequest,
   ReadAccessRequests,
   type HqRepoCapRequest,
+  type HqNewProjectKind,
   type KeptGitAnswer,
   type MatePersona,
   type ReadAccessRequestRow,
@@ -1418,6 +1420,12 @@ export interface HqApi {
     signal?: AbortSignal,
   ) => Promise<ReadonlyArray<RepoGovernanceEntry>>;
   readonly accessOffers: (projectId: string, signal?: AbortSignal) => Promise<HqAccessOffers>;
+  /** Who would reach a new project of the app, read from Zerops on the person's own token. */
+  readonly newProjectAccess: (
+    appId: string,
+    kind: HqNewProjectKind,
+    signal?: AbortSignal,
+  ) => Promise<HqNewProjectAccess["access"]>;
   readonly gitStageAccess: (
     appId: string,
     stageId: string,
@@ -3548,6 +3556,19 @@ export function makeHqApi(input: {
           body: JSON.stringify(await withAccess({ projectId })),
         }),
       ),
+    newProjectAccess: async (appId, kind, signal) =>
+      (
+        await decoded(
+          HqNewProjectAccess,
+          "new project access",
+        )(
+          await authorized(`/api/apps/${encodeURIComponent(appId)}/new-project-access`, {
+            ...detailReadInit(signal),
+            method: "POST",
+            body: JSON.stringify(await withAccess({ kind })),
+          }),
+        )
+      ).access,
     gitStageAccess: async (appId, stageId, signal) =>
       decoded(
         HqGitStageAccess,

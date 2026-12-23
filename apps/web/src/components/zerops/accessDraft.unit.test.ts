@@ -30,7 +30,6 @@ const MEMBERS = (
 const DRAFT: Omit<DraftInput, "list"> = {
   members: { known: true, status: "ready", refused: false, list: MEMBERS },
   kind: "mate",
-  app: { projects: [], grants: {}, owners: {} },
   pictures: {},
   creator: { membershipId: "cu-me", userId: "u-me" },
 };
@@ -132,32 +131,26 @@ it("MN-GIVENMORE: The maker is told by name whom HQ let into a new project beyon
   expect(givenBeyond(unread, many, (id) => id)).toBe(
     "a (Full), b (Full), c (Full) and 2 more also have access to Atlas",
   );
+  // Nobody's name is known: they are counted, never "Someone" three times over.
+  expect(givenBeyond(unread, many, () => undefined)).toBe("5 people also have access to Atlas");
+  expect(givenBeyond(unread, raised, () => undefined)).toBe(
+    "Someone (Full) also has access to Atlas",
+  );
 });
 
-// witness: apps/web/src/components/zerops/projects/accessDraft.logic.ts | if (roles.length === 0) return []; → if (roles.length === 0 || roles.every((role) => role === "NO_ACCESS")) return [];
-it("MN-HIDDENSTAYS: Someone hidden from every place of the app is drawn hidden on its new project, as HQ creates it, and giving them their role back is a change that is sent; an admin's hiding from before says nothing; breaks: the dialog shows Edit for a person who then cannot open the project, and Back to Edit sends nothing", () => {
-  const people = draftPeople({
-    ...DRAFT,
-    list: [],
-    app: {
-      projects: [{ projectId: "p-stage", kind: "stage", mate: false }],
-      grants: {
-        "p-stage": {
-          status: "ready",
-          grants: [
-            { clientUserId: "cu-rex", roleCode: "NO_ACCESS" },
-            { clientUserId: "cu-ada", roleCode: "NO_ACCESS" },
-          ],
-        },
-      },
-      owners: {},
-    },
-  });
+// witness: apps/web/src/components/zerops/projects/accessDraft.logic.ts | const roleCode = level === null || roleGives(orgRole, level) ? null : level; → const roleCode = level;
+it("MN-HIDDENSTAYS: Someone HQ hides from the app's new project is drawn hidden on it, and giving them their role back is a change that is sent; breaks: the dialog shows Edit for a person who then cannot open the project, and Back to Edit sends nothing", () => {
+  const hidden = [{ clientUserId: "cu-rex", roleCode: "NO_ACCESS" }];
+  const people = draftPeople(DRAFT, { kind: "ready", access: hidden });
   if (people.kind !== "ready") throw new Error(people.kind);
-  expect(people.userRoles).toEqual([{ clientUserId: "cu-rex", roleCode: "NO_ACCESS" }]);
   const view = draftView({ ...DRAFT, list: people.userRoles });
   expect(levelsShown(view)["cu-rex"]).toBe("hidden");
   expect(draftChoose([], people.userRoles, MEMBERS, "cu-rex", "remove")).toEqual([
     { clientUserId: "cu-rex", roleCode: null },
+  ]);
+  // Full is an admin's own role already: choosing it for one sends their role back, not a grant.
+  const lowered = [{ clientUserId: "cu-ada", roleCode: "READ_ONLY" }];
+  expect(draftChoose([], lowered, MEMBERS, "cu-ada", "full")).toEqual([
+    { clientUserId: "cu-ada", roleCode: null },
   ]);
 });

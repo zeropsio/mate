@@ -67,6 +67,7 @@ import {
   draftShown,
   draftSpeaks,
   draftSummary,
+  draftView,
 } from "./accessDraft.logic";
 import {
   ADD_TROUBLE,
@@ -77,6 +78,7 @@ import {
   type AccessPick,
 } from "./ProjectAccessChips";
 import { useDrawnAccess } from "~/zerops/accessGiven";
+import { useNewProjectAccess, type NewProjectKind } from "~/zerops/useNewProjectAccess";
 import { NewProjectAccess } from "./NewProjectAccess";
 import { useHiddenEnvironments } from "./ReadAccessRequests";
 import {
@@ -656,27 +658,23 @@ export function ProjectAccess({
   );
 }
 
+const NO_PROJECTS: AccessProjects = [];
+
 /**
- * What a new project of the app starts from: the app's places (or its Mates, where it has none),
- * their grants and the organization's members — read again as it opens, so whoever joined since
- * this session first read them is counted.
+ * What a new project of the app starts from: whom HQ says would reach it, and the organization's
+ * members — both read as it opens, so whoever joined since this session first read them is counted.
  */
-function useDraftInput(groupId: string | null, kind: RoleProjectKind) {
-  const app = useGroupProjects(groupId);
-  const read = useMemo(() => {
-    const places = app.filter(({ mate }) => !mate);
-    return places.length > 0 ? places : app;
-  }, [app]);
-  const { base } = useAccessReads(read);
+function useDraftInput(groupId: string | null, kind: NewProjectKind) {
+  const { base } = useAccessReads(NO_PROJECTS);
   useDetailReadAsOpened(
     "organizationMembers",
     useZeropsSessionOptional()?.activeOrganization?.id ?? null,
   );
+  const access = useNewProjectAccess(groupId, kind);
   const input = useMemo(
     () => ({
       members: base.members,
       kind,
-      app: { projects: read, grants: base.grants, owners: base.owners },
       pictures: base.pictures,
       creator:
         base.viewer === undefined
@@ -684,15 +682,15 @@ function useDraftInput(groupId: string | null, kind: RoleProjectKind) {
           : { membershipId: base.viewer.membershipId, userId: base.viewerUserId },
       list: [],
     }),
-    [base, kind, read],
+    [base, kind],
   );
-  return { base, input, people: useMemo(() => draftPeople(input), [input]) };
+  return { base, input, people: useMemo(() => draftPeople(input, access), [access, input]) };
 }
 
 /**
  * A new project's access, before it exists: its creator pinned, then everyone it will reach, the
- * app's people prefilled, under the form's name for it — drawn only where someone besides the
- * creator is in it or can be added (`draftSpeaks`). What the person changes
+ * people HQ says prefilled and drawn as being read until it answers, under the form's name for it —
+ * drawn only where someone besides the creator is in it or can be added (`draftSpeaks`). What the person changes
  * the form holds (`held`) and the creation sends; the people it starts from are drawn only.
  */
 export function ProjectAccessDraft({
@@ -705,7 +703,7 @@ export function ProjectAccessDraft({
 }: {
   /** The app it is made in; `null` for a brand new app. */
   readonly groupId: string | null;
-  readonly kind: RoleProjectKind;
+  readonly kind: NewProjectKind;
   /** What the creation form names the section: "Project access", "Who can work with this Mate". */
   readonly label: string;
   /** `fold`: one line opening the chips (a creation dialog); `page`: the New project page's
@@ -768,19 +766,21 @@ export function ProjectAccessDraft({
   if (look === "line")
     return view.kind === "reading" ? (
       <Skeleton className="h-4 w-64 max-w-full" />
+    ) : view.kind === "unreadable" ? (
+      view.line
     ) : (
       draftReach(view, organization)
     );
   if (look === "names")
     return view.kind === "reading" ? (
-      <Skeleton className="h-4 w-48 max-w-full" />
+      <Skeleton className="inline-block h-4 w-52 max-w-full align-middle" />
     ) : view.kind === "unreadable" ? (
       view.line
     ) : (
       draftNames(view)
     );
   // Someone alone in the organization is asked nothing: the creator's own chip says nothing new.
-  if (!draftSpeaks(view)) return null;
+  if (!draftSpeaks(view.kind === "people" ? view : draftView(input))) return null;
   // Said in one line, the chips opened only to change it (`AccessDraftFold`); drawn open only
   // while the people are still read or unreadable.
   const summary = draftSummary({ view, organization, changed: chosen.length });

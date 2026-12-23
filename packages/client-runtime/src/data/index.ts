@@ -895,6 +895,7 @@ export {
   type RepoGovernanceRead,
   type RepoGovernanceProjection,
 } from "./projections/hqRepoGovernance.ts";
+export { newProjectAccess, type NewProjectAccessRead } from "./projections/hqNewProjectAccess.ts";
 export { orgReadAccessRequests, type ReadAccessRead } from "./projections/readAccess.ts";
 export {
   settingsAccess,

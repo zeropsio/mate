@@ -10,6 +10,18 @@ export const HqAccessOffers = Schema.Struct({
 });
 export type HqAccessOffers = typeof HqAccessOffers.Type;
 
+/** What a project about to be made is to its app. */
+export type HqNewProjectKind = "mate" | "stage" | "production";
+
+/**
+ * Who would reach a new project of an app, by the rule HQ creates it by: only the people whose role
+ * on it differs from their organization role, everyone else holding that one.
+ */
+export const HqNewProjectAccess = Schema.Struct({
+  access: Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),
+});
+export type HqNewProjectAccess = typeof HqNewProjectAccess.Type;
+
 export const HqGitStageAccess = Schema.Struct({
   repositories: Schema.Array(
     Schema.Struct({

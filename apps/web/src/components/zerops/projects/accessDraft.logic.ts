@@ -5,28 +5,23 @@
  * the person changed here (`AccessChange`): HQ reads everyone else from Zerops as it starts, so no
  * press waits for this list and none sends it.
  *
- * The draft starts with the people who reach the app's other projects, at their highest level on
- * its places — or on its Mates, where it has no place, a Mate's own owner aside. A brand new app's
- * project starts with its creator and the roles alone.
+ * The draft starts with whom HQ says would reach the project (`useNewProjectAccess`), read as the
+ * dialog opens by the rule it creates by (`mate-hq spec/structure.md`, Who reaches a new project). A
+ * brand new app's project starts with its creator and the roles alone.
  *
- * Pure: the member list and the app's grants arrive read.
+ * Pure: the member list and HQ's answer arrive read.
  */
 import { countWords, oneOrMany, listWords } from "@t3tools/shared/listWords";
-import type { ProjectGrantsRead } from "@t3tools/client-runtime/data";
+import type { NewProjectAccessRead } from "@t3tools/client-runtime/data";
 import { type ZeropsOrganizationMember, zeropsInitials } from "@t3tools/client-runtime/zerops";
-import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
+import { mateMemberName } from "@t3tools/client-runtime/zerops/mateAccess";
 import {
   newProjectEditorRole,
   withProjectGrant,
   type AccessChange,
   type ProjectGrant,
 } from "@t3tools/client-runtime/zerops/projectAccess";
-import {
-  asOrgRole,
-  isMateKind,
-  type RoleProjectKind,
-  type ZeropsOrgRole,
-} from "@t3tools/shared/zeropsRoles";
+import { isMateKind, type RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 
 import { PEOPLE_UNREADABLE } from "../ZeropsEnvironmentCreationDialog.logic";
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
@@ -47,8 +42,6 @@ export interface DraftInput {
   readonly members: ProjectPeopleInput["members"];
   /** What the new project is to its app. */
   readonly kind: RoleProjectKind;
-  /** The app's other projects, their grants and whose each Mate is: what the draft starts from. */
-  readonly app: Pick<ProjectPeopleInput, "projects" | "grants" | "owners">;
   readonly pictures: ProjectPeopleInput["pictures"];
   /** Who is making it: their membership, and their Zerops user id. */
   readonly creator: { readonly membershipId: string; readonly userId: string | null } | undefined;
@@ -56,77 +49,35 @@ export interface DraftInput {
   readonly list: ReadonlyArray<ProjectGrant>;
 }
 
-const RANK: ReadonlyArray<ZeropsOrgRole> = [
-  "NO_ACCESS",
-  "READ_ONLY",
-  "BASIC_USER",
-  "ADMIN",
-  "OWNER",
-];
-
 /** Whether the organization role already gives `roleCode`: a grant naming it changes nothing. */
 const roleGives = (orgRole: string | undefined, roleCode: string) =>
   levelOf(orgRole) === levelOf(roleCode);
 
-/**
- * The grants a new project of the app starts with, by the rule HQ creates it by (`mate-hq
- * spec/structure.md`, Who reaches a new project): someone hidden from every place of the app is
- * hidden from the new one too. `null` while the projects it starts from are still read.
- */
-function draftPrefill(input: DraftInput): ReadonlyArray<ProjectGrant> | null {
-  const { app } = input;
-  const places = app.projects.filter(({ mate }) => !mate);
-  const judged = places.length > 0 ? places : app.projects;
-  if (judged.some(({ projectId }) => app.grants[projectId]?.grants === undefined)) return null;
-  return input.members.list.flatMap((member): Array<ProjectGrant> => {
-    if (isTokenMember(member) || member.id === input.creator?.membershipId) return [];
-    const userId = member.user?.id ?? member.userId;
-    const roles = judged.flatMap(({ projectId }) => {
-      if (userId !== undefined && app.owners[projectId] === userId) return [];
-      const grant = grantOf(app.grants[projectId], member.id);
-      // An owner's mark, and a hiding from before they became an admin, say nothing of the app.
-      if (grant === "OWNER") return [];
-      if (grant === "NO_ACCESS" && levelOf(member.roleCode) === "full") return [];
-      return [asOrgRole(grant ?? member.roleCode)];
-    });
-    if (roles.length === 0) return [];
-    const best = roles.reduce<ZeropsOrgRole>(
-      (high, role) => (RANK.indexOf(role) > RANK.indexOf(high) ? role : high),
-      "NO_ACCESS",
-    );
-    const roleCode = best === "OWNER" ? "ADMIN" : best;
-    return roleGives(member.roleCode, roleCode) ? [] : [{ clientUserId: member.id, roleCode }];
-  });
-}
-
-/** What the draft starts from: the grants of the app's people, still read, or a read that failed. */
+/** What the draft starts from: whom HQ says would reach it, still read, or a read that failed. */
 type DraftPeople =
   | { readonly kind: "reading" }
   | { readonly kind: "ready"; readonly userRoles: ReadonlyArray<ProjectGrant> }
   | { readonly kind: "failed" };
 
-export function draftPeople(input: DraftInput): DraftPeople {
-  const { members, app } = input;
-  // Someone the organization does not show its members to starts with no one but themselves.
+export function draftPeople(
+  { members, creator }: Pick<DraftInput, "members" | "creator">,
+  read: NewProjectAccessRead,
+): DraftPeople {
   if (!members.known && !members.refused)
     return members.status === "failed" ? { kind: "failed" } : { kind: "reading" };
-  const places = app.projects.filter(({ mate }) => !mate);
-  const reads = (places.length > 0 ? places : app.projects).map(
-    ({ projectId }) => app.grants[projectId],
+  // Someone the organization does not show its members to starts with no one but themselves.
+  if (members.refused) return { kind: "ready", userRoles: [] };
+  if (read.kind !== "ready") return read;
+  // HQ names a Mate's maker its owner: the creator has a chip of their own.
+  const userRoles = read.access.filter(
+    ({ clientUserId }) => clientUserId !== creator?.membershipId,
   );
-  // Grants held from an earlier read may have changed since: only an answered read is drawn.
-  if (reads.some((read) => read?.status === "failed")) return { kind: "failed" };
-  if (reads.some((read) => read?.status !== "ready")) return { kind: "reading" };
-  const userRoles = draftPrefill(input);
-  return userRoles === null ? { kind: "reading" } : { kind: "ready", userRoles };
+  return { kind: "ready", userRoles };
 }
-
-const grantOf = (read: ProjectGrantsRead | undefined, clientUserId: string) =>
-  read?.grants?.find((entry) => entry.clientUserId === clientUserId)?.roleCode;
 
 /**
  * The draft as it is drawn: before anything is chosen it stands only on people read now (`list`),
- * so nobody edits a list begun on grants held from an earlier read.
+ * so nobody edits a list begun on an earlier answer.
  */
 export function draftShown(
   input: DraftInput,
@@ -248,14 +199,13 @@ export function draftChoose(
 
 /**
  * Whether a creation dialog asks who reaches the new project: only where someone besides its
- * creator is on it or can be added — a person alone in the organization is asked nothing, and
- * nothing is drawn while the people are read.
+ * creator is on it or can be added — a person alone in the organization is asked nothing — or where
+ * who they are cannot be read. While HQ's answer is on its way the organization's roles alone say it
+ * (`draftView` with no list); nothing is drawn while its members are read.
  */
 export function draftSpeaks(view: ProjectPeopleView): boolean {
-  return (
-    view.kind === "people" &&
-    (view.people.length > 1 || (view.invite && view.candidates.length > 0))
-  );
+  if (view.kind !== "people") return view.kind === "unreadable";
+  return view.people.length > 1 || (view.invite && view.candidates.length > 0);
 }
 
 /** A level as a sentence says it: "with Full access". */
