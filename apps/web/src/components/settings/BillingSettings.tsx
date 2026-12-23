@@ -14,17 +14,16 @@ import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/d
 import { useHourClock } from "../../hooks/useHourClock";
 import { useAtomValue } from "@effect/atom-react";
 import {
-  type HqMateIdentity,
   joinSpend,
   listedProjectAtom,
   organizationBillingAtom,
   type OrganizationBilling,
-  shownHqMateIdentitiesAtom,
 } from "@t3tools/client-runtime/data";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ArrowUpRightIcon, Building2Icon, FolderIcon } from "lucide-react";
 import { useMemo, useState, type JSX, type ReactNode } from "react";
 
+import { type KnownMateFace, useMateFaceOf } from "~/zerops/mateFaces";
 import { cn } from "~/lib/utils";
 import { useAccountDataOptional, useDetailDemand } from "~/zerops/accountData";
 import { hqCreditUrl } from "~/zerops/hqCredit";
@@ -389,7 +388,7 @@ function SoonestStop({
   readonly sentence: string;
 }): JSX.Element {
   const project = useAtomValue(listedProjectAtom(projectId));
-  const mate = useAtomValue(shownHqMateIdentitiesAtom)[projectId];
+  const mate = useMateFaceOf(projectId);
   return (
     <div className="px-2.5 py-1" data-zerops-surface="billing-soonest-stop">
       <Row
@@ -405,7 +404,7 @@ function SoonestStop({
 }
 
 /** A project by its Mate's face where it is a Mate's, else a folder. */
-function ProjectFace({ mate }: { readonly mate: HqMateIdentity | undefined }) {
+function ProjectFace({ mate }: { readonly mate: KnownMateFace | undefined }) {
   return mate === undefined ? (
     <LogoTile>
       <FolderIcon aria-hidden="true" />
@@ -672,7 +671,7 @@ function ProjectRow({
   readonly share: number;
 }): JSX.Element {
   const project = useAtomValue(listedProjectAtom(projectId));
-  const mate = useAtomValue(shownHqMateIdentitiesAtom)[projectId];
+  const mate = useMateFaceOf(projectId);
   return (
     <SpendRow
       lead={<ProjectFace mate={mate} />}

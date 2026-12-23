@@ -27,6 +27,8 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 
 import { cn } from "~/lib/utils";
 
+import type { MenuAccountFacts } from "~/zerops/menuAccount";
+
 import { MateMark } from "../MateMark";
 import type { SettingsPage, SettingsPagePath } from "../settings/settingsRooms";
 import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
@@ -39,20 +41,8 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BoxMark, ZeropsMark } from "../ZeropsMark";
 import { OrganizationMark } from "./OrganizationMark";
-import type { AccountCreditFigure } from "./SidebarZeropsAccount.logic";
 
 type AppearanceMode = "system" | "light" | "dark";
-
-/** What stands at the end of the pages' rows, each once it is known. */
-export interface AccountPanelFacts {
-  /** The people in the organization. */
-  readonly people: number | null;
-  readonly credit: AccountCreditFigure | null;
-  /** Whether this device rings for the person. */
-  readonly rings: boolean | null;
-  /** The person's Mates whose coding agent waits for their sign-in. */
-  readonly signIns: number;
-}
 
 export interface AccountPanelProps {
   /** The capsule it opened from, drawn again in its place. */
@@ -74,7 +64,7 @@ export interface AccountPanelProps {
   };
   /** The page open now. */
   readonly current: SettingsPagePath | null;
-  readonly facts: AccountPanelFacts;
+  readonly facts: MenuAccountFacts;
   /** The person may invite to the organization. */
   readonly invites: boolean;
   readonly appearance: AppearanceMode;
@@ -205,7 +195,7 @@ const CREDIT_INK = {
 } as const;
 
 /** What stands after a page's name: one fact, only where it says something. */
-function pageEnd(to: SettingsPagePath, facts: AccountPanelFacts): ReactNode {
+function pageEnd(to: SettingsPagePath, facts: MenuAccountFacts): ReactNode {
   switch (to) {
     case "/settings/team":
       return facts.people;
@@ -219,7 +209,7 @@ function pageEnd(to: SettingsPagePath, facts: AccountPanelFacts): ReactNode {
         </span>
       );
     case "/settings/notifications":
-      return facts.rings === null ? null : facts.rings ? "On" : "Off";
+      return facts.rings ? "On" : "Off";
     case "/settings/providers":
       return facts.signIns === 0 ? null : (
         <span className="text-status-attention-text">

@@ -5,29 +5,12 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRightIcon, WalletIcon } from "lucide-react";
 
-import { useMenuBilling } from "~/zerops/accountCredit";
-import { hqCreditUrl } from "~/zerops/hqCredit";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
+import { useCreditEnds } from "~/zerops/menuAccount";
 
 import { Button } from "../ui/button";
 import { Dot } from "../ui/dot";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { creditEndsLine } from "./SidebarZeropsAccount.logic";
 import { RailTip } from "./SidebarRailTip";
-
-/** What it says now, and where a top-up is made; null while there is time. */
-function useCreditEnds(): { readonly words: string; readonly topUp: string | null } | null {
-  const billing = useMenuBilling();
-  const { addCredit } = useCreditOffers();
-  const organizationId = useZeropsSessionOptional()?.activeOrganization?.id;
-  const words = billing === null ? null : creditEndsLine(billing);
-  if (words === null) return null;
-  return {
-    words,
-    topUp: addCredit && organizationId !== undefined ? hqCreditUrl(organizationId) : null,
-  };
-}
 
 export function SidebarCreditLine() {
   const ends = useCreditEnds();

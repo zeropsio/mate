@@ -5,12 +5,11 @@
  * none to open (`chiefRowOpens`). None where the person has none (`chiefTopShown`).
  */
 import type { MateComing } from "@t3tools/client-runtime/data";
-import { chiefMenuName } from "@t3tools/client-runtime/zerops/chief";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { ReactNode } from "react";
 
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useMenuPerson } from "~/zerops/menuAccount";
 
 import type { CapsuleChief } from "../SidebarCapsule";
 import { MenuMateLine } from "../SidebarZeropsTree";
@@ -46,9 +45,8 @@ export function ChiefReading<T extends CandidateRow>({
   readonly onOpenPage: () => void;
   readonly children: (chief: CapsuleChief | null) => ReactNode;
 }) {
-  const session = useZeropsSessionOptional();
-  const name = chiefMenuName(session?.status === "signed-in" ? session.user : null);
-  if (!shown) return children(null);
+  const name = useMenuPerson()?.chiefName;
+  if (!shown || name === undefined) return children(null);
   if (chief === undefined) {
     const line = chiefRowLine({ setup, mate: undefined });
     return children({

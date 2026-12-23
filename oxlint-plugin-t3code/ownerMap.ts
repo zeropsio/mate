@@ -178,6 +178,54 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Who is looking and where, as the menu's capsule, its panel, its credit line and the bar over
+    // every page behind them say it: the person, the organization and their role in it, its people,
+    // its credit and when that ends, the sign-ins that wait. No two of them read these apart.
+    concept: "the person and the organization in the menu",
+    owner: [`${WEB}/zerops/menuAccount.ts`, `${WEB}/zerops/menuAccount.logic.ts`],
+    answer: [
+      "useMenuPerson",
+      "MenuPerson",
+      "useMenuAccount",
+      "MenuAccount",
+      "MenuAccountFacts",
+      "useCreditEnds",
+      "useMenuShortcut",
+      "menuCredit",
+      "MenuCredit",
+      "creditEndsLine",
+      "organizationRoleLine",
+    ],
+    derive: [],
+  },
+  {
+    // A row about a project is led by its Mate's face, as HQ records it: Activity, Billing, Code.
+    concept: "each Mate's recorded face by its project",
+    owner: [`${WEB}/zerops/mateFaces.ts`],
+    answer: ["useRecordedMateFaces", "useMateFaceOf", "KnownMateFace"],
+    derive: [],
+  },
+  {
+    // Settings › Activity's lines from HQ's journal: who did what to what, by day, one act on many
+    // Mates as one line. The page renders this feed.
+    concept: "the lines Activity shows",
+    owner: [`${WEB}/components/settings/activitySettings.logic.ts`],
+    answer: [
+      "activityFeed",
+      "activityReferenceLabel",
+      "ActivityNames",
+      "ActivityPage",
+      "ActivityFace",
+      "ActivityLine",
+      "ActivityMany",
+      "ActivityItem",
+      "ActivityDay",
+      "ActivityTail",
+      "ActivityDays",
+    ],
+    derive: [],
+  },
+  {
     // Settings › Coding agents lists the person's Mates: whose sign-in waits on them, the rest of
     // theirs and any the app is connected to, each on the agent HQ records and the page it signs in
     // on. The page renders this answer and reads no environment, sign-in or menu itself.

@@ -85,12 +85,16 @@ function Places({ places }: { readonly places: ReadonlyArray<CodingAgentPlace> }
 
 /** A Mate's line: its face, its project and itself, its agent; the whole line opens its agents. */
 function PlaceRow({ place }: { readonly place: CodingAgentPlace }) {
-  const named =
+  // The person's Chief works on every project: its own is no name for it.
+  const [first, second] =
     place.kind === "device"
-      ? place.label
-      : place.project === undefined
-        ? place.name
-        : `${place.project} · ${place.name}`;
+      ? [place.label, undefined]
+      : place.chief
+        ? [place.name, "Every project"]
+        : place.project === undefined
+          ? [place.name, undefined]
+          : [place.project, place.name];
+  const named = second === undefined ? first : `${first} · ${second}`;
   const agent = place.kind === "device" ? undefined : place.agent;
   const more = place.kind === "device" ? 0 : place.moreAgents;
   return (
@@ -109,15 +113,13 @@ function PlaceRow({ place }: { readonly place: CodingAgentPlace }) {
                 Sign in
               </Button>
             ) : null}
-            <span className="flex w-36 items-center gap-2 text-body max-sm:w-auto">
-              {agent === undefined ? null : (
-                <>
-                  <AgentLogo agent={agent} />
-                  <span className="truncate max-sm:sr-only">{agent.name}</span>
-                  {more > 0 ? <Badge count>{`+${String(more)}`}</Badge> : null}
-                </>
-              )}
-            </span>
+            {agent === undefined ? null : (
+              <span className="flex w-36 items-center gap-2 text-body max-sm:w-auto">
+                <AgentLogo agent={agent} />
+                <span className="truncate max-sm:sr-only">{agent.name}</span>
+                {more > 0 ? <Badge count>{`+${String(more)}`}</Badge> : null}
+              </span>
+            )}
             <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
           </>
         }
@@ -156,13 +158,9 @@ function PlaceRow({ place }: { readonly place: CodingAgentPlace }) {
             search={{ environmentId: place.environmentId }}
             to="/settings/providers"
           >
-            {place.kind === "mate" && place.project !== undefined ? (
-              <>
-                {place.project}{" "}
-                <span className="font-normal text-muted-foreground">· {place.name}</span>
-              </>
-            ) : (
-              named
+            {first}
+            {second === undefined ? null : (
+              <span className="font-normal text-muted-foreground"> · {second}</span>
             )}
           </Link>
         }

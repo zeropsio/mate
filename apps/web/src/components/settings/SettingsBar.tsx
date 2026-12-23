@@ -13,12 +13,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
-import { zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
 
 import { isElectron } from "~/env";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
-import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
+import { useMenuPerson } from "~/zerops/menuAccount";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -46,14 +43,8 @@ export function SettingsBarEnd({ children }: { readonly children: ReactNode }) {
 /** Whether the reader only reads this page: its organization's owners and admins change it. */
 export function useSettingsViewOnly(): boolean {
   const pathname = useLocation({ select: (location) => location.pathname });
-  const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
-  const place = settingsPlaceOf(pathname);
-  return (
-    place?.page.adminsChange === true &&
-    organization !== null &&
-    organization.roleCode !== undefined &&
-    !mayReadBilling(organization.roleCode)
-  );
+  const person = useMenuPerson();
+  return settingsPlaceOf(pathname)?.page.adminsChange === true && person?.onlyReads === true;
 }
 
 export interface SettingsBarViewProps {
@@ -133,29 +124,21 @@ export function SettingsBarView({
 export function SettingsFrame({ children }: { readonly children: ReactNode }) {
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const pathname = useLocation({ select: (location) => location.pathname });
-  const session = useZeropsSessionOptional();
-  const called = useViewerCalled();
+  const person = useMenuPerson();
   const viewOnly = useSettingsViewOnly();
-  const organization = session?.activeOrganization ?? null;
-  const user = session?.status === "signed-in" ? session.user : null;
   const place = settingsPlaceOf(pathname);
   const room = place?.room ?? "you";
-  const account = user === null ? null : zeropsAccountDisplay(user, called);
   return (
     <BarEndContext value={end}>
       <SettingsBarView
         current={place?.page.to ?? null}
         end={<span className="contents" ref={setEnd} />}
-        owner={room === "organization" ? (organization?.name ?? "Organization") : "You"}
+        owner={room === "organization" ? (person?.organization ?? "Organization") : "You"}
         pages={settingsRoomPages(room, {
-          withOrganization: organization !== null,
-          administers: mayReadBilling(organization?.roleCode),
+          withOrganization: person?.withOrganization === true,
+          administers: person?.administers === true,
         })}
-        person={
-          account === null
-            ? null
-            : { name: account.fullName ?? account.name, picture: account.avatarUrl }
-        }
+        person={person}
         room={room}
         viewOnly={viewOnly}
       />

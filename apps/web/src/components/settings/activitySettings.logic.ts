@@ -366,7 +366,7 @@ export type ActivityTail =
       readonly first: boolean;
     };
 
-export interface ActivityFeed {
+export interface ActivityDays {
   readonly days: ReadonlyArray<ActivityDay>;
   /** A page's last read failed: what is shown is what HQ said before. */
   readonly stale: boolean;
@@ -377,7 +377,7 @@ export interface ActivityFeed {
 export function activityFeed(
   pages: ReadonlyArray<ActivityPage>,
   names: ActivityNames,
-): ActivityFeed {
+): ActivityDays {
   const entries = activityEntries(pages);
   const items: ActivityItem[] = [];
   for (let at = 0; at < entries.length;) {

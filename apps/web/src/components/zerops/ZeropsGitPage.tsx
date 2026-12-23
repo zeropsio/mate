@@ -10,10 +10,8 @@ import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/hom
 import { hqKeptGitQuestions, type KeptGitQuestionView } from "@t3tools/client-runtime/data";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Atom } from "effect/reactivity";
-import { useAtomValue } from "@effect/atom-react";
 import { FolderGit2Icon } from "lucide-react";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
-import { shownHqMateIdentitiesAtom, type HqMateIdentity } from "@t3tools/client-runtime/data";
 import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
 import { LogoTile } from "../ui/logo-tile";
@@ -39,6 +37,7 @@ import { Card } from "../ui/card";
 import { Loading } from "../ui/loading";
 import { PageHeader } from "../ui/page-header";
 import { Text } from "../ui/text";
+import { type KnownMateFace, useRecordedMateFaces } from "~/zerops/mateFaces";
 import { useInventoryRead, useAccountTrouble } from "~/zerops/inventoryContext";
 import { useHqAppDetailHold } from "~/zerops/useHqAppDetail";
 import { useAccountDataOptional } from "~/zerops/ZeropsAccountData";
@@ -114,7 +113,7 @@ type OverviewProps = {
   readonly mateByApp?:
     | ReadonlyMap<
         string,
-        { readonly identity?: HqMateIdentity | undefined; readonly chief: boolean }
+        { readonly identity?: KnownMateFace | undefined; readonly chief: boolean }
       >
     | undefined;
   readonly repositoryHref?: ((appId: string, repo: string, view?: "changes") => string) | undefined;
@@ -513,10 +512,10 @@ export function ZeropsGitPage() {
   const answer = useKeptCodeAnswer();
   const addMate = useAddMate();
   const inventory = useInventoryRead();
-  const identities = useAtomValue(shownHqMateIdentitiesAtom);
+  const identities = useRecordedMateFaces();
   // Each project's face: its Chief's where it is one, else its first Mate's.
   const mateByApp = useMemo(() => {
-    const mates = new Map<string, { identity?: HqMateIdentity | undefined; chief: boolean }>();
+    const mates = new Map<string, { identity?: KnownMateFace | undefined; chief: boolean }>();
     for (const project of inventory?.projects ?? []) {
       const appId = project.hq?.appId;
       if (appId == null || (project.hq?.kind !== "mate" && project.hq?.kind !== "devstage"))

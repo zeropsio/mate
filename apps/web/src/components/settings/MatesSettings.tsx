@@ -20,7 +20,6 @@ import {
   type FollowRows,
   type FollowValue,
   pickIsChosen,
-  FOLLOW_VALUE_WORDS,
 } from "~/zerops/follow.logic";
 import { useAutoUpdatePolicy } from "~/zerops/useAutoUpdatePolicy";
 import { useFollowSettings } from "~/zerops/useFollowSettings";
@@ -163,9 +162,8 @@ const PLACES = ["first", "second", "third", "fourth", "fifth"] as const;
  * Each choice as its card says it: its name, its one line, and its five stops. The words are this
  * page's, for the organization's level; a project's and a Mate's page say the same rules at length.
  */
-const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops: Stop[] } } = {
+const WAYS: { readonly [V in FollowValue]: { line: string; stops: Stop[] } } = {
   "build-once": {
-    title: FOLLOW_VALUE_WORDS["build-once"],
     line: "Only a clash with main checks it again.",
     stops: [
       ["yours", "Accept"],
@@ -176,7 +174,6 @@ const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops:
     ],
   },
   "follow-main": {
-    title: FOLLOW_VALUE_WORDS["follow-main"],
     line: "Merge waits until it passes again.",
     stops: [
       ["yours", "Accept"],
@@ -187,7 +184,6 @@ const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops:
     ],
   },
   "every-push": {
-    title: FOLLOW_VALUE_WORDS["every-push"],
     line: "Also a push on GitHub.",
     stops: [
       ["theirs", "another"],
@@ -198,12 +194,10 @@ const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops:
     ],
   },
   "own-merges": {
-    title: FOLLOW_VALUE_WORDS["own-merges"],
     line: "Everything else waits for Update.",
     stops: [["theirs", "another"], null, ["yours", "its own"], ["done", "updated"], null],
   },
   manual: {
-    title: FOLLOW_VALUE_WORDS.manual,
     line: "It says Out of date till then.",
     stops: [
       ["theirs", "another"],
@@ -415,7 +409,7 @@ function FollowRule({
               title={
                 <>
                   <RadioMark on={choice.checked} />
-                  <span className="min-w-0 truncate">{way.title}</span>
+                  <span className="min-w-0 truncate">{choice.label}</span>
                   {choice.builtIn ? <Badge>Built-in</Badge> : null}
                 </>
               }

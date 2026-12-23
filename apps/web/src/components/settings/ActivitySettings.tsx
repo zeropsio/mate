@@ -10,7 +10,6 @@ import {
   initialStream,
   organizationMembers,
   peopleOfMembers,
-  shownHqMateIdentitiesAtom,
   shownProjectsAtom,
   type MembersRead,
 } from "@t3tools/client-runtime/data";
@@ -19,6 +18,7 @@ import { Atom } from "effect/reactivity";
 import { BotIcon, ChevronRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { useRecordedMateFaces } from "~/zerops/mateFaces";
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
 import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accountData";
 import { useActivityPages } from "~/zerops/useActivity";
@@ -77,7 +77,7 @@ function useActivityNames(): ActivityNames {
     UNREAD_MEMBERS,
   );
   const projects = useAtomValue(shownProjectsAtom, (roster) => roster.projects);
-  const mates = useAtomValue(shownHqMateIdentitiesAtom);
+  const mates = useRecordedMateFaces();
   const placements = useAtomValue(hqPlacementsAtom);
   const placementsCurrent = useAtomValue(
     hqPlacementStatusAtom,

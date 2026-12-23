@@ -3,13 +3,13 @@ import { expect, it } from "vite-plus/test";
 
 import { productNameActivity } from "../../design/activity.fixtures.ts";
 import { formatShortcutLabel } from "../../keybindings";
-import { activityFeed, type ActivityFeed } from "./activitySettings.logic.ts";
+import { activityFeed, type ActivityDays } from "./activitySettings.logic.ts";
 import { hostedKeybindings } from "./KeybindingsSettings.logic";
 import { taskLimitWrite } from "./taskSourcesSettings.logic.ts";
 import { invitationChange } from "./teamMember.logic.ts";
 
 /** Every entry a feed shows, those many Mates' one entry holds among them. */
-const feedLines = (feed: ActivityFeed) =>
+const feedLines = (feed: ActivityDays) =>
   feed.days.flatMap(({ items }) =>
     items.flatMap((item) => (item.kind === "one" ? [item.line] : item.lines)),
   );

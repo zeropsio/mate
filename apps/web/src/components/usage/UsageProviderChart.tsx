@@ -145,6 +145,8 @@ export function UsageProviderChart({
   }, [byPeriod, metric, periods]);
 
   const format = metric === "tokens" ? formatTokens : formatUsd;
+  /** Each agent shown, with its name, its mark and its colour. */
+  const agents = providers.map((provider) => ({ provider, ...PROVIDER_PRESENTATION[provider] }));
 
   const formatPeriod = (period: string) =>
     resolution === "hour" ? formatHourShort(period, clock, timeZone) : formatDayShort(period);
@@ -181,17 +183,14 @@ export function UsageProviderChart({
           return period === undefined || payload === undefined ? null : (
             <TooltipPopup variant="rich" side="top">
               <ChartReadout title={formatTooltipPeriod(period)}>
-                {providers.map((provider) => {
-                  const { label, mark: Mark } = PROVIDER_PRESENTATION[provider];
-                  return (
-                    <ChartReadoutRow
-                      key={provider}
-                      label={label}
-                      mark={<Mark aria-hidden className="size-3 shrink-0" />}
-                      value={providerValue(period, provider)}
-                    />
-                  );
-                })}
+                {agents.map(({ provider, label, mark: Mark }) => (
+                  <ChartReadoutRow
+                    key={provider}
+                    label={label}
+                    mark={<Mark aria-hidden className="size-3 shrink-0" />}
+                    value={providerValue(period, provider)}
+                  />
+                ))}
                 <ChartReadoutRow
                   label={metric === "cost" ? "Priced cost" : "Total"}
                   total
@@ -247,7 +246,7 @@ export function UsageProviderChart({
               let below = 0;
               return (
                 <g key={period} opacity={hoverIndex === null || hoverIndex === index ? 1 : 0.5}>
-                  {providers.map((provider) => {
+                  {agents.map(({ provider, color }) => {
                     const value = series[index]?.bands.find(
                       (band) => band.provider === provider,
                     )?.value;
@@ -262,7 +261,7 @@ export function UsageProviderChart({
                         y={VIEW_HEIGHT - below}
                         width={width}
                         height={height}
-                        fill={PROVIDER_PRESENTATION[provider].color}
+                        fill={color}
                       />
                     );
                   })}
@@ -274,7 +273,7 @@ export function UsageProviderChart({
           <div className="absolute inset-0 flex">
             {periods.map((period, index) => (
               <TooltipTrigger
-                aria-label={`${formatTooltipPeriod(period)}; ${metric === "tokens" ? "processed tokens" : "cost"}; ${providers.map((provider) => `${PROVIDER_PRESENTATION[provider].label}: ${providerValue(period, provider)}`).join("; ")}`}
+                aria-label={`${formatTooltipPeriod(period)}; ${metric === "tokens" ? "processed tokens" : "cost"}; ${agents.map(({ provider, label }) => `${label}: ${providerValue(period, provider)}`).join("; ")}`}
                 className="h-full min-w-0 flex-1"
                 delay={0}
                 handle={handle}
@@ -294,12 +293,8 @@ export function UsageProviderChart({
       <ChartAxis className="ms-16" labels={axis} />
       {providers.length < 2 ? null : (
         <Legend className="ms-16 mt-3">
-          {providers.map((provider) => (
-            <LegendItem
-              color={PROVIDER_PRESENTATION[provider].color}
-              key={provider}
-              label={PROVIDER_PRESENTATION[provider].label}
-            />
+          {agents.map(({ provider, color, label }) => (
+            <LegendItem color={color} key={provider} label={label} />
           ))}
         </Legend>
       )}

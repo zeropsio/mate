@@ -14,9 +14,10 @@ import {
   gitStandingNotice,
   type GitOverviewRepository,
 } from "@t3tools/client-runtime/zerops";
-import type { HqMateIdentity, KeptGitQuestionView } from "@t3tools/client-runtime/data";
+import type { KeptGitQuestionView } from "@t3tools/client-runtime/data";
 import { formatStorageBytes } from "@t3tools/client-runtime/zerops/gitBrowse/home";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
+import type { KnownMateFace } from "~/zerops/mateFaces";
 import { appBasePath } from "~/basePath";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { CodeStandingView } from "~/zerops/useCodeStandings";
@@ -46,7 +47,7 @@ export type GitLinks = {
 
 /** The Mate a project's code belongs to: the face its group is headed by. */
 interface GitProjectMate {
-  readonly identity?: HqMateIdentity | undefined;
+  readonly identity?: KnownMateFace | undefined;
   readonly chief: boolean;
 }
 

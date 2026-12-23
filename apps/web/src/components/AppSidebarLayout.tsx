@@ -1,3 +1,4 @@
+import { useMenuShortcut } from "~/zerops/menuAccount";
 import { useAtomValue } from "@effect/atom-react";
 import {
   useEffect,
@@ -8,7 +9,7 @@ import {
 } from "react";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 
-import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
+import { resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
@@ -191,8 +192,7 @@ export function AppSidebarLayout({
   // that would otherwise refresh a render-time snapshot.
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth);
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
-  const toggleShortcut = shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined;
+  const shortcut = useMenuShortcut();
   // Closed on a desktop, the menu is a 76 px rail of tiles (`SidebarRail`) the open menu docks
   // from (`SidebarStage`).
   // A menu its person left closed comes back closed: the rail, as the first frame drew it.
@@ -241,7 +241,7 @@ export function AppSidebarLayout({
           }}
         >
           <MateSidebar />
-          <SidebarRail shortcut={toggleShortcut} />
+          <SidebarRail shortcut={shortcut} />
         </Sidebar>
       </SidebarAccountMenuProvider>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">

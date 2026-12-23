@@ -3,24 +3,13 @@
  * a press on the person opens over it (`AccountPanel`). One panel for the open menu and the closed
  * one: it stays open as the menu does either.
  */
-import { zeropsAccountDisplay, zeropsInvitationsFromUser } from "@t3tools/client-runtime/zerops";
-import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
-import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { zeropsGuiBase } from "@t3tools/client-runtime/zerops/gui";
-import { useAtomValue } from "@effect/atom-react";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 
-import { shortcutLabelForCommand } from "~/keybindings";
 import { useTheme } from "~/hooks/useTheme";
-import { primaryServerKeybindingsAtom } from "~/state/server";
-import { hqPeopleAtom } from "~/state/zerops";
-import { useMenuBilling } from "~/zerops/accountCredit";
-import { useRingsHere } from "~/zerops/bellDevice";
-import { useChiefSetupEntry } from "~/zerops/chiefSetup";
-import { useZeropsSessionOptional } from "~/zerops/sessionContext";
+import { useMenuAccount, useMenuPerson, useMenuShortcut } from "~/zerops/menuAccount";
 import { zeropsHqOrigin } from "~/zerops/signInMode";
-import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 
 import { settingsPlaceOf, settingsRoomPages } from "../settings/settingsRooms";
 import { Button } from "../ui/button";
@@ -33,12 +22,7 @@ import {
   CapsulePersonFace,
   SidebarCapsule,
 } from "./SidebarCapsule";
-import {
-  accountCreditFigure,
-  organizationSwitchLanding,
-  sidebarAccountRoleLine,
-} from "./SidebarZeropsAccount.logic";
-import { useViewerWaits } from "./useSidebarWaiting";
+import { organizationSwitchLanding } from "./SidebarZeropsAccount.logic";
 
 type AccountPanelControl = "rail" | "menu";
 const AccountPanelContext = createContext<{
@@ -49,7 +33,8 @@ const AccountPanelContext = createContext<{
 /** The HQ gate replaces the menu's tree, but must keep the panel the person opened. */
 export function SidebarAccountMenuProvider({ children }: { readonly children: ReactNode }) {
   const [open, setOpen] = useState<AccountPanelControl | null>(null);
-  return <AccountPanelContext value={{ open, setOpen }}>{children}</AccountPanelContext>;
+  const value = useMemo(() => ({ open, setOpen }), [open]);
+  return <AccountPanelContext value={value}>{children}</AccountPanelContext>;
 }
 
 /** The capsule and its panel, whatever the panel holds. */
@@ -155,69 +140,41 @@ export function SidebarAccount({
   /** In the closed menu. */
   readonly collapsed?: boolean;
 }) {
-  // Optional on purpose: the menu renders in the shell, and a shell that white-screens because no
-  // session is mounted is worse than one with no capsule.
-  const session = useZeropsSessionOptional();
-  const called = useViewerCalled();
+  const person = useMenuPerson();
   const { isMobile } = useSidebar();
-  if (session === null || session.status !== "signed-in") return null;
-  const account = zeropsAccountDisplay(session.user, called);
-  const name = account.fullName ?? account.name;
-  const organization = session.activeOrganization?.name.trim() ?? "";
+  if (person === null) return null;
   const upright = collapsed && !isMobile;
   return (
-    <AccountCapsule
-      chief={chief}
-      person={{
-        name,
-        picture: account.avatarUrl,
-        organization: organization === "" ? null : organization,
-      }}
-      upright={upright}
-    >
+    <AccountCapsule chief={chief} person={person} upright={upright}>
       {({ capsule, close }) => (
-        <LiveAccountPanel capsule={capsule} close={close} name={name} upright={upright} />
+        <LiveAccountPanel capsule={capsule} close={close} upright={upright} />
       )}
     </AccountCapsule>
   );
 }
 
-/** The panel's facts, read only while it is open. */
+/** The panel over what is read only while it is open. */
 function LiveAccountPanel({
   capsule,
   close,
-  name,
   upright,
 }: {
   readonly capsule: ReactNode;
   readonly close: () => void;
-  readonly name: string;
   readonly upright: boolean;
 }) {
-  const session = useZeropsSessionOptional();
+  const person = useMenuPerson();
+  const account = useMenuAccount();
+  const shortcut = useMenuShortcut();
   const navigate = useNavigate();
   const router = useRouter();
   const { isMobile, setOpenMobile, toggleSidebar } = useSidebar();
   const current = useLocation({
     select: (location) => settingsPlaceOf(location.pathname)?.page.to ?? null,
   });
-  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const { appearanceMode, setAppearanceMode } = useTheme();
-  const people = useAtomValue(hqPeopleAtom);
-  const billing = useMenuBilling();
-  const rings = useRingsHere() !== null;
-  const { items } = useViewerWaits();
-  const offersChief = useChiefSetupEntry();
-  const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState<string | null>(null);
-  const user = session?.status === "signed-in" ? session.user : null;
-  const invitations = useMemo(() => (user === null ? [] : zeropsInvitationsFromUser(user)), [user]);
-  if (session === null || user === null) return null;
-  const { activeOrganization, organizations, selectOrganization, signOut } = session;
-  const viewer = {
-    withOrganization: activeOrganization !== null,
-    administers: mayReadBilling(activeOrganization?.roleCode),
-  };
+  const [signOut, setSignOut] = useState<"ready" | "busy" | "failed">("ready");
+  if (person === null || account === null) return null;
   const leave = () => {
     close();
     if (isMobile) setOpenMobile(false);
@@ -227,69 +184,60 @@ function LiveAccountPanel({
       appearance={appearanceMode}
       capsule={capsule}
       current={current}
-      email={user.email ?? null}
-      facts={{
-        people: people === null ? null : Object.keys(people).length,
-        credit: billing === null ? null : accountCreditFigure(billing),
-        rings,
-        signIns: items.filter(({ kind }) => kind === "sign-in").length,
-      }}
-      invitations={invitations}
-      invites={viewer.administers}
+      email={person.email}
+      facts={account.facts}
+      invitations={account.invitations}
+      invites={person.administers}
       menu={
         isMobile
           ? null
           : {
-              shortcut: shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined,
+              shortcut,
               onToggle: () => {
                 close();
                 toggleSidebar();
               },
             }
       }
-      name={name}
+      name={person.name}
       onAppearance={setAppearanceMode}
       onLeave={leave}
       onSelectOrganization={(membershipId) => {
         // Read once the switch is in view, so the home lands the new organization's.
         const landing = organizationSwitchLanding({
           pathname: router.state.location.pathname,
-          from: activeOrganization?.membershipId,
+          from: account.organization?.membershipId,
           to: membershipId,
         });
-        void selectOrganization(membershipId).then(() => {
+        void account.selectOrganization(membershipId).then(() => {
           if (landing !== null) void navigate({ to: landing });
         });
       }}
       onSetUpChief={
-        offersChief
+        account.offersChief
           ? () => {
               leave();
               void navigate({ to: "/chief" });
             }
           : undefined
       }
-      organization={activeOrganization}
-      organizationLine={sidebarAccountRoleLine(activeOrganization)}
-      organizations={organizations}
+      organization={account.organization}
+      organizationLine={account.organizationLine}
+      organizations={account.organizations}
       pages={{
-        organization: settingsRoomPages("organization", viewer),
-        you: settingsRoomPages("you", viewer),
+        organization: settingsRoomPages("organization", person),
+        you: settingsRoomPages("you", person),
       }}
       places={{ hq: zeropsHqOrigin(), platform: zeropsGuiBase(), box: ZEROPS_BOX_URL }}
       signOut={{
-        busy: signingOut,
-        failed: signOutError !== null,
+        busy: signOut === "busy",
+        failed: signOut === "failed",
         onPress: () => {
-          setSigningOut(true);
-          setSignOutError(null);
-          void signOut()
-            .catch((cause: unknown) => {
-              setSignOutError(zeropsErrorMessage(cause));
-            })
-            .finally(() => {
-              setSigningOut(false);
-            });
+          setSignOut("busy");
+          void account.signOut().then(
+            () => setSignOut("ready"),
+            () => setSignOut("failed"),
+          );
         },
       }}
       upright={upright}
