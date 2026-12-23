@@ -8,8 +8,6 @@
  * @module data/projections/applicationFlow
  */
 import type { DetailDemand } from "../demand.ts";
-import { PROJECT_VERSIONS, PROJECTS_VERSIONS, projectsVersionsScope } from "../families/version.ts";
-import { linkKeys } from "../model.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
@@ -275,51 +273,8 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
 };
 
 /**
- * The reads many applications' stops name, each project's active versions among them asked as one
- * listing of the set (`PROJECTS_VERSIONS`, the ids sorted); every other read once.
- */
-export function versionsAsSet(reads: ReadonlyArray<DetailDemand>): ReadonlyArray<DetailDemand> {
-  const projects = new Set<string>();
-  const rest = new Map<string, DetailDemand>();
-  for (const demand of reads) {
-    if (demand.family === "version" && demand.listing === PROJECT_VERSIONS)
-      projects.add(demand.ownerId);
-    else rest.set(`${demand.family}:${demand.listing ?? ""}:${demand.ownerId}`, demand);
-  }
-  const ownerId = [...projects].sort().join(",");
-  return [
-    ...(ownerId === ""
-      ? []
-      : [{ family: "version" as const, listing: PROJECTS_VERSIONS, ownerId }]),
-    ...rest.values(),
-  ];
-}
-
-/**
- * The reads a surface holds, its projects' active versions asked as one listing of the set
- * (`versionsAsSet`); a set the viewer alone is refused is asked project by project.
- */
-export const heldAsSets: Projection<
-  { readonly orgId: string; readonly reads: ReadonlyArray<DetailDemand> },
-  ReadonlyArray<DetailDemand>
-> = {
-  name: "heldAsSets",
-  keyOf: (key) => JSON.stringify(key),
-  derive: (read, { orgId, reads }) => {
-    const asSet = versionsAsSet(reads);
-    const set = asSet.find(({ listing }) => listing === PROJECTS_VERSIONS);
-    const refused =
-      set !== undefined &&
-      read.phase(projectsVersionsScope(orgId, set.ownerId.split(","))) === "refused" &&
-      read.phase(linkKeys.zerops(orgId)) !== "refused";
-    return refused ? reads : asSet;
-  },
-  equals: sameValue,
-};
-
-/**
- * What a surface drawing many applications' places holds (the menu): what each one's stops name,
- * their projects' active versions and services each as one listing of the set (`heldAsSets`).
+ * What a surface drawing many applications' places holds (the menu): their projects' services as
+ * one listing of the set, and what each one's stops name, each read once.
  */
 export const applicationsReads: Projection<
   ReadonlyArray<ApplicationFlowKey>,
@@ -336,8 +291,12 @@ export const applicationsReads: Projection<
       ),
     ].sort();
     const services = projectsServices.demand?.(read, { orgId, projectIds }) ?? [];
-    const reads = keys.flatMap((key) => applicationFlow.demand?.(read, key) ?? []);
-    return [...services, ...heldAsSets.derive(read, { orgId, reads })];
+    const reads = new Map(
+      keys
+        .flatMap((key) => applicationFlow.demand?.(read, key) ?? [])
+        .map((demand) => [`${demand.family}:${demand.listing ?? ""}:${demand.ownerId}`, demand]),
+    );
+    return [...services, ...reads.values()];
   },
   equals: sameValue,
 };

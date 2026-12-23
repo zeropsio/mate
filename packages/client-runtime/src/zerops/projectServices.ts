@@ -12,6 +12,8 @@ export interface ServiceValue extends ZeropsService {
   readonly clientId?: string;
   /** Only the active deploy's id and display label, where the listing carries them. */
   readonly userData?: ReadonlyArray<{ readonly key?: string; readonly content?: string | null }>;
+  /** The version the active one replaced, held while no row states the active one's source. */
+  readonly versionBefore?: { readonly id: string; readonly source: string | null };
 }
 
 export interface ProjectServices extends Omit<ScopeFreshness, "complete"> {

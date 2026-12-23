@@ -5,13 +5,11 @@
  */
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
-import { heldAsSets } from "../projections/applicationFlow.ts";
 import { serviceRuns } from "../projections/serviceRuns.ts";
-import { readById, shownRuns, stopRuns } from "../projections/stopRuns.ts";
+import { shownRuns, stopRuns } from "../projections/stopRuns.ts";
 import { versionSource } from "../projections/versionSource.ts";
 import type { VersionSource, ZeropsServiceDeployedVersion } from "../../zerops/serviceVersion.ts";
 import type { DetailDemand } from "../demand.ts";
-import { PROJECT_VERSIONS } from "../families/version.ts";
 import { demandOf } from "../store.ts";
 import { accountReadsAtom, type AccountReads } from "../reads.ts";
 import {
@@ -30,12 +28,12 @@ export interface Stops {
   readonly demand: (project: ProjectRef, scope?: "summary" | "detail") => () => void;
   /**
    * What the service runs: its active version, as its own row says it and names it, with that
-   * version's source from the organization's active versions where the row left it unstated.
+   * version's source read by id where the row left it unstated.
    */
   readonly version: (service: ServiceRef) => Atom.Atom<Shown<ZeropsServiceDeployedVersion>>;
   /**
-   * Holds the services' versions to be read by id where the active versions lack them, for as
-   * long as a surface draws them; the release lets them go.
+   * Holds the services' versions whose source no row states to be read by id, for as long as a
+   * surface draws them; the release lets them go.
    */
   readonly holdVersions: (services: ReadonlyArray<ServiceRef>) => () => void;
   /** The account closed: every demand is let go. */
@@ -77,22 +75,15 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
       atomRegistry.set(demandedKeys, { keys });
   };
 
-  /** What the active versions state of one version, through the mounted account. */
+  /** What the read by id states of one version, through the mounted account. */
   const sourceOf = (
     get: Atom.AtomContext,
     account: AccountReads | null,
-    service: ServiceRef,
     versionId: string,
   ): VersionSource =>
     account === null || account.orgId === null
-      ? { kind: "unknown" }
-      : get(
-          account.data.project(versionSource, {
-            orgId: account.orgId,
-            projectId: service.project.projectId,
-            versionId,
-          }),
-        );
+      ? { kind: "awaited" }
+      : get(account.data.project(versionSource, { orgId: account.orgId, versionId }));
 
   /** What the service's own row says it runs, through the mounted account. */
   const runsOf = (
@@ -141,11 +132,10 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
       const started = runsOf(get, account, service);
       const versionId = unstatedOf(get, service);
       if (started.state !== "known" || versionId === null) return started;
-      const source = sourceOf(get, account, service, versionId);
+      const source = sourceOf(get, account, versionId);
       switch (source.kind) {
         case "known":
           return { ...started, value: { ...started.value, source: source.source } };
-        case "unknown":
         case "awaited":
           return UNREAD;
         case "not-listed":
@@ -169,9 +159,7 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
 
   /**
    * The reads held now: what each drawn stop names (`stopRuns`' demand), and each version an
-   * asked service runs that the active versions, though answered, do not hold, by id — and, once
-   * read, one the platform does not have, so its refusal stays to be said. The stops' active
-   * versions are asked as one listing of their projects (`heldAsSets`).
+   * asked service runs whose source its row left unstated, by id.
    */
   const wantedReads = Atom.make((get) => {
     const account = get(accountReadsAtom);
@@ -185,17 +173,9 @@ export function makeStops(atomRegistry: AtomRegistry.AtomRegistry): Stops {
     }
     for (const { service } of get(heldServices).services.values()) {
       const versionId = unstatedOf(get, service);
-      if (versionId === null) continue;
-      // Its project's active versions state its source; a version they lack is read by id.
-      reads.push({
-        family: "version",
-        listing: PROJECT_VERSIONS,
-        ownerId: service.project.projectId,
-      });
-      if (readById(sourceOf(get, account, service, versionId)))
-        reads.push({ family: "version", listing: "version", ownerId: versionId });
+      if (versionId !== null) reads.push({ family: "version", ownerId: versionId });
     }
-    return { account, reads: get(account.data.project(heldAsSets, { orgId, reads })) };
+    return { account, reads };
   });
   /** Each read held, by family, listing and owner, with its release, and the account holding them. */
   const reading = new Map<string, () => void>();

@@ -149,18 +149,21 @@ const said = (value: string | null | undefined): string | undefined => {
 };
 
 /**
- * The version a row says the service runs, with its name where the row names it: the version's
- * own, else the row's `appVersionName` while `appVersionId` is that version (`runsOf`).
+ * The version a row says the service runs, with its source and its name where the row says them:
+ * the version's own name, else the row's `appVersionName` while `appVersionId` is that version (`runsOf`).
  */
 function activeVersionOf(
   value: ServiceValue,
-): { readonly id: string; readonly name: string | undefined } | undefined {
+):
+  | { readonly id: string; readonly name: string | undefined; readonly source: string | undefined }
+  | undefined {
   const id = said(value.activeAppVersion?.id);
   if (id === undefined) return undefined;
   const variable = (key: string) =>
     said(value.userData?.find((entry) => entry.key === key)?.content);
   return {
     id,
+    source: said(value.activeAppVersion?.source),
     name:
       said(value.activeAppVersion?.name) ??
       (variable("appVersionId") === id ? variable("appVersionName") : undefined),
@@ -173,14 +176,33 @@ function activeVersionOf(
  * runs would read as untold until that deploy ends. A version's name never changes, and an
  * earlier row of this service said it of this version: it stays on the active version while the
  * row names the same one.
+ *
+ * A pushed row names the version by its id alone, where the plain list also states its source: that
+ * stays with the version the same way. A new version whose source no row states keeps which one it
+ * replaced (`versionBefore`), so a service that ran nothing still runs nothing until it is read.
  */
-function keepActiveName(held: ServiceValue | undefined, row: ServiceValue): ServiceValue {
-  if (held === undefined || row.activeAppVersion == null) return row;
-  const before = activeVersionOf(held);
+function keepSaidOfActive(held: ServiceValue | undefined, pushed: ServiceValue): ServiceValue {
+  const { versionBefore: _merged, ...row } = pushed;
   const now = activeVersionOf(row);
-  if (before?.name === undefined || now === undefined || now.name !== undefined) return row;
-  if (now.id !== before.id) return row;
-  return { ...row, activeAppVersion: { ...row.activeAppVersion, name: before.name } };
+  const before = held === undefined ? undefined : activeVersionOf(held);
+  if (row.activeAppVersion == null || now === undefined || before === undefined) return row;
+  if (now.id !== before.id)
+    return now.source === undefined
+      ? { ...row, versionBefore: { id: before.id, source: before.source ?? null } }
+      : row;
+  const name = now.name ?? before.name;
+  const source = now.source ?? before.source;
+  return {
+    ...row,
+    activeAppVersion: {
+      ...row.activeAppVersion,
+      ...(now.name === undefined && name !== undefined ? { name } : {}),
+      ...(source === undefined ? {} : { source }),
+    },
+    ...(source === undefined && held?.versionBefore !== undefined
+      ? { versionBefore: held.versionBefore }
+      : {}),
+  };
 }
 
 const organization = (orgId: string) => [{ name: "clientId", operator: "eq", value: orgId }];
@@ -265,7 +287,7 @@ export const serviceFamily: FamilySpec<"service"> = {
     { name: "serviceProject", keyOf: (value) => value.projectId },
   ],
   merge: (held, pushed) => ({ ...held, ...pushed }),
-  keepUnsaid: (held, row) => keepActiveName(held, row),
+  keepUnsaid: (held, row) => keepSaidOfActive(held, row),
   // A row read by its id carries no `_version`: Zerops' own `lastUpdate` orders it.
   readIsNewer: (held, read) =>
     read.lastUpdate !== undefined &&

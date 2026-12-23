@@ -10,8 +10,7 @@ import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hq
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { PROJECTS_SERVICES } from "../families/service.ts";
-import { PROJECT_VERSIONS, PROJECTS_VERSIONS } from "../families/version.ts";
-import { applicationFlow, applicationsReads, versionsAsSet } from "./applicationFlow.ts";
+import { applicationFlow, applicationsReads } from "./applicationFlow.ts";
 
 const key = {
   organization: { kind: "organization", organizationId: "org" } as unknown as OrganizationRef,
@@ -80,28 +79,12 @@ it("PJ-PLACED-NAME: A Stage HQ places and no environment targets yet is named as
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationFlow.ts | return stop === null ? [] : [stop]; → return [];
-it("PJ-STOPS: The applications a menu draws have their stops' services and active versions each read as one listing of the set, each project a Stage or Production HQ records targets or HQ places; breaks: the open asks one listing per project, or the menu's tag never reads a place's services and never says it is down", () => {
+it("PJ-STOPS: The applications a menu draws have their stops' services read as one listing of the set, each project a Stage or Production HQ records targets or HQ places; breaks: the open asks one listing per project, or the menu's tag never reads a place's services and never says it is down", () => {
   const { registry, store } = mountShop();
   expect(applicationsReads.derive(readsOfState(store.state()), [key])).toEqual([
     { family: "service", listing: PROJECTS_SERVICES, ownerId: "prod,stage" },
-    { family: "version", listing: PROJECTS_VERSIONS, ownerId: "prod,stage" },
   ]);
   registry.dispose();
-});
-
-// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | if (demand.family === "version" && demand.listing === PROJECT_VERSIONS) → if (false)
-it("PJ-VSET: Many stops' active versions are asked as one listing of their projects, sorted, and every other read once; breaks: the menu's open asks 135 version searches, one per project", () => {
-  expect(
-    versionsAsSet([
-      { family: "version", listing: PROJECT_VERSIONS, ownerId: "p2" },
-      { family: "version", listing: "version", ownerId: "v1" },
-      { family: "version", listing: PROJECT_VERSIONS, ownerId: "p1" },
-      { family: "version", listing: "version", ownerId: "v1" },
-    ]),
-  ).toEqual([
-    { family: "version", listing: PROJECTS_VERSIONS, ownerId: "p1,p2" },
-    { family: "version", listing: "version", ownerId: "v1" },
-  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/applicationFlow.ts | row.tier === "production" && landed !== undefined → false

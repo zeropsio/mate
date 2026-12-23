@@ -1,7 +1,6 @@
 // What a stop's chips read of its running work: the shapes `data/projections/stopWork.ts`
 // derives and the deployment rule reads.
 import type { ProcessStatus } from "../platformStatus.ts";
-import type { VersionValue } from "../serviceVersion.ts";
 
 /** A `stack.build` running now, and the app version it builds (A11). */
 export interface StopBuild {
@@ -19,7 +18,7 @@ export interface EndedBuild {
   readonly status: ProcessStatus;
 }
 
-/** How the organization's running work and active versions are observed now. */
+/** How the organization's running work is observed now. */
 export type WorkSource =
   | { readonly kind: "observing" }
   | { readonly kind: "establishing" }
@@ -35,6 +34,4 @@ export interface StopWork {
   readonly names: Readonly<Record<string, string>>;
   /** By service id: the newest build of it seen running, once it ended. */
   readonly lastBuilds: Readonly<Record<string, EndedBuild>>;
-  /** By service id: the version the organization's active versions hold it runs. */
-  readonly active: Readonly<Record<string, VersionValue>>;
 }

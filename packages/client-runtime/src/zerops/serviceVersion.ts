@@ -1,5 +1,3 @@
-import type { AppVersionStatus } from "./platformStatus.ts";
-
 // What a service runs and where an app version came from, as values: the data layer's `serviceRuns`
 // and `versionSource` projections derive them.
 
@@ -16,23 +14,17 @@ export interface ZeropsServiceDeployedVersion {
 
 export type VersionSource =
   | { readonly kind: "known"; readonly source: string | null }
-  /** Not held, and the active versions have not answered yet: their list may bring it. */
-  | { readonly kind: "unknown" }
-  /** Not held, though the active versions answered: it is to be read by id. */
+  /** Not read yet. */
   | { readonly kind: "awaited" }
   /** The read by id found none: the platform does not have it. */
   | { readonly kind: "not-listed" }
-  /** The read by id answered a row its family cannot read: refused alone, said so. */
+  /** The read by id stopped on an answer its family cannot read: it alone, said so. */
   | { readonly kind: "unreadable" }
-  /** The organization's active versions were refused: nothing will state it. */
+  /** The account's link to Zerops was refused: nothing will state it. */
   | { readonly kind: "refused" };
 
-/** An app version as the platform's row says it. The API never returns its name. */
+/** What the read by id of an app version states of it. */
 export interface VersionValue {
-  readonly id: string;
-  readonly projectId: string;
-  readonly serviceId: string;
-  readonly status: AppVersionStatus;
   /** `GIT`, `CLI`, or `NONE` on a runtime nothing was ever deployed to; `null` where unstated. */
   readonly source: string | null;
 }

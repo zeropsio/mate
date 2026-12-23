@@ -43,8 +43,8 @@ const keyOf = (account: AccountReads | null, appId: string): ApplicationFlowKey 
       };
 
 /**
- * What the menu's applications' stops name to read, held while it draws them: their services and
- * active versions each as one listing of the set (`applicationsReads`), never one per project.
+ * What the menu's applications' stops name to read, held while it draws them: their services as
+ * one listing of the set (`applicationsReads`), never one per project.
  */
 const shownApplicationsReadsAtom = Atom.make((get) => {
   const account = get(accountReadsAtom);

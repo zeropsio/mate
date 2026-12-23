@@ -184,7 +184,13 @@ type ServiceAnswer =
   | { readonly kind: "withheld"; readonly reason: string; readonly atMs: number }
   | { readonly kind: "none"; readonly asOf: Stamp }
   /** An active version whose source nobody stated (A14): only a build's name can say it runs. */
-  | { readonly kind: "unstated"; readonly deploy: ServiceDeployInfo; readonly asOf: Stamp }
+  | {
+      readonly kind: "unstated";
+      readonly deploy: ServiceDeployInfo;
+      /** The version it replaced, where one was held. */
+      readonly before: ServiceValue["versionBefore"];
+      readonly asOf: Stamp;
+    }
   | { readonly kind: "running"; readonly deploy: ServiceDeployInfo; readonly asOf: Stamp };
 
 function serviceAnswer(service: ServiceValue): ServiceAnswer {
@@ -194,7 +200,8 @@ function serviceAnswer(service: ServiceValue): ServiceAnswer {
     service.activeAppVersion === null ? null : deployOf(service, service.activeAppVersion);
   const asOf = { ordinal: 0, atMs: 0 };
   if (runsNothing(deploy)) return { kind: "none", asOf };
-  if (deploy.source === null) return { kind: "unstated", deploy, asOf };
+  if (deploy.source === null)
+    return { kind: "unstated", deploy, before: service.versionBefore, asOf };
   return { kind: "running", deploy, asOf };
 }
 
@@ -306,9 +313,9 @@ export interface StopService {
 /** What a stop is read from: its services' listing, and the account's store's word on its work. */
 export interface StopReads {
   readonly services: DeploymentServices;
-  /** The stop's running builds, what its builds named, its services' active versions. */
+  /** The stop's running builds and what its builds named. */
   readonly work: StopWork;
-  /** What the organization's active versions state of each version a service runs, by its id. */
+  /** What the read by id states of each version no row states the source of, by its id. */
   readonly versions: ReadonlyMap<string, VersionSource>;
   /**
    * What the service's own variables name an active version a push left unnamed and no build
@@ -356,13 +363,21 @@ export function unnamedVersions(
   });
 }
 
-export function listedVersions(
+/**
+ * The versions whose source a stop needs and no row of its services states: each active one no row
+ * and no build named (`unnamedVersions`), and the one it replaced, which says whether the service
+ * ran anything before (`unstatedDeployment`).
+ */
+export function unstatedVersions(
   services: DeploymentServices,
-): ReadonlyArray<{ readonly serviceId: string; readonly versionId: string | null }> {
-  return (services.services ?? []).map((service) => ({
-    serviceId: service.id,
-    versionId: activeVersionId(serviceAnswer(service)),
-  }));
+  names: StopWork["names"],
+): { readonly active: ReadonlyArray<string>; readonly before: ReadonlyArray<string> } {
+  return {
+    active: unnamedVersions(services, names).map(({ versionId }) => versionId),
+    before: (services.services ?? []).flatMap(({ versionBefore }) =>
+      versionBefore === undefined || versionBefore.source !== null ? [] : [versionBefore.id],
+    ),
+  };
 }
 
 /** What one listed service contributes to its stop's list. */
@@ -389,7 +404,7 @@ interface StopContext {
 
 /**
  * What the service's active version is, as far as anything states it: a build's name for it first,
- * else what the platform pushed, else the organization's active versions' source for it, named by
+ * else what the platform pushed, else the source its read by id states, named by
  * the service's variables where they name it; `null` while nothing names or sources it (A14).
  */
 function activeDeployment(answer: ServiceAnswer, context: StopContext): SettledDeployment | null {
@@ -425,14 +440,13 @@ function activeDeployment(answer: ServiceAnswer, context: StopContext): SettledD
 /**
  * An active version nothing states yet. One with no id no read can ever state: a stop read whole —
  * its services and its running work both observed — ends it with a manual failure, never an idle
- * placeholder. One with an id waits for the organization's active versions, which deliver it or
- * have it read by id (`versionSource`); one the platform does not have, or whose versions were
- * refused, fails. Meanwhile a service that ran nothing still runs nothing, revalidating: the
- * import's own no-code version, which a push names only by its id (A14), never reads Checking (F5).
+ * placeholder. One with an id is read by id (`versionSource`); one the platform does not have, or
+ * whose read was refused, fails. Meanwhile a service that ran nothing still runs nothing,
+ * revalidating: the import's own no-code version, which a push names only by its id (A14), never
+ * reads Checking (F5).
  */
 function unstatedDeployment(
   answer: Extract<ServiceAnswer, { readonly kind: "running" | "unstated" }>,
-  serviceId: string,
   context: StopContext,
 ): Shown<Deployment> {
   const { work, source, nowMs } = context;
@@ -463,13 +477,11 @@ function unstatedDeployment(
       retryAtMs: null,
     };
   // Only while the version is not held yet: one held and waiting for its name runs code.
-  const before = work.active[serviceId];
-  if (
-    version?.kind !== "known" &&
-    before !== undefined &&
-    before.source === "NONE" &&
-    source.kind !== "paused"
-  )
+  const before = answer.kind === "unstated" ? answer.before : undefined;
+  const readBefore = before === undefined ? undefined : context.versions.get(before.id);
+  const sourceBefore =
+    before?.source ?? (readBefore?.kind === "known" ? readBefore.source : undefined);
+  if (version?.kind !== "known" && sourceBefore === "NONE" && source.kind !== "paused")
     return {
       state: "known",
       value: { kind: "none" },
@@ -545,7 +557,7 @@ function serviceDeployment(
         // What the service runs failing to be stated says why nothing names the version.
         const read = active === null ? undefined : context.stated.get(active);
         if (read?.state === "failed") return read;
-        return unstatedDeployment(answer, serviceId, context);
+        return unstatedDeployment(answer, context);
       }
       // Nothing active is no proof while a build for it may be running unseen.
       if (settled.kind === "none" && !work.complete) return notYetKnown(source, nowMs);

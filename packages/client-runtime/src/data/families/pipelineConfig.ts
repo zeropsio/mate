@@ -1,4 +1,5 @@
 import type { FamilySpec } from "./spec.ts";
+import { versionMoved } from "./version.ts";
 
 export interface PipelineConfigValue {
   /** The name the deploy was given, e.g. a zcli version name or a Mate's `<repo> <sha>`. */
@@ -48,7 +49,7 @@ export const pipelineConfigFamily: FamilySpec<"pipelineConfig"> = {
     decode: readPipelineConfig,
     freshMs: null,
     refreshOn: ({ ownerId }, row, previous) => {
-      if (row.family !== "version" || row.id !== ownerId) return false;
+      if (ownerId === null || !versionMoved(ownerId, row, previous)) return false;
       const held = previous.fact("pipelineConfig", ownerId);
       return held.kind !== "known" || held.value.config === null;
     },

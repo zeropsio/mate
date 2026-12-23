@@ -3,21 +3,18 @@
  * its status and whichever organization holds it. What started the pipeline (its source,
  * repository and who started it) never changes after it begins; its name and zerops.yaml come from
  * `pipelineConfig`, as this read leaves them out. Its steps' timestamps are as this read found them, and a running pipeline's progress comes from its
- * process instead. Read once while the pipeline dialog holds it, and again when the version's
- * pushed status moves past the one held. The platform
+ * process instead. Read once while the pipeline dialog holds it, and again when its
+ * process or its service says it moved (`versionMoved`). The platform
  * answers a version it does not have, or one the account cannot open, with a refusal
  * (`400 appVersionNotFound`), which refuses the read.
  *
  * @module data/families/pipeline
  */
-import {
-  appVersionStatusOf,
-  sameStatus,
-  type AppVersionStatus,
-} from "../../zerops/platformStatus.ts";
+import { appVersionStatusOf, type AppVersionStatus } from "../../zerops/platformStatus.ts";
 import { readActivityAppVersion, type ActivityAppVersion } from "../../zerops/activity/dto.ts";
 import type { ScopeKey } from "../model.ts";
 import { scopeOf, type FamilySpec } from "./spec.ts";
+import { versionMoved } from "./version.ts";
 
 /** The repository Zerops pulled the version from itself (a GitHub, GitLab or public git build). */
 interface PipelineGit {
@@ -136,14 +133,9 @@ export const pipelineFamily: FamilySpec<"pipeline"> = {
   sampled: {
     path: ({ ownerId }) => `/app-version/${encodeURIComponent(ownerId)}`,
     decode: readPipelineRow,
-    // What started it never changes: read once while held, and again when the organization's
-    // version updates push this version in a status other than the one held.
+    // What started it never changes: read once while held, and again when its status moved.
     freshMs: null,
-    refreshOn: ({ ownerId }, row, previous) => {
-      if (row.family !== "version" || row.id !== ownerId) return false;
-      const held = previous.fact("pipeline", ownerId);
-      return held.kind !== "known" || !sameStatus(held.value.status, row.value.status);
-    },
+    refreshOn: ({ ownerId }, row, previous) => versionMoved(ownerId, row, previous),
   },
 };
 

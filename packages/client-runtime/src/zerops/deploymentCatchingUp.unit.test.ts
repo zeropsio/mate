@@ -10,7 +10,6 @@ const work = (source: StopWork["source"]): StopWork => ({
   builds: [],
   names: {},
   lastBuilds: {},
-  active: {},
 });
 
 const running = record("api", "api", {

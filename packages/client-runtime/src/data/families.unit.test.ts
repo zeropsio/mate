@@ -13,7 +13,7 @@ import {
 } from "./__fixtures__/account.ts";
 import { gitRemote } from "./__fixtures__/hqWire.ts";
 import { recordedValue } from "./__fixtures__/recorded.ts";
-import { detailScopeOf, zeropsNavigation } from "./demand.ts";
+import { detailScopeOf } from "./demand.ts";
 import { hqAppDetailFamily } from "./families/hqAppDetail.ts";
 import {
   hqAppChangesFamily,
@@ -31,10 +31,11 @@ import { publicRoutingFamily, routingsScope } from "./families/publicRouting.ts"
 import { serviceFamily } from "./families/service.ts";
 import { serviceTypeLimitsFamily, serviceTypeOf } from "./families/serviceTypeLimits.ts";
 import { usageFamily, usageOwnerOf } from "./families/usage.ts";
-import { activeScope } from "./families/version.ts";
+import { versionMoved } from "./families/version.ts";
 import { emptyAccount } from "./model.ts";
-import { indexOf, reduceAccount, type AccountInput } from "./reducer.ts";
+import { indexOf, reduceAccount, type AccountInput, type Row } from "./reducer.ts";
 import { readsOfState } from "./store.ts";
+import type { ServiceValue } from "../zerops/projectServices.ts";
 import {
   changeDetailLiteral,
   navigationStandingLiteral,
@@ -358,27 +359,28 @@ it("ST-STATUSDOOR: A service's and a project's status are read once at the door 
   expect([project("STOPPED"), project("DELETED")]).toEqual(["STOPPED", { unknown: "DELETED" }]);
 });
 
-// witness: packages/client-runtime/src/data/families/version.ts | value.status === "ACTIVE" && listed !== "removed" → value.status === "ACTIVE" || listed !== "removed"
-it("ST17: A version the active list never admitted is never counted while its row says it is not active", () => {
-  const live = apply(
-    liveZerops({ running: [], active: [{ id: "old", serviceId: "s1", status: "ACTIVE" }] }),
-  );
-  const building = reduceAccount(live, {
-    kind: "rows",
-    scope: activeScope(ORG, "p1"),
-    generation: 1,
-    method: "push",
-    via: "zerops-realtime",
-    rows: [
-      {
-        family: "version",
-        id: "next",
-        revision: zeropsVersion(1),
-        value: { id: "next", projectId: "p1", serviceId: "s1", status: "BUILDING", source: null },
-      },
-    ],
-  });
-  expect(indexOf(building.state, "active", "s1")).toEqual(new Set(["old"]));
+// witness: packages/client-runtime/src/data/families/service.ts | const source = now.source ?? before.source; → const source = now.source;
+it("ST17: What the plain list said of the version a service runs stays with it while a pushed row names that version by its id alone, and a new version keeps which one it replaced; breaks: every push of a running service sends a read of its version, and a service that ran nothing reads Checking when its first deploy goes out", () => {
+  const row = (activeAppVersion: Readonly<Record<string, unknown>>) =>
+    serviceFamily.zerops!.decode({
+      id: "s1",
+      projectId: "p1",
+      name: "app",
+      status: "ACTIVE",
+      activeAppVersion,
+    })!.value;
+  const keep = (held: ServiceValue, said: ServiceValue) =>
+    serviceFamily.keepUnsaid!(held, { ...held, ...said }, "push");
+  const listed = row({ id: "v1", source: "NONE" });
+  const same = keep(listed, row({ id: "v1" }));
+  expect([same.activeAppVersion?.source, same.versionBefore]).toEqual(["NONE", undefined]);
+  const next = keep(listed, row({ id: "v2" }));
+  expect([next.activeAppVersion?.source, next.versionBefore]).toEqual([
+    undefined,
+    { id: "v1", source: "NONE" },
+  ]);
+  expect(keep(next, row({ id: "v2" })).versionBefore).toEqual({ id: "v1", source: "NONE" });
+  expect(keep(next, row({ id: "v2", source: "GIT" })).versionBefore).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/families/publicRouting.ts | listed === "member" ? (value.projectId ?? null) : null → value.projectId ?? null
@@ -673,9 +675,46 @@ it("ST92: A Mate's summary reads into its menu state, its attention and its heal
   }
 });
 
-// witness: packages/client-runtime/src/data/families/version.ts | demand: "detail" → demand: "navigation"
-it("ST-VERSIONS: The organization's navigation registers no app versions: a project's active versions are read while its stop is drawn; breaks: every page opens by reading every active version of the organization", () => {
-  expect(zeropsNavigation(ORG).filter(({ path }) => path === "/app-version/search")).toEqual([]);
+// witness: packages/client-runtime/src/data/families/version.ts | held.value.activeAppVersion?.id !== versionId; → held.value.activeAppVersion?.id === versionId;
+it("ST-VERSION-MOVED: A version's pipeline is read again when the process building it changes its status and when a service begins to run it, by no other push; breaks: a finished build's steps stay running until the page is opened again, or every push of a service reads them", () => {
+  const live = readsOfState(
+    apply(
+      liveZerops({
+        running: [
+          { id: "b1", projectId: "p1", status: "RUNNING", appVersion: { id: "v2", source: "GIT" } },
+        ],
+        services: [{ id: "s1", projectId: "p1", activeAppVersion: { id: "v1" } }],
+      }),
+    ),
+  );
+  const build = (status: "RUNNING" | "FINISHED"): Row => ({
+    family: "process",
+    id: "b1",
+    revision: zeropsVersion(2),
+    value: processValue({
+      id: "b1",
+      projectId: "p1",
+      status,
+      appVersion: { id: "v2", source: "GIT" },
+    }),
+  });
+  const runs = (id: string): Row => ({
+    family: "service",
+    id: "s1",
+    revision: zeropsVersion(2),
+    value: { id: "s1", projectId: "p1", name: "app", status: "ACTIVE", activeAppVersion: { id } },
+  });
+  expect(
+    [build("RUNNING"), build("FINISHED"), runs("v1"), runs("v2")].map((row) => [
+      versionMoved("v1", row, live),
+      versionMoved("v2", row, live),
+    ]),
+  ).toEqual([
+    [false, false],
+    [false, true],
+    [false, false],
+    [false, true],
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/families/serviceTypeLimits.ts |       onSome: (version) => (version.status === "ACTIVE" ? [version.config] : []), →       onSome: (version) => [version.config],

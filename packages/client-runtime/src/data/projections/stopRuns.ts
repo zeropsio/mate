@@ -1,10 +1,8 @@
 /**
  * What a stop runs, service by service: its project's services listing joined with the account's
- * running work, the active versions' sources and the services' own rows. It names its demand from
- * what it reads: each version a service runs that the active versions, though answered, do not
- * hold (and one the platform does not have, so its refusal stays to be said), and, read in detail,
- * the project's process history, which names the versions a roll back runs again; and always its
- * project's active versions, which the organization's navigation does not read.
+ * running work and the services' own rows. It names its demand from what it reads: each version a
+ * service runs whose source no row states and no build named, by id, and, read in detail, the
+ * project's process history, which names the versions a roll back runs again.
  *
  * @module data/projections/stopRuns
  */
@@ -15,17 +13,16 @@ import { projectServices } from "./services.ts";
 import { serviceRuns, type ServiceRuns } from "./serviceRuns.ts";
 import { stopWork } from "./stopWork.ts";
 import { versionSource } from "./versionSource.ts";
-import { PROJECT_VERSIONS } from "../families/version.ts";
 import { projectKeyOf, type ProjectRef } from "../../zerops/data/types.ts";
 import {
-  listedVersions,
   stopServices,
   unnamedVersions,
+  unstatedVersions,
   type DeploymentServices,
   type StopService,
 } from "../../zerops/flow/deployment.ts";
 import type { Shown } from "../../zerops/knowledge/known.ts";
-import type { VersionSource, ZeropsServiceDeployedVersion } from "../../zerops/serviceVersion.ts";
+import type { ZeropsServiceDeployedVersion } from "../../zerops/serviceVersion.ts";
 
 /** One stop, read in summary or in `detail` (its process history held). */
 export interface StopKey {
@@ -66,13 +63,6 @@ const listingOf = (read: ProjectionReads, { orgId, project }: StopKey): Deployme
 });
 
 /**
- * A version is read by id while the active versions, though answered, do not hold it, and once
- * read where the platform does not have it, so its refusal stays to be said.
- */
-export const readById = (source: VersionSource): boolean =>
-  source.kind === "awaited" || source.kind === "not-listed";
-
-/**
  * `place.version`'s source · the stop's project services, running work and versions; holds the
  * versions to read by id and, in detail, the process history · what each runtime service of the
  * stop runs, by hostname; unread while its listing is.
@@ -84,27 +74,17 @@ export const stopRuns: Projection<StopKey, Shown<ReadonlyArray<StopService>>> = 
   derive: (read, key) => {
     const { orgId, project, detail } = key;
     const listing = listingOf(read, key);
-    const listed = listedVersions(listing);
-    const work = stopWork.derive(read, {
-      orgId,
-      projectId: project.projectId,
-      serviceIds: listed.map(({ serviceId }) => serviceId),
-    });
+    const work = stopWork.derive(read, { orgId, projectId: project.projectId });
+    const unstated = unstatedVersions(listing, work.names);
     return stopServices(
       {
         services: listing,
         work,
         versions: new Map(
-          listed.flatMap(({ versionId }) =>
-            versionId === null
-              ? []
-              : [
-                  [
-                    versionId,
-                    versionSource.derive(read, { orgId, projectId: project.projectId, versionId }),
-                  ] as const,
-                ],
-          ),
+          [...unstated.active, ...unstated.before].map((versionId) => [
+            versionId,
+            versionSource.derive(read, { orgId, versionId }),
+          ]),
         ),
         stated: new Map(
           unnamedVersions(listing, work.names).map(({ service, versionId }) => [
@@ -119,25 +99,13 @@ export const stopRuns: Projection<StopKey, Shown<ReadonlyArray<StopService>>> = 
   },
   equals: sameValue,
   demand: (read, key) => {
-    const ids = new Set(
-      listedVersions(listingOf(read, key)).flatMap(({ versionId }) =>
-        versionId !== null &&
-        readById(
-          versionSource.derive(read, {
-            orgId: key.orgId,
-            projectId: key.project.projectId,
-            versionId,
-          }),
-        )
-          ? [versionId]
-          : [],
-      ),
-    );
+    const { names } = stopWork.derive(read, {
+      orgId: key.orgId,
+      projectId: key.project.projectId,
+    });
     const reads: Array<DetailDemand> = [
-      // Its project's active versions: what each of its services runs, and their sources.
-      { family: "version", listing: PROJECT_VERSIONS, ownerId: key.project.projectId },
-      ...[...ids].map((ownerId) => ({ family: "version" as const, listing: "version", ownerId })),
-    ];
+      ...new Set(unstatedVersions(listingOf(read, key), names).active),
+    ].map((ownerId) => ({ family: "version", ownerId }));
     if (key.detail)
       reads.push({ family: "process", listing: "history", ownerId: key.project.projectId });
     return reads;

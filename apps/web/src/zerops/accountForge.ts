@@ -188,7 +188,7 @@ export function useStatedVersions(
         ),
     );
   }, [stops, serviceKeys]);
-  // The surface holds what it reads: a version the active versions lack is read by id meanwhile.
+  // The surface holds what it reads: a version whose source no row states is read by id meanwhile.
   useEffect(() => {
     if (stops === null) return;
     return stops.holdVersions(JSON.parse(serviceKeys) as ReadonlyArray<ServiceRef>);

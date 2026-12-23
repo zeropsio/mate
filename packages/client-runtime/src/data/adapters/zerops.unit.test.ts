@@ -22,7 +22,6 @@ import {
   servicesScope,
 } from "../families/service.ts";
 import { serviceVariablesScope } from "../families/serviceVariables.ts";
-import { activeScope, PROJECT_VERSIONS } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
 import { mateArrival } from "../projections/mateArrival.ts";
 import { mateRecovery } from "../projections/mateRecovery.ts";
@@ -45,7 +44,6 @@ import { makeZeropsWire, type ZeropsWireClient } from "./zeropsWire.ts";
 const ORG = "v1";
 const PROJECT_SEARCH = "/project/search";
 const SERVICE_SEARCH = "/service-stack/search";
-const VERSION_SEARCH = "/app-version/search";
 const CLIENT_USER_SEARCH = "/client-user/search";
 
 type Answer = (request: WireRequest) => Effect.Effect<unknown, StreamFault>;
@@ -549,32 +547,31 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
-      const version = (id: string) => ({
+      const project = (id: string) => ({
         id,
-        projectId: "v2",
-        serviceStackId: "v3",
+        name: id,
         status: "ACTIVE",
-        source: "GIT",
+        clientId: ORG,
+        userRoles: [],
         _version: 1,
       });
-      let versions: { readonly items: ReadonlyArray<unknown>; readonly totalHits?: number } = {
-        items: [version("v4"), version("v5")],
+      let projects: { readonly items: ReadonlyArray<unknown>; readonly totalHits?: number } = {
+        items: [project("v4"), project("v5")],
       };
       const fixture = fixtureWire(
-        platform((path) => (path === VERSION_SEARCH ? versions : { items: [] })),
+        platform((path) => (path === PROJECT_SEARCH ? projects : { items: [] })),
       );
-      const { fiber, link } = yield* running(store, fixture);
-      link.demandDetail({ family: "version", listing: PROJECT_VERSIONS, ownerId: "v2" });
+      const { fiber } = yield* running(store, fixture);
       yield* settle;
-      const active = () => readsOfState(store.state()).members(activeScope(ORG, "v2"));
-      expect(active().ids.toSorted()).toEqual(["v4", "v5"]);
+      const listed = () => readsOfState(store.state()).members(projectsScope(ORG));
+      expect(listed().ids.toSorted()).toEqual(["v4", "v5"]);
 
       // The next baseline reaches its page limit before v5.
-      versions = { items: [version("v4")], totalHits: 2 };
+      projects = { items: [project("v4")], totalHits: 2 };
       yield* reopened(store, fixture);
-      expect(active().coverage).not.toBe("complete");
-      expect(active().ids.toSorted()).toEqual(["v4", "v5"]);
-      expect(readsOfState(store.state()).fact("version", "v5").kind).toBe("known");
+      expect(listed().coverage).not.toBe("complete");
+      expect(listed().ids.toSorted()).toEqual(["v4", "v5"]);
+      expect(readsOfState(store.state()).fact("project", "v5").kind).toBe("known");
       yield* Fiber.interrupt(fiber);
     }),
 );

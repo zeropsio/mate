@@ -8,8 +8,6 @@ import { graceSince, STREAM_POLICY, type StreamEvent } from "../streamMachine.ts
 import { runningScope } from "../families/process.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import { projectsScope, type ProjectValue } from "../families/project.ts";
-import { activeScope } from "../families/version.ts";
-import type { VersionValue } from "../../zerops/serviceVersion.ts";
 import { projectServicesScope, servicesScope } from "../families/service.ts";
 import { isZcpService } from "../../zerops/containerAddress.ts";
 import type { ServiceValue } from "../../zerops/projectServices.ts";
@@ -98,11 +96,6 @@ export function liveProjects(
   ]);
 }
 
-/** An app version as its whole row reads: what a test does not name is an active Git deploy. */
-export const versionValue = (
-  patch: Pick<VersionValue, "id" | "serviceId"> & Partial<VersionValue>,
-): VersionValue => ({ projectId: "p1", status: "ACTIVE", source: "GIT", ...patch });
-
 /** An organization's services read and live: these services, as their rows read. */
 export function liveServices(
   orgId: string,
@@ -152,13 +145,11 @@ const serviceValue = (
 ): ServiceValue => ({ name: patch.id, status: "ACTIVE", ...patch });
 
 /**
- * The organization's link live: its roster, its running work and, where named, its active versions
- * and its services.
+ * The organization's link live: its roster, its running work and, where named, its services.
  */
 export function liveZerops(input: {
   readonly running: ReadonlyArray<Parameters<typeof processValue>[0]>;
   readonly projects?: ReadonlyArray<Parameters<typeof projectValue>[0]>;
-  readonly active?: ReadonlyArray<Parameters<typeof versionValue>[0]>;
   readonly services?: ReadonlyArray<Parameters<typeof serviceValue>[0]>;
 }): ReadonlyArray<AccountInput> {
   const projects = input.projects ?? [];
@@ -185,26 +176,6 @@ export function liveZerops(input: {
         revision: zeropsVersion(1),
       })),
     },
-    ...(input.active === undefined
-      ? []
-      : [...new Set(input.active.map((version) => versionValue(version).projectId))].map(
-          (projectId) => {
-            const listed = (input.active ?? [])
-              .map(versionValue)
-              .filter((v) => v.projectId === projectId);
-            return {
-              scope: activeScope(ORG, projectId),
-              via: "zerops-realtime" as const,
-              members: listed.map((version) => version.id),
-              rows: listed.map((version) => ({
-                family: "version" as const,
-                id: version.id,
-                value: version,
-                revision: zeropsVersion(1),
-              })),
-            };
-          },
-        )),
     ...(input.services === undefined
       ? []
       : serviceListings(
