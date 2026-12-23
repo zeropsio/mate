@@ -797,8 +797,8 @@ it("AK-NEARLIMIT: A crew run under way comes up on its card with its plan's stop
     crewRunCard(input(crewOn({ attention: [], run, board: { tasks } })))?.near != null;
   expect({
     far: near(RUN),
-    plan: near({ ...RUN, usagePercent: 70 }),
-    over: near({ ...RUN, state: "stopped", usagePercent: 70 }),
+    plan: near({ ...RUN, usagePercent: 75 }),
+    over: near({ ...RUN, state: "stopped", usagePercent: 75 }),
   }).toEqual({ far: false, plan: true, over: false });
 });
 
