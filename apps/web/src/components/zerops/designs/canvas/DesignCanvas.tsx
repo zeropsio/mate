@@ -11,6 +11,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   ComponentIcon,
+  EllipsisIcon,
   LayersIcon,
   PanelRightIcon,
   PlayIcon,
@@ -77,13 +78,13 @@ import type { DesignHandStop, DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
-import { CanvasSheet, SheetValues } from "./CanvasSheet";
+import { CanvasSheet, SHEET_GLIDE, SHEET_RISE, SheetValues } from "./CanvasSheet";
 import { AskPress } from "./AskPress";
 import { HeadActs, HeadMore } from "./HeadActs";
 import { CARD_EDGE, CARD_TOP } from "./cards";
 import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
-import { CanvasToolbar, UndoPresses, ZoomMenu } from "./CanvasToolbar";
+import { CanvasToolbar, UndoItems, UndoPresses, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
 import { play, playFrom, present } from "../io/playing";
 import { nextPageName } from "./canvasActs";
@@ -524,7 +525,6 @@ function CanvasStage({
   useEffect(() => {
     listUp.current = sheet === "list" && sheetUp;
   }, [sheet, sheetUp]);
-  const footRoom = useDesignSession((s) => s.insetBottom);
   // What the cards took before this render: more now means one comes, less that one goes.
   const footInsets = useRef(0);
   useEffect(() => {
@@ -817,35 +817,55 @@ function CanvasStage({
             {open
               ? COLUMN_PAGES.map((each) => {
                   const shown = listShown && columnPage === each.page;
+                  const press = () => {
+                    if (shown) {
+                      setLayersOpen(false);
+                      return;
+                    }
+                    store.getState().setColumnPage(each.page);
+                    setFront("list");
+                  };
                   return (
-                    <Tip
+                    <span
+                      // Layers stays at every width; the other two go behind the bar's dots.
+                      className={each.page === "layers" ? "contents" : "contents @max-lg:hidden"}
                       key={each.page}
-                      keys={each.page === "layers" ? actById("layers")?.keys : undefined}
-                      label={each.name}
-                      side="bottom"
                     >
-                      <Button
-                        aria-label={each.name}
-                        aria-pressed={shown}
-                        data-pressed={shown || undefined}
-                        onClick={() => {
-                          if (shown) {
-                            setLayersOpen(false);
-                            return;
-                          }
-                          store.getState().setColumnPage(each.page);
-                          setFront("list");
-                        }}
-                        size="icon-sm"
-                        variant="ghost"
+                      <Tip
+                        keys={each.page === "layers" ? actById("layers")?.keys : undefined}
+                        label={each.name}
+                        side="bottom"
                       >
-                        <each.Icon aria-hidden />
-                      </Button>
-                    </Tip>
+                        <Button
+                          aria-label={each.name}
+                          aria-pressed={shown}
+                          data-pressed={shown || undefined}
+                          onClick={press}
+                          size="icon-sm"
+                          variant="ghost"
+                        >
+                          <each.Icon aria-hidden />
+                        </Button>
+                      </Tip>
+                    </span>
                   );
                 })
               : null}
-            {open && mayEdit ? <UndoPresses /> : null}
+            {open && mayEdit ? (
+              <span className="contents @max-lg:hidden">
+                <UndoPresses />
+              </span>
+            ) : null}
+            {open ? (
+              <span className="contents @lg:hidden">
+                <BarMore
+                  onPage={(page) => {
+                    store.getState().setColumnPage(page);
+                    setFront("list");
+                  }}
+                />
+              </span>
+            ) : null}
             {sign}
             {open ? <LookingLine look={look} /> : null}
           </Toolbar>
@@ -901,7 +921,10 @@ function CanvasStage({
             <>
               {/* The same head as the column's: where the thing stands, over its name. */}
               <span className="flex min-w-0 flex-1 flex-col justify-center">
-                <WhereIAm />
+                {/* Folded, the line is one press that opens the sheet: its parts are words. */}
+                <span className="flex min-w-0" inert={!sheetUp}>
+                  <WhereIAm />
+                </span>
                 <span className="flex min-w-0">
                   <SelectionName />
                 </span>
@@ -928,7 +951,15 @@ function CanvasStage({
           right: stageWidth >= TOOLS_STAY_FROM ? 0 : insetRight,
           // The tools stand in the middle of the room the columns leave, and go there with them.
           ...slideWith(insetLeft + insetRight > footInsets.current, ["translate", "left", "right"]),
-          ...(sheet === null ? {} : { translate: `0 ${String(-footRoom)}px` }),
+          // On a sheet they ride on it, under a finger too (`SHEET_RISE`, the sheet's own glide).
+          ...(sheet === null
+            ? {}
+            : {
+                translate: `0 calc(var(${SHEET_RISE}, 0px) * -1)`,
+                transition: prefersReducedMotion()
+                  ? "none"
+                  : `translate var(${SHEET_GLIDE}, 200ms) ${MOTION.easing.out}`,
+              }),
         }}
       >
         <BringBackOffers at="foot" />
@@ -995,6 +1026,37 @@ const COLUMN_PAGES = [
   { page: "components", name: "Components", Icon: ComponentIcon },
   { page: "variables", name: "Variables", Icon: VariableIcon },
 ] as const;
+
+/**
+ * What the corner bar has no room for on a narrow canvas, behind one press and named in full: the
+ * left card's other pages, and back and forward in the person's own changes.
+ */
+function BarMore({ onPage }: { readonly onPage: (page: "components" | "variables") => void }) {
+  const mayEdit = useDesignSession((s) => s.mayEdit);
+  return (
+    <Menu>
+      <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="ghost" />}>
+        <EllipsisIcon aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="start" side="bottom">
+        {COLUMN_PAGES.map((each) =>
+          each.page === "layers" ? null : (
+            <MenuItem key={each.page} onClick={() => onPage(each.page)}>
+              <each.Icon aria-hidden />
+              {each.name}
+            </MenuItem>
+          ),
+        )}
+        {mayEdit ? (
+          <>
+            <MenuSeparator />
+            <UndoItems />
+          </>
+        ) : null}
+      </MenuPopup>
+    </Menu>
+  );
+}
 
 /** Where an element stands from the window's left, no glide it is in counted. */
 const leftOf = (element: HTMLElement): number =>
@@ -1850,6 +1912,9 @@ function useClearOfFloats(store: DesignSessionStore) {
     // selection's boxes stand: nothing moves under the pointer while it is down.
     let pending = false;
     let pressed = false;
+    // The foot's room changed (a sheet, the keys on the glass): that moves the view under a
+    // writer too, once.
+    let foot = false;
     const settle = () => {
       const state = store.getState();
       if (!pending || pressed || state.drag !== null) return;
@@ -1868,6 +1933,8 @@ function useClearOfFloats(store: DesignSessionStore) {
       // Not measured yet: the boxes' coming tries again.
       if (selection.kind === "nodes" && boxes.length < selection.nodes.length) return;
       pending = false;
+      const forKeys = foot;
+      foot = false;
       if (boxes.length === 0) return;
       const left = Math.min(...boxes.map((box) => view.x + box.x * view.zoom));
       const right = Math.max(...boxes.map((box) => view.x + (box.x + box.width) * view.zoom));
@@ -1891,7 +1958,7 @@ function useClearOfFloats(store: DesignSessionStore) {
         else if (bottom < roomTop + SHOWN_AT_LEAST) down = roomTop + SHOWN_AT_LEAST - bottom;
       }
       if (Math.abs(by) >= 1 || Math.abs(down) >= 1) {
-        state.glideView({ ...view, x: view.x + by, y: view.y + down });
+        state.glideView({ ...view, x: view.x + by, y: view.y + down }, undefined, forKeys);
       }
     };
     const down = () => {
@@ -1912,6 +1979,7 @@ function useClearOfFloats(store: DesignSessionStore) {
         state.selection !== previous.selection
       ) {
         pending = true;
+        if (state.insetBottom !== previous.insetBottom) foot = true;
       }
       if (pending && (state.boxes !== previous.boxes || state.drag !== previous.drag || !pressed)) {
         settle();

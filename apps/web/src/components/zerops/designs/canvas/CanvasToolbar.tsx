@@ -306,6 +306,26 @@ export function UndoPresses() {
   );
 }
 
+/** Back and forward as a menu's rows, where the corner bar has no room for their presses. */
+export function UndoItems() {
+  const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
+  const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
+  const undo = useDesignSession((s) => s.undoChange);
+  const redo = useDesignSession((s) => s.redoChange);
+  return (
+    <>
+      <MenuItem disabled={!canUndo} onClick={undo}>
+        <Undo2Icon aria-hidden />
+        {actById("undo")?.name ?? "Undo"}
+      </MenuItem>
+      <MenuItem disabled={!canRedo} onClick={redo}>
+        <Redo2Icon aria-hidden />
+        {actById("redo")?.name ?? "Redo"}
+      </MenuItem>
+    </>
+  );
+}
+
 /**
  * Everybody's latest changes to the design, who made each and on which screen: a press takes
  * that one back. ⌘Z takes back only the person's own.

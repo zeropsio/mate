@@ -4,10 +4,14 @@
  * folded to one line, what is selected and its most used values, until a press or a finger pulls it
  * up; up it takes half the canvas's height at most, and the selection glides to stand above it
  * (`insetBottom`). It is the canvas's chrome: the canvas's hands never take a press on it.
+ *
+ * It stands clear of the phone's own edge (the folded line above the home bar) and of the keys:
+ * while they are up the folded line rides on them, and the sheet pulled up shows in half of what
+ * the keys leave, with the field in hand in sight.
  */
 import { formatColor, parseColor } from "~/components/ui/color.logic";
 import type { ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronUpIcon, XIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -26,6 +30,12 @@ const SLOP_PX = 4;
 const FLICK = 0.4;
 /** The card's foot stands this far under the canvas's edge, so its lower corners never show. */
 const UNDER = 12;
+/** How far the sheet stands over the canvas's foot, on the canvas's stage: what rides on it reads it. */
+export const SHEET_RISE = "--sheet-rise";
+/** How long that takes to follow: the sheet's own glide, and no time under a finger. */
+export const SHEET_GLIDE = "--sheet-glide";
+/** Pulled up over the keys it keeps at least its line and two fields. */
+const OVER_KEYS_AT_LEAST = SHEET_LINE + 112;
 /** What carries words: its type size and ink say it, not its box. */
 const WORDS: ReadonlySet<string> = new Set(["heading", "text", "link"]);
 
@@ -52,12 +62,35 @@ export function CanvasSheet({
   readonly children: ReactNode;
 }) {
   const height = useDesignSession((s) => Math.max(SHEET_LINE, Math.round(s.viewport.height / 2)));
+  const canvasHeight = useDesignSession((s) => s.viewport.height);
   const setInsetBottom = useDesignSession((s) => s.setInsetBottom);
-  // Where the sheet comes to stand, never where a finger holds it: the view moves once.
-  useEffect(() => setInsetBottom(up ? height : SHEET_LINE), [up, height, setInsetBottom]);
-  useEffect(() => () => setInsetBottom(0), [setInsetBottom]);
-  const folded = height - SHEET_LINE;
   const sheet = useRef<HTMLDivElement>(null);
+  const { keys, edge } = useFootTaken(sheet);
+  // Over the keys the sheet shows in half of what they leave; what is left of it lies behind them.
+  const shown =
+    keys === 0
+      ? height + edge
+      : Math.min(height, Math.max(OVER_KEYS_AT_LEAST, Math.round((canvasHeight - keys) / 2)));
+  const behindKeys = keys === 0 ? 0 : height - shown;
+  // The folded line stands on the phone's edge, or on the keys where they cover it.
+  const lineFoot = Math.max(edge, keys);
+  // How far down from its full height it rests: pulled up, and folded.
+  const upAt = keys === 0 ? 0 : behindKeys + edge - keys;
+  const folded = height - SHEET_LINE - (lineFoot - edge);
+  const restAt = up ? upAt : folded;
+  // Where the sheet comes to stand, never where a finger holds it: the view moves once.
+  useEffect(
+    () => setInsetBottom(up ? shown + keys : SHEET_LINE + lineFoot),
+    [up, shown, keys, lineFoot, setInsetBottom],
+  );
+  useEffect(() => () => setInsetBottom(0), [setInsetBottom]);
+  // The keys came up over the field in hand: it is brought into what still shows.
+  useEffect(() => {
+    const field = document.activeElement;
+    if (keys > 0 && field instanceof HTMLElement && sheet.current?.contains(field)) {
+      field.scrollIntoView({ block: "nearest" });
+    }
+  }, [keys]);
   const drag = useRef<{
     readonly startY: number;
     readonly startAt: number;
@@ -65,28 +98,46 @@ export function CanvasSheet({
     offset: number;
     moved: boolean;
   } | null>(null);
+  const content = useRef<HTMLDivElement>(null);
   const place = (offset: number, glide: boolean) => {
     const element = sheet.current;
     if (!element) return;
     element.style.transition = glide ? "" : "none";
     element.style.translate = `0 ${String(offset)}px`;
+    // Folded, only the line shows: what it holds is not seen in the room the phone's edge takes.
+    if (content.current) content.current.style.opacity = offset >= folded ? "0" : "1";
+    // What rides on the sheet (the canvas's tools) goes with it, under the finger too.
+    const stage = element.offsetParent;
+    if (stage instanceof HTMLElement) {
+      stage.style.setProperty(SHEET_RISE, `${String(height + edge - offset)}px`);
+      stage.style.setProperty(SHEET_GLIDE, glide ? "200ms" : "0ms");
+    }
   };
+  useLayoutEffect(() => {
+    const stage = sheet.current?.offsetParent;
+    if (!(stage instanceof HTMLElement)) return;
+    stage.style.setProperty(SHEET_RISE, `${String(height + edge - restAt)}px`);
+    return () => {
+      stage.style.removeProperty(SHEET_RISE);
+      stage.style.removeProperty(SHEET_GLIDE);
+    };
+  }, [height, edge, restAt]);
   const settle = (next: boolean) => {
-    place(next ? 0 : folded, true);
+    place(next ? upAt : folded, true);
     if (next !== up) onUp(next);
   };
   return (
     <div
       aria-label={label}
-      className="absolute inset-x-2 flex flex-col transition-transform duration-200 ease-out-strong motion-reduce:transition-none"
+      className="absolute inset-x-2 flex scroll-pb-[env(safe-area-inset-bottom)] flex-col transition-transform duration-200 ease-out-strong motion-reduce:transition-none"
       data-canvas-chrome
       data-layers={layers || undefined}
       ref={sheet}
       role="region"
       style={{
         bottom: -UNDER,
-        height: height + UNDER,
-        translate: `0 ${String(up ? 0 : folded)}px`,
+        height: height + edge + UNDER,
+        translate: `0 ${String(restAt)}px`,
       }}
     >
       <Card className="min-h-0 flex-1" variant="float">
@@ -103,8 +154,8 @@ export function CanvasSheet({
             drag.current = {
               startY: event.clientY,
               startAt: event.timeStamp,
-              from: up ? 0 : folded,
-              offset: up ? 0 : folded,
+              from: restAt,
+              offset: restAt,
               moved: false,
             };
           }}
@@ -114,7 +165,7 @@ export function CanvasSheet({
             const dy = event.clientY - held.startY;
             if (Math.abs(dy) > SLOP_PX) held.moved = true;
             if (!held.moved) return;
-            held.offset = Math.min(folded, Math.max(0, held.from + dy));
+            held.offset = Math.min(folded, Math.max(upAt, held.from + dy));
             if (!prefersReducedMotion()) place(held.offset, false);
           }}
           onPointerUp={(event) => {
@@ -130,7 +181,7 @@ export function CanvasSheet({
             settle(
               Math.abs(speed) > FLICK && Math.abs(travel) > SLOP_PX * 4
                 ? speed < 0
-                : held.offset < folded / 2,
+                : held.offset < (upAt + folded) / 2,
             );
           }}
         >
@@ -139,29 +190,80 @@ export function CanvasSheet({
             className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-foreground/18"
           />
           <span className="flex min-w-0 flex-1 items-center gap-3">{line}</span>
-          <Button
-            aria-expanded={up}
-            aria-label={up ? `Fold ${label.toLowerCase()}` : `Open ${label.toLowerCase()}`}
-            onClick={() => settle(!up)}
-            size="icon-md"
-            variant="ghost"
-          >
-            <ChevronUpIcon
-              aria-hidden
-              className={`transition-transform duration-200 motion-reduce:transition-none ${up ? "rotate-180" : ""}`}
-            />
-          </Button>
-          <Button aria-label={closeLabel} onClick={onClose} size="icon-md" variant="ghost">
-            <XIcon aria-hidden />
-          </Button>
+          {/* Two 32 px presses a finger apart: each one's target ends where the other's begins. */}
+          <span className="flex shrink-0 items-center gap-0 pointer-coarse:gap-3">
+            <Button
+              aria-expanded={up}
+              aria-label={up ? `Fold ${label.toLowerCase()}` : `Open ${label.toLowerCase()}`}
+              onClick={() => settle(!up)}
+              size="icon-md"
+              variant="ghost"
+            >
+              <ChevronUpIcon
+                aria-hidden
+                className={`transition-transform duration-200 motion-reduce:transition-none ${up ? "rotate-180" : ""}`}
+              />
+            </Button>
+            <Button aria-label={closeLabel} onClick={onClose} size="icon-md" variant="ghost">
+              <XIcon aria-hidden />
+            </Button>
+          </span>
         </div>
         {/* Folded, what lies under the canvas's edge takes no keys and no reader. */}
-        <div className="flex min-h-0 flex-1 flex-col border-t border-rule" inert={!up}>
+        <div
+          className="flex min-h-0 flex-1 flex-col border-t border-rule transition-opacity duration-150 motion-reduce:transition-none"
+          inert={!up}
+          ref={content}
+          // What lies under the canvas's edge, the phone's own edge or the keys holds nothing.
+          style={{ marginBottom: UNDER + edge + behindKeys, opacity: up ? 1 : 0 }}
+        >
           {children}
         </div>
       </Card>
     </div>
   );
+}
+
+/**
+ * What the foot of the canvas loses to the phone: `edge`, its own edge (the home bar), and `keys`,
+ * how far the keys on the glass stand over the canvas's foot (0 where the page itself shrinks for
+ * them). Both are read where they change: the window's size and the visual viewport's.
+ */
+function useFootTaken(sheet: { readonly current: HTMLElement | null }): {
+  readonly keys: number;
+  readonly edge: number;
+} {
+  const [taken, setTaken] = useState({ keys: 0, edge: 0 });
+  useEffect(() => {
+    const read = () => {
+      const own = sheet.current;
+      const stage = own?.offsetParent;
+      if (!own || !stage) return;
+      const view = window.visualViewport;
+      const seenTo = view ? view.offsetTop + view.height : window.innerHeight;
+      const keys = Math.max(0, Math.round(stage.getBoundingClientRect().bottom - seenTo));
+      // The edge as the page's own safe area says it (the sheet carries it as a scroll padding,
+      // which lays nothing out), where the canvas reaches the window's foot.
+      const reaches = stage.getBoundingClientRect().bottom >= window.innerHeight - 1;
+      const edge = reaches
+        ? Math.round(Number.parseFloat(getComputedStyle(own).scrollPaddingBottom) || 0)
+        : 0;
+      setTaken((before) =>
+        before.keys === keys && before.edge === edge ? before : { keys, edge },
+      );
+    };
+    read();
+    const view = window.visualViewport;
+    view?.addEventListener("resize", read);
+    view?.addEventListener("scroll", read);
+    window.addEventListener("resize", read);
+    return () => {
+      view?.removeEventListener("resize", read);
+      view?.removeEventListener("scroll", read);
+      window.removeEventListener("resize", read);
+    };
+  }, [sheet]);
+  return taken;
 }
 
 /**

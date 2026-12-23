@@ -810,8 +810,11 @@ export function useCanvasHands(
         return;
       }
       if (fingers.size === 1) {
-        // A handle within a finger's reach takes it at once: a corner follows the finger.
-        const handle = handleNear(local);
+        // A handle within a finger's reach takes it at once: a corner follows the finger. Inside
+        // what is selected the finger means the thing itself (a line of words is lower than a
+        // finger's reach, and two taps on it write in it): there only a handle it lands on counts.
+        const onHandle = (event.target as Element).closest("[data-handle]") !== null;
+        const handle = onHandle || !fingerTakes(event, local) ? handleNear(local) : null;
         if (handle) {
           mouseFinger = event.pointerId;
           onPointerDown(asMouse({ pointerId: event.pointerId, target: handle }, local));

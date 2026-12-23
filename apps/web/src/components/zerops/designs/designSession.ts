@@ -511,7 +511,7 @@ export interface DesignSessionActions {
    * Moves the view to `to` in one short ease (at once with reduced motion), as a press that shows a
    * place does: any move of the person's stops it where it is.
    */
-  readonly glideView: (to: CanvasView) => void;
+  readonly glideView: (to: CanvasView, ms?: number, forKeys?: boolean) => void;
   readonly setKeysHeld: (held: boolean) => void;
   readonly setWriteNote: (note: string | null) => void;
   readonly setOpenNote: (note: string | null) => void;
@@ -1006,11 +1006,14 @@ export function createDesignSession(
       return viewToFit(shown, 1);
     };
 
-    const glideView = (to: CanvasView, ms = GLIDE_MS) => {
+    const glideView = (to: CanvasView, ms = GLIDE_MS, forKeys = false) => {
       // Never under a person who writes, drags or has a field open: nothing that moves the view by
       // itself (a refit, a followed hand, a float opening) takes it while their hands are on it.
+      // But for the keys on the glass (`forKeys`): they come up over what is being written, and
+      // the view moves once so it is in sight.
       const now = get();
-      if (now.keysHeld || now.drag !== null || now.editingText !== null) return;
+      if (now.drag !== null) return;
+      if (!forKeys && (now.keysHeld || now.editingText !== null)) return;
       stopGlide();
       const from = get().view;
       if (prefersReducedMotion() || typeof requestAnimationFrame === "undefined") {
