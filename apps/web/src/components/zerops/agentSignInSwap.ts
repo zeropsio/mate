@@ -213,12 +213,10 @@ export function playSwap({
   if (opens) {
     card.animate([{ clipPath: inset(from.card, to) }, { clipPath: inset(to, to) }], SWAP_GLIDE);
     // The logo's own tile is drawn once the logo is on it.
-    card
-      .querySelector(LOGO)
-      ?.animate([{ ...bare, borderColor: "transparent" }, {}], {
-        ...SWAP_GLIDE,
-        easing: "ease-in",
-      });
+    card.querySelector(LOGO)?.animate([{ ...bare, borderColor: "transparent" }, {}], {
+      ...SWAP_GLIDE,
+      easing: "ease-in",
+    });
     for (const tile of before.copy.querySelectorAll<HTMLElement>(`button ${CARD}`))
       if (tile !== copied) leave(tile, { opacity: 0, transform: "scale(0.9)" });
     rise(card);
