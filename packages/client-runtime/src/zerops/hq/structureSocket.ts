@@ -26,9 +26,10 @@
  * status, leases, mode or taken tasks, its agent only by its driver); generation 12 holds a Mate's stage or
  * lets it follow main by the Mate's own After merge (`PUT /api/mates/{projectId}/follow`);
  * generation 13 reads a Mate's `state`, `waitsOnViewer` and `unseen` from navigation's
- * `mate:<projectId>` alone.
+ * `mate:<projectId>` alone; generation 14 names on a creation only whose access was changed by hand
+ * (`access: {changes}`), and connects or creates a GitHub repository by `POST …/connects` alone.
  */
-const HQ_WIRE_GENERATION = 13;
+const HQ_WIRE_GENERATION = 14;
 
 /** The structure socket's address for a ticket HQ minted at `origin`. */
 export const hqStructureSocketUrl = (origin: string, ticket: string): string =>

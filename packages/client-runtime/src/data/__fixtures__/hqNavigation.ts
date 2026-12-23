@@ -71,6 +71,8 @@ export interface SeededHq {
   readonly live?: boolean;
   /** The reader's facts of every seeded project; the last two go on each Mate's own value. */
   readonly person?: SeededPerson;
+  /** Who is signed in now on each Mate, by project and login id. */
+  readonly signedInNow?: Readonly<Record<string, MatePartsValue["signedInNow"]>>;
   readonly releaseOffers?: Readonly<Record<string, HqAppReleasesValue["releaseOffer"]>>;
   /** Each application's open changes as the menu draws them, by its id. */
   readonly changes?: Readonly<Record<string, HqAppChangesValue["changes"]>>;
@@ -192,13 +194,16 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     ...(mate.keyRefused === true ? { keyRefused: true as const } : {}),
   });
   const { waitsOnViewer, unseen, ...person } = seed.person ?? PERSON;
-  // Each placed Mate's own parts on navigation: nobody signed in. What runs for it is its detail's.
+  // Each placed Mate's own parts on navigation. What runs for it is its detail's.
   const partsOf = (projectId: string): Row => ({
     family: matePartsFamily.family,
     id: projectId,
     revision,
     value: {
       everSignedIn: {},
+      ...(seed.signedInNow?.[projectId] === undefined
+        ? {}
+        : { signedInNow: seed.signedInNow[projectId] }),
       ...(waitsOnViewer === undefined ? {} : { waitsOnViewer }),
       ...(unseen === undefined ? {} : { unseen }),
     },

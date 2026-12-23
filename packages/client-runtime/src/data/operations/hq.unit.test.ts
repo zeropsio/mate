@@ -304,7 +304,11 @@ it.effect(
         kind: "start-environment",
         orgId: ORG,
         appId: shop.id,
-        start: { id: "stage-1", tier: "stage", create: { name: "Shop - Stage", access: [] } },
+        start: {
+          id: "stage-1",
+          tier: "stage",
+          create: { name: "Shop - Stage", access: { changes: [] } },
+        },
       });
       expect(writes).toEqual([
         [
@@ -313,7 +317,7 @@ it.effect(
           {
             id: "stage-1",
             tier: "stage",
-            create: { name: "Shop - Stage", access: [] },
+            create: { name: "Shop - Stage", access: { changes: [] } },
             accessToken: "person-token",
             expiresAt: expiry,
           },

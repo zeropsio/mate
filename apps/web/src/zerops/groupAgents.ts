@@ -1,45 +1,28 @@
 /**
- * The agents a group's existing environments are signed in with, so a Mate born into that group
- * offers the same ones instead of the platform's whole menu (`agentSelection.ts`): each
- * environment's service read once more at the creation, and unioned.
- *
- * A read that fails is no reason to refuse a creation: it adds no agent, and with none at all the
- * import leaves `ZCP_AGENTS` out and the container offers every agent — exactly what it did before
- * this existed.
+ * The agents a project's Mates are signed in with, as HQ records them (`applicationAgents`), so a
+ * Mate born into that project offers the same ones instead of the platform's whole menu. HQ's list
+ * is held already, so a press waits for nothing. With none known the import leaves `ZCP_AGENTS` out
+ * and the container offers every agent.
  */
 import { RegistryContext } from "@effect/atom-react";
-import { servicesAgents } from "@t3tools/client-runtime/data";
-import { unionAgents, type BirthAgent } from "@t3tools/client-runtime/zerops";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
+import { applicationAgents } from "@t3tools/client-runtime/data/projections/mate";
+import { BirthAgent } from "@t3tools/client-runtime/zerops";
 import { useCallback, useContext } from "react";
 
 import { useAccountDataOptional } from "./ZeropsAccountData";
 
-export type ReadGroupAgents = (
-  environments: ReadonlyArray<{ readonly item: ZeropsCandidate }>,
-) => Promise<ReadonlyArray<BirthAgent>>;
+export type GroupAgents = (appId: string | undefined) => ReadonlyArray<BirthAgent>;
 
-export function useReadGroupAgents(): ReadGroupAgents {
+export function useGroupAgents(): GroupAgents {
   const registry = useContext(RegistryContext);
   const account = useAccountDataOptional();
   return useCallback(
-    async (environments) => {
+    (appId) => {
       const orgId = account?.orgId ?? null;
-      if (account === null || orgId === null) return [];
-      const serviceIds = environments.flatMap(({ item }) =>
-        item.service === undefined ? [] : [item.service.id],
-      );
-      const read = await Promise.all(
-        serviceIds.map((ownerId) => account.readDetail({ family: "serviceAgents", ownerId })),
-      );
-      const agents = registry.get(account.data.project(servicesAgents, { orgId, serviceIds }));
-      // Only what a read at this creation answered: a failed one adds no agent.
-      return unionAgents(
-        serviceIds.flatMap((serviceId, index) => {
-          const value = agents[serviceId]?.value;
-          return read[index] === true && value !== undefined ? [value] : [];
-        }),
-      );
+      if (account === null || orgId === null || appId === undefined) return [];
+      const { byMate } = registry.get(account.data.project(applicationAgents, { orgId, appId }));
+      const signedIn = new Set(Object.values(byMate).flat());
+      return BirthAgent.literals.filter((agent) => signedIn.has(agent));
     },
     [account, registry],
   );

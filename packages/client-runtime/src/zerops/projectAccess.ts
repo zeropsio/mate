@@ -8,7 +8,8 @@
  *
  * A project's list is written by HQ's operations, never here: `PUT /project/{id}` with `userRoles`
  * replaces the whole list, cannot name an integration token and drops a Mate key's own grant
- * (measured 2026-10-03, `f7-handover-probe.json`). A creation hands HQ the list it asked for.
+ * (measured 2026-10-03, `f7-handover-probe.json`). A creation hands HQ only what its
+ * maker changed by hand (`AccessChange`).
  *
  * Pure: the lists arrive read.
  *
@@ -34,6 +35,16 @@ export interface ProjectAccessChange {
   readonly clientUserId: string;
   readonly projectId: string;
   readonly roleCode: ProjectAccessRole | "OWNER" | null;
+}
+
+/**
+ * One person's access to a project about to be made, as its maker changed it by hand; `null` leaves
+ * them what their organization role gives. HQ reads everyone else from Zerops as the creation starts
+ * (`mate-hq spec/structure.md`, _Who reaches a new project_).
+ */
+export interface AccessChange {
+  readonly clientUserId: string;
+  readonly roleCode: ProjectAccessRole | null;
 }
 
 /**
@@ -79,19 +90,6 @@ export function ownerAtAdd(input: {
 
 /** Whether a person of this organization role may write an `OWNER` grant (`ownerAtAdd`). */
 const mayWriteOwnerMarker = (roleCode: string | undefined) => roleAtLeast(roleCode, "OWNER");
-
-/**
- * A recorded project list as this presser may send it: an `OWNER` marker written for an earlier
- * press is dropped for anyone but an organization owner, whom alone Zerops lets write it.
- */
-export function grantsWritableBy(
-  list: ReadonlyArray<ProjectGrant>,
-  roleCode: string | undefined,
-): ReadonlyArray<ProjectGrant> {
-  return mayWriteOwnerMarker(roleCode)
-    ? list
-    : list.filter((entry) => asOrgRole(entry.roleCode) !== "OWNER");
-}
 
 /** A project's list with one person's grant set — or, `null`, dropped — everyone else kept. */
 export function withProjectGrant(

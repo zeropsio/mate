@@ -70,8 +70,6 @@ const SOURCES: AutomatedSources =
 /** What the repo holds once read: its recipe, or none. */
 const RESOLVES = STATE === "none" || params.get("resolves") === "none" ? "none" : "recipe";
 
-const NOBODY_ELSE = { kind: "ready" as const, userRoles: [] };
-
 const TIER = {
   kind: "tier" as const,
   revision: "recipe-revision",
@@ -193,11 +191,6 @@ function Harness() {
                 setOpen(false);
               }}
               onOpenKeySettings={() => setLanded("/settings/automation")}
-              people={
-                params.get("people") === "failed"
-                  ? { kind: "failed", again: () => {} }
-                  : { kind: "ready", userRoles: [] }
-              }
               propose={(names) => ROLLS.find((roll) => !names.includes(roll)) ?? "Juno"}
               sources={sources}
               takenBotNames={{ names: TAKEN, complete: true }}
@@ -212,17 +205,13 @@ function Harness() {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <ZeropsEnvironmentCreationDialog
-        access={{
-          people: NOBODY_ELSE,
-          draw: (onChange, mate = "", _onOpen, held) => (
-            <HarnessAccess
-              addLabel="Add people to this Mate"
-              held={held}
-              label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
-              onChange={onChange}
-            />
-          ),
-        }}
+        access={(held, mate = "") => (
+          <HarnessAccess
+            addLabel="Add people to this Mate"
+            held={held}
+            label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
+          />
+        )}
         closed={read && SHUTS?.kind === "closed" ? SHUTS : undefined}
         defaultName={NAME}
         defaultTintFor={(name) => newMateTint(MATES, name)}

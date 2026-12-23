@@ -174,7 +174,8 @@ import type { OverviewLogins } from "@t3tools/shared/mateLink";
 import type { RoleProjectKind } from "@t3tools/shared/zeropsRoles";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { BirthIntent } from "../birthIntent.ts";
+import type { AskedBirthIntent } from "../birthIntent.ts";
+import type { AccessChange } from "../projectAccess.ts";
 import {
   GIT_BROWSE_READS,
   gitBrowsePath,
@@ -400,6 +401,10 @@ export const HqBirthOperation = Schema.Struct({
     }),
   ),
   continueBy: Schema.optionalKey(Schema.String),
+  /** Whom HQ gave which role on the project it creates, beside what their organisation role gives. */
+  access: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),
+  ),
 });
 
 /**
@@ -463,6 +468,10 @@ export const HqOperation = Schema.Struct({
   /** The project named by a failed environment placement, when HQ lets this reader see it. */
   unplacedProjectId: Schema.optionalKey(Schema.String),
   continueBy: Schema.optionalKey(Schema.String),
+  /** Whom HQ gave which role on the project it creates, beside what their organisation role gives. */
+  access: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),
+  ),
   /** A Put it live's maker, the person whose release it makes. */
   madeBy: Schema.optionalKey(Schema.String),
   /** What an application's operation ended at for the person to decide (`release_review`). */
@@ -614,8 +623,8 @@ export interface HqEnvironmentStart {
     readonly name: string;
     readonly location?: string;
     readonly corePackage?: string;
-    /** Who reaches the project beyond their organization role, as births' `userRoles`. */
-    readonly access: ReadonlyArray<{ readonly clientUserId: string; readonly roleCode: string }>;
+    /** Whose access its maker changed by hand, as a birth's; HQ reads the rest from Zerops. */
+    readonly access: { readonly changes: ReadonlyArray<AccessChange> };
   };
   /**
    * The environment's name, and a Stage's alone: the branch it builds from (`{}` for `main`) and
@@ -662,7 +671,7 @@ const ENVIRONMENT_IN_FLIGHT = "Another setup on this application is running.";
 export type HqCreateBirth = {
   readonly id: string;
   readonly face: string;
-  readonly intent: BirthIntent;
+  readonly intent: AskedBirthIntent;
   /** The persona its stand-up runs with; HQ keeps it only with a stand-up ask. */
   readonly standupPersona?: MatePersona;
 } & (

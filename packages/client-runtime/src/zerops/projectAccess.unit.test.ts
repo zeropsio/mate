@@ -1,7 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
 import {
-  grantsWritableBy,
   mayChangeAccess,
   ownerAtAdd,
   withProjectGrant,
@@ -39,18 +38,6 @@ it("ZV66: A Mate added to a project that exists is marked its adder's only where
   expect(owner("READ_ONLY", [])).toBe(null);
   expect(owner("NO_ACCESS", [])).toBe(null);
   expect(owner(undefined, [])).toBe(null);
-});
-
-// witness: packages/client-runtime/src/zerops/projectAccess.ts | : list.filter((entry) => asOrgRole(entry.roleCode) !== "OWNER"); → : list;
-it("ZV67: A project list recorded for an earlier press is sent by anyone but an organization owner without its owner marker", () => {
-  const recorded = [
-    { clientUserId: "cu-ada", roleCode: "OWNER" },
-    { clientUserId: "cu-bo", roleCode: "ADMIN" },
-  ];
-  const withoutOwner = [{ clientUserId: "cu-bo", roleCode: "ADMIN" }];
-  expect(grantsWritableBy(recorded, "OWNER")).toEqual(recorded);
-  expect(grantsWritableBy(recorded, "ADMIN")).toEqual(withoutOwner);
-  expect(grantsWritableBy(recorded, undefined)).toEqual(withoutOwner);
 });
 
 // witness: packages/client-runtime/src/zerops/projectAccess.ts | if (roleCode === null) return list.filter((entry) => entry.clientUserId !== clientUserId); → if (roleCode === null) return list;

@@ -194,7 +194,6 @@ const QUINN_INTENT: NonNullable<MenuMate["intent"]> = {
   automated: false,
   placement: { role: "dev", name: "Quinn", chief: false },
   location: null,
-  userRoles: [],
 };
 
 /** Quinn's open birth as HQ's navigation sends it; its project once HQ names one. */

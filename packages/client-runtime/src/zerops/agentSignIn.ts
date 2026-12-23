@@ -157,7 +157,7 @@ const isAgentId = (value: string): value is ZeropsAgentId =>
   (AGENT_ORDER as ReadonlyArray<string>).includes(value);
 
 /**
- * The project's usual agent: the one its other Mates are signed in with (`agentSelection.ts`, one
+ * The project's usual agent: the one its other Mates are signed in with (`applicationAgents`, one
  * list per Mate). Where they use both, the one more of them use; a tie goes to the first in the
  * agents' own order. `null` where none of them is signed in with anything.
  */

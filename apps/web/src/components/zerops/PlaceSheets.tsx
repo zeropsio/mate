@@ -313,7 +313,6 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
                     kind="stage"
                     label="Who can open it"
                     look="names"
-                    onChange={KEEP}
                   />
                 ),
                 list: (
@@ -323,10 +322,9 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
                     kind="stage"
                     label="Who can open it"
                     look="chips"
-                    onChange={KEEP}
                   />
                 ),
-                changed: access.chosen !== null,
+                changed: access.chosen.length > 0,
               }}
               branchProblem={stageProblemAt(form.draft, form.problem) === "branch"}
               draft={form.draft}
@@ -393,6 +391,3 @@ export function StageSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
 
 /** A stopped run's press, back to its confirm with its answers kept. */
 const START_AGAIN = "Start again…";
-
-/** The access list's each change, already held by the sheet (`held`): nothing more to keep. */
-const KEEP = () => undefined;

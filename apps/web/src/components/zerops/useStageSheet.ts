@@ -50,7 +50,6 @@ import { useNowMs } from "~/zerops/useNowMs";
 import { useReleaseSheetReader } from "~/zerops/useReleaseSheet";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
 
-import { useDraftPeople } from "./projects/ProjectPeople";
 import type { StageSheet } from "./StageSheet";
 import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 import { useOperationPresses } from "~/zerops/useOperationPresses";
@@ -65,28 +64,25 @@ const NO_STANDING: HqOperationStanding = { kind: "none" };
  */
 const pressedStageAtom = Atom.family((_key: string) =>
   Atom.keepAlive(
-    Atom.make<{ readonly draft: StageDraft; readonly chosen: Grants | null } | undefined>(
+    Atom.make<{ readonly draft: StageDraft; readonly chosen: AccessHeld["chosen"] } | undefined>(
       undefined,
     ),
   ),
 );
-import {
-  PEOPLE_UNREADABLE,
-  proposedEnvironmentName,
-  READING_PEOPLE,
-} from "./ZeropsEnvironmentCreationDialog.logic";
+import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
+import type { AccessHeld } from "./projects/ProjectAccessChips";
+
+const NO_CHANGES: AccessHeld["chosen"] = [];
 
 /**
  * What the Stage sheet reads of the project: its inventory entry and
- * flow, what HQ offers to add, the people the Stage gets, its setup file, the operation HQ runs on
+ * flow, what HQ offers to add, its setup file, the operation HQ runs on
  * the application while it is under way, and the account's one creation every Stage starts through.
  */
 export function useSheetProject(groupId: string) {
   const entry = useProjectInventoryEntry(groupId);
   const flow = useCompactProjectFlows(useMemo(() => [groupId], [groupId])).flows.get(groupId);
   const offers = useEnvironmentOffers()(groupId);
-  // The Stage gets the project's people at their level there, as the project's own form gives it.
-  const people = useDraftPeople(groupId, "stage");
   const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "stage", enabled: true });
   // Each place's own creation (`application.places`); the application's own operation only for
   // its rename or deletion, which holds every Stage's press.
@@ -102,7 +98,7 @@ export function useSheetProject(groupId: string) {
     { act: "add-stage" },
   );
   const create = useEnvironmentCreation();
-  return { entry, flow, offers, people, recipe, places, running, create };
+  return { entry, flow, offers, recipe, places, running, create };
 }
 
 type SheetProject = ReturnType<typeof useSheetProject>;
@@ -118,7 +114,6 @@ function stageMateFace(
   );
   return { tint, shape: MATE_SHAPE_OF_TINT[tint] };
 }
-type Grants = Extract<SheetProject["people"], { kind: "ready" }>["userRoles"];
 
 /** The Zerops project a Stage's press makes: its name from the project's and the Stage's. */
 function stageProjectName(
@@ -136,12 +131,11 @@ function stageProjectName(
 function stageCreation(
   { group, environments }: NonNullable<SheetProject["entry"]>,
   tier: NonNullable<SheetProject["recipe"]["tier"]>,
-  userRoles: Grants,
+  accessChanges: AccessHeld["chosen"],
   draft: StageDraft,
 ): Parameters<SheetProject["create"]>[0] {
   return {
     group,
-    environments: environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
     role: "stage",
     choice: {
       name: stageProjectName({ group, environments }, draft),
@@ -149,7 +143,7 @@ function stageCreation(
       withAgent: draft.ownMate,
       ...(draft.ownMate ? { face: stageMateFace(environments, draft.name) } : {}),
       recipe: tier,
-      userRoles,
+      accessChanges,
       stage: stageStartOf(draft),
     },
   };
@@ -184,7 +178,7 @@ type StagePress =
  * to show, whichever device pressed it; else such a run is another Stage's and holds the press.
  */
 export function useStageSheet(groupId: string, follows: boolean | string = false) {
-  const { entry, flow, offers, people, recipe, places, running, create } = useSheetProject(groupId);
+  const { entry, flow, offers, recipe, places, running, create } = useSheetProject(groupId);
   const now = useNowMs();
   const { personOf, readerAt } = useReleaseSheetReader();
   const reader = readerAt(now);
@@ -196,8 +190,8 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   // Until typed, it is the next free `Stage` name from main on every push: a real name, kept as is.
   const [edited, setDraft] = useState<StageDraft | undefined>(undefined);
   const [tried, setTried] = useState(false);
-  // Who can open it, as changed in the sheet; until changed, the project's people at their level.
-  const [chosen, choose] = useState<Grants | null>(null);
+  // Whose access to it was changed in the sheet; `null` before anything was.
+  const [chosen, choose] = useState<AccessHeld["chosen"] | null>(null);
   // Every environment's name, and those being created beside it (HQ: environment_name_taken).
   const { naming } = useEnvironmentCreationActivity();
   const taken = [
@@ -239,7 +233,7 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   // After a stop, what was pressed on this device; else the next free `Stage` from main.
   const again = stopped === undefined ? undefined : lastPressed;
   const draft = edited ?? again?.draft ?? { ...NEW_STAGE_DRAFT, name: newStageName(taken, stages) };
-  const grants = chosen ?? again?.chosen ?? null;
+  const changes = chosen ?? again?.chosen ?? NO_CHANGES;
   const problem = stageDraftProblem(draft, taken);
   const done = press.kind === "started" && standing.kind === "none" && stages > press.stages;
   // The confirm holds its press until HQ's record shows the run, and no clock lets go of it: the
@@ -270,14 +264,7 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     // The project's rename or deletion refuses this start (`operation_in_flight`).
     otherSetup: running !== undefined && !going ? running : false,
     zeropsStage: offers?.zerops?.stage,
-    waits:
-      entry === undefined || flow === undefined
-        ? "Reading the project…"
-        : people.kind === "failed"
-          ? PEOPLE_UNREADABLE
-          : people.kind === "reading"
-            ? READING_PEOPLE
-            : undefined,
+    waits: entry === undefined || flow === undefined ? "Reading the project…" : undefined,
     refused: press.kind === "refused" ? press.reason : undefined,
     blocked:
       findings === undefined || findings.length === 0
@@ -290,16 +277,15 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
   /** The press: `true` once HQ took it, so its dialog closes and the row carries the run. */
   const add = async (): Promise<boolean> => {
     if (press.kind === "sending" || entry === undefined || recipe.tier === undefined) return false;
-    if (people.kind !== "ready") return false;
     setTried(true);
     if (problem !== undefined) return false;
     const before = standing.kind === "failed" ? standing.id : undefined;
     // What was pressed is what stays: the next free name moves on as the Stage it names arrives.
     setDraft(draft);
-    if (grants !== chosen) choose(grants);
-    keepPressed({ draft, chosen: grants });
+    if (changes !== chosen) choose(changes);
+    keepPressed({ draft, chosen: changes });
     setPress({ kind: "sending", at: now, before });
-    const run = await create(stageCreation(entry, recipe.tier, grants ?? people.userRoles, draft));
+    const run = await create(stageCreation(entry, recipe.tier, changes, draft));
     setPress(
       run.kind !== "refused"
         ? {
@@ -385,6 +371,6 @@ export function useStageSheet(groupId: string, follows: boolean | string = false
     /** The Continue and End of a set-up that waits: their words, hold and what HQ said of them. */
     waiting,
     form,
-    access: { chosen: grants, choose },
+    access: { chosen: changes, choose },
   };
 }

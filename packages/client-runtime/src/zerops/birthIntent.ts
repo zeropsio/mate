@@ -2,6 +2,8 @@ import { RecipeTier } from "@t3tools/shared/hqRecipe";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import type { AccessChange } from "./projectAccess.ts";
+
 /** The agents HQ accepts in a birth intent, in the container's presentation order. */
 export const BirthAgent = Schema.Literals([
   "claude-code",
@@ -36,10 +38,23 @@ const BirthIntentSchema = Schema.Struct({
     afterMerge: Schema.optionalKey(Schema.String),
   }),
   location: Schema.NullOr(Schema.String),
-  userRoles: Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),
+  /** Who its maker gave or took access by hand. A birth recorded before HQ decided who reaches a new
+   * project holds `userRoles`, the whole list, in its place: read by nobody. */
+  access: Schema.optionalKey(
+    Schema.Struct({
+      changes: Schema.Array(
+        Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.NullOr(Schema.String) }),
+      ),
+    }),
+  ),
 });
 
 export type BirthIntent = typeof BirthIntentSchema.Type;
+
+/** The plan a Create sends: one that always says what its maker changed of who reaches it. */
+export type AskedBirthIntent = BirthIntent & {
+  readonly access: { readonly changes: ReadonlyArray<AccessChange> };
+};
 
 const decode = Schema.decodeUnknownOption(BirthIntentSchema);
 

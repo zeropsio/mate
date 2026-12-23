@@ -20,6 +20,15 @@ export function newProjectButton(input: {
   return bot.length === 0 ? `Create ${what}` : `Create ${what} with ${bot}`;
 }
 
+/**
+ * Why Create waits on the places: they could not be read and none is known. A later read that
+ * fails keeps the places it had, and Create goes on with them.
+ */
+export const locationsError = (
+  status: "loading" | "ready" | "failed",
+  known: boolean,
+): string | null => (status === "failed" && !known ? "Couldn't load the locations." : null);
+
 /** The cities Zerops regions stand in, by the code a region's name ends with ("EU Central (prg1)"). */
 const REGION_CITIES: Readonly<Record<string, string>> = {
   prg1: "Prague",

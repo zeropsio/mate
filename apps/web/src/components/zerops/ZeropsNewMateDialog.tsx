@@ -41,7 +41,7 @@ import { useAppTaskSource, useOrgTaskSource } from "~/zerops/useTaskSourceSettin
 import { Dialog, DialogPopup } from "../ui/dialog";
 import { AddAutomatedMatesForm, type AddAutomatedMatesFormProps } from "./AddAutomatedMatesForm";
 import { automatedSourcesWords } from "./addAutomatedMates.logic";
-import { ProjectAccessDraft, useDraftPeople } from "./projects/ProjectPeople";
+import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { ProjectLimit } from "./ZeropsCreditForecast";
 import { ZeropsEnvironmentCreationDialog } from "./ZeropsEnvironmentCreationDialog";
 import { creationRecipe, recipeChangeView } from "./ZeropsEnvironmentCreationDialog.logic";
@@ -118,7 +118,6 @@ export function NewMateDialog({
   const dismiss = useNewMateDialog((state) => state.dismiss);
   const navigate = useNavigate();
   usePreloadMateViews();
-  const people = useDraftPeople(groupId, "mate");
 
   const addOffer = useAddMateOffer()(groupId);
   // Whether the organization holds the API key automated Mates run on: said in their dialog. An
@@ -126,7 +125,7 @@ export function NewMateDialog({
   // it is known before the dialog's first frame.
   const automatedKey = automatedKeyState(useOrgAiKeys(again?.automated === true).read.keys);
   if (project === undefined) return null;
-  const { group, environments } = project;
+  const { group } = project;
   const door = newMateDoor({
     groupName: group.name,
     recipe: recipe.state,
@@ -166,7 +165,6 @@ export function NewMateDialog({
       ask: {
         organizationId,
         creator: activeOrganization.membershipId,
-        creatorRole: activeOrganization.roleCode,
         birthId: id,
         name: group.name,
         botName: name,
@@ -189,7 +187,6 @@ export function NewMateDialog({
       run: (held) =>
         void create({
           group,
-          environments,
           role: "dev",
           choice,
           creationId: creationRunId(held),
@@ -225,7 +222,6 @@ export function NewMateDialog({
             forecast={forecast}
             groupId={group.groupId}
             groupName={group.name}
-            people={people}
             keyState={automatedKey}
             onCancel={dismiss}
             onCreate={(choice) => {
@@ -236,7 +232,6 @@ export function NewMateDialog({
                   face: mate.face,
                   withAgent: true,
                   recipe: choice.recipe,
-                  userRoles: choice.userRoles,
                   automated: true,
                 });
               dismiss();
@@ -264,20 +259,16 @@ export function NewMateDialog({
     <ProjectLimit organizationId={activeOrganization?.id ?? null}>
       {(forecast) => (
         <ZeropsEnvironmentCreationDialog
-          access={{
-            people,
-            draw: (onChange, mate = "", _onOpen, held) => (
-              <ProjectAccessDraft
-                addLabel="Add people to this Mate"
-                groupId={group.groupId}
-                held={held}
-                kind="mate"
-                label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
-                look="page"
-                onChange={onChange}
-              />
-            ),
-          }}
+          access={(held, mate = "") => (
+            <ProjectAccessDraft
+              addLabel="Add people to this Mate"
+              groupId={group.groupId}
+              held={held}
+              kind="mate"
+              label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
+              look="page"
+            />
+          )}
           {...(forecast === undefined ? {} : { forecast })}
           closed={closed}
           // The Mate's own name, its project's built from it: started over, the name it was asked with.
@@ -319,8 +310,8 @@ export function NewMateDialog({
 }
 
 /**
- * *Add automated Mates*, over whatever the person looks at: the project's sources, the limits on a
- * task and the project's people are read while it is open (`AddAutomatedMatesForm`).
+ * *Add automated Mates*, over whatever the person looks at: the project's sources and the limits on
+ * a task are read while it is open (`AddAutomatedMatesForm`).
  */
 function AutomatedMatesDialog({
   groupId,

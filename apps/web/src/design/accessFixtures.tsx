@@ -2,10 +2,11 @@
  * The organization's people for the creation harnesses' access sections (`NewProjectAccess`, as
  * the New project page and the add-Mate dialog draw it), and the section itself over them.
  */
-import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
-import { useEffect, useMemo, useState } from "react";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
+import { useMemo, useState } from "react";
 
 import {
+  draftChanged,
   draftChoose,
   draftNames,
   draftReach,
@@ -77,7 +78,6 @@ const DRAFT: Omit<DraftInput, "list" | "members"> = {
 
 /** *Project access* as the host draws it on the page (`NewProjectAccess`), from the fixtures. */
 export function HarnessAccess({
-  onChange,
   label = "Who gets access to this project",
   addLabel,
   shut,
@@ -87,13 +87,12 @@ export function HarnessAccess({
   names = false,
   alike = false,
 }: {
-  readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
   readonly addLabel?: string;
   /** The section shut: its one line (`ProjectAccessDraft`'s `line`). */
   readonly shut?: boolean | undefined;
-  /** The grants chosen when it opens. */
-  readonly initial?: ReadonlyArray<ProjectGrant>;
+  /** What was changed when it opens. */
+  readonly initial?: ReadonlyArray<AccessChange>;
   /** What was chosen, held by the form (`AccessHeld`), as the page's own section takes it. */
   readonly held?: AccessHeld | undefined;
   /** The people alone, under a heading of the form's own (`ProjectAccessDraft`'s `chips`). */
@@ -104,20 +103,18 @@ export function HarnessAccess({
   readonly alike?: boolean;
 }) {
   const members = alike ? ALIKE : ALL;
-  const [own, setOwn] = useState<ReadonlyArray<ProjectGrant>>(initial);
-  const list = held?.chosen ?? own;
-  const setList = (next: (held: ReadonlyArray<ProjectGrant>) => ReadonlyArray<ProjectGrant>) =>
-    held === undefined ? setOwn(next) : held.choose(next(list));
+  const [own, setOwn] = useState<ReadonlyArray<AccessChange>>(initial);
+  const changes = held === undefined || held.chosen.length === 0 ? own : held.chosen;
+  const choose = held?.choose ?? setOwn;
   const view = useMemo(
     () =>
       draftView({
         ...DRAFT,
         members: { known: true, status: "ready", refused: false, list: members },
-        list,
+        list: draftChanged([], changes),
       }),
-    [members, list],
+    [changes, members],
   );
-  useEffect(() => onChange(list), [list, onChange]);
   if (shut) return draftReach(view, "Acme s.r.o.");
   if (names) return draftNames(view);
   if (chips)
@@ -133,27 +130,28 @@ export function HarnessAccess({
   const summary =
     addLabel === undefined
       ? null
-      : draftSummary({ view, organization: "Acme s.r.o.", prefill: [], list });
+      : draftSummary({ view, organization: "Acme s.r.o.", changed: changes.length });
   return (
     <NewProjectAccess
       {...(addLabel === undefined ? {} : { addLabel })}
       label={label}
       marked={addLabel === undefined}
       onAdd={(picks) =>
-        setList((held) =>
+        choose(
           picks.reduce(
             (next, { candidate, level }) =>
-              draftChoose(next, members, candidate.clientUserId, level),
-            held,
+              draftChoose(next, [], members, candidate.clientUserId, level),
+            changes,
           ),
         )
       }
       onChoose={(person, choice) => {
         const change = person.change;
         if (change === null) return;
-        setList((held) =>
+        choose(
           draftChoose(
-            held,
+            changes,
+            [],
             members,
             change.clientUserId,
             choice === "withdraw" ? "remove" : choice,

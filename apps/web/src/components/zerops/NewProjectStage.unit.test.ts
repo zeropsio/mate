@@ -1,4 +1,4 @@
-import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import { act, createElement } from "react";
 import { create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
@@ -40,7 +40,7 @@ function stage(more: Partial<NewProjectFormInput> = {}) {
     creating: false,
     names: { check: () => ({ kind: "ok" }), opensKeptCode: () => false },
     onCreate: () => undefined,
-    access: (_onChange, _mate, _onOpen, held) => {
+    access: (held) => {
       given.held = held;
       return createElement("output", null, "access");
     },
@@ -64,9 +64,9 @@ function stage(more: Partial<NewProjectFormInput> = {}) {
   return { given, press, submit, startDisabled, root };
 }
 
-const developerHidden: ReadonlyArray<ProjectGrant> = [];
+const developerHidden: ReadonlyArray<AccessChange> = [];
 
-// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | !open, form.accessHeld) → !open, undefined)
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | form.accessHeld, undefined, → { chosen: [], choose: () => undefined }, undefined,
 it("MN-ACCESS-KEPT: Who a person chose in New project's access stays chosen through the Mate's edit, whether it is cancelled or saved; breaks: a Developer hidden before editing the Mate is given access again", () => {
   const page = stage();
   act(() => page.given.held?.choose(developerHidden));

@@ -1,9 +1,5 @@
 import { randomUUID } from "~/lib/utils";
-import {
-  ownerAtAdd,
-  withProjectGrant,
-  type ProjectGrant,
-} from "@t3tools/client-runtime/zerops/projectAccess";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 /**
  * Stands one environment up in a group — a Mate, a stage or a production — from whatever surface
  * asked for it: the New Mate dialog over any view (`ZeropsNewMateHost`), the projects page's own
@@ -27,7 +23,6 @@ import {
   type ZeropsCorePackage,
   type ZeropsMateFace,
 } from "@t3tools/client-runtime/zerops";
-import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { HqError, type HqEnvironmentStart } from "@t3tools/client-runtime/zerops/hq";
 import type { MatePersona } from "@t3tools/contracts";
@@ -45,7 +40,8 @@ import { Atom } from "effect/reactivity";
 import { useCallback, useContext } from "react";
 
 import { captureAccountLifetime } from "./accountLifetime";
-import { useReadGroupAgents } from "./groupAgents";
+import { accessShownNow, keepAccessShown } from "./accessGiven";
+import { useGroupAgents } from "./groupAgents";
 import { addedMateBirth } from "./mateBirths.logic";
 import { applicationPlacesAtom, useEnvironmentStarts } from "./useEnvironmentOperation";
 import { useZeropsSession } from "./ZeropsSessionProvider";
@@ -128,8 +124,8 @@ export interface EnvironmentCreationChoice {
   readonly recipe: EnvironmentRecipeChoice;
   /** The face its person picked: present for a Mate. */
   readonly face?: ZeropsMateFace;
-  /** Who reaches its project beyond their organization role, as chosen in the form. */
-  readonly userRoles?: ReadonlyArray<ProjectGrant>;
+  /** Whose access its maker changed by hand in the form; HQ reads everyone else's. */
+  readonly accessChanges?: ReadonlyArray<AccessChange>;
   /** The Zerops core package its project is born on; the Lightweight one (no monthly fee) where absent. */
   readonly corePackage?: ZeropsCorePackage;
   /** A Mate made automated (*Add automated Mates*): it takes tasks on the organization's key. */
@@ -143,8 +139,6 @@ export interface EnvironmentCreationChoice {
 /** One environment to stand up in a group, as the surface that asked for it knows it. */
 interface EnvironmentCreationRequest {
   readonly group: Pick<CanonicalGroup, "groupId" | "name">;
-  /** The group's environments, whose agents a new one offers the same of. */
-  readonly environments: ReadonlyArray<{ readonly item: ZeropsCandidate }>;
   readonly role: ZeropsEnvironmentRole;
   readonly choice: EnvironmentCreationChoice;
   /**
@@ -229,7 +223,7 @@ export function useEnvironmentCreation(): EnvironmentCreate {
   const starts = useEnvironmentStarts();
   const registry = useContext(RegistryContext);
 
-  const readGroupAgents = useReadGroupAgents();
+  const groupAgents = useGroupAgents();
 
   const submit = useCallback(
     async (request: EnvironmentCreationRequest): Promise<EnvironmentCreationRun> => {
@@ -240,15 +234,19 @@ export function useEnvironmentCreation(): EnvironmentCreate {
       const { name, shown } = environmentProjectName(role, group.name, choice.name);
       const kind = addedEnvironmentKind(role, choice.withAgent);
       if (name.length === 0) return { kind: "refused", reason: "An environment needs a name." };
+      // Read before anything is awaited: the dialog closes over the press.
+      const accessShown = accessShownNow(registry, group.groupId, {
+        name: shown,
+        maker: organization.membershipId,
+      });
 
       if (kind === "stage" || kind === "production") {
         const start: Omit<HqEnvironmentStart, "id"> = {
           tier: kind,
           create: {
             name,
-            // Who reaches it beyond their organization role, as its creator chose: no environment
-            // without a Mate marks its creator its owner.
-            access: choice.userRoles ?? [],
+            // Whose access its maker changed by hand: HQ reads everyone else from Zerops.
+            access: { changes: choice.accessChanges ?? [] },
             ...(choice.corePackage === undefined ? {} : { corePackage: choice.corePackage }),
           },
           ...(kind === "stage" ? choice.stage : undefined),
@@ -266,22 +264,14 @@ export function useEnvironmentCreation(): EnvironmentCreate {
               : {}),
           };
         }
-        return isCurrent() ? { kind: "started", operationId } : { kind: "refused", reason: null };
+        if (!isCurrent()) return { kind: "refused", reason: null };
+        keepAccessShown(registry, operationId, accessShown);
+        return { kind: "started", operationId };
       }
 
       // A Mate: one Create, which HQ runs whether this tab stays or not. Its steps are not run here.
-      // The agents a new Mate offers are its group's, read before anything is sent.
-      let agents: Awaited<ReturnType<typeof readGroupAgents>>;
-      try {
-        agents = await readGroupAgents(request.environments);
-      } catch (cause) {
-        return { kind: "refused", reason: zeropsErrorMessage(cause) };
-      }
-      if (!isCurrent()) return { kind: "refused", reason: null };
-      // A new project names no owner but its creator's choice: its creator is marked it, where they
-      // may (`ownerAtAdd`); Zerops marks a developer itself.
-      const owner = ownerAtAdd({ userRoles: choice.userRoles, adder: organization });
       const birthId = request.birthId ?? randomUUID();
+      keepAccessShown(registry, birthId, accessShown);
       try {
         const birth = addedMateBirth({
           groupId: group.groupId,
@@ -290,11 +280,8 @@ export function useEnvironmentCreation(): EnvironmentCreate {
           choice,
           projectName: name,
           displayName: shown,
-          agents,
-          userRoles:
-            owner === null
-              ? (choice.userRoles ?? [])
-              : withProjectGrant(choice.userRoles ?? [], owner, "OWNER"),
+          agents: groupAgents(group.groupId),
+          accessChanges: choice.accessChanges ?? [],
         });
         await operations.run(
           { kind: "create-birth", orgId: organization.id, id: birthId, ...birth },
@@ -311,7 +298,7 @@ export function useEnvironmentCreation(): EnvironmentCreate {
       }
       return { kind: "born", birthId };
     },
-    [activeOrganization, readGroupAgents, operations, starts],
+    [activeOrganization, groupAgents, operations, registry, starts],
   );
   // A production takes no Mate (`addedEnvironmentKind`): it is never born at HQ.
   const create = useCallback(

@@ -139,8 +139,8 @@ function StageDialog({ state }: { readonly state: State }) {
   return (
     <StageConfirm
       access={{
-        names: <HarnessAccess label="Who can open it" names onChange={noop} />,
-        list: <HarnessAccess chips label="Who can open it" onChange={noop} />,
+        names: <HarnessAccess label="Who can open it" names />,
+        list: <HarnessAccess chips label="Who can open it" />,
         changed: false,
         opened: state === "stage-access",
       }}

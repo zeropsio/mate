@@ -66,8 +66,8 @@ function AddStage({
       <DialogPopup showCloseButton={false}>
         <StageConfirm
           access={{
-            names: <HarnessAccess label="Who can open it" names onChange={noop} />,
-            list: <HarnessAccess chips label="Who can open it" onChange={noop} />,
+            names: <HarnessAccess label="Who can open it" names />,
+            list: <HarnessAccess chips label="Who can open it" />,
             changed: false,
             opened: access,
           }}

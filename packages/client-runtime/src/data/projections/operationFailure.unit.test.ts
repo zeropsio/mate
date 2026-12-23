@@ -60,6 +60,8 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "deploy_token_mint_failed",
     "deploy_token_keep_failed",
     "placed_or_production_taken",
+    "access_not_allowed",
+    "client_outdated",
     "environment_name_taken",
     "environment_not_found",
     "invalid_recipe",

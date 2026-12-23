@@ -100,7 +100,7 @@ it("ZV99: HQ's door, creating or deleting a birth, a Mate's hand-over, a Continu
           automated: false,
           placement: { role: "dev", name: "dev", chief: false },
           location: null,
-          userRoles: [],
+          access: { changes: [] },
         },
       }),
     (hq: HqApi) => hq.handOver("p1", { id: "op-hand", ownerUserId: "user-bob" }),
@@ -483,7 +483,7 @@ itEffect.effect(
             automated: false,
             placement: { role: "stage", name: "stage", chief: false },
             location: null,
-            userRoles: [],
+            access: { changes: [] },
           },
         }),
       ).toEqual(["POST /api/births"]);

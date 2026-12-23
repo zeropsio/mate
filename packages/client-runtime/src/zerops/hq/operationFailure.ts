@@ -188,6 +188,14 @@ const HQ_STOPPED = new Map<string, string>([
     "placed_or_production_taken",
     "The project is already placed, or this application already has a production.",
   ],
+  [
+    "access_not_allowed",
+    "You changed the access of someone only an organization owner may change. Start again without that change.",
+  ],
+  [
+    "client_outdated",
+    "This page was open since before an update of Mate, so nothing was created. Start again.",
+  ],
   ["environment_name_taken", "This application already has an environment with that name."],
   ["environment_not_found", "HQ could no longer find the environment."],
   ["invalid_recipe", "HQ could not use the recipe to set up the environment."],

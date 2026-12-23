@@ -59,6 +59,7 @@ import { AccessOperationRow } from "../../settings/AccessOperationRow";
 import { NO_ACCOUNT_LINE } from "../../settings/teamSettings.logic";
 
 import {
+  draftChanged,
   draftChoose,
   draftPeople,
   draftNames,
@@ -66,7 +67,6 @@ import {
   draftShown,
   draftSpeaks,
   draftSummary,
-  type DraftPeople,
 } from "./accessDraft.logic";
 import {
   ADD_TROUBLE,
@@ -76,6 +76,7 @@ import {
   type AccessHeld,
   type AccessPick,
 } from "./ProjectAccessChips";
+import { useDrawnAccess } from "~/zerops/accessGiven";
 import { NewProjectAccess } from "./NewProjectAccess";
 import { useHiddenEnvironments } from "./ReadAccessRequests";
 import {
@@ -689,37 +690,14 @@ function useDraftInput(groupId: string | null, kind: RoleProjectKind) {
 }
 
 /**
- * The people a new environment of the app gets without asking: everyone who reaches the app now,
- * at their level there (`draftPeople`) — what a creation that asks nothing sends.
- */
-export function useDraftPeople(groupId: string, kind: RoleProjectKind): DraftPeople {
-  const { input, people } = useDraftInput(groupId, kind);
-  const retryDetail = useAccountDataOptional()?.retryDetail;
-  const clientId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
-  return useMemo(() => {
-    if (people.kind !== "failed" || retryDetail === undefined) return people;
-    // Only the reads that failed are asked again: the members, and each project whose grants did.
-    const again = () => {
-      if (!input.members.known && clientId !== null)
-        retryDetail({ family: "organizationMembers", ownerId: clientId });
-      for (const { projectId } of input.app.projects)
-        if (input.app.grants[projectId]?.status === "failed")
-          retryDetail({ family: "project", listing: "project", ownerId: projectId });
-    };
-    return { kind: "failed", again };
-  }, [clientId, input, people, retryDetail]);
-}
-
-/**
  * A new project's access, before it exists: its creator pinned, then everyone it will reach, the
  * app's people prefilled, under the form's name for it — drawn only where someone besides the
- * creator is in it or can be added (`draftSpeaks`). Says each change to `onChange` as the list the
- * creation sends.
+ * creator is in it or can be added (`draftSpeaks`). What the person changes
+ * the form holds (`held`) and the creation sends; the people it starts from are drawn only.
  */
 export function ProjectAccessDraft({
   groupId,
   kind,
-  onChange,
   label,
   look = "fold",
   addLabel,
@@ -728,7 +706,6 @@ export function ProjectAccessDraft({
   /** The app it is made in; `null` for a brand new app. */
   readonly groupId: string | null;
   readonly kind: RoleProjectKind;
-  readonly onChange: (userRoles: ReadonlyArray<ProjectGrant>) => void;
   /** What the creation form names the section: "Project access", "Who can work with this Mate". */
   readonly label: string;
   /** `fold`: one line opening the chips (a creation dialog); `page`: the New project page's
@@ -739,24 +716,21 @@ export function ProjectAccessDraft({
   readonly look?: "fold" | "page" | "settings" | "line" | "chips" | "names";
   /** The page look's *Add people* words (`NewProjectAccess`). */
   readonly addLabel?: string;
-  /** What was chosen, held by the form above it (`AccessHeld`); absent, held here. */
-  readonly held?: AccessHeld | undefined;
+  /** Whose access the person changed, held by the form above it (`AccessHeld`). */
+  readonly held: AccessHeld;
 }) {
   const { base, input, people } = useDraftInput(groupId, kind);
   const organization = useZeropsSessionOptional()?.activeOrganization?.name ?? null;
-  const [own, setOwn] = useState<ReadonlyArray<ProjectGrant> | null>(null);
-  const chosen = held === undefined ? own : held.chosen;
-  const setChosen = held === undefined ? setOwn : held.choose;
-  // Read again under a draft on screen, the people stand as last read; the creation waits.
+  const { chosen, choose: setChosen } = held;
+  // Read again under a draft on screen, the people stand as last read.
   const [prefill, setPrefill] = useState<ReadonlyArray<ProjectGrant> | null>(null);
   if (people.kind === "ready" && people.userRoles !== prefill) setPrefill(people.userRoles);
-  const begun = chosen ?? prefill;
-  const list = begun ?? NO_GRANTS;
+  const begun = useMemo(
+    () => (prefill === null ? null : draftChanged(prefill, chosen)),
+    [prefill, chosen],
+  );
   const view = useMemo(() => draftShown(input, people, begun), [input, people, begun]);
-
-  useEffect(() => {
-    onChange(list);
-  }, [list, onChange]);
+  useDrawnAccess(groupId, view);
 
   const choose = useCallback(
     (person: ProjectPerson, choice: AccessChoice) => {
@@ -764,25 +738,32 @@ export function ProjectAccessDraft({
       if (change === null) return;
       setChosen(
         draftChoose(
-          list,
+          chosen,
+          prefill ?? NO_GRANTS,
           base.members.list,
           change.clientUserId,
           choice === "withdraw" ? "remove" : choice,
         ),
       );
     },
-    [base.members.list, list],
+    [base.members.list, chosen, prefill, setChosen],
   );
   const add = useCallback(
     (picks: ReadonlyArray<AccessPick>) =>
       setChosen(
         picks.reduce(
           (next, { candidate, level }) =>
-            draftChoose(next, base.members.list, candidate.clientUserId, level),
-          list,
+            draftChoose(
+              next,
+              prefill ?? NO_GRANTS,
+              base.members.list,
+              candidate.clientUserId,
+              level,
+            ),
+          chosen,
         ),
       ),
-    [base.members.list, list],
+    [base.members.list, chosen, prefill, setChosen],
   );
   if (look === "line")
     return view.kind === "reading" ? (
@@ -793,6 +774,8 @@ export function ProjectAccessDraft({
   if (look === "names")
     return view.kind === "reading" ? (
       <Skeleton className="h-4 w-48 max-w-full" />
+    ) : view.kind === "unreadable" ? (
+      view.line
     ) : (
       draftNames(view)
     );
@@ -800,7 +783,7 @@ export function ProjectAccessDraft({
   if (!draftSpeaks(view)) return null;
   // Said in one line, the chips opened only to change it (`AccessDraftFold`); drawn open only
   // while the people are still read or unreadable.
-  const summary = draftSummary({ view, organization, prefill, list });
+  const summary = draftSummary({ view, organization, changed: chosen.length });
   if (look === "chips")
     return (
       <ProjectAccessChips heading={false} label={label} onAdd={add} onChoose={choose} view={view} />

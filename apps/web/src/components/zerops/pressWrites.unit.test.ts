@@ -20,7 +20,7 @@ it("MN64: A stage added with its own Mate is created in the card's application a
       projectName: "Shop - Stage",
       displayName: "Stage",
       agents: [],
-      userRoles: [],
+      accessChanges: [],
     });
     return [birth.appId, birth.intent.placement];
   };
@@ -64,7 +64,7 @@ it("MN140: Adding a Mate from a tier sends its recipe revision and none of the t
     projectName: "Shop - Echo",
     displayName: "Echo",
     agents: ["codex"],
-    userRoles: [],
+    accessChanges: [],
   });
   await expect(api.createBirth({ id: "birth-1", ...birth })).rejects.toMatchObject({
     reason: "recipe_declares_zcp",
@@ -87,7 +87,7 @@ it("MN140: Adding a Mate from a tier sends its recipe revision and none of the t
           automated: false,
           placement: { role: "dev", name: "Echo", chief: false },
           location: null,
-          userRoles: [],
+          access: { changes: [] },
         },
         accessToken: "person-token",
         expiresAt,

@@ -1,6 +1,6 @@
 /**
  * The sampled sources as a screen reads them (`families/{organizationMembers,
- * organizationLocations,serviceAgents}.ts`): the owner's value once a read answered it, shown under
+ * organizationLocations}.ts`): the owner's value once a read answered it, shown under
  * every read again, and the stream's own word on whether a read is under way, failed or refused —
  * never the absence of data.
  *
@@ -9,7 +9,6 @@
 import { locationsScope } from "../families/organizationLocations.ts";
 import { memberRolesScope } from "../families/memberProjectRoles.ts";
 import { membersScope } from "../families/organizationMembers.ts";
-import { agentsScope } from "../families/serviceAgents.ts";
 import { typeLimitsScope } from "../families/serviceTypeLimits.ts";
 import type { Coverage, Family, FamilyValues, PublicRead, ScopeKey, StreamKey } from "../model.ts";
 import { streamTrouble, type StreamState } from "../streamMachine.ts";
@@ -134,23 +133,6 @@ export const organizationLocations: Projection<string, LocationsRead> = {
     );
     return { ...standing, locations: value ?? NO_LOCATIONS };
   },
-  equals: sameValue,
-};
-
-/** The agents each of these Mates' services is signed in with, by service id. */
-export const servicesAgents: Projection<
-  { readonly orgId: string; readonly serviceIds: ReadonlyArray<string> },
-  Readonly<Record<string, SampledRead<FamilyValues["serviceAgents"]>>>
-> = {
-  name: "servicesAgents",
-  keyOf: ({ orgId, serviceIds }) => `${orgId}/${serviceIds.join(",")}`,
-  derive: (read, { orgId, serviceIds }) =>
-    Object.fromEntries(
-      serviceIds.map((serviceId) => [
-        serviceId,
-        sampledRead(read, "serviceAgents", agentsScope(orgId, serviceId), serviceId),
-      ]),
-    ),
   equals: sameValue,
 };
 

@@ -9,7 +9,7 @@ import { useCallback } from "react";
 
 import { randomUUID } from "~/lib/utils";
 import { HQ_UNFOLLOWED, useAccountOperations } from "./accountOperations";
-import { useReadGroupAgents } from "./groupAgents";
+import { useGroupAgents } from "./groupAgents";
 import { mateSetUpBirth } from "./mateBirths.logic";
 import { useZeropsSession } from "./ZeropsSessionProvider";
 
@@ -43,7 +43,7 @@ export function useCreateMateBirth(input: {
   readonly groups: GroupsOf;
 }): (candidate: ZeropsCandidate, isCurrent: () => boolean) => Promise<boolean> {
   const { activeOrganization } = useZeropsSession();
-  const readGroupAgents = useReadGroupAgents();
+  const groupAgents = useGroupAgents();
   const send = useSendMateSetUp();
   const { candidates, groups } = input;
   return useCallback(
@@ -53,23 +53,19 @@ export function useCreateMateBirth(input: {
       const group = groups.find((entry) =>
         entry.environments.some(({ item }) => item?.project.id === projectId),
       );
-      const agents =
-        group === undefined
-          ? []
-          : await readGroupAgents(
-              group.environments.flatMap(({ item }) => (item === undefined ? [] : [{ item }])),
-            );
+      const appId = group?.group.groupId ?? candidate.project.hq?.appId ?? undefined;
+      const agents = groupAgents(appId);
       if (!isCurrent()) return false;
       await send(activeOrganization.id, {
         id: randomUUID(),
         project: candidate.project,
         candidates,
-        appId: group?.group.groupId ?? candidate.project.hq?.appId ?? undefined,
+        appId,
         agents,
         owner: ownerAtAdd({ userRoles: candidate.project.userRoles, adder: activeOrganization }),
       });
       return true;
     },
-    [activeOrganization, candidates, groups, readGroupAgents, send],
+    [activeOrganization, candidates, groupAgents, groups, send],
   );
 }

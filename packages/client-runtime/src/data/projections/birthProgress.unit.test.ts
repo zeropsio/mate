@@ -27,7 +27,6 @@ const plan = {
   automated: false,
   placement: { role: "dev", name: "Ada", chief: false },
   location: null,
-  userRoles: [],
 };
 const failedAt = "2026-11-05T10:00:00.000Z";
 const acceptedAt = "2026-11-19T10:00:00.000Z";

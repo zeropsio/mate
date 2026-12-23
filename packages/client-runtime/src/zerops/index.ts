@@ -71,7 +71,6 @@ export {
   type RecipeRuntime,
   type RecipeTier,
 } from "./recipeTier.ts";
-export { unionAgents } from "./agentSelection.ts";
 export {
   isGenericPlatformError,
   projectCreationOutcome,
@@ -87,7 +86,12 @@ export {
   summarizeEnvironmentServices,
   type ZeropsEnvironmentServices,
 } from "./environmentSummary.ts";
-export { readBirthIntent, type BirthAgent, type BirthIntent } from "./birthIntent.ts";
+export {
+  BirthAgent,
+  readBirthIntent,
+  type AskedBirthIntent,
+  type BirthIntent,
+} from "./birthIntent.ts";
 export { mateShapeOf, mateTintOf, newMateTint, recordedMateFace } from "./mateTints.ts";
 export {
   resolvePrimaryConversation,

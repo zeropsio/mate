@@ -76,7 +76,7 @@ export const HqGithubReadInstallation = Schema.Struct({
   addedBy: Schema.NullOr(Schema.String),
   /**
    * GitHub granted the app repository creation (or administration) at write on this account, so
-   * HQ can create a repository there (`POST …/remote/app/new`).
+   * HQ can create a repository there (`POST …/connects`).
    */
   createsRepositories: Schema.Boolean,
 });

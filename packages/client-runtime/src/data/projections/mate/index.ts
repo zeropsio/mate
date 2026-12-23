@@ -47,6 +47,9 @@ import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "./mateSignIn.ts";
 import { mateSignInNeeded, mateSignInWaitsOnViewer } from "../../../zerops/mateSignIn.ts";
+import { usualAgentOf } from "../../../zerops/agentSignIn.ts";
+import { BirthAgent } from "../../../zerops/birthIntent.ts";
+import { placedInApplication } from "../hqNavigation.ts";
 import { mateMomentOf } from "./mateMoment.ts";
 import { projectServices } from "../services.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
@@ -743,6 +746,64 @@ export const mateSigners: Projection<MateProjectKey, MatePartsValue["signedInNow
   keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
   equals: sameValue,
   derive: mateSignersOf,
+};
+
+/** The agents an application's Mates are signed in with. */
+export interface ApplicationAgents {
+  /** Each Mate's own by project id; a Mate HQ has not told of yet has none here. */
+  readonly byMate: Readonly<Record<string, ReadonlyArray<BirthAgent>>>;
+  /** HQ has told of every one of its Mates. */
+  readonly read: boolean;
+}
+
+/**
+ * Facts: `mate.signIn`'s signers. Question: which agents is each Mate of this application signed in
+ * with by a person, as HQ says it (`signedInNow`; an API key is nobody's sign-in)? Demand: navigation.
+ */
+export const applicationAgents: Projection<MateTakersKey, ApplicationAgents> = {
+  name: "applicationAgents",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { orgId, appId }) => {
+    const byMate: Record<string, ReadonlyArray<BirthAgent>> = {};
+    let told = read.coverage(placementsScope(orgId)) === "complete";
+    for (const { projectId, placement } of placedInApplication(read, orgId, appId)) {
+      if (placement.mate == null) continue;
+      const parts = read.fact("mateParts", projectId);
+      if (parts.kind !== "known") {
+        told = false;
+        continue;
+      }
+      const signers = parts.value.signedInNow ?? {};
+      byMate[projectId] = BirthAgent.literals.filter((agent) => signers[agent] !== undefined);
+    }
+    return { byMate, read: told };
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `applicationAgents`. Question: which agent do the other Mates of this Mate's application
+ * use most, and is that settled? A project HQ places in no application has none. Demand: navigation.
+ */
+export const usualAgent: Projection<
+  MateProjectKey,
+  { readonly usual: ZeropsAgentId | null; readonly settled: boolean }
+> = {
+  name: "usualAgent",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, { orgId, projectId }) => {
+    const placement = read.fact("placement", projectId);
+    if (placement.kind !== "known")
+      return { usual: null, settled: read.coverage(placementsScope(orgId)) === "complete" };
+    const { appId } = placement.value;
+    if (appId == null) return { usual: null, settled: true };
+    const { byMate, read: settled } = read.derived(applicationAgents, { orgId, appId });
+    const others = Object.entries(byMate).flatMap(([id, agents]) =>
+      id === projectId ? [] : [agents],
+    );
+    return { usual: usualAgentOf(others), settled };
+  },
+  equals: sameValue,
 };
 
 /** What the reader may do on a Mate. */

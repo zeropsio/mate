@@ -421,11 +421,7 @@ function useCandidateRead(
   return { listing, wholeForPerson, isLoading, error: inventory?.error ?? null, refresh };
 }
 
-/**
- * The names the active organization's Mates go by, and whether its project list is read whole
- * (`takenBotNamesAtom`): judged as soon as that list is known, never waiting on any project's
- * services or its admission.
- */
+/** The names the active organization's Mates go by, known with HQ's structure (`takenBotNamesAtom`). */
 export function useTakenBotNames(): TakenBotNames {
   return useAtomValue(takenBotNamesAtom);
 }

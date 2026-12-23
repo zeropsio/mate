@@ -22,12 +22,7 @@ import { problemSaid, problemsFix } from "@t3tools/client-runtime/zerops/hq";
 import { useMemo, useState } from "react";
 
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
-import {
-  PEOPLE_UNREADABLE,
-  proposedEnvironmentName,
-  READING_PEOPLE,
-} from "./ZeropsEnvironmentCreationDialog.logic";
-import { useDraftPeople } from "./projects/ProjectPeople";
+import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { outsideAddressOf } from "./project/outsideProduction.logic";
 import { randomUUID } from "~/lib/utils";
 
@@ -134,8 +129,6 @@ export function usePutLiveSheet(groupId: string) {
     [groupId, environmentFacts, flow],
   );
   const offers = useEnvironmentOffers()(groupId);
-  // Production gets the project's people at their level there, as the project's own form gives it.
-  const people = useDraftPeople(groupId, "production");
   const recipe = useZeropsGroupRecipe({ appId: groupId, tier: "production", enabled: true });
   const operation = useAtomValue(applicationOperationAtom(groupId));
   const operations = useAccountOperations();
@@ -240,16 +233,12 @@ export function usePutLiveSheet(groupId: string) {
               ? READING_WHAT_GOES_LIVE
               : release?.groupHead === undefined || release.entries.length === 0
                 ? NOTHING_ON_MAIN
-                : people.kind === "failed"
-                  ? PEOPLE_UNREADABLE
-                  : people.kind === "reading"
-                    ? READING_PEOPLE
-                    : press.kind === "uncertain" ||
-                        (press.kind === "refused" &&
-                          press.problems === undefined &&
-                          press.moved !== true)
-                      ? press.reason
-                      : undefined;
+                : press.kind === "uncertain" ||
+                    (press.kind === "refused" &&
+                      press.problems === undefined &&
+                      press.moved !== true)
+                  ? press.reason
+                  : undefined;
   // Read once what main holds is: no head, or none of its entries merged.
   const nothingMerged =
     work.answer !== undefined &&
@@ -311,7 +300,7 @@ export function usePutLiveSheet(groupId: string) {
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
-    if (people.kind !== "ready" || release?.groupHead === undefined) return;
+    if (release?.groupHead === undefined) return;
     const { group, environments: members } = entry;
     const intent: PutLiveIntent =
       press.kind === "uncertain"
@@ -330,7 +319,8 @@ export function usePutLiveSheet(groupId: string) {
                     item === undefined ? [] : [item.project.name],
                   ),
                 }),
-                access: people.userRoles,
+                // Asked of nobody here: HQ reads who reaches the app as it starts.
+                access: { changes: [] },
                 ...(shape === undefined ? {} : { corePackage: putLiveCorePackage(shape) }),
               },
               release: {

@@ -303,17 +303,9 @@ export const candidateListingWholeAtom = Atom.make((get): boolean => {
   return roster.projects.every((project) => shown.has(project.id) || neverSeen(project.id));
 }).pipe(Atom.withLabel("zerops:candidate-listing-whole"));
 
-/**
- * The names the active organization's Mates go by (`takenBotNames`), read off its project list
- * where HQ places each: a project the grant has not verified yet, or that this account may not
- * open, still holds its name, and no project's services need reading. Complete only as the list
- * is, with HQ's structure answered (`takenBotNames`), so a name missing from it is never called
- * free while it may still be there; nothing while the account's access lapses.
- */
+/** The names the active organization's Mates go by, from HQ's placements alone (`takenBotNames`). */
 export const takenBotNamesAtom = Atom.make((get): TakenBotNames =>
-  takenBotNames(get(shownListingAtom).listing, {
-    structureKnown: get(hqPlacementsAtom) !== null,
-  }),
+  takenBotNames(get(hqPlacementsAtom)),
 ).pipe(Atom.withLabel("zerops:taken-bot-names"));
 
 /**

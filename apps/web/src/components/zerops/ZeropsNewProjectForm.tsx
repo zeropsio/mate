@@ -10,7 +10,7 @@
 import { FoldButton } from "~/components/ui/opens";
 import type { LocationChoice, ProjectNameCheck } from "@t3tools/client-runtime/data";
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
-import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { InfoIcon, MapPinIcon, ServerIcon, ZapIcon } from "lucide-react";
@@ -54,8 +54,8 @@ export interface NewProjectChoice {
   readonly name: string;
   readonly botName: string;
   readonly face: ZeropsMateFace;
-  /** Who reaches its first Mate's project beyond their organization role, as chosen here. */
-  readonly userRoles?: ReadonlyArray<ProjectGrant>;
+  /** Whose access to its first Mate's project the person changed here. */
+  readonly accessChanges?: ReadonlyArray<AccessChange>;
 }
 
 /** What a New project form is given: its host's reads, and what Create hands over to. */
@@ -88,7 +88,7 @@ export interface NewProjectFormInput {
         readonly reason: string;
         readonly field: CreateRefusalField;
         /** What was asked: the press waits for something else. */
-        readonly asked: Pick<NewProjectAsk, "name" | "botName" | "face" | "userRoles">;
+        readonly asked: Pick<NewProjectAsk, "name" | "botName" | "face" | "accessChanges">;
       }
     | undefined;
   /** A Create that ended, with a way back to the form when HQ refused it for certain. */
@@ -149,8 +149,7 @@ export interface NewProjectForm {
   /** Create was pressed while the Mates' names are unread: it waits on them, saying so. */
   readonly checking: boolean;
   readonly press: () => void;
-  readonly setUserRoles: (roles: ReadonlyArray<ProjectGrant>) => void;
-  /** Who the person chose in *Project access*, kept here so the Mate's edit, which takes the
+  /** Whose access the person changed in *Project access*, kept here so the Mate's edit, which takes the
    * section off the page, does not forget it. */
   readonly accessHeld: AccessHeld;
 }
@@ -171,8 +170,7 @@ export function useNewProjectForm(
     ended,
   } = input;
   const [name, setName] = useState("");
-  const [userRoles, setUserRoles] = useState<ReadonlyArray<ProjectGrant>>([]);
-  const [accessChosen, setAccessChosen] = useState<ReadonlyArray<ProjectGrant> | null>(null);
+  const [accessChosen, setAccessChosen] = useState<ReadonlyArray<AccessChange>>([]);
   const accessHeld = useMemo(
     () => ({ chosen: accessChosen, choose: setAccessChosen }),
     [accessChosen],
@@ -222,7 +220,9 @@ export function useNewProjectForm(
       ? undefined
       : {
           name: refusal.field === "name" && name.trim() === refusal.asked.name,
-          people: refusal.field === "people" && sameValue(userRoles, refusal.asked.userRoles ?? []),
+          people:
+            refusal.field === "people" &&
+            sameValue(accessChosen, refusal.asked.accessChanges ?? []),
           mate:
             refusal.field === "mate" &&
             called === refusal.asked.botName &&
@@ -283,7 +283,7 @@ export function useNewProjectForm(
       name: name.trim(),
       botName: called,
       face,
-      ...(userRoles.length === 0 ? {} : { userRoles }),
+      ...(accessChosen.length === 0 ? {} : { accessChanges: accessChosen }),
     });
   const press = () => {
     if (creating || closed !== undefined) return;
@@ -343,7 +343,6 @@ export function useNewProjectForm(
     held,
     checking: mate.checking,
     press,
-    setUserRoles,
     accessHeld,
   };
 }
@@ -622,7 +621,7 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
         )}
         {access === undefined ? null : (
           <div className={open ? undefined : "sm:whitespace-nowrap"}>
-            {access(form.setUserRoles, undefined, !open, form.accessHeld)}
+            {access(form.accessHeld, undefined, !open)}
           </div>
         )}
       </div>

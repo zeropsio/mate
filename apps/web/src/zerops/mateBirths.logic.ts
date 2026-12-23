@@ -8,11 +8,11 @@ import {
   newMateTint,
   projectNameInApp,
   type BirthAgent,
-  type BirthIntent,
+  type AskedBirthIntent,
   type ZeropsEnvironmentRole,
 } from "@t3tools/client-runtime/zerops";
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
-import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { MatePersona } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 
@@ -34,7 +34,7 @@ export function mateSetUpBirth(input: {
    * lands.
    */
   readonly appId?: string | undefined;
-  readonly agents: BirthIntent["agents"];
+  readonly agents: AskedBirthIntent["agents"];
   /** Whom its operation grants `OWNER` on the project (`ownerAtAdd`); none where nobody. */
   readonly owner: string | null;
 }) {
@@ -56,8 +56,8 @@ export function mateSetUpBirth(input: {
       automated: false,
       placement: { role: "dev", name: projectNameInApp(input.project), chief: false },
       location: null,
-      userRoles: [],
-    } satisfies BirthIntent,
+      access: { changes: [] },
+    } satisfies AskedBirthIntent,
     ...(input.owner === null ? {} : { owner: input.owner }),
   };
 }
@@ -88,11 +88,11 @@ export function addedMateBirth(input: {
   readonly projectName: string;
   readonly displayName: string;
   readonly agents: ReadonlyArray<BirthAgent>;
-  readonly userRoles: ReadonlyArray<ProjectGrant>;
+  readonly accessChanges: ReadonlyArray<AccessChange>;
 }): {
   readonly appId: string;
   readonly face: string;
-  readonly intent: BirthIntent;
+  readonly intent: AskedBirthIntent;
   readonly standupPersona?: MatePersona;
 } {
   const { choice } = input;
@@ -131,7 +131,7 @@ export function addedMateBirth(input: {
           : {}),
       },
       location: null,
-      userRoles: input.userRoles,
+      access: { changes: input.accessChanges },
     },
     // Its persona rides with its stand-up ask: the Mate takes it when its stand-up runs.
     ...(standUp && choice.persona !== undefined ? { standupPersona: choice.persona } : {}),

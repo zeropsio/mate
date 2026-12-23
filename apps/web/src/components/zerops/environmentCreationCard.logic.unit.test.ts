@@ -42,7 +42,11 @@ it("MN25: A stage submitted from Projects in this account offers Start again whe
       kind: "start-environment",
       orgId: ORG,
       appId,
-      start: { id: stage.id, tier: "stage", create: { name: "Shop - Stage", access: [] } },
+      start: {
+        id: stage.id,
+        tier: "stage",
+        create: { name: "Shop - Stage", access: { changes: [] } },
+      },
     },
   });
   const again = (operation: HqOperation) => {

@@ -85,7 +85,6 @@ export function creationRecipe(read: {
   return read.loading || read.state === "loading" ? "reading" : read.state;
 }
 
-export const READING_PEOPLE = "Reading who can see the project…";
 export const PEOPLE_UNREADABLE = "Who can see the project can't be read right now.";
 
 /**
@@ -265,7 +264,7 @@ export function newMateWords(input: {
   readonly botName: string;
   readonly recipe: NewMateRecipe;
   /** What a pressed Add waits on, if anything. */
-  readonly waitingOn: "names" | "recipe" | "people" | null;
+  readonly waitingOn: "names" | "recipe" | null;
 }): { readonly button: string; readonly line: string | undefined } {
   const { groupName, recipe } = input;
   const name = input.botName.replace(/\s+/g, " ").trim();
@@ -277,9 +276,7 @@ export function newMateWords(input: {
         ? CHECKING_NAMES
         : recipe === "reading"
           ? READING_RECIPE
-          : input.waitingOn === "people"
-            ? READING_PEOPLE
-            : undefined,
+          : undefined,
   };
 }
 

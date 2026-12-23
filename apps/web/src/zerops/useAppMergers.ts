@@ -100,8 +100,9 @@ const UNREAD_MEMBERS = Atom.make<MembersRead>({
 });
 
 /** The organization's member list, held while the caller is drawn: who can be picked. */
-export function useMergingMembers(): MembersRead {
-  const clientId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
+export function useMergingMembers(wanted = true): MembersRead {
+  const organizationId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
+  const clientId = wanted ? organizationId : null;
   const orgId = useAccountOrgId();
   useDetailDemand("organizationMembers", undefined, clientId);
   return useProjection(

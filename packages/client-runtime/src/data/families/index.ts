@@ -124,7 +124,6 @@ import { versionFamily } from "./version.ts";
 import { projectAddonsFamily } from "./projectAddons.ts";
 import { publicPortRoutingFamily } from "./publicPortRouting.ts";
 import { publicRoutingFamily } from "./publicRouting.ts";
-import { serviceAgentsFamily } from "./serviceAgents.ts";
 import { serviceTypeLimitsFamily } from "./serviceTypeLimits.ts";
 import { mateVariablesFamily } from "./mateVariables.ts";
 import { projectVariablesFamily } from "./projectVariables.ts";
@@ -259,7 +258,6 @@ export const FAMILIES = defineFamilies([
   projectSpendFamily,
   locationLatencyFamily,
   githubVisibilityFamily,
-  serviceAgentsFamily,
   serviceTypeLimitsFamily,
   publicRoutingFamily,
   publicPortRoutingFamily,

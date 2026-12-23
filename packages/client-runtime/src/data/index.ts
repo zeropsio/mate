@@ -362,7 +362,6 @@ export {
   membersProjectRoles,
   organizationLocations,
   organizationMembers,
-  servicesAgents,
   serviceTypesLimits,
   type LocationsRead,
   type MembersRead,

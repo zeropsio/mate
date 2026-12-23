@@ -25,6 +25,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useEffect, useMemo } from "react";
 
 import { formatDayAwareTimestamp } from "../timestampFormat";
+import { useAccessGivenNotice } from "./accessGiven";
 import { accountHqApi, configuredHq } from "./accountHq";
 import { keepRingingHere } from "./bellDevice";
 import { browserPlatformSignals } from "./browserSignals";
@@ -115,6 +116,7 @@ export function useHqOutage(
 
 /** Observes the organization in view's HQ for as long as the account shows it. */
 export function ZeropsHqNavigation(): null {
+  useAccessGivenNotice();
   const { activeOrganization, client, status } = useZeropsSession();
   const showHq = useAccountDataOptional()?.showHq;
   const organizationId = status === "signed-in" ? activeOrganization?.id : undefined;

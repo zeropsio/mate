@@ -19,7 +19,7 @@ import {
   MoreVerticalIcon,
   PlusIcon,
 } from "lucide-react";
-import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { Button } from "../../ui/button";
@@ -64,24 +64,24 @@ import { Separator } from "~/components/ui/separator";
 import { SectionHeader } from "~/components/ui/section";
 
 /**
- * A creation form's *Project access*: the host draws the draft (`ProjectAccessDraft`), which says
- * each change of the list the creation sends; a form without one sends none.
+ * A creation form's *Project access*: the host draws the draft (`ProjectAccessDraft`) over what the
+ * person changed, which the form holds and the creation sends.
  */
 export type ProjectAccessSlot = (
-  onChange: (userRoles: ReadonlyArray<ProjectGrant>) => void,
+  held: AccessHeld,
   /** The new Mate's name as typed, where a Mate is made: the section names it. */
   mate?: string,
   /** The section shut: its people are said in one line (`draftReach`), what was chosen kept. */
   shut?: boolean,
-  /** What the person chose, held by the form: kept while the section is not drawn (the Mate's
-   * edit on the New project page), and given back when it is again. Absent, the section holds it. */
-  held?: AccessHeld,
 ) => ReactNode;
 
-/** The grants a person chose in a creation's access section, held above it; `null` before any. */
+/**
+ * Whose access a person changed in a creation's access section, held by the form above it: kept
+ * while the section is not drawn (the Mate's edit on the New project page).
+ */
 export interface AccessHeld {
-  readonly chosen: ReadonlyArray<ProjectGrant> | null;
-  readonly choose: (list: ReadonlyArray<ProjectGrant>) => void;
+  readonly chosen: ReadonlyArray<AccessChange>;
+  readonly choose: (changes: ReadonlyArray<AccessChange>) => void;
 }
 
 /** A choice from a person's ···: a level, or the way out. */

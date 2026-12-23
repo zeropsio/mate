@@ -192,7 +192,7 @@ it.effect(
         expect(streamOf(store.state(), linkKeys.zerops("org")).phase).not.toBe("connecting");
         const answer = yield* Effect.promise(() =>
           Promise.race([
-            account.readDetail({ family: "serviceAgents", ownerId: "s1" }),
+            account.readDetail({ family: "serviceVariable", ownerId: "s1" }),
             Promise.resolve("pending"),
           ]),
         );

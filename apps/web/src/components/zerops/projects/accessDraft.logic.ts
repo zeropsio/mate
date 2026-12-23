@@ -1,7 +1,9 @@
 /**
  * A project's access before it exists: what a creation dialog shows and sends. Its creator is
  * pinned first — full access, theirs by making it — and everyone else is whom the organization's
- * roles give it plus the grants chosen here, which the creation sends as the project's `userRoles`.
+ * roles give it plus the grants the app's other projects hold. The creation sends only whose access
+ * the person changed here (`AccessChange`): HQ reads everyone else from Zerops as it starts, so no
+ * press waits for this list and none sends it.
  *
  * The draft starts with the people who reach the app's other projects, at their highest level on
  * its places — or on its Mates, where it has no place, a Mate's own owner aside. A brand new app's
@@ -16,12 +18,12 @@ import { isTokenMember, mateMemberName } from "@t3tools/client-runtime/zerops/ma
 import {
   newProjectEditorRole,
   withProjectGrant,
+  type AccessChange,
   type ProjectGrant,
 } from "@t3tools/client-runtime/zerops/projectAccess";
 import {
   asOrgRole,
   isMateKind,
-  projectReach,
   type RoleProjectKind,
   type ZeropsOrgRole,
 } from "@t3tools/shared/zeropsRoles";
@@ -67,7 +69,9 @@ const roleGives = (orgRole: string | undefined, roleCode: string) =>
   levelOf(orgRole) === levelOf(roleCode);
 
 /**
- * The grants a new project of the app starts with; `null` while the projects it starts from are still read.
+ * The grants a new project of the app starts with, by the rule HQ creates it by (`mate-hq
+ * spec/structure.md`, Who reaches a new project): someone hidden from every place of the app is
+ * hidden from the new one too. `null` while the projects it starts from are still read.
  */
 function draftPrefill(input: DraftInput): ReadonlyArray<ProjectGrant> | null {
   const { app } = input;
@@ -80,28 +84,26 @@ function draftPrefill(input: DraftInput): ReadonlyArray<ProjectGrant> | null {
     const roles = judged.flatMap(({ projectId }) => {
       if (userId !== undefined && app.owners[projectId] === userId) return [];
       const grant = grantOf(app.grants[projectId], member.id);
+      // An owner's mark, and a hiding from before they became an admin, say nothing of the app.
       if (grant === "OWNER") return [];
+      if (grant === "NO_ACCESS" && levelOf(member.roleCode) === "full") return [];
       return [asOrgRole(grant ?? member.roleCode)];
     });
+    if (roles.length === 0) return [];
     const best = roles.reduce<ZeropsOrgRole>(
       (high, role) => (RANK.indexOf(role) > RANK.indexOf(high) ? role : high),
       "NO_ACCESS",
     );
-    if (projectReach(best) === "none") return [];
     const roleCode = best === "OWNER" ? "ADMIN" : best;
     return roleGives(member.roleCode, roleCode) ? [] : [{ clientUserId: member.id, roleCode }];
   });
 }
 
-/**
- * The prefill as a creation that asks nothing waits for it: the people read, the grants to send, or
- * a read that failed — a new project is never made without the people who reach the app.
- */
-export type DraftPeople =
+/** What the draft starts from: the grants of the app's people, still read, or a read that failed. */
+type DraftPeople =
   | { readonly kind: "reading" }
   | { readonly kind: "ready"; readonly userRoles: ReadonlyArray<ProjectGrant> }
-  /** `again`: the person's *Try again* on the reads that failed, where the hook can ask them. */
-  | { readonly kind: "failed"; readonly again?: () => void };
+  | { readonly kind: "failed" };
 
 export function draftPeople(input: DraftInput): DraftPeople {
   const { members, app } = input;
@@ -112,7 +114,7 @@ export function draftPeople(input: DraftInput): DraftPeople {
   const reads = (places.length > 0 ? places : app.projects).map(
     ({ projectId }) => app.grants[projectId],
   );
-  // Grants held from an earlier read may have changed since: only an answered read is sent.
+  // Grants held from an earlier read may have changed since: only an answered read is drawn.
   if (reads.some((read) => read?.status === "failed")) return { kind: "failed" };
   if (reads.some((read) => read?.status !== "ready")) return { kind: "reading" };
   const userRoles = draftPrefill(input);
@@ -124,7 +126,7 @@ const grantOf = (read: ProjectGrantsRead | undefined, clientUserId: string) =>
 
 /**
  * The draft as it is drawn: before anything is chosen it stands only on people read now (`list`),
- * so nobody edits, or sends, a list begun on grants held from an earlier read.
+ * so nobody edits a list begun on grants held from an earlier read.
  */
 export function draftShown(
   input: DraftInput,
@@ -208,14 +210,28 @@ function creatorChip(
   };
 }
 
-/** The draft with one person's level chosen — or, `remove`, their chosen grant dropped. */
+/** The grants the draft shows: where it started, with what the person changed over it. */
+export const draftChanged = (
+  prefill: ReadonlyArray<ProjectGrant>,
+  changes: ReadonlyArray<AccessChange>,
+): ReadonlyArray<ProjectGrant> =>
+  changes.reduce(
+    (list, { clientUserId, roleCode }) => withProjectGrant(list, clientUserId, roleCode),
+    prefill,
+  );
+
+/**
+ * The changes with one person's level chosen — or, `remove`, their grant dropped; someone put back
+ * where the draft started is no change.
+ */
 export function draftChoose(
-  list: ReadonlyArray<ProjectGrant>,
+  changes: ReadonlyArray<AccessChange>,
+  prefill: ReadonlyArray<ProjectGrant>,
   members: ReadonlyArray<ZeropsOrganizationMember>,
   clientUserId: string,
   choice: GivenLevel | "remove",
-): ReadonlyArray<ProjectGrant> {
-  const roleCode =
+): ReadonlyArray<AccessChange> {
+  const level =
     choice === "remove"
       ? null
       : choice === "full"
@@ -224,11 +240,10 @@ export function draftChoose(
           ? "READ_ONLY"
           : "NO_ACCESS";
   const orgRole = members.find((member) => member.id === clientUserId)?.roleCode;
-  return withProjectGrant(
-    list,
-    clientUserId,
-    roleCode === null || roleGives(orgRole, roleCode) ? null : roleCode,
-  );
+  const roleCode = level === null || roleGives(orgRole, level) ? null : level;
+  const started = prefill.find((entry) => entry.clientUserId === clientUserId)?.roleCode ?? null;
+  const others = changes.filter((entry) => entry.clientUserId !== clientUserId);
+  return roleCode === started ? others : [...others, { clientUserId, roleCode }];
 }
 
 /**
@@ -260,21 +275,19 @@ const named = (people: ReadonlyArray<ProjectPerson>) =>
 /**
  * Who can open a new project, in one line, from the people the draft shows: everyone in the
  * organization or how many of them, then how many at each level — the most common counted, a level
- * of one or two named. `changes` counts the people whose access the person changed here from where
- * the draft started; `null` while the people are read.
+ * of one or two named. `changes` says how many people's access the person changed here;
+ * `null` while the people are read.
  */
 export function draftSummary(input: {
   readonly view: ProjectPeopleView;
   /** The organization's name; `null` before it is read. */
   readonly organization: string | null;
-  /** Where the draft started (`draftPeople`). */
-  readonly prefill: ReadonlyArray<ProjectGrant> | null;
-  /** The draft now. */
-  readonly list: ReadonlyArray<ProjectGrant>;
+  /** Whose access the person changed. */
+  readonly changed: number;
 }): { readonly line: string; readonly changes: string | null } | null {
   const { view } = input;
   if (view.kind !== "people") return null;
-  const changed = draftChangeCount(input.prefill ?? [], input.list);
+  const { changed } = input;
   const changes =
     changed === 0 ? null : oneOrMany(changed, "1 change", `${String(changed)} changes`);
   const openers = view.people.filter((person) => person.level !== "hidden");
@@ -337,16 +350,4 @@ export function searchEnterPick(
   ticked: Readonly<Record<string, unknown>>,
 ): string | undefined {
   return shown.find((candidate) => ticked[candidate.clientUserId] === undefined)?.clientUserId;
-}
-
-/** How many people's grant differs between two drafts. */
-function draftChangeCount(
-  from: ReadonlyArray<ProjectGrant>,
-  to: ReadonlyArray<ProjectGrant>,
-): number {
-  const role = (list: ReadonlyArray<ProjectGrant>, clientUserId: string) =>
-    list.find((entry) => entry.clientUserId === clientUserId)?.roleCode;
-  const people = new Set([...from, ...to].map((entry) => entry.clientUserId));
-  return [...people].filter((clientUserId) => role(from, clientUserId) !== role(to, clientUserId))
-    .length;
 }

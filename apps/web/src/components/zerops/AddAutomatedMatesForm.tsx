@@ -46,7 +46,6 @@ import {
 } from "./addAutomatedMates.logic";
 import { MateNameInput } from "./MateNameInput";
 import { MateFace } from "./primitives";
-import type { DraftPeople } from "./projects/accessDraft.logic";
 import {
   CHECKING_NAMES,
   newMateRecipe,
@@ -62,11 +61,10 @@ interface AutomatedMateChoice {
   readonly face: ZeropsMateFace;
 }
 
-/** What Add hands over: the Mates, the project's recipe, and the project's people for each. */
+/** What Add hands over: the Mates and the project's recipe. Who reaches each is HQ's to read. */
 interface AutomatedMatesChoice {
   readonly mates: ReadonlyArray<AutomatedMateChoice>;
   readonly recipe: EnvironmentRecipeChoice;
-  readonly userRoles: ReadonlyArray<{ readonly clientUserId: string; readonly roleCode: string }>;
 }
 
 export interface AddAutomatedMatesFormProps {
@@ -88,11 +86,6 @@ export interface AddAutomatedMatesFormProps {
   readonly admin: boolean;
   /** What one task may take, and the month's budget; `undefined` where not shown to the viewer. */
   readonly limits: HqTaskLimitsView | undefined;
-  /**
-   * The people who reach the project now, which every new Mate's project gets at their level there
-   * (`useDraftPeople`): HQ shows a Mate to whoever its project's grants let read it.
-   */
-  readonly people: DraftPeople;
   /** Leaves the dialog for where the organization's key is set (Settings › Automation). */
   readonly onOpenKeySettings?: (() => void) | undefined;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Add waits. */
@@ -104,11 +97,8 @@ export interface AddAutomatedMatesFormProps {
 /** While the sources are read, the paragraph holds the room of a line-long sources sentence. */
 const HELD_SOURCES: AutomatedSources = { kind: "withheld" };
 
-const READING_PEOPLE = "Reading who reaches this project…";
-const PEOPLE_FAILED = "Couldn't read who reaches this project.";
-
 export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
-  const { groupName, propose, takenBotNames, tier, tierLoading, people } = props;
+  const { groupName, propose, takenBotNames, tier, tierLoading } = props;
   const key = props.keyState;
   const id = useId();
   const [names, setNames] = useState<ReadonlyArray<string>>(() =>
@@ -128,37 +118,30 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
   const refused = pressed && submit.kind === "refuse" ? submit : undefined;
   const line =
     refused?.error ??
-    (people.kind === "failed"
-      ? PEOPLE_FAILED
-      : !waitingPress
-        ? undefined
-        : submit.kind === "wait"
-          ? submit.on === "names"
-            ? CHECKING_NAMES
-            : READING_RECIPE
-          : people.kind === "reading"
-            ? READING_PEOPLE
-            : undefined);
-  const failed = refused !== undefined || people.kind === "failed";
+    (!waitingPress || submit.kind !== "wait"
+      ? undefined
+      : submit.on === "names"
+        ? CHECKING_NAMES
+        : READING_RECIPE);
+  const failed = refused !== undefined;
 
-  const ready = submit.kind === "create" && people.kind === "ready";
+  const ready = submit.kind === "create";
   const create = () => {
-    if (submit.kind !== "create" || people.kind !== "ready") return;
+    if (submit.kind !== "create") return;
     props.onCreate({
       mates: names.map((name, index) => ({
         name: name.replace(/\s+/g, " ").trim(),
         face: faces[index]!,
       })),
       recipe: submit.recipe,
-      userRoles: people.userRoles,
     });
   };
   const limited = (props.forecast ?? null) !== null;
   const press = () => {
-    if (people.kind === "failed" || limited) return;
+    if (limited) return;
     setPressed(true);
     if (ready) create();
-    else setWaitingPress(submit.kind === "wait" || people.kind === "reading");
+    else setWaitingPress(submit.kind === "wait");
   };
   const go = useEffectEvent(create);
   const goes = waitingPress && ready && !limited;
@@ -360,21 +343,13 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
           id={`${id}-line`}
         >
           {line}
-          {line === PEOPLE_FAILED && people.kind === "failed" && people.again !== undefined ? (
-            <>
-              {" "}
-              <InlineButton tone="act" onClick={people.again}>
-                Try again
-              </InlineButton>
-            </>
-          ) : null}
         </p>
         <Button onClick={props.onCancel} type="button" variant="ghost">
           Cancel
         </Button>
         <Button
           aria-busy={(waitingPress && !failed) || undefined}
-          disabled={people.kind === "failed" || (waitingPress && !failed) || limited}
+          disabled={(waitingPress && !failed) || limited}
           type="submit"
         >
           {addAutomatedButton(count)}

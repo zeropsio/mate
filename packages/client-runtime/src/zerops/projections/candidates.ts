@@ -29,7 +29,8 @@ import {
   type SubdomainProcess,
   type ZeropsCandidate,
 } from "../candidates.ts";
-import { projectNameInApp, readZeropsMembership } from "../groups.ts";
+import { projectNameInApp } from "../groups.ts";
+import type { HqPlacements } from "../hq/placement.ts";
 import type { ProjectProcesses } from "../projectProcesses.ts";
 import type { Known, Shown } from "../knowledge/known.ts";
 import {
@@ -403,35 +404,23 @@ export function findCandidate<Row extends CandidateRow>(
 }
 
 /**
- * The names the organization's Mates already go by: their projects' names in Zerops under their application (`projectNameInApp`). `complete`
- * — the one licence to call a name free — is the listing being known and complete, HQ's structure
- * known (`structureKnown`: until it answers, which project is a Mate is unread), and no member of
- * its list withheld from this account (`withheldMembers`: its name is on it, unread). Until then a
- * name found here is taken and one missing may still be.
+ * The names the organization's Mates go by under their applications, as HQ holds them
+ * (`HqPlacement.mateName`). `complete`, the one licence to call a name free, is HQ's structure
+ * being known; until then a name missing here may still be taken.
  */
 export interface TakenBotNames {
   readonly names: ReadonlyArray<string>;
   readonly complete: boolean;
 }
 
-export function takenBotNames(
-  listing: Shown<ReadonlyArray<ZeropsCandidate>>,
-  options: { readonly withheldMembers?: boolean; readonly structureKnown: boolean },
-): TakenBotNames {
-  switch (listing.state) {
-    case "known":
-      return {
-        names: listing.value.flatMap((row) => {
-          return readZeropsMembership(row.project).mate ? [projectNameInApp(row.project)] : [];
-        }),
-        complete:
-          listing.coverage === "complete" &&
-          options.withheldMembers !== true &&
-          options.structureKnown,
-      };
-    default:
-      return { names: [], complete: false };
-  }
+export function takenBotNames(placements: HqPlacements | null): TakenBotNames {
+  if (placements === null) return { names: [], complete: false };
+  return {
+    names: [...placements.values()].flatMap((hq) =>
+      !hq.mateName?.trim() ? [] : [projectNameInApp({ name: hq.mateName, hq })],
+    ),
+    complete: true,
+  };
 }
 
 /**

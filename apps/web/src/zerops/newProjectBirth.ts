@@ -18,16 +18,12 @@ import {
   appProjectName,
   recipeTierServices,
   type BirthAgent,
-  type BirthIntent,
+  type AskedBirthIntent,
   type RecipeRuntime,
   type ZeropsMateFace,
 } from "@t3tools/client-runtime/zerops";
 import type { HqEndpoint } from "@t3tools/client-runtime/zerops/hq";
-import {
-  ownerAtAdd,
-  type ProjectGrant,
-  withProjectGrant,
-} from "@t3tools/client-runtime/zerops/projectAccess";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 
 import { COMING_UP_LINE, NOT_SET_UP_LINE } from "@t3tools/client-runtime/data";
 import { HQ_UNFOLLOWED } from "./accountOperations";
@@ -43,8 +39,6 @@ export interface NewProjectAsk {
   readonly organizationId: string;
   /** Who presses it: their membership (`clientUser`) id in the organization. */
   readonly creator: string;
-  /** Their organization role: whether they may be marked its first Mate's owner (`ownerAtAdd`). */
-  readonly creatorRole?: string | undefined;
   /** The creation's own id, where its view is. HQ names the application separately. */
   readonly birthId: string;
   /** The project's name. */
@@ -60,8 +54,8 @@ export interface NewProjectAsk {
    * mark. Drawn in no group: the menu's top row shows it coming up instead.
    */
   readonly chief?: true | undefined;
-  /** Who reaches its first Mate's project beyond their organization role, as chosen at Create. */
-  readonly userRoles?: ReadonlyArray<ProjectGrant> | undefined;
+  /** Whose access to its first Mate's project its maker changed by hand at Create. */
+  readonly accessChanges?: ReadonlyArray<AccessChange> | undefined;
   /**
    * Add a Mate, not a New project: the Mate goes into the project `name` that stands — no Git
    * hosting or registration of the project's own — its Zerops project named in full under it.
@@ -286,15 +280,9 @@ export function newProjectHandOver(
 
 // ── Running it ───────────────────────────────────────────────────────────────────────────────
 
-/** The plan HQ records for the first Mate, including the maker’s project grant. */
+/** The plan HQ records for the first Mate; HQ marks its maker the owner where they may be one. */
 export function newProjectIntent(ask: NewProjectAsk) {
   const projectName = appProjectName(ask.name, ask.botName);
-  const owner = ownerAtAdd({
-    userRoles: ask.userRoles,
-    adder: { membershipId: ask.creator, roleCode: ask.creatorRole },
-  });
-  const userRoles =
-    owner === null ? (ask.userRoles ?? []) : withProjectGrant(ask.userRoles ?? [], owner, "OWNER");
   return {
     projectName,
     recipe: { kind: "none" },
@@ -303,8 +291,8 @@ export function newProjectIntent(ask: NewProjectAsk) {
     automated: false,
     placement: { role: "dev", name: ask.botName, chief: ask.chief === true },
     location: ask.locationId,
-    userRoles,
-  } satisfies BirthIntent;
+    access: { changes: ask.accessChanges ?? [] },
+  } satisfies AskedBirthIntent;
 }
 
 /**

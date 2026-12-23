@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { Dialog } from "~/components/ui/dialog";
 
 import { ZeropsEnvironmentCreationForm } from "./ZeropsEnvironmentCreationDialog";
-import type { DraftPeople } from "./projects/accessDraft.logic";
+import type { AccessHeld } from "./projects/ProjectAccessChips";
 
 let view: ReactTestRenderer | undefined;
 const globals = globalThis as Record<string, unknown>;
@@ -19,9 +19,10 @@ afterEach(() => {
 });
 
 /** A create form of the project Shop, at Zerops' limit where `limited`; what it sent. */
-function form(limited: boolean, people: DraftPeople = { kind: "ready", userRoles: [] }) {
-  const sent: Array<{ readonly userRoles?: unknown }> = [];
-  const drawn = (now: DraftPeople) =>
+function form(limited: boolean) {
+  const sent: Array<{ readonly accessChanges?: unknown }> = [];
+  const given: { held: AccessHeld | undefined } = { held: undefined };
+  const drawn = () =>
     createElement(
       Dialog,
       { open: true, onOpenChange: () => undefined },
@@ -34,22 +35,24 @@ function form(limited: boolean, people: DraftPeople = { kind: "ready", userRoles
         defaultTintFor: () => "coral" as const,
         onCancel: () => undefined,
         onCreate: (choice) => sent.push(choice),
-        access: { people: now, draw: () => null },
+        access: (held) => {
+          given.held = held;
+          return null;
+        },
         ...(limited
           ? { forecast: createElement("p", null, "It holds 2, so Zerops will refuse this one.") }
           : {}),
       }),
     );
   act(() => {
-    view = create(drawn(people));
+    view = create(drawn());
   });
-  const read = (now: DraftPeople) => act(() => view!.update(drawn(now)));
   const root = view!.root;
   const submit = () =>
     act(() => root.findByType("form").props.onSubmit({ preventDefault: () => undefined }));
   const submitButton = () =>
     root.find((node) => node.type === "button" && node.props.type === "submit");
-  return { sent, submit, submitButton, root, read };
+  return { sent, submit, submitButton, given };
 }
 
 // witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | if (closed !== undefined || limited) return; → if (closed !== undefined) return;
@@ -65,18 +68,15 @@ it("MN-LIMIT-MATE: New Mate at Zerops' project limit holds Add and Enter sends n
   expect(room.sent).toHaveLength(1);
 });
 
-// witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | if (submit.kind === "create" && people.kind === "ready") return create(submit.recipe); → if (submit.kind === "create") return create(submit.recipe);
-it("MN-ADDPEOPLE-FORM: Add pressed while the app's people are read waits for them and goes by itself with them, and a read that failed is asked again by the next press; breaks: a new Mate is made without the people who reach the app", () => {
-  const people = [{ clientUserId: "colleague", roleCode: "ADMIN" }];
-  const mate = form(false, { kind: "reading" });
+// witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | ...(chosen.length === 0 ? {} : { accessChanges: chosen }), → ...{},
+it("MN-ADDPEOPLE-FORM: Add goes at once, whatever is read of the app's people, and hands over only whose access was changed by hand; breaks: a slow list of people holds a new Mate back, or a person taken off in the dialog reaches it", () => {
+  const untouched = form(false);
+  untouched.submit();
+  expect(untouched.sent.map(({ accessChanges }) => accessChanges)).toEqual([undefined]);
+  act(() => view?.unmount());
+  const changes = [{ clientUserId: "colleague", roleCode: "NO_ACCESS" as const }];
+  const mate = form(false);
+  act(() => mate.given.held?.choose(changes));
   mate.submit();
-  expect(mate.sent).toHaveLength(0);
-  expect(mate.submitButton().props.disabled).toBe(true);
-  let asked = 0;
-  mate.read({ kind: "failed", again: () => (asked += 1) });
-  expect(mate.submitButton().props.disabled).toBe(false);
-  mate.submit();
-  expect([asked, mate.sent.length]).toEqual([1, 0]);
-  mate.read({ kind: "ready", userRoles: people });
-  expect(mate.sent.map(({ userRoles }) => userRoles)).toEqual([people]);
+  expect(mate.sent.map(({ accessChanges }) => accessChanges)).toEqual([changes]);
 });

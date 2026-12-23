@@ -16,7 +16,7 @@ const birthOf = (kind: "mate" | "devstage", draft = NEW_STAGE_DRAFT) =>
     projectName: "Almanac - Client demo",
     displayName: "Client demo",
     agents: ["claude-code"],
-    userRoles: [],
+    accessChanges: [],
   });
 
 // witness: apps/web/src/zerops/mateBirths.logic.ts |               source: choice.stage.environment?.source ?? {}, →               source: {},

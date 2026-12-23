@@ -17,7 +17,8 @@ import type {
   NewMateDoorAction,
   NewMateDoorClosed,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
-import { ZeropsNewMateForm, type NewMateAccess } from "./ZeropsNewMateForm";
+import { ZeropsNewMateForm } from "./ZeropsNewMateForm";
+import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import type { EnvironmentCreationChoice } from "~/zerops/useEnvironmentCreation";
 
 interface ZeropsEnvironmentCreationFormProps {
@@ -47,7 +48,7 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly onDoorAction?: ((action: NewMateDoorAction) => void) | undefined;
   readonly onCancel: () => void;
   readonly onCreate: (choice: EnvironmentCreationChoice) => void;
-  readonly access: NewMateAccess;
+  readonly access: ProjectAccessSlot;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
 }
@@ -70,13 +71,13 @@ function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
       groupName={groupName}
       onCancel={onCancel}
       onDoorAction={onDoorAction}
-      onCreate={({ name, recipe, face, userRoles, persona }) => {
+      onCreate={({ name, recipe, face, accessChanges, persona }) => {
         onCreate({
           name,
           withAgent: true,
           recipe,
           face,
-          ...(userRoles === undefined ? {} : { userRoles }),
+          ...(accessChanges === undefined ? {} : { accessChanges }),
           ...(persona === undefined ? {} : { persona }),
         });
       }}

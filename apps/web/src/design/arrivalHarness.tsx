@@ -939,7 +939,6 @@ const REFUSED_BIRTH: SharedBirth = {
     automated: false,
     placement: { role: "dev", name: "Wren", chief: false },
     location: null,
-    userRoles: [],
   },
   startedAt: Date.parse("2026-11-09T11:04:30.000Z"),
   progress: { phase: "creating-project", next: { kind: "wait", for: "hq" }, reason: null },

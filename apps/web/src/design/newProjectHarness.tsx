@@ -43,7 +43,7 @@ import { ZeropsNewProjectPage } from "~/components/zerops/NewProjectStage";
 import type { NewProjectChoice } from "~/components/zerops/ZeropsNewProjectForm";
 import { SidebarProvider } from "~/components/ui/sidebar";
 import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
-import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
+import type { AccessChange } from "@t3tools/client-runtime/zerops/projectAccess";
 
 import { HarnessAccess } from "./accessFixtures";
 import { beginHarnessPress, HarnessPressPage } from "./pressPage";
@@ -111,7 +111,7 @@ function click(selector: string): void {
 }
 
 /** The grants a state opens with: someone given more than their role, chosen before the shot. */
-const CHOSEN: Readonly<Record<string, ReadonlyArray<ProjectGrant>>> = {
+const CHOSEN: Readonly<Record<string, ReadonlyArray<AccessChange>>> = {
   "role-back": [{ clientUserId: "cu-rex", roleCode: "ADMIN" }],
   outsider: [{ clientUserId: "cu-sal", roleCode: "ADMIN" }],
 };
@@ -189,13 +189,12 @@ function Harness() {
             <ZeropsNewProjectPage
               onClose={() => undefined}
               input={{
-                access: (onChange, _mate, shut, held) => (
+                access: (held, _mate, shut) => (
                   <HarnessAccess
                     alike={STATE.startsWith("alike")}
                     held={held}
                     initial={CHOSEN[STATE] ?? []}
                     shut={shut}
-                    onChange={onChange}
                   />
                 ),
                 closed:

@@ -33,6 +33,7 @@
  * HQ accepts one Create and finishes the birth. Its pushed navigation follows the same birth id
  * even when this page missed the answer.
  */
+import { RegistryContext } from "@effect/atom-react";
 import { useCanGoBack, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   locationChoices,
@@ -59,6 +60,7 @@ import {
   useReleaseHqAnsweredCreations,
   useCreation,
 } from "~/zerops/creations";
+import { locationsError } from "./ZeropsNewProjectForm.logic";
 import {
   createRefusalField,
   createRefusalWay,
@@ -80,6 +82,7 @@ import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { PageStandIn } from "../RoutePending";
 import { SidebarInset } from "../ui/sidebar";
+import { accessShownNow, keepAccessShown } from "~/zerops/accessGiven";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { CreditForecastLine } from "./ZeropsCreditForecast";
 import { ZeropsNewProjectPage } from "./NewProjectStage";
@@ -226,6 +229,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   const locations = offered.locations;
   const locationKey = activeOrganization?.id ?? "";
   const store = useContext(AccountStoreContext);
+  const registry = useContext(RegistryContext);
   useEffect(() => {
     if (store === null || placesFor === null || locations.length <= 1) return;
     const release = locations.map((location) =>
@@ -255,8 +259,9 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     !activeOrganization || closedWords !== undefined ? "ready" : offered.status;
   // Create waits for the first answer only: the reads made again while it is open keep the places
   // they had, and say nothing on the button.
-  const locationsLoading = locationStatus === "loading" && offered.fact.kind !== "known";
-  const locationError = offered.status === "failed" ? "Couldn't load the locations." : null;
+  const placesKnown = offered.fact.kind === "known";
+  const locationsLoading = locationStatus === "loading" && !placesKnown;
+  const locationError = locationsError(offered.status, placesKnown);
   // The project limit is read from the form's opening, and the form opens once it and the
   // places have answered — whole, never growing a line a frame later — or once its short wait is
   // over, whatever is still out.
@@ -273,7 +278,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   if (organizationStatus !== "selected" || activeOrganization === null)
     return { kind: "organization-wait" };
 
-  const createProject = ({ name, botName, face, userRoles }: NewProjectChoice) => {
+  const createProject = ({ name, botName, face, accessChanges }: NewProjectChoice) => {
     if (!canCreate || (creation !== undefined && way !== "edit")) return;
     // HQ refused that Create for certain: another answer is another Create, under its own id.
     const id = creation === undefined ? birthId : randomUUID();
@@ -281,10 +286,14 @@ export function useNewProjectAnswer(): NewProjectAnswer {
       dismissCreation(birthId);
       setBirthId(id);
     }
+    keepAccessShown(
+      registry,
+      id,
+      accessShownNow(registry, null, { name, maker: activeOrganization.membershipId }),
+    );
     const ask: NewProjectAsk = {
       organizationId: activeOrganization.id,
       creator: activeOrganization.membershipId,
-      creatorRole: activeOrganization.roleCode,
       birthId: id,
       name,
       botName,
@@ -292,7 +301,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
       locationId,
       // Every agent: an empty selection omits `ZCP_AGENTS` (`newProject.ts`).
       agents: [],
-      ...(userRoles === undefined ? {} : { userRoles }),
+      ...(accessChanges === undefined ? {} : { accessChanges }),
     };
     beginCreation({
       ask,
@@ -308,13 +317,12 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     landed,
     form: {
       // A brand new app: its creator, and whom the organization's roles give it.
-      access: (onChange, _mate, shut, held) => (
+      access: (held, _mate, shut) => (
         <ProjectAccessDraft
           groupId={null}
           kind="mate"
           label="Who gets access to this project"
           look={shut === true ? "line" : "settings"}
-          onChange={onChange}
           held={held}
         />
       ),
