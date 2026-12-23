@@ -197,6 +197,10 @@ it("DIO-CANVASOPENS: A handed-on design's canvas opens with every screen in the 
   expect(
     openingView([home, { x: 6560, y: 0, width: 1440, height: 1000 }], { width: 422, height: 800 }),
   ).toEqual({ zoom: 0.25, x: 16, y: 88 });
+  // The same with a page drawn for a phone beside them: that page, as wide as the window.
+  expect(
+    openingView([home, { x: 1560, y: 0, width: 390, height: 800 }], { width: 422, height: 800 }),
+  ).toEqual({ zoom: 1, x: 16 - 1560, y: 88 });
 });
 
 // witness: packages/shared/src/design/io/handedOn.ts |     if (/tailwindcss v\d/u.test(sheet[1]!)) return sheet[1]!; →     return sheet[1]!;
@@ -216,7 +220,7 @@ it("DIO-HANDEDFONTS: What a screen's styles import is read out of its page with 
   );
 });
 
-// witness: packages/shared/src/design/io/site.ts | ${link(screens[index + 1], "The next page", "›")} → ${link(screens[index - 1], "The next page", "›")}
+// witness: packages/shared/src/design/io/site.ts | ${turns ? link(screens[index + 1], "The next page", "›") : ""} → ${turns ? link(screens[index - 1], "The next page", "›") : ""}
 it("DIO-SITEWAY: Every page of a design handed on leads to the page before it, the one after it and back to all of them; breaks: a visitor on a page has no way on but the browser's back", () => {
   const home = decode(SITE.get("home.html"));
   expect(home).toContain('<a href="index.html">All pages</a>');

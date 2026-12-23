@@ -16,6 +16,7 @@ import {
   type HandedDesign,
   type HandedViews,
 } from "@t3tools/shared/design/io/handedOn";
+import { desktopOf } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { createRoot } from "react-dom/client";
 
@@ -70,7 +71,15 @@ if (handed && views && root) {
     putAsset: () => Promise.reject(new Error("This design is handed on to look at.")),
   };
   const at = () => decodeURIComponent(location.hash.slice(1));
-  const open = (screen: string) => {
+  /** A desktop page's phone page, for a phone's window: `home.html`'s `home-phone.html`. */
+  const phoneOf = (screen: string) =>
+    Object.keys(handed.pages).find(
+      (file) => desktopOf(file, { has: (each) => each === screen }) === screen,
+    ) ?? null;
+  const open = (asked: string) => {
+    // Play with nothing chosen, on a phone's window, plays the page drawn for a phone.
+    const narrow = innerWidth < 600 && session.getState().selection.kind === "none";
+    const screen = (narrow ? phoneOf(asked) : null) ?? asked;
     const page = handed.pages[screen];
     if (page === undefined) return;
     const view = location.hash.slice(1);
@@ -118,6 +127,13 @@ if (handed && views && root) {
         return;
       }
       if (state.view === before.view) return;
+      // A visitor's swipe never leaves the window without a page: some of the nearest stays in.
+      const held = heldView(state);
+      if (held !== null) {
+        aiming = true;
+        state.setView(held);
+        aiming = false;
+      }
       clearTimeout(writing);
       writing = setTimeout(() => {
         const now = store.getState();
@@ -129,6 +145,45 @@ if (handed && views && root) {
       }, 180);
     });
     aim();
+  };
+  // How much of the nearest page stays in the window, at least, however far a swipe goes.
+  const KEPT = 96;
+  /** The view moved back just enough that a page stands in the window; null where one does. */
+  const heldView = (state: ReturnType<DesignSessionStore["getState"]>): CanvasView | null => {
+    const { view, viewport } = state;
+    if (viewport.width === 0) return null;
+    const boxes = screens.flatMap((file) => {
+      const place = state.places.get(file);
+      if (!place) return [];
+      const height = state.heights.get(file) ?? place.height;
+      return [
+        {
+          left: view.x + place.x * view.zoom,
+          top: view.y + place.y * view.zoom,
+          right: view.x + (place.x + place.width) * view.zoom,
+          bottom: view.y + (place.y + height) * view.zoom,
+        },
+      ];
+    });
+    if (boxes.length === 0) return null;
+    const keep = Math.min(KEPT, viewport.width / 3, viewport.height / 3);
+    const moves = boxes.map((box) => ({
+      x:
+        box.right < keep
+          ? keep - box.right
+          : box.left > viewport.width - keep
+            ? viewport.width - keep - box.left
+            : 0,
+      y:
+        box.bottom < keep
+          ? keep - box.bottom
+          : box.top > viewport.height - keep
+            ? viewport.height - keep - box.top
+            : 0,
+    }));
+    const least = moves.toSorted((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]!;
+    if (least.x === 0 && least.y === 0) return null;
+    return { ...view, x: view.x + least.x, y: view.y + least.y };
   };
   // What index.html shows until the canvas stands: the design's name and its screens' pictures.
   const stands = () => document.getElementById("design-opening")?.remove();

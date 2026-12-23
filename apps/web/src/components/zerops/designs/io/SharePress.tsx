@@ -8,6 +8,7 @@
  * licences. What stands at the press is
  * published, whoever is drawing. A press of its own, with no layout: the canvas gives it its seat.
  */
+import { designNameOf } from "../panel/designPointing";
 import {
   designLinkVersion,
   linkBehind,
@@ -49,7 +50,7 @@ export function SharePress({
 }) {
   const store = useDesignSessionStore();
   const path = useDesignSession((s) => s.path);
-  const name = useDesignSession((s) => s.manifest.name ?? "Design");
+  const name = useDesignSession(designNameOf);
   const files = useDesignSession((s) => s.files);
   const assets = useDesignSession((s) => s.assets);
   const live = useDesignSession((s) => s.manifest.live.length);

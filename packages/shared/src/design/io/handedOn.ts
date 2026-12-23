@@ -133,8 +133,15 @@ export interface HandedViews {
  */
 export const HANDED_VIEW = `window.designView = (() => {
   const opening = (screens, window) => {
+    if (!screens[0]) return null;
+    // On a phone's window a page drawn for a phone stands first, as wide as the window, its top
+    // under the corner, the others beside it.
+    const phone = window.width < 600 ? screens.find((box) => box.width <= 480) : undefined;
+    if (phone) {
+      const zoom = Math.min(1, (window.width - 32) / phone.width);
+      return { zoom, x: 16 - phone.x * zoom, y: 88 - phone.y * zoom };
+    }
     const first = screens[0];
-    if (!first) return null;
     const x = Math.min(...screens.map((box) => box.x));
     const y = Math.min(...screens.map((box) => box.y));
     const box = {

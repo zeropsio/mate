@@ -22,6 +22,7 @@ import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { askDrawn } from "../paint/usePaintFrame";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
+import { designNameOf } from "../panel/designPointing";
 import { designTailwindUrl } from "../panel/designTailwind";
 import {
   drawScreen,
@@ -199,8 +200,7 @@ export async function exportSelection(
           drawings.map((drawn) => pdfPage(drawn, Math.max(2, setting.scale))),
         );
         const name =
-          deckName ??
-          (exported.length === 1 ? exported[0]!.name : (session.manifest.name ?? "Design"));
+          deckName ?? (exported.length === 1 ? exported[0]!.name : designNameOf(session));
         download(new Blob([writePdf(pages)], { type: "application/pdf" }), `${fileStem(name)}.pdf`);
         saved.push(`${fileStem(name)}.pdf`);
         continue;
@@ -513,7 +513,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
   const session = store.getState();
   const screens = slidesOf(session);
   if (screens.length === 0) return null;
-  const name = session.manifest.name ?? "Design";
+  const name = designNameOf(session);
   const missing = new Set<string>();
   const tailwind = await designFileAsData(designTailwindUrl());
   if (tailwind === null) throw new Error("Tailwind could not be put in the folder.");
@@ -637,7 +637,7 @@ export async function exportSite(store: DesignSessionStore): Promise<void> {
   try {
     const site = await siteOf(store);
     if (site === null) return;
-    const name = store.getState().manifest.name ?? "Design";
+    const name = designNameOf(store.getState());
     const zipName = `${fileStem(name)}.zip`;
     download(new Blob([zipSite(site.files)], { type: "application/zip" }), zipName);
     // That it came and what it is called first, then what it lacks and what it leaves out.
@@ -678,7 +678,7 @@ export function exportDeck(store: DesignSessionStore): Promise<void> {
       node: null,
       name: session.screenName(screen),
     })),
-    `${session.manifest.name ?? "Design"} slides`,
+    `${designNameOf(session)} slides`,
   );
 }
 

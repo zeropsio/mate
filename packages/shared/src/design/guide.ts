@@ -19,7 +19,7 @@ app-designs/design/<name>/
   design.json             the canvas's: where screens stand, notes, live pages
 \`\`\`
 
-Never write \`design.json\` places unless asked to arrange the screens; the canvas places new ones itself.
+A new design's \`design.json\` holds its \`name\` as the person said it (\`{ "name": "F3 Crumb" }\`): every surface calls it so. Never write \`design.json\` places unless asked to arrange the screens; the canvas places new ones itself.
 
 ## A screen
 

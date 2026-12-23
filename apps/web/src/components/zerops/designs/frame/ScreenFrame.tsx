@@ -13,10 +13,14 @@ import { SCREENS_GLIDE_MS, useDesignSessionStore, type FramePort } from "../desi
 import {
   frameEnvelope,
   readFrameMessage,
+  type FromFrame,
   type HitNode,
   type NodeLook,
   type ToFrame,
 } from "./protocol";
+
+/** How long a handed-on page's picture waits at most for its frame to be whole. */
+const WHOLE_WAIT_MS = 8000;
 
 /** How long a question may wait on a frame before it counts as unanswered. */
 const ANSWER_WAIT_MS = 800;
@@ -84,7 +88,38 @@ export const ScreenFrame = memo(function ScreenFrame({
   glide,
 }: ScreenFrameProps) {
   const store = useDesignSessionStore();
-  const sharesOrigin = use(HandedFrames) !== null;
+  const handed = use(HandedFrames);
+  const sharesOrigin = handed !== null;
+  // A design handed on: the page's picture stands over its frame until the frame is whole, its
+  // fonts in and every picture decoded (a file that never comes holds it WHOLE_WAIT_MS at most),
+  // so a finished page never shows unfinished on its way in.
+  const picture = handed?.pictures.get(screen) ?? null;
+  const [whole, setWhole] = useState(picture === null);
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (whole || !frame) return;
+    let done = false;
+    const settle = () => {
+      if (!done) setWhole(true);
+      done = true;
+    };
+    const timer = setTimeout(settle, WHOLE_WAIT_MS);
+    const onLoad = () => {
+      const page = frame.contentDocument;
+      if (!page) return settle();
+      // Whole once each has come or failed: a picture that will not decode holds nothing back.
+      const pictures = [...page.images].map((image) => image.decode());
+      void Promise.allSettled([page.fonts.ready, ...pictures]).then(settle);
+    };
+    frame.addEventListener("load", onLoad);
+    const page = frame.contentDocument;
+    if (page?.URL === "about:srcdoc" && page.readyState === "complete") onLoad();
+    return () => {
+      done = true;
+      clearTimeout(timer);
+      frame.removeEventListener("load", onLoad);
+    };
+  }, [whole]);
   const frameRef = useRef<HTMLIFrameElement>(null);
   // The page is loaded once; every later text goes to the runtime.
   const [document] = useState(() => composed.document);
@@ -208,7 +243,11 @@ export const ScreenFrame = memo(function ScreenFrame({
         case "text-edit":
           return message.node === null
             ? message
-            : { ...message, node: toFrame([message.node])[0] ?? message.node };
+            : {
+                ...message,
+                node: toFrame([message.node])[0] ?? message.node,
+                ...(message.twins === undefined ? {} : { twins: toFrame(message.twins) }),
+              };
         default:
           return message;
       }
@@ -261,6 +300,9 @@ export const ScreenFrame = memo(function ScreenFrame({
       lastWatch = { nodes: lastWatch.nodes.flatMap((node) => map.get(node) ?? []), text: now };
       post(translated({ kind: "watch", nodes: lastWatch.nodes }));
     };
+    const typingListeners = new Set<
+      (message: Extract<FromFrame, { readonly kind: "typed" | "key" }>) => void
+    >();
     const port: FramePort = {
       post: (message) => {
         if (message.kind === "watch") lastWatch = { nodes: message.nodes, text: nowText() };
@@ -270,6 +312,12 @@ export const ScreenFrame = memo(function ScreenFrame({
       hit,
       looks,
       page,
+      focus: () => frame.focus({ preventScroll: true }),
+      typing: (listener) => {
+        typingListeners.add(listener);
+        return () => typingListeners.delete(listener);
+      },
+      namesNow: (version, nodes) => toNow(version, nodes),
     };
     const session = store.getState();
     session.registerFrame(screen, port);
@@ -333,6 +381,10 @@ export const ScreenFrame = memo(function ScreenFrame({
         case "walk":
           store.getState().walked(screen, { animated: message.animated, steps: message.steps });
           break;
+        case "typed":
+        case "key":
+          for (const listener of typingListeners) listener(message);
+          break;
         case "asset-error":
           if (!failedUrls.has(message.url)) {
             failedUrls.add(message.url);
@@ -382,21 +434,34 @@ export const ScreenFrame = memo(function ScreenFrame({
     rewatch.current();
   }, [composed, animate, marked, screen, store, text]);
 
+  const at = {
+    width: place.width,
+    height,
+    transform: `translate(${place.x}px, ${place.y}px)`,
+    transition: glide ? `transform ${String(SCREENS_GLIDE_MS)}ms ease-out` : undefined,
+  };
   return (
-    <iframe
-      ref={frameRef}
-      className="pointer-events-none absolute top-0 left-0 block border-0"
-      data-screen={screen}
-      sandbox={sharesOrigin ? "allow-scripts allow-same-origin" : "allow-scripts"}
-      srcDoc={document}
-      style={{
-        width: place.width,
-        height,
-        transform: `translate(${place.x}px, ${place.y}px)`,
-        transition: glide ? `transform ${String(SCREENS_GLIDE_MS)}ms ease-out` : undefined,
-      }}
-      tabIndex={-1}
-      title={title}
-    />
+    <>
+      <iframe
+        ref={frameRef}
+        className="pointer-events-none absolute top-0 left-0 block border-0"
+        data-screen={screen}
+        sandbox={sharesOrigin ? "allow-scripts allow-same-origin" : "allow-scripts"}
+        srcDoc={document}
+        style={at}
+        tabIndex={-1}
+        title={title}
+      />
+      {whole || picture === null ? null : (
+        <img
+          alt=""
+          aria-hidden
+          className="pointer-events-none absolute top-0 left-0 block"
+          draggable={false}
+          src={picture}
+          style={at}
+        />
+      )}
+    </>
   );
 });

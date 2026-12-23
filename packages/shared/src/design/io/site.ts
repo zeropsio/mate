@@ -185,7 +185,9 @@ const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
     to === undefined
       ? `<span aria-hidden="true">${mark}</span>`
       : `<a href="${escapeAttribute(to.file)}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
-  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;transform:translateX(-50%);transition:bottom 150ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}b{max-width:40vw;overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design" onclick="${WAY_CARRIES}"><a href="index.html">All pages</a>${link(screens[index - 1], "The page before", "‹")}<span><b>${escapeText(screens[index]!.title)}</b></span>${link(screens[index + 1], "The next page", "›")}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
+  // One page has no page before or after it: its arrows would lead nowhere.
+  const turns = screens.length > 1;
+  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;width:max-content;max-width:calc(100vw - 24px);transform:translateX(-50%) translateY(var(--away,0px));transition:bottom 150ms cubic-bezier(0.23,1,0.32,1),transform 220ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;box-sizing:border-box;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;flex:none;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}span:has(b){flex:0 1 auto;min-width:0}b{max-width:min(40vw,320px);overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design" onclick="${WAY_CARRIES}"><a href="index.html">All pages</a>${turns ? link(screens[index - 1], "The page before", "‹") : ""}<span><b>${escapeText(screens[index]!.title)}</b></span>${turns ? link(screens[index + 1], "The next page", "›") : ""}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
 };
 
 /**
@@ -222,9 +224,26 @@ const WAY_STANDS = `(() => {
     }
     way.style.setProperty("--over", over + "px");
   };
+  // It steps aside while the page is read downwards and comes back as it is scrolled up, or at
+  // the page's end, where the page has room for it.
+  let last = 0;
+  const aside = () => {
+    const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 8;
+    const down = scrollY > last + 4 && scrollY > 80;
+    const up = scrollY < last - 4;
+    if (end || up) way.style.setProperty("--away", "0px");
+    else if (down) way.style.setProperty("--away", "calc(100% + 32px)");
+    last = scrollY;
+  };
   addEventListener("load", stand);
   addEventListener("resize", stand);
-  addEventListener("scroll", stand, { passive: true });
+  addEventListener("scroll", () => { stand(); aside(); }, { passive: true });
+  // Escape goes back to the pages together, where the canvas was left.
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const at = new URLSearchParams(location.search).get("${VIEW_QUERY}");
+    location.href = at && /^[-\\d.,]+$/.test(at) ? "index.html#" + at : "index.html";
+  });
   setTimeout(stand, 400);
 })();`;
 
