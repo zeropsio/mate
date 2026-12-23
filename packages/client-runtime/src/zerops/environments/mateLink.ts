@@ -15,11 +15,29 @@
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 
+import { keptFor } from "../keptFor.ts";
 import { resolveEnvironment, type DescriptorIndex } from "./descriptorIndex.ts";
 import type { EnvironmentMachine } from "./environmentMachine.ts";
 import type { TargetKey } from "./exchange.ts";
 import { environmentLinkable, selectReachability, type Reachability } from "./reachability.ts";
 import { targetProject } from "./targets.ts";
+
+/** Each project's Mate: its first target a machine holds a credential for, else its first one remembered. */
+const matesByProject = keptFor(
+  (machines: ReadonlyMap<TargetKey, EnvironmentMachine>): ReadonlyMap<string, TargetKey> => {
+    const holding = new Map<string, TargetKey>();
+    const remembering = new Map<string, TargetKey>();
+    for (const [target, machine] of machines) {
+      const projectId = targetProject(target);
+      if (target === projectId) continue;
+      if (machine.credential.kind === "held") {
+        if (!holding.has(projectId)) holding.set(projectId, target);
+      } else if (machine.record !== null && !remembering.has(projectId))
+        remembering.set(projectId, target);
+    }
+    return new Map([...remembering, ...holding]);
+  },
+);
 
 /** The Mate target a listing row stands for; undefined while nothing names one. */
 export function rowTarget(input: {
@@ -28,15 +46,8 @@ export function rowTarget(input: {
   readonly projectId: string;
   readonly machines: ReadonlyMap<TargetKey, EnvironmentMachine>;
 }): TargetKey | undefined {
-  const { key, projectId } = input;
-  if (key !== projectId) return key;
-  const own = [...input.machines].filter(
-    ([target]) => target !== projectId && targetProject(target) === projectId,
-  );
-  const [holding] = own.find(([, machine]) => machine.credential.kind === "held") ?? [];
-  if (holding !== undefined) return holding;
-  const [remembering] = own.find(([, machine]) => machine.record !== null) ?? [];
-  return remembering;
+  const { key, projectId, machines } = input;
+  return key === projectId ? matesByProject(machines).get(projectId) : key;
 }
 
 export interface MateLink {
