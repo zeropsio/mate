@@ -72,6 +72,13 @@ it("TI3: Activity uses HQ's Mate names, identifies projects no longer listed, an
       expected: "Wren",
     },
     {
+      behavior: "What HQ did by itself is nobody's, never signed as a Mate",
+      actual: lines
+        .filter(({ key }) => key === "revocation")
+        .map(({ face, who, what }) => [face.kind, who, what]),
+      expected: [["automatic", "Automatic", "A Mate's Git credential was revoked"]],
+    },
+    {
       behavior: "The revoked credential refers to a project HQ no longer lists",
       actual: lines.find(({ key }) => key === "revocation")?.subject,
       expected: { kind: "removed" },

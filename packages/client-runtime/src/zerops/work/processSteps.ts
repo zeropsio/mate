@@ -1582,9 +1582,6 @@ function mergePresses(work: {
   return work.mayMerge === true ? [press] : [];
 }
 
-/** HQ itself, where it merges a setup change by itself: its word, never a face. */
-const HQ_ACTOR: ProcessActor = { kind: "role", name: PROCESS_STEP.hq };
-
 /**
  * An open setup change's steps: its Mate's work, then its way into main. HQ merging it by itself
  * runs Merge; waiting for the setup it builds on, HQ's Merge waits, naming the change bringing it;
@@ -1604,7 +1601,12 @@ function setupSteps(
   const merger =
     work.by === "merger" || work.by === "review"
       ? mergerActor(work.merger, work.mate, reader)
-      : HQ_ACTOR;
+      : undefined;
+  // HQ merges it by itself: nobody's step, so it names no one.
+  const merges =
+    work.by === "hq" || work.by === "setup" || work.by === "mate"
+      ? PROCESS_STEP.mergesAutomatically
+      : merge.label;
   if (work.merging === true)
     return [worked, step("merge", "running", PROCESS_STEP.merging, { actor: merger })];
   if (work.hold !== undefined) {
@@ -1617,18 +1619,17 @@ function setupSteps(
         remark: hold.remark,
         offered: [...holdPresses(reader, hold.press), ...holdPresses(reader, hold.also)],
       }),
-      step("merge", "waiting", merge.label, { actor: merger }),
+      step("merge", "waiting", merges, { actor: merger }),
     ];
   }
   switch (work.by) {
     case "hq":
-      return [worked, step("merge", "running", merge.label, { actor: HQ_ACTOR })];
+      return [worked, step("merge", "running", PROCESS_STEP.mergingAutomatically)];
     case "setup":
       // HQ's own merge waits; Merge is the reader's only where HQ offers it to them.
       return [
         worked,
-        step("merge", "waiting", merge.label, {
-          actor: HQ_ACTOR,
+        step("merge", "waiting", merges, {
           remark: PROCESS_STEP.setupFirst(work.setupWith),
           presses: mergePresses(work),
         }),
@@ -1637,7 +1638,7 @@ function setupSteps(
       return [
         worked,
         step("fix", "running", PROCESS_STEP.fix, { actor: mateActor(work.mate, "working") }),
-        step("merge", "waiting", merge.label, { actor: HQ_ACTOR }),
+        step("merge", "waiting", merges),
       ];
     case "merger":
       return [worked, mergerStep(work, reader)];

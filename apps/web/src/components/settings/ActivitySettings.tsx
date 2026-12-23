@@ -25,7 +25,6 @@ import { useActivityPages } from "~/zerops/useActivity";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { GitHubIcon } from "../Icons";
-import { MateMark } from "../MateMark";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -119,22 +118,22 @@ function Face({ face }: { readonly face: ActivityFace }) {
           <GitHubIcon aria-hidden="true" />
         </LogoTile>
       );
-    case "hq":
-      return (
-        <LogoTile>
-          <MateMark />
-        </LogoTile>
-      );
+    // What happened by itself is nobody's: the empty seat.
+    case "automatic":
+      return <PersonAvatar nobody size={32} />;
     case "operator":
       return <LogoTile>Z</LogoTile>;
   }
 }
 
-/** Who did what: the doer in the ink of names, the act quieter. */
-function Said({ who, what }: { readonly who: string; readonly what: string }) {
+/** Who did what: the doer in the ink of names, the act quieter; what nobody did stands apart. */
+function Said({ of }: { readonly of: Pick<ActivityLine, "face" | "who" | "what"> }) {
   return (
     <span className="truncate">
-      {who} <span className="font-normal text-muted-foreground">{what}</span>
+      {of.who}{" "}
+      <span className="font-normal text-muted-foreground">
+        {of.face.kind === "automatic" ? `· ${of.what}` : of.what}
+      </span>
     </span>
   );
 }
@@ -163,7 +162,7 @@ function EntryRow({ line }: { readonly line: ActivityLine }) {
         lead={<Face face={line.face} />}
         line={line.subject === null ? undefined : activityReferenceLabel(line.subject)}
         meta={<At at={line.at} />}
-        title={<Said what={line.what} who={line.who} />}
+        title={<Said of={line} />}
       />
     </div>
   );
@@ -186,7 +185,7 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
           meta={<At at={many.at} />}
           pressable
           render={<CollapsibleTrigger />}
-          title={<Said what={many.what} who={many.who} />}
+          title={<Said of={many} />}
         />
       </div>
       <CollapsiblePanel>

@@ -44,7 +44,6 @@ const NEXT_ACTOR: Readonly<Record<string, string>> = {
   author: "the change's author",
   administrator: "an administrator",
   "hq-operator": "whoever runs Mate for your organization",
-  hq: "Mate",
 };
 
 /**
@@ -185,16 +184,22 @@ export function problemSaid(problem: HqProblem) {
   const asksMate = MATE_ACTORS.has(next.actor);
   const what =
     words?.what(problem.where.service ?? "a service", problem.where.tier, problem) ?? problem.what;
-  const actor = NEXT_ACTOR[next.actor] ?? next.actor;
+  // HQ's own next step is nobody's: it is said without a name.
+  const actor = next.actor === "hq" ? undefined : (NEXT_ACTOR[next.actor] ?? next.actor);
   const action = `${next.action}${next.target === undefined ? "" : ` (${next.target})`}`;
-  const hqNext = `${actor}: ${action}`;
+  const hqNext = actor === undefined ? action : `${actor}: ${action}`;
   // What the reader does next: nothing said where the Mate's press stands or the words name it;
   // else the product's words, else HQ's.
   const wordsNext = typeof words?.next === "function" ? words.next(problem) : words?.next;
   const said =
     asksMate || wordsNext === ""
       ? undefined
-      : (wordsNext ?? (next.action === "" ? undefined : `Next, for ${actor}: ${action}`));
+      : (wordsNext ??
+        (next.action === ""
+          ? undefined
+          : actor === undefined
+            ? `Next: ${action}`
+            : `Next, for ${actor}: ${action}`));
   // HQ's instruction is folded wherever the body says something else: the Mate's press, or words.
   const folded = next.action !== "" && (said === undefined || wordsNext !== undefined);
   const details: ReadonlyArray<{ readonly label: string; readonly value: string }> = [

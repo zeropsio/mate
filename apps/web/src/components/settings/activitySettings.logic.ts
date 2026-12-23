@@ -41,7 +41,7 @@ export type ActivityFace =
       readonly kind: "mate";
       readonly look: { readonly tint: MateTintId; readonly shape: MateShapeId } | null;
     }
-  | { readonly kind: "github" | "hq" | "operator" };
+  | { readonly kind: "github" | "automatic" | "operator" };
 
 export interface ActivityLine {
   readonly key: string;
@@ -146,13 +146,26 @@ function activityWho(actor: HqActivityActor, names: ActivityNames): string {
     case "github":
       return "GitHub";
     case "core":
-      return "Mate";
+      return "Automatic";
     case "operator":
       return "A Zerops operator";
   }
 }
 
+/** What happened by itself: nobody did it, so it is said of what it happened to. */
+const HAPPENED: Readonly<Record<string, (change: string) => string>> = {
+  opened: (change) => `${change} was opened`,
+  merged: (change) => `${change} was merged`,
+  closed: (change) => `${change} was closed`,
+  git_password_revoked: () => "A Git password was revoked",
+  mate_git_credential_revoked: () => "A Mate's Git credential was revoked",
+  project_key_revoked: () => "A project's key was revoked",
+};
+
 function activityWhat(entry: HqActivityEntry, names: ActivityNames): string {
+  const happened = entry.actor.kind === "core" ? HAPPENED[entry.action] : undefined;
+  if (happened !== undefined)
+    return happened(entry.number === null ? "A change" : `Change #${entry.number}`);
   const change = entry.number === null ? "a change" : `change #${entry.number}`;
   switch (entry.action) {
     case "opened":
@@ -247,7 +260,7 @@ function activityFace(actor: HqActivityActor, names: ActivityNames): ActivityFac
     case "github":
       return { kind: "github" };
     case "core":
-      return { kind: "hq" };
+      return { kind: "automatic" };
     case "operator":
       return { kind: "operator" };
   }
@@ -328,7 +341,9 @@ function manyWhat(entry: HqActivityEntry, mates: string): string {
     case "diagnostic_session":
       return `held diagnostic sessions on ${mates}`;
     default:
-      return `revoked the Git credentials of ${mates}`;
+      return entry.actor.kind === "core"
+        ? `The Git credentials of ${mates} were revoked`
+        : `revoked the Git credentials of ${mates}`;
   }
 }
 

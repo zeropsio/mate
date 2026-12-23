@@ -136,8 +136,8 @@ function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArr
     steps: steps.map((step) => `${step.key}:${step.kind === "step" ? step.mark : "you"}`),
     presses: offersOf(card).map(({ act }) => act),
     tiles: card.links !== undefined,
-    // The last step's actor and remark, where it names them.
-    ...(last?.kind === "step" && last.actor?.kind === "role" ? { by: last.actor.name } : {}),
+    // The last step's words where nobody presses it, and its remark.
+    ...(last?.kind === "step" && last.act.endsWith("automatically") ? { says: last.act } : {}),
     ...(last?.kind === "step" && last.remark !== undefined ? { remark: last.remark } : {}),
   };
 }
@@ -274,28 +274,28 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
       steps: ["build:done", "merge:running"],
       presses: [],
       tiles: false,
-      by: "Mate",
+      says: "Merging automatically",
     },
     {
       stop: "Draft",
       steps: ["build:done", "fix:running", "merge:waiting"],
       presses: [],
       tiles: false,
-      by: "Mate",
+      says: "Merges automatically",
     },
     {
       stop: "Pull request",
       steps: ["build:done", "fix:running", "merge:waiting"],
       presses: [],
       tiles: false,
-      by: "Mate",
+      says: "Merges automatically",
     },
     {
       stop: "Pull request",
       steps: ["build:done", "merge:running"],
       presses: [],
       tiles: false,
-      by: "Mate",
+      says: "Merging automatically",
     },
     { stop: "Pull request", steps: ["build:done", "merge:you"], presses: ["merge"], tiles: false },
     { stop: "Pull request", steps: ["build:done", "merge:waiting"], presses: [], tiles: false },
@@ -304,7 +304,7 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
       steps: ["build:done", "merge:waiting"],
       presses: [],
       tiles: false,
-      by: "Mate",
+      says: "Merges automatically",
       remark: "Lands once #12 is merged",
     },
     {
@@ -312,7 +312,7 @@ it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation 
       steps: ["build:done", "merge:waiting"],
       presses: ["merge"],
       tiles: false,
-      by: "Mate",
+      says: "Merges automatically",
       remark: "Lands once #12 is merged",
     },
     {
