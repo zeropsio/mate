@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { htmlFile, htmlSnippet } from "./htmlOut.ts";
 
-// witness: packages/shared/src/design/io/htmlOut.ts | const body = inert(input.body); → const body = input.body;
+// witness: packages/shared/src/design/io/htmlOut.ts | handedBody(inert(input.body), → handedBody(input.body,
 it("DIO-HTMLOUT: A screen exported as HTML is one file holding its compiled CSS, its theme and its body whole, and runs nothing; an element copied as HTML carries its CSS before it and no handler", () => {
   const file = htmlFile({
     title: "Home & more",

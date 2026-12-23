@@ -299,6 +299,11 @@ export const DesignOpenFont = Schema.Struct({
   category: Schema.String,
   weights: Schema.Array(PositiveInt),
   italic: Schema.Boolean,
+  /**
+   * Its name's own letters in its own face, as a font file's `data:` address, for a list to draw
+   * the name in: absent where its source gave none in time.
+   */
+  sample: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(60_000))),
 });
 export type DesignOpenFont = typeof DesignOpenFont.Type;
 

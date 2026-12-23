@@ -4,14 +4,28 @@
  * themselves, so it says what stands different and never what was tried in between.
  */
 import { countWords, listWords, oneOrMany } from "../listWords.ts";
-import { designFileKind, readManifest } from "./format.ts";
+import {
+  desktopOf,
+  designFileKind,
+  ownVersionName,
+  readManifest,
+  versionOfFile,
+} from "./format.ts";
 import type { DesignManifest, DesignNote, ScreenTree } from "./model.ts";
 import { fileWords } from "./naming.ts";
 import { readTokens } from "./tokens.ts";
 import { followNodes, readScreen } from "./tree.ts";
 
-/** Things named one by one; more are counted, or only said to be more. */
-const SAID = 3;
+/** Things named one by one; more are only said to be more: the row's title is one line. */
+const SAID = 2;
+
+/** Most of a page drawn anew: fewer of its elements than this share stand where they stood. */
+const REDRAWN = 0.5;
+
+/** Small counts as words, where a count leads its row ("Three versions added"). */
+const COUNTS = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const counted = (count: number, noun: string) =>
+  `${COUNTS[count] ?? String(count)} ${noun}${count === 1 ? "" : "s"}`;
 
 const short = (words: string) => {
   const line = words.replace(/\s+/gu, " ").trim();
@@ -127,7 +141,7 @@ function lookOf(was: ReadonlyMap<string, string>, now: ReadonlyMap<string, strin
   return kinds.size === 1 ? [...kinds][0]! : null;
 }
 
-/** A look's row: "moved Hero", "fill of 3 parts". */
+/** A look's row: "moved Hero", "fill of 3 layers", "Content restyled". */
 const lookWords = (what: Look | null, whose: string) => {
   switch (what) {
     case "moved":
@@ -138,15 +152,20 @@ const lookWords = (what: Look | null, whose: string) => {
     case "press":
       return `on press of ${whose}`;
     case null:
-      return `look of ${whose}`;
+      return `${whose} restyled`;
     default:
       return `${what} of ${whose}`;
   }
 };
 
-/** What differs between two states of one page, by element. */
-function comparePages(was: ScreenTree, now: ScreenTree, changed: Changed) {
+/**
+ * What differs between two states of one page, by element; false, saying nothing of them, where
+ * most of the page was drawn anew.
+ */
+function comparePages(was: ScreenTree, now: ScreenTree, changed: Changed): boolean {
   const followed = followNodes(was, now, [...was.nodes.keys()]);
+  const elements = Math.max(was.nodes.size, now.nodes.size) - 1;
+  if (elements >= 4 && followed.size - 1 < elements * REDRAWN) return false;
   const from = new Map([...followed].map(([before, after]) => [after, before]));
   for (const node of now.nodes.values()) {
     if (node.id === now.body) continue;
@@ -169,7 +188,11 @@ function comparePages(was: ScreenTree, now: ScreenTree, changed: Changed) {
     if (order !== undefined && order.join() !== stands.filter((one) => order.includes(one)).join())
       changed.moved = true;
   }
+  return true;
 }
+
+/** A screen's text with its title left out: a kept version takes its screen's title. */
+const untitled = (text: string) => text.replace(/<title>[\s\S]*?<\/title>/iu, "");
 
 /** The variables that differ, by what they are. */
 function variableWords(was: string, now: string): ReadonlyArray<string> {
@@ -263,9 +286,37 @@ export function changeWords(
   let places = false;
   /** Components that are new in this change. */
   const made: string[] = [];
+  /** Pages, apart from their elements: new, deleted, drawn anew; versions new and kept. */
+  const pages = { added: [] as string[], deleted: [] as string[], redrawn: 0, versions: 0 };
+  const all = new Set([...before.keys(), ...after.keys()]);
+  /** A version of a screen there is, or its phone or tablet page: it goes with its screen. */
+  const versionOf = (file: string) => {
+    const version = versionOfFile(desktopOf(file, all) ?? file);
+    return version !== null && all.has(version.base) ? version : null;
+  };
+  // Keeping a version: the screen takes its text, under its own title, and the versions go.
+  const kept = files.flatMap((file) => {
+    const version = versionOf(file);
+    const was = before.get(file);
+    if (!version || was === undefined || after.has(file) || desktopOf(file, all) !== null)
+      return [];
+    const base = after.get(version.base);
+    const becomes = [...after]
+      .filter(([other]) => !before.has(other) || other === version.base)
+      .some(([, text]) => untitled(text) === untitled(was));
+    if (!becomes || base === undefined) return [];
+    return [ownVersionName(title(file, was), title(version.base, base))];
+  });
   for (const file of files) {
     const [was, now] = [before.get(file), after.get(file)];
     const kind = designFileKind(file);
+    if (kind === "screen" && versionOf(file) !== null) {
+      // Its own words are its screen's: what came and went of it is the versions'.
+      if (kept.length === 0 && was === undefined && desktopOf(file, all) === null) pages.versions++;
+      continue;
+    }
+    // A keep is said by what was kept: the screen it became and the pages it brought are its own.
+    if (kind === "screen" && kept.length > 0) continue;
     if (kind === "asset") pictures++;
     else if (kind === "theme") theme.push(...variableWords(was ?? "", now ?? ""));
     else if (kind === "manifest") {
@@ -281,10 +332,10 @@ export function changeWords(
       // A page renamed says its new name, which stays true as the list is walked past it.
       if (one.head.title !== two.head.title && two.head.title !== "")
         list.push(`renamed to “${short(two.head.title)}”`);
-      comparePages(one, two, changed);
+      if (!comparePages(one, two, changed)) pages.redrawn++;
     } else if (now !== undefined && kind === "part") made.push(title(file, now));
-    else if (now !== undefined) changed.added.push(title(file, now));
-    else if (was !== undefined) changed.deleted.push(title(file, was));
+    else if (now !== undefined) pages.added.push(title(file, now));
+    else if (was !== undefined) pages.deleted.push(title(file, was));
   }
   // A component made from what was selected takes its place: that is said, not what came and went.
   const { texts, looks, moved } = changed;
@@ -292,18 +343,26 @@ export function changeWords(
   if (made.length === 1) list.unshift(`component “${short(made[0]!)}” made`);
   else if (made.length > 1) list.unshift(`${String(made.length)} components made`);
   const words = [
+    ...(kept.length > 0 ? [`kept ${listWords(kept.map(short))}`] : []),
+    ...(pages.versions > 0 ? [`${counted(pages.versions, "version")} added`] : []),
+    ...(pages.redrawn === 1 ? ["redrawn"] : []),
+    ...(pages.redrawn > 1 ? [`${counted(pages.redrawn, "page")} redrawn`] : []),
+    ...(pages.added.length === 1 ? [`${short(pages.added[0]!)} added`] : []),
+    ...(pages.added.length > 1 ? [`${counted(pages.added.length, "page")} added`] : []),
+    ...(pages.deleted.length === 1 ? [`${short(pages.deleted[0]!)} deleted`] : []),
+    ...(pages.deleted.length > 1 ? [`${counted(pages.deleted.length, "page")} deleted`] : []),
     ...(texts.length === 1 ? [`“${short(texts[0]!)}”`] : []),
     ...(texts.length > 1 ? [countWords(texts.length, "text")] : []),
     ...(added.length === 1 ? [`${short(added[0]!)} added`] : []),
-    ...(added.length > 1 ? [`${String(added.length)} parts added`] : []),
+    ...(added.length > 1 ? [`${String(added.length)} layers added`] : []),
     ...(deleted.length === 1 ? [`${short(deleted[0]!)} deleted`] : []),
-    ...(deleted.length > 1 ? [`${String(deleted.length)} parts deleted`] : []),
+    ...(deleted.length > 1 ? [`${String(deleted.length)} layers deleted`] : []),
     ...(looks.length === 1 ? [lookWords(looks[0]!.what, short(looks[0]!.label))] : []),
     ...(looks.length > 1
       ? [
           lookWords(
             looks.every(({ what }) => what === looks[0]!.what) ? looks[0]!.what : null,
-            `${String(looks.length)} parts`,
+            `${String(looks.length)} layers`,
           ),
         ]
       : []),

@@ -1,5 +1,5 @@
 /**
- * Open fonts a person takes into a design by name, without having the file. Two sources, one
+ * Open fonts a person takes into a design by name, without having the file. Three sources, one
  * reason each:
  *
  * - The list of families is Fontsource's (`api.fontsource.org`, documented, no key): one answer
@@ -9,7 +9,12 @@
  *   holds every script and, for most families, every weight. Fontsource cuts its files by script,
  *   so the letters of Czech or Polish would be a second file of each weight.
  *
- * The list is kept for the run of the server: 600 KB once, never a call per letter typed.
+ * - A family's sample, the letters of its name in its own face, is Google Fonts' own cut of a
+ *   face to given letters (`css2?…&text=`, documented): a few kilobytes, where a whole file of
+ *   either source is tens of them.
+ *
+ * The list is kept for the run of the server: 600 KB once, never a call per letter typed. A
+ * sample is kept once read too.
  */
 import type { DesignOpenFont } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
@@ -38,10 +43,16 @@ export interface OpenFontSource {
   /** Every open family; read once, then kept. */
   readonly list: Effect.Effect<ReadonlyArray<OpenFont>, OpenFontsAway>;
   readonly files: (font: OpenFont) => Effect.Effect<OpenFontFiles, OpenFontsAway>;
+  /** Its name's letters in its face, as a `data:` address, waited for a short while. */
+  readonly sample: (font: OpenFont) => Effect.Effect<string, OpenFontsAway>;
 }
 
 const LIST_URL = "https://api.fontsource.org/v1/fonts";
 const FILES_URL = "https://raw.githubusercontent.com/google/fonts/main";
+const SAMPLE_URL = "https://fonts.googleapis.com/css2";
+
+/** How long a sample is waited for: a search answers without the ones that are late. */
+const SAMPLE_WAIT = Duration.seconds(3);
 
 /** How long one answer of a source is waited for. */
 const ANSWER_WAIT = Duration.seconds(20);
@@ -179,5 +190,29 @@ export const makeOpenFontSource = Effect.gen(function* () {
           : { name: licenceName, bytes: yield* bytesOf(fileUrl(font, licenceName)) };
       return { files: fetched, licence } satisfies OpenFontFiles;
     });
-  return { list, files } satisfies OpenFontSource;
+  const samples = new Map<string, string>();
+  const sample = (font: OpenFont) =>
+    Effect.suspend(() => {
+      const held = samples.get(font.id);
+      if (held !== undefined) return Effect.succeed(held);
+      const weight = font.weights.includes(400) ? 400 : (font.weights[0] ?? 400);
+      const letters = [...new Set(font.family)].join("");
+      const url = `${SAMPLE_URL}?family=${encodeURIComponent(font.family).replaceAll("%20", "+")}:wght@${weight}&text=${encodeURIComponent(letters)}`;
+      return get(url).pipe(
+        Effect.flatMap((response) => response.text),
+        Effect.flatMap((css) => {
+          const face = /src:\s*url\(([^)]+)\)\s*format\(['"]?([\w-]+)/u.exec(css);
+          if (face === null) return Effect.fail(new OpenFontsAway());
+          const mime =
+            face[2] === "woff2" ? "font/woff2" : face[2] === "woff" ? "font/woff" : "font/ttf";
+          return bytesOf(face[1]!.replace(/^['"]|['"]$/gu, "")).pipe(
+            Effect.map((bytes) => `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`),
+          );
+        }),
+        Effect.tap((address) => Effect.sync(() => samples.set(font.id, address))),
+        Effect.timeout(SAMPLE_WAIT),
+        Effect.mapError(() => new OpenFontsAway()),
+      );
+    });
+  return { list, files, sample } satisfies OpenFontSource;
 });

@@ -488,6 +488,56 @@ export const desktopOf = (
   return files.has(base) ? base : null;
 };
 
+/** A design's start page, which leads its pages wherever nothing else says their order. */
+export const isStartPage = (file: string): boolean => /^(?:home|index)\.html?$/iu.test(file);
+
+/** The screens in the order given, the start page first. */
+export const startFirst = (files: ReadonlyArray<string>): ReadonlyArray<string> => [
+  ...files.filter(isStartPage),
+  ...files.filter((file) => !isStartPage(file)),
+];
+
+/** Pages whose tops differ by less than this are read as one line of the canvas. */
+const LINE_SLACK = 40;
+
+/**
+ * A design's pages in the one order every surface shows them in (the list, the canvas, a reply,
+ * Play, an export, a shared page): as the canvas lays them (`layDesign`, which lays new pages in
+ * the order they came, the start page first), read line by line from the top, each line from the
+ * left; a version after its page, a phone or tablet page after its desktop one. Never by name.
+ */
+export const pagesInOrder = (
+  files: ReadonlyArray<string>,
+  places: ReadonlyMap<string, Point>,
+): ReadonlyArray<string> => {
+  const present = new Set(files);
+  // A page that stands with another is read with it: its place is the other's.
+  const leadOf = (file: string): string => {
+    const desktop = desktopOf(file, present) ?? file;
+    const base = versionOfFile(desktop)?.base;
+    return base !== undefined && present.has(base) ? base : desktop;
+  };
+  const at = (file: string) => places.get(leadOf(file)) ?? { x: 0, y: 0 };
+  const leads = [...new Set(files.map(leadOf))];
+  const byTop = leads.toSorted((a, b) => at(a).y - at(b).y);
+  const lines: string[][] = [];
+  for (const file of byTop) {
+    const line = lines.at(-1);
+    if (line && at(file).y - at(line[0]!).y < LINE_SLACK) line.push(file);
+    else lines.push([file]);
+  }
+  const reading = lines.flatMap((line) => line.toSorted((a, b) => at(a).x - at(b).x));
+  const rank = (file: string) => {
+    const desktop = desktopOf(file, present) ?? file;
+    return [versionOfFile(desktop)?.n ?? 1, desktop === file ? 0 : 1] as const;
+  };
+  return reading.flatMap((lead) =>
+    files
+      .filter((file) => leadOf(file) === lead)
+      .toSorted((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1]),
+  );
+};
+
 /** The screens in the order given, each desktop's phone and tablet screens right after it. */
 export const withCompanions = (files: ReadonlyArray<string>): ReadonlyArray<string> => {
   const all = new Set(files);
@@ -725,7 +775,7 @@ export const layDesign = (input: {
     if (!rows.has(last)) order.push(last);
     rows.set(last, [
       ...(rows.get(last) ?? []),
-      ...loose.map((file) => ({ file, n: Number.POSITIVE_INFINITY })),
+      ...startFirst(loose).map((file) => ({ file, n: Number.POSITIVE_INFINITY })),
     ]);
   }
   for (const at of order) {
@@ -851,7 +901,7 @@ export const rowArrivals = (input: {
   const rows: Record<string, RowSpot> = {};
   const all = new Set(input.files);
   let opened = false;
-  for (const file of withCompanions(arrived)) {
+  for (const file of withCompanions(startFirst(arrived))) {
     // A phone or tablet page drawn after its screen stands beside it, in its screen's row.
     const desktop = desktopOf(file, all);
     const beside = desktop === null ? undefined : (input.manifest.rows[desktop] ?? rows[desktop]);

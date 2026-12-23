@@ -1,6 +1,6 @@
 /** What a sitting of a design's history did, as its row names it. */
 import type { DesignSitting } from "@t3tools/contracts";
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, desktopOf, versionOfFile } from "@t3tools/shared/design/format";
 import { fileWords, partWords } from "@t3tools/shared/design/naming";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
@@ -15,13 +15,22 @@ type Named = Pick<DesignSitting, "files" | "names">;
 
 /**
  * Where a sitting drew: the screens it changed, called what they were called then, never what they
- * are today: today they may be others, or gone. Else its components, else what else of the design.
+ * are today: today they may be others, or gone. A version and a phone or tablet page beside its
+ * screen are that screen's. Else its components, else what else of the design.
  */
 export function whereWords({ files, names }: Named): string {
   const of = (kind: ReturnType<typeof designFileKind>) =>
     files.filter((file) => designFileKind(file) === kind);
+  const all = new Set(files);
+  const screenName = (file: string) => {
+    const page = desktopOf(file, all) ?? file;
+    const base = versionOfFile(page)?.base;
+    if (base === undefined) return names?.[page] ?? fileWords(page);
+    // A version is titled "Home · Farmers Market": its screen is the first half.
+    return names?.[base] ?? names?.[page]?.split(" · ")[0] ?? fileWords(base);
+  };
   for (const [kind, noun, named] of [
-    ["screen", "screen", (file: string) => names?.[file] ?? fileWords(file)],
+    ["screen", "screen", screenName],
     ["part", "component", componentName],
   ] as const) {
     const called = [...new Set(of(kind).map(named))];
@@ -51,10 +60,14 @@ function broughtFrom(sitting: Row, all: ReadonlyArray<Row>): Row | undefined {
   return from;
 }
 
-/** What a sitting did: what stands different after it, or of which one it brought the state back. */
+/**
+ * What a sitting did: what stands different after it, or of which one it brought the state back.
+ * The first a design has drew all there is: Drawn, its screens named under it.
+ */
 export function sittingWords(sitting: Row, all: ReadonlyArray<Row>, now: number): string {
   const { back } = sitting;
-  if (back === undefined) return sitting.what ?? whereWords(sitting);
+  if (back === undefined)
+    return sitting.what ?? (sitting === all.at(-1) ? "Drawn" : whereWords(sitting));
   const from = broughtFrom(sitting, all);
   return `Brought back · ${from === undefined ? `as it was ${agoWords(back, now, { style: "sentence" })}` : (from.what ?? whereWords(from))}`;
 }

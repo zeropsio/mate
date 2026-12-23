@@ -302,7 +302,10 @@ export const addFontFace = (theme: string, face: DesignFontFace): string => {
   let at = afterFamily;
   if (at < 0) {
     at = 0;
-    for (const match of theme.matchAll(/@import\s[^;]*;[^\S\n]*\n?/gu))
+    // A quoted address may hold semicolons of its own (Google's `wght@400;600`).
+    for (const match of theme.matchAll(
+      /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;[^\S\n]*\n?/gu,
+    ))
       at = match.index + match[0].length;
   }
   return theme.slice(0, at) + rule + theme.slice(at);

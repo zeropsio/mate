@@ -17,7 +17,7 @@ import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { revisionOf } from "./designFiles.ts";
 import { makeDesignDisk } from "./designDisk.ts";
 import * as Designs from "./Designs.ts";
-import type { OpenFontSource } from "./openFonts.ts";
+import { OpenFontsAway, type OpenFontSource } from "./openFonts.ts";
 
 const SCREEN = '<!doctype html>\n<title>Home</title>\n<body class="p-4">Hello</body>\n';
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -434,6 +434,7 @@ it.effect(
           { "home.html": SCREEN },
           {
             list: Effect.succeed([open]),
+            sample: () => Effect.fail(new OpenFontsAway()),
             files: () =>
               Effect.succeed({
                 files: [{ name: "BrandSerif[wght].ttf", bytes: fontFile("Brand Serif", 600) }],

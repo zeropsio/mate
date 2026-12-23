@@ -594,10 +594,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const manifestFile = state.files.get(MANIFEST_FILE);
         if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return NO_FILES;
         const read = readManifest(manifestFile?.text ?? null);
+        // In the order they came, never by name: new pages are laid so (`rowArrivals`).
         const screens = [...state.files.values()]
           .filter((file) => designFileKind(file.file) === "screen")
-          .map((file) => file.file)
-          .toSorted((a, b) => a.localeCompare(b));
+          .map((file) => file.file);
         const kept = Object.fromEntries(
           screens.flatMap((file) => {
             const spot = rowedHere.get(file);
@@ -1167,15 +1167,24 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
   const findFonts = Effect.fn("Designs.findFonts")(function* (input: DesignFindFontsInput) {
     const found = findOpenFonts(yield* openFonts, input.query);
-    return {
-      fonts: found.map(({ id, family, category, weights, italic }) => ({
-        id,
-        family,
-        category,
-        weights,
-        italic,
-      })),
-    } satisfies DesignFontsFound;
+    const source = options.fonts;
+    const fonts = yield* Effect.forEach(
+      found,
+      ({ id, family, category, weights, italic, folder }) => {
+        const named = { id, family, category, weights, italic };
+        // A sample that did not come in time leaves the name to the list's own face.
+        return source
+          ? source.sample({ ...named, folder }).pipe(
+              Effect.match({
+                onFailure: () => named,
+                onSuccess: (sample) => ({ ...named, sample }),
+              }),
+            )
+          : Effect.succeed(named);
+      },
+      { concurrency: "unbounded" },
+    );
+    return { fonts } satisfies DesignFontsFound;
   });
 
   const takeFont = Effect.fn("Designs.takeFont")(function* (

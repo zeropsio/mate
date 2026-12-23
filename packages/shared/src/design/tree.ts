@@ -73,14 +73,20 @@ export interface ScreenSource {
 export const isElement = (node: ChildNode | ParentNode): node is Element => "tagName" in node;
 
 /** Never throws: HTML has no wrong text. The same text always reads as the same ids. */
-export const readScreen = (text: string): ScreenTree => readScreenSource(text).tree;
+export const readScreen = (text: string, reading: ScreenReading = {}): ScreenTree =>
+  readScreenSource(text, reading).tree;
+
+/** What a tree's names read beside the file: the headings its components in use draw. */
+export interface ScreenReading {
+  readonly partHeading?: NamingSource["partHeading"];
+}
 
 /**
  * The tree, built so that every node maps to bytes the file has. An element HTML invents or moves
  * (`tbody`, a `p` closed by the `div` inside it, a clone of a mis-nested `<b>`) has no node; its
  * children hang on the nearest ancestor that has one.
  */
-export const readScreenSource = (text: string): ScreenSource => {
+export const readScreenSource = (text: string, reading: ScreenReading = {}): ScreenSource => {
   const document = parse(text, { sourceCodeLocationInfo: true });
   const html = document.childNodes.find(isElement);
   const body = html?.childNodes.find(
@@ -244,6 +250,7 @@ export const readScreenSource = (text: string): ScreenSource => {
     ownWords: (node) => ownWords.has(node.id),
     body: bodyId,
     width: head.width,
+    ...(reading.partHeading ? { partHeading: reading.partHeading } : {}),
   };
   // Names and layers are read when first asked for, for the whole screen at once: an edit reads
   // the file again only to find its elements, and pays for no name.

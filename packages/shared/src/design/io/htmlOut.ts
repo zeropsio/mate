@@ -5,7 +5,8 @@
  */
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
-import { classReplaces } from "../parts.ts";
+import { NODE_ATTRIBUTE, PART_CYCLE_ATTRIBUTE } from "../compose.ts";
+import { classReplaces, PART_NODE_ATTRIBUTE } from "../parts.ts";
 import { designLengths, utilitiesFor } from "../utilities.ts";
 
 const escapeText = (text: string) =>
@@ -19,14 +20,57 @@ const inert = (markup: string) =>
 
 const styleOf = (css: string) => `<style>\n${css.replace(/<\/style/giu, "<\\/style")}\n</style>`;
 
-/** A screen as one HTML file; `body` is its `<body>` element whole. */
+/** What the canvas marks its pages with: no file handed on carries them. */
+const OUR_MARKS = new Set([NODE_ATTRIBUTE, PART_NODE_ATTRIBUTE, PART_CYCLE_ATTRIBUTE]);
+/** What only a head holds: in a body it says the page's rules or title a second time. */
+const HEAD_ONLY = new Set(["style", "title", "meta", "link", "base"]);
+
+/**
+ * A page's body as a file of its own holds it: our marks out, what belongs in the head out (its
+ * rules are the file's CSS already), and each link to a page of the design led to that page's
+ * file (`way`, null where it does not come along: the link is dropped, its look kept).
+ */
+function handedBody(body: string, way: (file: string) => string | null): string {
+  const fragment = parseFragment(
+    body.replace(/^\s*<body\b/iu, "<x-body").replace(/<\/body>\s*$/iu, "</x-body>"),
+  );
+  const visit = (node: DefaultTreeAdapterTypes.ParentNode) => {
+    node.childNodes = node.childNodes.filter((child) => !HEAD_ONLY.has(child.nodeName));
+    for (const child of node.childNodes) {
+      if (!("attrs" in child)) continue;
+      child.attrs = child.attrs.filter((attribute) => !OUR_MARKS.has(attribute.name));
+      const href = child.nodeName === "a" ? child.attrs.find((a) => a.name === "href") : undefined;
+      if (href && !/^(?:[a-z][\w+.-]*:|\/\/|#|$)/iu.test(href.value.trim())) {
+        const [path = "", hash = ""] = href.value
+          .trim()
+          .replace(/^\.\//u, "")
+          .split(/(?=[?#])/u);
+        const to = way(path) ?? (/\.html$/iu.test(path) ? null : way(`${path}.html`));
+        if (to === null) child.attrs = child.attrs.filter((a) => a !== href);
+        else href.value = `${to}${hash.startsWith("#") ? hash : ""}`;
+      }
+      visit(child);
+      if ("content" in child) visit(child.content as DefaultTreeAdapterTypes.DocumentFragment);
+    }
+  };
+  visit(fragment);
+  return serialize(fragment)
+    .replace(/^<x-body\b/u, "<body")
+    .replace(/<\/x-body>$/u, "</body>");
+}
+
+/**
+ * A screen as one HTML file; `body` is its `<body>` element whole. `way` names the file each page
+ * of the design it links to is handed on as; without it, no link leads to another page.
+ */
 export function htmlFile(input: {
   readonly title: string;
   readonly css: string;
   readonly body: string;
   readonly theme: string | null;
+  readonly way?: (file: string) => string | null;
 }): string {
-  const body = inert(input.body);
+  const body = handedBody(inert(input.body), input.way ?? (() => null));
   return `<!doctype html>
 <html lang="en"${input.theme ? ` data-theme="${escapeText(input.theme).replaceAll('"', "&quot;")}"` : ""}>
 <head>

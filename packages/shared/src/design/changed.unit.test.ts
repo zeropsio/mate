@@ -34,7 +34,7 @@ it("DSG-CHANGEWORDS: What two states of a design differ in is said in a few word
     "Dress warm deleted",
     "Order",
     "Type of Spring party",
-    "Moved 2 parts",
+    "Moved 2 layers",
     "Renamed to “Settings”",
   ]);
   const state = (

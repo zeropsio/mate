@@ -232,6 +232,18 @@ export interface NamingSource {
   readonly body: NodeId;
   /** The screen's width: which of an element's classes apply. */
   readonly width: number;
+  /**
+   * The first heading a component in use draws, its tag and words, which its instance holds no
+   * element of: a section named by its first card's title keeps it when that card becomes a
+   * component. Absent where components are not read.
+   */
+  readonly partHeading?: (node: ScreenNode) => PartHeading | null;
+}
+
+/** A heading as a name reads it: its tag (`h1` makes a hero) and its words. */
+export interface PartHeading {
+  readonly tag: string;
+  readonly words: string;
 }
 
 /** On the element a mask is drawn from: its outline masks what stands after it in its group. */
@@ -364,7 +376,9 @@ const readKind = (node: ScreenNode, source: NamingSource): LayerKind => {
     return size !== null && size <= ICON_SIZE ? "icon" : "picture";
   }
   if (PICTURES.has(node.tag) || role(node) === "img") return "picture";
-  if (isSvgInside(node.tag)) return node.tag === "line" ? "line" : "shape";
+  if (isSvgInside(node.tag))
+    // A drawing's group stays a shape: a list drops no page element into a drawing.
+    return node.tag === "line" ? "line" : node.tag === "text" ? "text" : "shape";
   if (isButton(node, source.width)) return "button";
   if (FIELDS.has(node.tag) || (node.tag === "label" && !node.typable)) return "field";
   if (node.tag === "a" || role(node) === "link") return "link";
@@ -439,9 +453,40 @@ const foldsIntoParent = (node: ScreenNode, source: NamingSource) => {
   return above !== undefined && above.children.length === 1;
 };
 
+/** What in a drawing defines or runs inside another shape: never a layer of its own. */
+const DEFINING =
+  /^(?:defs|stop|mask|pattern|marker|symbol|filter|fe[a-z]+|clippath|lineargradient|radialgradient|title|desc|metadata|style|tspan|textpath)$/iu;
+const namingDrawings = new WeakMap<ScreenNode, boolean>();
+/** Whether a drawing names its parts (a dropped SVG's own: Hills, Sun, Mark). */
+const namesItsParts = (svg: ScreenNode, source: NamingSource): boolean => {
+  let known = namingDrawings.get(svg);
+  if (known === undefined) {
+    const named = (node: ScreenNode): boolean =>
+      node.children.some((id) => {
+        const child = source.node(id);
+        return child !== undefined && (givenName(child) !== null || named(child));
+      });
+    known = named(svg);
+    namingDrawings.set(svg, known);
+  }
+  return known;
+};
+/**
+ * A shape of a drawing that names its parts, outside what defines: a layer of its own, as a
+ * drawing tool lists it. In a drawing with no names (an icon) every shape is its picture's.
+ */
+const isDrawnPart = (node: ScreenNode, source: NamingSource): boolean => {
+  for (let at: ScreenNode | undefined = node; at !== undefined;) {
+    if (at.tag === "svg") return namesItsParts(at, source);
+    if (DEFINING.test(at.tag)) return false;
+    at = at.parent === null ? undefined : source.node(at.parent);
+  }
+  return false;
+};
+
 /** A run inside words, or a shape inside an SVG: part of its text or its picture. */
 const isInside = (node: ScreenNode, source: NamingSource) => {
-  if (isSvgInside(node.tag)) return true;
+  if (isSvgInside(node.tag)) return !isDrawnPart(node, source);
   const parent = node.parent === null ? undefined : source.node(node.parent);
   return parent !== undefined && parent.id !== source.body && isWords(parent, source);
 };
@@ -658,11 +703,17 @@ const anchorName = (node: ScreenNode): string | null => {
 };
 
 /** The first heading an element holds near its top, as its title. */
-const headingIn = (node: ScreenNode, source: NamingSource, depth: number): ScreenNode | null => {
+const headingIn = (node: ScreenNode, source: NamingSource, depth: number): PartHeading | null => {
   for (const id of node.children) {
     const child = source.node(id);
     if (child === undefined) continue;
-    if (HEADINGS.has(child.tag) && source.words(child) !== "") return child;
+    if (HEADINGS.has(child.tag) && source.words(child) !== "")
+      return { tag: child.tag, words: source.words(child) };
+    if (isPart(child)) {
+      const drawn = source.partHeading?.(child) ?? null;
+      if (drawn !== null) return drawn;
+      continue;
+    }
     const deeper = depth > 1 ? headingIn(child, source, depth - 1) : null;
     if (deeper !== null) return deeper;
   }
@@ -706,7 +757,7 @@ const containerName = (node: ScreenNode, source: NamingSource): string => {
   if (sectioning || top) {
     const heading = headingIn(node, source, sectioning ? HERO_DEPTH : TITLE_DEPTH);
     if (heading?.tag === "h1") return "Hero";
-    if (sectioning && heading !== null) return cutWords(source.words(heading));
+    if (sectioning && heading !== null) return cutWords(heading.words);
   }
   const flow = faceLayout(node, source);
   const held = shownUnder(node, source);

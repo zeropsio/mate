@@ -327,8 +327,18 @@ const standsInline = (node: ElementNode) => {
 /** One step in, to twelve steps at most: a deep page stays readable without its weight in spaces. */
 const deeper = (indent: string) => (indent.length >= 24 ? indent : `${indent}  `);
 
-/** The snapshot as the screen's HTML. */
-export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
+/** A colour or a face as the page computed it, said as the design's variable it came from. */
+const SAID_BY_VARIABLE = /(?:^|-)color$|^fill$|^stroke$|^font-family$/u;
+
+/**
+ * The snapshot as the screen's HTML. `variables`: each value a variable of the page gave, as the
+ * page computed it (`rgb(20, 33, 61)`), by the design's variable now holding it (`--color-ink`):
+ * what used the variable uses it (`text-ink`).
+ */
+export function snapshotToHtml(
+  root: SnapshotNode,
+  variables: ReadonlyMap<string, string> = new Map(),
+): SnapshotHtml {
   const pictures: string[] = [];
   const drawings = new Map<string, { readonly id: string; readonly markup: string }>();
   const picture = (url: string) => {
@@ -359,7 +369,10 @@ export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
   const write = (node: SnapshotNode, indent: string, inWords: boolean, spaced = false): string => {
     if (isText(node)) return escapeText(spaced ? node.text : node.text.replace(/\s+/gu, " "));
     const element = unwrap(node);
-    const styles = compact(element.styles, node === root);
+    const styles = compact(element.styles, node === root).map(([name, value]): [string, string] => {
+      const variable = SAID_BY_VARIABLE.test(name) ? variables.get(value) : undefined;
+      return [name, variable === undefined ? value : `var(${variable})`];
+    });
     if (element.svg) {
       // Its place among the page's boxes; its size is its own attributes'.
       const placed = styles

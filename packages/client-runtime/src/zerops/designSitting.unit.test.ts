@@ -4,7 +4,7 @@ import { drewSince, sittingWords } from "./designSitting.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 
-// witness: packages/client-runtime/src/zerops/designSitting.ts | names?.[file] ?? fileWords(file) → fileWords(file)
+// witness: packages/client-runtime/src/zerops/designSitting.ts | return names?.[page] ?? fileWords(page); → return fileWords(page);
 it("ZV-SITTINGWORDS: A row of a design's history says what stands different after it, else its screens as they were called then, and one that brought a state back says of which row; breaks: a person looking for the state before a mistake reads twenty rows called by the same screen", () => {
   const at = (time: string) => `2026-12-23T${time}:00Z`;
   const home = { files: ["home.html"], names: { "home.html": "Home" } };
