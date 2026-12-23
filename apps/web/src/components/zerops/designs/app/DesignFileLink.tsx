@@ -63,6 +63,19 @@ function NamedDesignFile(props: {
   );
   const files = (named === null ? undefined : given?.files[named.design]) ?? read;
   if (named === null) return props.children;
+  return <DesignChip files={files} link={props} named={named} />;
+}
+
+/** The chip of a file known to be a design's: its hooks stand only once the design is known. */
+function DesignChip({
+  files,
+  link,
+  named,
+}: {
+  readonly files: Parameters<typeof screenTitleOf>[0];
+  readonly link: Omit<Parameters<typeof DesignFileLink>[0], "children">;
+  readonly named: NonNullable<ReturnType<typeof designFileNamed>>;
+}) {
   const name =
     named.file !== null && designFileKind(named.file) === "screen"
       ? screenTitleOf(files, named.file)
@@ -70,8 +83,8 @@ function NamedDesignFile(props: {
   // The words before it in its sentence: handed over by its paragraph (`saidFold`), which then
   // lets the chip take the name out of them, or read from the source where it stands elsewhere.
   const fold = useSaidFold();
-  const before = fold?.before ?? props.saidBefore;
-  const ends = props.words === undefined && before !== undefined && endsOnName(before, name);
+  const before = fold?.before ?? link.saidBefore;
+  const ends = link.words === undefined && before !== undefined && endsOnName(before, name);
   const cut = ends && fold !== null ? saidCut(fold.before, name) : null;
   useLayoutEffect(() => {
     fold?.keep(cut ?? fold.before.length);
@@ -83,7 +96,7 @@ function NamedDesignFile(props: {
     design: named.design,
     file: named.file,
     lines:
-      props.line === undefined || named.file === null ? null : ([props.line, props.line] as const),
+      link.line === undefined || named.file === null ? null : ([link.line, link.line] as const),
   };
   return (
     <InlineButton
@@ -109,7 +122,7 @@ function NamedDesignFile(props: {
           word: no line breaks between them (U+2060). */}
       <ShapesIcon aria-hidden="true" className={said ? "size-[1em]" : "me-[0.33em]"} />
       {said ? null : "\u2060"}
-      {said ? null : (props.words ?? name)}
+      {said ? null : (link.words ?? name)}
     </InlineButton>
   );
 }
