@@ -21,6 +21,7 @@ import type { KnownMateFace } from "~/zerops/mateFaces";
 import { appBasePath } from "~/basePath";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { CodeStandingView } from "~/zerops/useCodeStandings";
+import { useNearViewport } from "~/hooks/useNearViewport";
 import { useDraftMarks } from "~/zerops/useMarkedLine";
 import { GitHubIcon } from "../Icons";
 import { SettingsGroup } from "../settings/settingsLayout";
@@ -102,10 +103,8 @@ export function GitSetup({
   repositoryHref,
   onOpenRepository,
 }: GitLinks & { readonly group: GitGroup }) {
-  const changes = group.setup?.changes ?? [];
-  const marks = useDraftMarks(changes.length === 0 ? undefined : group.appId);
   if (group.setup === undefined) return null;
-  const status = gitChangesStatus(changes, marks);
+  const open = group.setup.changes.length;
   const href = repositoryHref?.(group.appId, "group");
   return (
     <Button
@@ -119,7 +118,7 @@ export function GitSetup({
         )
       }
     >
-      Setup{status === undefined ? "" : ` · ${String(status.open)} open`}
+      Setup{open === 0 ? "" : ` · ${String(open)} open`}
       <ChevronRightIcon />
     </Button>
   );
@@ -152,109 +151,127 @@ export function GitRepositoryRows({
   readonly appId: string;
   readonly repositories: ReadonlyArray<GitOverviewRepository>;
 }) {
-  const marks = useDraftMarks(
-    repositories.some(({ changes }) => changes.length > 0) ? appId : undefined,
+  return repositories.map((repository) => (
+    <GitRepositoryRow
+      key={repository.name}
+      appId={appId}
+      repository={repository}
+      repositoryHref={repositoryHref}
+      onOpenRepository={onOpenRepository}
+    />
+  ));
+}
+
+/**
+ * A repository's row. Where its open changes stand is a read of its application's detail and Work,
+ * so the row asks for it once it is near the view.
+ */
+function GitRepositoryRow({
+  appId,
+  repository,
+  repositoryHref,
+  onOpenRepository,
+}: GitLinks & { readonly appId: string; readonly repository: GitGroup["repositories"][number] }) {
+  const { ref, near } = useNearViewport<HTMLDivElement>();
+  const marks = useDraftMarks(near && repository.changes.length > 0 ? appId : undefined);
+  const href = repositoryHref?.(appId, repository.name);
+  const changesHref = repositoryHref?.(appId, repository.name, "changes");
+  const status = gitChangesStatus(repository.changes, marks);
+  const address = repository.facts?.remote?.url ?? repository.facts?.follows;
+  const line = [
+    repositoryWhere(repository.facts),
+    repository.facts?.usedBytes === undefined
+      ? undefined
+      : formatStorageBytes(repository.facts.usedBytes),
+  ].filter((part) => part !== undefined);
+  const openRow = () => {
+    if (onOpenRepository !== undefined) onOpenRepository(appId, repository.name);
+    else if (href !== undefined) window.location.assign(href);
+  };
+  return (
+    <div className="px-2.5 py-1" ref={ref}>
+      <Row
+        control={
+          <>
+            {repository.coverage === "unread" ? (
+              <Text variant="meta">Changes not read yet</Text>
+            ) : status === undefined ? null : (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <InlineButton
+                      tone="plain"
+                      render={<a href={changesHref} />}
+                      onClick={(event) =>
+                        intercept(
+                          event,
+                          onOpenRepository === undefined
+                            ? undefined
+                            : () => onOpenRepository(appId, repository.name, "changes"),
+                        )
+                      }
+                    />
+                  }
+                >
+                  {status.tone === "failed" || status.tone === "attention" ? (
+                    <Dot tone={STATUS_BADGE_TONE[status.tone]} />
+                  ) : null}
+                  <Badge tone="info">{status.open} open</Badge>
+                </TooltipTrigger>
+                <TooltipPopup side="top">{status.words}</TooltipPopup>
+              </Tooltip>
+            )}
+            <span className="w-12 text-end">
+              <Text variant="meta">
+                {repository.facts === undefined
+                  ? undefined
+                  : agoWords(repository.facts.updatedAt, Date.now(), { style: "compact" })}
+              </Text>
+            </span>
+            <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
+          </>
+        }
+        controlStays
+        data-zerops-git-app={appId}
+        data-zerops-git-repository={repository.name}
+        lead={
+          <LogoTile>
+            {address !== undefined && githubName(address) !== null ? (
+              <GitHubIcon />
+            ) : (
+              <FolderGit2Icon />
+            )}
+          </LogoTile>
+        }
+        line={line.length === 0 ? undefined : line.join(" · ")}
+        onClick={(event) => {
+          if (!(event.target as Element).closest("a,button")) openRow();
+        }}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && event.key === "Enter") openRow();
+        }}
+        pressable
+        role="link"
+        tabIndex={0}
+        title={
+          <InlineButton
+            tone="plain"
+            render={<a href={href} />}
+            onClick={(event) =>
+              intercept(
+                event,
+                onOpenRepository === undefined
+                  ? undefined
+                  : () => onOpenRepository(appId, repository.name),
+              )
+            }
+          >
+            <Text variant="code">{repository.name}</Text>
+          </InlineButton>
+        }
+      />
+    </div>
   );
-  return repositories.map((repository) => {
-    const href = repositoryHref?.(appId, repository.name);
-    const changesHref = repositoryHref?.(appId, repository.name, "changes");
-    const status = gitChangesStatus(repository.changes, marks);
-    const address = repository.facts?.remote?.url ?? repository.facts?.follows;
-    const line = [
-      repositoryWhere(repository.facts),
-      repository.facts?.usedBytes === undefined
-        ? undefined
-        : formatStorageBytes(repository.facts.usedBytes),
-    ].filter((part) => part !== undefined);
-    const openRow = () => {
-      if (onOpenRepository !== undefined) onOpenRepository(appId, repository.name);
-      else if (href !== undefined) window.location.assign(href);
-    };
-    return (
-      <div className="px-2.5 py-1" key={repository.name}>
-        <Row
-          control={
-            <>
-              {repository.coverage === "unread" ? (
-                <Text variant="meta">Changes not read yet</Text>
-              ) : status === undefined ? null : (
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <InlineButton
-                        tone="plain"
-                        render={<a href={changesHref} />}
-                        onClick={(event) =>
-                          intercept(
-                            event,
-                            onOpenRepository === undefined
-                              ? undefined
-                              : () => onOpenRepository(appId, repository.name, "changes"),
-                          )
-                        }
-                      />
-                    }
-                  >
-                    {status.tone === "failed" || status.tone === "attention" ? (
-                      <Dot tone={STATUS_BADGE_TONE[status.tone]} />
-                    ) : null}
-                    <Badge tone="info">{status.open} open</Badge>
-                  </TooltipTrigger>
-                  <TooltipPopup side="top">{status.words}</TooltipPopup>
-                </Tooltip>
-              )}
-              <span className="w-12 text-end">
-                <Text variant="meta">
-                  {repository.facts === undefined
-                    ? undefined
-                    : agoWords(repository.facts.updatedAt, Date.now(), { style: "compact" })}
-                </Text>
-              </span>
-              <ChevronRightIcon aria-hidden className="size-4 text-muted-foreground" />
-            </>
-          }
-          controlStays
-          data-zerops-git-app={appId}
-          data-zerops-git-repository={repository.name}
-          lead={
-            <LogoTile>
-              {address !== undefined && githubName(address) !== null ? (
-                <GitHubIcon />
-              ) : (
-                <FolderGit2Icon />
-              )}
-            </LogoTile>
-          }
-          line={line.length === 0 ? undefined : line.join(" · ")}
-          onClick={(event) => {
-            if (!(event.target as Element).closest("a,button")) openRow();
-          }}
-          onKeyDown={(event) => {
-            if (event.target === event.currentTarget && event.key === "Enter") openRow();
-          }}
-          pressable
-          role="link"
-          tabIndex={0}
-          title={
-            <InlineButton
-              tone="plain"
-              render={<a href={href} />}
-              onClick={(event) =>
-                intercept(
-                  event,
-                  onOpenRepository === undefined
-                    ? undefined
-                    : () => onOpenRepository(appId, repository.name),
-                )
-              }
-            >
-              <Text variant="code">{repository.name}</Text>
-            </InlineButton>
-          }
-        />
-      </div>
-    );
-  });
 }
 
 /** One project's code: its heading with the face of its Mate, and its repositories on one card. */
