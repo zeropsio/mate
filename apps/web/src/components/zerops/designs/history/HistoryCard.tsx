@@ -214,8 +214,11 @@ function HistoryList(props: {
       const now = keys.current;
       if (event.key === "ArrowDown" || event.key === "ArrowUp")
         now.step(event.key === "ArrowDown" ? 1 : -1);
-      else if (event.key === "Escape" && now.looked !== null) now.onLook(null);
-      else return;
+      else if (event.key === "Escape" && now.looked !== null) {
+        now.onLook(null);
+        // The canvas looked at goes, and the keys with it unless the list takes them.
+        card.querySelector<HTMLElement>("[data-here] button")?.focus({ preventScroll: true });
+      } else return;
       event.preventDefault();
       event.stopPropagation();
     };
@@ -226,11 +229,26 @@ function HistoryList(props: {
       ground.removeEventListener("keydown", key, true);
     };
   }, []);
+  // Opened, the list has the keys at the row the design stands at, as Layers has them at its own:
+  // ↑ ↓ walk at once, opened by the clock or by ⌥4.
+  useEffect(() => {
+    const card = list.current;
+    if (!card) return;
+    inHand.current = true;
+    (
+      card.querySelector<HTMLElement>("[data-here] button") ??
+      card.querySelector<HTMLElement>("button")
+    )?.focus({ preventScroll: true });
+  }, []);
   // The row the design stands at is in view as the keys walk the list.
   const here = at?.key;
   useEffect(() => {
     if (here === undefined || !inHand.current) return;
-    list.current?.querySelector("[data-here]")?.scrollIntoView({ block: "nearest" });
+    const row = list.current?.querySelector("[data-here]");
+    row?.scrollIntoView({ block: "nearest" });
+    // The keys follow the row walked to, so they never stand on a row the list no longer holds.
+    if (list.current?.contains(document.activeElement))
+      row?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }, [here]);
 
   // What the project saved, in the list's own place whatever is known of it: read, unread, none.

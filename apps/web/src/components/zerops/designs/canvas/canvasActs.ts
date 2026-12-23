@@ -74,7 +74,7 @@ import {
   wordsEverywhere,
 } from "./instanceSets";
 import { copyScreens } from "./screenCopies";
-import { focusProperties, focusProperty } from "./canvasFocus";
+import { focusCanvas, focusProperties, focusProperty, stageOf } from "./canvasFocus";
 
 /** What the canvas's host does for an act it cannot do itself. */
 export interface CanvasActHost {
@@ -2050,11 +2050,38 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "View",
     keys: "⌥1",
     can: always,
-    // Its name says Layers: from Components or Variables it turns to them, open on them it closes.
+    // Its name says Layers: from anywhere it goes to them with the keys, as ⌥8 goes to the
+    // properties; pressed again in them it closes them.
     run: (store) => {
       const state = store.getState();
-      if (state.layersOpen && state.columnPage === "layers") state.setLayersOpen(false);
-      else state.setColumnPage("layers");
+      const inList = document.activeElement?.closest("[data-layers]") != null;
+      if (state.layersOpen && state.columnPage === "layers" && inList) {
+        state.setLayersOpen(false);
+        focusCanvas(store);
+        return;
+      }
+      state.setColumnPage("layers");
+      // The list stands at its next frame when it was closed.
+      requestAnimationFrame(() =>
+        stageOf(store)
+          ?.querySelector<HTMLElement>("[data-layers] [role=tree]")
+          ?.focus({ preventScroll: true }),
+      );
+    },
+  },
+  {
+    id: "history",
+    name: "Show history",
+    group: "View",
+    keys: "⌥4",
+    can: always,
+    // The fourth press of the bar, as ⌥1 is the first; open, the list has the keys.
+    run: (store) => {
+      const state = store.getState();
+      if (state.layersOpen && state.columnPage === "history") {
+        state.setLayersOpen(false);
+        focusCanvas(store);
+      } else state.setColumnPage("history");
     },
   },
   {
@@ -2276,6 +2303,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
   if (code === "Backspace" || code === "Delete") return "delete";
   if (code === "F2") return "rename";
   if (alt && !shift && code === "Digit1") return "layers";
+  if (alt && !shift && code === "Digit4") return "history";
   if (alt && !shift && code === "Digit8") return "properties";
   if (alt && !shift && ALIGN_CODES[code]) return `align-${ALIGN_CODES[code]}`;
   if (shift && !alt) {

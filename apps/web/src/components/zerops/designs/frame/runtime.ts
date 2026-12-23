@@ -133,7 +133,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     "[data-mate-missing]{display:flex!important;align-items:center;justify-content:center;min-width:120px;min-height:40px;padding:8px 12px;border:1px dashed #e5267a;border-radius:6px;background:rgb(229 38 122/0.06);color:#c21d66;font:500 12px/16px ui-sans-serif,system-ui,sans-serif}" +
     "[data-mate-missing]>*{display:none!important}" +
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +
-    "[data-mate-typing],[data-mate-typing] *{color:transparent!important;-webkit-text-fill-color:transparent!important}" +
+    "[data-mate-editing]{outline:none!important;cursor:text}" +
     // A component's empty places, shown as spots while one is dragged or its instance selected.
     // Tailwind's base hides `[hidden]` with a layered `!important` no rule here outranks: a shown
     // spot loses its `hidden` instead (`showPlaces`).
@@ -150,7 +150,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   let followUntil = 0;
   let boxesQueued = false;
   const previewed = new Map<Element, string | null>();
-  let editing: { element: HTMLElement; html: string; typed: boolean } | null = null;
+  /**
+   * The element written in, in place: its own words in its own look, the caret the browser's.
+   * `version`: the page it began on, whose names its inline elements keep while it is written in.
+   */
+  let editing: { element: HTMLElement; version: number; twins: HTMLElement[] } | null = null;
+  /** The last page drawn, to draw the element written in anew from once it is left. */
+  let lastMorph: MorphMessage | null = null;
 
   interface MorphMessage {
     kind: "morph";
@@ -286,7 +292,12 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       if (
         !to.hasAttribute(attribute.name) &&
         attribute.name !== "data-mate-missing" &&
-        attribute.name !== "data-mate-typing"
+        !(
+          editing?.element === from &&
+          (attribute.name === "contenteditable" ||
+            attribute.name === "spellcheck" ||
+            attribute.name === "data-mate-editing")
+        )
       ) {
         if (attribute.name === "class" || attribute.name === "style") changed = true;
         else from.removeAttribute(attribute.name);
@@ -317,6 +328,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       return;
     }
     morphAttributes(from as Element, to as Element, log);
+    // What is being written in keeps its words and its caret whoever writes the page meanwhile:
+    // it is drawn anew from the page once it is left.
+    if (editing?.element === from) return;
     morphChildren(from, to, log);
   };
 
@@ -461,6 +475,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 
   const morph = (message: MorphMessage) => {
     version = message.version;
+    lastMorph = message;
     clearPreview();
     clearStandIns();
     clearArranged();
@@ -527,8 +542,6 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     morphChildren(body, template.content, log);
     markMissing();
     if (editing && !editing.element.isConnected) editing = null;
-    // Drawn anew under the words being typed: left untyped, the element stands as it is now.
-    if (editing) editing = { ...editing, html: editing.element.innerHTML, typed: false };
     showPlaces();
     watchSizes();
     queueMeasure();
@@ -1049,16 +1062,192 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     queueMeasure();
   };
 
-  // While the canvas's editor stands over an element, its words and its inline elements' are
-  // hidden (the editor shows them) and follow what is typed, so the page reflows under it.
-  const editText = (node: string | null, text: string | undefined) => {
-    if (node === null) {
-      if (editing) {
-        // Given words stay until the file's change arrives; none puts the element back as it was.
-        if (text === undefined && editing.typed) editing.element.innerHTML = editing.html;
-        editing.element.removeAttribute("data-mate-typing");
+  // ── Writing in place ─────────────────────────────────────────────────────────────────────
+  // The canvas asks for an element to be written in: it becomes editable where it stands, so
+  // its words keep their face, size, breaks, colours and width to the pixel. What it holds goes
+  // back to the canvas as tags and words (`typed`), its inline elements named by the page it
+  // began on, at every change and once it is left.
+  const INLINE = new Set([
+    "a",
+    "abbr",
+    "b",
+    "code",
+    "em",
+    "i",
+    "kbd",
+    "mark",
+    "q",
+    "s",
+    "small",
+    "span",
+    "strong",
+    "sub",
+    "sup",
+    "time",
+    "u",
+  ]);
+  const isThing = (element: Element) => {
+    const tag = element.tagName.toLowerCase();
+    return (
+      tag === "svg" ||
+      tag === "img" ||
+      tag === "picture" ||
+      (tag.startsWith("x-") && tag !== "x-set")
+    );
+  };
+  const escapeText = (text: string) =>
+    text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+  const nameOf = (element: Element) =>
+    element.getAttribute("data-part-node") ?? element.getAttribute("data-node");
+  /** Tags and words only: never the page's own attributes. */
+  const serialize = (parent: Node): string =>
+    Array.from(parent.childNodes)
+      .map((child) => {
+        if (child.nodeType === Node.TEXT_NODE) return escapeText(child.nodeValue ?? "");
+        if (!(child instanceof Element)) return "";
+        const tag = child.tagName.toLowerCase();
+        const name = nameOf(child);
+        const named =
+          name === null ? "" : ` data-node="${escapeText(name).replace(/"/gu, "&quot;")}"`;
+        if (tag === "br") return `<br${named}>`;
+        if (isThing(child)) return name === null ? "" : `<span${named} data-kept></span>`;
+        const kept = name !== null && INLINE.has(tag) ? tag : "span";
+        return `<${kept}${named}>${serialize(child)}</${kept}>`;
+      })
+      .join("");
+  const sayTyped = (done: "key" | "left" | null) => {
+    if (!editing) return;
+    post({
+      kind: "typed",
+      laid: editing.version,
+      html: serialize(editing.element),
+      ...(done === null ? {} : { done }),
+    });
+  };
+  const caretAt = (x: number, y: number): Range | null => {
+    const range = document.caretRangeFromPoint?.(x - window.scrollX, y - window.scrollY) ?? null;
+    return range !== null && editing?.element.contains(range.startContainer) ? range : null;
+  };
+  /** Where the press of the canvas's hand put the caret, and what a drag from it chose. */
+  let anchor: Range | null = null;
+  const pointAt = (phase: "down" | "move", x: number, y: number, count: number, shift: boolean) => {
+    const element = editing?.element;
+    const selection = window.getSelection();
+    if (!element || !selection) return;
+    element.focus({ preventScroll: true });
+    const range = caretAt(x, y);
+    if (phase === "down") {
+      if (count >= 3 || range === null) {
+        selection.selectAllChildren(element);
+        anchor = null;
+        return;
       }
+      if (shift && selection.rangeCount > 0) {
+        selection.extend(range.startContainer, range.startOffset);
+        return;
+      }
+      selection.removeAllRanges();
+      selection.addRange(range);
+      anchor = range;
+      if (count === 2) {
+        selection.modify("move", "backward", "word");
+        selection.modify("extend", "forward", "word");
+        anchor = null;
+      }
+      return;
+    }
+    if (anchor === null || range === null) return;
+    selection.setBaseAndExtent(
+      anchor.startContainer,
+      anchor.startOffset,
+      range.startContainer,
+      range.startOffset,
+    );
+  };
+  const onEditKey = (event: KeyboardEvent) => {
+    // Escape and Enter keep what was typed, as in Figma; ⇧Enter breaks the line.
+    if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+      if (event.isComposing) return;
+      event.preventDefault();
+      sayTyped("key");
+      return;
+    }
+    // The canvas's zoom keys zoom the canvas, never the page or the browser.
+    if (
+      (event.metaKey || event.ctrlKey) &&
+      (["=", "+", "-", "0"].includes(event.key) ||
+        ["Equal", "Minus", "Digit0", "NumpadAdd", "NumpadSubtract"].includes(event.code))
+    ) {
+      event.preventDefault();
+      post({
+        kind: "key",
+        key: event.key,
+        code:
+          event.code ||
+          ({ "=": "Equal", "+": "Equal", "-": "Minus", "0": "Digit0" } as Record<string, string>)[
+            event.key
+          ] ||
+          "",
+        shift: event.shiftKey,
+        alt: event.altKey,
+        meta: event.metaKey,
+        ctrl: event.ctrlKey,
+      });
+    }
+  };
+  // Pasted words come in plain: no markup from elsewhere enters the file this way.
+  const onEditPaste = (event: ClipboardEvent) => {
+    event.preventDefault();
+    const lines = (event.clipboardData?.getData("text/plain") ?? "").split(/\r?\n/u);
+    lines.forEach((line, index) => {
+      if (index > 0) document.execCommand("insertLineBreak");
+      if (line !== "") document.execCommand("insertText", false, line);
+    });
+  };
+  const onEditInput = () => {
+    // Its copies drawn for effect show the same words as they are typed, each in its own look.
+    const lines: Node[] = [];
+    const walk = (parent: Node) => {
+      for (const child of Array.from(parent.childNodes)) {
+        if (child.nodeType === Node.TEXT_NODE)
+          lines.push(document.createTextNode(child.nodeValue ?? ""));
+        else if (child instanceof Element && child.tagName === "BR")
+          lines.push(document.createElement("br"));
+        else if (child instanceof Element && !isThing(child)) walk(child);
+      }
+    };
+    if (editing && editing.twins.length > 0) walk(editing.element);
+    for (const twin of editing?.twins ?? [])
+      twin.replaceChildren(...lines.map((line) => line.cloneNode()));
+    sayTyped(null);
+    queueMeasure();
+  };
+  const onEditBlur = () => sayTyped("left");
+  const editText = (
+    node: string | null,
+    at: { x: number; y: number } | null,
+    twins: ReadonlyArray<string> = [],
+  ) => {
+    if (node === null) {
+      const was = editing;
+      if (!was) return;
       editing = null;
+      anchor = null;
+      const element = was.element;
+      element.removeEventListener("keydown", onEditKey);
+      element.removeEventListener("paste", onEditPaste);
+      element.removeEventListener("input", onEditInput);
+      element.removeEventListener("blur", onEditBlur);
+      element.removeAttribute("contenteditable");
+      element.removeAttribute("spellcheck");
+      element.removeAttribute("data-mate-editing");
+      for (const thing of Array.from(element.querySelectorAll("[data-mate-kept]"))) {
+        thing.removeAttribute("contenteditable");
+        thing.removeAttribute("data-mate-kept");
+      }
+      window.getSelection()?.removeAllRanges();
+      // What was typed meets the page as it is now: the words the file has, as written.
+      if (lastMorph) morph({ ...lastMorph, animate: false, marked: false });
       queueMeasure();
       return;
     }
@@ -1066,16 +1255,37 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     if (!(element instanceof HTMLElement)) return;
     // Words a walk is typing in stand whole before the person types.
     finishTyping();
-    if (!editing || editing.element !== element) {
-      editText(null, undefined);
-      editing = { element, html: element.innerHTML, typed: false };
-      element.setAttribute("data-mate-typing", "");
+    if (editing?.element !== element) {
+      editText(null, null);
+      editing = {
+        element,
+        version,
+        twins: twins.flatMap((twin) =>
+          elementsOf(twin).filter((each): each is HTMLElement => each instanceof HTMLElement),
+        ),
+      };
+      element.setAttribute("data-mate-editing", "");
+      element.setAttribute("spellcheck", "false");
+      // A thing among the words (an icon, a picture, a component) is one thing: never typed in.
+      for (const thing of Array.from(element.querySelectorAll("*")).filter(isThing)) {
+        thing.setAttribute("contenteditable", "false");
+        thing.setAttribute("data-mate-kept", "");
+      }
+      element.contentEditable = "true";
+      element.addEventListener("keydown", onEditKey);
+      element.addEventListener("paste", onEditPaste);
+      element.addEventListener("input", onEditInput);
+      element.addEventListener("blur", onEditBlur);
     }
-    if (text !== undefined && element.innerText !== text) {
-      element.innerText = text;
-      editing.typed = true;
+    element.focus({ preventScroll: true });
+    const selection = window.getSelection();
+    const range = at === null ? null : caretAt(at.x, at.y);
+    if (selection) {
+      selection.removeAllRanges();
+      if (range) selection.addRange(range);
+      else selection.selectAllChildren(element);
     }
-    queueMeasure();
+    sayTyped(null);
   };
 
   // Which empty places stand as spots: every one while a component is dragged over the page, and
@@ -1299,16 +1509,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   };
 
   // A look is the page's own: words hidden under the canvas's editor are read as they show.
-  const looks = (nodes: string[]) => {
-    const typing = editing?.element;
-    typing?.removeAttribute("data-mate-typing");
-    try {
-      return looksNow(nodes);
-    } finally {
-      typing?.setAttribute("data-mate-typing", "");
-    }
-  };
-  const looksNow = (nodes: string[]) =>
+  const looks = (nodes: string[]) =>
     nodes.flatMap((node) => {
       const elements = elementsOf(node);
       const element = elements[0];
@@ -1397,8 +1598,31 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         showPlaces();
         queueMeasure();
         break;
-      case "text-edit":
-        editText(message.node as string | null, message.text as string | undefined);
+      case "text-edit": {
+        const at = message.at as { x?: unknown; y?: unknown } | undefined;
+        editText(
+          message.node as string | null,
+          at && typeof at.x === "number" && typeof at.y === "number" ? { x: at.x, y: at.y } : null,
+          Array.isArray(message.twins)
+            ? message.twins.filter((twin): twin is string => typeof twin === "string")
+            : [],
+        );
+        break;
+      }
+      case "text-insert":
+        if (editing && typeof message.words === "string") {
+          editing.element.focus({ preventScroll: true });
+          document.execCommand("insertText", false, message.words);
+        }
+        break;
+      case "text-point":
+        pointAt(
+          message.phase === "move" ? "move" : "down",
+          message.x as number,
+          message.y as number,
+          typeof message.count === "number" ? message.count : 1,
+          message.shift === true,
+        );
         break;
       case "settle":
         settleWalk();

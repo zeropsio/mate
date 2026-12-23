@@ -7,7 +7,7 @@
  * Coordinates are the screen's own CSS pixels from its top left, as its page lays out at width
  * `ScreenHead.width`; the canvas places and scales them.
  */
-import type { Box, NodeId } from "@t3tools/shared/design/model";
+import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
 
 /** Marks every message of this protocol, both ways. */
 export const FRAME_PROTOCOL = "mate-design-frame/1";
@@ -66,10 +66,28 @@ export type ToFrame =
       readonly moves: Readonly<Record<NodeId, readonly [x: number, y: number]>>;
     }
   /**
-   * The text editor stands over this element: its own words are hidden, then follow `text`. With
-   * `node` null the editor leaves: `text` given stays as the words, none puts the old ones back.
+   * This element is written in where it stands: editable, the caret at `at` (the screen's own
+   * pixels; none: every word chosen). With `node` null it is left, and drawn as the page has it.
    */
-  | { readonly kind: "text-edit"; readonly node: NodeId | null; readonly text?: string }
+  | {
+      readonly kind: "text-edit";
+      readonly node: NodeId | null;
+      readonly at?: Point;
+      /** Copies of its words drawn for effect (`twins.ts`): their words follow what is typed. */
+      readonly twins?: ReadonlyArray<NodeId>;
+    }
+  /** Words typed before the element written in had the keys: they go in at its caret. */
+  | { readonly kind: "text-insert"; readonly words: string }
+  /** A press (or its drag) of the canvas's hand on the words written in: the caret goes there. */
+  | {
+      readonly kind: "text-point";
+      readonly phase: "down" | "move";
+      readonly x: number;
+      readonly y: number;
+      /** A double press chooses the word, a triple every word. */
+      readonly count: number;
+      readonly shift: boolean;
+    }
   /**
    * Show components' empty places as spots: every one (`all`, while a component is dragged over
    * the canvas) and those of these instances (the one selected).
@@ -190,7 +208,28 @@ export type FromFrame =
    */
   | { readonly kind: "page"; readonly id: number; readonly page: string }
   /** A picture, font or stylesheet the page could not load. */
-  | { readonly kind: "asset-error"; readonly url: string };
+  | { readonly kind: "asset-error"; readonly url: string }
+  /**
+   * What the element written in holds, as tags and words only (`data-node` names its inline
+   * elements as the page `laid` named them; `data-kept` a thing among the words): at once, at
+   * every change, and once it is left by a key (`key`: Escape or Enter) or by the focus (`left`).
+   */
+  | {
+      readonly kind: "typed";
+      readonly laid: number;
+      readonly html: string;
+      readonly done?: "key" | "left";
+    }
+  /** A key of the canvas's own pressed while writing (its zoom): the canvas does what it does. */
+  | {
+      readonly kind: "key";
+      readonly key: string;
+      readonly code: string;
+      readonly shift: boolean;
+      readonly alt: boolean;
+      readonly meta: boolean;
+      readonly ctrl: boolean;
+    };
 
 interface Envelope<T> {
   readonly protocol: typeof FRAME_PROTOCOL;
@@ -234,6 +273,27 @@ export function readFrameMessage(data: unknown): FromFrame | null {
   switch (message.kind) {
     case "ready":
       return { kind: "ready" };
+    case "typed":
+      return typeof message.html === "string" && isNumber(message.laid)
+        ? {
+            kind: "typed",
+            laid: message.laid,
+            html: message.html,
+            ...(message.done === "key" || message.done === "left" ? { done: message.done } : {}),
+          }
+        : null;
+    case "key":
+      return typeof message.key === "string" && typeof message.code === "string"
+        ? {
+            kind: "key",
+            key: message.key,
+            code: message.code,
+            shift: message.shift === true,
+            alt: message.alt === true,
+            meta: message.meta === true,
+            ctrl: message.ctrl === true,
+          }
+        : null;
     case "drawn":
       return { kind: "drawn", version: versionOf(message) };
     case "height":

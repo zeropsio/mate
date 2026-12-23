@@ -20,6 +20,15 @@ import type { PointedDesign } from "../pointed";
 export const designFolderName = (path: string): string =>
   path.split("/").findLast((segment) => segment.length > 0) ?? path;
 
+/**
+ * What a design is called on every surface (its tab, the chat, the list, the panel, a link, an
+ * export): the name `design.json` holds, as the person gave it, else its folder's.
+ */
+export const designNameOf = (design: {
+  readonly manifest: { readonly name?: string | null | undefined };
+  readonly path: string;
+}): string => design.manifest.name ?? designFolderName(design.path);
+
 type Pointed = PointedDesign["at"][number];
 
 /** Ask {Mate}'s keys from the canvas, as Search's are said on this platform: ⌘K, Ctrl+K. */

@@ -113,6 +113,7 @@ import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
 import { cardGroundOf, partsKeyOf } from "../system/components.logic";
 import { composeLibraryOf } from "../panel/designFiles";
+import { designNameOf } from "../panel/designPointing";
 import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
 import { actById, type CanvasActHost } from "./canvasActs";
@@ -1257,7 +1258,7 @@ const selectionKey = (selection: CanvasSelection): string =>
 
 /** The column's head with nothing in hand: the design itself, by its name. */
 function DesignName() {
-  const name = useDesignSession((s) => s.manifest.name ?? "Design");
+  const name = useDesignSession(designNameOf);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <DesignIcon
@@ -2130,7 +2131,8 @@ function useWritingHoldsView(store: DesignSessionStore, stage: HTMLElement | nul
       const field =
         active instanceof HTMLElement &&
         stage.contains(active) &&
-        (active.isContentEditable || active.matches("input, textarea, select"));
+        // A screen's frame takes the keys only while words are written in it, in place.
+        (active.isContentEditable || active.matches("input, textarea, select, iframe"));
       store.getState().setKeysHeld(field);
     };
     // Focus moves on after focusout: what holds the keys is read once it has.

@@ -61,7 +61,7 @@ import { revertChange } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
-import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
+import type { FromFrame, HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
 import { madeMeanwhileLine, names } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
@@ -278,6 +278,14 @@ export interface FramePort {
    * however long the page takes to load; null when the frame goes first.
    */
   readonly page: () => Promise<string | null>;
+  /** The keys go into the screen's frame: to the element written in there (`text-edit`). */
+  readonly focus: () => void;
+  /** What the frame says of the element written in, and its keys, until the returned call. */
+  readonly typing: (
+    listener: (message: Extract<FromFrame, { readonly kind: "typed" | "key" }>) => void,
+  ) => () => void;
+  /** Names of the page `version` as the canvas names them today; a gone element has none. */
+  readonly namesNow: (version: number, nodes: ReadonlyArray<NodeId>) => ReadonlyMap<NodeId, NodeId>;
 }
 
 export interface DesignSessionState {

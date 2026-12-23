@@ -108,6 +108,11 @@ const PICTURES_APART = 16;
 const FINGER_REACH = 44;
 /** How long a finger rests on what is selected before a drag moves it rather than the view. */
 const FINGER_HOLD_MS = 350;
+/**
+ * How long a finger held still opens the canvas's menu where it rests: an iPhone sends no
+ * `contextmenu` for a hold, and there is no other event to wait on.
+ */
+const MENU_HOLD_MS = 600;
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
 /** The closest two fingers zoom, as far as a press of the tools goes. */
@@ -825,6 +830,7 @@ export function useCanvasHands(
       }
       const view = s().view;
       if (fingers.size === 2) {
+        clearTimeout(holdTimer);
         mouseFinger = null;
         // A second finger takes over: what the first began goes.
         if (gesture?.kind === "move") {
@@ -855,13 +861,24 @@ export function useCanvasHands(
           onPointerDown(asMouse({ pointerId: event.pointerId, target: handle }, local));
           return;
         }
-        gesture = {
+        const held: Extract<Gesture, { kind: "finger" }> = {
           kind: "finger",
           from: local,
           view: { x: view.x, y: view.y },
           moved: false,
           takes: fingerTakes(event, local) ? { at: performance.now(), target: event.target } : null,
         };
+        gesture = held;
+        heldMenu = false;
+        clearTimeout(holdTimer);
+        const rect = stage.getBoundingClientRect();
+        const target = event.target;
+        holdTimer = setTimeout(() => {
+          if (gesture !== held || held.moved || fingers.size !== 1) return;
+          gesture = null;
+          heldMenu = true;
+          openMenuAt({ target, clientX: rect.left + local.x, clientY: rect.top + local.y });
+        }, MENU_HOLD_MS);
       }
     };
     /** How far a finger is from an element's box. */
@@ -930,6 +947,7 @@ export function useCanvasHands(
           return;
         }
         gesture.moved = true;
+        clearTimeout(holdTimer);
         s().setView({
           ...s().view,
           x: gesture.view.x + local.x - gesture.from.x,
@@ -959,6 +977,7 @@ export function useCanvasHands(
     };
     const fingerUp = (event: PointerEvent) => {
       if (!fingers.has(event.pointerId)) return;
+      clearTimeout(holdTimer);
       const local = localOf(event);
       fingers.delete(event.pointerId);
       if (mouseFinger === event.pointerId) {
@@ -1037,6 +1056,10 @@ export function useCanvasHands(
     };
     /** The finger that works as the mouse now, if one does. */
     let mouseFinger: number | null = null;
+    /** A finger held still: its menu opens when the hold is long enough (`MENU_HOLD_MS`). */
+    let holdTimer: ReturnType<typeof setTimeout> | undefined;
+    /** The menu opened by a held finger: the system's own `contextmenu` after it is the same one. */
+    let heldMenu = false;
 
     const onPointerDown = (event: PointerEvent) => {
       if ((event.target as Element).closest("[data-canvas-chrome]")) return;
@@ -2292,12 +2315,13 @@ export function useCanvasHands(
         clearTimeout(giveUp);
         return words;
       };
-      // The field selects its words right after it takes the focus: what was typed replaces them.
+      // The text's frame takes the keys and chooses its words: what was typed replaces them.
       const onFocus = (event: FocusEvent) => {
-        const field = event.target as HTMLElement;
-        if (field.getAttribute("aria-label") !== "Text" || !field.isContentEditable) return;
+        const frame = event.target;
+        if (!(frame instanceof HTMLIFrameElement)) return;
+        const screen = frame.getAttribute("data-screen");
         const words = handOver();
-        if (words) queueMicrotask(() => document.execCommand("insertText", false, words));
+        if (words && screen !== null) s().frame(screen)?.post({ kind: "text-insert", words });
       };
       document.addEventListener("focusin", onFocus, true);
       const giveUp = setTimeout(handOver, 2000);
@@ -3177,6 +3201,21 @@ export function useCanvasHands(
       // A design handed on has no menu of ours: the browser's own stays.
       if (opens || (event.target as Element).closest("[data-canvas-chrome]")) return;
       event.preventDefault();
+      // A finger's hold: the menu is opened once, by the system or by the hold, and the finger
+      // lifting is no tap.
+      clearTimeout(holdTimer);
+      if (heldMenu) return;
+      if (fingers.size > 0) {
+        gesture = null;
+        heldMenu = true;
+      }
+      openMenuAt(event);
+    };
+    const openMenuAt = (event: {
+      readonly target: EventTarget | null;
+      readonly clientX: number;
+      readonly clientY: number;
+    }) => {
       const local = localOf(event);
       const open = () => s().setMenu({ kind: "context", at: local });
       const title = (event.target as Element)
@@ -3257,6 +3296,12 @@ export function useCanvasHands(
     };
 
     stage.addEventListener("contextmenu", onContextMenu);
+    // The finger that held a menu open lifts with no press of the mouse's after it, which would
+    // close the menu it opened.
+    const onTouchEnd = (event: TouchEvent) => {
+      if (heldMenu) event.preventDefault();
+    };
+    stage.addEventListener("touchend", onTouchEnd, { passive: false });
     stage.addEventListener("dragover", onDragOver);
     stage.addEventListener("dragleave", onDragLeave);
     stage.addEventListener("drop", onDrop);
@@ -3295,7 +3340,9 @@ export function useCanvasHands(
     stage.addEventListener("pointerleave", onLeave);
     return () => {
       unshowPlaces();
+      clearTimeout(holdTimer);
       stage.removeEventListener("contextmenu", onContextMenu);
+      stage.removeEventListener("touchend", onTouchEnd);
       stage.removeEventListener("dragover", onDragOver);
       stage.removeEventListener("dragleave", onDragLeave);
       stage.removeEventListener("drop", onDrop);

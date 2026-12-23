@@ -5,7 +5,7 @@
  * being drawn. It follows the view through three CSS variables the stage sets each frame
  * (`--vx`, `--vy`, `--vz`), so a pan re-renders nothing.
  */
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
 import { desktopOf, LINE_GAP, ownVersionName, versionSets } from "@t3tools/shared/design/format";
@@ -21,6 +21,7 @@ import {
   useScreenBox,
   type CanvasGuide,
 } from "../designSession";
+import { HandedFrames } from "../frame/ScreenFrame";
 import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
@@ -146,6 +147,7 @@ const ScreenTitle = memo(function ScreenTitle({
   /** How many versions stand beside it. */
   readonly versions: number;
 }) {
+  const visitor = use(HandedFrames) !== null;
   const place = useDesignSession((s) => s.places.get(screen));
   // A version is called by what is its own: "Home · Centred story" under Home is Centred story.
   const title = useDesignSession((s) =>
@@ -214,8 +216,8 @@ const ScreenTitle = memo(function ScreenTitle({
             {title}
           </span>
         </span>
-        {versions > 0 ? (
-          // It gives way before the name does.
+        {versions > 0 && !visitor ? (
+          // It gives way before the name does; a visitor sees pages, not how many were tried.
           <Text className="ms-2 min-w-0 shrink-[99]" truncate variant="note">
             {countWords(versions, "version")}
           </Text>
@@ -228,6 +230,8 @@ const ScreenTitle = memo(function ScreenTitle({
 // ── Hover ──────────────────────────────────────────────────────────────────────────────────────
 
 function HoverMark() {
+  // A visitor of a design handed on looks at pages: no outline, no layer's name under the pointer.
+  const visitor = use(HandedFrames) !== null;
   const hover = useDesignSession((s) => s.hover);
   const place = useScreenBox(hover?.screen ?? null);
   const selectedHere = useDesignSession((s) =>
@@ -255,7 +259,7 @@ function HoverMark() {
       window.removeEventListener("keyup", on);
     };
   }, []);
-  if (!hover || !place || dragging || selectedHere) return null;
+  if (visitor || !hover || !place || dragging || selectedHere) return null;
   const seen = measured ?? hover.box;
   const box = seen ? offset(seen, place) : place;
   return (
