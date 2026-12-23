@@ -21,6 +21,7 @@ import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerop
 import { useNowMs } from "~/zerops/useNowMs";
 import { create } from "zustand";
 
+import type { TerminalContextSelection } from "~/lib/terminalContext";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useStartsFromApp } from "../code/StartFromApp";
@@ -95,6 +96,8 @@ export interface DesignPanelProps {
   readonly onDrawWith: (drawer: PictureDrawer) => void;
   /** Opens the one sign-in for an agent that makes pictures. */
   readonly onSignInDrawer: (agent: PictureSignIn) => void;
+  /** Sends an ask as the person's message: their words after the canvas's chip. */
+  readonly onSendAsk: (words: string, chip: TerminalContextSelection) => void;
   /** The models that agent lists: what a version's subagent can be started on. */
   readonly driverModels: ReadonlyArray<{
     readonly slug: string;
@@ -341,9 +344,13 @@ export function DesignPanel(props: DesignPanelProps) {
   /**
    * The canvas's ask with its own words after the chip: the one way an ask reaches the composer
    * (versions, Build this, Compare, a page drawn as a screen). `about` points at something other
-   * than the selection. The person sends it.
+   * than the selection. The person sends it, unless the press itself said it asks (`send`).
    */
-  const askFromCanvas = (prepared?: PreparedAsk, about?: PointedDesign) => {
+  const askFromCanvas = (
+    prepared?: PreparedAsk,
+    about?: PointedDesign,
+    how?: { readonly send: true },
+  ) => {
     if (path === null) return;
     if (prepared === undefined && about === undefined) {
       ask();
@@ -354,6 +361,10 @@ export function DesignPanel(props: DesignPanelProps) {
     // The person's words in the box; how to do it behind the chip.
     const at = prepared === undefined ? chip : { ...chip, forMate: prepared.forMate };
     props.onAsks();
+    if (how?.send === true && prepared !== undefined && prepared.words !== "") {
+      props.onSendAsk(prepared.words, pointingContext(at, guide));
+      return;
+    }
     composer.current?.pointDesign(pointingContext(at, guide), {});
     if (prepared !== undefined && prepared.words !== "")
       composer.current?.insertTextAtEnd(prepared.words, { ensureLeadingBoundary: true });

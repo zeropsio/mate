@@ -26,12 +26,25 @@ import {
 import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
 import { actById, actForKey, HELD_KEYS, nudge } from "./canvasActs";
-import { isPictureFile, offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
+import {
+  isPictureFile,
+  landingEdits,
+  offerIncoming,
+  readTransfer,
+  type IncomingPlace,
+  type IncomingTransfer,
+} from "./incoming";
 import { componentFieldOf } from "./componentField";
 import { innerElement } from "./instanceSets";
 import { noteAnchorAt } from "./noteAnchor";
 import { pressTargets } from "./presses";
-import { copyScreens, newScreenAt } from "./screenCopies";
+import {
+  copyScreens,
+  newScreenAt,
+  pasteScreens,
+  readCopiedScreens,
+  SCREENS_TYPE,
+} from "./screenCopies";
 import {
   heldToAxis,
   boxBetween,
@@ -101,6 +114,14 @@ interface DropTarget {
   readonly fits: boolean;
   /** Its screen's tree as measured: the drop's node ids name this text. */
   readonly tree: ScreenTree;
+}
+
+/** A parent as something carried from outside lands in it. */
+interface LandingTarget extends DropTarget {
+  /** Whether it lays its children out (a row, a column, a grid): else they stand where put. */
+  readonly flows: boolean;
+  /** Its own `position`: `static` is nothing a placed child stands against. */
+  readonly position: string;
 }
 
 /** The path a press on it means: itself, or the only path of an svg. */
@@ -1947,8 +1968,13 @@ export function useCanvasHands(
         return true;
       }
       if (state.selection.kind === "screens") {
-        const text = state.selection.screens.map((f) => state.files.get(f)?.text ?? "").join("\n");
-        event.clipboardData?.setData("text/plain", text);
+        const copied = state.selection.screens.flatMap((file) => {
+          const text = state.files.get(file)?.text;
+          return text === undefined ? [] : [{ file, text }];
+        });
+        event.clipboardData?.setData("text/plain", copied.map((each) => each.text).join("\n"));
+        // Named as screens, so a paste makes screens of them (`pasteScreens`).
+        event.clipboardData?.setData(SCREENS_TYPE, JSON.stringify(copied));
         return true;
       }
       return false;
@@ -1975,6 +2001,12 @@ export function useCanvasHands(
         y: (viewport.height / 2 - view.y) / view.zoom,
       };
       event.preventDefault();
+      // Screens copied on a canvas become screens, whatever is selected.
+      const screens = readCopiedScreens(transfer.words[SCREENS_TYPE]);
+      if (screens) {
+        pasteScreens(store, screens);
+        return;
+      }
       // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
       if (offerIncoming(store, { kind: "paste", transfer, place: target, at: middle })) return;
       if (!target) {
@@ -1985,21 +2017,16 @@ export function useCanvasHands(
     };
 
     /** What arrived, put in as it is: a picture as a picture, markup as markup, words as words. */
-    const putIn = (
-      target: { screen: string; parent: NodeId; index: number },
-      transfer: IncomingTransfer,
-    ) => {
+    const putIn = (target: IncomingPlace, transfer: IncomingTransfer) => {
       const picture = transfer.files.find(isPictureFile);
       if (picture) {
         void s()
           .putAsset(picture)
           .then((file) => {
-            s().edit(target.screen, {
-              kind: "insert",
-              parent: target.parent,
-              index: target.index,
-              html: `<img src="${file}" alt="" class="block max-w-full" />`,
-            });
+            s().edit(
+              target.screen,
+              landingEdits(target, `<img src="${file}" alt="" class="block max-w-full" />`),
+            );
           })
           .catch((error: unknown) => s().say(failureWords(error, "The picture was not added.")));
         return;
@@ -2015,14 +2042,7 @@ export function useCanvasHands(
               ? ""
               : `<p>${escapeText(text.trim()).replace(/\n/gu, "<br />")}</p>`;
       if (markup === "") return;
-      if (
-        !s().edit(target.screen, {
-          kind: "insert",
-          parent: target.parent,
-          index: target.index,
-          html: markup,
-        })
-      ) {
+      if (!s().edit(target.screen, landingEdits(target, markup))) {
         s().say("That cannot be put here.");
       }
     };
@@ -2037,79 +2057,128 @@ export function useCanvasHands(
       event.dataTransfer !== null && [...event.dataTransfer.types].includes(COMPONENT_TYPE);
 
     /**
-     * Where a component dragged from the components column would land: the container under the
-     * pointer and the gap the pointer is at, as a moved element's drop; asked of the frame one
-     * question at a time, the newest pointer winning, and shown as a move's drop is.
+     * Where something carried from outside (a component from its column, a file, copied markup)
+     * lands at a point of the canvas: the one answer both for what is shown while it is held and
+     * for the drop. A component's empty place takes a component; a picture takes a photo in its
+     * place; a container that lays its children out takes it in the gap under the pointer, as a
+     * moved element's drop; any other container takes a file or markup at the point itself, as
+     * a shape drawn there, and a component among its children. Null off every screen.
      */
-    let componentAt: { local: Point } | null = null;
+    type Carried = "component" | "files" | "words";
+    interface Landing extends IncomingPlace {
+      readonly line: Box | null;
+      readonly outline: Box | null;
+      readonly place?: string;
+      readonly replaces?: NodeId;
+    }
+    const componentPlaces = new Map<string, Promise<LandingTarget | null>>();
+    const landingAt = async (local: Point, carried: Carried): Promise<Landing | null> => {
+      const world = worldOf(local);
+      const at = screenAt(world);
+      const port = at ? s().frame(at.file) : null;
+      const tree = at ? treeOf(at.file) : null;
+      if (!at || !port || !tree) return null;
+      const point = inScreen(at.file, world);
+      const chain = await port.hit(point);
+      const spot = chain.at(-1);
+      // Over a component's empty place: the drop goes into its instance, in that place.
+      if (carried === "component" && spot?.place !== undefined) {
+        return {
+          screen: at.file,
+          parent: spot.node,
+          index: tree.nodes.get(spot.node)?.children.length ?? 0,
+          line: null,
+          outline: spot.box,
+          place: spot.place,
+        };
+      }
+      // A file held over a picture means that picture: it is replaced, never joined.
+      const under = spot ? tree.nodes.get(spot.node) : undefined;
+      if (carried === "files" && spot && under?.tag === "img" && !isLocked(tree, spot.node)) {
+        const parent = under.parent ?? tree.body;
+        return {
+          screen: at.file,
+          parent,
+          index: tree.nodes.get(parent)?.children.indexOf(spot.node) ?? 0,
+          line: null,
+          outline: spot.box,
+          replaces: spot.node,
+        };
+      }
+      const parent =
+        chain.toReversed().find((entry) => {
+          const node = tree.nodes.get(entry.node);
+          return (
+            node !== undefined &&
+            CONTAINERS.has(node.tag) &&
+            !node.typable &&
+            !isLocked(tree, entry.node)
+          );
+        })?.node ?? tree.body;
+      const key = `${at.file}\u0000${parent}`;
+      let found = componentPlaces.get(key);
+      if (!found) {
+        found = describeParent(at.file, parent);
+        componentPlaces.set(key, found);
+      }
+      const target = await found;
+      if (!target) return null;
+      if (carried !== "component" && !target.flows) {
+        const own = parent === tree.body;
+        return {
+          screen: target.screen,
+          parent: target.parent,
+          index: tree.nodes.get(parent)?.children.length ?? 0,
+          line: null,
+          // A page's own ground is as tall as what it holds: it says nothing of where this goes.
+          outline: own ? null : target.box,
+          free: {
+            x: point.x - (own ? 0 : target.box.x),
+            y: point.y - (own ? 0 : target.box.y),
+            anchor: !own && target.position === "static",
+          },
+        };
+      }
+      const gap = dropAmong(target.children, target.axis, point, target.box);
+      return {
+        screen: target.screen,
+        parent: target.parent,
+        index: gap.index,
+        line: gap.line,
+        outline: target.box,
+      };
+    };
+
+    /**
+     * What is held over the canvas shows where it would land, as a move's drop is shown: asked
+     * of the frame one question at a time, the newest pointer winning.
+     */
+    let componentAt: { local: Point; carried: Carried } | null = null;
     let componentAsking = false;
-    const componentPlaces = new Map<string, Promise<DropTarget | null>>();
     const seekComponentPlace = async () => {
       if (componentAsking || !componentAt) return;
       componentAsking = true;
-      const { local } = componentAt;
+      const { local, carried } = componentAt;
       componentAt = null;
       try {
-        const world = worldOf(local);
-        const at = screenAt(world);
-        const port = at ? s().frame(at.file) : null;
-        const tree = at ? treeOf(at.file) : null;
-        if (!at || !port || !tree) {
+        const landing = await landingAt(local, carried);
+        if (!landing) {
           if (s().drag?.kind === "move") s().setDrag(null);
           return;
         }
-        const point = inScreen(at.file, world);
-        const chain = await port.hit(point);
-        // Over a component's empty place: the drop goes into its instance, in that place.
-        const spot = chain.at(-1);
-        if (spot?.place !== undefined) {
-          s().setDrag({
-            kind: "move",
-            screen: at.file,
-            nodes: [],
-            by: { x: 0, y: 0 },
-            drop: {
-              screen: at.file,
-              parent: spot.node,
-              index: tree.nodes.get(spot.node)?.children.length ?? 0,
-              line: null,
-              outline: spot.box,
-              place: spot.place,
-            },
-            guides: [],
-          });
-          return;
-        }
-        const parent =
-          chain.toReversed().find((entry) => {
-            const node = tree.nodes.get(entry.node);
-            return (
-              node !== undefined &&
-              CONTAINERS.has(node.tag) &&
-              !node.typable &&
-              !isLocked(tree, entry.node)
-            );
-          })?.node ?? tree.body;
-        const key = `${at.file}\u0000${parent}`;
-        let found = componentPlaces.get(key);
-        if (!found) {
-          found = describeParent(at.file, parent);
-          componentPlaces.set(key, found);
-        }
-        const target = await found;
-        if (!target) return;
-        const place = dropAmong(target.children, target.axis, point, target.box);
         s().setDrag({
           kind: "move",
-          screen: target.screen,
+          screen: landing.screen,
           nodes: [],
           by: { x: 0, y: 0 },
           drop: {
-            screen: target.screen,
-            parent: target.parent,
-            index: place.index,
-            line: place.line,
-            outline: target.box,
+            screen: landing.screen,
+            parent: landing.parent,
+            index: landing.index,
+            line: landing.line,
+            outline: landing.outline,
+            ...(landing.place === undefined ? {} : { place: landing.place }),
+            ...(landing.replaces === undefined ? {} : { replaces: landing.replaces }),
           },
           guides: [],
         });
@@ -2120,7 +2189,10 @@ export function useCanvasHands(
     };
 
     /** A parent's box, layout and children, as a drop into it reads them. */
-    const describeParent = async (screen: string, parent: NodeId): Promise<DropTarget | null> => {
+    const describeParent = async (
+      screen: string,
+      parent: NodeId,
+    ): Promise<LandingTarget | null> => {
       const port = s().frame(screen);
       const tree = treeOf(screen);
       if (!port || !tree) return null;
@@ -2139,6 +2211,8 @@ export function useCanvasHands(
           (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
             ? "row"
             : "column",
+        flows: /flex|grid/u.test(display),
+        position: own.position,
         children: childIds.flatMap((node, index) => {
           const look = byNode.get(node);
           return look ? [{ index, box: look.box }] : [];
@@ -2162,11 +2236,17 @@ export function useCanvasHands(
       if (!s().mayEdit || !carriesSomething(event)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-      if (carriesComponent(event)) {
-        showPlaces(true);
-        componentAt = { local: localOf(event) };
-        void seekComponentPlace();
-      }
+      const component = carriesComponent(event);
+      if (component) showPlaces(true);
+      componentAt = {
+        local: localOf(event),
+        carried: component
+          ? "component"
+          : [...(event.dataTransfer?.types ?? [])].includes("Files")
+            ? "files"
+            : "words",
+      };
+      void seekComponentPlace();
     };
     const onDragLeave = (event: DragEvent) => {
       // Leaving the canvas, not one of its children: the drop it showed goes.
@@ -2210,28 +2290,61 @@ export function useCanvasHands(
         }
         return;
       }
-      const world = worldOf(localOf(event));
-      const at = screenAt(world);
-      if (!at) {
+      // What was shown while it was held goes; where it lands is asked once more, at the drop.
+      componentAt = null;
+      componentPlaces.clear();
+      const shown = s().drag;
+      if (shown?.kind === "move" && shown.nodes.length === 0) s().setDrag(null);
+      const local = localOf(event);
+      const world = worldOf(local);
+      if (!screenAt(world)) {
         if (!offerIncoming(store, { kind: "drop", transfer, place: null, at: world })) {
           s().say("Drop it on a screen.");
         }
         return;
       }
-      void placeAt(world).then((found) => {
-        const tree = treeOf(at.file);
-        const place = found
-          ? { screen: found.screen, parent: found.parent, index: found.index }
-          : tree
-            ? {
-                screen: at.file,
-                parent: tree.body,
-                index: tree.nodes.get(tree.body)?.children.length ?? 0,
-              }
-            : null;
+      const picture = transfer.files.find(isPictureFile);
+      void landingAt(local, transfer.files.length > 0 ? "files" : "words").then((landing) => {
+        if (!landing) return;
+        if (landing.replaces !== undefined && picture) {
+          replacePicture(landing.screen, landing.replaces, picture);
+          return;
+        }
+        const place: IncomingPlace = {
+          screen: landing.screen,
+          parent: landing.parent,
+          // Dropped on a picture it cannot replace (a font, a drawing): after that picture.
+          index: landing.replaces === undefined ? landing.index : landing.index + 1,
+          ...(landing.free === undefined ? {} : { free: landing.free }),
+        };
         if (offerIncoming(store, { kind: "drop", transfer, place, at: world })) return;
-        if (place) putIn(place, transfer);
+        putIn(place, transfer);
       });
+    };
+
+    /** A photo dropped on a picture takes its place: the same element, the new file. */
+    const replacePicture = (screen: string, node: NodeId, picture: File) => {
+      void s()
+        .putAsset(picture)
+        .then((file) => {
+          const named = picture.name
+            .replace(/\.[^.]+$/u, "")
+            .replace(/[-_]+/gu, " ")
+            .trim();
+          const done = s().edit(screen, [
+            { kind: "attribute", nodes: [node], name: "src", value: file },
+            { kind: "attribute", nodes: [node], name: "srcset", value: null },
+            // The old picture's description says nothing of the new one.
+            {
+              kind: "attribute",
+              nodes: [node],
+              name: "alt",
+              value: named === "image" ? "" : named,
+            },
+          ]);
+          if (!done) s().say("That picture cannot be replaced.");
+        })
+        .catch((error: unknown) => s().say(failureWords(error, "The picture was not added.")));
     };
 
     const pasteTarget = (

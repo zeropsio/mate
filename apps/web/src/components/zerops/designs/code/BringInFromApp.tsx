@@ -1,11 +1,11 @@
 /**
  * Bring in from the app: the app's own components, found in the conversation's code by each file
  * (`appComponents`), what sits in a component folder and what more files use first, the first few
- * not linked yet ticked. A file or folder the search missed can be named. The press puts an ask
- * naming exactly those files in the composer: the Mate writes them as the design's components,
+ * not linked yet ticked. A file or folder the search missed can be named. The press asks the Mate
+ * for exactly those files, as the person's message: it writes them as the design's components,
  * links each and checks it beside the app's own page.
  */
-import { countWords } from "@t3tools/shared/listWords";
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { useEffect, useState, type RefObject } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -20,7 +20,7 @@ import { Text } from "~/components/ui/text";
 import { useDesignApp } from "../app/DesignApp";
 import { soleAppService } from "../app/livePage.logic";
 import { bringInAsk } from "../asks";
-import { useCanvasAsk } from "../canvas/canvasAsk";
+import { useCanvasAsk, useCanvasMate } from "../canvas/canvasAsk";
 import { useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import {
   appComponents,
@@ -85,6 +85,7 @@ export function BringInFromApp(props: {
 }) {
   const store = useDesignSessionStore();
   const ask = useCanvasAsk();
+  const mate = useCanvasMate();
   const app = useDesignApp();
   const [found, setFound] = useState<Found>({ kind: "idle" });
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -139,6 +140,7 @@ export function BringInFromApp(props: {
         names: files.map(componentNameOf),
         service: app === null ? null : soleAppService(app.addresses, app.from),
       }),
+      { send: true },
     );
   };
 
@@ -200,7 +202,7 @@ export function BringInFromApp(props: {
             </form>
           ) : null}
           <Button disabled={ticked.size === 0} onClick={put} variant="primary">
-            Put in the composer
+            {`Ask ${mate} to bring ${oneOrMany(ticked.size, "it", "them")} in`}
           </Button>
         </div>
       </PopoverPopup>

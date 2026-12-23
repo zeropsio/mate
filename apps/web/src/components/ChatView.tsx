@@ -273,7 +273,7 @@ import {
 } from "./PersistentThreadTerminals";
 import { XIcon } from "lucide-react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { cn } from "~/lib/utils";
+import { cn, randomUUID } from "~/lib/utils";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { projectScriptIdFromCommand } from "~/projectScripts";
 import { getProviderModelCapabilities } from "../providerModels";
@@ -310,7 +310,11 @@ import {
 } from "../composerDraftStore";
 import type { DraftId } from "../composerDraftId";
 import { createConversationSendFlights } from "../lib/conversationSendFlights";
-import type { TerminalContextDraft, TerminalContextSelection } from "../lib/terminalContext";
+import {
+  INLINE_TERMINAL_CONTEXT_PLACEHOLDER,
+  type TerminalContextDraft,
+  type TerminalContextSelection,
+} from "../lib/terminalContext";
 import {
   isQueuedMessageDue,
   type QueuedComposerMessage,
@@ -5280,18 +5284,44 @@ function ConversationView(props: ChatViewProps) {
 
   // A press that sends the person's message for them (Continue, Try again): queued as theirs, held
   // until it goes, and sent now; one that goes on with a turn that broke off names it.
-  const sendAsPerson = (threadKey: string, prompt: string, continues?: string) => {
+  const sendAsPerson = (
+    threadKey: string,
+    prompt: string,
+    continues?: string,
+    /** A design's chip it carries before its words. */
+    chip?: TerminalContextSelection,
+  ) => {
     const message = useQueuedMessageStore.getState().enqueue(threadKey, {
       prompt,
       ...(continues === undefined ? {} : { continues }),
       images: [],
-      terminalContexts: [],
+      terminalContexts:
+        chip === undefined || activeThread === undefined
+          ? []
+          : [
+              {
+                ...chip,
+                id: randomUUID(),
+                threadId: activeThread.id,
+                createdAt: new Date().toISOString(),
+              },
+            ],
       reviewComments: [],
       submissionIntent: "foreground",
       createdAt: new Date().toISOString(),
       holdUntilUserAction: true,
     });
     void onSend(undefined, "foreground", message);
+  };
+  // A design's ask sent as the person's message, its chip before its words, as the composer sends one.
+  const sendDesignAsk = (words: string, chip: TerminalContextSelection) => {
+    if (activeThreadKey === null) return;
+    sendAsPerson(
+      activeThreadKey,
+      `${INLINE_TERMINAL_CONTEXT_PLACEHOLDER} ${words}`,
+      undefined,
+      chip,
+    );
   };
   const restartContinue = (interruption: MateInterruption) => {
     const pending = activeServerThread?.session?.interruption;
@@ -5699,6 +5729,7 @@ function ConversationView(props: ChatViewProps) {
                     driverModels={activeProviderStatus?.models ?? NO_PROVIDER_MODELS}
                     drawers={pictureDrawers}
                     onDrawWith={drawWithForOneAsk}
+                    onSendAsk={sendDesignAsk}
                     onSignInDrawer={(agent) => zeropsSignInDialog.openFor(agent)}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
                     mate={pageMateName}

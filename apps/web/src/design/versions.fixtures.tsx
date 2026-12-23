@@ -436,13 +436,13 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       hands = hands.filter((one) => one.conversation !== hand.conversation);
       sync();
     },
-    onAsk: (prepared, about) => {
+    onAsk: (prepared, about, how) => {
       const chip = about?.note === undefined ? "" : `, as its chip: note ${about.note.id}`;
       if (prepared === undefined && chip === "") return;
       session
         ?.getState()
         .say(
-          `In the composer${chip}: ${prepared?.words ?? ""}${prepared === undefined ? "" : ` | behind the chip: ${prepared.forMate}`}`,
+          `${how?.send === true ? "Sent as your message" : "In the composer"}${chip}: ${prepared?.words ?? ""}${prepared === undefined ? "" : ` | behind the chip: ${prepared.forMate}`}`,
         );
     },
     onSession: (store) => {

@@ -4,7 +4,7 @@
  * the canvas puts in as it is (`useCanvasHands`). What arrived is read at once into plain data:
  * a browser's own transfer object empties as its event ends.
  */
-import type { NodeId, Point } from "@t3tools/shared/design/model";
+import type { NodeId, Point, ScreenEdit } from "@t3tools/shared/design/model";
 
 import type { DesignSessionStore } from "../designSession";
 
@@ -15,6 +15,52 @@ export interface IncomingTransfer {
   readonly words: Readonly<Record<string, string>>;
 }
 
+/** Where something lands in a screen: a parent and a gap among its children as they stand. */
+export interface IncomingPlace {
+  readonly screen: string;
+  readonly parent: NodeId;
+  readonly index: number;
+  /**
+   * The point it was dropped at, in the parent's own pixels, where the parent does not lay its
+   * children out: what lands stands there, as a shape drawn there does. `anchor`: the parent is
+   * not yet what its children are placed against.
+   */
+  readonly free?: { readonly x: number; readonly y: number; readonly anchor: boolean };
+}
+
+/** Markup with its first element put at a point of its parent (`IncomingPlace.free`). */
+export function putAtPoint(html: string, free: { readonly x: number; readonly y: number }): string {
+  const classes = `absolute left-[${String(Math.round(free.x))}px] top-[${String(Math.round(free.y))}px]`;
+  const first = /^\s*<[a-zA-Z][^>]*>/u.exec(html)?.[0];
+  if (first === undefined) return html;
+  const placed = /\sclass="[^"]*"/u.test(first)
+    ? first.replace(
+        /\sclass="([^"]*)"/u,
+        (_, own: string) =>
+          ` class="${`${own.replace(/(?:^|\s)(?:block|static|relative)(?=\s|$)/gu, " ").trim()} ${classes}`.trim()}"`,
+      )
+    : first.replace(/^(\s*<[a-zA-Z][\w-]*)/u, `$1 class="${classes}"`);
+  return placed + html.slice(first.length);
+}
+
+/** The edits that put markup at a place: at its point where it has one, else in its gap. */
+export function landingEdits(place: IncomingPlace, html: string): ReadonlyArray<ScreenEdit> {
+  if (place.free === undefined) {
+    return [{ kind: "insert", parent: place.parent, index: place.index, html }];
+  }
+  return [
+    ...(place.free.anchor
+      ? [{ kind: "style" as const, nodes: [place.parent], set: { position: "relative" } }]
+      : []),
+    {
+      kind: "insert",
+      parent: place.parent,
+      index: place.index,
+      html: putAtPoint(html, place.free),
+    },
+  ];
+}
+
 export interface Incoming {
   readonly kind: "paste" | "drop";
   readonly transfer: IncomingTransfer;
@@ -22,11 +68,7 @@ export interface Incoming {
    * Where it lands in a screen: a parent and a gap among its children as they stand. Null on the
    * canvas's own ground, where a whole page or a frame of another tool becomes a screen.
    */
-  readonly place: {
-    readonly screen: string;
-    readonly parent: NodeId;
-    readonly index: number;
-  } | null;
+  readonly place: IncomingPlace | null;
   /** The world point it was dropped at, or the view's middle for a paste. */
   readonly at: Point;
 }

@@ -78,7 +78,7 @@ const KINDS: Readonly<Record<VersionKind, { readonly words: string; readonly dif
 };
 
 const HOW =
-  "Start one subagent per version so they draw at the same time; without subagents, draw them one after another.";
+  "Start one subagent per version so they draw at the same time, each named after what its version draws in two or three words (never V2 or a file name); without subagents, draw them one after another.";
 
 /** The model each version's subagent starts on, where the person picked one; null keeps this one. */
 function modelsWords(
@@ -103,10 +103,12 @@ export function versionsOfScreenAsk(input: {
   /** Per version, in `files`' order: the model its subagent starts on; null or missing: this one. */
   readonly models?: ReadonlyArray<SubagentModel | null>;
 }): PreparedAsk {
+  const one = input.files.length === 1;
+  const how = one ? "another version" : `${String(input.files.length)} versions`;
   return ask(
-    `Draw ${String(input.files.length)} versions of ${input.title}, ${KINDS[input.kind].words}.`,
-    `Draw ${String(input.files.length)} versions of ${input.file}, ${KINDS[input.kind].differ}.`,
-    `Write each as its own file beside it: ${listWords(input.files)}, titled "${input.title} · " and its idea in two or three words.`,
+    `Draw ${how} of ${input.title}, ${KINDS[input.kind].words}.`,
+    `Draw ${how} of ${input.file}, ${KINDS[input.kind].differ}.`,
+    `Write ${one ? "it" : "each"} as its own file beside it: ${listWords(input.files)}, titled "${input.title} · " and its idea in two or three words.`,
     HOW,
     ...modelsWords(input.files, input.models),
     `Leave ${input.file} as it is.`,

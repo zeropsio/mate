@@ -5,7 +5,7 @@
  * being drawn. It follows the view through three CSS variables the stage sets each frame
  * (`--vx`, `--vy`, `--vz`), so a pan re-renders nothing.
  */
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { LINE_GAP } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
@@ -305,16 +305,25 @@ function Handles({ box }: { readonly box: Box }) {
   );
 }
 
-function SizeLabel({ box }: { readonly box: Box }) {
+/** A short line under a box, in the selection's colour. */
+function BoxLabel({ box, children }: { readonly box: Box; readonly children: ReactNode }) {
   return (
     <div
       className="absolute top-0 left-0 -translate-x-1/2 pt-2"
       style={worldPoint(box.x + box.width / 2, box.y + box.height)}
     >
       <span className="block rounded-mark bg-info px-1.5 py-px text-2xs font-medium whitespace-nowrap text-stage-foreground tabular-nums">
-        {Math.round(box.width)} × {Math.round(box.height)}
+        {children}
       </span>
     </div>
+  );
+}
+
+function SizeLabel({ box }: { readonly box: Box }) {
+  return (
+    <BoxLabel box={box}>
+      {Math.round(box.width)} × {Math.round(box.height)}
+    </BoxLabel>
   );
 }
 
@@ -360,6 +369,9 @@ function DragMarks() {
               className="absolute top-0 left-0 rounded-full bg-info"
               style={worldBox(offset(drag.drop.line, dropPlace))}
             />
+          ) : null}
+          {drag.drop?.replaces !== undefined && drag.drop.outline && dropPlace ? (
+            <BoxLabel box={offset(drag.drop.outline, dropPlace)}>Replace this picture</BoxLabel>
           ) : null}
           <Guides
             guides={drag.guides.map((g) => ({

@@ -198,12 +198,27 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   /** Each picture of an element, its address to its bytes as data. */
   const picturesOf = async (root: Element) => {
     const out = new Map<string, string>();
-    await Promise.all(
-      [...root.querySelectorAll("img")].map(async (image) => {
-        const source = image.currentSrc;
-        if (source) out.set(source, await inline(new URL(source, location.href).href));
-      }),
-    );
+    const jobs: Array<Promise<void>> = [];
+    for (const image of root.querySelectorAll("img")) {
+      const source = image.currentSrc;
+      if (source)
+        jobs.push(
+          inline(new URL(source, location.href).href).then((data) => void out.set(source, data)),
+        );
+    }
+    // A ground's picture (an icon drawn as a background) too.
+    for (const element of [root, ...root.querySelectorAll("*")]) {
+      for (const match of getComputedStyle(element).backgroundImage.matchAll(
+        /url\("([^"]+)"\)/gu,
+      )) {
+        const source = match[1]!;
+        if (!out.has(source) && !source.startsWith("data:"))
+          jobs.push(
+            inline(new URL(source, location.href).href).then((data) => void out.set(source, data)),
+          );
+      }
+    }
+    await Promise.all(jobs);
     return out;
   };
 
@@ -375,22 +390,25 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   };
 
   const plainHtml = (target: Element) => {
-    const probeFrame = document.createElement("iframe");
-    probeFrame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
-    document.body.append(probeFrame);
-    const probe = probeFrame.contentDocument!;
+    // What each element is by itself, with none of the page's rules: drawn in a shadow root
+    // whose host inherits nothing. (A frame of our own has no document inside this sandbox.)
+    const probeHost = document.createElement("div");
+    probeHost.style.cssText =
+      "all:initial;position:fixed;width:0;height:0;overflow:hidden;visibility:hidden";
+    document.body.append(probeHost);
+    const probe = probeHost.attachShadow({ mode: "open" });
     const defaults = new Map<string, CSSStyleDeclaration>();
     const defaultOf = (tag: string) => {
       let known = defaults.get(tag);
       if (!known) {
-        const element = probe.createElementNS(
+        const element = document.createElementNS(
           tag === "svg" || tag === "path"
             ? "http://www.w3.org/2000/svg"
             : "http://www.w3.org/1999/xhtml",
           tag,
         );
-        probe.body.append(element);
-        known = probeFrame.contentWindow!.getComputedStyle(element);
+        probe.append(element);
+        known = getComputedStyle(element);
         defaults.set(tag, known);
       }
       return known;
@@ -452,7 +470,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       if (style) copy.setAttribute("style", style);
       else copy.removeAttribute("style");
     }
-    probeFrame.remove();
+    probeHost.remove();
     withPaint(target, clone);
     return clone.outerHTML + effectsFor(target);
   };
@@ -591,6 +609,32 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   ) => {
     let ids = 0;
     const defs: string[] = [];
+    /**
+     * An inline drawing placed where it stands: its own place and size give way to these (an
+     * attribute said twice is no XML), its scale kept by a viewBox of its own size when it had
+     * none, the page's own marks on it left out.
+     */
+    const placed = (drawing: Element, x: number, y: number, width: number, height: number) => {
+      const copy = drawing.cloneNode(true) as Element;
+      const ownWidth = Number.parseFloat(copy.getAttribute("width") ?? "");
+      const ownHeight = Number.parseFloat(copy.getAttribute("height") ?? "");
+      if (!copy.hasAttribute("viewBox") && ownWidth > 0 && ownHeight > 0)
+        copy.setAttribute("viewBox", `0 0 ${ownWidth} ${ownHeight}`);
+      for (const name of ["x", "y", "width", "height", "class", "style"])
+        copy.removeAttribute(name);
+      for (const each of [copy, ...copy.querySelectorAll("*")]) {
+        for (const attribute of [...each.attributes]) {
+          if (attribute.name.startsWith("data-")) each.removeAttribute(attribute.name);
+        }
+      }
+      // Its currentColor as the page computed it: the classes that set it stay behind.
+      copy.setAttribute("color", getComputedStyle(drawing).color);
+      copy.setAttribute("x", String(round(x)));
+      copy.setAttribute("y", String(round(y)));
+      copy.setAttribute("width", String(round(width)));
+      copy.setAttribute("height", String(round(height)));
+      return new XMLSerializer().serializeToString(copy);
+    };
     const draw = (element: Element): string => {
       const style = getComputedStyle(element);
       if (style.display === "none") return "";
@@ -599,14 +643,9 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const y = rect.top - origin.top;
       const out: string[] = [];
       const visible = style.visibility !== "hidden";
+      const edges: string[] = [];
       if (element instanceof SVGSVGElement) {
-        const inner = new XMLSerializer()
-          .serializeToString(element)
-          .replace(
-            /^<svg\b/u,
-            `<svg x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}"`,
-          );
-        return visible ? inner : "";
+        return visible ? placed(element, x, y, rect.width, rect.height) : "";
       }
       const radii = [
         style.borderTopLeftRadius,
@@ -642,6 +681,29 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
             boxShape(x, y, rect.width, rect.height, radii, paint("fill", style.backgroundColor)),
           );
         }
+        // A picture as its ground, sized as the page sizes it (cover, contain, or its lengths).
+        for (const match of style.backgroundImage.matchAll(/url\("([^"]+)"\)/gu)) {
+          const source = match[1]!;
+          const size = style.backgroundSize.split(",")[0]!.trim();
+          const lengths = size.split(/\s+/u).map((part) => Number.parseFloat(part));
+          const w = Number.isFinite(lengths[0]) ? lengths[0]! : rect.width;
+          const h = Number.isFinite(lengths[1])
+            ? lengths[1]!
+            : size.includes("auto") || lengths.length === 1
+              ? w
+              : rect.height;
+          const [px, py] = style.backgroundPosition.split(",")[0]!.trim().split(/\s+/u);
+          const offset = (value: string | undefined, room: number) =>
+            value?.endsWith("%")
+              ? (room * Number.parseFloat(value)) / 100
+              : Number.parseFloat(value ?? "0") || 0;
+          const fitted = size === "cover" || size === "contain";
+          const ix = fitted ? x : x + offset(px, rect.width - w);
+          const iy = fitted ? y : y + offset(py, rect.height - h);
+          out.push(
+            `<image href="${escapeXml(pictures.get(source) ?? source)}" x="${round(ix)}" y="${round(iy)}" width="${round(fitted ? rect.width : w)}" height="${round(fitted ? rect.height : h)}" preserveAspectRatio="${size === "cover" ? "xMidYMid slice" : "xMidYMid meet"}"/>`,
+          );
+        }
         if (style.backgroundImage !== "none") {
           const id = `g${++ids}`;
           const gradient = linearGradient(style.backgroundImage, id, rect.width, rect.height);
@@ -655,6 +717,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
             out.push(boxShape(x, y, rect.width, rect.height, radii, ` fill="url(#${id})"`));
           }
         }
+        // Its edge is drawn over what it shows (a picture, a drawing), as a browser draws it.
         const widths = [
           style.borderTopWidth,
           style.borderRightWidth,
@@ -674,7 +737,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           !clearColor(borderColors[0]!)
         ) {
           const w = widths[0]!;
-          out.push(
+          edges.push(
             boxShape(
               x + w / 2,
               y + w / 2,
@@ -693,7 +756,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           ];
           sides.forEach((side, index) => {
             if (widths[index]! > 0 && !clearColor(borderColors[index]!)) {
-              out.push(
+              edges.push(
                 `<line x1="${round(side[0])}" y1="${round(side[1])}" x2="${round(side[2])}" y2="${round(side[3])}" ${paint("stroke", borderColors[index]!)} stroke-width="${round(widths[index]!)}"/>`,
               );
             }
@@ -715,14 +778,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           }
           const drawing = painted.querySelector(".drawn svg");
           if (drawing) {
-            out.push(
-              new XMLSerializer()
-                .serializeToString(drawing)
-                .replace(
-                  /^<svg\b/u,
-                  `<svg x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}"`,
-                ),
-            );
+            out.push(placed(drawing, x, y, rect.width, rect.height));
           }
         }
         if (element instanceof HTMLImageElement && element.currentSrc) {
@@ -732,10 +788,15 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
               : style.objectFit === "contain"
                 ? "xMidYMid meet"
                 : "none";
+          // Inside its border and padding: its frame stays visible around it.
+          const inset = (side: "Top" | "Right" | "Bottom" | "Left") =>
+            (Number.parseFloat(style[`border${side}Width`]) || 0) +
+            (Number.parseFloat(style[`padding${side}`]) || 0);
           out.push(
-            `<image href="${escapeXml(pictures.get(element.currentSrc) ?? element.currentSrc)}" x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}" preserveAspectRatio="${fit}"/>`,
+            `<image href="${escapeXml(pictures.get(element.currentSrc) ?? element.currentSrc)}" x="${round(x + inset("Left"))}" y="${round(y + inset("Top"))}" width="${round(rect.width - inset("Left") - inset("Right"))}" height="${round(rect.height - inset("Top") - inset("Bottom"))}" preserveAspectRatio="${fit}"/>`,
           );
         }
+        out.push(...edges);
       }
       for (const child of element.childNodes) {
         if (child.nodeType === Node.TEXT_NODE) {
@@ -765,6 +826,8 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const { ascent, descent } = fontMetrics(font);
       const transform = style.textTransform;
       const words: string[] = [];
+      // Each line's run of words, for an underline or a line through it.
+      const runs = new Map<number, { left: number; right: number }>();
       for (const match of text.matchAll(/\S+/gu)) {
         range.setStart(node, match.index);
         range.setEnd(node, match.index + match[0].length);
@@ -781,13 +844,57 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
         words.push(
           `<tspan x="${round(rect.left - origin.left)}" y="${round(baseline)}">${escapeXml(word)}</tspan>`,
         );
+        const line = round(baseline);
+        const run = runs.get(line);
+        runs.set(line, {
+          left: Math.min(run?.left ?? Infinity, rect.left - origin.left),
+          right: Math.max(run?.right ?? -Infinity, rect.right - origin.left),
+        });
       }
       if (words.length === 0) return "";
+      // A line under or through the words, as the element or one around it draws it: a
+      // decoration is no inherited style, so it is looked for on the way up.
+      let decorated: CSSStyleDeclaration | null = null;
+      for (
+        let at: Element | null = node.parentElement;
+        at && at !== document.body;
+        at = at.parentElement
+      ) {
+        const look = getComputedStyle(at);
+        if (look.textDecorationLine !== "none") {
+          decorated = look;
+          break;
+        }
+        if (look.display !== "inline") break;
+      }
+      const lines: string[] = [];
+      if (decorated) {
+        const size = Number.parseFloat(style.fontSize) || 16;
+        const thickness = Math.max(
+          1,
+          Number.parseFloat(decorated.textDecorationThickness) || size / 14,
+        );
+        const color = decorated.textDecorationColor || style.color;
+        for (const [baseline, run] of runs) {
+          const at = [
+            ...(decorated.textDecorationLine.includes("underline")
+              ? [baseline + Math.max(1, size * 0.1)]
+              : []),
+            ...(decorated.textDecorationLine.includes("line-through")
+              ? [baseline - size * 0.3]
+              : []),
+          ];
+          for (const y of at)
+            lines.push(
+              `<line x1="${round(run.left)}" y1="${round(y)}" x2="${round(run.right)}" y2="${round(y)}"${paint("stroke", color)} stroke-width="${round(thickness)}"/>`,
+            );
+        }
+      }
       const spacing =
         style.letterSpacing === "normal"
           ? ""
           : ` letter-spacing="${escapeXml(style.letterSpacing)}"`;
-      return `<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}>${words.join(" ")}</text>`;
+      return `<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}>${words.join(" ")}</text>${lines.join("")}`;
     };
     const body = targets.map(draw).join("");
     const width = Math.ceil(origin.width);

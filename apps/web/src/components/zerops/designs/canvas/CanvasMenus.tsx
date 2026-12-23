@@ -156,7 +156,7 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["zoom-selection", "ask"],
 ];
 const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
-  ["rename", "delete"],
+  ["duplicate", "rename", "delete"],
   ["align-left", "align-center", "align-right", "align-top", "align-middle", "align-bottom"],
   ["distribute-x", "distribute-y", "tidy"],
   ["play", "present"],

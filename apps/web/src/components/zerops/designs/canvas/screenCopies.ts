@@ -1,10 +1,11 @@
 /**
  * Screens made by hand: a frame drawn on the empty ground becomes a new screen of its size where
- * it was drawn, and a copy of a screen (⌘D, or a drag with ⌥) is a new file whose name says it is
- * a copy. Each is one change with its place in `design.json`: one undo takes back both.
+ * it was drawn, and a copy of a screen (⌘D, ⌘V, or a drag with ⌥) is a new file under its screen's name and the
+ * next free number. Each is one change with its place in `design.json`: one undo takes back both.
  */
 import { readManifest, writeManifest } from "@t3tools/shared/design/format";
 import type { Box, DesignText, Point } from "@t3tools/shared/design/model";
+import { copyName } from "@t3tools/shared/design/naming";
 
 import type { DesignSessionStore, FileChange } from "../designSession";
 import { freeScreenFile, screenFile } from "../io/bringIn";
@@ -63,9 +64,8 @@ export function newScreenAt(
   return file;
 }
 
-/** A screen's file with its title saying it is a copy (`Home copy`). */
-const copyText = (text: string, title: string) => {
-  const named = `${title} copy`;
+/** A screen's file under the name its copy gets (`Home 2`). */
+const copyText = (text: string, named: string) => {
   const escaped = named.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
   return /<title>[^<]*<\/title>/u.test(text)
     ? text.replace(/<title>[^<]*<\/title>/u, `<title>${escaped}</title>`)
@@ -80,10 +80,16 @@ export function copyScreens(
   store: DesignSessionStore,
   screens: ReadonlyArray<string>,
   at?: (screen: string, place: Box) => Point,
+  /** The text to copy where it is not the screen's as it stands now: what was copied earlier. */
+  texts?: ReadonlyMap<string, string>,
 ): ReadonlyArray<string> {
   const session = store.getState();
   if (!session.mayEdit) return [];
   const taken = new Set(session.files.keys());
+  // Every screen's own title: a copy's name is the next free one among them.
+  const titles = new Set(
+    session.screens.map((each) => session.tree(each)?.head.title ?? each.replace(/\.html?$/u, "")),
+  );
   const files: FileChange[] = [];
   const places = new Map<string, Point>();
   const copies: string[] = [];
@@ -101,15 +107,17 @@ export function copyScreens(
     return end + COPY_GAP;
   };
   for (const screen of screens) {
-    const text = session.files.get(screen)?.text;
+    const text = texts?.get(screen) ?? session.files.get(screen)?.text;
     const place = session.places.get(screen);
     if (text === undefined || !place) continue;
     const title = session.tree(screen)?.head.title ?? screen.replace(/\.html?$/u, "");
-    const file = freeScreenFile(`${title} copy`, (candidate) => taken.has(candidate));
+    const named = copyName(title, titles);
+    titles.add(named);
+    const file = freeScreenFile(named, (candidate) => taken.has(candidate));
     taken.add(file);
     const height = session.heights.get(screen) ?? place.height;
     const where = at?.(screen, { ...place, height }) ?? { x: rowEnd(place.y, height), y: place.y };
-    files.push(created(session.files, file, copyText(text, title)));
+    files.push(created(session.files, file, copyText(text, named)));
     places.set(file, { x: Math.round(where.x), y: Math.round(where.y) });
     copies.push(file);
   }
@@ -117,4 +125,66 @@ export function copyScreens(
   session.changeDesign({ files: [...files, placesChange(places)] });
   session.select({ kind: "screens", screens: copies });
   return copies;
+}
+
+/** How the canvas's clipboard names the screens it copied: their files and texts, as JSON. */
+export const SCREENS_TYPE = "application/x-design-screens";
+
+export interface CopiedScreen {
+  readonly file: string;
+  readonly text: string;
+}
+
+/** What `SCREENS_TYPE` carried, or null when it is not that. */
+export function readCopiedScreens(words: string | undefined): ReadonlyArray<CopiedScreen> | null {
+  if (words === undefined) return null;
+  try {
+    const read: unknown = JSON.parse(words);
+    if (!Array.isArray(read)) return null;
+    const screens = read.filter(
+      (each): each is CopiedScreen =>
+        typeof each === "object" &&
+        each !== null &&
+        typeof (each as CopiedScreen).file === "string" &&
+        typeof (each as CopiedScreen).text === "string",
+    );
+    return screens.length > 0 ? screens : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Screens copied on a canvas, pasted: each a new screen, never poured into the screen that is
+ * selected. One copied in this design is a copy of it, as ⌘D makes one (`Home 2`, at the free
+ * end of its row); one from another design comes as it was copied, after the screens here.
+ */
+export function pasteScreens(
+  store: DesignSessionStore,
+  copied: ReadonlyArray<CopiedScreen>,
+): boolean {
+  const session = store.getState();
+  if (!session.mayEdit) return false;
+  const here = copied.filter((each) => session.places.has(each.file));
+  const made = [
+    ...copyScreens(
+      store,
+      here.map((each) => each.file),
+      undefined,
+      new Map(here.map((each) => [each.file, each.text])),
+    ),
+  ];
+  const taken = new Set(store.getState().files.keys());
+  for (const each of copied) {
+    if (here.includes(each)) continue;
+    const title = /<title>([^<]*)<\/title>/u.exec(each.text)?.[1]?.trim();
+    const file = freeScreenFile(title || each.file.replace(/\.html?$/u, ""), (candidate) =>
+      taken.has(candidate),
+    );
+    taken.add(file);
+    store.getState().createFile(file, each.text);
+    made.push(file);
+  }
+  if (made.length > 0) store.getState().select({ kind: "screens", screens: made });
+  return made.length > 0;
 }

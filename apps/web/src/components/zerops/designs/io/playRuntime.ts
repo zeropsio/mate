@@ -31,6 +31,20 @@ function playRuntime(protocol: string) {
       if (!target) return;
       // Followed, a link would load another page into this frame: the player goes instead.
       event.preventDefault();
+      // A place on this page (`#cakes`): the page scrolls to it, as a browser would.
+      const way =
+        target.getAttribute("data-go") ??
+        (target.localName === "a" ? target.getAttribute("href") : null);
+      if (way !== null && way.trim().startsWith("#")) {
+        const id = decodeURIComponent(way.trim().slice(1));
+        const place =
+          id === ""
+            ? null
+            : (document.getElementById(id) ?? document.querySelector(`[name="${CSS.escape(id)}"]`));
+        if (id === "") scrollTo({ top: 0, behavior: "smooth" });
+        else place?.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
       const attributes: Record<string, string> = {};
       for (const name of NAMES) {
         const value = target.getAttribute(name);

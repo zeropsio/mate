@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+
+import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
 import { composeScreen } from "@t3tools/shared/design/compose";
@@ -84,7 +86,7 @@ import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
 import { composeLibraryOf } from "../panel/designFiles";
 import { MakePicture } from "../pictures/MakePicture";
-import { CanvasAskContext } from "./canvasAsk";
+import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
 import { actById, type CanvasActHost } from "./canvasActs";
 import type { DesignAgent } from "../agent";
 import { FIRST_SCREENS, type PreparedAsk } from "../asks";
@@ -100,11 +102,15 @@ export interface DesignCanvasProps {
   /** The column at the right: the inspector, reading the same session. */
   readonly inspector?: ReactNode;
   /**
-   * ⌘K: ask the Mate about what is selected. With `words`, they follow the chip in the composer
-   * (an ask for versions): put there for the person to read and send, never sent. With `about`,
-   * the chip is that instead of the selection (a note and what it is pinned to).
+   * ⌘K: ask the Mate about what is selected. With `words`, they follow the chip in the composer,
+   * for the person to read and send; `send` sends them, for a press that said it asks. With
+   * `about`, the chip is that instead of the selection (a note and what it is pinned to).
    */
-  readonly onAsk?: (ask?: PreparedAsk, about?: PointedDesign) => void;
+  readonly onAsk?: (
+    ask?: PreparedAsk,
+    about?: PointedDesign,
+    how?: { readonly send: true },
+  ) => void;
   /** Stops a hand's turn (its subagents with it); what it wrote stays. */
   readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
   /** The person at the canvas by name: the notes they write are signed with it. */
@@ -150,6 +156,10 @@ export interface DesignCanvasProps {
   /** While nothing is drawn yet and the Mate is at work on it: "Opal is starting". */
   readonly starting?: string | undefined;
 }
+
+/** ⇧⌘E, Export's key. */
+const isExportKey = (event: KeyboardEvent) =>
+  event.code === "KeyE" && event.shiftKey && (event.metaKey || event.ctrlKey) && !event.altKey;
 
 export function DesignCanvas({
   source,
@@ -199,34 +209,57 @@ export function DesignCanvas({
   useEffect(() => {
     onSession?.(store);
   }, [onSession, store]);
+  // ⇧⌘E exports wherever the keyboard is in the canvas (its panel, after a press on Export): the
+  // stage answers it itself; anywhere else it is the canvas's here, never the app's own shortcut.
+  const root = useRef<HTMLDivElement>(null);
+  const exportByKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!isExportKey(event) || event.defaultPrevented) return;
+    const act = actById("export");
+    if (!act) return;
+    event.preventDefault();
+    if (act.can(store.getState())) act.run(store, {});
+  });
+  useEffect(() => {
+    const element = root.current;
+    if (!element) return;
+    const giveBack = takeKeys(element, isExportKey);
+    const onKey = (event: KeyboardEvent) => exportByKey(event);
+    element.addEventListener("keydown", onKey);
+    return () => {
+      giveBack();
+      element.removeEventListener("keydown", onKey);
+    };
+  }, []);
   return (
     <DesignSessionContext value={store}>
-      <CanvasAskContext value={onAsk}>
-        <div className="relative flex size-full min-h-0 min-w-0 bg-background">
-          <CanvasStage
-            acts={acts}
-            beside={beside}
-            pageTool={pageTool}
-            sign={sign}
-            past={past}
-            inspector={inspector}
-            mate={mate}
-            onAsk={onAsk}
-            onBack={onBack}
-            onStopHand={onStopHand}
-            room={room}
-            agent={agent}
-            screenFile={screenFile}
-            source={source}
-            starting={starting}
-            tailwindUrl={tailwindUrl}
-            viewed={session !== undefined}
-            onStands={onStands}
-          />
-          <Player />
-          <BringPage />
-          <Vectorise />
-        </div>
+      <CanvasAskContext value={onAsk && ((ask, how) => onAsk(ask, undefined, how))}>
+        <CanvasMateContext value={mate}>
+          <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
+            <CanvasStage
+              acts={acts}
+              beside={beside}
+              pageTool={pageTool}
+              sign={sign}
+              past={past}
+              inspector={inspector}
+              mate={mate}
+              onAsk={onAsk}
+              onBack={onBack}
+              onStopHand={onStopHand}
+              room={room}
+              agent={agent}
+              screenFile={screenFile}
+              source={source}
+              starting={starting}
+              tailwindUrl={tailwindUrl}
+              viewed={session !== undefined}
+              onStands={onStands}
+            />
+            <Player />
+            <BringPage />
+            <Vectorise />
+          </div>
+        </CanvasMateContext>
       </CanvasAskContext>
     </DesignSessionContext>
   );
@@ -580,7 +613,13 @@ function CanvasStage({
           acts={
             <>
               {onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null}
-              {onAsk ? <VersionsAsk models={agent?.subagentModels ?? null} onAsk={onAsk} /> : null}
+              {onAsk ? (
+                <VersionsAsk
+                  mate={mate}
+                  models={agent?.subagentModels ?? null}
+                  onAsk={(ask, send) => onAsk(ask, undefined, send ? { send: true } : undefined)}
+                />
+              ) : null}
               {acts}
             </>
           }

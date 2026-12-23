@@ -1,20 +1,18 @@
 /**
  * Versions, asked: how many and what makes them differ, for the screen selected or for the next
- * ask. The press puts the ask in the composer beside the canvas's chip; the person reads it, may
- * change it, and sends it. Nothing is sent from here.
+ * ask. For a screen the press asks the Mate, sending the ask as the person's message; for the next
+ * ask it puts the start of one in the composer, for the person to say what to draw and send.
  */
 import { versionOfFile } from "@t3tools/shared/design/format";
-import { CopyIcon } from "lucide-react";
+import { oneOrMany } from "@t3tools/shared/listWords";
+import { GalleryHorizontalEndIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Checkbox } from "~/components/ui/checkbox";
-import { Label } from "~/components/ui/label";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Text } from "~/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore, type DesignSession } from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
@@ -28,9 +26,11 @@ import {
   type VersionKind,
 } from "./versions.logic";
 
-const COUNTS = Array.from({ length: MOST_VERSIONS - LEAST_VERSIONS + 1 }, (_, index) =>
-  String(index + LEAST_VERSIONS),
-);
+/** How many may be asked: new versions of a screen from one; the next ask's, the first included. */
+const countsFrom = (least: number) =>
+  Array.from({ length: MOST_VERSIONS - least + 1 }, (_, index) => String(index + least));
+const SCREEN_COUNTS = countsFrom(1).slice(0, -1);
+const NEXT_COUNTS = countsFrom(LEAST_VERSIONS);
 
 /** The screen versions are asked of: the one selected, or the screen of what is selected in it. */
 function versionedScreen(session: DesignSession): string | null {
@@ -50,10 +50,13 @@ function versionedScreen(session: DesignSession): string | null {
 const SAME = "";
 
 export function VersionsAsk({
+  mate,
   onAsk,
   models,
 }: {
-  readonly onAsk: (ask: PreparedAsk) => void;
+  readonly mate: string | undefined;
+  /** `send`: the ask goes as the person's message; else it waits in the composer for their words. */
+  readonly onAsk: (ask: PreparedAsk, send: boolean) => void;
   /** The models the agent behind the composer can start a subagent on; null: it cannot pick one. */
   readonly models: ReadonlyArray<SubagentModel> | null;
 }) {
@@ -61,16 +64,18 @@ export function VersionsAsk({
   const title = useDesignSession((s) => (screen === null ? null : s.screenName(screen)));
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const [open, setOpen] = useState(false);
-  const [count, setCount] = useState(3);
+  const [count, setCount] = useState(2);
   const [kind, setKind] = useState<VersionKind>("layout");
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
   const store = useDesignSessionStore();
   // The files the versions take, for naming each version in the choice.
+  const counts = screen === null ? NEXT_COUNTS : SCREEN_COUNTS;
+  const shown = Math.min(Math.max(count, Number(counts[0])), Number(counts.at(-1)));
   const files =
     screen === null
-      ? Array.from({ length: count - 1 }, (_, index) => `v${String(index + 2)}`)
-      : nextVersionFiles(screen, store.getState().screens, count);
+      ? Array.from({ length: shown - 1 }, (_, index) => `v${String(index + 2)}`)
+      : nextVersionFiles(screen, store.getState().screens, shown);
   const perVersion = (length: number) =>
     choosing && models !== null
       ? Array.from(
@@ -81,7 +86,7 @@ export function VersionsAsk({
   const ask = () => {
     const prepared =
       screen === null || title === null
-        ? versionsOfNextAsk({ count, kind, ...withModels(perVersion(count - 1)) })
+        ? versionsOfNextAsk({ count: shown, kind, ...withModels(perVersion(shown - 1)) })
         : versionsOfScreenAsk({
             title,
             file: screen,
@@ -90,32 +95,27 @@ export function VersionsAsk({
             ...withModels(perVersion(files.length)),
           });
     setOpen(false);
-    onAsk(prepared);
+    onAsk(prepared, screen !== null);
   };
+  const who = mate ?? "the Mate";
+  const press =
+    screen === null
+      ? "Say what to draw"
+      : `Ask ${who} to draw ${oneOrMany(files.length, "it", "them")}`;
   if (!mayEdit) return null;
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              render={<Button aria-label="Versions" size="icon-sm" variant="ghost" />}
-            />
-          }
-        >
-          <CopyIcon aria-hidden />
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">
-          {title === null ? "Versions of your next ask" : `Versions of ${title}`}
-        </TooltipPopup>
-      </Tooltip>
+      <PopoverTrigger render={<Button size="xs" variant="secondary" />}>
+        <GalleryHorizontalEndIcon aria-hidden="true" />
+        Versions
+      </PopoverTrigger>
       <PopoverPopup align="end" side="bottom" width="sm">
         <div className="flex flex-col gap-4">
           <PopoverTitle>
             {title === null ? "Versions of your next ask" : `Versions of ${title}`}
           </PopoverTitle>
           <div className="flex flex-col gap-2">
-            <Text variant="label">How many</Text>
+            <Text variant="label">{screen === null ? "How many" : "How many new ones"}</Text>
             <ToggleGroup
               aria-label="How many versions"
               className="w-full"
@@ -123,9 +123,9 @@ export function VersionsAsk({
                 const picked = Number(values[0]);
                 if (Number.isFinite(picked) && picked > 0) setCount(picked);
               }}
-              value={[String(count)]}
+              value={[String(shown)]}
             >
-              {COUNTS.map((value) => (
+              {counts.map((value) => (
                 <ToggleGroupItem className="flex-1" key={value} value={value}>
                   {value}
                 </ToggleGroupItem>
@@ -152,27 +152,31 @@ export function VersionsAsk({
               />
             ))}
           </RadioGroup>
+          <Button onClick={ask} variant="primary">
+            {press}
+          </Button>
           {models === null ? null : (
             <div className="flex flex-col gap-2">
-              <Label>
-                <Checkbox
-                  checked={choosing}
-                  onCheckedChange={(checked) => setChoosing(checked === true)}
-                />
-                A model for each version
-              </Label>
+              <Button
+                aria-pressed={choosing}
+                onClick={() => setChoosing(!choosing)}
+                size="xs"
+                variant="ghost"
+              >
+                {choosing ? "One model for all" : "A different model for each"}
+              </Button>
               {choosing
                 ? files.map((file, index) => (
                     <div className="flex items-center gap-2" key={file}>
-                      <Text className="w-28 shrink-0" truncate variant="meta">
-                        {file}
+                      <Text className="w-24 shrink-0" truncate variant="meta">
+                        {`Version ${String(versionOfFile(file)?.n ?? index + 2)}`}
                       </Text>
                       <ChoiceSelect
                         choices={[
                           { value: SAME, label: "Same model" },
                           ...models.map((model) => ({ value: model.id, label: model.name })),
                         ]}
-                        name={`${file}'s model`}
+                        name={`Version ${String(versionOfFile(file)?.n ?? index + 2)}'s model`}
                         onChoose={(value) => {
                           const next = [...picked];
                           next[index] = value;
@@ -185,9 +189,6 @@ export function VersionsAsk({
                 : null}
             </div>
           )}
-          <Button onClick={ask} variant="primary">
-            Put in the composer
-          </Button>
         </div>
       </PopoverPopup>
     </Popover>

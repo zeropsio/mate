@@ -17,6 +17,7 @@ import { openBringPage } from "./BringPage";
 import { cleanPastedHtml } from "./cleanHtml";
 import {
   isPictureFile,
+  landingEdits,
   takeIncoming,
   type Incoming as IncomingOffer,
   type IncomingTaker,
@@ -227,12 +228,7 @@ async function bringOne(
   const s = () => store.getState();
   const insert = (html: string) => {
     if (!place) return false;
-    const done = s().edit(place.screen, {
-      kind: "insert",
-      parent: place.parent,
-      index: place.index,
-      html,
-    });
+    const done = s().edit(place.screen, landingEdits(place, html));
     if (!done) s().say("That cannot go in here.");
     return done !== null;
   };

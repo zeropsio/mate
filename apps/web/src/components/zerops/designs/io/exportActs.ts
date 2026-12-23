@@ -14,7 +14,6 @@ import {
   type SitePicture,
   type SiteScreen,
 } from "@t3tools/shared/design/io/site";
-import { deckOf } from "@t3tools/shared/design/io/slides";
 import type { NodeId } from "@t3tools/shared/design/model";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -26,6 +25,7 @@ import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { drawScreen, pictureScale, rasterize, type PictureType } from "./exportFrame";
+import { slidesOf } from "./playing";
 import type { Drawn } from "./exportRuntime";
 
 export const EXPORT_FORMATS = ["png", "jpeg", "webp", "svg", "pdf", "html"] as const;
@@ -167,6 +167,10 @@ export async function exportSelection(
   const missing = new Set<string>();
   /** Screens too long for a browser canvas at the scale asked, drawn smaller. */
   const finer = new Set<string>();
+  /** Files handed to the browser's downloads, by name. */
+  const saved: string[] = [];
+  /** Screens whose SVG of shapes would not have opened: given as their picture instead. */
+  const pictured = new Set<string>();
   try {
     const drawings: Drawn[] = [];
     for (const item of exported) {
@@ -187,13 +191,16 @@ export async function exportSelection(
           deckName ??
           (exported.length === 1 ? exported[0]!.name : (session.manifest.name ?? "Design"));
         download(new Blob([writePdf(pages)], { type: "application/pdf" }), `${fileStem(name)}.pdf`);
+        saved.push(`${fileStem(name)}.pdf`);
         continue;
       }
       for (const [index, drawn] of drawings.entries()) {
         const item = exported[index]!;
         const stem = `${fileStem(item.name)}${suffix}`;
         if (setting.format === "svg") {
-          download(new Blob([drawn.vector ?? drawn.svg], { type: "image/svg+xml" }), `${stem}.svg`);
+          const svg = svgToHand(drawn, item.name, pictured);
+          download(new Blob([svg], { type: "image/svg+xml" }), `${stem}.svg`);
+          saved.push(`${stem}.svg`);
         } else if (setting.format === "html") {
           download(
             new Blob(
@@ -211,6 +218,7 @@ export async function exportSelection(
             ),
             `${stem}.html`,
           );
+          saved.push(`${stem}.html`);
         } else {
           const picture = await rasterize(drawn, setting.scale, PICTURE_TYPES[setting.format]);
           const drawnAt = pictureScale(drawn, setting.scale);
@@ -218,14 +226,25 @@ export async function exportSelection(
             finer.add(`${item.name} at ${Math.round(drawnAt * 10) / 10}×`);
           }
           download(picture, `${stem}.${setting.format === "jpeg" ? "jpg" : setting.format}`);
+          saved.push(`${stem}.${setting.format === "jpeg" ? "jpg" : setting.format}`);
         }
       }
     }
-    if (finer.size > 0) {
-      store
-        .getState()
-        .say(`Too long to draw at that scale, so drawn smaller: ${listWords([...finer])}.`);
-    }
+    // What was saved, by its name: a download is otherwise silent.
+    const notes = [
+      ...(saved.length > 0
+        ? [`Downloaded ${saved.length > 3 ? countWords(saved.length, "file") : listWords(saved)}.`]
+        : []),
+      ...(finer.size > 0
+        ? [`Too long to draw at that scale, so drawn smaller: ${listWords([...finer])}.`]
+        : []),
+      ...(pictured.size > 0
+        ? [
+            `${listWords([...pictured])} came as one picture in the SVG: its shapes could not be written for a drawing tool.`,
+          ]
+        : []),
+    ];
+    if (notes.length > 0) store.getState().say(notes.join("\n"));
     if (missing.size > 0) {
       const names = [...missing];
       store
@@ -237,6 +256,26 @@ export async function exportSelection(
   } catch (error) {
     store.getState().say(failureWords(error, "The export did not finish."));
   }
+}
+
+/** Whether a text is an SVG a program opens: well-formed XML with an svg at its root. */
+const opens = (svg: string) => {
+  const parsed = new DOMParser().parseFromString(svg, "image/svg+xml");
+  return (
+    parsed.getElementsByTagName("parsererror").length === 0 &&
+    parsed.documentElement.localName === "svg"
+  );
+};
+
+/**
+ * The SVG to hand out: the drawing tool's, of shapes and words, when it opens; else the screen's
+ * exact picture (`name` said in `pictured`); never a file that does not open.
+ */
+function svgToHand(drawn: Drawn, name: string, pictured: Set<string>): string {
+  if (drawn.vector !== null && opens(drawn.vector)) return drawn.vector;
+  if (drawn.vector !== null) pictured.add(name);
+  if (opens(drawn.svg)) return drawn.svg;
+  throw new Error(`${name}'s SVG came out as no file a program opens.`);
 }
 
 export type CopyFormat = "png" | "svg" | "html" | "tailwind" | "react";
@@ -365,7 +404,7 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
     return;
   }
   if (format === "svg") {
-    const svg = drawing.then((drawings) => drawings[0]!.vector ?? drawings[0]!.svg);
+    const svg = drawing.then((drawings) => svgToHand(drawings[0]!, "The selection", new Set()));
     writeItemsToClipboard({ "text/plain": blob(svg, "text/plain") }, "a drawing").then(
       () => say("Copied as SVG."),
       failed,
@@ -399,10 +438,7 @@ function pictureOfData(
  */
 export async function exportSite(store: DesignSessionStore): Promise<void> {
   const session = store.getState();
-  const screens = deckOf(
-    session.manifest.slides,
-    session.screens.filter((screen) => designFileKind(screen) === "screen"),
-  );
+  const screens = slidesOf(session);
   if (screens.length === 0) return;
   const name = session.manifest.name ?? "Design";
   const missing = new Set<string>();
@@ -457,10 +493,7 @@ export async function exportSite(store: DesignSessionStore): Promise<void> {
 /** The slides, in their order, as one PDF: a page each. */
 export function exportDeck(store: DesignSessionStore): Promise<void> {
   const session = store.getState();
-  const slides = deckOf(
-    session.manifest.slides,
-    session.screens.filter((screen) => designFileKind(screen) === "screen"),
-  );
+  const slides = slidesOf(session);
   return exportSelection(
     store,
     [{ format: "pdf", scale: 2 }],

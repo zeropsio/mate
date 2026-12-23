@@ -128,6 +128,8 @@ export type CanvasDrag =
         readonly outline: Box | null;
         /** Dropped on a component's empty place: that place's name (`""`: the default). */
         readonly place?: string;
+        /** What is held takes this element's place (a photo over a picture): said beside it. */
+        readonly replaces?: NodeId;
       } | null;
       /** Snapping and distance guides, in the screen's own pixels. */
       readonly guides: ReadonlyArray<CanvasGuide>;
