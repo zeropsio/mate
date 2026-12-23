@@ -46,8 +46,9 @@ export const placeApp = (): void => {
       NodeFS.readFileSync(launcher()).equals(NodeFS.readFileSync(launcherIn(next)));
     if (same) return;
     if (NodeFS.existsSync(bundle())) {
-      NodeFS.renameSync(bundle(), NodePath.join(work, "before.app"));
+      // While it stands in its place: macOS refuses to reset an app it no longer finds.
       forgetPermissions();
+      NodeFS.renameSync(bundle(), NodePath.join(work, "before.app"));
     }
     NodeFS.renameSync(next, bundle());
   } finally {
