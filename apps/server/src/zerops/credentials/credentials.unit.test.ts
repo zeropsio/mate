@@ -454,7 +454,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateKey.ts | if (entry.key !== undefined || handed !== undefined) return Effect.succeed(false); → if (entry.key !== undefined) return Effect.succeed(false);
+// witness: apps/server/src/zerops/ZeropsMateKey.ts | if (entry.changes !== changes) return take(key); → if (false) return take(key);
 it.effect(
   "CR-HANDED: A Mate that holds no key takes the one HQ hands it, once: it wakes who waits for a key, a second one and any handed to a Mate with its own are refused, the store's key goes before it from its first write, and a run waits for that write at most its bound; breaks: a new Mate waits seconds for its variable, or a handed key replaces the one its project holds",
   () =>
