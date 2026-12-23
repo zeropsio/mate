@@ -1739,7 +1739,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       (_whole, index: string) => placed[Number(index)]?.name ?? "",
     );
     const name = pageName(page.title, address);
-    const text = pageScreenText(name, input.width, address, fonts.css, written, page.ground);
+    // One element read becomes a piece of its own size; a page, a screen as wide as it was read.
+    const text = pageScreenText(
+      name,
+      page.size?.width ?? input.width,
+      address,
+      fonts.css,
+      written,
+      page.ground,
+      page.size?.height ?? null,
+    );
     const stem =
       name
         .normalize("NFKD")

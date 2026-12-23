@@ -144,6 +144,8 @@ export interface PageRead {
   readonly fonts: SnapshotFonts;
   /** The whole page's ground, a plain colour; null for a part of it. */
   readonly ground: string | null;
+  /** One element read: its own size; null for the whole page. */
+  readonly size: { readonly width: number; readonly height: number } | null;
 }
 
 export type PageAnswer =
@@ -246,9 +248,19 @@ export function readPageAnswer(stdout: string): PageAnswer {
         typeof read.ground === "string" && /^rgba?\([\d.,\s%/]+\)$/u.test(read.ground)
           ? read.ground
           : null,
+      size: sizeOf(read.size),
     },
   };
 }
+
+/** A size the page's script answered, checked: whole pixels a screen may be. */
+const sizeOf = (value: unknown): { width: number; height: number } | null => {
+  if (!isRecord(value)) return null;
+  const { width, height } = value;
+  const fits = (side: unknown): side is number =>
+    typeof side === "number" && Number.isInteger(side) && side > 0 && side <= 20_000;
+  return fits(width) && fits(height) ? { width, height } : null;
+};
 
 const FACES = 24;
 /** A page's fonts as its script answered them, checked: faces of the web only, Google's sheets. */
@@ -525,6 +537,8 @@ export function pageScreenText(
   style: string,
   html: string,
   ground: string | null,
+  /** A piece's own height; null for a page, as high as it is. */
+  height: number | null,
 ): string {
   const escape = (text: string) =>
     text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -536,5 +550,5 @@ export function pageScreenText(
   const groundClass = ground
     ? ` class="${broughtClassesFor("background-color", ground).join(" ")}"`
     : "";
-  return `<!doctype html>\n<title>${escape(name || "Page")}</title>\n<meta name="viewport" content="width=${width}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n${fonts}<body ${BROUGHT_ATTRIBUTE}${groundClass}>\n${body}\n</body>\n`;
+  return `<!doctype html>\n<title>${escape(name || "Page")}</title>\n<meta name="viewport" content="width=${width}${height === null ? "" : `, height=${height}`}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n${fonts}<body ${BROUGHT_ATTRIBUTE}${groundClass}>\n${body}\n</body>\n`;
 }

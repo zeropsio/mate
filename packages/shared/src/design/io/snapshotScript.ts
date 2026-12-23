@@ -922,6 +922,14 @@ function snapshotPage(
     return JSON.stringify({
       title: document.title,
       width: document.documentElement.clientWidth,
+      // One element read: its own size, the screen it becomes is as large as it.
+      size:
+        root === document.body
+          ? null
+          : (() => {
+              const box = root.getBoundingClientRect();
+              return { width: Math.ceil(box.width), height: Math.ceil(box.height) };
+            })(),
       truncated: count >= limit,
       snapshot: snap,
       ground: root === document.body ? groundOf() : null,
