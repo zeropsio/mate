@@ -520,8 +520,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         ? applyClaudeQueryOptionsPatch(
             baseQueryOptions,
             claudeQueryOptionsPatch(
-              threadSetup.profile,
-              threadSetup.extension,
+              threadSetup,
               runPromise,
               existingResumeSessionId === undefined ? "startup" : "resume",
             ),

@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - the driver's requirements stay as they are, so the project's AGENTS.md is read directly.
 /**
  * codexThreadProfile — the Codex extension of the thread tool policy SPI.
  *
@@ -17,9 +16,6 @@
  *
  * @module codexThreadProfile
  */
-import * as NodeFSP from "node:fs/promises";
-import * as NodePath from "node:path";
-
 import type { ModelSelection, ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -30,6 +26,7 @@ import { DECIDE_TOOL_TIMEOUT } from "./claudeThreadProfile.ts";
 import { THREAD_TOOLS_SERVER } from "./mcpToolTitle.ts";
 import {
   type InstallSlot,
+  projectGuidanceFor,
   threadProfileFor,
   threadToolsFor,
   type ThreadToolPolicies,
@@ -331,34 +328,6 @@ export const readCodexThreadPolicies: Effect.Effect<Option.Option<ThreadToolPoli
 
 type ThreadRef = Parameters<ThreadToolPolicy["profileFor"]>[0];
 
-/** The line zcp keeps in a project's AGENTS.md, pointing at its own rules file (zcp `MateRulesPointer`). */
-const ZCP_RULES_POINTER = /^.*@\.zcp\/AGENTS\.zcp\.md[ \t]*(?:\r?\n|$)/gmu;
-
-/**
- * The project's AGENTS.md as Codex itself words one it loads, for a thread in
- * a git repository below the project: Codex reads AGENTS.md only from the git
- * root down, so it never reaches the project's there. Without the line that points at zcp's rules:
- * Codex has those whole from its own home (zcp links `~/.codex/AGENTS.md` to them), and the line's
- * path leads nowhere from the thread's repository. None without the file or with that line alone.
- */
-const readProjectGuidance = (
-  profile: ThreadToolProfile | undefined,
-): Effect.Effect<string | undefined> => {
-  const root = profile?.projectRoot;
-  if (root === undefined) return Effect.succeed(undefined);
-  return Effect.promise(() =>
-    NodeFSP.readFile(NodePath.join(root, "AGENTS.md"), "utf8").then(
-      (text) => {
-        const own = text.replace(ZCP_RULES_POINTER, "");
-        return own.trim() === ""
-          ? undefined
-          : `# AGENTS.md instructions for ${root}\n\n<INSTRUCTIONS>\n${own}\n</INSTRUCTIONS>`;
-      },
-      () => undefined,
-    ),
-  );
-};
-
 /**
  * What a session starts with, in the session's scope: no setup and the thread's own model unless
  * it has a profile, whose tools are served for the session. A thread with no profile gets the
@@ -379,7 +348,7 @@ export const codexThreadStart = (
 > =>
   Effect.gen(function* () {
     const profile = yield* threadProfileFor(policies, thread);
-    const guidance = yield* readProjectGuidance(profile);
+    const guidance = yield* projectGuidanceFor(profile, { rules: false });
     const served = profile?.tools ?? (yield* threadToolsFor(policies, thread));
     const tools =
       served.length === 0 ? undefined : yield* serveThreadTools(THREAD_TOOLS_SERVER, served);

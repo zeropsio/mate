@@ -171,7 +171,7 @@ it.effect(
         expect(
           yield* claudeThreadToolServers(
             registries,
-            { profile, extension: undefined },
+            { profile, extension: undefined, guidance: undefined },
             thread,
             Effect.runPromise,
           ),

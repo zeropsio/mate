@@ -434,9 +434,7 @@ it.effect(
       const disallowed = withPolicy(new Map([[CREW_THREAD, backend]]), () =>
         Effect.map(
           setupFor(CREW_THREAD),
-          (setup) =>
-            claudeQueryOptionsPatch(setup!.profile, setup!.extension, Effect.runPromise, "startup")
-              .disallowedTools,
+          (setup) => claudeQueryOptionsPatch(setup!, Effect.runPromise, "startup").disallowedTools,
         ),
       );
       expect(yield* disallowed).toEqual([...CREW_UNLISTED_TOOLS]);

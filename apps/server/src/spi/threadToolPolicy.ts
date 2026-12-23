@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off - the drivers' requirements stay as they are, so the project's AGENTS.md is read directly.
 /**
  * threadToolPolicy — the provider-neutral thread tool policy SPI.
  *
@@ -17,6 +18,9 @@
  *
  * @module threadToolPolicy
  */
+import * as NodeFSP from "node:fs/promises";
+import * as NodePath from "node:path";
+
 import type { ModelSelection, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -66,9 +70,9 @@ export interface ThreadToolProfile {
   readonly exactCallsContext?: string;
   /**
    * The project the thread works below in a git repository of its own (a
-   * crew writer's lane). The project's AGENTS.md applies there too: a driver
-   * whose own lookup stops at the git root (Codex) adds it when the session
-   * starts; Claude Code walks up to it and zcp lists it for OpenCode.
+   * crew writer's lane). The project's AGENTS.md applies there too: Codex and
+   * Claude Code do not bring it there themselves (`projectGuidanceFor`), so
+   * their sessions start with it; zcp lists it for OpenCode.
    */
   readonly projectRoot?: string;
   readonly decideTool: (call: {
@@ -276,3 +280,38 @@ export class ThreadToolPolicyRegistry extends Context.Service<
 >()("t3/spi/threadToolPolicy/ThreadToolPolicyRegistry") {
   static readonly layer = Layer.effect(ThreadToolPolicyRegistry, makeThreadToolPolicies);
 }
+
+/** zcp's own rules in a project, and the line zcp keeps in AGENTS.md pointing at them (zcp `MateRulesPointer`). */
+const ZCP_RULES = ".zcp/AGENTS.zcp.md";
+const ZCP_RULES_POINTER = /^.*@\.zcp\/AGENTS\.zcp\.md[ \t]*(?:\r?\n|$)/gmu;
+
+const textAt = (path: string) =>
+  Effect.promise(() => NodeFSP.readFile(path, "utf8").catch(() => undefined));
+
+/**
+ * The project's AGENTS.md for a thread below the project (`projectRoot`), whose agent does not
+ * bring it there itself: Codex reads AGENTS.md only from the git root down; Claude Code walks up to
+ * the project's CLAUDE.md, but leaves out what that file imports from outside the thread's
+ * directory, and all it holds is the import of AGENTS.md. In the words Codex uses for one it
+ * loads itself. The pointer's path leads
+ * nowhere from the thread's directory, so it never stays: `rules` puts the rules' own text there
+ * (Claude), without them it goes (Codex, which has them whole from its own home). None for a
+ * thread at the project's root, without the file, or where nothing is left of it.
+ */
+export const projectGuidanceFor = (
+  profile: ThreadToolProfile | undefined,
+  { rules }: { readonly rules: boolean },
+): Effect.Effect<string | undefined> =>
+  Effect.gen(function* () {
+    const root = profile?.projectRoot;
+    if (root === undefined) return undefined;
+    const agents = yield* textAt(NodePath.join(root, "AGENTS.md"));
+    if (agents === undefined) return undefined;
+    const zcpRules = rules ? yield* textAt(NodePath.join(root, ZCP_RULES)) : undefined;
+    const text = agents.replace(ZCP_RULES_POINTER, () =>
+      zcpRules === undefined ? "" : `${zcpRules.trimEnd()}\n`,
+    );
+    return text.trim() === ""
+      ? undefined
+      : `# AGENTS.md instructions for ${root}\n\n<INSTRUCTIONS>\n${text}\n</INSTRUCTIONS>`;
+  });

@@ -18,6 +18,10 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { decideAcpPermission } from "../../../spi/acpThreadProfile.ts";
 import {
+  claudeQueryOptionsPatch,
+  resolveClaudeThreadSetup,
+} from "../../../spi/claudeThreadProfile.ts";
+import {
   type CodexFileChange,
   codexProfileModelSelection,
   codexThreadSetup,
@@ -696,6 +700,49 @@ it.effect(
       expect(exactCalls.thread.developerInstructions).toBe(
         `${PROFILE.sessionContext}\n\n# Commands\n\nExactly so.`,
       );
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+// witness: apps/server/src/spi/claudeThreadProfile.ts | const guidance = yield* projectGuidanceFor(profile, { rules: true }); → const guidance = undefined;
+it.effect(
+  "CD-CLAUDEGUIDE: A Claude crewmate in its own lane starts with the project's AGENTS.md, zcp's rules in the place of the line that points at them, before the crew's context; at the project root, where Claude reads the file itself, it starts with only the crew's context; breaks: a Claude crew writer works without the person's instructions and zcp's rules",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const project = yield* fs.makeTempDirectoryScoped();
+      yield* fs.makeDirectory(path.join(project, ".zcp"));
+      yield* fs.writeFileString(
+        path.join(project, "AGENTS.md"),
+        "zcp's rules for this Mate (read them first): @.zcp/AGENTS.zcp.md\n\nUse pnpm.\n",
+      );
+      // `$&` would be the pointer line again if the rules were a replacement pattern.
+      yield* fs.writeFileString(
+        path.join(project, ".zcp", "AGENTS.zcp.md"),
+        "Deploy $& with zcp.\n",
+      );
+      const rows: ReadonlyArray<readonly [string | undefined, string]> = [
+        [
+          project,
+          `# AGENTS.md instructions for ${project}\n\n<INSTRUCTIONS>\nDeploy $& with zcp.\n\nUse pnpm.\n\n</INSTRUCTIONS>\n\n${PROFILE.sessionContext}`,
+        ],
+        [undefined, PROFILE.sessionContext],
+      ];
+      for (const [projectRoot, expected] of rows) {
+        const slot = yield* makeThreadToolPolicies;
+        yield* slot.install({
+          profileFor: () =>
+            Effect.succeed({ ...PROFILE, ...(projectRoot === undefined ? {} : { projectRoot }) }),
+          toolsFor: () => Effect.succeed([]),
+        });
+        const setup = yield* resolveClaudeThreadSetup(
+          { policies: Option.some(slot), extensions: Option.none() },
+          CODEX_THREAD,
+        );
+        expect(
+          claudeQueryOptionsPatch(setup!, Effect.runPromise, "startup").systemPrompt,
+        ).toStrictEqual({ type: "preset", preset: "claude_code", append: expected });
+      }
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

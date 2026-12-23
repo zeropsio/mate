@@ -27,6 +27,7 @@ import * as Option from "effect/Option";
 import {
   type InstallSlot,
   makeInstallSlot,
+  projectGuidanceFor,
   type ThreadTool,
   threadProfileFor,
   threadToolsFor,
@@ -80,6 +81,8 @@ export const readClaudeThreadRegistries: Effect.Effect<ClaudeThreadRegistries> =
 export interface ClaudeThreadSetup {
   readonly profile: ThreadToolProfile;
   readonly extension: ClaudeThreadExtension | undefined;
+  /** The project's AGENTS.md with zcp's rules in it, for a thread below the project's root. */
+  readonly guidance: string | undefined;
 }
 
 /** What a session starts with: nothing unless the thread has a profile. */
@@ -96,7 +99,8 @@ export const resolveClaudeThreadSetup = (
     const extension = Option.isSome(extensions)
       ? yield* extensions.value.extensionFor(thread.threadId)
       : undefined;
-    return { profile, extension };
+    const guidance = yield* projectGuidanceFor(profile, { rules: true });
+    return { profile, extension, guidance };
   });
 
 /**
@@ -349,17 +353,16 @@ const extensionHooks = (
 };
 
 /**
- * A profiled thread's contribution to the adapter's options: the session
- * context to append, its settings, the hooks that decide every tool call
- * and carry the extension's session events, its in-process tools and its
+ * A profiled thread's contribution to the adapter's options: the project's
+ * guidance and the session context to append, its settings, the hooks that
+ * decide every tool call and carry the extension's session events, its in-process tools and its
  * spend cap. `applyClaudeQueryOptionsPatch` folds it into the adapter's own
  * options. Every callback resolves — a failing or silent `decideTool`
  * becomes a deny, a failing extension adds nothing — so no hook ever
  * rejects into the CLI.
  */
 export function claudeQueryOptionsPatch(
-  profile: ThreadToolProfile,
-  extension: ClaudeThreadExtension | undefined,
+  { profile, extension, guidance }: ClaudeThreadSetup,
   runPromise: RunPromise,
   start: ClaudeSessionStart,
 ): Partial<ClaudeQueryOptions> {
@@ -388,7 +391,11 @@ export function claudeQueryOptionsPatch(
     ...(extension ? extensionHooks(extension, runPromise, start) : {}),
   };
   return {
-    systemPrompt: { type: "preset", preset: "claude_code", append: profile.sessionContext },
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      append: [guidance, profile.sessionContext].filter((part) => part !== undefined).join("\n\n"),
+    },
     settings: {
       ...extension?.settings,
       autoCompactWindow: profile.contextWindow,
