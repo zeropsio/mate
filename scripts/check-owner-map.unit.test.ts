@@ -14,7 +14,7 @@ import {
   inspectRawReads,
   makeResolver,
 } from "./check-owner-map.ts";
-import { heldSteps, ratchetGrowsOf } from "./lib/github-ratchet.ts";
+import { githubRatchetRevision, heldSteps, ratchetGrowsOf } from "./lib/github-ratchet.ts";
 
 const place = "apps/web/src/place.ts";
 const project = "packages/client-runtime/src/project.ts";
@@ -410,4 +410,13 @@ export function ChangeSheet() { return <p>{hqMateVersionsAtom.rows.length}</p>; 
   expect(checkRawReads(reads, base, ["apps/web/src/components"])).toHaveLength(1);
   expect(checkRawReads(reads, base, [sheet])).toHaveLength(1);
   expect(checkRawReads(reads, base, ["apps/web/src/components/Change"])).toEqual([]);
+});
+
+// witness: scripts/lib/github-ratchet.ts | const revision = merged ? parents[0] : (pull?.base.sha ?? event.before); → const revision = pull?.base.sha ?? event.before;
+it("GA-MERGED-INTO: A pull request is held to the main its merge commit merges it into, not to main as it stood when it opened; breaks: what others merged since counts as the pull request's own growth and holds it for good", () => {
+  const [opened, main, head, before] = ["a", "b", "c", "d"].map((digit) => digit.repeat(40));
+  const pull = { pull_request: { base: { sha: opened! }, head: { sha: head! } } };
+  expect(githubRatchetRevision(pull, "origin/main", [main!, head!])).toBe(main);
+  expect(githubRatchetRevision(pull, "origin/main", [before!])).toBe(opened);
+  expect(githubRatchetRevision({ before: before! }, "origin/main", [main!, head!])).toBe(before);
 });

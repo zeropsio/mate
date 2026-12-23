@@ -34,7 +34,7 @@ import {
 } from "@t3tools/oxlint-plugin-t3code/kitModules";
 import { MIGRATIONS } from "@t3tools/oxlint-plugin-t3code/migrations";
 
-import { decodeGitHubEvent, githubRatchetRevision, ratchetGrowth } from "./lib/github-ratchet.ts";
+import { ratchetGrowth, readGitHubRatchetRevision } from "./lib/github-ratchet.ts";
 import {
   guardCacheKey,
   hashGuardContext,
@@ -374,13 +374,9 @@ const loadRatchetBaseline = (cwd: string, base: string): RatchetBaseline => {
   const head = git(["rev-parse", "HEAD"]).trim();
   let comparison = base;
   if (process.env.GITHUB_ACTIONS === "true" && base === "origin/main") {
-    const eventPath = process.env.GITHUB_EVENT_PATH;
-    if (eventPath === undefined)
+    if (process.env.GITHUB_EVENT_PATH === undefined)
       throw new Error("GitHub ratchet needs its push or PR event baseline.");
-    comparison = githubRatchetRevision(
-      decodeGitHubEvent(NodeFS.readFileSync(eventPath, "utf8")),
-      base,
-    );
+    comparison = readGitHubRatchetRevision(cwd, base);
     const fetchComparison =
       comparison === "origin/main" ? "refs/heads/main:refs/remotes/origin/main" : comparison;
     // Checkouts may contain only HEAD. Load both ancestry chains before computing their merge-base.
