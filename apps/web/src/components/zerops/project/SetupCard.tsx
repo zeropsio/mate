@@ -16,10 +16,10 @@ const InSetupCard = createContext(false);
 
 /**
  * The card's cells: facts in the first column with a hairline between them, the `side` cell in
- * the second over the two rows the facts beside it take, a `wide` cell across both under them.
+ * the second over the three rows the facts beside it take, a `wide` cell across both under them.
  */
 const SETUP_GRID =
-  "grid grid-cols-2 max-sm:flex max-sm:flex-col [&>*]:col-start-1 [&>*]:border-border [&>:not([data-setup-side])~:not([data-setup-side])]:border-t [&>[data-setup-wide]]:col-span-2 [&:not(:has(>[data-setup-side]))>*]:col-span-2 [&>[data-setup-side]]:col-start-2 [&>[data-setup-side]]:[grid-row:1/span_2] [&>[data-setup-side]]:border-l max-sm:[&>[data-setup-side]]:border-t max-sm:[&>[data-setup-side]]:border-l-0";
+  "grid grid-cols-2 max-sm:flex max-sm:flex-col [&>*]:col-start-1 [&>*]:border-border [&>:not([data-setup-side])~:not([data-setup-side])]:border-t [&>[data-setup-wide]]:col-span-2 [&:not(:has(>[data-setup-side]))>*]:col-span-2 [&>[data-setup-side]]:col-start-2 [&>[data-setup-side]]:[grid-row:1/span_3] [&>[data-setup-side]]:border-l max-sm:[&>[data-setup-side]]:border-t max-sm:[&>[data-setup-side]]:border-l-0";
 
 export function SetupCard({ children }: { readonly children: ReactNode }) {
   return (

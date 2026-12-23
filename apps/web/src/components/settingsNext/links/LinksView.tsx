@@ -1,6 +1,6 @@
 /**
- * A project's public links, its Links page under the project: each page a Mate or a person put at a
- * link anyone may open without signing in, newest first. Each its title, who made it, until when it
+ * A project's public links, its Links page under the project: everything a Mate or a person put at
+ * a link anyone may open without signing in, newest first. Each its title, who made it, until when it
  * opens, and Copy; to whoever may push to the project's code, Extend and Turn off.
  */
 import { CalendarPlusIcon, Link2Icon, Link2OffIcon } from "lucide-react";
@@ -25,7 +25,7 @@ import { Text } from "../../ui/text";
 
 /** What the page is for, under its title. */
 const LINKS_LINE =
-  "Pages anyone with their link can open, without signing in. A link opens for 90 days after it was made or last extended.";
+  "Anyone with a link can open what is behind it, without signing in. A link opens for 90 days after it was made or last changed.";
 
 /** Who made a link: their face, as every surface draws a Mate or a person. */
 function MakerFace({ maker }: { readonly maker: LinkMaker }) {
@@ -132,8 +132,8 @@ export function LinksView({
             }
             size="list"
           >
-            No page has a public link. A page in a conversation gets one from the link beside its
-            title.
+            No public links. Make one beside a page's title in a conversation, or ask your Mate for
+            one.
           </EmptyState>
         </Card>
       ) : (

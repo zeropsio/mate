@@ -12,7 +12,7 @@ import {
 import { pageLinkOf, type PageLinkMade } from "@t3tools/client-runtime/zerops/publishedPage";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { dayWords } from "@t3tools/shared/dateWords";
-import { countWords, oneOrMany } from "@t3tools/shared/listWords";
+import { countWords } from "@t3tools/shared/listWords";
 import type { HqArtifact } from "@t3tools/shared/hqArtifacts";
 
 /** Until when a link opens, in words. */
@@ -190,6 +190,5 @@ export function linkMakerWords(maker: LinkMaker): string {
 
 /** The project page's Links row: how many links are open. */
 export function linksCountWords(count: number): string {
-  if (count === 0) return "No page has a public link.";
-  return `${countWords(count, "page")} ${oneOrMany(count, "has", "have")} a public link.`;
+  return count === 0 ? "None" : `${countWords(count, "link")} open`;
 }

@@ -443,13 +443,15 @@ export function PublishedPage(props: {
         {/* Its presses show where the pointer is on the page, or a key reaches them, or while the
             link's popover is open; always on touch. */}
         <span className="flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/page:opacity-100 group-focus-within/page:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
-          <PagePublicLink
-            link={link}
-            onOpenChange={setLinkOpen}
-            open={linkOpen}
-            ready={link.offered && html !== null}
-            title={page.title}
-          />
+          {link.offered ? (
+            <PagePublicLink
+              link={link}
+              onOpenChange={setLinkOpen}
+              open={linkOpen}
+              ready={html !== null}
+              title={page.title}
+            />
+          ) : null}
           <Button
             type="button"
             size="icon-sm"

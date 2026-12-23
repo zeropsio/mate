@@ -51,7 +51,6 @@ export function PageLinkPanel({
     busy !== null || ((view.kind === "none" || view.kind === "made") && view.may !== true);
   return (
     <div className="grid min-w-0 gap-3" data-zerops-surface="page-link">
-      <PopoverTitle>{PUBLIC_LINK}</PopoverTitle>
       {view.kind === "failed" ? (
         <Failure
           action={
@@ -142,7 +141,7 @@ export function PagePublicLink({
   readonly link: PageLinkPresses;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
-  /** The page is read and has a project to hold its link: the press opens. */
+  /** The page is read: the press opens. */
   readonly ready: boolean;
 }) {
   return (
@@ -160,13 +159,16 @@ export function PagePublicLink({
         <Link2Icon />
       </PopoverTrigger>
       <PopoverPopup align="end" width="md">
-        <PageLinkPanel
-          onAgain={link.again}
-          onMake={link.make}
-          onTurnOff={link.turnOff}
-          onUpdate={link.update}
-          view={link.view}
-        />
+        <div className="grid min-w-0 gap-3">
+          <PopoverTitle>{PUBLIC_LINK}</PopoverTitle>
+          <PageLinkPanel
+            onAgain={link.again}
+            onMake={link.make}
+            onTurnOff={link.turnOff}
+            onUpdate={link.update}
+            view={link.view}
+          />
+        </div>
       </PopoverPopup>
     </Popover>
   );
