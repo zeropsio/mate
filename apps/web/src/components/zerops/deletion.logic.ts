@@ -17,7 +17,7 @@ import { hqOffer } from "@t3tools/shared/hqOffers";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
-import { SIDEBAR_ACCOUNT_DESTINATIONS } from "./SidebarZeropsAccount.logic";
+import { PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
 import { deleteMateConfirmed, lastMateGoes } from "./ZeropsDeleteMateDialog.logic";
 
 /** A Stage or a Production of the project, as its deletion weighs it. */
@@ -1237,10 +1237,6 @@ export interface DeletionReturn {
   readonly label: string;
 }
 
-/** The overview as the account menu names it, so the button and the menu say one word. */
-const OVERVIEW_LABEL =
-  SIDEBAR_ACCOUNT_DESTINATIONS.find((place) => place.to === "/zerops")?.label ?? "Overview";
-
 /**
  * Where the gone or refused deletion page's one button goes, named as the place it opens. A gone
  * project's page before this one is the project's own, gone too, so it opens the overview; a
@@ -1250,7 +1246,7 @@ export function deletionReturn(input: {
   readonly gone: boolean;
   readonly canGoBack: boolean;
 }): DeletionReturn {
-  if (input.gone || !input.canGoBack) return { to: "/zerops", label: OVERVIEW_LABEL };
+  if (input.gone || !input.canGoBack) return { to: "/zerops", label: PROJECTS_PAGE_NAME };
   return { to: "back", label: "Back" };
 }
 

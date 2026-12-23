@@ -43,7 +43,9 @@ const popoverViewportPaddingClassName = {
 /**
  * `default` is a panel of prose or a short form, set by `width` and `padding`. `tooltip` is one
  * line that answers a press, in a tooltip's look: it fits its words and pads itself, so it takes
- * neither.
+ * neither. `over` is what its trigger opens into: it stands over the trigger, 8 px past its corner,
+ * draws it again in its own place and grows out of its shape (`overTrigger`); its content is its
+ * own frame, so it takes no padding.
  */
 type PopoverPopupVariant =
   | {
@@ -51,7 +53,31 @@ type PopoverPopupVariant =
       width?: keyof typeof popoverPopupWidthClassName;
       padding?: keyof typeof popoverViewportPaddingClassName;
     }
-  | { variant: "tooltip"; width?: never; padding?: never };
+  | { variant: "tooltip"; width?: never; padding?: never }
+  | { variant: "over"; width?: never; padding?: never };
+
+/** How far a popover `over` its trigger stands past the trigger's top and start. */
+const OVER_ROOM = 8;
+
+/** Where a popover `over` its trigger stands: its corner 8 px past the trigger's, wherever that is. */
+const overTrigger = {
+  align: "start",
+  alignOffset: -OVER_ROOM,
+  collisionAvoidance: { side: "none", align: "none", fallbackAxisSide: "none" },
+  side: "bottom",
+  sideOffset: ({ anchor }: { readonly anchor: { readonly height: number } }) =>
+    -anchor.height - OVER_ROOM,
+} as const;
+
+/** Beside its trigger: it comes from there by scale. It leaves as it enters, so a closing popover
+ *  stops covering the page and taking clicks. */
+const BESIDE_LOOK =
+  "popup-surface relative flex origin-(--transform-origin) rounded-card text-popover-foreground outline-none transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-card)-1px)] before:shadow-edge data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0";
+
+/** Over its trigger: a clip that opens from the trigger's own shape to the whole of it, and back.
+ *  Its corner runs 8 px outside a 40 px capsule's, on the same centre. */
+const OVER_LOOK =
+  "relative flex max-w-[calc(100vw-1rem)] rounded-[28px] bg-popover text-popover-foreground outline-none [clip-path:inset(0_round_28px)] after:pointer-events-none after:absolute after:inset-0 after:rounded-[28px] after:ring-1 after:ring-border after:ring-inset motion-safe:transition-[clip-path] motion-safe:duration-260 motion-safe:ease-out-strong [&:is([data-starting-style],[data-ending-style])]:[clip-path:inset(8px_calc(100%-8px-var(--anchor-width))_calc(100%-8px-var(--anchor-height))_8px_round_20px)]";
 
 /**
  * Keeps a popover's place while what it holds changes height. Base UI places it by its height, a
@@ -127,6 +153,7 @@ function PopoverPopup({
     steady?: boolean;
   }) {
   const tooltip = variant === "tooltip";
+  const over = variant === "over";
   // The popup sizes itself in CSS, capped by the room Base UI measures
   // (`--available-height`), from its first painted frame. Base UI's Viewport
   // part is not used: it morphs one popup between several triggers' contents,
@@ -146,6 +173,8 @@ function PopoverPopup({
         // A popover whose trigger scrolled out of view hides with it, never floating over the page.
         className={cn(
           "z-[130] max-w-(--available-width) data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0",
+          // Its shadow follows the shape it grows through, which clips the popup itself.
+          over && "drop-shadow-xl",
           steady &&
             "pointer-events-none flex flex-col data-[side=top]:justify-end *:pointer-events-auto",
         )}
@@ -153,16 +182,15 @@ function PopoverPopup({
         ref={steady ? holdPlace : undefined}
         side={side}
         sideOffset={sideOffset}
+        {...(over ? overTrigger : {})}
       >
         <PopoverPrimitive.Popup
           className={cn(
-            "popup-surface relative flex origin-(--transform-origin) rounded-card text-popover-foreground outline-none transition-[scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-card)-1px)] before:shadow-edge data-starting-style:scale-98 data-starting-style:opacity-0",
-            // Leaves as it enters, so a closing popover stops covering the page and taking clicks.
-            "data-ending-style:scale-98 data-ending-style:opacity-0",
+            over ? OVER_LOOK : BESIDE_LOOK,
             tooltip &&
               "w-fit text-balance rounded-control text-caption shadow-md/5 before:rounded-[calc(var(--radius-control)-1px)]",
-            !tooltip && "shadow-popup",
-            !tooltip &&
+            variant === "default" && "shadow-popup",
+            variant === "default" &&
               width !== "auto" && ["max-w-[calc(100vw-2rem)]", popoverPopupWidthClassName[width]],
             className,
           )}
@@ -174,7 +202,7 @@ function PopoverPopup({
               "relative size-full max-h-(--available-height) overflow-clip px-(--viewport-inline-padding) has-data-[slot=calendar]:p-2",
               tooltip
                 ? "py-1 [--viewport-inline-padding:--spacing(2)]"
-                : popoverViewportPaddingClassName[padding],
+                : popoverViewportPaddingClassName[over ? "none" : padding],
               !tooltip && "overflow-y-auto",
             )}
             data-slot="popover-viewport"

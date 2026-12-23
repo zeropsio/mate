@@ -59,8 +59,8 @@ import {
   CommandList,
   CommandShortcut,
 } from "../ui/command";
-import { SETTINGS_SECTION_ICONS } from "../settings/settingsSectionIcons";
-import { sidebarAccountDestinationIcon } from "../sidebar/SidebarChrome";
+import { ProjectsIcon } from "../Icons";
+import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Kbd, KbdGroup } from "../ui/kbd";
@@ -798,16 +798,8 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
       break;
     case "page": {
       const { page } = item;
-      if (page.glyph.kind === "section") {
-        const Icon = SETTINGS_SECTION_ICONS[page.glyph.section];
-        lead = <Icon className="size-4" />;
-      } else {
-        lead = (
-          <span className="inline-flex [&>svg]:size-4">
-            {sidebarAccountDestinationIcon(page.glyph.id)}
-          </span>
-        );
-      }
+      const Icon = page.to === "/zerops" ? ProjectsIcon : SETTINGS_PAGE_ICONS[page.to];
+      lead = <Icon className="size-4" />;
       title = <Marked match={match} text={page.title} />;
       sub = page.where ?? "";
       break;

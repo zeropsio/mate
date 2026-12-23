@@ -1,10 +1,10 @@
 /**
  * The closed menu on a desktop (`SidebarRail.logic.ts`): a 76 px rail of tiles, to the owner's
- * design (pen.dev, "Collapsed sidebar"). On top the open menu's squares in two rows — Overview,
- * what waits on the viewer counted on its corner, and the +; search and whose Mates — then the
- * Chief's tile and one tile per project in the open menu's order — the menu row's own face, or its
- * group's cluster, over the project's name on one line — each with one dot; at the foot the
- * viewer's photo and the button that opens the menu again.
+ * design (pen.dev, "Collapsed sidebar"). On top the open menu's capsule, stood up; the page of all
+ * projects, what waits on the viewer counted on its corner; and search. Then one tile per project
+ * in the open menu's order — the menu row's own face, or its group's cluster, over the project's
+ * name on one line — each with one dot; at the foot credit about to run out, whose Mates it
+ * lists, New project and the button that opens the menu again.
  *
  * A group's tile opens and folds its Mates' tiles under it, with the menu's own fold. A tile's card,
  * at once and instant from one tile to the next, names its project and Mate, says its state in
@@ -30,7 +30,8 @@ import {
   type MateTintId,
 } from "@t3tools/shared/brand";
 import { leadReading } from "@t3tools/client-runtime/zerops/groupLead";
-import { LayoutGridIcon, PanelRightCloseIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { CirclePlusIcon, PanelLeftOpenIcon } from "lucide-react";
 import { useMemo, type ComponentProps, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -75,8 +76,11 @@ import {
   type RailTile,
   type RailTileMate,
 } from "./SidebarRail.logic";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { OverviewWaitingMark } from "~/components/sidebar/SidebarChrome";
+import { overviewDoor, PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
+import { RailCreditMark } from "./SidebarCreditLine";
+import { needYouWords, type ProjectsPageAt } from "./SidebarProjectsRow";
+import { ProjectsIcon } from "../Icons";
+import { Badge } from "../ui/badge";
 import { isMateWait, type WaitingItem, type WaitingMateItem } from "~/zerops/waiting.logic";
 import { useNeedsYouByMate } from "~/zerops/useNeedsYou";
 import { Button } from "../ui/button";
@@ -381,21 +385,20 @@ function RailFace({ mate, kid = false }: { readonly mate: RailMate; readonly kid
 }
 
 /**
- * What a rail press draws, the menu's own looks: a tile, a group's kid, the menu's opener. Lit from
+ * What a rail press draws, the menu's own looks: a tile, a group's kid. Lit from
  * its press (`RailControl`, the kit's bare Button, `group/rail`), which holds the focus outline; the
  * ground a face's rings are cut in (`--menu-ground`) follows its light.
  */
 const RAIL_LOOK = {
   tile: "flex w-17 flex-col items-center gap-1 rounded-card px-0.5 py-1.5 text-sidebar-foreground transition-colors duration-150 ease-out-strong group-hover/rail:bg-(--menu-rail-hover) group-hover/rail:[--menu-ground:var(--menu-rail-hover)] group-data-current/rail:bg-sidebar-row-active group-data-current/rail:[--menu-ground:var(--color-sidebar-row-active)] motion-reduce:transition-none",
   kid: "grid h-10 w-11 place-items-center rounded-control transition-colors duration-150 ease-out-strong group-hover/rail:bg-(--menu-rail-hover) group-hover/rail:[--menu-ground:var(--menu-rail-hover)] group-data-current/rail:bg-sidebar-row-active group-data-current/rail:[--menu-ground:var(--color-sidebar-row-active)] motion-reduce:transition-none",
-  open: "grid size-8 place-items-center rounded-control text-sidebar-muted-foreground transition-colors duration-150 ease-out-strong group-hover/rail:bg-sidebar-row-hover group-hover/rail:text-sidebar-foreground motion-reduce:transition-none",
 } as const;
 
 /** A tile's name under its face: one line, cut where the tile ends. */
-export const RAIL_NAME_CLASS = "w-full truncate text-center text-caption font-medium";
+const RAIL_NAME_CLASS = "w-full truncate text-center text-caption font-medium";
 
 /** A rail press: the kit's bare press around its look, which keys its hover and current on it. */
-export function RailControl({
+function RailControl({
   tip,
   look,
   children,
@@ -647,18 +650,82 @@ function RailTileView({
   );
 }
 
+/**
+ * The page of every project and Mate, and on its corner what in it waits on the viewer: the icon
+ * opens all of it, the count what waits, as the open menu's row does.
+ */
+function RailProjects({
+  at,
+  waiting,
+  headline,
+}: {
+  readonly at: ProjectsPageAt;
+  readonly waiting: number;
+  readonly headline: string;
+}) {
+  return (
+    <span className="relative grid flex-none" data-zerops-surface="sidebar-rail-overview">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-current={at === "all" ? "page" : undefined}
+              aria-label={PROJECTS_PAGE_NAME}
+              render={
+                <Link activeOptions={{ exact: true }} search={overviewDoor(0)} to="/zerops" />
+              }
+              size="icon-md"
+              variant="sidebar"
+            />
+          }
+        >
+          <ProjectsIcon aria-hidden="true" className="size-5" />
+        </TooltipTrigger>
+        <TooltipPopup side="right">
+          <RailTip line={headline} name={PROJECTS_PAGE_NAME} shortcut="⌥0" />
+        </TooltipPopup>
+      </Tooltip>
+      {waiting === 0 ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-current={at === "waiting" ? "page" : undefined}
+                aria-label={needYouWords(waiting)}
+                // Its reach is wider than its figure: 24 px at the least.
+                className="absolute -end-2.5 -top-1.5 after:absolute after:-inset-0.75"
+                render={<Link search={overviewDoor(waiting)} to="/zerops" />}
+                shape="round"
+                variant="bare"
+              />
+            }
+          >
+            <span className="flex [--mark-ground:var(--color-sidebar)]">
+              <Badge count tone="warning">
+                {waiting > 99 ? "99+" : waiting}
+              </Badge>
+            </span>
+          </TooltipTrigger>
+          <TooltipPopup side="right">
+            <RailTip name={needYouWords(waiting)} />
+          </TooltipPopup>
+        </Tooltip>
+      )}
+    </span>
+  );
+}
+
 export function SidebarRail({
   tiles,
   activeProjectId,
-  chief,
-  create,
+  capsule,
   find,
-  overviewCurrent,
+  scope,
+  create,
+  projectsAt,
   headline,
   waitingCount,
-  account,
   openShortcut,
-  onOverview,
   onSelect,
   onOpenComing,
   onFold,
@@ -667,20 +734,19 @@ export function SidebarRail({
   readonly tiles: ReadonlyArray<RailTile<RailMate>>;
   /** The Mate whose conversation is open. */
   readonly activeProjectId: string | null;
-  /** The Chief's tile (`SidebarChiefTop`'s `tile`), the first; none where it is not listed. */
-  readonly chief?: ReactNode;
-  /** The +, beside Overview. */
-  readonly create?: ReactNode;
-  /** Search and whose Mates, under them, as the open menu's top row holds them. */
+  /** The open menu's capsule, stood up (`SidebarAccount`, collapsed). */
+  readonly capsule: ReactNode;
+  /** Search, under the page of all projects. */
   readonly find?: ReactNode;
-  readonly overviewCurrent: boolean;
+  /** Whose Mates it lists. */
+  readonly scope?: ReactNode;
+  /** New project. */
+  readonly create?: ReactNode;
+  readonly projectsAt: ProjectsPageAt;
   readonly headline: string;
-  /** How many things wait on the viewer (`needsYou`): counted on Overview's grid, which opens it on Needs you. */
+  /** How many things wait on the viewer (`needsYou`). */
   readonly waitingCount: number;
-  /** The viewer's photo, opening the account menu (`SidebarZeropsAccountRow`, collapsed). */
-  readonly account: ReactNode;
   readonly openShortcut: string | undefined;
-  readonly onOverview: () => void;
   readonly onSelect: (projectId: string) => void;
   /** Opens a Mate being created where it comes up, as its menu row's press does. */
   readonly onOpenComing: (projectId: string) => void;
@@ -688,36 +754,6 @@ export function SidebarRail({
   readonly onFold: ((groupId: string, open: boolean) => void) | null;
   readonly onOpenMenu: () => void;
 }) {
-  const head = (
-    <div className="flex flex-none justify-center gap-0.5 px-1">
-      <div className="relative grid">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                aria-current={overviewCurrent ? "page" : undefined}
-                aria-label={
-                  waitingCount > 0 ? `Projects, ${NEEDS_YOU_WORD} ${waitingCount}` : "Projects"
-                }
-                className="relative"
-                data-zerops-surface="sidebar-rail-overview"
-                onClick={onOverview}
-                size="icon-md"
-                variant="sidebar"
-              />
-            }
-          >
-            <LayoutGridIcon aria-hidden="true" className="size-5" />
-            <OverviewWaitingMark count={waitingCount} grows="in" />
-          </TooltipTrigger>
-          <TooltipPopup side="right">
-            <RailTip line={headline} name="Projects" shortcut="⌥0" />
-          </TooltipPopup>
-        </Tooltip>
-      </div>
-      {create}
-    </div>
-  );
   return (
     // Cards open at once, and instantly from one tile to the next while moving along the rail.
     <TooltipProvider closeDelay={0} delay={80} timeout={700}>
@@ -725,15 +761,13 @@ export function SidebarRail({
         className="flex size-full min-h-0 flex-col items-center [--menu-ground:var(--color-sidebar)] [--menu-rail-hover:var(--color-sidebar-row-hover)]"
         data-zerops-surface="sidebar-rail"
       >
-        <div className="grid h-(--workspace-topbar-height) w-full flex-none place-items-center">
-          {head}
+        <div className="flex flex-none flex-col items-center gap-2 pt-3 pb-1">
+          {/* On whole pixels in the rail's 75, so its panel opens exactly over it. */}
+          <span className="mb-1.5 ms-px flex">{capsule}</span>
+          <RailProjects at={projectsAt} headline={headline} waiting={waitingCount} />
+          {find}
         </div>
-        {find === undefined ? null : (
-          // Straight under Overview and the +, as the design stacks the two rows.
-          <div className="-mt-3 flex flex-none justify-center gap-0.5 px-1">{find}</div>
-        )}
         <div className="flex min-h-0 w-full flex-auto scrollbar-none flex-col items-center gap-0.5 overflow-y-auto overscroll-contain pt-2 pb-3">
-          {chief}
           {tiles.map((tile) => (
             <RailTileView
               activeProjectId={activeProjectId}
@@ -745,19 +779,65 @@ export function SidebarRail({
             />
           ))}
         </div>
-        <div className="flex flex-none flex-col items-center gap-3 pt-2.5 pb-2">
-          {account}
-          <RailControl
-            aria-label="Open the menu"
-            look="open"
-            data-zerops-surface="sidebar-rail-open"
-            onClick={onOpenMenu}
-            tip={<RailTip name="Open the menu" shortcut={openShortcut} />}
-          >
-            <PanelRightCloseIcon aria-hidden="true" className="size-4" />
-          </RailControl>
+        <div className="flex flex-none flex-col items-center gap-1.5 pt-2 pb-2">
+          <RailCreditMark />
+          {scope}
+          {create}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label="Open the menu"
+                  data-zerops-surface="sidebar-rail-open"
+                  onClick={onOpenMenu}
+                  size="icon-md"
+                  variant="sidebar"
+                />
+              }
+            >
+              <PanelLeftOpenIcon aria-hidden="true" className="size-5" />
+            </TooltipTrigger>
+            <TooltipPopup side="right">
+              <RailTip name="Open the menu" shortcut={openShortcut} />
+            </TooltipPopup>
+          </Tooltip>
         </div>
       </div>
     </TooltipProvider>
+  );
+}
+
+/** New project in the closed menu; off, it says why. */
+export function RailNewProject({
+  onNewProject,
+  why,
+}: {
+  readonly onNewProject?: (() => void) | undefined;
+  readonly why?: string | undefined;
+}) {
+  const disabled = onNewProject === undefined;
+  if (disabled && why === undefined) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        closeOnClick={!disabled}
+        render={
+          <Button
+            aria-disabled={disabled || undefined}
+            aria-label={disabled ? `New project: ${why ?? ""}` : "New project"}
+            data-zerops-create={disabled ? undefined : "project"}
+            data-zerops-surface="sidebar-create"
+            onClick={onNewProject}
+            size="icon-md"
+            variant="sidebar"
+          />
+        }
+      >
+        <CirclePlusIcon aria-hidden="true" className="size-5" />
+      </TooltipTrigger>
+      <TooltipPopup side="right">
+        <RailTip name={disabled ? (why ?? "") : "New project"} />
+      </TooltipPopup>
+    </Tooltip>
   );
 }

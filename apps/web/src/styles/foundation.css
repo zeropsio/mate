@@ -599,6 +599,9 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-toolbar-foreground: var(--contrast-toolbar-foreground);
   /* The ground of a project's open group on the closed menu's rail, and a press on it: a step of
      the menu's ink into its ground. */
+  /* The capsule at the menu's head: Mate's own teal, a wash of it on the menu's ground. */
+  --color-capsule: color-mix(in oklab, #3fb5a6 17%, var(--sidebar));
+  --color-capsule-edge: color-mix(in oklab, #3fb5a6 26%, var(--sidebar));
   --color-rail-group: color-mix(in oklab, var(--contrast-sidebar-foreground) 4.5%, var(--sidebar));
   --color-rail-group-hover: color-mix(
     in oklab,

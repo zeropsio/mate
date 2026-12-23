@@ -170,6 +170,7 @@ import {
   projectWorks,
   overviewOrder,
   parseProjectsSearch,
+  PROJECTS_PAGE_NAME,
   shownUngrouped,
   type OverviewShow,
   type ProjectsSearch,
@@ -424,7 +425,7 @@ function SignedOutNotice({ message }: { readonly message: string }) {
 }
 
 /**
- * The overview's title row: "Overview", its filters beside it on a desktop (on a phone they stand
+ * The overview's title row: its name, its filters beside it on a desktop (on a phone they stand
  * under the bar), and the list's freshness while it is read again (`projectsFreshnessNotice`). The
  * list keeps itself current. New project is the menu's `+`, its one press: the row has no action.
  */
@@ -455,7 +456,7 @@ function ZeropsProjectsHeader({
             </span>
           )
         }
-        title="Overview"
+        title={PROJECTS_PAGE_NAME}
       />
     </InPhoneBar>
   );

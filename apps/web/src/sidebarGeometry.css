@@ -1,13 +1,12 @@
 /* Loaded by the document before its first frame, shared with the rendered menu. */
 :root {
   --sidebar-content-inset: 0.75rem;
-  /* The headline (Overview and the squares) is the desktop's top bar; the Chief's row stands right
-     under it, the list's first. */
+  /* The headline (the capsule and the presses) is the desktop's top bar; under it the row of all
+     projects, 24 px over the list. */
   --sidebar-menu-headline-height: 4.0625rem;
-  --sidebar-chief-row-height: 66px;
-  --sidebar-menu-header-height: calc(
-    var(--sidebar-menu-headline-height) + var(--sidebar-chief-row-height)
-  );
+  --sidebar-menu-header-height: calc(var(--sidebar-menu-headline-height) + 44px + 24px);
+  /* New project, the menu's last row, and what stands around it. */
+  --sidebar-menu-foot-height: 64px;
 }
 
 #boot-shell-menu > [inert] {
@@ -15,14 +14,12 @@
   padding-inline: calc(var(--sidebar-content-inset) + 1px) var(--sidebar-content-inset);
 }
 
-/* The menu's loading rows, in a Mate's row geometry: a 66 px row, 6 px to the next, the list's
-   16 px above the first; a 36 px face 10 px in, and a line where the name and where what it said
+/* The menu's loading rows, in a Mate's row geometry: a 66 px row, 6 px to the next; a 36 px face 10 px in, and a line where the name and where what it said
    stand. As many as the last visit drew (`MenuSkeleton`, and index.html's frame). */
 [data-zerops-surface="sidebar-environments-skeleton"] {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 16px;
 }
 
 [data-zerops-surface="sidebar-environments-skeleton"] > div {

@@ -1,26 +1,30 @@
-import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 /**
  * The overview's pieces the menu keeps: the organization's projects as HQ names them, each as the
  * overview's headline weighs it (the closed rail's line), and ⌥0, which opens the overview from
- * anywhere. The menu's top row is the Chief (`SidebarChiefRow`); the overview opens from its
- * conversation's header, the Chief page's, the rail and ⌥0.
+ * anywhere, beside its row over the list (`SidebarProjectsRow`) and the Chief's headers.
  */
 import { useAtomValue } from "@effect/atom-react";
+import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import type { PlaceLineRead } from "@t3tools/client-runtime/data/projections/place";
 import { useEffect, useMemo } from "react";
 
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
-import type { SidebarCreateProject } from "../sidebar/SidebarChrome";
 import {
   overviewKeyPressed,
   overviewProjectOf,
   type OverviewProject,
 } from "./SidebarOverview.logic";
 
+/** A project the menu names: its id (the group) and its name. */
+interface MenuProject {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** The organization's projects as HQ's navigation names them, by name. */
-export function useMenuProjects(): ReadonlyArray<SidebarCreateProject> {
+export function useMenuProjects(): ReadonlyArray<MenuProject> {
   const session = useZeropsSession();
   const navigation = useAtomValue(shownHqListNavigationAtom);
   const orgId = session.activeOrganization?.id;
@@ -36,7 +40,7 @@ export function useMenuProjects(): ReadonlyArray<SidebarCreateProject> {
 
 /** Each project as the headline weighs it: its stage and production, and its releases. */
 export function overviewProjectsOf(input: {
-  readonly projects: ReadonlyArray<SidebarCreateProject>;
+  readonly projects: ReadonlyArray<MenuProject>;
   readonly flows: ReadonlyMap<string, ZeropsProjectFlow>;
   /** The applications whose last release ended without landing (`releaseFailures`). */
   readonly releaseFailures: ReadonlyMap<string, string>;

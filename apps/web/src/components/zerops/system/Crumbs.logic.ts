@@ -7,6 +7,7 @@
  *
  * Pure: no React.
  */
+import { PROJECTS_PAGE_NAME } from "../projects/projectsView.logic";
 
 /** Where a step of the trail leads; `undefined` on the trail's last step, the page itself. */
 type TrailTarget = { readonly kind: "overview" };
@@ -18,10 +19,10 @@ interface TrailStep {
 
 /**
  * A page's trail. `here` is the page's own name — "Production", a stage's name, a change's number,
- * "Board" — and `undefined` while unread: the trail is then Overview alone, which still opens.
+ * "Board" — and `undefined` while unread: the trail is then the page of all projects alone, which still opens.
  */
 export function pageTrail(input: { readonly here?: string | undefined }): ReadonlyArray<TrailStep> {
-  const overview: TrailStep = { label: "Overview", to: { kind: "overview" } };
+  const overview: TrailStep = { label: PROJECTS_PAGE_NAME, to: { kind: "overview" } };
   const { here } = input;
   return here === undefined ? [overview] : [overview, { label: here, to: undefined }];
 }

@@ -32,8 +32,7 @@ import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 
 import { wordStartAt, wordStarts } from "~/lib/wordStart";
 
-import type { SettingsPath } from "../settings/settingsSearch";
-import type { SidebarAccountDestination } from "./SidebarZeropsAccount.logic";
+import type { SettingsPagePath } from "../settings/settingsRooms";
 
 import type { MateFaceAsk } from "./mateFaceLine.logic";
 import type { MateDecision } from "~/zerops/mateDecision.logic";
@@ -121,11 +120,8 @@ export interface JumpPage {
   readonly title: string;
   /** Where it lives, its row's second line: `Settings`, `Settings · Appearance`. */
   readonly where: string | undefined;
-  /** Its glyph: the settings section it is or is in, else the account menu's for the page. */
-  readonly glyph:
-    | { readonly kind: "section"; readonly section: SettingsPath }
-    | { readonly kind: "destination"; readonly id: SidebarAccountDestination["id"] };
-  readonly to: SettingsPath | "/zerops" | "/git" | "/usage";
+  /** The page it opens, whose glyph it wears. */
+  readonly to: SettingsPagePath | "/zerops";
   /** The setting its page scrolls to and marks, as the settings' own search does. */
   readonly hash: string | undefined;
 }

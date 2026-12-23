@@ -30,12 +30,9 @@ import { StrictMode, useEffect, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
-import {
-  SidebarChromeHeader,
-  SidebarCreateButton,
-  SidebarOverviewLink,
-  sidebarAccountDestinationIcon,
-} from "~/components/sidebar/SidebarChrome";
+import { SidebarChromeHeader } from "~/components/sidebar/SidebarChrome";
+import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
+import { SidebarNewProjectRow, SidebarProjectsRow } from "~/components/zerops/SidebarProjectsRow";
 import {
   Sidebar,
   SidebarContent,
@@ -48,11 +45,11 @@ import { CreditForecastLine } from "~/components/zerops/ZeropsCreditForecast";
 import { FirstRunView } from "~/components/zerops/projects/FirstRun";
 import { SidebarFirstRunHint } from "~/components/zerops/SidebarFirstRunHint";
 import { FreeTierCard } from "~/components/zerops/SidebarFreeTier";
-import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { AppRouter } from "~/router";
 import { ASK_TO_CREATE_PROJECTS } from "@t3tools/client-runtime/zerops/hq";
 import "../index.css";
+import { AccountFixture } from "./account-panel.fixtures";
 import { HarnessAccess } from "./accessFixtures";
 import { beginHarnessPress, HarnessPressPage } from "./pressPage";
 
@@ -96,12 +93,18 @@ function birthTransition(update: () => void): void {
 const menu = (
   <Sidebar aria-label="Mates" role="navigation">
     <SidebarChromeHeader
-      actions={
-        <SidebarCreateButton onNewProject={CREATES ? () => {} : undefined} why={NEW_PROJECT_WHY} />
+      actions={<SidebarJumpButton onJump={() => {}} shortcut="⌘K" />}
+      capsule={
+        <AccountFixture
+          chief={null}
+          person={{ name: ACCOUNT.name, picture: null, organization: ORGANIZATION.name }}
+        />
       }
-      brand={<SidebarOverviewLink current />}
       isElectron={false}
     />
+    <SidebarGroup className="shrink-0" variant="list">
+      <SidebarProjectsRow at="all" waiting={0} />
+    </SidebarGroup>
     <SidebarContent className="min-h-full">
       <SidebarFirstRunHint />
     </SidebarContent>
@@ -117,16 +120,7 @@ const menu = (
       </SidebarGroup>
     )}
     <SidebarFooter>
-      <SidebarZeropsAccount
-        account={ACCOUNT}
-        activeOrganization={ORGANIZATION}
-        destination={null}
-        destinationIcon={sidebarAccountDestinationIcon}
-        onGo={() => {}}
-        onSelectOrganization={() => {}}
-        onSignOut={() => {}}
-        organizations={[ORGANIZATION]}
-      />
+      <SidebarNewProjectRow onNewProject={CREATES ? () => {} : undefined} why={NEW_PROJECT_WHY} />
     </SidebarFooter>
   </Sidebar>
 );

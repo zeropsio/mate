@@ -18,13 +18,14 @@ type MateDotTone = keyof typeof TONE;
 
 /**
  * The ground a corner dot is cut out of: the menu's (`--menu-ground`), its row's (`--row-ground`),
- * the conversation's header (the toolbar's) or a popover's.
+ * the conversation's header (the toolbar's), a popover's or the capsule's.
  */
 const GROUND = {
   menu: "var(--menu-ground)",
   row: "var(--row-ground)",
   toolbar: "var(--color-toolbar)",
   popover: "var(--color-popover)",
+  capsule: "var(--color-capsule)",
 } as const;
 
 /**

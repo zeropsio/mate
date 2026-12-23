@@ -1,0 +1,476 @@
+/**
+ * What the menu's capsule opens into: the pages of the organization the menu shows, the person's
+ * own, and the rest of Zerops, side by side, under the capsule itself. The organization's head
+ * switches between the organizations the person is in, their list in its pages' own room, so the
+ * panel never changes its height.
+ */
+import type {
+  ZeropsOrganization,
+  ZeropsOrganizationInvitation,
+} from "@t3tools/client-runtime/zerops";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowLeftRightIcon,
+  CheckIcon,
+  LogOutIcon,
+  MonitorIcon,
+  MoonIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  PlusIcon,
+  SunIcon,
+  XIcon,
+} from "lucide-react";
+import { type ReactElement, type ReactNode, useState } from "react";
+
+import { oneOrMany } from "@t3tools/shared/listWords";
+
+import { cn } from "~/lib/utils";
+
+import { MateMark } from "../MateMark";
+import type { SettingsPage, SettingsPagePath } from "../settings/settingsRooms";
+import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
+import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { Kbd } from "../ui/kbd";
+import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { BoxMark, ZeropsMark } from "../ZeropsMark";
+import { OrganizationMark } from "./OrganizationMark";
+import type { AccountCreditFigure } from "./SidebarZeropsAccount.logic";
+
+type AppearanceMode = "system" | "light" | "dark";
+
+/** What stands at the end of the pages' rows, each once it is known. */
+export interface AccountPanelFacts {
+  /** The people in the organization. */
+  readonly people: number | null;
+  readonly credit: AccountCreditFigure | null;
+  /** Whether this device rings for the person. */
+  readonly rings: boolean | null;
+  /** The person's Mates whose coding agent waits for their sign-in. */
+  readonly signIns: number;
+}
+
+export interface AccountPanelProps {
+  /** The capsule it opened from, drawn again in its place. */
+  readonly capsule: ReactNode;
+  /** The menu is closed, so the capsule stands upright. */
+  readonly upright?: boolean | undefined;
+  readonly name: string;
+  readonly email: string | null;
+  readonly organization: ZeropsOrganization | null;
+  /** "Northwind · Owner". */
+  readonly organizationLine: string | null;
+  readonly organizations: ReadonlyArray<ZeropsOrganization>;
+  /** Organizations that invited the person and wait for them to accept: listed, never chosen. */
+  readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
+  readonly onSelectOrganization: (membershipId: string) => void;
+  readonly pages: {
+    readonly organization: ReadonlyArray<SettingsPage>;
+    readonly you: ReadonlyArray<SettingsPage>;
+  };
+  /** The page open now. */
+  readonly current: SettingsPagePath | null;
+  readonly facts: AccountPanelFacts;
+  /** The person may invite to the organization. */
+  readonly invites: boolean;
+  readonly appearance: AppearanceMode;
+  readonly onAppearance: (mode: AppearanceMode) => void;
+  /** *Set up Chief*, where the person may have one and has none. */
+  readonly onSetUpChief?: (() => void) | undefined;
+  readonly signOut: {
+    readonly busy: boolean;
+    readonly failed: boolean;
+    readonly onPress: () => void;
+  };
+  /** The Zerops apps beside Mate. */
+  readonly places: { readonly hq: string; readonly platform: string; readonly box: string };
+  /** A press that leads somewhere else was made: what the panel stands over closes with it. */
+  readonly onLeave: () => void;
+  /** Opens and shuts the menu; none on a phone, where the menu is a sheet. */
+  readonly menu: { readonly shortcut: string | undefined; readonly onToggle: () => void } | null;
+}
+
+/** Zerops' help, in the words every Zerops app's menu ends in. */
+const HELP = [
+  ["Documentation", "https://docs.zerops.io"],
+  ["Discord", "https://discord.com/invite/WDvCZ54"],
+  ["Support", "mailto:support@zerops.io"],
+] as const;
+
+const INVITATION_HINT = "Invited. Accept it from the Zerops email.";
+
+/**
+ * One of the panel's rows, 40 px: its press covers the whole of it, a second press of its own (an
+ * invite, a switch) standing above that.
+ */
+function PanelRow({
+  icon,
+  label,
+  end,
+  extra,
+  current = false,
+  render,
+  onClick,
+  disabled = false,
+}: {
+  readonly icon: ReactNode;
+  readonly label: string;
+  readonly end?: ReactNode;
+  readonly extra?: ReactNode;
+  readonly current?: boolean;
+  /** What the press is where it goes somewhere: a link. */
+  readonly render?: ReactElement | undefined;
+  readonly onClick?: (() => void) | undefined;
+  readonly disabled?: boolean;
+}) {
+  return (
+    <div
+      className="relative flex h-10 items-center gap-3 rounded-control px-2.5 transition-colors duration-150 ease-out-strong hover:bg-item-hover data-current:bg-item-picked motion-reduce:transition-none"
+      data-current={current ? "" : undefined}
+    >
+      <span className="grid size-5 flex-none place-items-center text-muted-foreground *:size-4.5">
+        {icon}
+      </span>
+      <Button
+        aria-current={current ? "page" : undefined}
+        className="grid min-w-0 flex-1 text-start after:absolute after:inset-0"
+        disabled={disabled}
+        onClick={onClick}
+        variant="bare"
+        {...(render === undefined ? {} : { render })}
+      >
+        <Text truncate variant="heading">
+          {label}
+        </Text>
+      </Button>
+      {end === undefined || end === null ? null : (
+        <span className="flex-none text-body text-muted-foreground tabular-nums">{end}</span>
+      )}
+      {extra === undefined ? null : <span className="relative z-1 flex-none">{extra}</span>}
+    </div>
+  );
+}
+
+function ColumnHead({ children, end }: { readonly children: ReactNode; readonly end?: ReactNode }) {
+  return (
+    <div className="flex h-9 items-center gap-3 ps-2.5 pe-1">
+      {children}
+      {end}
+    </div>
+  );
+}
+
+const APPEARANCES = [
+  { mode: "system", label: "As your system", Icon: MonitorIcon },
+  { mode: "light", label: "Light", Icon: SunIcon },
+  { mode: "dark", label: "Dark", Icon: MoonIcon },
+] as const;
+
+function AppearanceSwitch({
+  mode,
+  onMode,
+}: {
+  readonly mode: AppearanceMode;
+  readonly onMode: (mode: AppearanceMode) => void;
+}) {
+  return (
+    <ToggleGroup
+      aria-label="Light or dark"
+      onValueChange={(next) => {
+        const picked = APPEARANCES.find((entry) => entry.mode === next[0]);
+        if (picked !== undefined) onMode(picked.mode);
+      }}
+      value={[mode]}
+    >
+      {APPEARANCES.map(({ mode: value, label, Icon }) => (
+        <Tooltip key={value}>
+          <TooltipTrigger render={<Toggle aria-label={label} value={value} />}>
+            <Icon className="size-3.5" />
+          </TooltipTrigger>
+          <TooltipPopup>{label}</TooltipPopup>
+        </Tooltip>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+const CREDIT_INK = {
+  quiet: undefined,
+  low: "font-medium text-status-attention-text",
+  out: "font-medium text-status-failed-text",
+} as const;
+
+/** What stands after a page's name: one fact, only where it says something. */
+function pageEnd(to: SettingsPagePath, facts: AccountPanelFacts): ReactNode {
+  switch (to) {
+    case "/settings/team":
+      return facts.people;
+    case "/settings/billing":
+      return facts.credit === null ? null : (
+        <span className={cn(CREDIT_INK[facts.credit.tone], !facts.credit.live && "opacity-60")}>
+          {facts.credit.amount} left
+          {facts.credit.words === null ? null : (
+            <span className="sr-only">, {facts.credit.words}</span>
+          )}
+        </span>
+      );
+    case "/settings/notifications":
+      return facts.rings === null ? null : facts.rings ? "On" : "Off";
+    case "/settings/providers":
+      return facts.signIns === 0 ? null : (
+        <span className="text-status-attention-text">
+          {oneOrMany(facts.signIns, "1 needs sign-in", `${String(facts.signIns)} need sign-in`)}
+        </span>
+      );
+    default:
+      return null;
+  }
+}
+
+function OrganizationList({
+  organizations,
+  invitations,
+  current,
+  onSelect,
+}: {
+  readonly organizations: ReadonlyArray<ZeropsOrganization>;
+  readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
+  readonly current: string | null;
+  readonly onSelect: (membershipId: string) => void;
+}) {
+  return (
+    <ul className="absolute inset-x-0 top-9 bottom-0 m-0 list-none overflow-y-auto overscroll-contain p-0">
+      {organizations.map((organization) => {
+        const here = organization.membershipId === current;
+        return (
+          <li key={organization.membershipId}>
+            <PanelRow
+              end={here ? <CheckIcon aria-label="Shown now" className="size-4" /> : undefined}
+              icon={<OrganizationMark name={organization.name} />}
+              label={organization.name}
+              onClick={() => onSelect(organization.membershipId)}
+            />
+          </li>
+        );
+      })}
+      {invitations.map((invitation) => (
+        <li
+          className="flex items-center gap-3 px-2.5 py-1.5"
+          data-zerops-account-invitation={invitation.id}
+          key={`invitation:${invitation.id}`}
+        >
+          <span className="flex-none opacity-50">
+            <OrganizationMark name={invitation.name} />
+          </span>
+          <span className="grid min-w-0 flex-1">
+            <Text truncate variant="description">
+              {invitation.name}
+            </Text>
+            <Text variant="note">{INVITATION_HINT}</Text>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AccountPanel({
+  capsule,
+  upright = false,
+  name,
+  email,
+  organization,
+  organizationLine,
+  organizations,
+  invitations,
+  onSelectOrganization,
+  pages,
+  current,
+  facts,
+  invites,
+  appearance,
+  onAppearance,
+  onSetUpChief,
+  signOut,
+  places,
+  onLeave,
+  menu,
+}: AccountPanelProps) {
+  const [switching, setSwitching] = useState(false);
+  const switches = organizations.length + invitations.length > 1;
+  const page = (entry: SettingsPage, extra?: ReactNode) => {
+    const Icon = SETTINGS_PAGE_ICONS[entry.to];
+    return (
+      <PanelRow
+        current={current === entry.to}
+        end={pageEnd(entry.to, facts)}
+        extra={extra}
+        icon={<Icon />}
+        key={entry.to}
+        label={entry.label}
+        onClick={onLeave}
+        render={<Link to={entry.to} />}
+      />
+    );
+  };
+  return (
+    <div
+      className="flex max-h-[inherit] w-162 max-w-full flex-col"
+      data-zerops-surface="account-panel"
+    >
+      <div className={cn("flex flex-none gap-3.5 p-2 pe-3", upright ? "items-end" : "items-start")}>
+        {capsule}
+        <div className="flex h-10 min-w-0 flex-1 flex-col justify-center">
+          <Text truncate variant="headline">
+            {name}
+          </Text>
+          {email === null ? null : (
+            <Text truncate variant="remark">
+              {email}
+            </Text>
+          )}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {onSetUpChief === undefined ? null : (
+          <div className="px-2 pt-1 pb-2">
+            <Card size="sm" variant="wash">
+              <div className="flex items-center gap-3">
+                <MateMark awake className="h-8 w-6.5 flex-none" playful />
+                <span className="grid min-w-0 flex-1">
+                  <Text variant="heading">Your Chief</Text>
+                  <Text variant="note">One Mate for every project</Text>
+                </span>
+                <Button onClick={onSetUpChief} size="sm" variant="secondary">
+                  Set up
+                </Button>
+              </div>
+            </Card>
+          </div>
+        )}
+        <div className="grid grid-cols-1 gap-x-2 gap-y-3 px-2 pt-2 pb-3 sm:grid-cols-[212px_minmax(0,1fr)_136px]">
+          <div className="relative">
+            <ColumnHead
+              end={
+                switches ? (
+                  <Button
+                    aria-expanded={switching}
+                    aria-label={switching ? "Back to its pages" : "Switch organization"}
+                    onClick={() => setSwitching(!switching)}
+                    size="icon-sm"
+                    variant="ghost-muted"
+                  >
+                    {switching ? <XIcon /> : <ArrowLeftRightIcon />}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {switching ? null : organization === null ? null : (
+                <OrganizationMark name={organization.name} />
+              )}
+              <Text className="min-w-0 flex-1" truncate variant="label">
+                {switching ? "Your organizations" : (organizationLine ?? "Organization")}
+              </Text>
+            </ColumnHead>
+            {/* The pages keep their room under the list, so the panel never moves. */}
+            <div className={cn(switching && "invisible")} inert={switching}>
+              {pages.organization.map((entry) =>
+                page(
+                  entry,
+                  entry.to === "/settings/team" && invites ? (
+                    <Button
+                      onClick={onLeave}
+                      render={<Link to="/settings/team/invite" />}
+                      size="xs"
+                      variant="secondary"
+                    >
+                      <PlusIcon />
+                      Invite
+                    </Button>
+                  ) : undefined,
+                ),
+              )}
+            </div>
+            {switching ? (
+              <OrganizationList
+                current={organization?.membershipId ?? null}
+                invitations={invitations}
+                onSelect={(membershipId) => {
+                  setSwitching(false);
+                  onSelectOrganization(membershipId);
+                }}
+                organizations={organizations}
+              />
+            ) : null}
+          </div>
+          <div>
+            <ColumnHead>
+              <Text variant="label">You</Text>
+            </ColumnHead>
+            {pages.you.map((entry) =>
+              page(
+                entry,
+                entry.to === "/settings/appearance" ? (
+                  <AppearanceSwitch mode={appearance} onMode={onAppearance} />
+                ) : undefined,
+              ),
+            )}
+            {/* The panel stays while it signs out, so a failure shows where it was pressed. */}
+            <PanelRow
+              disabled={signOut.busy}
+              end={signOut.busy ? <Spinner size="xs" tone="muted" /> : undefined}
+              icon={<LogOutIcon />}
+              label={signOut.failed ? "Sign out failed. Try again" : "Sign out"}
+              onClick={signOut.onPress}
+            />
+          </div>
+          <div>
+            <ColumnHead>
+              <Text variant="label">Zerops</Text>
+            </ColumnHead>
+            {(
+              [
+                ["HQ", places.hq, <ZeropsMark key="hq" variant="company" />],
+                ["Platform", places.platform, <ZeropsMark key="platform" />],
+                ["Box", places.box, <BoxMark key="box" />],
+              ] as const
+            ).map(([label, href, mark]) => (
+              <PanelRow
+                icon={mark}
+                key={label}
+                label={label}
+                onClick={onLeave}
+                render={<a href={href} rel="noreferrer" target="_blank" />}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-none flex-wrap items-center gap-1 border-t border-border px-2 py-2">
+        {HELP.map(([words, href]) => (
+          <Button
+            key={words}
+            render={<a href={href} rel="noreferrer" target="_blank" />}
+            size="sm"
+            variant="ghost-muted"
+          >
+            {words}
+          </Button>
+        ))}
+        {menu === null ? null : (
+          <span className="ms-auto flex">
+            <Button onClick={menu.onToggle} size="sm" variant="ghost-muted">
+              {upright ? <PanelLeftOpenIcon /> : <PanelLeftCloseIcon />}
+              {upright ? "Open the menu" : "Close the menu"}
+              {menu.shortcut === undefined ? null : <Kbd size="sm">{menu.shortcut}</Kbd>}
+            </Button>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

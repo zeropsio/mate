@@ -11,7 +11,6 @@ import {
   GitBranch,
   Globe,
   Laptop,
-  LayersIcon,
   Plus,
   TerminalSquare,
   Plug,
@@ -33,6 +32,7 @@ import {
 } from "react";
 
 import { isElectron } from "~/env";
+import { ProjectsIcon } from "./Icons";
 import { ExpressMark } from "./express/ExpressMark";
 import { ZeropsMark } from "./ZeropsMark";
 import {
@@ -287,7 +287,7 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
     case "services":
       return Server;
     case "overview":
-      return LayersIcon;
+      return ProjectsIcon;
   }
 }
 
@@ -781,7 +781,7 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
     case "services":
       return <Server className="size-4 shrink-0" />;
     case "overview":
-      return <LayersIcon className="size-4 shrink-0" />;
+      return <ProjectsIcon className="size-4 shrink-0" />;
   }
 }
 

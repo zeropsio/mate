@@ -1,0 +1,223 @@
+/**
+ * The capsule at the menu's head: the person's Chief and, beside it, the person themselves in the
+ * organization the menu shows. Its first half opens the Chief's conversation, the second opens what
+ * both have behind them (`AccountPanel`), which draws the same capsule again in the same place. With
+ * no Chief the whole of it is that one press, under Mate's own mark. The closed menu stands it up.
+ */
+import type { MateMarkState } from "@t3tools/shared/brand";
+import { ChevronDownIcon } from "lucide-react";
+import type { ReactNode, Ref } from "react";
+
+import { afterPaint } from "~/lib/afterPaint";
+import { cn } from "~/lib/utils";
+
+import { MateMark } from "../MateMark";
+import { Button } from "../ui/button";
+import { PLACE_RAISED } from "../ui/place-switch";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import type { ChiefSetupRowState } from "./chief/chiefTop.logic";
+import { MateDot } from "./MateDot";
+import { OrganizationMark } from "./OrganizationMark";
+import { PersonAvatar, WorkRing } from "./primitives";
+import { RailTip } from "./SidebarRailTip";
+
+/** The person's Chief as the capsule draws it (`ChiefReading`). */
+export interface CapsuleChief {
+  /** "Nina's Chief Mate". */
+  readonly name: string;
+  /** The state its mark wears, as its Mate's face would; at rest, its own idle and blinks. */
+  readonly face?: MateMarkState | undefined;
+  readonly works: boolean;
+  /** Its one dot: it waits on the person or its setup stopped, else a result of it not seen. */
+  readonly dot: "attention" | "unread" | null;
+  /** Its setup, until it is up. */
+  readonly setup: ChiefSetupRowState | null;
+  /** What it says while it comes up, as its Mate's row would. */
+  readonly line?: ReactNode;
+  /** Its conversation, or the Chief page, is the page open now. */
+  readonly current: boolean;
+  readonly onOpen: () => void;
+}
+
+export interface CapsulePerson {
+  readonly name: string;
+  readonly picture: string | null;
+  /** The organization the menu shows; none until one is known. */
+  readonly organization: string | null;
+}
+
+const SETUP_WORDS: Readonly<Record<ChiefSetupRowState, string>> = {
+  running: "Being set up",
+  stopped: "Setting up stopped",
+};
+
+const GROUND = "bg-capsule ring-1 ring-capsule-edge";
+/** One of its presses: lit under the pointer, on the capsule's own curve. */
+const HALF =
+  "flex h-8 items-center rounded-full transition-colors duration-150 ease-out-strong motion-reduce:transition-none";
+const HALF_HOVER = "group-hover/half:bg-sidebar-foreground/8";
+
+/** The Chief's mark, in the ring of its work, with its one dot. */
+function ChiefFace({ chief }: { readonly chief: CapsuleChief }) {
+  return (
+    <span className="relative grid size-7 flex-none place-items-center">
+      <WorkRing on={chief.works || chief.setup === "running"} />
+      <MateMark
+        awake
+        className="h-6 w-5"
+        playful
+        {...(chief.face === undefined ? {} : { state: chief.face })}
+      />
+      {chief.dot === null || (chief.dot === "unread" && chief.current) ? null : (
+        <MateDot ground="capsule" place="corner" tone={chief.dot} />
+      )}
+    </span>
+  );
+}
+
+/** The person, wearing the organization they are in. */
+function PersonFace({ person }: { readonly person: CapsulePerson }) {
+  return (
+    <span className="relative grid flex-none">
+      <PersonAvatar name={person.name} picture={person.picture} size={32} />
+      {person.organization === null ? null : (
+        <span className="absolute -end-1 -bottom-0.5 grid rounded-mark ring-2 ring-capsule">
+          <OrganizationMark name={person.organization} size="badge" />
+        </span>
+      )}
+    </span>
+  );
+}
+
+function ChiefHalf({
+  chief,
+  upright = false,
+}: {
+  readonly chief: CapsuleChief;
+  readonly upright?: boolean;
+}) {
+  const said = chief.setup === null ? undefined : SETUP_WORDS[chief.setup];
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-current={chief.current ? "page" : undefined}
+            aria-label={said === undefined ? chief.name : `${chief.name}, ${said}`}
+            className="group/half"
+            data-zerops-surface="sidebar-chief-row"
+            onClick={(event) => {
+              // Lit in the press's own frame; its conversation is drawn once that is painted.
+              const press = event.currentTarget;
+              press.dataset["pressed"] = "";
+              setTimeout(() => {
+                delete press.dataset["pressed"];
+              }, 600);
+              afterPaint(chief.onOpen);
+            }}
+            shape="round"
+            variant="bare"
+          />
+        }
+      >
+        <span
+          className={cn(
+            HALF,
+            upright ? "w-8 justify-center" : "gap-1 ps-0.5 pe-3",
+            chief.current
+              ? PLACE_RAISED
+              : cn(
+                  HALF_HOVER,
+                  "group-data-pressed/half:bg-popover group-data-pressed/half:shadow-sm",
+                ),
+          )}
+        >
+          <ChiefFace chief={chief} />
+          {upright ? null : (
+            <span className="text-body font-medium text-sidebar-foreground">Chief</span>
+          )}
+        </span>
+      </TooltipTrigger>
+      <TooltipPopup side={upright ? "right" : "bottom"}>
+        <RailTip line={said ?? chief.line} name={chief.name} />
+      </TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** What the person's half draws inside its press. */
+export function CapsulePersonFace({
+  person,
+  alone,
+  upright = false,
+  open = false,
+}: {
+  readonly person: CapsulePerson;
+  /** No Chief beside it: Mate's own mark leads it. */
+  readonly alone: boolean;
+  readonly upright?: boolean;
+  readonly open?: boolean;
+}) {
+  const mark = <MateMark awake className="h-6 w-5" playful />;
+  if (upright)
+    return (
+      <span className="grid justify-items-center gap-1">
+        {alone ? <span className="grid size-8 place-items-center">{mark}</span> : null}
+        <PersonFace person={person} />
+      </span>
+    );
+  return (
+    <span className={cn(HALF, HALF_HOVER, "gap-2 pe-2", alone && "ps-1.5")}>
+      {alone ? mark : null}
+      <PersonFace person={person} />
+      <ChevronDownIcon
+        aria-hidden="true"
+        className={cn(
+          "size-4 text-sidebar-muted-foreground transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
+          open && "rotate-180",
+        )}
+      />
+    </span>
+  );
+}
+
+export function SidebarCapsule({
+  chief,
+  press,
+  upright = false,
+  ref,
+}: {
+  readonly ref?: Ref<HTMLSpanElement>;
+  readonly chief: CapsuleChief | null;
+  /** The person's half: the press that opens the panel, or in the panel the one that shuts it. */
+  readonly press: ReactNode;
+  readonly upright?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex flex-none items-center rounded-full",
+        GROUND,
+        upright ? "w-11 flex-col gap-1 p-1.5" : "h-10 gap-0.5 p-1",
+      )}
+      data-zerops-surface="sidebar-capsule"
+      ref={ref}
+    >
+      {chief === null ? null : (
+        <>
+          <ChiefHalf chief={chief} upright={upright} />
+          {upright ? null : (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "me-0.5 h-4 w-px flex-none bg-sidebar-foreground/14",
+                chief.current && "opacity-0",
+              )}
+            />
+          )}
+        </>
+      )}
+      {press}
+    </span>
+  );
+}

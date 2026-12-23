@@ -121,6 +121,16 @@ function PopoverSpecimens() {
               <PopoverPopup variant="tooltip">Saved to the project's vault.</PopoverPopup>
             </Popover>
           </Specimen>
+          <Specimen label={specimenLabel({ variant: "over" })}>
+            <Popover>
+              <PopoverTrigger render={<Button variant="secondary" />}>Open</PopoverTrigger>
+              <PopoverPopup variant="over">
+                <div className="p-6">
+                  <Body />
+                </div>
+              </PopoverPopup>
+            </Popover>
+          </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>
       <SpecimenBlock

@@ -15,7 +15,7 @@ const box = (element: Element) => {
 
 const MENU = '[data-zerops-surface="sidebar-menu"]';
 /** Controls drawn the same on every load: the menu's (any address) and the header's (this one). */
-const MENU_ICONS = `${MENU} [data-zerops-surface="sidebar-top-actions"] svg, ${MENU} [data-slot="sidebar-footer"] svg`;
+const MENU_ICONS = `${MENU} [data-zerops-surface="sidebar-top-actions"] svg, ${MENU} [data-zerops-surface="sidebar-overview"] svg, ${MENU} [data-slot="sidebar-footer"] svg`;
 const PAGE_ICONS = "main [data-chat-header] [data-panel-layout-controls] svg";
 /** What an icon is drawn from: plain shapes and their numbers, never markup. */
 const SHAPES = new Set(["path", "circle", "rect", "line", "polyline", "ellipse"]);
@@ -60,8 +60,8 @@ export function bootPage(): Record<string, unknown> {
     .flatMap((element) => (element === null ? [] : [getComputedStyle(element)]))
     .find((style) => style.borderRightWidth !== "0px");
   if (edge !== undefined) page.edge = edge.borderRightColor;
-  // The Chief's row, the list's first: its ground, lit while it is the page open.
-  const top = document.querySelector(`${MENU} [data-zerops-surface="sidebar-chief-row"]`);
+  // The capsule at the menu's head: its ground and shape; who is in it is the app's to draw.
+  const top = document.querySelector(`${MENU} [data-zerops-surface="sidebar-capsule"]`);
   if (top !== null && painted(top)) {
     const style = getComputedStyle(top);
     page.top = { at: box(top), surface: style.backgroundColor, radius: style.borderTopLeftRadius };

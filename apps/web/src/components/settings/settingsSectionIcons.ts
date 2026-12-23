@@ -4,6 +4,8 @@ import {
   BellIcon,
   BotIcon,
   ActivityIcon,
+  ChartNoAxesColumnIcon,
+  GitPullRequestIcon,
   KeyboardIcon,
   PaletteIcon,
   SlidersHorizontalIcon,
@@ -13,11 +15,11 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 
-import type { SettingsPath } from "./settingsSearch";
+import type { SettingsPagePath } from "./settingsRooms";
 
-/** Each settings section's glyph: its row in the settings nav, and where ⌘K finds it. */
-export const SETTINGS_SECTION_ICONS: Readonly<
-  Record<SettingsPath, ComponentType<{ className?: string }>>
+/** Each page's glyph: its row in the capsule's panel, and where ⌘K finds it. */
+export const SETTINGS_PAGE_ICONS: Readonly<
+  Record<SettingsPagePath, ComponentType<{ className?: string }>>
 > = {
   "/settings/general": SlidersHorizontalIcon,
   "/settings/notifications": BellIcon,
@@ -26,6 +28,8 @@ export const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/providers": BotIcon,
   "/settings/automation": WorkflowIcon,
   "/settings/team": UsersIcon,
+  "/git": GitPullRequestIcon,
+  "/usage": ChartNoAxesColumnIcon,
   "/settings/billing": WalletIcon,
   "/settings/activity": ActivityIcon,
   "/settings/mates": SmileIcon,

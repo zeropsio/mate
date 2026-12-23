@@ -1,4 +1,21 @@
-import { SETTINGS_ROOMS } from "~/components/settings/settingsRooms";
+import type { SettingsPage } from "~/components/settings/settingsRooms";
 
-export const ORGANIZATION_PAGES = SETTINGS_ROOMS.organization;
-export const YOUR_PAGES = SETTINGS_ROOMS.you;
+/** An owner's pages of the organization. */
+export const ORGANIZATION_PAGES: ReadonlyArray<SettingsPage> = [
+  { to: "/settings/team", label: "Team", adminsChange: true },
+  { to: "/git", label: "Code" },
+  { to: "/usage", label: "Usage" },
+  { to: "/settings/billing", label: "Billing" },
+  { to: "/settings/activity", label: "Activity" },
+  { to: "/settings/automation", label: "Automation", adminsChange: true },
+  { to: "/settings/mates", label: "How Mates work", adminsChange: true },
+];
+
+export const YOUR_PAGES: ReadonlyArray<SettingsPage> = [
+  { to: "/settings/general", label: "General" },
+  { to: "/settings/appearance", label: "Appearance" },
+  { to: "/settings/notifications", label: "Notifications" },
+  { to: "/settings/providers", label: "Coding agents" },
+  { to: "/settings/keybindings", label: "Shortcuts" },
+  { to: "/settings/archived", label: "Archive" },
+];

@@ -5,11 +5,12 @@
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { LayersIcon } from "lucide-react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
 
+import { ProjectsIcon } from "../../Icons";
 import { Button } from "../../ui/button";
+import { PROJECTS_PAGE_NAME } from "../projects/projectsView.logic";
 import { chiefOverviewWay } from "./chiefTop.logic";
 
 export function ChiefOverviewButton({
@@ -21,7 +22,7 @@ export function ChiefOverviewButton({
   const navigate = useNavigate();
   return (
     <Button
-      aria-label="Overview"
+      aria-label={PROJECTS_PAGE_NAME}
       data-zerops-surface="chief-overview"
       onClick={() => {
         const way = chiefOverviewWay(threadRef);
@@ -31,8 +32,8 @@ export function ChiefOverviewButton({
       size="sm"
       variant="sidebar"
     >
-      <LayersIcon />
-      <span className="hidden text-line @3xl/header-actions:inline">Overview</span>
+      <ProjectsIcon />
+      <span className="hidden text-line @3xl/header-actions:inline">{PROJECTS_PAGE_NAME}</span>
     </Button>
   );
 }

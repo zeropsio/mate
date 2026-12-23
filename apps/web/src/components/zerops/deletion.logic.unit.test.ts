@@ -2171,13 +2171,16 @@ it("MN105: A part whose own data goes from Zerops for good asks a slide before D
   );
 });
 
-// witness: apps/web/src/components/zerops/deletion.logic.ts | if (input.gone || !input.canGoBack) return { to: "/zerops", label: OVERVIEW_LABEL }; → if (!input.canGoBack) return { to: "/zerops", label: OVERVIEW_LABEL };
-it("MN137: A gone project's deletion page returns to the Overview and its button says Overview, and a page that refuses the deletion goes Back where there is a page to go back to and to the Overview otherwise; breaks: the gone project's button opens the gone project's own page before it, or names a place it does not open.", () => {
+// witness: apps/web/src/components/zerops/deletion.logic.ts | if (input.gone || !input.canGoBack) return { to: "/zerops", label: PROJECTS_PAGE_NAME }; → if (!input.canGoBack) return { to: "/zerops", label: PROJECTS_PAGE_NAME };
+it("MN137: A gone project's deletion page returns to the page of all projects and its button names it, and a page that refuses the deletion goes Back where there is a page to go back to and to that page otherwise; breaks: the gone project's button opens the gone project's own page before it, or names a place it does not open.", () => {
   const rows = [
-    { input: { gone: true, canGoBack: true }, away: { to: "/zerops", label: "Overview" } },
-    { input: { gone: true, canGoBack: false }, away: { to: "/zerops", label: "Overview" } },
+    { input: { gone: true, canGoBack: true }, away: { to: "/zerops", label: "Projects & Mates" } },
+    { input: { gone: true, canGoBack: false }, away: { to: "/zerops", label: "Projects & Mates" } },
     { input: { gone: false, canGoBack: true }, away: { to: "back", label: "Back" } },
-    { input: { gone: false, canGoBack: false }, away: { to: "/zerops", label: "Overview" } },
+    {
+      input: { gone: false, canGoBack: false },
+      away: { to: "/zerops", label: "Projects & Mates" },
+    },
   ] as const;
   for (const { input, away } of rows) expect(deletionReturn(input)).toEqual(away);
 });

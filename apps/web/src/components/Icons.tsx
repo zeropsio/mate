@@ -511,3 +511,21 @@ export const PiAgentIcon: Icon = ({ className, ...props }) => (
     <path fill="#fff" d="M517.36 400H634.72V634.72H517.36Z" />
   </svg>
 );
+
+/** Projects & Mates: every project's card in its row, the front one with a Mate's eyes. */
+export const ProjectsIcon: Icon = ({ className, ...props }) => (
+  <svg
+    {...props}
+    className={className}
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="2"
+    viewBox="0 0 24 24"
+  >
+    <path d="M2 7.5v9M5.5 5.5v13" />
+    <rect height="17" rx="3" width="13" x="9" y="3.5" />
+    <path d="M13.5 10.5v3M17.5 10.5v3" />
+  </svg>
+);

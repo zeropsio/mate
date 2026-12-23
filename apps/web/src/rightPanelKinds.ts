@@ -8,6 +8,7 @@
  * launcher card at all: an `unavailable` one still draws a disabled card, and
  * that alone would say the surface exists.
  */
+import { PROJECTS_PAGE_NAME } from "./components/zerops/projects/projectsView.logic";
 import type { CrewStatus } from "@t3tools/contracts";
 
 import type { RightPanelSurface } from "./rightPanelStore";
@@ -66,7 +67,7 @@ const RIGHT_PANEL_KIND_META = {
   // The organization's cards, a Chief's alone: its header's Overview opens them too.
   overview: {
     launcher: {
-      label: "Overview",
+      label: PROJECTS_PAGE_NAME,
       description: "Your organization's projects, side by side.",
       shortcut: "O",
       unavailableHint: "Available in your Chief's conversation.",

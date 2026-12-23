@@ -1,8 +1,7 @@
 /**
- * The app's own pages as the jump box finds them (`JumpPage`): the overview, Git and Usage as the
- * account menu names them, each settings section by its name, and each setting by its title or the
- * words people use for it, through the settings' own search (`searchSettings`), opened on its
- * section scrolled to it, as the settings nav's search does.
+ * The app's own pages as the jump box finds them (`JumpPage`): every project and Mate, Code and
+ * Usage as the capsule's panel names them, each settings section by its name, and each setting by
+ * its title or the words people use for it (`searchSettings`), opened on its section scrolled to it.
  */
 import {
   settingsPageOffered,
@@ -11,37 +10,31 @@ import {
   type SettingsPath,
 } from "../settings/settingsSearch";
 import { wordStarts } from "~/lib/wordStart";
+import { SETTINGS_ROOMS } from "../settings/settingsRooms";
 import type { JumpPage } from "./JumpBox.logic";
-import {
-  SIDEBAR_ACCOUNT_DESTINATIONS,
-  type SidebarAccountDestination,
-} from "./SidebarZeropsAccount.logic";
+import { PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
 
 const fold = (text: string) => text.toLocaleLowerCase();
 
-const accountPage = (
-  id: SidebarAccountDestination["id"],
-  to: Extract<JumpPage["to"], "/zerops" | "/git" | "/usage">,
-): JumpPage => ({
-  key: id,
-  title: SIDEBAR_ACCOUNT_DESTINATIONS.find((entry) => entry.id === id)?.label ?? id,
-  where: undefined,
-  glyph: { kind: "destination", id },
-  to,
-  hash: undefined,
-});
+/** What else people call the pages beside the settings: their former names among it. */
+const ALSO_CALLED: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "/zerops": ["overview", "home"],
+  "/git": ["git", "repositories"],
+  "/usage": ["cost", "tokens"],
+};
 
-/** The account menu's pages beside the settings: the overview, Git, Usage. */
+/** The pages beside the settings' own: every project and Mate, Code, Usage. */
 const APP_PAGES: ReadonlyArray<JumpPage> = [
-  accountPage("projects", "/zerops"),
-  accountPage("git", "/git"),
-  accountPage("usage", "/usage"),
+  { key: "projects", title: PROJECTS_PAGE_NAME, where: undefined, to: "/zerops", hash: undefined },
+  ...SETTINGS_ROOMS.organization
+    .filter(({ to }) => to === "/git" || to === "/usage")
+    .map(({ to, label }) => ({ key: to, title: label, where: undefined, to, hash: undefined })),
 ];
 
 /**
  * The pages for what was typed. A section is found by its name, or by "settings" with it; a
  * setting titled as its section is the section, found by that setting's words too. `viewer`: the
- * pages offered to them, as the settings nav offers them.
+ * pages offered to them, as the capsule's panel offers them.
  */
 export function findJumpPages(
   text: string,
@@ -64,7 +57,6 @@ export function findJumpPages(
       key: `section:${to}`,
       title: SETTINGS_SECTION_LABELS[to],
       where: "Settings",
-      glyph: { kind: "section", section: to },
       to,
       hash: undefined,
     }));
@@ -74,10 +66,11 @@ export function findJumpPages(
       key: `setting:${item.id}`,
       title: item.title,
       where: `Settings · ${SETTINGS_SECTION_LABELS[item.to]}`,
-      glyph: { kind: "section", section: item.to },
       to: item.to,
       hash: item.targetId ?? item.id,
     }));
-  const pages = APP_PAGES.filter((page) => wordStarts(page.title, query));
+  const pages = APP_PAGES.filter((page) =>
+    [page.title, ...(ALSO_CALLED[page.to] ?? [])].some((words) => wordStarts(words, query)),
+  );
   return [...pages, ...sections, ...settings];
 }

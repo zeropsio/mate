@@ -16,6 +16,7 @@ import { Skeleton } from "../../ui/skeleton";
 import { ZeropsHostedFrame } from "../landing/ZeropsHostedFrame";
 import { InPhoneBar, useInPhoneBar } from "../system/PhoneBar";
 import { Card } from "~/components/ui/card";
+import { PROJECTS_PAGE_NAME } from "./projectsView.logic";
 import { CARD_ROOM, CARD_ROW, FILTERS, RAIL, ROW_CARD } from "./overviewLayout";
 
 /** The title row, as `ZeropsProjectsHeader` stands it: the filters' seats beside it on a desktop. */
@@ -27,7 +28,7 @@ function TitleRow() {
         className={inBar ? "min-w-0 flex-1" : "-mt-2"}
         data-overview-stand-in-title=""
         summary={inBar ? undefined : <OverviewFiltersStandIn />}
-        title="Overview"
+        title={PROJECTS_PAGE_NAME}
       />
     </InPhoneBar>
   );

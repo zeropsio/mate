@@ -165,30 +165,18 @@ export function useLoadFilled(region: FillRegion): boolean {
 }
 
 /**
- * A fill's one motion: what came into a seat held for it fades in where it stands, once. Nothing
- * moves; under reduced motion it is simply there. Also a ref callback, for a part that only ever
- * mounts as an arrival.
- */
-export function fadeFillIn(node: Element | null): void {
-  fade(node, 0);
-}
-
-/**
- * The same motion for what takes a stand-in's place (the menu's rows over its loading rows, a
- * card over its grey one): it starts at about the stand-in's own weight, so the frame between the
- * two is never an empty one.
+ * A fill's one motion: what takes a stand-in's place (the menu's rows over its loading rows, a
+ * card over its grey one) fades in where it stands, once, from about the stand-in's own weight, so
+ * the frame between the two is never an empty one. Nothing moves; under reduced motion it is
+ * simply there.
  */
 export function fadeFillOver(node: Element | null): void {
-  fade(node, STAND_IN_WEIGHT);
-}
-
-const STAND_IN_WEIGHT = 0.2;
-
-function fade(node: Element | null, from: number): void {
   if (node === null || typeof node.animate !== "function") return;
   if (prefersReducedMotion()) return;
-  node.animate([{ opacity: from }, { opacity: 1 }], {
+  node.animate([{ opacity: STAND_IN_WEIGHT }, { opacity: 1 }], {
     duration: MOTION.duration.quick,
     easing: MOTION.easing.out,
   });
 }
+
+const STAND_IN_WEIGHT = 0.2;

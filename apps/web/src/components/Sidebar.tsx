@@ -7,7 +7,6 @@ import {
 } from "~/zerops/applicationFlow";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { Building2Icon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useLocation, useMatch, useRouter } from "@tanstack/react-router";
 
@@ -25,9 +24,7 @@ import { SidebarContent, SidebarGroup, useSidebar } from "./ui/sidebar";
 import {
   SidebarChromeFooter,
   SidebarChromeHeader,
-  SidebarCreateButton,
-  SidebarOverviewLink,
-  sidebarAccountDestinationIcon,
+  SidebarCloseButton,
 } from "./sidebar/SidebarChrome";
 import { newMateView } from "../zerops/newMate";
 import { useNewProjectDoor } from "../zerops/addMateDoor";
@@ -63,7 +60,7 @@ import { useMatesActivity } from "../zerops/useZeropsAgentActivity";
 import { useSidebarMateActions } from "./zerops/mateActions/useSidebarMateActions";
 import { stoppedCreationsOf } from "./zerops/SidebarZeropsTree.logic";
 import { menuDrawsLoadingRows } from "./zerops/SidebarProjects.logic";
-import { overviewDoor } from "./zerops/projects/projectsView.logic";
+import { overviewDoor, parseProjectsSearch } from "./zerops/projects/projectsView.logic";
 import { useViewerWaits, useWaitingNext } from "./zerops/useSidebarWaiting";
 import { needsYouList, waitingCountWords } from "../zerops/waiting.logic";
 import { shownInScope, useMateScope, useMineMates } from "../zerops/mateScope";
@@ -72,7 +69,9 @@ import {
   isPlatformProject,
   usePlatformProjects,
 } from "../zerops/platformProjects";
-import { SidebarScopeButton } from "./zerops/SidebarScopeButton";
+import { SidebarCreditLine } from "./zerops/SidebarCreditLine";
+import { SidebarNewProjectRow, SidebarProjectsRow } from "./zerops/SidebarProjectsRow";
+import { SidebarScopeButton, SidebarScopeToggle } from "./zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "./zerops/SidebarJumpButton";
 import { useOpenMate as useOpenMateAction } from "../zerops/useOpenMate";
 import { overviewProjectsOf, useMenuProjects, useOverviewKey } from "./zerops/SidebarOverview";
@@ -80,10 +79,10 @@ import { overviewHeadline } from "./zerops/SidebarOverview.logic";
 import { useChiefSetupLine } from "~/zerops/chiefSetup";
 import { usePaintedOwnChief } from "~/zerops/ownChief";
 import { chiefTopShown } from "./zerops/chief/chiefTop.logic";
-import { SidebarChiefTop } from "./zerops/chief/SidebarChiefTop";
-import { SidebarRail, useRailTiles } from "./zerops/SidebarRail";
+import { ChiefReading } from "./zerops/chief/ChiefReading";
+import { RailNewProject, SidebarRail, useRailTiles } from "./zerops/SidebarRail";
 import { SidebarStage } from "./zerops/SidebarStage";
-import { SidebarZeropsAccountRow } from "./zerops/SidebarZeropsAccount";
+import { SidebarAccount } from "./zerops/SidebarZeropsAccount";
 
 import { useProjectFlows } from "../zerops/projectFlows";
 
@@ -286,8 +285,15 @@ export default function Sidebar() {
   }, [isMobile, router, setOpenMobile, zeropsWaitingCount]);
   useOverviewKey(zeropsSignedIn ? navigateToZeropsProjects : undefined);
   const zeropsMenuProjects = useMenuProjects();
-  // The Overview row: lit while the overview is open, its line the organization in one sentence.
-  const zeropsOverviewOpen = useLocation({ select: (location) => location.pathname === "/zerops" });
+  // The row over the list: lit while its page is open, on all of it or on what waits.
+  const zeropsProjectsAt = useLocation({
+    select: ({ pathname, search }) =>
+      pathname !== "/zerops"
+        ? null
+        : parseProjectsSearch(search).show === "waiting"
+          ? "waiting"
+          : "all",
+  });
   // While the menu is still reading, the line says nothing rather than "No projects yet".
   const zeropsHeadline = useMemo(
     () =>
@@ -456,14 +462,13 @@ export default function Sidebar() {
     activeProjectId: activeZeropsProjectId,
   });
 
-  // The person's Chief, as the open menu's first row or the rail's tile — once it exists or is
-  // being set up. Before that the account menu offers it (`useChiefSetupEntry`). What waits on the
-  // person counts in the open menu's headline, and on the rail's tile.
+  // The person's Chief, the capsule's first half, once it exists or is being set up. Before that
+  // the capsule's panel offers it (`useChiefSetupEntry`).
   const zeropsChiefShown =
     zeropsSignedIn &&
     chiefTopShown({
-      // With no Chief remembered (a first visit) its row comes with the menu's fill, not alone
-      // in the moment HQ's directory names it.
+      // With no Chief remembered (a first visit) it comes with the menu's fill, not alone in the
+      // moment HQ's directory names it.
       own:
         zeropsListHeld && !chiefStoodAtFirst
           ? undefined
@@ -472,26 +477,25 @@ export default function Sidebar() {
             : zeropsChief.project.id,
       setup: chiefSetupLine,
     });
-  const zeropsChiefTop = (tile: boolean) =>
-    zeropsChiefShown ? (
-      <SidebarChiefTop
-        chief={zeropsChief}
-        coming={zeropsChief === undefined ? undefined : zeropsComing(zeropsChief)}
-        conversationsRead={
-          zeropsChief !== undefined && zeropsConversationsRead(zeropsChief) === true
-        }
-        currentMate={zeropsChief !== undefined && activeZeropsProjectId === zeropsChief.project.id}
-        currentPage={zeropsChiefPageOpen}
-        onOpenMate={onZeropsSelect}
-        onOpenPage={openChiefPage}
-        setup={chiefSetupLine}
-        tile={tile}
-        timestampFormat={timestampFormat}
-      />
-    ) : undefined;
+  const zeropsCapsule = (collapsed: boolean) => (
+    <ChiefReading
+      chief={zeropsChief}
+      coming={zeropsChief === undefined ? undefined : zeropsComing(zeropsChief)}
+      conversationsRead={zeropsChief !== undefined && zeropsConversationsRead(zeropsChief) === true}
+      currentMate={zeropsChief !== undefined && activeZeropsProjectId === zeropsChief.project.id}
+      currentPage={zeropsChiefPageOpen}
+      onOpenMate={onZeropsSelect}
+      onOpenPage={openChiefPage}
+      setup={chiefSetupLine}
+      shown={zeropsChiefShown}
+      timestampFormat={timestampFormat}
+    >
+      {(chief) => <SidebarAccount chief={chief} collapsed={collapsed} />}
+    </ChiefReading>
+  );
   // The account has nothing yet: the menu draws only what it can do there.
   const zeropsFirstRun = useAccountFirstRun();
-  // Search and the +, on the open menu's top row and the rail's.
+  // Search, on the open menu's top row and the rail's.
   const zeropsJump = (
     <SidebarJumpButton
       onJump={() => {
@@ -502,47 +506,35 @@ export default function Sidebar() {
       shortcut={shortcutLabelForCommand(keybindings, "commandPalette.toggle") ?? undefined}
     />
   );
-  const zeropsCreate = zeropsSignedIn ? (
-    <SidebarCreateButton
-      onNewProject={newProjectDoor.kind === "offered" ? openNewProject : undefined}
-      why={newProjectDoor.kind === "off" ? newProjectDoor.why : undefined}
-    />
-  ) : null;
+  const newProject = {
+    onNewProject: newProjectDoor.kind === "offered" ? openNewProject : undefined,
+    why: newProjectDoor.kind === "off" ? newProjectDoor.why : undefined,
+  };
+  const zeropsWaits = zeropsFirstRun || zeropsListHeld ? 0 : zeropsWaiting.count;
   // The closed menu on a desktop; the open one stays drawn under it (`SidebarStage`).
   const zeropsRail = isMobile ? null : (
     <SidebarRail
-      account={
-        <SidebarZeropsAccountRow
-          chiefIcon={<Building2Icon />}
-          collapsed
-          destinationIcon={sidebarAccountDestinationIcon}
-        />
-      }
-      create={zeropsCreate}
-      find={
-        // At the account's first run there is nothing to search or narrow.
-        zeropsSignedIn && !zeropsFirstRun ? (
-          <>
-            {zeropsJump}
-            <SidebarScopeButton onScope={setZeropsMateScope} scope={zeropsMateScope} />
-          </>
-        ) : undefined
-      }
       activeProjectId={activeZeropsProjectId}
-      chief={zeropsChiefTop(true)}
+      capsule={zeropsCapsule(true)}
+      create={zeropsSignedIn ? <RailNewProject {...newProject} /> : undefined}
+      find={zeropsSignedIn ? zeropsJump : undefined}
       headline={zeropsHeadline}
       onFold={zeropsRailTiles.fold}
       onOpenMenu={() => {
         setOpen(true);
       }}
-      onOverview={navigateToZeropsProjects}
       onOpenComing={openComingMate}
       onSelect={openZeropsMate}
       openShortcut={shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined}
-      overviewCurrent={zeropsOverviewOpen}
+      projectsAt={zeropsProjectsAt}
+      scope={
+        // At the account's first run there is nobody to narrow to.
+        zeropsSignedIn && !zeropsFirstRun ? (
+          <SidebarScopeButton onScope={setZeropsMateScope} scope={zeropsMateScope} />
+        ) : undefined
+      }
       tiles={zeropsRailTiles.tiles}
-      // Counted on the rail's Overview, as on the open menu's.
-      waitingCount={zeropsListHeld ? 0 : zeropsWaiting.count}
+      waitingCount={zeropsWaits}
     />
   );
   return (
@@ -551,15 +543,7 @@ export default function Sidebar() {
       railHolds={`${String(zeropsRailTiles.tiles.length)} ${zeropsRailWaits}`}
     >
       <SidebarChromeHeader
-        brand={
-          zeropsSignedIn ? (
-            // What waits on the person, counted on Overview's grid, which opens it on Needs you.
-            <SidebarOverviewLink
-              current={zeropsOverviewOpen}
-              waiting={zeropsFirstRun || zeropsListHeld ? 0 : zeropsWaiting.count}
-            />
-          ) : undefined
-        }
+        capsule={zeropsSignedIn ? zeropsCapsule(false) : undefined}
         isElectron={isElectron}
         status={
           zeropsHqOutage === null ? undefined : (
@@ -573,23 +557,28 @@ export default function Sidebar() {
         }
         actions={
           zeropsSignedIn ? (
-            // At the account's first run there is nothing to search or narrow: only the +.
-            zeropsFirstRun ? (
-              zeropsCreate
-            ) : (
-              <>
-                <SidebarScopeButton onScope={setZeropsMateScope} scope={zeropsMateScope} />
-                {zeropsJump}
-                {zeropsCreate}
-              </>
-            )
+            <>
+              {zeropsJump}
+              {/* At the account's first run there is nobody to narrow to. */}
+              {zeropsFirstRun ? null : (
+                <SidebarScopeToggle onScope={setZeropsMateScope} scope={zeropsMateScope} />
+              )}
+            </>
           ) : undefined
         }
       />
+      {zeropsSignedIn ? (
+        <SidebarGroup className="mb-5 shrink-0" variant="list">
+          <SidebarProjectsRow
+            at={zeropsProjectsAt}
+            onGo={isMobile ? () => setOpenMobile(false) : undefined}
+            waiting={zeropsWaits}
+          />
+        </SidebarGroup>
+      ) : null}
       {/* At the first run the menu's empty place fills what the list leaves, its words centred there. */}
       <SidebarContent className={zeropsFirstRun ? "min-h-full" : undefined}>
         <SidebarGroup variant="list">
-          {zeropsChiefTop(false)}
           {zeropsSignedIn && !zeropsFirstRun ? (
             <SidebarZeropsTree
               hold={zeropsListHeld}
@@ -637,7 +626,19 @@ export default function Sidebar() {
       {/* Account notices sit above the pinned footer controls; without one,
           only the normal list-to-footer gutter remains. */}
       {zeropsSignedIn ? <AccountVoiceLine /> : null}
-      <SidebarChromeFooter />
+      <SidebarChromeFooter>
+        {zeropsSignedIn ? (
+          <>
+            <SidebarCreditLine />
+            <SidebarNewProjectRow
+              {...newProject}
+              end={
+                isMobile ? <SidebarCloseButton onClose={() => setOpenMobile(false)} /> : undefined
+              }
+            />
+          </>
+        ) : null}
+      </SidebarChromeFooter>
       {zeropsMateDialogs}
     </SidebarStage>
   );

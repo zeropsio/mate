@@ -10,33 +10,29 @@
  * Served by the dev server at `/design-chief.html`. Fixtures only: nothing here ships, and no route
  * imports this module.
  */
-import type { MateMarkState } from "@t3tools/shared/brand";
 import {
   createMemoryHistory,
   createRootRoute,
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { StrictMode, useState, type CSSProperties, type ReactNode } from "react";
+import { StrictMode, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 
-import { RunShimmer } from "~/components/chat/RunShimmer";
 import { SidebarProvider } from "~/components/ui/sidebar";
 import { ChiefStage } from "~/components/zerops/chief/ChiefPage";
 import { CHIEF_SETUP_IDLE, chiefSetupAfter, type ChiefSetup } from "~/zerops/chiefSetup.logic";
 import type { ChiefPageView } from "~/components/zerops/chief/chiefTop.logic";
-import { ChiefSetupRowLine, SidebarChiefRow } from "~/components/zerops/chief/SidebarChiefRow";
+import type { CapsuleChief } from "~/components/zerops/SidebarCapsule";
 import { MateFaceAsMark } from "~/components/zerops/primitives";
 import type { WaitingItem } from "~/zerops/waiting.logic";
-import {
-  SidebarChromeHeader,
-  SidebarCreateButton,
-  SidebarOverviewLink,
-} from "~/components/sidebar/SidebarChrome";
-import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
+import { SidebarChromeHeader } from "~/components/sidebar/SidebarChrome";
+import { SidebarProjectsRow } from "~/components/zerops/SidebarProjectsRow";
+import { SidebarScopeToggle } from "~/components/zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { MateComingHeader } from "~/components/zerops/ZeropsMateComingPage";
 import type { AppRouter } from "~/router";
+import { AccountFixture, CHIEF } from "./account-panel.fixtures";
 import { refusedChief } from "./setup-refusals.fixtures";
 import "../index.css";
 
@@ -89,38 +85,17 @@ const ITEMS: ReadonlyArray<WaitingItem> = [
   },
 ];
 
-const line = (words: ReactNode, ink: "muted" | "ink") => (
-  <span
-    className={
-      ink === "ink"
-        ? "block text-body leading-5.5 truncate text-sidebar-foreground"
-        : "block text-body leading-5.5 truncate text-muted-foreground"
-    }
-  >
-    {words}
-  </span>
-);
-
-/** The top row's states: its face, and its line where it has one. */
-const TOPS: Readonly<Record<string, { readonly face?: MateMarkState; readonly line?: ReactNode }>> =
-  {
-    none: {},
-    "setting-up": { line: <ChiefSetupRowLine state="running" /> },
-    stopped: { line: <ChiefSetupRowLine state="stopped" /> },
-    rest: { face: "idle" },
-    working: {
-      face: "working",
-      line: line(
-        <RunShimmer inline sweeps>
-          Reading every project's last release
-        </RunShimmer>,
-        "muted",
-      ),
-    },
-    asks: { face: "needs", line: line("Should I ask Rhea to roll the Tea Shop back?", "ink") },
-    "sign-in": { line: line("Waiting for your sign-in", "ink") },
-    coming: { face: "waking", line: line("Coming up · 0:42", "muted") },
-  };
+/** The Chief's states in the capsule: its face, its dot, its setup; `none` has none. */
+const TOPS: Readonly<Record<string, Partial<CapsuleChief> | null>> = {
+  none: null,
+  "setting-up": { setup: "running" },
+  stopped: { setup: "stopped", dot: "attention" },
+  rest: { face: "idle" },
+  working: { face: "working", works: true },
+  asks: { face: "needs", dot: "attention" },
+  "sign-in": { dot: "attention" },
+  coming: { face: "waking", line: "Coming up · 0:42" },
+};
 
 function pageViewOf(setup: ChiefSetup): Exclude<ChiefPageView, { kind: "reading" | "coming" }> {
   if (setup.phase === "running" || setup.phase === "failed") return { kind: "steps", setup };
@@ -142,7 +117,7 @@ function Harness() {
       setTimeout(() => setSetup((now) => chiefSetupAfter(now, event)), index * 700),
     );
   };
-  const top = TOPS[TOP] ?? TOPS.rest!;
+  const top = TOP in TOPS ? TOPS[TOP] : TOPS.rest;
   const view = setup.phase === "done" ? null : pageViewOf(setup);
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -153,25 +128,25 @@ function Harness() {
       >
         <SidebarChromeHeader
           isElectron={false}
-          brand={<SidebarOverviewLink current={false} waiting={WAITING ? ITEMS.length : 0} />}
+          capsule={
+            <AccountFixture
+              chief={
+                top == null
+                  ? null
+                  : { ...CHIEF, dot: null, current, onOpen: () => setCurrent(true), ...top }
+              }
+            />
+          }
           actions={
             <>
-              <SidebarScopeButton onScope={() => {}} scope="everyone" />
               <SidebarJumpButton onJump={() => {}} shortcut="⌘K" />
-              <SidebarCreateButton onNewProject={() => {}} />
+              <SidebarScopeToggle onScope={() => {}} scope="everyone" />
             </>
           }
         />
-        {TOP === "none" ? null : (
-          <div className="ps-3.25 pe-3">
-            <SidebarChiefRow
-              current={current}
-              face={top.face}
-              line={top.line}
-              onOpen={() => setCurrent(true)}
-            />
-          </div>
-        )}
+        <div className="ps-3.25 pe-3">
+          <SidebarProjectsRow at={null} waiting={WAITING ? ITEMS.length : 0} />
+        </div>
       </aside>
       <MateFaceAsMark.Provider value>
         <main className="flex min-w-0 flex-1 flex-col" data-harness-state={`page:${PAGE}`}>

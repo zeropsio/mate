@@ -57,3 +57,23 @@ export function ZeropsMark({
     </svg>
   );
 }
+
+/** Box's mark, as Box draws it: the company's ring, holding a box. */
+export function BoxMark({ className }: { readonly className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} viewBox={ZEROPS_RING.viewBox}>
+      <g
+        fill="none"
+        stroke={BOX_TEAL}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="7.9"
+      >
+        <polygon points="21.6,4.39 38.79,10.96 38.79,40.4 21.6,46.97 4.41,40.4 4.41,10.96" />
+        <path d="M21.6 17.53 4.41 10.96M21.6 17.53 38.79 10.96M21.6 17.53V46.97" />
+      </g>
+    </svg>
+  );
+}
+
+const BOX_TEAL = "#00a49a";

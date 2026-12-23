@@ -74,7 +74,6 @@ import {
   type CanonicalEnvironmentRow as EnvironmentRow,
   type FlowPullRequest,
   isPlatformSubdomain,
-  zeropsAccountDisplay,
 } from "@t3tools/client-runtime/zerops";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
@@ -92,14 +91,10 @@ import { PanelLeftCloseIcon, PanelLeftOpenIcon } from "lucide-react";
 import { COMMAND_PALETTE_ID, onOpenCommandPalette } from "~/commandPaletteBus";
 import { AppBarView } from "~/components/chat/appBar/AppBar";
 import { PanelLayoutControls } from "~/components/chat/PanelLayoutControls";
-import {
-  SidebarChromeHeader,
-  SidebarCreateButton,
-  SidebarOverviewLink,
-} from "~/components/sidebar/SidebarChrome";
-import { SidebarChiefRow, SidebarChiefTile } from "~/components/zerops/chief/SidebarChiefRow";
-import { SidebarScopeButton } from "~/components/zerops/SidebarScopeButton";
-import { SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
+import { SidebarChromeHeader } from "~/components/sidebar/SidebarChrome";
+import { SidebarNewProjectRow, SidebarProjectsRow } from "~/components/zerops/SidebarProjectsRow";
+import { SidebarScopeButton, SidebarScopeToggle } from "~/components/zerops/SidebarScopeButton";
+import { RailNewProject, SidebarRail, useRailTiles } from "~/components/zerops/SidebarRail";
 import type {
   WaitingCrew,
   WaitingItem,
@@ -124,7 +119,6 @@ import {
   type SidebarMenuIndex,
 } from "~/components/zerops/JumpBox.logic";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
-import { SidebarZeropsAccount } from "~/components/zerops/SidebarZeropsAccount";
 import { useWaitingNext } from "~/components/zerops/useSidebarWaiting";
 import type { MateDecision } from "~/zerops/mateDecision.logic";
 import type { SidebarCrewRead } from "~/components/zerops/crew/SidebarCrewMinis.logic";
@@ -151,6 +145,7 @@ import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
 import { AccountDataContext, type AccountData } from "~/zerops/accountData";
+import { AccountFixture, CHIEF } from "./account-panel.fixtures";
 import { harnessAppBar } from "./app-bar.fixtures";
 import { emptyInventoryRegistry } from "./mount";
 import { ZeropsSessionContext } from "~/zerops/sessionContext";
@@ -1871,11 +1866,6 @@ const CREWS = new Map<string, SidebarCrewRead>([
 const menuActions: string[] = [];
 (window as unknown as { __menuActions?: string[] }).__menuActions = menuActions;
 
-const ACCOUNT = zeropsAccountDisplay({
-  email: "ada@example.com",
-  fullName: "Ada Lovelace",
-  firstName: "Ada",
-});
 const ORGANIZATION = {
   id: "org-acme",
   name: "Acme",
@@ -2109,8 +2099,8 @@ function SidebarFrame({
   readonly open: string;
   readonly setOpen: (projectId: string) => void;
 }) {
-  // Mine / Everyone, from the account menu, as the app reads it.
-  const [scope] = useMateScope();
+  // Whose Mates it lists, as the app reads it.
+  const [scope, setScope] = useMateScope();
   const outerRegistry = useContext(RegistryContext);
   const candidates = coming?.candidates ?? FIXTURES.candidates;
   const shown = useCallback(
@@ -2132,33 +2122,44 @@ function SidebarFrame({
       data-sidebar="sidebar"
       style={{ width }}
     >
-      {/* The app's top row: Overview and what waits on you counted beside it, then the squares. */}
+      {/* The app's top row: the capsule, then search and whose Mates; the page of all projects. */}
       <SidebarChromeHeader
         isElectron={false}
-        brand={<SidebarOverviewLink current={overviewOpen} waiting={waitsShown(items.length)} />}
+        capsule={
+          <AccountFixture
+            // `?chief=none`: a person without one.
+            chief={
+              NO_CHIEF
+                ? null
+                : {
+                    ...CHIEF,
+                    onOpen: () => {
+                      menuActions.push("chief");
+                      setOpen("");
+                    },
+                  }
+            }
+          />
+        }
         actions={
           <>
-            <SidebarScopeButton onScope={() => menuActions.push("scope")} scope="everyone" />
             <SidebarJumpButton onJump={onJump} shortcut={JUMP_KEY} />
-            <SidebarCreateButton onNewProject={() => menuActions.push("new project")} />
+            <SidebarScopeToggle onScope={setScope} scope={scope} />
           </>
         }
       />
+      <div className="ps-3.25 pe-3 pb-6">
+        <SidebarProjectsRow
+          at={overviewOpen ? "all" : null}
+          onGo={() => setOpen("")}
+          waiting={waitsShown(items.length)}
+        />
+      </div>
       {/* The list scrolls as the app's does (`SidebarContent`): fading into
           the canvas at an edge only while something is scrolled under it.
           Its inset is the app's list's (`Sidebar`): the menu's 0.75rem, a pixel more at the start. */}
       <SidebarContent>
         <div className="ps-3.25 pe-3 pb-1">
-          {/* The person's Chief, the list's first row; `?chief=none`, an organization without one. */}
-          {NO_CHIEF ? null : (
-            <SidebarChiefRow
-              current={false}
-              onOpen={() => {
-                menuActions.push("chief");
-                setOpen("");
-              }}
-            />
-          )}
           <RegistryContext value={comingRegistry ?? reloaded.registry ?? outerRegistry}>
             <SidebarZeropsTree
               candidates={RELOAD_MS === null ? candidates : reloaded.rows}
@@ -2225,19 +2226,12 @@ function SidebarFrame({
           }))}
         />
       )}
-      {/* The app's foot (`SidebarChromeFooter`): the account, then the collapse button. */}
-      <footer className="flex shrink-0 items-center gap-2 px-2 py-1">
-        <SidebarZeropsAccount
-          account={ACCOUNT}
-          activeOrganization={ORGANIZATION}
-          destination={null}
-          destinationIcon={() => null}
-          onGo={() => {}}
-          onSelectOrganization={() => {}}
-          onSignOut={() => {}}
-          organizations={[ORGANIZATION]}
+      {/* The app's foot (`SidebarChromeFooter`): New project, the last row whatever the list holds. */}
+      <footer className="flex shrink-0 items-center gap-1 ps-3.25 pe-3 pb-2">
+        <SidebarNewProjectRow
+          end={<SidebarFootToggle />}
+          onNewProject={() => menuActions.push("new project")}
         />
-        <SidebarFootToggle />
       </footer>
     </aside>
   );
@@ -2671,36 +2665,23 @@ function RailFrame({
   const menu = useSidebar();
   return (
     <SidebarRail
-      account={
-        <SidebarZeropsAccount
-          account={ACCOUNT}
-          activeOrganization={ORGANIZATION}
-          collapsed
-          destination={null}
-          destinationIcon={() => null}
-          onGo={() => {}}
-          onSelectOrganization={() => {}}
-          onSignOut={() => {}}
-          organizations={[ORGANIZATION]}
-        />
-      }
-      create={<SidebarCreateButton onNewProject={() => menuActions.push("new project")} />}
-      find={
-        <>
-          <SidebarJumpButton onJump={onJump} shortcut={JUMP_KEY} />
-          <SidebarScopeButton onScope={() => menuActions.push("scope")} scope={scope} />
-        </>
-      }
       activeProjectId={open === "" ? null : open}
-      chief={
-        <SidebarChiefTile
-          current={open === ""}
-          onOpen={() => {
-            menuActions.push("chief");
-            setOpen("");
+      capsule={
+        <AccountFixture
+          chief={{
+            ...CHIEF,
+            onOpen: () => {
+              menuActions.push("chief");
+              setOpen("");
+            },
           }}
+          upright
         />
       }
+      create={<RailNewProject onNewProject={() => menuActions.push("new project")} />}
+      find={<SidebarJumpButton onJump={onJump} shortcut={JUMP_KEY} />}
+      projectsAt={open === "" ? "all" : null}
+      scope={<SidebarScopeButton onScope={() => menuActions.push("scope")} scope={scope} />}
       headline={HARNESS_HEADLINE}
       onFold={rail.fold}
       onOpenMenu={() => {
@@ -2710,10 +2691,8 @@ function RailFrame({
         menuActions.push(`coming ${projectId}`);
         setOpen(projectId);
       }}
-      onOverview={() => setOpen("")}
       onSelect={setOpen}
       openShortcut="⌘B"
-      overviewCurrent={open === ""}
       tiles={rail.tiles}
       waitingCount={waitsShown(items.length)}
     />

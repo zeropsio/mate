@@ -82,19 +82,11 @@ function personNameOf(
 
 /**
  * What every surface calls the person looking (`ZeropsPerson.called`), as the member list of the
- * organization in view holds them; while it is unread, as the last visit's did; else `undefined`.
+ * organization in view holds them; while it is unread, or read without them, as the last visit's
+ * did: that name stands until the list has said, never dropped for the account's full name and put
+ * back a moment later. Else `undefined`.
  */
 export function useViewerCalled(): string | undefined {
-  return useViewerNamed().called;
-}
-
-/**
- * What the member list calls the person looking, and whether it has said: `said` once the list of
- * the organization in view holds them. A list that is read but does not hold them yet has said
- * nothing of them: the last visit's name stands until it does, never dropped for the account's
- * full name and put back a moment later.
- */
-function useViewerNamed(): { readonly called: string | undefined; readonly said: boolean } {
   const session = useZeropsSessionOptional();
   const viewerId = session?.user?.id;
   const shown = session?.activeOrganization?.id;
@@ -108,28 +100,9 @@ function useViewerNamed(): { readonly called: string | undefined; readonly said:
   useEffect(() => {
     if (answered !== null && called !== undefined) writeCalledMemory(answered, called);
   }, [answered, called]);
-  if (viewerId === undefined || shown === undefined) return { called, said: person !== undefined };
+  if (viewerId === undefined || shown === undefined) return called;
   // This organization's list holds them: its word.
-  if (answered === shown && person !== undefined) return { called, said: true };
-  // Before that, what it called them last visit (`readCalledMemory`): the foot names the
-  // person on a reload's first frame as they will once it is read.
-  return { called: readCalledMemory(shown), said: false };
-}
-
-/**
- * Whether what the person looking is called is still to come: the member list has not named them,
- * nothing is remembered of it. The menu's foot holds the name's seat empty meanwhile and names
- * them with its fill, rather than paint the account's full name and replace it a moment later.
- */
-export function useViewerCalledPending(): boolean {
-  const session = useZeropsSessionOptional();
-  const named = useViewerNamed();
-  return (
-    session?.user?.id !== undefined &&
-    session.activeOrganization?.id !== undefined &&
-    named.called === undefined &&
-    !named.said
-  );
+  return answered === shown && person !== undefined ? called : readCalledMemory(shown);
 }
 
 /**

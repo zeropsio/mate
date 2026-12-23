@@ -17,7 +17,7 @@ type PopoverVariant = NonNullable<PopoverProps["variant"]>;
 type PopoverWidth = NonNullable<PopoverProps["width"]>;
 type PopoverPadding = NonNullable<PopoverProps["padding"]>;
 
-const VARIANTS = variantsOf<PopoverVariant>({ default: true, tooltip: true });
+const VARIANTS = variantsOf<PopoverVariant>({ default: true, tooltip: true, over: true });
 const WIDTHS = variantsOf<PopoverWidth>({
   auto: true,
   sm: true,
@@ -42,7 +42,7 @@ export default definePlayground({
     variant: {
       kind: "enum",
       options: VARIANTS,
-      note: "tooltip: one line that answers a press; it fits its words, so no width or padding",
+      note: "tooltip: one line that answers a press. over: what a capsule opens into, over it. Neither takes a width or padding",
     },
     width: {
       kind: "enum",
@@ -76,6 +76,10 @@ export default definePlayground({
         <PopoverPopup align={align} side={side} variant="tooltip">
           {LINE}
         </PopoverPopup>
+      ) : variant === "over" ? (
+        <PopoverPopup variant="over">
+          <div className="p-6 text-body">{PROSE}</div>
+        </PopoverPopup>
       ) : (
         <PopoverPopup align={align} padding={padding} side={side} steady={steady} width={width}>
           <div className="flex flex-col gap-2">
@@ -97,16 +101,20 @@ export default definePlayground({
         '<PopoverTrigger render={<Button variant="secondary" />}>Who can open it</PopoverTrigger>',
         jsxElement(
           "PopoverPopup",
-          variant === "tooltip"
-            ? { variant, side, align }
-            : { width, padding, side, align, steady: steady ? true : undefined },
+          variant === "over"
+            ? { variant }
+            : variant === "tooltip"
+              ? { variant, side, align }
+              : { width, padding, side, align, steady: steady ? true : undefined },
           variant === "tooltip"
             ? LINE
-            : [
-                "<PopoverTitle>Who can open it</PopoverTitle>",
-                `<p>${PROSE}</p>`,
-                '<PopoverClose render={<Button size="sm" variant="secondary" />}>Done</PopoverClose>',
-              ].join("\n"),
+            : variant === "over"
+              ? PROSE
+              : [
+                  "<PopoverTitle>Who can open it</PopoverTitle>",
+                  `<p>${PROSE}</p>`,
+                  '<PopoverClose render={<Button size="sm" variant="secondary" />}>Done</PopoverClose>',
+                ].join("\n"),
           {
             width: "auto",
             padding: "default",

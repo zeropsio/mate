@@ -35,6 +35,9 @@ import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
 import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/client-runtime/data";
 
+/** What the page of every project and Mate is called, wherever it is named. */
+export const PROJECTS_PAGE_NAME = "Projects & Mates";
+
 /** The page's URL: `/zerops?group=<groupId>` opens that project's row. */
 /**
  * The overview's filter (the owner, 2026-10-12: "we are maybe missing some filters like 'waiting

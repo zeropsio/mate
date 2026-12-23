@@ -1808,8 +1808,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
   return (
     <nav
       aria-label="Mates"
-      // The list starts straight under the headline; under the Chief's row it stands 6 px off
-      // (`SidebarChiefRow`). Its own stacking context, so the selected band stands behind every
+      // Its own stacking context, so the selected band stands behind every
       // row.
       className={cn("relative isolate flex flex-col gap-1.5", className)}
       data-zerops-surface="sidebar-environments"
@@ -1958,7 +1957,7 @@ const PROJECTS_LIST = "projects";
 
 const MENU_ROW_PITCH_PX = 72;
 
-const MENU_CHROME_PX = 151;
+const MENU_CHROME_PX = 197;
 
 /**
  * As many loading rows as the menu drew last in the organization, no more than a screen holds;
@@ -2424,7 +2423,7 @@ function KeyedMateRow<T extends RosterCandidate>(props: Parameters<typeof MateRo
 }
 
 /**
- * A Mate drawn outside the list — the person's Chief, the menu's top row (`SidebarChiefRow`) — read
+ * A Mate drawn outside the list — the person's Chief, in the menu's capsule (`ChiefReading`) — read
  * as its row in the list would read it (`useMateFaceLine`), and its one line drawn the same way.
  */
 export function MenuMateLine<T extends RosterCandidate>({

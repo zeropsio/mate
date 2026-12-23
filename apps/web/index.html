@@ -259,8 +259,8 @@
           position: absolute;
           top: calc(var(--window-bar, 0px) + var(--sidebar-menu-header-height));
           right: var(--sidebar-content-inset);
-          /* The list's room ends where the menu's foot begins: its 72 px and the 8 px above it. */
-          bottom: 80px;
+          /* The list's room ends where the menu's foot begins. */
+          bottom: var(--sidebar-menu-foot-height);
           left: calc(var(--sidebar-content-inset) + 1px);
           overflow: hidden;
           /* The list fades out over its last 8 px, as the menu's scroll area fades it. */
@@ -299,38 +299,29 @@
 
         html[data-boot-frame="app"] #boot-shell-card {
           position: absolute;
-          top: calc(
-            var(--window-bar, 0px) + var(--sidebar-menu-headline-height) +
-              (var(--sidebar-chief-row-height) - 36px) / 2
-          );
-          left: calc(var(--sidebar-content-inset) + 1px + 10px + 3px);
+          /* In the capsule's first half (SidebarCapsule), centred in the headline. */
+          top: calc(var(--window-bar, 0px) + 20px);
+          left: 26px;
           display: block;
-          width: 30px;
-          height: 36px;
+          width: 20px;
+          height: 24px;
         }
 
         html[data-boot-frame="app"] #boot-shell-logo {
           display: block;
-          width: 30px;
-          height: 36px;
+          width: 20px;
+          height: 24px;
         }
 
-        /* The rail (SidebarRail), where its person left the menu closed: its 88 px column and
-           the Chief's mark, 28 x 33 at 30, 16; the open menu's rows are not its. */
+        /* The rail (SidebarRail), where its person left the menu closed: the same mark at the top of
+           the capsule stood up; the open menu's rows are not its. */
         html[data-boot-frame="app"][data-boot-menu="rail"] #boot-shell-menu-loading {
           display: none;
         }
 
         html[data-boot-frame="app"][data-boot-menu="rail"] #boot-shell-card {
-          top: calc(var(--window-bar, 0px) + 16px);
-          left: 30px;
-          width: 28px;
-          height: 33px;
-        }
-
-        html[data-boot-frame="app"][data-boot-menu="rail"] #boot-shell-logo {
-          width: 28px;
-          height: 33px;
+          top: calc(var(--window-bar, 0px) + 22px);
+          left: 28px;
         }
       }
     </style>
