@@ -1,10 +1,12 @@
 import { STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type * as React from "react";
 
+import { fadeFillOver } from "~/lib/loadFills";
 import { cn } from "~/lib/utils";
 
 import { Skeleton } from "./skeleton";
+import { Spinner } from "./spinner";
 
 /**
  * Something on its way, drawn as a stand-in shaped like what will come: the same rows, cards or
@@ -13,6 +15,10 @@ import { Skeleton } from "./skeleton";
  *
  * `shape` draws a ready stand-in; `children` draws a surface's own (built from `Skeleton`). `room`
  * holds a surface's whole room and paints nothing: for code that arrives in a beat.
+ *
+ * `area` is a part of a page at the size it will take (`height`), a spinner in its middle once the
+ * read has outlasted a blink: for what has no shape worth guessing, a chart, a list of unknown
+ * length. What was read fades in over it (`Loaded`).
  *
  * `words` says the read as one quiet line instead ("Comparing…"): its label, muted body text,
  * for a read whose stand-in has no shape to take, or slow enough that what it waits on matters; it
@@ -24,7 +30,7 @@ import { Skeleton } from "./skeleton";
  * app's one hold (`STILL_READING_HOLD_MS`), so a read that lands within it never paints a stand-in
  * it takes back, and one that outlasts it paints in place, moving nothing.
  */
-type LoadingShape = "room" | "line" | "words" | "lines" | "rows" | "cards" | "page";
+type LoadingShape = "room" | "area" | "line" | "words" | "lines" | "rows" | "cards" | "page";
 
 function LoadingRows({ count }: { readonly count: number }) {
   return (
@@ -82,6 +88,12 @@ function LoadingShapeView({
     // A surface whose code arrives in a beat: its room held, nothing painted that it takes back.
     case "room":
       return null;
+    case "area":
+      return (
+        <span className="flex animate-still-reading">
+          <Spinner aria-hidden="true" size="md" tone="muted" />
+        </span>
+      );
     case "line":
       return <Skeleton className="h-3 w-40" />;
     case "words":
@@ -118,8 +130,10 @@ function Loading({
   shape = "rows",
   count = 3,
   quiet = false,
+  height,
   children,
   className,
+  style,
   ...props
 }: Omit<React.ComponentProps<"div">, "aria-label"> & {
   /** What is on its way, for assistive technology: "Your projects". */
@@ -129,6 +143,8 @@ function Loading({
   readonly count?: number;
   /** Holds its place unpainted for the app's one hold before it draws. */
   readonly quiet?: boolean;
+  /** An `area`'s height, in px: what the read will take, or a list's first screen. */
+  readonly height?: number;
 }) {
   const held = useHeld(quiet);
   // Words say themselves; a shape's stand-in is named for assistive technology and marked busy.
@@ -140,11 +156,13 @@ function Loading({
       className={cn(
         "min-w-0",
         shape === "room" && "flex h-full min-h-32 flex-1 self-stretch",
+        shape === "area" && "grid place-items-center",
         held && "invisible",
         className,
       )}
       data-slot="loading"
       role="status"
+      style={height === undefined ? style : { height, ...style }}
       {...props}
     >
       {children ?? <LoadingShapeView count={count} label={label} shape={shape} />}
@@ -152,4 +170,33 @@ function Loading({
   );
 }
 
-export { Loading, type LoadingShape };
+/**
+ * What a read brings, in its stand-in's place: faded in once where the stand-in stood before it,
+ * simply there where it was read from the first frame.
+ */
+function Loaded({
+  reading,
+  standIn,
+  children,
+}: {
+  readonly reading: boolean;
+  readonly standIn: React.ReactNode;
+  readonly children: React.ReactNode;
+}) {
+  const node = useRef<HTMLDivElement>(null);
+  const stood = useRef(false);
+  useLayoutEffect(() => {
+    if (reading) stood.current = true;
+    else if (stood.current) {
+      stood.current = false;
+      fadeFillOver(node.current);
+    }
+  }, [reading]);
+  return (
+    <div className="min-w-0" ref={node}>
+      {reading ? standIn : children}
+    </div>
+  );
+}
+
+export { Loaded, Loading, type LoadingShape };

@@ -178,6 +178,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // What the settings' pages read before they are pressed, and an organization's billing with it:
+    // asked in one place, so the page and the bar over it never ask for two different things.
+    concept: "the settings read ahead",
+    owner: [`${WEB}/zerops/settingsAhead.ts`],
+    answer: ["useSettingsAhead", "useBillingRead"],
+    derive: [],
+  },
+  {
     // Who is looking and where, as the menu's capsule, its panel, its credit line and the bar over
     // every page behind them say it: the person, the organization and their role in it, its people,
     // its credit and when that ends, the sign-ins that wait. No two of them read these apart.

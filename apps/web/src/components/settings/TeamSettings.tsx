@@ -18,7 +18,6 @@ import { Badge } from "../ui/badge";
 import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty";
 import { Button, InlineButton } from "../ui/button";
-import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PersonAvatar } from "../zerops/primitives";
@@ -181,20 +180,7 @@ export function TeamList({
       ) : null}
       <div className="grid gap-5" id="team" ref={targetRef} tabIndex={-1}>
         {view.kind === "reading" ? (
-          <Loading label="Who is on the team">
-            <FaceCards label="People" phone="rows">
-              {STAND_INS.map((key) => (
-                <li className="grid" key={key}>
-                  <FaceCard
-                    figure={<Skeleton className="size-16" shape="pill" />}
-                    title={<Skeleton className="h-4 w-28" />}
-                  >
-                    <Skeleton className="mt-1 h-3 w-36" />
-                  </FaceCard>
-                </li>
-              ))}
-            </FaceCards>
-          </Loading>
+          <Loading height={480} label="Who is on the team" shape="area" />
         ) : view.kind === "unreadable" ? (
           <Card>
             <Failure
@@ -264,7 +250,6 @@ export function TeamList({
 }
 
 /** The cards a team read stands in for: one row of them. */
-const STAND_INS = ["a", "b", "c", "d"] as const;
 
 /** What a developer or guest reaches, as their card says it: "Plant shop, Harbor", "5 projects". */
 function reachLine(reach: TeamReach): string | null {

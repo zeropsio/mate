@@ -33,7 +33,7 @@ export function CodingAgentsListView({ state }: { readonly state: CodingAgentMat
     return (
       <div id={searchableSetting("providers").id} ref={anchor} tabIndex={-1}>
         <Card size="rows">
-          <Loading count={4} label="Finding your Mates" shape="rows" />
+          <Loading height={240} label="Finding your Mates" shape="area" />
         </Card>
       </div>
     );

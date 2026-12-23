@@ -188,7 +188,7 @@ export function MemberTakeOverView({
           />
         </Card>
       ) : (
-        <Loading count={2} label="Their tokens" shape="rows" />
+        <Loading height={112} label="Their tokens" shape="area" />
       )}
       {action.kind === "failed" || action.kind === "unresolved" ? (
         <Failure cause={action.words} role="alert" size="line" />

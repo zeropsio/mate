@@ -1,9 +1,11 @@
 /**
- * The bar over every page behind the capsule: whose page it is, the way between that room's pages,
- * and at its end the page's own presses (`SettingsBarEnd`). The page's name stands here alone, so
- * no page repeats it as a heading.
+ * The bar over every page behind the capsule: the way between the organization's pages and the
+ * person's own, drawn as the app bar's between a project and its Mate; the way between that room's
+ * pages; and at its end the page's own presses (`SettingsBarEnd`). The page's name stands here
+ * alone, so no page repeats it as a heading. Going among these pages, the raised place slides to
+ * where the person pressed and the page fades under it (`pageTransitions.ts`, `settings`).
  */
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -15,17 +17,20 @@ import {
 import { createPortal } from "react-dom";
 
 import { isElectron } from "~/env";
+import { cn } from "~/lib/utils";
 import { useMenuPerson } from "~/zerops/menuAccount";
+import { useSettingsAhead } from "~/zerops/settingsAhead";
 
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { PlaceSwitch, PlaceSwitchItem } from "../ui/place-switch";
-import { Text } from "../ui/text";
+import { ScrollArea } from "../ui/scroll-area";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { OrganizationMark } from "../zerops/OrganizationMark";
 import { PersonAvatar } from "../zerops/primitives";
 import {
   settingsPlaceOf,
+  SETTINGS_ROOMS,
   settingsRoomPages,
   type SettingsPage,
   type SettingsPagePath,
@@ -40,18 +45,29 @@ export function SettingsBarEnd({ children }: { readonly children: ReactNode }) {
   return end === null ? null : createPortal(children, end);
 }
 
+/**
+ * The page drawn now. A press changes the address first and the page a moment later; the bar goes
+ * with the page, so its raised place is still where it was as the transition takes its start.
+ */
+const useDrawnPath = (): string =>
+  useRouterState({
+    select: ({ matches, location }) => matches.at(-1)?.pathname ?? location.pathname,
+  });
+
 /** Whether the reader only reads this page: its organization's owners and admins change it. */
 export function useSettingsViewOnly(): boolean {
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const pathname = useDrawnPath();
   const person = useMenuPerson();
   return settingsPlaceOf(pathname)?.page.adminsChange === true && person?.onlyReads === true;
 }
 
 export interface SettingsBarViewProps {
   readonly room: SettingsRoomId;
-  /** Whose pages these are: the organization's name, or You. */
-  readonly owner: string;
-  /** The person, before the pages of their own; none while nobody is known. */
+  /** Where each room's press goes, its first page; a room the viewer has no page of has none. */
+  readonly homes: Readonly<Record<SettingsRoomId, SettingsPagePath | undefined>>;
+  /** The organization's name. */
+  readonly organization: string;
+  /** The person, on the pages of their own; none while nobody is known. */
   readonly person: { readonly name: string; readonly picture: string | null } | null;
   readonly pages: ReadonlyArray<SettingsPage>;
   /** The page open now; none on an address that is no page. */
@@ -61,10 +77,16 @@ export interface SettingsBarViewProps {
   readonly end?: ReactNode;
 }
 
+const ROOMS = ["organization", "you"] as const;
+const EVERY_PAGE = ROOMS.flatMap((room) => SETTINGS_ROOMS[room].map(({ to }) => to));
+/** What scrolls the room's pages where the bar has no room for all of them. */
+const PAGES_VIEWPORT = "[data-slot=scroll-area-viewport]";
+
 /** The bar itself. */
 export function SettingsBarView({
   room,
-  owner,
+  homes,
+  organization,
   person,
   pages,
   current,
@@ -75,8 +97,8 @@ export function SettingsBarView({
   // The open page stands in the middle of the room there is, which the page's own presses take
   // from once they are drawn.
   useLayoutEffect(() => {
-    const scroll = pagesRef.current;
-    if (scroll === null) return;
+    const scroll = pagesRef.current?.querySelector(PAGES_VIEWPORT);
+    if (scroll == null) return;
     const centre = () => {
       const open = scroll.querySelector<HTMLElement>("[aria-current=page]");
       if (open === null) return;
@@ -90,24 +112,62 @@ export function SettingsBarView({
   }, [current, pages.length]);
   return (
     <WorkspacePageHeader electron={isElectron}>
-      <div className="flex w-full min-w-0 items-center gap-4" data-zerops-surface="settings-bar">
-        <span className="flex min-w-0 flex-none items-center gap-2 max-sm:hidden">
-          {room === "organization" ? (
-            <OrganizationMark name={owner} size="md" />
-          ) : person === null ? null : (
-            <PersonAvatar name={person.name} picture={person.picture} size={24} />
-          )}
-          <span className="grid max-w-40">
-            <Text truncate variant="headline">
-              {owner}
-            </Text>
-          </span>
+      <div
+        className="@container/settings-bar flex w-full min-w-0 items-center gap-3"
+        data-zerops-surface="settings-bar"
+      >
+        <span className="flex flex-none" data-settings-rooms="">
+          <PlaceSwitch label="Whose settings">
+            {ROOMS.map((id) => {
+              const to = homes[id];
+              if (to === undefined) return null;
+              const here = id === room;
+              const name = id === "organization" ? organization : "You";
+              return (
+                <Button
+                  aria-current={here ? "true" : undefined}
+                  aria-label={name}
+                  className="group/place"
+                  key={id}
+                  render={<Link to={to} />}
+                  variant="bare"
+                >
+                  <PlaceSwitchItem raised={here}>
+                    {id === "organization" ? (
+                      <OrganizationMark name={organization} />
+                    ) : person === null ? null : (
+                      <PersonAvatar name={person.name} picture={person.picture} size={20} />
+                    )}
+                    {/* Where the bar is short the marks say it: the room here keeps its name longest. */}
+                    <span
+                      className={cn(
+                        "max-w-40 truncate",
+                        here
+                          ? "hidden @2xl/settings-bar:inline"
+                          : "hidden @5xl/settings-bar:inline",
+                      )}
+                    >
+                      {name}
+                    </span>
+                  </PlaceSwitchItem>
+                </Button>
+              );
+            })}
+          </PlaceSwitch>
         </span>
         {/* On a phone the room's pages scroll sideways under the bar's own edge, the open one in
             view. */}
-        <div className="scrollbar-none min-w-0 overflow-x-auto p-px" ref={pagesRef}>
-          <div className="w-max">
-            <PlaceSwitch label={owner}>
+        <ScrollArea
+          className="h-auto w-auto min-w-0"
+          data-settings-pages=""
+          hideScrollbars
+          ref={pagesRef}
+          scrollFade
+          scrollFadePadding={false}
+          viewportTabIndex={-1}
+        >
+          <div className="w-max p-px">
+            <PlaceSwitch label={room === "organization" ? organization : "You"}>
               {pages.map((page) => (
                 <Button
                   aria-current={current === page.to ? "page" : undefined}
@@ -121,7 +181,7 @@ export function SettingsBarView({
               ))}
             </PlaceSwitch>
           </div>
-        </div>
+        </ScrollArea>
         <span className="ms-auto flex flex-none items-center gap-1.5">
           {end}
           {viewOnly ? <Badge>View only</Badge> : null}
@@ -134,26 +194,41 @@ export function SettingsBarView({
 /** A page under its bar. */
 export function SettingsFrame({ children }: { readonly children: ReactNode }) {
   const [end, setEnd] = useState<HTMLElement | null>(null);
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const pathname = useDrawnPath();
   const person = useMenuPerson();
   const viewOnly = useSettingsViewOnly();
   const place = settingsPlaceOf(pathname);
   const room = place?.room ?? "you";
+  const viewer = {
+    withOrganization: person?.withOrganization === true,
+    administers: person?.administers === true,
+  };
+  const pages = settingsRoomPages(room, viewer);
+  useSettingsAhead(
+    EVERY_PAGE,
+    pages.map(({ to }) => to),
+  );
   return (
     <BarEndContext value={end}>
       <SettingsBarView
         current={place?.page.to ?? null}
         end={<span className="contents" ref={setEnd} />}
-        owner={room === "organization" ? (person?.organization ?? "Organization") : "You"}
-        pages={settingsRoomPages(room, {
-          withOrganization: person?.withOrganization === true,
-          administers: person?.administers === true,
-        })}
+        homes={{
+          organization: viewer.withOrganization
+            ? settingsRoomPages("organization", viewer)[0]?.to
+            : undefined,
+          you: settingsRoomPages("you", viewer)[0]?.to,
+        }}
+        organization={person?.organization ?? "Organization"}
+        pages={pages}
         person={person}
         room={room}
         viewOnly={viewOnly}
       />
-      {children}
+      {/* What fades from page to page under the bar, which stands. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-settings-page="">
+        {children}
+      </div>
     </BarEndContext>
   );
 }

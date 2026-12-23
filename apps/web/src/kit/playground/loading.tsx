@@ -11,8 +11,9 @@ const SHAPES = variantsOf<LoadingShape>({
   line: true,
   words: true,
   room: true,
+  area: true,
 });
-// A count draws that many of a shape that repeats; `line`, `words` and `room` are one of themselves.
+// A count draws that many of a shape that repeats; `line`, `words`, `room` and `area` are one of themselves.
 const COUNTED: ReadonlySet<LoadingShape> = new Set(["rows", "lines", "cards", "page"]);
 const COUNTS = ["1", "2", "3", "5"] as const;
 
@@ -24,7 +25,7 @@ export default definePlayground({
     shape: {
       kind: "enum",
       options: SHAPES,
-      note: "shaped like what comes; words says the read in a line; room paints nothing",
+      note: "shaped like what comes; words says the read in a line; room paints nothing; area is its final size with a spinner",
     },
     count: {
       kind: "enum",
@@ -42,6 +43,7 @@ export default definePlayground({
     <div className="w-110 rounded-card border p-4">
       <Loading
         count={Number(count)}
+        {...(shape === "area" ? { height: 160 } : {})}
         // A new key replays the hold from the first frame.
         key={`${shape}-${quiet}`}
         label={label}
@@ -56,6 +58,7 @@ export default definePlayground({
       {
         label,
         shape,
+        height: shape === "area" ? 160 : undefined,
         count: COUNTED.has(shape) && count !== "3" ? Number(count) : undefined,
         quiet,
       },

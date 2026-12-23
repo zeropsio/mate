@@ -139,7 +139,7 @@ export function PersonaTemplatesView({
       {editorProps !== null && !editorInRow ? <TemplateEditor {...editorProps} /> : null}
       {read.state === "loading" ? (
         <div className="px-5 py-3">
-          <Loading count={2} label="The organization's personas" shape="rows" />
+          <Loading height={112} label="The organization's personas" shape="area" />
         </div>
       ) : read.state === "failed" ? (
         <div className="px-5 py-4">

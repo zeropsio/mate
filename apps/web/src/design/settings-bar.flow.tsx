@@ -8,7 +8,8 @@ import states from "./settings-bar.states";
 const person = { name: "Nina Hart", picture: null };
 const organization: SettingsBarViewProps = {
   room: "organization",
-  owner: "Northwind",
+  homes: { organization: "/settings/team", you: "/settings/general" },
+  organization: "Northwind",
   person,
   pages: ORGANIZATION_PAGES,
   current: "/settings/team",
@@ -33,13 +34,23 @@ export default defineFlow<
       viewOnly: true,
     },
     you: {
+      ...organization,
       room: "you",
-      owner: "You",
-      person,
       pages: YOUR_PAGES,
       current: "/settings/general",
-      viewOnly: false,
+      end: undefined,
     },
-    "long-name": { ...organization, owner: "The Long Now Research Cooperative of Greater Bohemia" },
+    "long-name": {
+      ...organization,
+      organization: "The Long Now Research Cooperative of Greater Bohemia",
+    },
+    alone: {
+      ...organization,
+      homes: { organization: undefined, you: "/settings/general" },
+      room: "you",
+      pages: YOUR_PAGES,
+      current: "/settings/general",
+      end: undefined,
+    },
   },
 });

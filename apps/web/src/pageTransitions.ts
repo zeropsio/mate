@@ -1,7 +1,9 @@
 /**
  * The overview, a project's page and a place's page are one place at three depths. Going among
  * them, by a card's name, a place's line, a crumb or Back, is one view transition in which the
- * page's content cross-fades and nothing else changes (`index.css`, "pages"). A New project's
+ * page's content cross-fades and nothing else changes (`index.css`, "pages"). Settings opens over
+ * whatever stood there the same way, and among its own pages the bar stands: the raised place
+ * slides to the one pressed and the page fades under it (`settings`). A New project's
  * Create is one too: the New project page, or an account's first run, gives way to its first
  * Mate's view, and the Mate's face goes from the one to the other (`mate-birth`). Every other
  * navigation, a conversation's included, cuts as it always has.
@@ -20,6 +22,12 @@ const MATE_BIRTH = "mate-birth";
 
 /** Where a New project's Create lands (`newProjectView`). */
 const BIRTH_PATH = /^\/mate\/new\/[^/]+\/?$/;
+
+/** Among the pages behind the capsule (`settingsRooms.ts`). */
+const SETTINGS = "settings";
+/** With it, the bar's raised places slide: only while none of them is scrolled out of the bar. */
+const SETTINGS_PLACES = "settings-places";
+const SETTINGS_PATH = /^\/(?:settings|usage|git)(?:\/|$)/;
 
 const PAGE_PATHS = [/^\/zerops\/?$/, /^\/group\/[^/]+\/[^/]+\/?$/];
 
@@ -44,9 +52,19 @@ function trailInView(): boolean {
 }
 
 /**
+ * Whether the bar's pages all stand in it: one that scrolls would have its raised place drawn past
+ * the bar's edge while it slides.
+ */
+function placesInView(): boolean {
+  if (typeof document === "undefined") return false;
+  const pages = document.querySelector("[data-settings-pages] [data-slot=scroll-area-viewport]");
+  return pages !== null && pages.scrollWidth <= pages.clientWidth + 1;
+}
+
+/**
  * The view transition types of one navigation, as the router asks for them: `pages` between two
- * of the three pages (and `pages-trail` while the trail is in view), `mate-birth` onto a New
- * project's first Mate, none (`false`: no transition at all) for anything else: the same page
+ * of the three pages (and `pages-trail` while the trail is in view) and onto settings from
+ * anywhere else, `settings` among settings' own pages, `mate-birth` onto a New project's first Mate, none (`false`: no transition at all) for anything else: the same page
  * with another search, a conversation at either end, a person who asked for less motion.
  */
 export function pageTransitionTypes(change: {
@@ -57,12 +75,13 @@ export function pageTransitionTypes(change: {
   if (!change.pathChanged || change.fromLocation === undefined || prefersReducedMotion())
     return false;
   if (BIRTH_PATH.test(change.toLocation.pathname)) return [MATE_BIRTH];
-  if (
-    !isOverviewPagePath(change.fromLocation.pathname) ||
-    !isOverviewPagePath(change.toLocation.pathname)
-  ) {
-    return false;
+  const [from, to] = [change.fromLocation.pathname, change.toLocation.pathname];
+  if (SETTINGS_PATH.test(to)) {
+    if (!SETTINGS_PATH.test(from)) return [PAGES];
+    return placesInView() ? [SETTINGS, SETTINGS_PLACES] : [SETTINGS];
   }
+  if (!isOverviewPagePath(from) && !SETTINGS_PATH.test(from)) return false;
+  if (!isOverviewPagePath(to)) return false;
   return trailInView() ? [PAGES, PAGES_TRAIL] : [PAGES];
 }
 

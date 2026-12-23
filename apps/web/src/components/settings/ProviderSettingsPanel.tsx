@@ -130,7 +130,7 @@ function EnvironmentUnavailableRow({
   if (access.kind === "loading") {
     return (
       <Card size="rows">
-        <Loading count={3} label="Coding agents" shape="rows" />
+        <Loading height={168} label="Coding agents" shape="area" />
       </Card>
     );
   }
@@ -210,7 +210,7 @@ function MateCodingAgents({
         <SelectedEnvironmentProviderSettings environment={named} targetInstanceId={instanceId} />
       ) : dialing ? (
         <Card size="rows">
-          <Loading count={3} label={`Connecting to ${title}`} shape="rows" />
+          <Loading height={168} label={`Connecting to ${title}`} shape="area" />
         </Card>
       ) : (
         <SettingsLines>

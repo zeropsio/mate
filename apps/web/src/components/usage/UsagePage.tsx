@@ -16,7 +16,6 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useEscapeToGoBack } from "../../hooks/useNavigateBack";
-import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAgentUsage } from "../../state/usage";
@@ -44,6 +43,7 @@ import { SettingsGroup, SettingsPageContainer } from "../settings/settingsLayout
 import { SettingsChoice, SettingsViews } from "../settings/settingsParts";
 import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
+import { Loading } from "../ui/loading";
 import { EmptyState } from "../ui/empty";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { PersonAvatar } from "../zerops/primitives/PersonAvatar";
@@ -516,7 +516,8 @@ export function UsagePage({
               <div className="px-5 pb-4">
                 {settling || sections.periods.kind !== "read" ? (
                   <div className="ml-16 flex flex-col gap-1" aria-hidden>
-                    <Skeleton className="h-56" surface="card" />
+                    {/* The chart with its legend and the card's foot. */}
+                    <Loading height={298} label="Usage" shape="area" />
                     <span className="text-3xs">&nbsp;</span>
                   </div>
                 ) : metric === "cost" && unpricedShare === 1 ? (
@@ -703,13 +704,12 @@ function UsageTotals({
         <div className="flex min-w-0 flex-col gap-0.5" key={key}>
           <Text variant="label">{label}</Text>
           <span className="text-emphasis font-medium text-foreground tabular-nums">
-            {totals === null ? (
-              <Skeleton aria-hidden className="h-6 w-16" surface="card" />
-            ) : unknown && key !== "totalTokens" ? (
-              "Unknown"
-            ) : (
-              formatTokens(totals[key])
-            )}
+            {totals === null
+              ? // Its line, empty.
+                "\u00a0"
+              : unknown && key !== "totalTokens"
+                ? "Unknown"
+                : formatTokens(totals[key])}
           </span>
         </div>
       ))}
@@ -898,28 +898,12 @@ function ShortcutHint({
   );
 }
 
-/** The total's place while the report is read: its figure, its words and its line. */
+/** The total's place while the report is read: its figure, its words and its line. The chart's spinner says it. */
 function UsageSummarySkeleton() {
-  return (
-    <div className="flex flex-col gap-2" aria-hidden>
-      <Skeleton className="h-9 w-40" surface="card" />
-      <Skeleton className="h-4 w-96 max-w-full" surface="card" />
-      <Skeleton className="h-3.5 w-64 max-w-full" surface="card" />
-    </div>
-  );
+  return <div aria-hidden className="h-20.5" />;
 }
 
 /** Where it went's rows while the report is read. */
 function UsageSplitSkeleton() {
-  return Array.from({ length: 4 }, (_, row) => (
-    <div aria-hidden className="flex min-h-14 items-center gap-3 px-5 py-2" key={row}>
-      <Skeleton className="size-8" shape="pill" surface="card" />
-      <Skeleton className="h-3.5 w-40" surface="card" />
-      <span className="flex min-w-0 flex-1 max-sm:hidden">
-        <Skeleton className="h-1.5 w-full" shape="pill" surface="card" />
-      </span>
-      <Skeleton className="h-3.5 w-16" surface="card" />
-      <span className="size-6" />
-    </div>
-  ));
+  return <Loading height={224} label="Where it went" shape="area" />;
 }

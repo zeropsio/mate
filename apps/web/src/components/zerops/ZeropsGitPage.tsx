@@ -15,8 +15,6 @@ import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
 import { LogoTile } from "../ui/logo-tile";
-import { List } from "../ui/list";
-import { Skeleton } from "../ui/skeleton";
 import {
   GitProjectGroup,
   GitRepositoryRows,
@@ -31,10 +29,10 @@ import { SettingsRoutePage } from "../settings/SettingsRoutePage";
 import { SettingsGroup, SettingsPageContainer } from "../settings/settingsLayout";
 import { SettingsFind, SettingsViews } from "../settings/settingsParts";
 import { MateFace } from "./primitives";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
-import { Loading } from "../ui/loading";
+import { Loaded, Loading } from "../ui/loading";
 import { PageHeader } from "../ui/page-header";
 import { Text } from "../ui/text";
 import { type KnownMateFace, useRecordedMateFaces } from "~/zerops/mateFaces";
@@ -65,35 +63,22 @@ export type { GitPageState };
 
 const NO_QUESTIONS = Atom.make<ReadonlyArray<KeptGitQuestionView>>([]);
 
-/** The overview while its first list is read: a project's heading and its rows, as they will stand. */
-function Reading({ count = 3 }: { readonly count?: number }) {
-  return (
-    <Loading label="Projects and their repositories" data-zerops-surface="git-reading">
-      <div className="flex flex-col gap-12">
-        {Array.from({ length: count }, (_, index) => (
-          <div className="flex flex-col gap-3" key={index}>
-            <div className="flex h-7 items-center gap-2">
-              <Skeleton className="size-5" shape="pill" />
-              <Skeleton className="h-4 w-40" shape="pill" />
-            </div>
-            <Card>
-              <List>
-                {Array.from({ length: count - index }, (_, row) => (
-                  <div className="flex min-h-14 items-center gap-3 px-5" key={row}>
-                    <Skeleton className="size-8" surface="card" />
-                    <div className="flex flex-col gap-1.5">
-                      <Skeleton className="h-3.5 w-32" shape="pill" surface="card" />
-                      <Skeleton className="h-3 w-56" shape="pill" surface="card" />
-                    </div>
-                  </div>
-                ))}
-              </List>
-            </Card>
-          </div>
-        ))}
-      </div>
-    </Loading>
-  );
+/** How long the list waits to stand whole before it shows what it has. */
+const WHOLE_LIST_MS = 4_000;
+
+/**
+ * Whether the list still waits to stand whole: each project's repositories are a read of its own, in
+ * no order, and a list drawn as they come is built again under the reader's eyes. Past the wait it
+ * shows what is read, the rest following at its end.
+ */
+function useHoldsList(reading: boolean): boolean {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!reading || late) return;
+    const timer = setTimeout(() => setLate(true), WHOLE_LIST_MS);
+    return () => clearTimeout(timer);
+  }, [late, reading]);
+  return reading && !late;
 }
 
 type OverviewProps = {
@@ -158,6 +143,7 @@ function ZeropsGitOverview(props: OverviewProps) {
       (id) => standingOf(id).standing,
       questions.map(({ question }) => question),
     );
+  const holding = useHoldsList(reading);
   const selectTab = (id: GitTab) => {
     onSearchChange(
       ({ tab: _tab, ...current }) => (id === "all" ? current : { ...current, tab: id }),
@@ -244,11 +230,21 @@ function ZeropsGitOverview(props: OverviewProps) {
             value={tab}
             views={[
               { value: "all", label: "All projects" },
-              { value: "open", label: "Open changes", count: overview.openChanges },
-              { value: "kept", label: "Kept code", count: overview.keptCount },
+              {
+                value: "open",
+                label: "Open changes",
+                count: holding ? undefined : overview.openChanges,
+              },
+              {
+                value: "kept",
+                label: "Kept code",
+                count: holding ? undefined : overview.keptCount,
+              },
             ]}
           >
-            {state.kind === "read" && size !== null ? <Text variant="meta">{size}</Text> : null}
+            {state.kind === "read" && size !== null && !holding ? (
+              <Text variant="meta">{size}</Text>
+            ) : null}
           </SettingsViews>
           {failure === null ? null : (
             <Failure
@@ -262,34 +258,54 @@ function ZeropsGitOverview(props: OverviewProps) {
               {showingLastReadList ? "Showing the last read list." : undefined}
             </Failure>
           )}
-          {shown.waiting.map(group)}
-          {shown.projects.map(group)}
-          {shown.refusals.map(({ appId, name, reason }) => (
-            <SettingsGroup
-              key={appId}
-              mark={<MateFace size={20} state="idle" tint="slate" />}
-              title={name}
-            >
-              <div className="flex min-h-14 items-center px-5 py-2">
-                <Failure size="line" cause={reason} />
-              </div>
-            </SettingsGroup>
-          ))}
-          {shown.kept.map(group)}
-          {empty !== null ? (
-            <Card>
-              <EmptyState size="list">
-                {empty === "filter"
-                  ? `No project or repository matches “${needle}”.`
-                  : empty === "open"
-                    ? "No open changes."
-                    : empty === "kept"
-                      ? "No kept code."
-                      : "No projects to show."}
-              </EmptyState>
-            </Card>
-          ) : null}
-          {reading ? <Reading count={overview.projects === 0 ? 3 : 1} /> : null}
+          <Loaded
+            reading={holding}
+            standIn={
+              <Card>
+                <Loading
+                  data-zerops-surface="git-reading"
+                  height={480}
+                  label="Projects and their repositories"
+                  shape="area"
+                />
+              </Card>
+            }
+          >
+            <div className="flex flex-col gap-12">
+              {shown.waiting.map(group)}
+              {shown.projects.map(group)}
+              {shown.refusals.map(({ appId, name, reason }) => (
+                <SettingsGroup
+                  key={appId}
+                  mark={<MateFace size={20} state="idle" tint="slate" />}
+                  title={name}
+                >
+                  <div className="flex min-h-14 items-center px-5 py-2">
+                    <Failure size="line" cause={reason} />
+                  </div>
+                </SettingsGroup>
+              ))}
+              {shown.kept.map(group)}
+              {empty !== null ? (
+                <Card>
+                  <EmptyState size="list">
+                    {empty === "filter"
+                      ? `No project or repository matches “${needle}”.`
+                      : empty === "open"
+                        ? "No open changes."
+                        : empty === "kept"
+                          ? "No kept code."
+                          : "No projects to show."}
+                  </EmptyState>
+                </Card>
+              ) : null}
+              {reading ? (
+                <Card>
+                  <Loading height={112} label="More projects and their repositories" shape="area" />
+                </Card>
+              ) : null}
+            </div>
+          </Loaded>
         </>
       )}
     </div>
@@ -436,7 +452,9 @@ function ProjectCode({
           )}
           {group === undefined ? (
             state.failure === null ? (
-              <Loading shape="rows" count={3} label="Repositories" />
+              <Card>
+                <Loading height={168} label="Repositories" shape="area" />
+              </Card>
             ) : null
           ) : (
             <SettingsGroup title="Repositories" count={group.repositoryCount}>

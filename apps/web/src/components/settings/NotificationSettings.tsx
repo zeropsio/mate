@@ -22,7 +22,7 @@ import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
 import { List } from "../ui/list";
-import { Skeleton } from "../ui/skeleton";
+import { Loading } from "../ui/loading";
 import { SpinnerOver } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { Text } from "../ui/text";
@@ -213,6 +213,7 @@ function RingingMates({
     setSettingAll(false);
   };
   if (organizations.length === 0) return <NoRingingMates />;
+  const known = organizations.filter(({ reading }) => !reading);
   return (
     <SettingsGroup
       action={
@@ -231,10 +232,12 @@ function RingingMates({
     >
       <Card>
         <List>
-          {organizations.map((organization) => (
+          {/* One still read may hold no Mate of the person's: it stands once it is known to. */}
+          {known.length === 0 ? <Loading height={168} label="Your Mates" shape="area" /> : null}
+          {known.map((organization) => (
             <OrganizationMates
               key={organization.orgId}
-              named={organizations.length > 1}
+              named={known.length > 1}
               organization={organization}
               ring={(mate, wanted) => ring([mate], wanted)}
             />
@@ -268,7 +271,7 @@ const FACES = "grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1 p-2";
 
 function OrganizationMates({
   named,
-  organization: { failure, mates, name, readAgain, reading },
+  organization: { failure, mates, name, readAgain },
   ring,
 }: {
   readonly named: boolean;
@@ -286,21 +289,7 @@ function OrganizationMates({
           {name}
         </Text>
       ) : null}
-      {reading ? (
-        <div aria-label="Reading your Mates" className={FACES} role="status">
-          {Array.from({ length: 4 }, (_, index) => (
-            <span
-              aria-hidden="true"
-              className="grid justify-items-center gap-1.5 px-2 pt-4 pb-3"
-              key={index}
-            >
-              <Skeleton className="mb-1.5 size-11" surface="card" />
-              <Skeleton className="h-4 w-16" surface="card" />
-              <Skeleton className="h-3 w-10" surface="card" />
-            </span>
-          ))}
-        </div>
-      ) : failure !== null ? (
+      {failure !== null ? (
         <div className="px-5 py-4">
           <Failure
             action={

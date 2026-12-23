@@ -174,7 +174,7 @@ export function ArchiveView({
         <SettingsLines>
           {reading && chats.length === 0 ? (
             <div className="px-3 py-1">
-              <Loading count={3} label="Archived chats" shape="rows" />
+              <Loading height={168} label="Archived chats" shape="area" />
             </div>
           ) : null}
           {chats.map((chat) => (

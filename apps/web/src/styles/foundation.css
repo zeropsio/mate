@@ -65,6 +65,79 @@
   }
 }
 
+/* Settings: the bar stands and its page fades under it. The raised places, whose settings and which
+   page, are one element each across the two pages, so they slide to where the person pressed; the
+   words on them cross-fade at their own size. Another room's pages take the first one's place in
+   the same time. */
+@media (prefers-reduced-motion: no-preference) {
+  html:active-view-transition-type(settings) {
+    view-transition-name: none;
+  }
+
+  html:active-view-transition-type(settings) [data-settings-page] {
+    view-transition-name: settings-page;
+  }
+
+  html:active-view-transition-type(settings-places) [data-settings-pages] {
+    view-transition-name: settings-pages;
+  }
+
+  html:active-view-transition-type(settings-places) [data-settings-pages] [data-raised] {
+    view-transition-name: settings-page-place;
+  }
+
+  html:active-view-transition-type(settings-places) [data-settings-rooms] [data-raised] {
+    view-transition-name: settings-room-place;
+  }
+
+  html:active-view-transition-type(settings)::view-transition {
+    pointer-events: none;
+  }
+
+  html:active-view-transition-type(settings)::view-transition-group(settings-page) {
+    background: var(--background);
+    animation-duration: var(--duration-base);
+  }
+
+  html:active-view-transition-type(settings)::view-transition-old(settings-page) {
+    animation: zerops-page-out var(--duration-quick) var(--ease-out-strong) both;
+  }
+
+  /* A beat behind the old one, so two pages' words never stand over each other. */
+  html:active-view-transition-type(settings)::view-transition-new(settings-page) {
+    animation: zerops-page-in var(--duration-base) var(--ease-out-strong) 60ms both;
+  }
+
+  html:active-view-transition-type(settings)::view-transition-group(settings-pages),
+  html:active-view-transition-type(settings)::view-transition-group(settings-page-place),
+  html:active-view-transition-type(settings)::view-transition-group(settings-room-place) {
+    animation-duration: var(--duration-slow);
+    animation-timing-function: var(--ease-out-strong);
+  }
+
+  html:active-view-transition-type(settings)::view-transition-group(settings-page-place),
+  html:active-view-transition-type(settings)::view-transition-group(settings-room-place) {
+    overflow: clip;
+    border-radius: 9999px;
+  }
+
+  html:active-view-transition-type(settings)::view-transition-old(settings-page-place),
+  html:active-view-transition-type(settings)::view-transition-new(settings-page-place),
+  html:active-view-transition-type(settings)::view-transition-old(settings-room-place),
+  html:active-view-transition-type(settings)::view-transition-new(settings-room-place) {
+    height: 100%;
+    object-fit: none;
+    object-position: center;
+  }
+
+  html:active-view-transition-type(settings)::view-transition-old(settings-pages),
+  html:active-view-transition-type(settings)::view-transition-new(settings-pages) {
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
+  }
+}
+
 @keyframes zerops-page-out {
   to {
     opacity: 0;
@@ -410,6 +483,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --animate-conversation-handoff: conversation-handoff 1ms linear;
   --animate-stage-exit: zerops-page-out calc(var(--duration-quick) / 2) var(--ease-out-strong) both;
   --animate-arrive: zerops-appear var(--duration-quick) var(--ease-out-strong) backwards;
+  /* A read's spinner: only once it has outlasted a blink, so a short read never shows one. */
+  --animate-still-reading: zerops-appear var(--duration-base) var(--ease-out-strong) 300ms backwards;
   /* A run's result arriving while the person watched: row by row, up 6 px into place, once. */
   --animate-result-rise: run-result-rise var(--duration-base) var(--ease-out-strong) backwards;
   /* The run's card: a step ending rises 6 px into its place; a step done shows its kind's mark

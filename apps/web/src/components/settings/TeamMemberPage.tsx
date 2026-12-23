@@ -239,7 +239,7 @@ function TeamMemberView({
           projectAccess(person)
         ) : grants === null && held === null ? (
           grantsUnread === undefined ? (
-            <Loading count={2} label="Their projects" shape="rows" />
+            <Loading height={112} label="Their projects" shape="area" />
           ) : (
             <Failure
               action={
@@ -378,7 +378,7 @@ export function TeamMemberPageView({
       <div className="grid gap-12">
         {embedded ? null : <Crumbs trail={[team]} />}
         {state.kind === "reading" ? (
-          <Loading label="Who is on the team" shape="page" />
+          <Loading height={320} label="Who is on the team" shape="area" />
         ) : state.kind === "unreadable" ? (
           <Card>
             <Failure cause={state.line} />

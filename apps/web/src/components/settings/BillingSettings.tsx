@@ -25,7 +25,8 @@ import { useMemo, useState, type JSX, type ReactNode } from "react";
 
 import { type KnownMateFace, useMateFaceOf } from "~/zerops/mateFaces";
 import { cn } from "~/lib/utils";
-import { useAccountDataOptional, useDetailDemand } from "~/zerops/accountData";
+import { useAccountDataOptional } from "~/zerops/accountData";
+import { useBillingRead } from "~/zerops/settingsAhead";
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
@@ -36,13 +37,12 @@ import { ChartAxis } from "../ui/chart";
 import { EmptyState } from "../ui/empty";
 import { Failure } from "../ui/failure";
 import { List } from "../ui/list";
-import { Loading } from "../ui/loading";
+import { Loaded, Loading } from "../ui/loading";
 import { LogoTile } from "../ui/logo-tile";
 import { Meter } from "../ui/meter";
 import { MoneyRow } from "../ui/money";
 import { Row } from "../ui/row";
 import { ShareBar } from "../ui/share-bar";
-import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
 import { PAGE_BARS, SpendBars } from "../zerops/projects/ProjectSpend";
@@ -93,7 +93,7 @@ function OrganizationBillingPage({
   // page reads, and nothing is asked of the organization left behind.
   const account = useAccountDataOptional();
   const observed = account?.orgId === orgId ? orgId : null;
-  useDetailDemand(BILLING_READS, undefined, observed);
+  useBillingRead(observed);
   const billing = useAtomValue(organizationBillingAtom(orgId));
   const { addCredit } = useCreditOffers();
   // The person's "Try again": only the reads it names are asked again, a refusal among them too.
@@ -163,17 +163,6 @@ export function BillingPageView({
     </div>
   );
 }
-
-/**
- * What the page reads while it is drawn: the organization's record (verified or not), and its
- * spending by day and by month (the runway's rate), and its add-on charges.
- */
-const BILLING_READS = [
-  "organizationCredit",
-  "projectSpend",
-  "organizationMonthSpend",
-  "organizationAddonSpend",
-] as const;
 
 type Retried = "balance" | "spending";
 
@@ -304,7 +293,7 @@ function CreditCard({
               <Failure action={<TryAgain retry={retry} />} cause="Zerops didn't give the credit." />
             </div>
           ) : total === null ? (
-            <Skeleton className="my-1 h-8 w-48" />
+            <Loading className="w-10" height={40} label="Credit" shape="area" />
           ) : (
             <Figure held={!billing.live} usd={total} />
           )}
@@ -315,9 +304,7 @@ function CreditCard({
               render={<p />}
               variant="description"
             >
-              {line.kind === "reading" ? (
-                <Skeleton className="mt-1 h-3.5 w-64" />
-              ) : line.kind === "held" ? (
+              {line.kind === "reading" ? null : line.kind === "held" ? (
                 line.readAt === null ? (
                   "As Zerops last gave it"
                 ) : (
@@ -509,50 +496,50 @@ function SpendingSection({
             />
           </div>
         ) : (
-          <div className="grid gap-5 px-5 pt-4 pb-4">
-            <div className="grid min-w-0 gap-0.5">
-              {spending.kind === "read" ? (
-                <>
-                  <Figure usd={spending[period]} />
-                  <Text render={<p />} variant="description">
-                    {periodWords(period, spending)}
-                    {spending.readAt === null
-                      ? null
-                      : ` · as of ${asOfWords(spending.readAt, clock)}`}
-                  </Text>
-                  {/* Add-on charges are billed apart: the figure and the bars leave them out. */}
-                  {Math.abs(spending.addons[period]) >= 0.005 ? (
-                    <Text data-zerops-surface="billing-addons" render={<p />} variant="meta">
-                      {`and ${formatUsd(spending.addons[period])} for project add-ons (core, IPv4), billed apart`}
+          <Loaded
+            reading={spending.kind !== "read"}
+            standIn={
+              <Loading height={SPENDING_HEIGHT} label="What was spent from credit" shape="area" />
+            }
+          >
+            <div className="grid gap-5 px-5 pt-4 pb-4">
+              <div className="grid min-w-0 gap-0.5">
+                {spending.kind !== "read" ? null : (
+                  <>
+                    <Figure usd={spending[period]} />
+                    <Text render={<p />} variant="description">
+                      {periodWords(period, spending)}
+                      {spending.readAt === null
+                        ? null
+                        : ` · as of ${asOfWords(spending.readAt, clock)}`}
                     </Text>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <Skeleton className="my-1 h-8 w-40" />
-                  <Skeleton className="mt-1 h-3.5 w-56" />
-                </>
-              )}
+                    {/* Add-on charges are billed apart: the figure and the bars leave them out. */}
+                    {Math.abs(spending.addons[period]) >= 0.005 ? (
+                      <Text data-zerops-surface="billing-addons" render={<p />} variant="meta">
+                        {`and ${formatUsd(spending.addons[period])} for project add-ons (core, IPv4), billed apart`}
+                      </Text>
+                    ) : null}
+                  </>
+                )}
+              </div>
+              <figure className="m-0 grid gap-2">
+                {series === null || spending.kind !== "read" ? null : (
+                  <>
+                    <div className="relative">
+                      <SpendBars geometry={PAGE_BARS} series={series} />
+                      <AverageLine averageUsd={spending.perDay} maxUsd={series.maxUsd} />
+                    </div>
+                    <ChartAxis
+                      labels={[
+                        spending.days[0] === undefined ? "30 days ago" : dayName(spending.days[0]),
+                        "Today",
+                      ]}
+                    />
+                  </>
+                )}
+              </figure>
             </div>
-            <figure className="m-0 grid gap-2">
-              {series === null || spending.kind !== "read" ? (
-                <Skeleton className="w-full" style={{ height: PAGE_BARS.height }} />
-              ) : (
-                <>
-                  <div className="relative">
-                    <SpendBars geometry={PAGE_BARS} series={series} />
-                    <AverageLine averageUsd={spending.perDay} maxUsd={series.maxUsd} />
-                  </div>
-                  <ChartAxis
-                    labels={[
-                      spending.days[0] === undefined ? "30 days ago" : dayName(spending.days[0]),
-                      "Today",
-                    ]}
-                  />
-                </>
-              )}
-            </figure>
-          </div>
+          </Loaded>
         )}
       </Card>
     </SettingsGroup>
@@ -587,6 +574,9 @@ function AverageLine({
 /** The gap the bars keep between a day's two segments, which their height leaves out. */
 const BAR_SEGMENT_GAP = 2;
 
+/** What the card holds once read, a line of add-ons with it: figure, two lines, bars and their days. */
+const SPENDING_HEIGHT = 82 + 20 + PAGE_BARS.height + 24;
+
 /** Projects listed before "Show all": the ones that cost most this month. */
 const PROJECTS_SHOWN = 8;
 
@@ -596,7 +586,7 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
     return (
       <SettingsGroup bare title="By project">
         <Card size="rows">
-          <Loading count={3} label="What each project cost" shape="rows" />
+          <Loading height={240} label="What each project cost" shape="area" />
         </Card>
       </SettingsGroup>
     );

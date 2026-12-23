@@ -35,7 +35,6 @@ import { List } from "../ui/list";
 import { Loading } from "../ui/loading";
 import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
-import { Skeleton } from "../ui/skeleton";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
 import { MateFace, PersonAvatar } from "../zerops/primitives";
@@ -196,30 +195,6 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
   );
 }
 
-/** The feed's shape while its first page is read: a day's heading over a card of entries. */
-function FeedStandIn() {
-  return (
-    <Loading label="The organization's activity">
-      <div className="grid gap-3">
-        <Skeleton className="h-5 w-24" />
-        <Card>
-          <List>
-            {STAND_INS.map((key) => (
-              <div className="flex h-14 items-center gap-3 px-5" key={key}>
-                <Skeleton className="size-8 shrink-0" shape="pill" />
-                <Skeleton className="h-3 w-2/5" />
-                <Skeleton className="ms-auto h-3 w-14" />
-              </div>
-            ))}
-          </List>
-        </Card>
-      </div>
-    </Loading>
-  );
-}
-
-const STAND_INS = ["a", "b", "c", "d", "e"] as const;
-
 export function ActivityPagesView({
   pages,
   names,
@@ -244,7 +219,9 @@ export function ActivityPagesView({
   return (
     <div className="grid gap-12" id="activity" ref={targetRef} tabIndex={-1}>
       {tail.kind === "reading" && tail.first ? (
-        <FeedStandIn />
+        <Card>
+          <Loading height={480} label="The organization's activity" shape="area" />
+        </Card>
       ) : tail.kind === "withheld" && nothing ? (
         <Card>
           <EmptyState>Only the organization's owners and admins see its activity.</EmptyState>
