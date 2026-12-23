@@ -503,6 +503,42 @@
     "./openLiterals": {
       "types": "./src/openLiterals.ts",
       "import": "./src/openLiterals.ts"
+    },
+    "./design/model": {
+      "types": "./src/design/model.ts",
+      "import": "./src/design/model.ts"
+    },
+    "./design/format": {
+      "types": "./src/design/format.ts",
+      "import": "./src/design/format.ts"
+    },
+    "./design/tree": {
+      "types": "./src/design/tree.ts",
+      "import": "./src/design/tree.ts"
+    },
+    "./design/edit": {
+      "types": "./src/design/edit.ts",
+      "import": "./src/design/edit.ts"
+    },
+    "./design/compose": {
+      "types": "./src/design/compose.ts",
+      "import": "./src/design/compose.ts"
+    },
+    "./design/parts": {
+      "types": "./src/design/parts.ts",
+      "import": "./src/design/parts.ts"
+    },
+    "./design/tokens": {
+      "types": "./src/design/tokens.ts",
+      "import": "./src/design/tokens.ts"
+    },
+    "./design/styles": {
+      "types": "./src/design/styles.ts",
+      "import": "./src/design/styles.ts"
+    },
+    "./design/guide": {
+      "types": "./src/design/guide.ts",
+      "import": "./src/design/guide.ts"
     }
   },
   "scripts": {
@@ -513,6 +549,8 @@
     "@noble/hashes": "catalog:",
     "@t3tools/contracts": "workspace:*",
     "effect": "catalog:",
+    "parse5": "8.1.1",
+    "tailwind-merge": "^3.6.0",
     "yaml": "catalog:"
   },
   "devDependencies": {

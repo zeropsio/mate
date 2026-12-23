@@ -1,0 +1,540 @@
+/** Reads a screen's file as a tree whose every node knows its place in the text. */
+import { parse, type DefaultTreeAdapterTypes } from "parse5";
+
+import type { NodeId, ScreenHead, ScreenNode, ScreenTree, TextRange } from "./model.ts";
+
+type Element = DefaultTreeAdapterTypes.Element;
+type ChildNode = DefaultTreeAdapterTypes.ChildNode;
+type ParentNode = DefaultTreeAdapterTypes.ParentNode;
+
+/** The width a screen has when its file names none: a desktop page. */
+export const DEFAULT_SCREEN_WIDTH = 1440;
+
+/** Elements that draw nothing on the page: they are the file's, never a node of its tree. */
+const UNDRAWN = new Set([
+  "script",
+  "style",
+  "link",
+  "meta",
+  "title",
+  "base",
+  "template",
+  "noscript",
+]);
+
+/** Elements HTML closes by themselves. */
+export const VOID_ELEMENTS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "source",
+  "track",
+  "wbr",
+]);
+
+/** A screen read with what the edits and the page need beside the tree: each node's parsed element. */
+export interface ScreenSource {
+  readonly tree: ScreenTree;
+  readonly elements: ReadonlyMap<NodeId, Element>;
+  /** Where each attribute of a node stands in the text, by its lower-case name. */
+  readonly attributeRanges: ReadonlyMap<NodeId, ReadonlyMap<string, TextRange>>;
+  /** Whether the body is the file's own `<body>` tag or one HTML assumes around the content. */
+  readonly bodyWritten: boolean;
+  readonly document: DefaultTreeAdapterTypes.Document;
+}
+
+export const isElement = (node: ChildNode | ParentNode): node is Element => "tagName" in node;
+
+/** Never throws: HTML has no wrong text. The same text always reads as the same ids. */
+export const readScreen = (text: string): ScreenTree => readScreenSource(text).tree;
+
+/**
+ * The tree, built so that every node maps to bytes the file has. An element HTML invents or moves
+ * (`tbody`, a `p` closed by the `div` inside it, a clone of a mis-nested `<b>`) has no node; its
+ * children hang on the nearest ancestor that has one.
+ */
+export const readScreenSource = (text: string): ScreenSource => {
+  const document = parse(text, { sourceCodeLocationInfo: true });
+  const html = document.childNodes.find(isElement);
+  const body = html?.childNodes.find(
+    (node): node is Element => isElement(node) && node.tagName === "body",
+  );
+
+  const nodes = new Map<NodeId, ScreenNode>();
+  const elements = new Map<NodeId, Element>();
+  const attributeRanges = new Map<NodeId, ReadonlyMap<string, TextRange>>();
+  const children = new Map<NodeId, NodeId[]>();
+  let next = 0;
+
+  const bodyLocation = body?.sourceCodeLocation;
+  const bodyWritten =
+    bodyLocation?.startTag !== undefined &&
+    startsTag(text, bodyLocation.startTag.startOffset, "body");
+  const bodyRange =
+    bodyWritten && bodyLocation
+      ? elementRange(text, body!, bodyLocation)
+      : assumedBodyRange(text, body);
+  const bodyId = `n${next++}`;
+  children.set(bodyId, []);
+  const bodyNode = {
+    id: bodyId,
+    tag: "body",
+    parent: null,
+    attributes: body ? attributesOf(body) : new Map<string, string>(),
+    range: bodyRange.range,
+    startTag: bodyRange.startTag,
+    endTag: bodyRange.endTag,
+  };
+  if (body) elements.set(bodyId, body);
+  if (bodyWritten && bodyLocation)
+    attributeRanges.set(bodyId, attributeRangesOf(body!, bodyLocation));
+
+  /** The content of a node, where its children must stand. */
+  const contentOf = (node: { startTag: TextRange; endTag: TextRange | null; range: TextRange }) =>
+    [node.startTag[1], node.endTag ? node.endTag[0] : node.range[1]] as const;
+
+  const visit = (
+    parentNode: ParentNode,
+    parent: { id: NodeId; content: readonly [number, number]; lastEnd: { value: number } },
+  ) => {
+    for (const child of parentNode.childNodes) {
+      if (!isElement(child) || UNDRAWN.has(child.tagName)) continue;
+      const location = child.sourceCodeLocation;
+      const placed =
+        location?.startTag !== undefined &&
+        startsTag(text, location.startTag.startOffset, child.tagName) &&
+        location.startOffset >= parent.content[0] &&
+        location.startOffset >= parent.lastEnd.value;
+      if (!placed || !location) {
+        visit(child, parent);
+        continue;
+      }
+      const ranges = clampedRange(text, elementRange(text, child, location), parent.content[1]);
+      if (ranges.range[1] > parent.content[1]) {
+        visit(child, parent);
+        continue;
+      }
+      const id = `n${next++}`;
+      parent.lastEnd.value = ranges.range[1];
+      children.get(parent.id)!.push(id);
+      children.set(id, []);
+      elements.set(id, child);
+      attributeRanges.set(id, attributeRangesOf(child, location));
+      nodes.set(id, {
+        id,
+        tag: child.tagName,
+        parent: parent.id,
+        children: children.get(id)!,
+        attributes: attributesOf(child),
+        text: wordsOf(child),
+        typable: typable(child),
+        label: "",
+        ...ranges,
+      });
+      visit(child, { id, content: contentOf(ranges), lastEnd: { value: ranges.startTag[1] } });
+    }
+  };
+
+  if (body) {
+    visit(body, {
+      id: bodyId,
+      content: contentOf(bodyRange),
+      lastEnd: { value: bodyRange.startTag[1] },
+    });
+  }
+  nodes.set(bodyId, {
+    ...bodyNode,
+    children: children.get(bodyId)!,
+    text: body ? wordsOf(body) : null,
+    typable: body ? typable(body) : true,
+    label: "body",
+  });
+
+  // Labels last: a part's label reads its own attributes, a text's its words.
+  const labelled = new Map<NodeId, ScreenNode>();
+  // Reading order: the body first, then every node as its start tag stands in the text.
+  const ordered = [...nodes.values()].toSorted(
+    (a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)),
+  );
+  for (const node of ordered) {
+    labelled.set(node.id, node.id === bodyId ? node : { ...node, label: labelOf(node) });
+  }
+
+  return {
+    tree: { head: readHead(document), body: bodyId, nodes: labelled },
+    elements,
+    attributeRanges,
+    bodyWritten,
+    document,
+  };
+};
+
+const startsTag = (text: string, offset: number, tag: string) =>
+  text.charCodeAt(offset) === 60 /* < */ &&
+  text.slice(offset + 1, offset + 1 + tag.length).toLowerCase() === tag.toLowerCase() &&
+  /[\s/>]/.test(text.charAt(offset + 1 + tag.length) || ">");
+
+const elementRange = (
+  text: string,
+  element: Element,
+  location: NonNullable<Element["sourceCodeLocation"]>,
+): { range: TextRange; startTag: TextRange; endTag: TextRange | null } => {
+  const startTag: TextRange = [location.startTag!.startOffset, location.startTag!.endOffset];
+  const written = location.endTag;
+  if (written && startsEndTag(text, written.startOffset, element.tagName)) {
+    const endTag: TextRange = [written.startOffset, written.endOffset];
+    return { range: [startTag[0], endTag[1]], startTag, endTag };
+  }
+  if (VOID_ELEMENTS.has(element.tagName) || text.charAt(startTag[1] - 2) === "/") {
+    return { range: startTag, startTag, endTag: null };
+  }
+  // The file leaves the end out (`<li>one<li>two`): the element ends where its last word does.
+  let end = Math.max(location.endOffset ?? startTag[1], startTag[1]);
+  while (end > startTag[1] && /\s/.test(text.charAt(end - 1))) end--;
+  return { range: [startTag[0], end], startTag, endTag: null };
+};
+
+/** An element whose end the file leaves out ends, at the latest, where its parent's content does. */
+const clampedRange = (
+  text: string,
+  ranges: { range: TextRange; startTag: TextRange; endTag: TextRange | null },
+  limit: number,
+): { range: TextRange; startTag: TextRange; endTag: TextRange | null } => {
+  if (ranges.endTag !== null || ranges.range[1] <= limit || ranges.startTag[1] > limit)
+    return ranges;
+  let end = limit;
+  while (end > ranges.startTag[1] && /\s/.test(text.charAt(end - 1))) end--;
+  return { ...ranges, range: [ranges.range[0], end] };
+};
+
+const startsEndTag = (text: string, offset: number, tag: string) =>
+  text.slice(offset, offset + 2) === "</" &&
+  text.slice(offset + 2, offset + 2 + tag.length).toLowerCase() === tag.toLowerCase();
+
+/** A body the file does not write stands around its content: from its first byte to its last. */
+const assumedBodyRange = (
+  text: string,
+  body: Element | undefined,
+): { range: TextRange; startTag: TextRange; endTag: TextRange | null } => {
+  let from = Number.POSITIVE_INFINITY;
+  let to = 0;
+  for (const child of body?.childNodes ?? []) {
+    const location = child.sourceCodeLocation;
+    if (!location) continue;
+    if (isElement(child) && UNDRAWN.has(child.tagName) && from === Number.POSITIVE_INFINITY)
+      continue;
+    if (!isElement(child) && child.nodeName === "#text" && from === Number.POSITIVE_INFINITY) {
+      const leading = text.slice(location.startOffset, location.endOffset);
+      const words = leading.search(/\S/);
+      if (words < 0) continue;
+      from = location.startOffset + words;
+    }
+    from = Math.min(from, location.startOffset);
+    to = Math.max(to, location.endOffset);
+  }
+  if (from === Number.POSITIVE_INFINITY) {
+    let end = text.length;
+    while (end > 0 && /\s/.test(text.charAt(end - 1))) end--;
+    return { range: [end, end], startTag: [end, end], endTag: null };
+  }
+  while (to > from && /\s/.test(text.charAt(to - 1))) to--;
+  return { range: [from, to], startTag: [from, from], endTag: null };
+};
+
+const attributesOf = (element: Element): ReadonlyMap<string, string> =>
+  new Map(element.attrs.map((attribute) => [qualifiedName(attribute), attribute.value]));
+
+const qualifiedName = (attribute: Element["attrs"][number]) =>
+  attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name;
+
+const attributeRangesOf = (
+  element: Element,
+  location: NonNullable<Element["sourceCodeLocation"]>,
+): ReadonlyMap<string, TextRange> => {
+  const ranges = new Map<string, TextRange>();
+  for (const [name, at] of Object.entries(location.attrs ?? {})) {
+    ranges.set(name.toLowerCase(), [at.startOffset, at.endOffset]);
+  }
+  for (const attribute of element.attrs) {
+    const name = qualifiedName(attribute);
+    const lower = name.toLowerCase();
+    if (lower !== name && ranges.has(lower) && !ranges.has(name))
+      ranges.set(name, ranges.get(lower)!);
+  }
+  return ranges;
+};
+
+/**
+ * Its words when it holds only text (and line breaks, read as `\n`). Runs of white space read as
+ * one space, as the page shows them.
+ */
+export const wordsOf = (element: Element): string | null => {
+  let words = "";
+  for (const child of element.childNodes) {
+    if (child.nodeName === "#text") {
+      words += (child as DefaultTreeAdapterTypes.TextNode).value.replace(/\s+/g, " ");
+    } else if (isElement(child)) {
+      if (child.tagName !== "br") return null;
+      words += "\n";
+    }
+  }
+  const lines = words.split("\n").map((line) => line.trim());
+  const joined = lines.join("\n").trim();
+  return joined === "" ? null : joined;
+};
+
+/** The elements words are written in: a typable element holds only these, words and `<br>`. */
+export const INLINE_ELEMENTS = new Set([
+  "em",
+  "strong",
+  "b",
+  "i",
+  "u",
+  "s",
+  "span",
+  "a",
+  "code",
+  "small",
+  "mark",
+  "sub",
+  "sup",
+]);
+
+const typable = (element: Element): boolean =>
+  !element.tagName.startsWith("x-") &&
+  !VOID_ELEMENTS.has(element.tagName) &&
+  element.childNodes.every(
+    (child) =>
+      !isElement(child) ||
+      child.tagName === "br" ||
+      (INLINE_ELEMENTS.has(child.tagName) && typable(child)),
+  );
+
+const labelOf = (node: ScreenNode): string => {
+  const named = node.attributes.get("data-name")?.trim();
+  if (named) return named;
+  if (node.tag.startsWith("x-")) return node.tag.slice(2);
+  if (node.text) {
+    const line = node.text.replace(/\n/g, " ");
+    return line.length > 40 ? `${line.slice(0, 39).trimEnd()}…` : line;
+  }
+  return node.tag;
+};
+
+const readHead = (document: DefaultTreeAdapterTypes.Document): ScreenHead => {
+  let title: string | null = null;
+  let viewport: string | null = null;
+  const find = (parent: ParentNode) => {
+    for (const child of parent.childNodes) {
+      if (!isElement(child)) continue;
+      if (child.tagName === "svg" || child.tagName === "math") continue;
+      if (title === null && child.tagName === "title") {
+        title = child.childNodes
+          .map((node) =>
+            node.nodeName === "#text" ? (node as DefaultTreeAdapterTypes.TextNode).value : "",
+          )
+          .join("")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+      if (
+        viewport === null &&
+        child.tagName === "meta" &&
+        child.attrs.some(
+          (attribute) => attribute.name === "name" && attribute.value.toLowerCase() === "viewport",
+        )
+      ) {
+        viewport = child.attrs.find((attribute) => attribute.name === "content")?.value ?? "";
+      }
+      find(child);
+    }
+  };
+  find(document);
+  const size = readViewport(viewport ?? "");
+  return { title: title ?? "", width: size.width ?? DEFAULT_SCREEN_WIDTH, height: size.height };
+};
+
+/** `width=1440, height=900`: the numbers it names; `device-width` and the like name none. */
+export const readViewport = (content: string): { width: number | null; height: number | null } => {
+  const value = (key: string) => {
+    const match = new RegExp(`(?:^|[,;\\s])${key}\\s*=\\s*(\\d+(?:\\.\\d+)?)`, "i").exec(content);
+    if (!match) return null;
+    const number = Math.round(Number(match[1]));
+    return number > 0 ? number : null;
+  };
+  return { width: value("width"), height: value("height") };
+};
+
+/**
+ * The same elements in a later text of the screen: a selection stands while an agent writes around
+ * it. An element that is gone has no answer; none is guessed.
+ */
+export const followNodes = (
+  before: ScreenTree,
+  after: ScreenTree,
+  nodes: ReadonlyArray<NodeId>,
+): ReadonlyMap<NodeId, NodeId> => followTrees(before, after, nodes);
+
+/** The element's own text in the file, indented as its first line stands. */
+export const nodeSource = (text: string, tree: ScreenTree, node: NodeId): string => {
+  const found = tree.nodes.get(node);
+  if (!found) return "";
+  const lineStart = text.lastIndexOf("\n", found.range[0] - 1) + 1;
+  const before = text.slice(lineStart, found.range[0]);
+  const indent = /^\s*$/.test(before) ? before : "";
+  return indent + text.slice(found.range[0], found.range[1]);
+};
+
+/** The lines it stands on, from 1, for a message to an agent. */
+export const nodeLines = (
+  text: string,
+  tree: ScreenTree,
+  node: NodeId,
+): readonly [first: number, last: number] => {
+  const found = tree.nodes.get(node);
+  if (!found) return [0, 0];
+  const first = lineOf(text, found.range[0]);
+  const last = lineOf(text, Math.max(found.range[0], found.range[1] - 1));
+  return [first, last];
+};
+
+const lineOf = (text: string, offset: number) => {
+  let line = 1;
+  let at = text.indexOf("\n");
+  while (at !== -1 && at < offset) {
+    line++;
+    at = text.indexOf("\n", at + 1);
+  }
+  return line;
+};
+
+/** What an element is, for finding it again: its tag, its attributes and its words. */
+const keyOf = (node: ScreenNode) =>
+  `${node.tag}\u0000${[...node.attributes]
+    .map(([name, value]) => `${name}=${value}`)
+    .toSorted()
+    .join("\u0001")}\u0000${node.text ?? ""}`;
+
+/**
+ * Pairs equal keys of two sequences in order, as patience diff does: the common ends first, then
+ * keys that stand once on each side as anchors (their longest run in order), then the gaps
+ * between anchors the same way.
+ */
+const matchKeys = (
+  a: ReadonlyArray<string>,
+  b: ReadonlyArray<string>,
+  out: Map<number, number>,
+  range: { aFrom: number; aTo: number; bFrom: number; bTo: number },
+) => {
+  let { aFrom, aTo, bFrom, bTo } = range;
+  while (aFrom < aTo && bFrom < bTo && a[aFrom] === b[bFrom]) out.set(aFrom++, bFrom++);
+  while (aFrom < aTo && bFrom < bTo && a[aTo - 1] === b[bTo - 1]) out.set(--aTo, --bTo);
+  if (aFrom >= aTo || bFrom >= bTo) return;
+  const count = (keys: ReadonlyArray<string>, from: number, to: number) => {
+    const seen = new Map<string, number>();
+    for (let index = from; index < to; index++) {
+      const key = keys[index]!;
+      seen.set(key, seen.has(key) ? -1 : index);
+    }
+    return seen;
+  };
+  const inA = count(a, aFrom, aTo);
+  const inB = count(b, bFrom, bTo);
+  const candidates: Array<[number, number]> = [];
+  for (const [key, at] of inA) {
+    const there = inB.get(key);
+    if (at >= 0 && there !== undefined && there >= 0) candidates.push([at, there]);
+  }
+  candidates.sort((x, y) => x[0] - y[0]);
+  // The longest run whose places in b rise too.
+  const tails: number[] = [];
+  const previous: number[] = [];
+  for (let index = 0; index < candidates.length; index++) {
+    const value = candidates[index]![1];
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (candidates[tails[middle]!]![1] < value) low = middle + 1;
+      else high = middle;
+    }
+    previous[index] = low > 0 ? tails[low - 1]! : -1;
+    tails[low] = index;
+  }
+  const anchors: Array<[number, number]> = [];
+  for (let at = tails.at(-1) ?? -1; at >= 0; at = previous[at]!) anchors.unshift(candidates[at]!);
+  if (anchors.length === 0) return;
+  let lastA = aFrom;
+  let lastB = bFrom;
+  for (const [atA, atB] of anchors) {
+    matchKeys(a, b, out, { aFrom: lastA, aTo: atA, bFrom: lastB, bTo: atB });
+    out.set(atA, atB);
+    lastA = atA + 1;
+    lastB = atB + 1;
+  }
+  matchKeys(a, b, out, { aFrom: lastA, aTo, bFrom: lastB, bTo });
+};
+
+const followTrees = (
+  before: ScreenTree,
+  after: ScreenTree,
+  nodes: ReadonlyArray<NodeId>,
+): ReadonlyMap<NodeId, NodeId> => {
+  const a = [...before.nodes.values()];
+  const b = [...after.nodes.values()];
+  const pairs = new Map<number, number>([[0, 0]]);
+  matchKeys(a.map(keyOf), b.map(keyOf), pairs, {
+    aFrom: 1,
+    aTo: a.length,
+    bFrom: 1,
+    bTo: b.length,
+  });
+  const indexOfA = new Map(a.map((node, index) => [node.id, index]));
+  const matchedB = new Set(pairs.values());
+  const mapped = (id: NodeId | null) => {
+    if (id === null) return null;
+    const at = pairs.get(indexOfA.get(id)!);
+    return at === undefined ? null : b[at]!.id;
+  };
+
+  const found = new Map<NodeId, NodeId>();
+  for (const id of nodes) {
+    const index = indexOfA.get(id);
+    if (index === undefined) continue;
+    const exact = pairs.get(index);
+    if (exact !== undefined) {
+      found.set(id, b[exact]!.id);
+      continue;
+    }
+    // Changed in place (its class, its words): the one element of its tag and parent between the
+    // same two neighbours, or the one at the same place among as many such elements. Else none.
+    let lowA = index - 1;
+    while (lowA > 0 && !pairs.has(lowA)) lowA--;
+    let highA = index + 1;
+    while (highA < a.length && !pairs.has(highA)) highA++;
+    const lowB = pairs.get(lowA)!;
+    const highB = highA < a.length ? pairs.get(highA)! : b.length;
+    const node = a[index]!;
+    const parent = mapped(node.parent);
+    if (parent === null) continue;
+    const alike = (candidate: ScreenNode) => candidate.tag === node.tag;
+    const fromA = a
+      .slice(lowA + 1, highA)
+      .filter((candidate) => alike(candidate) && mapped(candidate.parent) === parent);
+    const fromB = b
+      .slice(lowB + 1, highB)
+      .map((candidate, offset) => ({ candidate, at: lowB + 1 + offset }))
+      .filter(
+        ({ candidate, at }) => !matchedB.has(at) && alike(candidate) && candidate.parent === parent,
+      );
+    if (fromA.length === fromB.length) found.set(id, fromB[fromA.indexOf(node)]!.candidate.id);
+  }
+  return found;
+};

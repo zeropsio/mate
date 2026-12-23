@@ -55,6 +55,7 @@
     "@effect/vitest": "catalog:",
     "@puppeteer/browsers": "3.3.3",
     "@rolldown/plugin-babel": "^0.3.2",
+    "@tailwindcss/browser": "4.3.3",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/router-plugin": "^1.161.0",
     "@types/babel__core": "^7.20.5",

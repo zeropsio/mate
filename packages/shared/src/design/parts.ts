@@ -1,0 +1,271 @@
+/**
+ * Components, in the web's own words. `parts/button.html` holds one `<template>`: its attributes
+ * are the component's props, its `<slot>`s what an instance fills. `<x-button variant="ghost">`
+ * is an instance; its own `class` and `style` land on the component's root.
+ */
+import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
+
+import { PARTS_FOLDER } from "./format.ts";
+import type { DesignPart, PartProp } from "./model.ts";
+import { isElement } from "./tree.ts";
+
+type Element = DefaultTreeAdapterTypes.Element;
+type ChildNode = DefaultTreeAdapterTypes.ChildNode;
+type ParentNode = DefaultTreeAdapterTypes.ParentNode;
+type TextNode = DefaultTreeAdapterTypes.TextNode;
+
+/** An instance's tag names its part: `x-button` is `parts/button.html`. */
+export const INSTANCE_PREFIX = "x-";
+
+export const partNameOf = (tag: string): string | null =>
+  tag.startsWith(INSTANCE_PREFIX) && tag.length > INSTANCE_PREFIX.length
+    ? tag.slice(INSTANCE_PREFIX.length)
+    : null;
+
+export const partFileOf = (name: string): string => `${PARTS_FOLDER}${name}.html`;
+
+const nameOfFile = (file: string) =>
+  file
+    .slice(file.lastIndexOf("/") + 1)
+    .replace(/\.html?$/i, "")
+    .toLowerCase();
+
+/** The `<template>` a part's file holds; a file without one is read as if its whole text stood in one. */
+const templateOf = (text: string): { attrs: Element["attrs"]; content: ParentNode } => {
+  const fragment = parseFragment(text);
+  const find = (parent: ParentNode): Element | null => {
+    for (const child of parent.childNodes) {
+      if (!isElement(child)) continue;
+      if (child.tagName === "template") return child;
+      const inner = find(child);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const template = find(fragment);
+  if (!template) return { attrs: [], content: fragment };
+  return { attrs: template.attrs, content: (template as DefaultTreeAdapterTypes.Template).content };
+};
+
+/** `solid | ghost` lists choices, the first the default; any other value is free text and its default. */
+const propOf = (name: string, value: string): PartProp => {
+  const choices = value.includes("|")
+    ? value
+        .split("|")
+        .map((choice) => choice.trim())
+        .filter((choice) => choice !== "")
+    : [];
+  return choices.length > 1
+    ? { name, choices, fallback: choices[0]! }
+    : { name, choices: null, fallback: value.trim() };
+};
+
+const slotsOf = (parent: ParentNode, into: Set<string>) => {
+  for (const child of parent.childNodes) {
+    if (!isElement(child)) continue;
+    if (child.tagName === "slot") into.add(child.attrs.find((a) => a.name === "name")?.value ?? "");
+    slotsOf(child, into);
+  }
+  return into;
+};
+
+export const readPart = (file: string, text: string): DesignPart => {
+  const template = templateOf(text);
+  return {
+    name: nameOfFile(file),
+    file,
+    props: template.attrs.map((attribute) => propOf(attribute.name, attribute.value)),
+    slots: [...slotsOf(template.content, new Set())],
+  };
+};
+
+/** Turns a selected element's source into a new part file and the instance that takes its place. */
+export const makePart = (
+  name: string,
+  source: string,
+): { readonly file: string; readonly text: string; readonly instance: string } => {
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "part";
+  const body = dedent(source.trim() === "" ? "" : source.replace(/^\s*\n/, "").trimEnd())
+    .split("\n")
+    .map((line) => (line === "" ? line : `  ${line}`))
+    .join("\n");
+  return {
+    file: partFileOf(slug),
+    text: `<template>\n${body}\n</template>\n`,
+    instance: `<${INSTANCE_PREFIX}${slug}></${INSTANCE_PREFIX}${slug}>`,
+  };
+};
+
+/** Takes the indentation every line shares away; the first line counts as it stands. */
+export const dedent = (text: string): string => {
+  const lines = text.split("\n");
+  const indents = lines
+    .filter((line) => line.trim() !== "")
+    .map((line) => /^[ \t]*/.exec(line)![0].length);
+  const common = indents.length > 0 ? Math.min(...indents) : 0;
+  return lines
+    .map((line) => line.slice(Math.min(common, /^[ \t]*/.exec(line)![0].length)))
+    .join("\n");
+};
+
+const attribute = (element: Element, name: string) =>
+  element.attrs.find((candidate) => candidate.name === name)?.value;
+
+const setAttribute = (element: Element, name: string, value: string) => {
+  const found = element.attrs.find((candidate) => candidate.name === name);
+  if (found) found.value = value;
+  else element.attrs.push({ name, value });
+};
+
+/** A copy of parse5 nodes that shares nothing with them. */
+const cloneNode = <T extends ChildNode>(node: T, parent: ParentNode | null): T => {
+  if (node.nodeName === "#text") {
+    return { ...(node as TextNode), parentNode: parent } as T;
+  }
+  if (node.nodeName === "#comment") {
+    return { ...node, parentNode: parent } as T;
+  }
+  const element = node as Element;
+  const copy: Element = {
+    ...element,
+    attrs: element.attrs.map((a) => ({ ...a })),
+    parentNode: parent,
+    childNodes: [],
+  };
+  copy.childNodes = element.childNodes.map((child) => cloneNode(child, copy));
+  if (element.tagName === "template") {
+    const content = (element as DefaultTreeAdapterTypes.Template).content;
+    const fragment: DefaultTreeAdapterTypes.DocumentFragment = {
+      ...content,
+      childNodes: [],
+    };
+    fragment.childNodes = content.childNodes.map((child) => cloneNode(child, fragment));
+    (copy as DefaultTreeAdapterTypes.Template).content = fragment;
+  }
+  return copy as T;
+};
+
+const fillProps = (text: string, props: ReadonlyMap<string, string>) =>
+  props.size === 0
+    ? text
+    : text.replace(
+        /\{([a-z0-9_-]+)\}/gi,
+        (whole, name: string) => props.get(name.toLowerCase()) ?? whole,
+      );
+
+/** What an instance draws, before any part inside it is put in. */
+export interface Expansion {
+  /** Its nodes, in place of the instance. */
+  readonly nodes: ReadonlyArray<ChildNode>;
+  /** The instance's own children, moved into the slots they fill: they belong to the screen, not the part. */
+  readonly slotted: ReadonlySet<ChildNode>;
+}
+
+/**
+ * Puts an instance's part in its place: props filled, slots filled with the instance's children
+ * (or the slot's own fallback), the instance's `class` and `style` on the part's root.
+ */
+export const expandInstance = (instance: Element, partText: string): Expansion => {
+  const template = templateOf(partText);
+  const props = new Map<string, string>();
+  for (const prop of template.attrs.map((a) => propOf(a.name, a.value))) {
+    props.set(prop.name, attribute(instance, prop.name) ?? prop.fallback);
+  }
+
+  const byslot = new Map<string, ChildNode[]>();
+  for (const child of instance.childNodes) {
+    const name = isElement(child) ? (attribute(child, "slot") ?? "") : "";
+    byslot.set(name, [...(byslot.get(name) ?? []), child]);
+  }
+  const filled = (name: string) =>
+    (byslot.get(name) ?? []).some(
+      (node) =>
+        isElement(node) || (node.nodeName === "#text" && (node as TextNode).value.trim() !== ""),
+    );
+
+  const slotted = new Set<ChildNode>();
+  const fill = (parent: ParentNode) => {
+    const next: ChildNode[] = [];
+    for (const child of parent.childNodes) {
+      if (child.nodeName === "#text") {
+        (child as TextNode).value = fillProps((child as TextNode).value, props);
+        next.push(child);
+        continue;
+      }
+      if (!isElement(child)) {
+        next.push(child);
+        continue;
+      }
+      for (const a of child.attrs) a.value = fillProps(a.value, props);
+      if (child.tagName === "slot") {
+        const name = attribute(child, "name") ?? "";
+        if (filled(name)) {
+          for (const node of byslot.get(name) ?? []) {
+            node.parentNode = parent;
+            slotted.add(node);
+            next.push(node);
+          }
+        } else {
+          fill(child);
+          for (const node of child.childNodes) {
+            node.parentNode = parent;
+            next.push(node);
+          }
+        }
+        continue;
+      }
+      fill(child);
+      next.push(child);
+    }
+    parent.childNodes = next;
+  };
+
+  const holder: DefaultTreeAdapterTypes.DocumentFragment = {
+    nodeName: "#document-fragment",
+    childNodes: [],
+  };
+  holder.childNodes = template.content.childNodes.map((child) => cloneNode(child, holder));
+  fill(holder);
+
+  const root = holder.childNodes.find(isElement);
+  if (root) {
+    const own = attribute(instance, "class")?.trim();
+    if (own)
+      setAttribute(
+        root,
+        "class",
+        [attribute(root, "class")?.trim(), own].filter(Boolean).join(" "),
+      );
+    const style = attribute(instance, "style")?.trim();
+    if (style) {
+      const base = attribute(root, "style")?.trim().replace(/;?$/, ";");
+      setAttribute(root, "style", base ? `${base} ${style}` : style);
+    }
+  }
+  return { nodes: holder.childNodes, slotted };
+};
+
+/** An instance's source as plain elements, its part's look kept: Detach. */
+export const detachInstance = (instance: string, parts: ReadonlyMap<string, string>): string => {
+  const element = parseFragment(instance).childNodes.find(isElement);
+  const name = element ? partNameOf(element.tagName) : null;
+  const partText = name ? parts.get(partFileOf(name)) : undefined;
+  if (!element || partText === undefined) return instance;
+  const indent = /^[ \t]*/.exec(instance)![0];
+  const holder: DefaultTreeAdapterTypes.DocumentFragment = {
+    nodeName: "#document-fragment",
+    childNodes: [...expandInstance(element, partText).nodes],
+  };
+  return dedent(
+    serialize(holder)
+      .replace(/^\s*\n/, "")
+      .trimEnd(),
+  )
+    .split("\n")
+    .map((line, index) => (index === 0 || line !== "" ? `${indent}${line}` : line))
+    .join("\n");
+};

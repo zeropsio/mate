@@ -1,0 +1,69 @@
+import { expect, it } from "vite-plus/test";
+
+import { composeScreen } from "./compose.ts";
+
+const parts = new Map([
+  [
+    "parts/button.html",
+    `<template variant="solid | ghost" label="Save">\n  <button class="rounded" data-variant="{variant}"><slot name="icon"></slot><slot>{label}</slot></button>\n</template>`,
+  ],
+  [
+    "parts/card.html",
+    `<template title="Card"><section><h2>{title}</h2><slot></slot><x-button></x-button></section></template>`,
+  ],
+  ["parts/loop.html", `<template><div><x-loop></x-loop></div></template>`],
+]);
+
+const compose = (text: string, theme: string | null = null) =>
+  composeScreen({
+    text,
+    theme,
+    parts,
+    assetUrl: (file) => `/files/${file}`,
+    tailwindUrl: "/tailwind.js",
+    marked: true,
+  });
+
+// witness: packages/shared/src/design/compose.ts | const own = slottedIn.get(child) ?? context; → const own = context;
+it("DSG-PARTS: An instance draws its part with its props and slots, its own class on the root, every drawn element answering for the instance; a part using itself stops there", () => {
+  const out = compose(
+    `<body>\n<x-button variant="ghost" class="mt-4"><b slot="icon">*</b>Go</x-button>\n<x-card title="A &amp; B"><p>In</p></x-card>\n<x-loop></x-loop>\n<x-none></x-none>\n</body>`,
+  );
+  expect(out.live.body.replace(/\s+/g, " ").trim()).toBe(
+    [
+      '<button class="rounded mt-4" data-variant="ghost" data-node="n1"><b slot="icon" data-node="n2">*</b>Go</button>',
+      '<section data-node="n3"><h2 data-node="n3">A &amp; B</h2><p data-node="n4">In</p> <button class="rounded" data-variant="solid" data-node="n3">Save</button> </section>',
+      '<div data-node="n5"><x-loop data-part-cycle="loop" data-node="n5"></x-loop></div>',
+      '<x-none data-node="n6"></x-none>',
+    ].join(" "),
+  );
+  expect([[...out.drawnBy], out.missingParts]).toEqual([
+    [
+      ["n1", "button"],
+      ["n3", "card"],
+      ["n5", "loop"],
+    ],
+    ["none"],
+  ]);
+});
+
+// witness: packages/shared/src/design/compose.ts | if (TAILWIND_IMPORT.test(statement)) return statement; → return statement;
+it("DSG-PAGE: The page loads Tailwind with the theme, puts web font imports before it, and resolves the design's own files through their addresses", () => {
+  const out = compose(
+    `<link rel="stylesheet" href="extra.css">\n<img src="assets/a.png" srcset="assets/a.png 1x, ./assets/b.png 2x">\n<div style="background: url('assets/bg.jpg')"></div>\n<a href="assets/a.png">x</a>\n<img src="https://example.test/x.png">`,
+    `@import url("https://fonts.example.test/inter.css");\n@theme { --color-brand: #f00; }`,
+  );
+  const head = out.document.slice(out.document.indexOf("<head>"), out.document.indexOf("</head>"));
+  expect(head.split("\n").filter((line) => /<(script|style|link)|@import/.test(line))).toEqual([
+    '<script src="/tailwind.js"></script>',
+    '<style>@import url("https://fonts.example.test/inter.css");</style>',
+    '<style type="text/tailwindcss">@import "tailwindcss";',
+    '<link rel="stylesheet" href="/files/extra.css">',
+  ]);
+  expect(out.live.body.trim().split("\n")).toEqual([
+    '<img src="/files/assets/a.png" srcset="/files/assets/a.png 1x, /files/assets/b.png 2x" data-node="n1">',
+    '<div style="background: url(\'/files/assets/bg.jpg\')" data-node="n2"></div>',
+    '<a href="assets/a.png" data-node="n3">x</a>',
+    '<img src="https://example.test/x.png" data-node="n4">',
+  ]);
+});
