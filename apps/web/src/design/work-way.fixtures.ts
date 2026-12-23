@@ -17,6 +17,7 @@ const PRODUCTION = place({
   name: "Production",
   from: "main",
   word: "v0.4.1 live",
+  brief: "Live",
   tone: "success",
 });
 const STAGE = place({
@@ -33,6 +34,7 @@ const RELEASE_STAGE = place({
   name: "Release check",
   from: "release",
   word: "Behind release",
+  brief: "Behind",
   tone: "warning",
 });
 
@@ -47,22 +49,24 @@ export const WAY_PRODUCTION_ONLY: ReadonlyArray<WayPlace> = [PRODUCTION];
  * rule, and two branches' Stages.
  */
 export const WAY_MANY_PLACES: ReadonlyArray<WayPlace> = [
-  { ...STAGE, word: "Deploying", tone: "info", moving: true },
+  { ...STAGE, word: "Deploying", brief: "Building", tone: "info", moving: true },
   place({
     id: "demo",
     kind: "stage",
     name: "Customer demo",
     from: "main",
     word: "Behind main",
+    brief: "Behind",
     tone: "warning",
   }),
-  { ...PRODUCTION, word: "Release failed", tone: "danger" },
+  { ...PRODUCTION, word: "Release failed", brief: "Failed", tone: "danger" },
   place({
     id: "next",
     kind: "stage",
     name: "Next version",
     from: "next",
     word: "Deploy failed",
+    brief: "Failed",
     tone: "danger",
   }),
   RELEASE_STAGE,
@@ -70,5 +74,5 @@ export const WAY_MANY_PLACES: ReadonlyArray<WayPlace> = [
 
 /** Production alone, released from outside Mate: no Stage, nothing to say of its version. */
 export const WAY_OUTSIDE: ReadonlyArray<WayPlace> = [
-  { ...PRODUCTION, word: "Outside Mate", tone: undefined },
+  { ...PRODUCTION, word: "Outside Mate", brief: "Outside", tone: undefined },
 ];

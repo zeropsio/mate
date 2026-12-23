@@ -25,6 +25,7 @@ import {
   memberFace,
   UNREADABLE,
   type AccessCandidate,
+  tellApart,
   type PersonFace,
   type ProjectPeopleInput,
 } from "./projectPeople.ts";
@@ -328,10 +329,12 @@ export function columnPeople(
   if (column === undefined) return null;
   return {
     label: column.label,
-    people: view.rows.flatMap((row) => {
-      const cell = row.cells[index];
-      if (cell === undefined || cell.level === "none" || cell.level === "unknown") return [];
-      return [{ ...row, level: cell.level, byDefault: cell.byDefault }];
-    }),
+    people: tellApart(
+      view.rows.flatMap((row) => {
+        const cell = row.cells[index];
+        if (cell === undefined || cell.level === "none" || cell.level === "unknown") return [];
+        return [{ ...row, level: cell.level, byDefault: cell.byDefault }];
+      }),
+    ),
   };
 }

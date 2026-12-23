@@ -12,7 +12,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import { useCrewTry } from "./useCrewTry";
 import { Button } from "~/components/ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { Text } from "~/components/ui/text";
 
 export function CrewTryIt({
   environmentId,
@@ -29,24 +29,49 @@ export function CrewTryIt({
 }) {
   const tries = useCrewTry(environmentId, crewId, handle);
   if (tries === null || !tries.offered) return null;
-  const press = (
+  return (
+    <CrewTryPress
+      enabled={tries.enabled}
+      handle={handle}
+      off={tries.off}
+      onPress={tries.press}
+      title={title}
+    />
+  );
+}
+
+/** The press itself, from what the crewmate's work allows now. */
+export function CrewTryPress({
+  handle,
+  title,
+  enabled,
+  off,
+  onPress,
+}: {
+  readonly handle: string;
+  readonly title: string;
+  readonly enabled: boolean;
+  /** Why it does nothing now (`crewTryOffWords`); `null` where it does something. */
+  readonly off: string | null;
+  readonly onPress: () => void;
+}) {
+  // Off, the reason stands in its seat, never a press that only fails.
+  if (off !== null)
+    return (
+      <Text render={<span />} variant="description">
+        {off}
+      </Text>
+    );
+  return (
     <Button
       aria-label={`${CREW_TRY_IT_WORD}: ${title}`}
       size="sm"
       variant="link"
       data-crew-try-it={handle}
-      disabled={!tries.enabled}
-      onClick={tries.press}
+      disabled={!enabled}
+      onClick={onPress}
     >
       {CREW_TRY_IT_WORD}
     </Button>
-  );
-  if (tries.off === null) return press;
-  // Off, it says why beside it, never a press that only fails.
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="inline-flex" />}>{press}</TooltipTrigger>
-      <TooltipPopup className="max-w-xs">{tries.off}</TooltipPopup>
-    </Tooltip>
   );
 }

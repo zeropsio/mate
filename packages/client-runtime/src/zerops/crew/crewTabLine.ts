@@ -70,7 +70,12 @@ export type CrewCopies =
   | { readonly kind: "stand" }
   | { readonly kind: "making" }
   /** The first builder whose copy could not be made, or is gone since. */
-  | { readonly kind: "failed"; readonly handle: string };
+  | {
+      readonly kind: "failed";
+      readonly handle: string;
+      /** Whose copy, and why, as the card's line says it. */
+      readonly said: string;
+    };
 
 /** The seats a new crew still lacks before it can be created. */
 export type CrewMissingSeat = Extract<CrewMemberKind, "lead" | "writer">;
@@ -102,8 +107,13 @@ export type CrewTabLine =
   | { readonly kind: "up-next"; readonly task: string | null; readonly need: CrewTabNeed | null }
   /** Its builders' copies are being made. */
   | { readonly kind: "setup"; readonly need: CrewTabNeed | null }
-  /** A builder's copy could not be made: the Mate is asked to fix it. */
-  | { readonly kind: "setup-failed"; readonly handle: string; readonly need: CrewTabNeed | null }
+  /** A builder's copy could not be made: `said` is whose and why, and the Mate is asked to fix it. */
+  | {
+      readonly kind: "setup-failed";
+      readonly handle: string;
+      readonly said: string;
+      readonly need: CrewTabNeed | null;
+    }
   /** Being edited: Done. */
   | { readonly kind: "edit" }
   /** Remove crew asks; `leaving`: the crewmates who go from the Mate with it, by name. */
@@ -302,12 +312,13 @@ export function crewTabLine(card: CrewTabLineInput): CrewTabLine {
   const need = crewTabNeed(card);
   if (card.upNext !== undefined) return { kind: "up-next", task: card.upNext, need };
   if (card.copies.kind === "failed")
-    return { kind: "setup-failed", handle: card.copies.handle, need };
+    return { kind: "setup-failed", handle: card.copies.handle, said: card.copies.said, need };
   if (card.copies.kind === "making") return { kind: "setup", need };
   return { kind: "give", off: sits("lead") ? null : "no-lead", need };
 }
 
 type CopyRow = Pick<Crewmate, "handle" | "kind" | "lane">;
+type NamedCopyRow = CopyRow & Pick<Crewmate, "displayName">;
 
 const making = (row: CopyRow): boolean =>
   row.lane === null || row.lane.state === "creating" || row.lane.state === "setting-up";
@@ -320,11 +331,19 @@ const copyFailedReason = (row: CopyRow): string =>
     ? "its copy is missing"
     : row.lane?.detail?.trim() || "its copy could not be made";
 
+/** The same as a sentence, beside the press that asks for the fix. */
+const copyFailedSaid = (row: NamedCopyRow): string =>
+  row.lane?.state === "missing"
+    ? `${row.displayName}'s copy is missing`
+    : `${row.displayName}'s set-up failed: ${copyFailedReason(row)}`;
+
 /** Where the builders' copies stand: the first failed one, else any still being made, else all stand. */
-export function crewCopies(crewmates: ReadonlyArray<CopyRow>): CrewCopies {
+export function crewCopies(crewmates: ReadonlyArray<NamedCopyRow>): CrewCopies {
   const builders = crewmates.filter((row) => row.kind === "writer");
   const broken = builders.find(failed);
-  if (broken !== undefined) return { kind: "failed", handle: broken.handle };
+  if (broken !== undefined) {
+    return { kind: "failed", handle: broken.handle, said: copyFailedSaid(broken) };
+  }
   return builders.some(making) ? { kind: "making" } : { kind: "stand" };
 }
 

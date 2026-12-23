@@ -120,7 +120,9 @@ const menu = (
       </SidebarGroup>
     )}
     <SidebarFooter>
-      <SidebarNewProjectRow onNewProject={CREATES ? () => {} : undefined} why={NEW_PROJECT_WHY} />
+      <SidebarNewProjectRow
+        onNewProject={CREATES || NEW_PROJECT_WHY !== undefined ? () => {} : undefined}
+      />
     </SidebarFooter>
   </Sidebar>
 );

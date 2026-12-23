@@ -88,10 +88,20 @@ function ValueRow({
       data-release-value={step.write.kind}
     >
       <Tooltip>
-        <TooltipTrigger render={<span className="flex min-h-7 min-w-0 items-center" />}>
-          <Text truncate variant="code">
+        <TooltipTrigger
+          render={
+            <span className="flex min-h-7 min-w-0 flex-wrap items-baseline content-center gap-x-2" />
+          }
+        >
+          <Text className="max-w-full" truncate variant="code">
             {step.key}
           </Text>
+          {/* Once it is there, its key is enough. */}
+          {added ? null : (
+            <Text data-release-value-vault variant="meta">
+              {words.vault}
+            </Text>
+          )}
         </TooltipTrigger>
         <TooltipPopup align="start" side="bottom">
           {words.tip}
@@ -157,6 +167,11 @@ function ValueRow({
           </Button>
         </div>
       )}
+      {words.said === undefined && onSave !== undefined && !hidden ? (
+        <Text className="@md:col-start-2" render={<p />} variant="note">
+          {RELEASE_VALUE_WORDS.open}
+        </Text>
+      ) : null}
       {words.failed === undefined ? null : (
         <Text className="@md:col-start-2" render={<p />} role="alert" variant="error">
           {words.failed}

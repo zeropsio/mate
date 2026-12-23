@@ -132,31 +132,21 @@ function AgentRow(props: {
   );
 }
 
-/** A signed-in agent that cannot run: its line stands off, and says why to a pointer or the keyboard. */
+/** A signed-in agent that cannot run: its row stands off, and says why under its name. */
 function CannotRunRow(props: {
   readonly entry: Agent;
   readonly entries: ReadonlyArray<Agent>;
   readonly reason: string;
 }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Row
-            aria-disabled
-            lead={<AgentIcon entries={props.entries} entry={props.entry} />}
-            meta={<Text variant="meta">Unavailable</Text>}
-            pressable
-            render={<button type="button" />}
-            size="bar"
-            title={<Text variant="description">{props.entry.displayName}</Text>}
-          />
-        }
-      />
-      <TooltipPopup side="top" variant="rich">
-        {props.reason}
-      </TooltipPopup>
-    </Tooltip>
+    <Row
+      lead={<AgentIcon entries={props.entries} entry={props.entry} />}
+      line={props.reason}
+      lineWraps
+      meta={<Text variant="meta">Unavailable</Text>}
+      size="bar"
+      title={<Text variant="description">{props.entry.displayName}</Text>}
+    />
   );
 }
 

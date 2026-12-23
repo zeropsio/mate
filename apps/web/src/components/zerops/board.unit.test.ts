@@ -1318,7 +1318,12 @@ it("MN505: A Backlog task's Take lists under each of the reader's Mates every cr
       crew("working", { kind: "work" }),
       crew("up-next", { kind: "up-next", task: "Gift wrap", need: null }),
       crew("setting-up", { kind: "setup", need: null }),
-      crew("broken", { kind: "setup-failed", handle: "theo", need: null }),
+      crew("broken", {
+        kind: "setup-failed",
+        handle: "theo",
+        said: "Theo's copy is missing",
+        need: null,
+      }),
       crew("stale", free, { current: false }),
       crew("held", free, { held: "appdev is on Draft #3" }),
     ],

@@ -233,7 +233,7 @@ it("CDS-STAGE-DEPLOYS: a Stage that builds a branch lists in Deploys what it run
       { ...branch, selection: [{ ...selected, cause: "update", by: "u-ada", behind: true }] },
       nameOf,
     )?.[0]?.line,
-  ).toBe("Update pressed · by Ada · behind release");
+  ).toBe("Behind release · Update pressed · by Ada");
   expect(stageDeploysOf({ ...branch, source: { kind: "main" } }, nameOf)).toBeUndefined();
 });
 

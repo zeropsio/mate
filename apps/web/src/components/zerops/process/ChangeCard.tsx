@@ -136,7 +136,7 @@ export interface ChangeCardProps {
   readonly pressing?: boolean | undefined;
   /**
    * How a press of an act stands (`changePressState`): `held`, it cannot be sent and is drawn
-   * held, yet still takes the press, its why beside it on the open card ("Reconnecting…");
+   * held, yet still takes the press, its why beside it on the open card ("Reconnecting. Try again in a moment.");
    * `waits`, another press is on its way and it stands disabled.
    */
   readonly standingOf?: ((act: ProcessAct) => PressStanding) | undefined;
@@ -526,8 +526,8 @@ function HeadPress({
 
 /**
  * The card's one status in the line's own ink: what is wrong first, after its one cross, then who is
- * on it or whom it waits for, led by their face. Never a red sentence. Each keeps to one line, whole
- * where it is cut.
+ * on it or whom it waits for, led by their face. Never a red sentence. On the open card what is
+ * wrong stands whole, on the lines it needs; the rest keeps to one line, whole where it is cut.
  */
 function StatusWords({
   wrong,
@@ -538,18 +538,28 @@ function StatusWords({
 }: Pick<CardStatus, "wrong" | "who" | "says"> & {
   /** A machine is at it: the glyph a running build's row wears turns before its words. */
   readonly turns?: boolean;
-  /** A folded row's: on a narrow card its marks stay and its words go. */
+  /** A folded row's: on a narrow card what is wrong stands whole, and without it only marks stay. */
   readonly terse?: boolean;
 }) {
-  const wordsGo = terse ? "@max-md:hidden" : undefined;
+  const wordsGo = terse && wrong === undefined ? "@max-md:hidden" : undefined;
   return (
     <>
       {wrong === undefined ? null : (
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <XIcon aria-hidden="true" className="size-3.5 shrink-0 text-status-failed" />
-          <TooltipWhole render={<span className={cn("min-w-0 truncate", wordsGo)} />}>
-            {wrong}
-          </TooltipWhole>
+        <span className="inline-flex min-w-0 items-start gap-1.5">
+          <span className="flex h-lh shrink-0 items-center">
+            <XIcon aria-hidden="true" className="size-3.5 text-status-failed" />
+          </span>
+          {terse ? (
+            <TooltipWhole
+              render={
+                <span className="min-w-0 truncate @max-md:text-pretty @max-md:wrap-anywhere @max-md:whitespace-normal" />
+              }
+            >
+              {wrong}
+            </TooltipWhole>
+          ) : (
+            <span className="min-w-0 text-pretty wrap-anywhere">{wrong}</span>
+          )}
         </span>
       )}
       {says === undefined ? null : (
@@ -637,7 +647,7 @@ function MinimisedCard({
   const yours = leads ? crew.waits : waits === true && mayWait(model);
   return (
     <>
-      <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
+      <div className="flex min-w-0 items-center gap-x-2 gap-y-1 px-3 py-2.5 @max-md:flex-wrap sm:px-4">
         <span
           className={cn(
             "flex shrink-0",
@@ -687,7 +697,12 @@ function MinimisedCard({
           </span>
         ) : status === undefined ? null : (
           <Text
-            className="flex max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden"
+            className={cn(
+              "flex max-w-[45%] min-w-0 shrink-0 items-center gap-1.5 overflow-hidden",
+              // On a narrow card what is wrong takes the line under the title, so both can be read.
+              status.wrong !== undefined &&
+                "@max-md:order-last @max-md:max-w-full @max-md:basis-full @max-md:flex-wrap",
+            )}
             render={<div />}
             variant="meta"
           >
@@ -728,7 +743,7 @@ function MinimisedCard({
       </div>
       {said === undefined ? null : (
         <div className="-mt-1.5 px-3 pb-2.5 sm:px-4">
-          <PressLine said={said} />
+          <PressAnswer said={said} />
         </div>
       )}
     </>
@@ -898,11 +913,18 @@ export function EndedChangeCard({
 /** What a surface says of the reader's press: why it cannot be sent, or what came of it. */
 export type PressSaid = { readonly line: string; readonly failed: boolean };
 
-/** The card's one line about the reader's press, read out as it changes. */
-function PressLine({ said }: { readonly said: PressSaid }) {
+/** The one line about the reader's press, on the card or under a list's row, read out as it changes. */
+export function PressAnswer({
+  said,
+  className,
+}: {
+  readonly said: PressSaid;
+  /** Layout only: where the line stands on its surface. */
+  readonly className?: string | undefined;
+}) {
   return (
     <Text
-      className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+      className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1", className)}
       render={<div role="status" />}
       variant="note"
     >
@@ -1075,8 +1097,8 @@ function OpenCard({
   const lined =
     crew !== undefined && crew.lineUp === null && (crew.seats.length > 0 || crew.end !== null);
   const yours = !turn ? null : (
-    <CrewTurn actions={crewActions} crew={crew}>
-      {said === undefined ? null : <PressLine said={said} />}
+    <CrewTurn actions={crewActions} crew={crew} listed={piecesShown && lined}>
+      {said === undefined ? null : <PressAnswer said={said} />}
     </CrewTurn>
   );
   // Where it last ran stands while its group folds away; while its tiles are read, their row's room.
@@ -1240,7 +1262,7 @@ function OpenCard({
                 )}
               </div>
             )}
-            {turn || pressSaid === undefined ? null : <PressLine said={pressSaid} />}
+            {turn || pressSaid === undefined ? null : <PressAnswer said={pressSaid} />}
           </div>
         )}
       </div>
@@ -1278,7 +1300,7 @@ export function CrewLineBlock({
         open={open}
       />
       {/* A group of its own, twice the head's own step from the crew's line. */}
-      {yours === null ? null : <div className="pt-5">{yours}</div>}
+      {yours === null ? null : <div className="pt-5 empty:hidden">{yours}</div>}
       <CrewPieces actions={actions} crew={crew} open={open} />
     </div>
   );

@@ -1371,6 +1371,16 @@ function detailedStanding(digest: CrewRunDetail, run: CrewRun | null) {
     progressWords,
     say,
     sayFace,
+    /** Why each broken piece stopped, by its task: said beside its own way on where several did. */
+    stops: Object.fromEntries(
+      snapshot === null
+        ? []
+        : pieces.flatMap((piece) =>
+            piece.kind === "broke"
+              ? [[piece.task.id, failedPieceWords(piece, snapshot, mateName, nameOf, clock)]]
+              : [],
+          ),
+    ) as Readonly<Record<string, string>>,
     progress,
     runProgress,
     allIn,

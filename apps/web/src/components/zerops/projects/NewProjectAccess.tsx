@@ -27,6 +27,7 @@ import {
 } from "./ProjectAccessChips";
 import {
   ACCESS_LEVEL_LINES,
+  hasNamesake,
   type AccessCandidate,
   type GivenLevel,
   type ProjectPeopleView,
@@ -207,6 +208,7 @@ function AddPeopleCard({
         <ul aria-label="People in the organization" className="m-0 flex flex-col">
           {shown.map((candidate) => {
             const level = ticked[candidate.clientUserId];
+            const email = hasNamesake(candidate, candidates) ? candidate.email : null;
             return (
               <Row
                 badges={
@@ -216,7 +218,7 @@ function AddPeopleCard({
                 }
                 control={
                   <ToggleGroup
-                    aria-label={`Access for ${candidate.name}`}
+                    aria-label={`Access for ${candidate.name}${email === null ? "" : `, ${email}`}`}
                     onValueChange={(value) => {
                       const next = value[0];
                       pick(
@@ -237,6 +239,8 @@ function AddPeopleCard({
                 lead={
                   <PersonAvatar name={candidate.name} picture={candidate.avatarUrl} size={20} />
                 }
+                line={email}
+                lineWraps
                 picked={level !== undefined}
                 render={<li />}
                 size="sm"

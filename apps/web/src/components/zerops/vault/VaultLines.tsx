@@ -71,6 +71,7 @@ export function VaultLines(props: VaultLinesProps) {
                 </LogoTile>
               }
               line={notLive.fix}
+              lineWraps
               onClick={props.onOpenNotLive}
               pressable
               render={<button type="button" />}

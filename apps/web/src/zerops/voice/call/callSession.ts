@@ -24,7 +24,6 @@ import { asItStands, type CallStand } from "./callStand";
 import { lastRun, type WorkNow } from "./callWork";
 
 const SLOW_CONNECT_MS = 1000;
-const SLOW_GREETING_MS = 2500;
 const SAID_STANDS_MS = 1500;
 const RESTS_MS = 20_000;
 const QUIET_END_MS = 300_000;
@@ -153,12 +152,10 @@ export function startCall(start: CallStart): void {
     stir();
     switch (event.kind) {
       case "connected":
-        if (!now().greeted) later("slow", SLOW_GREETING_MS, () => apply({ kind: "slow" }));
+        clear("slow");
         return;
-      case "you-speak":
       case "mate-says":
-        if (!now().muted) clear("slow");
-        if (event.kind === "mate-says") clear("said");
+        clear("said");
         return;
       case "mate-said": {
         const id = now().said?.id;

@@ -128,7 +128,7 @@ it("CA-START-WITH-MATE: A start waiting on its Mate to clear a builder's copy sa
     held: [
       {
         handle: builder.handle,
-        text: "Ivo's copy holds work that is in no Draft yet (edits not committed): your Mate lands or discards it, and the crew starts once it has.",
+        text: "Waits for your Mate to land or discard Ivo's work (edits not committed).",
       },
     ],
   };
@@ -138,7 +138,7 @@ it("CA-START-WITH-MATE: A start waiting on its Mate to clear a builder's copy sa
   );
   expect([standing.phase, standing.say, standing.waits]).toEqual([
     "starting",
-    "Ivo's copy holds work that is in no Draft yet (edits not committed): Fen lands or discards it, and the crew starts once it has.",
+    "Waits for Fen to land or discard Ivo's work (edits not committed).",
     null,
   ]);
 });

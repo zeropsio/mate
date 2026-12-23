@@ -108,7 +108,12 @@ import { MateSignInLine } from "./SidebarMateSignInLine";
 import { MateComingLine } from "./SidebarMateComingLine";
 import { useTagsRoom } from "./useTagsRoom";
 import { flashOnce, focusOnceFree, revealedMateRow } from "./sidebarRevealLanding";
-import { ProjectNameMarks, type ProjectReviewData, RowMarksScope } from "./SidebarRowMarks";
+import {
+  ProjectNameMarks,
+  ProjectReleasePress,
+  type ProjectReviewData,
+  RowMarksScope,
+} from "./SidebarRowMarks";
 import { MateDeletingLine } from "./SidebarMateDeletingLine";
 import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
 import { PlatformProjectRow } from "./SidebarPlatformProjectRow";
@@ -1810,7 +1815,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       aria-label="Mates"
       // Its own stacking context, so the selected band stands behind every
       // row.
-      className={cn("relative isolate flex flex-col gap-1.5", className)}
+      className={cn("@container/menu relative isolate flex flex-col gap-1.5", className)}
       data-zerops-surface="sidebar-environments"
       onPointerEnter={holdOrder.hold}
       onPointerLeave={holdOrder.release}
@@ -2295,6 +2300,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
         >
           <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
+        <ProjectReleasePress />
       </div>
     </MateUnit>
   );
@@ -2399,6 +2405,7 @@ function ProjectBareRow({
         >
           <ProjectPageMark name={name} onOpen={onOpenPage} />
         </span>
+        <ProjectReleasePress />
       </div>
     </MateUnit>
   );
@@ -2802,10 +2809,11 @@ function MateRowView<T extends RosterCandidate>({
               // The project's name holds; the Mate's gives way first. The space before the dot is
               // a fixed one: a flex item drops a leading space.
               <>
-                <span className="min-w-0 truncate">{project}</span>
+                <NameCutInside name={project} />
                 <span className={MARKS_THEN_MATE}>
                   {kid ? null : <ProjectNameMarks />}
                   <span className={MATE_NAME_AFTER}>{`\u00a0· ${name}`}</span>
+                  <span aria-hidden="true" className="h-5.25 w-px" />
                 </span>
               </>
             )}
@@ -2879,22 +2887,24 @@ function MateRowView<T extends RosterCandidate>({
           noAccess ? (
             "You have no access to it."
           ) : (
-            <>
+            <span className="flex min-w-0 items-center gap-2">
               {/* One line under the name: its conversation's last message (the owner,
                 2026-12-04). What its crew needs of the viewer its crew's faces and Needs you say. */}
-              <MateSecondLine
-                held={heldLines !== 0}
-                projectId={candidate.project.id}
-                groupId={settingsGroupId}
-                candidate={candidate}
-                askChanged={askChanged}
-                askLine={askLine}
-                draftOf={draftOf}
-                known={known}
-                second={second}
-                view={view}
-              />
-            </>
+              <span className="min-w-0 flex-1">
+                <MateSecondLine
+                  held={heldLines !== 0}
+                  projectId={candidate.project.id}
+                  groupId={settingsGroupId}
+                  candidate={candidate}
+                  askChanged={askChanged}
+                  askLine={askLine}
+                  draftOf={draftOf}
+                  known={known}
+                  second={second}
+                  view={view}
+                />
+              </span>
+            </span>
           )
         }
       />
@@ -2981,6 +2991,7 @@ function MateRowView<T extends RosterCandidate>({
           )}
         </span>
       )}
+      {kid ? null : <ProjectReleasePress />}
     </div>
   );
   return withProjectParts(
@@ -3013,6 +3024,22 @@ function withProjectParts(
     <ProjectSites {...sites} rowChange={rowChange}>
       {({ tag }) => body(tag)}
     </ProjectSites>
+  );
+}
+
+/**
+ * A project's name that gives way before its end: of two projects named alike, the end is what
+ * tells them apart. One that fits reads as it is.
+ */
+function NameCutInside({ name }: { readonly name: string }) {
+  const end = name.length > 14 ? name.slice(-6) : "";
+  return (
+    <span className="flex min-w-0">
+      <span className="min-w-0 truncate whitespace-pre">
+        {end === "" ? name : name.slice(0, -end.length)}
+      </span>
+      {end === "" ? null : <span className="shrink-0 whitespace-pre">{end}</span>}
+    </span>
   );
 }
 

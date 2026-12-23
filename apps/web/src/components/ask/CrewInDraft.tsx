@@ -70,7 +70,7 @@ export function CrewInDraftNote({
           named={false}
           onFold={() => setOwn(!open)}
           open={open}
-          yours={crew.waits ? <CrewTurn actions={actions} crew={crew} /> : null}
+          yours={crew.waits ? <CrewTurn actions={actions} crew={crew} listed={open} /> : null}
         />
       </div>
       {dialog}

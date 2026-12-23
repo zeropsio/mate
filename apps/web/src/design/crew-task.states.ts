@@ -177,6 +177,31 @@ export default {
       group: "At work",
       label: "A piece couldn't start, its copy not set up: Try again",
     },
+    {
+      id: "two-stopped",
+      group: "At work",
+      label: "Two pieces of one builder stopped: each says why beside its press",
+    },
+    {
+      id: "two-stopped-closed",
+      group: "At work",
+      label: "Two pieces stopped and no conversation to open: their rows still say why",
+    },
+    {
+      id: "cant-start-closed",
+      group: "At work",
+      label: "A piece couldn't start and its row opens nothing: the reason is said once",
+    },
+    {
+      id: "waits-closed",
+      group: "At work",
+      label: "Pieces that wait for another and no row opens anything: each says which",
+    },
+    {
+      id: "question-closed",
+      group: "At work",
+      label: "A crewmate asks and no row opens anything: a waiting piece says what it waits for",
+    },
     { id: "opening", group: "Draft to Live", label: "Every piece in: the Mate opens its Draft" },
     { id: "draft", group: "Draft to Live", label: "The Draft opened: its number, Accept" },
     { id: "checking", group: "Draft to Live", label: "Accepted: its check runs in the card" },

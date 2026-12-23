@@ -11,8 +11,8 @@
  * access and fits; `?instance=opencode` for models from OpenCode's own source and
  * another's, each source said once on its row; `?started=1` for a conversation under way;
  * `?plan=low|spent` for what is left of the plan; `?others=<state>` for two agents more that cannot
- * run yet: `sign-in`, `signing-in`, `someone-else`, `unreachable`, `loading`, `none`; `?here=<state>` for
- * the running agent itself in one of them). Open it at the owner's 1786 × 1000 and at a short window
+ * run yet: `cannot-run`, `sign-in`, `signing-in`, `someone-else`, `unreachable`, `loading`, `none`; `?here=<state>` for
+ * the running agent itself in one of them; `?instance=codex&fast=1` for a Fast that says its cost). Open it at the owner's 1786 × 1000 and at a short window
  * (1786 × 700): the room above the composer is what the menu must fit in from
  * its first frame.
  * `window.__pickerHarness.sample("model")` opens a menu from a script and
@@ -144,6 +144,35 @@ const CLAUDE_MODELS: ReadonlyArray<ServerProviderModel> = [
   ].map(([slug, name]) => claudeModel(slug!, name!, { isLegacy: true })),
 ];
 
+/** Codex's Fast, as the server spells it: a service tier of two, the second with its cost. */
+const CODEX_FAST = params.has("fast")
+  ? {
+      optionDescriptors: [
+        {
+          id: "reasoningEffort",
+          label: "Reasoning",
+          type: "select" as const,
+          options: [
+            { id: "low", label: "Low" },
+            { id: "medium", label: "Medium", isDefault: true },
+            { id: "high", label: "High" },
+          ],
+          currentValue: "medium",
+        },
+        {
+          id: "serviceTier",
+          label: "Service Tier",
+          type: "select" as const,
+          options: [
+            { id: "default", label: "Standard", isDefault: true },
+            { id: "fast", label: "Fast", description: "1.5x speed, increased usage" },
+          ],
+          currentValue: "fast",
+        },
+      ],
+    }
+  : null;
+
 const CODEX_MODELS: ReadonlyArray<ServerProviderModel> = [
   {
     slug: "gpt-6.3-astra",
@@ -156,7 +185,12 @@ const CODEX_MODELS: ReadonlyArray<ServerProviderModel> = [
     ["gpt-6.2-sol", "GPT-6.2 Sol"],
     ["gpt-6.1-terra", "GPT-6.1 Terra"],
     ["gpt-6-luna", "GPT-6 Luna"],
-  ].map(([slug, name]) => ({ slug: slug!, name: name!, isCustom: false, capabilities: null })),
+  ].map(([slug, name]) => ({
+    slug: slug!,
+    name: name!,
+    isCustom: false,
+    capabilities: CODEX_FAST,
+  })),
   ...[
     ["gpt-6.2-astra", "GPT-6.2 Astra"],
     ["gpt-6-astra", "GPT-6 Astra"],
@@ -196,7 +230,7 @@ function provider(
   instanceId: ProviderInstanceId,
   driver: ProviderDriverKind,
   models: ReadonlyArray<ServerProviderModel>,
-  extra: Partial<Pick<ServerProvider, "usageLimits" | "status" | "auth">> = {},
+  extra: Partial<Pick<ServerProvider, "usageLimits" | "status" | "auth" | "message">> = {},
 ): ServerProvider {
   return {
     instanceId,
@@ -228,12 +262,16 @@ function plan(session: number, week: number): NonNullable<ServerProvider["usageL
 
 const PLAN_USED = { low: 91, spent: 100 }[params.get("plan") ?? ""] ?? 71;
 
+const CANNOT_RUN = params.get("others") === "cannot-run";
+
 /** Two agents more, with no models to pick from yet (`?others=`). */
 const WAITING = params.has("others")
   ? (["grok", "antigravity"] as const).map((driver) =>
       provider(ProviderInstanceId.make(driver), ProviderDriverKind.make(driver), [], {
         status: "error",
-        auth: { status: "unauthenticated" },
+        ...(CANNOT_RUN
+          ? { message: "Its sign-in has expired. Sign in again on the Mate's page." }
+          : { auth: { status: "unauthenticated" } }),
       }),
     )
   : [];
@@ -248,6 +286,7 @@ const INSTANCE_ENTRIES = deriveProviderInstanceEntries([
 /** The state an agent is in instead of listing models: `?here=` for Claude, `?others=` for the two more. */
 function standsIn(instanceId: ProviderInstanceId): string | null {
   if (instanceId === CLAUDE_ID) return params.get("here");
+  if (CANNOT_RUN) return null;
   return WAITING.some((entry) => entry.instanceId === instanceId) ? params.get("others") : null;
 }
 
@@ -319,7 +358,7 @@ const CATALOG = new Map([
 ]);
 const START =
   params.get("instance") === "codex"
-    ? { instanceId: CODEX_ID, model: "gpt-6-sol" }
+    ? { instanceId: CODEX_ID, model: CODEX_FAST === null ? "gpt-6-sol" : "gpt-6.2-sol" }
     : params.get("instance") === "opencode"
       ? { instanceId: OPENCODE_ID, model: "opencode/swift-1" }
       : { instanceId: CLAUDE_ID, model: "claude-opus-5-6" };

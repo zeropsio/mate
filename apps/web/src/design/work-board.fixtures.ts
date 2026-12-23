@@ -110,7 +110,16 @@ export const REPLIED_TASK = sheetTask({
   ...LARK,
   startedAt: minutesAgo(40),
   takenAt: minutesAgo(41),
-  history: [{ kind: "taken", at: minutesAgo(41), by: DANA, mateProjectId: "p-lark" }],
+  history: [
+    { kind: "taken", at: minutesAgo(41), by: DANA, mateProjectId: "p-lark" },
+    {
+      kind: "asked",
+      at: minutesAgo(38),
+      question:
+        "Should the list hold only plants in stock now, or the ones that come back in spring too?",
+    },
+    { kind: "answered", at: minutesAgo(36) },
+  ],
   source: { kind: "board", putBy: DANA, title: "Which plants are safe for cats?" },
 });
 

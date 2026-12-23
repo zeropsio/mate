@@ -55,7 +55,11 @@ export function TerminalContextInlineChip(props: TerminalContextInlineChipProps)
                 expired && "opacity-100",
               )}
             />
-            <span className={COMPOSER_INLINE_CHIP_LABEL_CLASS_NAME}>{label}</span>
+            <span className={cn(COMPOSER_INLINE_CHIP_LABEL_CLASS_NAME, expired && "line-through")}>
+              {label}
+            </span>
+            {/* Struck, it is not sent; how to add it again is the tooltip's. */}
+            {expired ? <span className="shrink-0">expired</span> : null}
           </span>
         }
       />

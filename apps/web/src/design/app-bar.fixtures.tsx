@@ -24,6 +24,7 @@ import {
   releasingGate,
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
+import { HeldTaskPress } from "~/components/chat/appBar/__fixtures__/heldTaskPress";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { CrewsCard, type CrewCardRun, type CrewCardWait } from "~/components/chat/appBar/CrewsCard";
@@ -38,7 +39,7 @@ import {
 
 import { ReleaseCardFor } from "~/components/chat/appBar/AppReleaseCard";
 import { NewTaskPress, type NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
-import { WAY_OUTSIDE, WAY_PLACES } from "./work-way.fixtures";
+import { WAY_MANY_PLACES, WAY_OUTSIDE, WAY_PLACES } from "./work-way.fixtures";
 import type { ComponentProps, ReactNode } from "react";
 
 import { SurfaceMenuItems, SurfaceSheetRows, surfaceActions } from "~/components/RightPanelTabs";
@@ -614,7 +615,6 @@ const listRowOf =
       onOpen: nothing,
     };
   };
-
 /** The tasks panel over a fixture's rows; its presses answer nothing unless a state's own do. */
 const tasksOf = (
   words: Readonly<Record<string, ReactNode>> = {},
@@ -1272,6 +1272,11 @@ const DEMO_TASKS: TasksPanelContent = {
   ),
 };
 
+const HELD_TASKS: TasksPanelContent = {
+  ...DEMO_TASKS,
+  press: (row) => (row.act === undefined ? null : <HeldTaskPress label={row.act.word} />),
+};
+
 const WIDE_FIXTURES = {
   "p127-drafts": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, false),
   "p128-drafts-list": draftsStage(THREE_DRAFTS, DRAFTS_WORDS, true),
@@ -1279,6 +1284,7 @@ const WIDE_FIXTURES = {
   "p130-drafts-later-list": draftsStage(DRAFTS_LATER, DRAFTS_LATER_WORDS, true),
   "p131-draft-at-work-list": draftsStage(AT_WORK_BAR, AT_WORK_WORDS, true),
   "p133-github-hold-list": draftsStage(GITHUB_HOLD_BAR, DRAFTS_WORDS, true),
+  "p148-held-list": stage(WIDE, DEMO_BAR, { tasks: HELD_TASKS, open: "tasks" }),
   "p134-conflict-list": draftsStage(CONFLICT_BAR, CONFLICT_WORDS, true),
   "p132-unread-changes-list": draftsStage(
     {
@@ -1414,6 +1420,10 @@ const WIDE_FIXTURES = {
     open: "tasks",
     tasks: { ...tasksOf(), places: (draw) => draw(WAY_OUTSIDE) },
   }),
+  "p150-many-places": stage(WIDE, BAR, {
+    open: "tasks",
+    tasks: { ...tasksOf(), places: (draw) => draw(WAY_MANY_PLACES) },
+  }),
   "p145-free-backlog": stage(WIDE, FREE_BACKLOG_BAR, { open: "tasks" }),
   "p3-crews-free": stage(WIDE, CREWS_FREE_BAR),
   "p3-crews": stage(WIDE, BAR, { open: "crew" }),
@@ -1426,6 +1436,7 @@ const WIDE_FIXTURES = {
   "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "tasks" }),
   "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "tasks" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "tasks" }),
+  "p149-390-held": stage(onPhone(390), DEMO_BAR, { tasks: HELD_TASKS, open: "tasks" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "tasks" }),
   "p107-320-mate": stage(onPhone(320), BAR, { open: "tasks" }),
   "p108-360-crews": stage(PHONE, BAR, { open: "crew" }),

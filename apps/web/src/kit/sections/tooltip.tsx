@@ -12,7 +12,7 @@ const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const VARIANT_WORDS: Record<(typeof VARIANTS)[number], string> = {
   default: "Deploy the merged code",
-  rich: "The preview sleeps after an hour without visits and wakes on the next one, which takes a few seconds.",
+  rich: "Checkout total is wrong when a coupon expires in the middle of a session",
   popup: "Deploy the merged code",
   code: "zcli push --service-id storefront",
 };
@@ -91,7 +91,8 @@ function TooltipSpecimens() {
 export default defineKitSection({
   id: "tooltip",
   title: "Tooltip",
-  purpose: "A control's name, and its key, on hover or focus; a paragraph only as `rich`.",
+  purpose:
+    "A control's name, and its key, on hover or focus, a help on top; words drawn cut, whole, as `rich`.",
   group: "Kit",
   kind: "Overlays",
   source: "apps/web/src/components/ui/tooltip.tsx",

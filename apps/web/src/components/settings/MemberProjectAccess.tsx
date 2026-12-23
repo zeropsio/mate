@@ -123,7 +123,7 @@ export function MemberProjectAccess({
                   <FolderIcon />
                 </LogoTile>
                 <span className={ACCESS_CHIP_TEXT}>
-                  <span className={ACCESS_CHIP_NAME} data-part="name">
+                  <span className={cn(ACCESS_CHIP_NAME, "truncate")} data-part="name">
                     {chip.label}
                   </span>
                   <AccessBadge level={chip.level} />

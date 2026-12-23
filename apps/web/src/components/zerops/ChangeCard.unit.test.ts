@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 
+import appBarFlow from "~/design/app-bar.flow";
 import changeCardFlow from "~/design/change-card.flow";
 import { stateElement } from "~/design/mount";
 
@@ -103,7 +104,7 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
     const folded = { sent: await drawn("minimised-ready"), held: await drawn("minimised-held") };
     expect({
       open: [
-        open.seat.includes("Reconnecting…"),
+        open.seat.includes("Reconnecting. Try again"),
         open.held.some((label) => label.endsWith("options")),
       ],
       folded: [folded.held.layout, folded.sent.held, folded.held.held],
@@ -112,6 +113,37 @@ it("MN-HELDWHY: A card whose presses are held says why beside them, its ▾ held
       folded: [folded.sent.layout, [], ["Accept"]],
     });
   } finally {
+    await act(() => root.unmount());
+    container.remove();
+  }
+});
+
+// witness: apps/web/src/components/chat/appBar/TasksPanel.tsx | {said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} />} → {null}
+it("MN-ROWSAID: A row of the tasks list whose held press is pressed says why on a line of the row, and a row nobody pressed says nothing; breaks: a finger's press on a held Merge does nothing it can see, its reason only in a tooltip", async () => {
+  // Nothing turns: happy-dom rejects a cancelled animation's `finished`, which nobody here awaits.
+  const { device } = (
+    window as unknown as { happyDOM: { settings: { device: { prefersReducedMotion: string } } } }
+  ).happyDOM.settings;
+  device.prefersReducedMotion = "reduce";
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  try {
+    await act(() => root.render(stateElement(appBarFlow, "p148-held-list")));
+    const said = () =>
+      [...document.querySelectorAll("li")]
+        .filter((row) => row.querySelector('button[aria-disabled="true"]') !== null)
+        .map((row) => row.textContent.includes("Reconnecting. Try again"));
+    const before = said();
+    const merge = [...document.querySelectorAll("button")].find(
+      (press) => press.textContent.trim() === "Merge",
+    );
+    await act(() => merge?.click());
+    expect({ before, after: said() }).toEqual({
+      before: [false, false, false],
+      after: [false, false, true],
+    });
+  } finally {
+    device.prefersReducedMotion = "no-preference";
     await act(() => root.unmount());
     container.remove();
   }

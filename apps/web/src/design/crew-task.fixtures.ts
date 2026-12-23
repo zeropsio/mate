@@ -366,6 +366,10 @@ const added = run("added");
 const reviewing = run("review");
 /** The first piece still to start in the building run, and whose it is. */
 const queued = building.crew!.board.tasks.find((task) => task.state === "queued")!;
+/** Two pieces of the building run one builder left unfinished. */
+const stoppedPieces = building
+  .crew!.board.tasks.filter((task) => task.id.startsWith("piece-") && task.owner === queued.owner)
+  .slice(-2);
 /** The building run as it reports to its card on main: its run in no Draft. */
 const { draft: _inDraft, ...onMain } = added.crew!.run!;
 
@@ -403,6 +407,28 @@ export const RUNS = {
           at: at("09:50"),
         },
       ],
+    },
+  },
+  /** Two pieces of one builder stopped: both are its builder's to try again. */
+  twoStopped: {
+    ...building,
+    crew: {
+      ...building.crew!,
+      board: {
+        tasks: building.crew!.board.tasks.map((task) =>
+          stoppedPieces.includes(task) ? { ...task, state: "parked" as const } : task,
+        ),
+      },
+      attention: stoppedPieces.map((task) => ({
+        id: `parked:${task.id}`,
+        kind: "parked" as const,
+        handle: task.owner,
+        taskId: task.id,
+        text: "the check timed out twice",
+        paths: [],
+        host: null,
+        at: at("09:50"),
+      })),
     },
   },
   /**

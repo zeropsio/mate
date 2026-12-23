@@ -8,7 +8,7 @@ import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
 import { ZeropsAgentLogo } from "./ZeropsAgentLogo";
 
-/** One two-line height and one end slot, including rows whose line or verb is absent. */
+/** One two-line height, including rows whose line or verb is absent, and one end slot for a verb; on a phone it is as wide as its press. */
 export function AgentSettingsRow({
   agentId,
   line,
@@ -24,6 +24,7 @@ export function AgentSettingsRow({
     <Row
       size="md"
       holdLine
+      lineWraps
       controlStays
       data-agent-id={agentId}
       data-zerops-agent-auth-row
@@ -46,9 +47,12 @@ export function AgentSettingsRow({
         )
       }
       control={
-        <span className="flex w-34 justify-end" data-agent-action-slot>
-          {control}
-        </span>
+        // With no press its line takes the seat: a sentence is not cut for an empty one.
+        control === undefined || control === null ? undefined : (
+          <span className="flex justify-end sm:w-34" data-agent-action-slot>
+            {control}
+          </span>
+        )
       }
     />
   );

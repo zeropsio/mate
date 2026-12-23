@@ -6,6 +6,8 @@
 import type { ChangePart, ChangePlace } from "@t3tools/client-runtime/zerops/changeSites";
 import { ZeropsUserId } from "@t3tools/contracts";
 
+import type { CopyStartView } from "~/components/zerops/addresses/partMark.logic";
+
 import type { EvidenceFixture } from "./mount";
 import { minutesAgo } from "./time.fixtures";
 
@@ -17,6 +19,8 @@ export interface TilesRow {
   readonly place: ChangePlace;
   readonly parts: ReadonlyArray<ChangePart & { readonly changed?: boolean }>;
   readonly open?: "more" | "addresses";
+  /** How each part's start stands, where it was pressed. */
+  readonly start?: CopyStartView;
 }
 
 const NAMES = [
@@ -111,6 +115,16 @@ const ROWS = {
       { ...draft("app", true), mark: "asleep", words: "Asleep" },
       { ...draft("api", true), mark: "asleep", words: "Asleep" },
     ],
+  },
+  "start-refused": {
+    place: "draft",
+    parts: [{ ...draft("app", true), mark: "stopped", words: "Stopped" }],
+    start: {
+      mark: "stopped",
+      words: "Didn't start",
+      action: "Start",
+      reason: "Zerops isn't answering. Try again in a minute.",
+    },
   },
   "didnt-build": {
     place: "preview",

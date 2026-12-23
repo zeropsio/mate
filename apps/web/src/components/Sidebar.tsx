@@ -506,17 +506,16 @@ export default function Sidebar() {
       shortcut={shortcutLabelForCommand(keybindings, "commandPalette.toggle") ?? undefined}
     />
   );
-  const newProject = {
-    onNewProject: newProjectDoor.kind === "offered" ? openNewProject : undefined,
-    why: newProjectDoor.kind === "off" ? newProjectDoor.why : undefined,
-  };
+  // Who may not start one still opens the page: it says who may.
+  const onNewProject =
+    newProjectDoor.kind === "offered" || newProjectDoor.kind === "off" ? openNewProject : undefined;
   const zeropsWaits = zeropsFirstRun || zeropsListHeld ? 0 : zeropsWaiting.count;
   // The closed menu on a desktop; the open one stays drawn under it (`SidebarStage`).
   const zeropsRail = isMobile ? null : (
     <SidebarRail
       activeProjectId={activeZeropsProjectId}
       capsule={zeropsCapsule(true)}
-      create={zeropsSignedIn ? <RailNewProject {...newProject} /> : undefined}
+      create={zeropsSignedIn ? <RailNewProject onNewProject={onNewProject} /> : undefined}
       find={zeropsSignedIn ? zeropsJump : undefined}
       headline={zeropsHeadline}
       onFold={zeropsRailTiles.fold}
@@ -635,7 +634,7 @@ export default function Sidebar() {
           <>
             <SidebarCreditLine />
             <SidebarNewProjectRow
-              {...newProject}
+              onNewProject={onNewProject}
               end={
                 isMobile ? <SidebarCloseButton onClose={() => setOpenMobile(false)} /> : undefined
               }

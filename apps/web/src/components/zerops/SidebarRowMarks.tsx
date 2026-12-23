@@ -4,6 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { appTasksWaitingAtom } from "~/state/zerops";
 import { useOpenNextRelease } from "~/zerops/putLive";
 import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
 import { releaseTagTip, type ReleaseWaiting } from "./SidebarProjectReview.logic";
 import { tasksWaitingWords } from "./SidebarMateRow.logic";
 import { Text } from "~/components/ui/text";
@@ -43,8 +44,58 @@ export function ProjectNameMarks() {
     <>
       <ProjectTasksWaiting appId={review.groupId} />
       {review.release === undefined ? null : (
-        <ProjectReleaseMark groupId={review.groupId} release={review.release} />
+        <span className="flex flex-none pointer-coarse:hidden group-has-[[data-zerops-surface=sidebar-project-release-press]:focus-visible]/sidebar-row:invisible">
+          <ProjectReleaseMark groupId={review.groupId} release={review.release} />
+        </span>
       )}
+    </>
+  );
+}
+
+/**
+ * The release mark's press, a sibling of the row's own button, since no press may stand in another:
+ * one Tab stop, drawn while it has the focus. On touch it is the mark itself, at the second line's
+ * end (`ROW_BOX` keeps its room), where the row's controls never stand on the name.
+ */
+export function ProjectReleasePress() {
+  const review = useContext(RowMarks);
+  return review?.release === undefined ? null : (
+    <ReleasePress groupId={review.groupId} release={review.release} />
+  );
+}
+
+function ReleasePress({
+  groupId,
+  release,
+}: {
+  readonly groupId: string;
+  readonly release: ReleaseWaiting;
+}) {
+  const openNextRelease = useOpenNextRelease(groupId);
+  return (
+    <span className="pointer-events-none absolute end-2.5 bottom-1.5 z-2 flex rounded-full bg-(--menu-ground,var(--color-sidebar)) opacity-0 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:bg-transparent pointer-coarse:opacity-100 pointer-coarse:@max-[15rem]/menu:end-[calc(10px+var(--menu-verbs-n,0)*2.25rem)]">
+      <Button
+        aria-label={`Release: ${releaseTagTip(release)}`}
+        className="relative flex h-6 items-center pointer-coarse:h-7 pointer-coarse:min-w-11 pointer-coarse:justify-end pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2.5 pointer-coarse:after:top-0 pointer-coarse:after:-bottom-2"
+        data-row-control=""
+        data-zerops-surface="sidebar-project-release-press"
+        onClick={(event) => openNextRelease(event.currentTarget)}
+        variant="bare"
+      >
+        <Badge tone="warning">
+          <ReleaseCount count={release.count} />
+        </Badge>
+      </Button>
+    </span>
+  );
+}
+
+/** The number as the Release button counts it: any it knows, none where none was counted. */
+function ReleaseCount({ count }: { readonly count: number }) {
+  return (
+    <>
+      <RocketIcon aria-hidden="true" />
+      {count > 0 ? <span className="tabular-nums">{String(count)}</span> : null}
     </>
   );
 }
@@ -85,11 +136,11 @@ function ProjectReleaseMark({
   readonly release: ReleaseWaiting;
 }) {
   const openNextRelease = useOpenNextRelease(groupId);
-  const { count } = release;
   return (
     <span className={MARKS} data-zerops-surface="sidebar-project-marks">
       <Badge
-        aria-label={`Release: ${releaseTagTip(release)}`}
+        // Named by its press beside the row's button (`ProjectReleasePress`).
+        aria-hidden="true"
         data-zerops-surface="sidebar-project-release-mark"
         door
         tone="warning"
@@ -97,11 +148,8 @@ function ProjectReleaseMark({
           event.stopPropagation();
           openNextRelease(event.currentTarget);
         }}
-        role="img"
       >
-        <RocketIcon aria-hidden="true" />
-        {/* The number as the Release button counts it: any it knows, none where none was counted. */}
-        {count > 0 ? <span className="tabular-nums">{String(count)}</span> : null}
+        <ReleaseCount count={release.count} />
       </Badge>
     </span>
   );

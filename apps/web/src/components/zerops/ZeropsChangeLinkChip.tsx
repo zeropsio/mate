@@ -74,6 +74,45 @@ export function ZeropsChangeLinkChip(props: {
   return <ChangeLinkChip {...props} link={link} />;
 }
 
+/** A change's link HQ answered with no change for: the link stays, and beside it what HQ said. */
+export function UnreadChangeLink({
+  number,
+  read,
+  children,
+}: {
+  readonly number: number;
+  readonly read: {
+    readonly kind: "gone" | "refused" | "unavailable";
+    readonly reason?: string;
+    readonly readAgain?: (() => void) | undefined;
+  };
+  readonly children: ReactNode;
+}) {
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-1">
+      {children}
+      {read.kind === "gone" ? (
+        <Text variant="description">{`There is no change #${String(number)}`}</Text>
+      ) : read.kind === "refused" ? (
+        // An answer, not a fault: asking again changes nothing.
+        <Text variant="description">HQ doesn't show you this change</Text>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={<Text variant="description" />}>
+            This change could not be read
+          </TooltipTrigger>
+          <TooltipPopup>{read.reason}</TooltipPopup>
+        </Tooltip>
+      )}
+      {read.readAgain === undefined ? null : (
+        <Button variant="ghost" size="xs" onClick={read.readAgain}>
+          Read again
+        </Button>
+      )}
+    </span>
+  );
+}
+
 function ChangeLinkChip({
   href,
   link,
@@ -134,24 +173,9 @@ function ChangeLinkChip({
   if (pull === undefined && !reading) {
     if (landed.kind === "gone" || landed.kind === "refused" || landed.kind === "unavailable") {
       return (
-        <span className="inline-flex flex-wrap items-baseline gap-1">
+        <UnreadChangeLink number={link?.number ?? 0} read={landed}>
           {children}
-          {landed.kind === "gone" ? (
-            <Text variant="description">{`There is no change #${String(link?.number ?? 0)}`}</Text>
-          ) : (
-            <Tooltip>
-              <TooltipTrigger render={<Text variant="description" />}>
-                This change could not be read
-              </TooltipTrigger>
-              <TooltipPopup>{landed.reason}</TooltipPopup>
-            </Tooltip>
-          )}
-          {landed.readAgain === undefined ? null : (
-            <Button variant="link" size="sm" onClick={landed.readAgain}>
-              Read again
-            </Button>
-          )}
-        </span>
+        </UnreadChangeLink>
       );
     }
     return children;

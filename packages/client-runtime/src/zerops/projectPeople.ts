@@ -231,6 +231,28 @@ export function shortName(name: string): string {
   return `${parts[0]} ${parts.at(-1)!.charAt(0).toLocaleUpperCase()}.`;
 }
 
+const sameName = (one: PersonFace, other: PersonFace): boolean =>
+  one.name.toLocaleLowerCase() === other.name.toLocaleLowerCase();
+
+/** Whether another of `faces` has this person's whole name, so their e-mail tells them apart. */
+export const hasNamesake = (face: PersonFace, faces: ReadonlyArray<PersonFace>): boolean =>
+  faces.some((other) => other !== face && sameName(face, other));
+
+/**
+ * People of one list as it says them: the short name, the whole one where another there shortens
+ * to the same, and the e-mail where even that is another's.
+ */
+export function tellApart<Face extends PersonFace>(
+  faces: ReadonlyArray<Face>,
+): ReadonlyArray<Face> {
+  const counts = new Map<string, number>();
+  for (const { short } of faces) counts.set(short, (counts.get(short) ?? 0) + 1);
+  return faces.map((face) => {
+    if (counts.get(face.short) === 1) return face;
+    return { ...face, short: hasNamesake(face, faces) ? (face.email ?? face.name) : face.name };
+  });
+}
+
 const PLACE_ORDER: Readonly<Record<string, number>> = { production: 0, stage: 1, devstage: 2 };
 const KIND_WORD: Readonly<Record<string, string>> = {
   production: "Production",
@@ -465,16 +487,18 @@ export function projectPeople(input: ProjectPeopleInput): ProjectPeopleView {
     kind: "people",
     invite: editAccess,
     candidates: candidates.slice().sort((a, b) => a.name.localeCompare(b.name)),
-    people: ranked
-      .slice()
-      .sort((a, b) => {
-        for (const [index, value] of a.rank.entries()) {
-          const other = b.rank[index]!;
-          if (value !== other) return value - other;
-        }
-        return a.person.name.localeCompare(b.person.name);
-      })
-      .map(({ person }) => person),
+    people: tellApart(
+      ranked
+        .slice()
+        .sort((a, b) => {
+          for (const [index, value] of a.rank.entries()) {
+            const other = b.rank[index]!;
+            if (value !== other) return value - other;
+          }
+          return a.person.name.localeCompare(b.person.name);
+        })
+        .map(({ person }) => person),
+    ),
   };
 }
 

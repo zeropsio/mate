@@ -42,6 +42,17 @@ const QUESTION = {
   dismissible: true,
 };
 
+/** OpenCode's own answers to an ask, the second with what it reaches. */
+const OPENCODE_OPTIONS = [
+  { decision: "accept", label: "Allow once" },
+  {
+    decision: "acceptForSession",
+    label: "Allow for workspace",
+    warning: "Applies to matching requests in other OpenCode sessions in this workspace.",
+  },
+  { decision: "decline", label: "Deny" },
+] as const;
+
 const ASKS: ReadonlyArray<{ readonly name: string; readonly top: ReactNode }> = [
   {
     name: "approval",
@@ -59,6 +70,30 @@ const ASKS: ReadonlyArray<{ readonly name: string; readonly top: ReactNode }> = 
           requestKind: "command",
           createdAt: "2026-10-12T09:00:00.000Z",
           detail: "zcli service deploy apidev --workspace-state all",
+        }}
+        face={FACE}
+        pendingCount={1}
+      />
+    ),
+  },
+  {
+    name: "approval-warned",
+    top: (
+      <ComposerPendingApprovalPanel
+        actions={
+          <ComposerPendingApprovalActions
+            isResponding={false}
+            onRespondToApproval={async () => undefined}
+            options={OPENCODE_OPTIONS}
+            requestId={ApprovalRequestId.make("approval-warned")}
+          />
+        }
+        approval={{
+          requestId: ApprovalRequestId.make("approval-warned"),
+          requestKind: "command",
+          createdAt: "2026-10-12T09:00:00.000Z",
+          detail: "zcli service deploy apidev --workspace-state all",
+          options: OPENCODE_OPTIONS,
         }}
         face={FACE}
         pendingCount={1}

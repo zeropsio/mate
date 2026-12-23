@@ -37,6 +37,8 @@ export type StateTone = "success" | "info" | "danger" | "warning" | "neutral";
 /** A state as a row says it: its word, its tone, and whether work on it is under way. */
 export interface PlaceStateWord {
   readonly word: string;
+  /** The same state in one word, for a column too narrow for `word`; none where that is one already. */
+  readonly brief?: string | undefined;
   readonly tone: StateTone;
   /** Work under way: the mark breathes. */
   readonly moving: boolean;
@@ -200,8 +202,26 @@ export interface PlaceRowsKey extends ApplicationFlowKey {
   readonly asker: PlaceAsker;
 }
 
+/** A state in one word, at most 8 letters; a failure never reads as an act. */
+const BRIEF: Readonly<Record<string, string>> = {
+  [PLACE_ROW_WORDS.settingUp]: "Creating",
+  [PLACE_ROW_WORDS.beingCreated]: "Creating",
+  [PLACE_ROW_WORDS.beingRemoved]: "Removing",
+  [PLACE_ROW_WORDS.deploying]: "Building",
+  [PLACE_ROW_WORDS.checking]: "Checking",
+  [PLACE_ROW_WORDS.notDeployed]: "Empty",
+  [PLACE_ROW_WORDS.notPushed]: "Empty",
+  [PLACE_ROW_WORDS.notReleased]: "Not live",
+  [PLACE_ROW_WORDS.notLive]: "Not live",
+  [PLACE_ROW_WORDS.outside]: "Outside",
+  [PLACE_ROW_WORDS.stageFailed]: "Failed",
+  [PLACE_ROW_WORDS.pushFailed]: "Failed",
+  [PRODUCTION_FAILED]: "Failed",
+};
+
 const word = (text: string, tone: StateTone, moving = false): PlaceStateWord => ({
   word: text,
+  ...(BRIEF[text] === undefined ? {} : { brief: BRIEF[text] }),
   tone,
   moving,
 });

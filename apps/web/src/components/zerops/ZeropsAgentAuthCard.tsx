@@ -395,6 +395,7 @@ function ExtraLoginRow({
       data-zerops-login-row
       size="sm"
       title={login.title}
+      lineWraps={status?.error !== undefined}
       line={crewRunsLine(
         status?.error ?? (standing.phase === "none" ? signer : standing.label),
         login,

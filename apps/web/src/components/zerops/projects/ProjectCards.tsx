@@ -469,6 +469,15 @@ function settingUpLine(line: PlaceLineData, settingUp: StageSettingUp | undefine
   };
 }
 
+/** A card's quiet line: why it holds no Mate yet, or what it waits for. */
+export function CardQuietLine({ words }: { readonly words: string }) {
+  return (
+    <Text className="mt-px line-clamp-2 max-w-full" render={<p />} variant="description">
+      {words}
+    </Text>
+  );
+}
+
 /** What a card says where a stage is not there to open: "No stage", a hollow dot, quiet words. */
 function QuietPlace({ children }: { readonly children: string }) {
   return (
@@ -950,17 +959,7 @@ function ProjectCard<T>({
                 {props.renderGroupMenu(entry)}
               </span>
             </div>
-            {/* Its quiet line: why it holds no Mate yet, or what it waits for. */}
-            {quiet === undefined ? null : (
-              <Text
-                className="mt-px block max-w-full"
-                render={<p />}
-                truncate
-                variant="description"
-              >
-                {quiet}
-              </Text>
-            )}
+            {quiet === undefined ? null : <CardQuietLine words={quiet} />}
             <ProjectCreditLine projectIds={flowProjectIds(entry.flow)} />
           </header>
           {/* Its places, a line each, hugging its name; a finger's lines stand 36 px apart, each name

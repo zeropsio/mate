@@ -18,6 +18,7 @@ import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { PersonAvatar } from "../primitives";
+import { InvitedWord } from "./ProjectAccessChips";
 
 /** What a level means, in one line: an owner's Mate says why it stands as it does. */
 const meaningOf = (level: CellLevel): string | null =>
@@ -98,6 +99,7 @@ export function PlaceAccessSummary({
                     <span className="sr-only">, organization default</span>
                   ) : null}
                 </span>
+                {person.pending ? <InvitedWord /> : null}
               </TooltipTrigger>
               <TooltipPopup variant="rich" side="top">
                 {summaryTip(person, summary.label)}

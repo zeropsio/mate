@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from "react";
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useId, useState } from "react";
 
 import { cn } from "~/lib/utils";
 
@@ -78,15 +78,33 @@ function LegendItem({
 }
 
 /**
- * What a chart's tooltip says about the mark under the pointer: the period or the thing it is,
- * then one `ChartReadoutRow` per series. Put it in a `rich` `TooltipPopup` (one tooltip for many
- * marks through `TooltipCreateHandle`), so every chart's hover reads alike.
+ * What a chart says about the mark that is hovered, focused or tapped: the period or the thing it is,
+ * then one `ChartReadoutRow` per series. Put it in a `tooltip` `PopoverPopup` whose triggers
+ * `openOnHover` (one popover for many marks through `PopoverCreateHandle`), so every chart reads
+ * alike and a tap reads it too.
  */
 function ChartReadout({ title, children }: { readonly title?: ReactNode; children: ReactNode }) {
   return (
     <span className="flex min-w-36 flex-col gap-0.5 py-0.5 tabular-nums" data-slot="chart-readout">
       {title === undefined ? null : <span className="font-medium text-foreground">{title}</span>}
       {children}
+    </span>
+  );
+}
+
+/** A readout of a chart with one series: its title and value on one line, nothing to tell apart. */
+function ChartReadoutLine({
+  title,
+  value,
+}: {
+  readonly title: ReactNode;
+  readonly value: ReactNode;
+}) {
+  return (
+    <span className="whitespace-nowrap text-foreground tabular-nums" data-slot="chart-readout">
+      <span className="font-medium">{title}</span>
+      {" · "}
+      {value}
     </span>
   );
 }
@@ -293,10 +311,56 @@ function Sparkline({
   );
 }
 
+const MARK_KEYS: Record<string, (index: number, last: number) => number> = {
+  ArrowLeft: (index) => index - 1,
+  ArrowRight: (index) => index + 1,
+  Home: () => 0,
+  End: (_, last) => last,
+};
+
+/**
+ * A chart's marks as one Tab stop: the arrows, Home and End move between them, and the mark in
+ * focus opens its readout. Spread each on a `PopoverTrigger` of `handle`.
+ */
+function useChartMarks({
+  handle,
+  count,
+  start = count - 1,
+}: {
+  readonly handle: { readonly open: (id: string) => void; readonly close: () => void };
+  readonly count: number;
+  /** The mark Tab reaches first: the last one unless said. */
+  readonly start?: number;
+}) {
+  const chartId = useId();
+  const [at, setAt] = useState<number | null>(null);
+  const last = count - 1;
+  const stop = Math.min(Math.max(0, at ?? start), last);
+  const idOf = (index: number) => `${chartId}-${String(index)}`;
+  return (index: number) => ({
+    id: idOf(index),
+    nativeButton: false,
+    tabIndex: index === stop ? 0 : -1,
+    onBlur: () => handle.close(),
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.matches(":focus-visible")) return;
+      setAt(index);
+      handle.open(idOf(index));
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      const to = MARK_KEYS[event.key]?.(index, last);
+      if (to === undefined) return;
+      event.preventDefault();
+      if (to >= 0 && to <= last) document.getElementById(idOf(to))?.focus();
+    },
+  });
+}
+
 export {
   ChartAxis,
   ChartPlot,
   ChartReadout,
+  ChartReadoutLine,
   ChartReadoutRow,
   Legend,
   LegendItem,
@@ -304,4 +368,5 @@ export {
   SeriesSwatch,
   seriesColor,
   Sparkline,
+  useChartMarks,
 };

@@ -1735,7 +1735,7 @@ export function useReleaseSeat(
           }
         : undefined,
       adding: adding.get(groupId) === "stage",
-      blocked: held.has(groupId),
+      blocked: held.get(groupId),
     },
   });
 }

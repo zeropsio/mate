@@ -430,7 +430,7 @@ export const heldWorkWords = (
  * the person, lands or discards that work, and the start goes on once it has.
  */
 export const startHeldWords = (crewmate: string, work: string): string =>
-  `${crewmate}'s copy holds work that is in no Draft yet (${work}): your Mate lands or discards it, and the crew starts once it has.`;
+  `Waits for your Mate to land or discard ${crewmate}'s work (${work}).`;
 
 /** The row for a head its Draft did not take; `undefined` where it did. */
 export const handBackRefusalWords = (answer: HandBackAnswer, title: string): string | undefined => {

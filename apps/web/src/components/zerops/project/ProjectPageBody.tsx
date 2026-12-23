@@ -53,6 +53,7 @@ import { LiveSays, NextReleaseSays, type LiveRelease } from "./PlaceSays";
 import { SetupCard } from "./SetupCard";
 import { StageFollowSays, StageUpdate } from "./StageFollow";
 import { stageRowOf } from "~/zerops/stage.logic";
+import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { useStageUpdate } from "~/zerops/useStageUpdate";
 import { OutsideProductionForm, type OutsideControl } from "./OutsideProduction";
 import { useProductionSlot } from "~/zerops/putLive";
@@ -80,8 +81,8 @@ export interface ProjectPageFacts {
   /** Its places: what exists, and a slot for each tier that does not (`environmentSlots`). */
   readonly slots: ReadonlyArray<EnvironmentSlotRow>;
   readonly release: ReleaseOffer;
-  /** HQ or this account is setting up an environment of this application. */
-  readonly addingBlocked?: boolean | undefined;
+  /** The project's rename or deletion, which holds every place's start. */
+  readonly addingBlocked?: ProjectChange | undefined;
   /** A stage is being added, from its press on until HQ holds it: its row says so in place of Add. */
   readonly addingStage?: boolean | undefined;
   /** *Add stage*, pressed on a missing stage. */
@@ -843,13 +844,13 @@ function PlaceCard({
  * A place whose line is not read, or whose project the grant withholds: its title, which opens it,
  * and what is said in place of its content.
  */
-function StopLine({
+export function StopLine({
   environment,
   firstDeploy,
   groupId,
   notice,
 }: {
-  readonly environment: EnvironmentRow;
+  readonly environment: Pick<EnvironmentRow, "id" | "name" | "tier">;
   readonly groupId: string;
   readonly notice: string | null;
   /** A stage that runs nothing yet: where its first deploy stands, said as its cell says it. */
@@ -870,7 +871,10 @@ function StopLine({
         </InlineButton>
       ) : null}
       {notice === null && firstWord !== undefined ? (
-        <Text truncate variant={firstDeployTone(firstDeploy) === "failed" ? "error" : "note"}>
+        <Text
+          className="min-w-0"
+          variant={firstDeployTone(firstDeploy) === "failed" ? "error" : "note"}
+        >
           {firstWord}
         </Text>
       ) : null}
@@ -879,7 +883,7 @@ function StopLine({
           <Text className="shrink-0" variant="heading">
             {environmentTitle(environment.tier, environment.tier)}
           </Text>
-          <Text truncate variant="note">
+          <Text className="min-w-0" variant="note">
             {notice}
           </Text>
         </>

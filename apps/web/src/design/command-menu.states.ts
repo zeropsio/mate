@@ -7,5 +7,6 @@ export default {
     { id: "loading-full", label: "No snapshot of the folder yet, the machine's commands listed" },
     { id: "pending-empty", label: "The folder marked pending, nothing matches" },
     { id: "pending-full", label: "The folder marked pending, the machine's commands listed" },
+    { id: "paths", label: "Files of one name in folders that differ only at their end" },
   ],
 } as const;

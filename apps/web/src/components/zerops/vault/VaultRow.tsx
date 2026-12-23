@@ -54,6 +54,7 @@ import {
   type VaultShow,
 } from "./vaultGroups.logic";
 import { VaultStepUp } from "./VaultStepUp";
+import { HIDDEN_READERS } from "~/zerops/vaultWords";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 
@@ -73,8 +74,17 @@ function Tip({ tip, children }: { readonly tip: string; readonly children: React
   );
 }
 
-function CopyReference({ text, label }: { readonly text: string; readonly label?: string }) {
-  const { copyToClipboard, isCopied } = useCopyToClipboard();
+function CopyReference({
+  text,
+  label,
+  copy,
+}: {
+  readonly text: string;
+  readonly label?: string;
+  /** The row's own clipboard, so the row can say what was copied. */
+  readonly copy: ReturnType<typeof useCopyToClipboard<void>>;
+}) {
+  const { copyToClipboard, isCopied } = copy;
   return (
     <Tip
       tip={
@@ -142,6 +152,9 @@ function valueWords(
   const named = label.toLowerCase() !== key.toLowerCase();
   return { title: named ? label : <Text variant="code">{key}</Text>, named };
 }
+
+/** Past this many letters a phone has no room for a value beside its name: it stands under it. */
+const VALUE_BESIDE_NAME = 14;
 
 /**
  * A value at a row's right edge, bounded so its name keeps the room it needs; whatever it holds
@@ -370,6 +383,7 @@ function RowBody(props: VaultRowProps) {
   // The Mate's own vault: only the Mate gets the value, and no deploy config names it.
   const mates = scope.kind === "mate";
   const reference = mates ? null : referenceFor(scope, value.key);
+  const copy = useCopyToClipboard();
   const changed = value.sensitive
     ? draft !== "" && draft !== revealed
     : draft !== (value.value ?? "");
@@ -474,8 +488,8 @@ function RowBody(props: VaultRowProps) {
           <p className="flex items-center gap-1.5">
             <LockIcon aria-hidden="true" className="size-3.5 shrink-0" />
             {mates
-              ? `Hidden from everyone. ${props.mateName ?? "Your Mate"} still gets it.`
-              : `Hidden from everyone, ${props.mateName ?? "your Mate"} included. Your apps still get it.`}
+              ? `Hidden: ${HIDDEN_READERS}. ${props.mateName ?? "Your Mate"} still gets it.`
+              : `Hidden: ${HIDDEN_READERS}, ${props.mateName ?? "your Mate"} can't. Your apps still get it.`}
           </p>
         ) : null}
         {/* Open, the line above says none of it: how the last save ended is said here. */}
@@ -530,7 +544,9 @@ function RowBody(props: VaultRowProps) {
 
       <Separator />
       <div className="flex flex-wrap items-center gap-0.5">
-        {reference === null ? null : <CopyReference label={reference.own} text={reference.own} />}
+        {reference === null ? null : (
+          <CopyReference copy={copy} label={reference.own} text={reference.own} />
+        )}
         <span className="grow" />
         {!masked ? null : (
           <Button disabled={busy} onClick={() => setLocking(true)} size="sm" variant="ghost">
@@ -548,8 +564,8 @@ function RowBody(props: VaultRowProps) {
           <div className="grid gap-2.5 px-3 py-2.5 text-line leading-4.75">
             <p>
               {mates
-                ? `Nobody reads it back once it's hidden. You can still show it to yourself here, and ${props.mateName ?? "your Mate"} still gets it.`
-                : `Nobody reads it back once it's hidden, ${props.mateName ?? "your Mate"} included. You can still show it to yourself here, and your apps still get it.`}
+                ? `Once it's hidden, ${HIDDEN_READERS}. ${props.mateName ?? "Your Mate"} still gets it.`
+                : `Once it's hidden, ${HIDDEN_READERS}, ${props.mateName ?? "your Mate"} can't. Your apps still get it.`}
             </p>
             <div className="flex justify-end gap-1.5">
               <Button onClick={() => setLocking(false)} size="sm" variant="ghost">
@@ -623,6 +639,7 @@ export function VaultManagedRow({
 }) {
   const reference = referenceFor(scope, value.key).own;
   const hidden = value.sensitive || looksSecret(value.key);
+  const copy = useCopyToClipboard();
   const [shown, setShown] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [stepUp, setStepUp] = useState(false);
@@ -641,6 +658,15 @@ export function VaultManagedRow({
     } else setRefusal(revealRefusalWords(answer.code));
   };
   const { title, named } = valueWords(valueLabel(value.key), value.key);
+  const words = shown ?? (hidden ? undefined : value.value);
+  const long = summary === undefined && words != null && words.length > VALUE_BESIDE_NAME;
+  const said = (
+    <span data-vault-shown={shown === null ? undefined : ""}>
+      {shown ?? summary ?? (hidden ? <VaultDots /> : value.value)}
+    </span>
+  );
+  // Where a phone's value already stands under the name, the copied words cover it: the row keeps its height.
+  const covers = copy.isCopied && !named && long;
   return (
     <div data-vault-row={value.key}>
       <Row
@@ -665,20 +691,47 @@ export function VaultManagedRow({
                 </Button>
               </Tip>
             ) : null}
-            <CopyReference text={reference} />
+            <CopyReference copy={copy} text={reference} />
           </span>
         }
+        controlStays
         holdLine
         lead={<ValueMark sensitive={value.sensitive} />}
-        line={named ? <Text variant="code">{value.key}</Text> : null}
-        meta={
-          <ValueEnd>
-            <span className="min-w-0 truncate" data-vault-shown={shown === null ? undefined : ""}>
-              {shown ?? summary ?? (hidden ? <VaultDots /> : value.value)}
+        line={
+          named || long || copy.isCopied ? (
+            <span className="relative block">
+              {copy.isCopied ? (
+                // The clipboard holds the value's name in a deploy config, not the value.
+                <span
+                  className={cn("block truncate", covers && "@max-md:absolute @max-md:inset-x-0")}
+                >
+                  <Text role="status" variant="code">
+                    {reference}
+                  </Text>
+                </span>
+              ) : named ? (
+                <Text variant="code">{value.key}</Text>
+              ) : null}
+              {long ? (
+                <span
+                  className={cn("block [overflow-wrap:anywhere] @md:hidden", covers && "invisible")}
+                >
+                  {said}
+                </span>
+              ) : null}
             </span>
-          </ValueEnd>
+          ) : null
+        }
+        lineWraps={long}
+        meta={
+          <span className={cn("flex min-h-5 min-w-0 items-center", long && "@max-md:hidden")}>
+            <ValueEnd>
+              <span className="min-w-0 truncate">{said}</span>
+            </ValueEnd>
+          </span>
         }
         title={title}
+        titleWraps
       />
       {slow || refusal !== null || stepUp ? (
         <div className={cn("grid gap-1 pb-2.5", VAULT_UNDER_NAME)}>

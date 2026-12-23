@@ -862,14 +862,16 @@ function MarkdownCodeBlock({
                 render={
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
+                    // Its word in the neighbours' grey and weight; the hairline says it is a press.
+                    variant="ghost-muted"
+                    size="sm"
                     onClick={() => onRunShellCommand(command)}
                     aria-label="Run in terminal"
                   />
                 }
               >
                 <PlayIcon className="size-3" />
+                Run
               </TooltipTrigger>
               <TooltipPopup side="top">Run in terminal</TooltipPopup>
             </Tooltip>

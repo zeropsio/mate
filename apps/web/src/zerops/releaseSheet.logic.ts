@@ -43,7 +43,9 @@ import { problemsFix } from "@t3tools/client-runtime/zerops/hq";
 
 import type { FixProblem } from "./fixRequest";
 import { movedSinceRead } from "./releaseReviewRound.logic";
+import { appVaultName, HIDDEN_READERS } from "./vaultWords";
 import type { KeyRenewal } from "./renewDeployKey.logic";
+import type { ProjectChange } from "./useEnvironmentCreation";
 import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -476,28 +478,41 @@ export function releasePressState(input: {
 export const RELEASE_VALUE_WORDS = {
   field: "Paste a value",
   generate: "Generate",
-  hidden: "Hidden · nobody reads it back once saved",
-  plain: "Not hidden · anyone here reads it back, your Mate included",
+  hidden: `Hidden · ${HIDDEN_READERS}`,
+  plain: "Not hidden · your Mate reads it too",
+  /** Under the field while it is not hidden: who reads what the press saves. */
+  open: "Anyone in this project can read it",
 } as const;
 
 /**
- * A value's row in words: under its key (`tip`) who reads it and where it goes, or where it is
- * now; that it is there (`said`); its press; and Zerops' own words where the write failed.
+ * A value's row in words: after its key (`vault`) the vault it goes in, by the vault's own name,
+ * and who else reads it there; under the key (`tip`) the same as a sentence; that it is there
+ * (`said`); its press; and Zerops' own words where the write failed.
  */
 export function valueRowWords(step: ReleaseValueStep): {
+  readonly vault: string;
   readonly tip: string;
   readonly said?: string;
   readonly save: string;
   readonly failed?: string;
 } {
-  const vault =
+  const place =
     step.holder === null ? "production's vault" : `${step.holder}'s vault in production`;
-  if (step.write.kind === "saved") return { tip: `In ${vault}.`, said: "Added", save: "Save" };
+  const name = appVaultName(step.holder);
+  // One service's own vault can feed another; the Shared vault feeds every app by its name.
+  const others =
+    step.holder === null ? [] : step.readers.filter((reader) => reader !== step.holder);
+  const vault =
+    others.length === 0
+      ? name
+      : `${name}, ${listWords(others)} ${oneOrMany(others.length, "reads", "read")} it too`;
+  if (step.write.kind === "saved")
+    return { vault, tip: `In ${place}.`, said: "Added", save: "Save" };
   const reads = `${listWords(step.readers)} ${oneOrMany(step.readers.length, "reads", "read")} it`;
-  const tip = `${reads}. Saved in ${vault}.`;
+  const tip = `${reads}. Saved in ${place}.`;
   return step.write.kind === "failed"
-    ? { tip, save: "Try again", failed: step.write.words.replace(/\.$/u, "") }
-    : { tip, save: "Save" };
+    ? { vault, tip, save: "Try again", failed: step.write.words.replace(/\.$/u, "") }
+    : { vault, tip, save: "Save" };
 }
 
 /** The keys the release's press added to production's vault first: its first step says them. */
@@ -901,7 +916,7 @@ export type ReleaseSeatView =
       /** Add stage, where HQ offers it to the reader (`projectOffers`); none otherwise. */
       readonly onAdd: (() => void) | undefined;
       readonly adding: boolean;
-      readonly blocked: boolean;
+      readonly blocked: ProjectChange | undefined;
     };
 
 /**

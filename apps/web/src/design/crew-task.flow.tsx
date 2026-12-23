@@ -178,6 +178,11 @@ export default defineFlow(states, {
     "past-usage": scene({ run: run("pastUsage") }),
     "ended-time": scene({ run: RUNS.pastTime }),
     "cant-start": scene({ run: RUNS.cantStart }),
+    "two-stopped": scene({ run: RUNS.twoStopped }),
+    "two-stopped-closed": scene({ run: RUNS.twoStopped, closed: true }),
+    "cant-start-closed": scene({ run: RUNS.cantStart, closed: true }),
+    "question-closed": scene({ run: run("choice"), closed: true }),
+    "waits-closed": scene({ run: run("blocked"), closed: true }),
     opening: scene({ run: withNoDraft("added"), opening: true }),
     draft: signedIn(scene({ ...CARD.built, change: changeOf(CHANGES.draft, true, SITES.dev) })),
     checking: scene({ ...CARD.built, change: changeOf(CHANGES.checking) }),
@@ -247,7 +252,15 @@ export default defineFlow(states, {
     "tab-edited": scene({ proposal: PROPOSALS.edited }, { tab: [GUESTBOOK, WRITTEN] }),
     "tab-setup": scene(CARD.setup, { tab: [GUESTBOOK, onTab({ kind: "setup", need: null })] }),
     "tab-setup-failed": scene(CARD.setupFailed, {
-      tab: [GUESTBOOK, onTab({ kind: "setup-failed", handle: "frontend", need: null })],
+      tab: [
+        GUESTBOOK,
+        onTab({
+          kind: "setup-failed",
+          handle: "frontend",
+          said: "Frontend's set-up failed: its copy could not be made",
+          need: null,
+        }),
+      ],
     }),
     "tab-planning": scene(CARD.planning, {
       tab: [GUESTBOOK, onTab(WORKING, { title: TASK, count: null })],

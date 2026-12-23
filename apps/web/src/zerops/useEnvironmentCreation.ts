@@ -51,6 +51,9 @@ import { applicationPlacesAtom, useEnvironmentStarts } from "./useEnvironmentOpe
 import { useZeropsSession } from "./ZeropsSessionProvider";
 import { PROJECT_CHANGING, PUT_LIVE_AFTER_CREATION } from "./putLive.logic";
 
+/** The change of the whole project that holds every place's start (`appWideOperation`). */
+export type ProjectChange = "rename" | "delete";
+
 type SubmissionTier = "stage" | "production";
 /** One press not yet answered by HQ: its tier, and the environment name it asks for. */
 interface Submission {
@@ -79,7 +82,7 @@ const activityAtom = Atom.make((get) => {
     for (const { name } of sent) named(appId, name);
   }
   const blocked = new Set<string>();
-  const held = new Set<string>();
+  const held = new Map<string, ProjectChange>();
   const adding = new Map(submitting);
   for (const [appId, sent] of presses)
     if (sent.some(({ tier }) => tier === "production")) blocked.add(appId);
@@ -87,8 +90,10 @@ const activityAtom = Atom.make((get) => {
     // HQ's admission, one rule for every press (`placeStartHeld`): the project's rename or deletion
     // holds every place (operation_in_flight), a Production being created the next Production
     // (placed_or_production_taken); Stages go beside each other.
-    const facts = { places: placeCreations(app), appOperation: appWideOperation(app) };
-    if (placeStartHeld(facts, { act: "add-stage" }) !== undefined) held.add(appId);
+    const appOperation = appWideOperation(app);
+    const facts = { places: placeCreations(app), appOperation };
+    if (placeStartHeld(facts, { act: "add-stage" }) !== undefined)
+      held.set(appId, appOperation?.kind === "app_deletion" ? "delete" : "rename");
     if (placeStartHeld(facts, { act: "put-live" }) !== undefined) blocked.add(appId);
     for (const { name, tier, operation } of placeCreations(app)) {
       if (!operationOpen(operation)) continue;
@@ -99,7 +104,7 @@ const activityAtom = Atom.make((get) => {
   return {
     submitting: submitting as ReadonlyMap<string, SubmissionTier>,
     blocked: blocked as ReadonlySet<string>,
-    held: held as ReadonlySet<string>,
+    held: held as ReadonlyMap<string, ProjectChange>,
     adding: adding as ReadonlyMap<string, SubmissionTier>,
     naming: naming as ReadonlyMap<string, ReadonlyArray<string>>,
   };
@@ -108,7 +113,7 @@ const activityAtom = Atom.make((get) => {
 /**
  * Local form submissions and HQ's open place creations, by application, from the press on until
  * HQ holds it: `blocked`, where Production may not be started now (one being created, or the
- * project's rename or deletion); `held`, where no place may (the rename or deletion); and the
+ * project's rename or deletion); `held`, where no place may, and which of the two holds it; and the
  * tier being added; `naming`, the environment names being created, which a next Stage skips. A
  * Stage being created holds no other Stage (Karel #1372).
  */

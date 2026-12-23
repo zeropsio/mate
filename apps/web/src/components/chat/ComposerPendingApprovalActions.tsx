@@ -4,11 +4,11 @@ import type {
   ProviderApprovalOption,
 } from "@t3tools/contracts";
 import { memo, useState } from "react";
-import { EllipsisIcon, TriangleAlertIcon } from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import { NOT_NOW } from "../ask/ask.logic";
+import { CautionMark } from "./ApprovalCautions";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 interface ComposerPendingApprovalActionsProps {
   requestId: ApprovalRequestId;
@@ -61,21 +61,9 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
         const variant =
           actionTone === "primary" ? "primary" : actionTone === "secondary" ? "secondary" : "ghost";
 
-        const label = (
-          <>
-            {option.warning ? <TriangleAlertIcon className="size-3 shrink-0 text-warning" /> : null}
-            <span className="max-w-48 whitespace-normal break-words text-center">
-              {/* The way out of every ask is said one way, whatever the agent calls it. */}
-              {working(option.decision)
-                ? workingWord(option.decision)
-                : option.decision === "decline"
-                  ? NOT_NOW
-                  : option.label}
-            </span>
-          </>
-        );
-        // Approve is the ask's one primary button; a long label wraps inside it.
-        const button = (
+        // Approve is the ask's one primary button; a long label wraps inside it. What a standing
+        // approval reaches is said over the presses under the same mark (`ApprovalCautions`).
+        return (
           <Button
             key={option.decision}
             size="sm"
@@ -88,20 +76,16 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             aria-description={option.warning}
             onClick={() => respond(option.decision)}
           >
-            {label}
+            {option.warning ? <CautionMark /> : null}
+            <span className="max-w-48 whitespace-normal break-words text-center">
+              {/* The way out of every ask is said one way, whatever the agent calls it. */}
+              {working(option.decision)
+                ? workingWord(option.decision)
+                : option.decision === "decline"
+                  ? NOT_NOW
+                  : option.label}
+            </span>
           </Button>
-        );
-        // A provider caution, such as a prompt injection warning on "allow
-        // always", rides along as a tooltip so the row stays one line.
-        return option.warning ? (
-          <Tooltip key={option.decision}>
-            <TooltipTrigger render={button} />
-            <TooltipPopup variant="rich" side="top">
-              {option.warning}
-            </TooltipPopup>
-          </Tooltip>
-        ) : (
-          button
         );
       })}
       {moreOptions.length > 0 ? (
@@ -120,32 +104,20 @@ export const ComposerPendingApprovalActions = memo(function ComposerPendingAppro
             <EllipsisIcon />
           </MenuTrigger>
           <MenuPopup side="top" align="end">
-            {moreOptions.map((option) => {
-              const item = (
-                <MenuItem
-                  key={option.decision}
-                  disabled={isResponding}
-                  aria-description={option.warning}
-                  data-approval-decision={option.decision}
-                  onClick={() => respond(option.decision)}
-                  variant="ghost"
-                  className="mb-1 last:mb-0"
-                >
-                  {option.warning ? <TriangleAlertIcon className="size-3 text-warning" /> : null}
-                  <span className="min-w-0 whitespace-normal wrap-break-word">{option.label}</span>
-                </MenuItem>
-              );
-              return option.warning ? (
-                <Tooltip key={option.decision}>
-                  <TooltipTrigger render={item} />
-                  <TooltipPopup variant="rich" side="top">
-                    {option.warning}
-                  </TooltipPopup>
-                </Tooltip>
-              ) : (
-                item
-              );
-            })}
+            {moreOptions.map((option) => (
+              <MenuItem
+                key={option.decision}
+                disabled={isResponding}
+                aria-description={option.warning}
+                data-approval-decision={option.decision}
+                onClick={() => respond(option.decision)}
+                variant="ghost"
+                className="mb-1 last:mb-0"
+              >
+                {option.warning ? <CautionMark /> : null}
+                <span className="min-w-0 whitespace-normal wrap-break-word">{option.label}</span>
+              </MenuItem>
+            ))}
           </MenuPopup>
         </Menu>
       ) : null}

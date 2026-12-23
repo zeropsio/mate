@@ -305,7 +305,8 @@ const WAITS_FOR_ANSWER = "Waits for your answer above";
 /**
  * A queued bubble's words. A send refused says why, in its place, and ↑ retries it; a message
  * behind a held one says it waits for it; the next one, while a question or an approval waits
- * on the person, says so and its ↑ waits too — never a press that silently does nothing.
+ * on the person, says so and its ↑ waits too — never a press that silently does nothing. One Stop
+ * held goes only when the person sends it, and says that in place of the clock.
  */
 export function queuedBubbleState(input: {
   readonly message: Pick<QueuedComposerMessage, "holdUntilUserAction" | "heldReason">;
@@ -325,14 +326,12 @@ export function queuedBubbleState(input: {
         ? ({ text: WAITS_FOR_ANSWER, tone: "muted" } as const)
         : !isNext && heldAhead
           ? ({ text: "Waits for the message above", tone: "muted" } as const)
-          : null;
+          : message.holdUntilUserAction
+            ? ({ text: "Waits for you to send it", tone: "muted" } as const)
+            : null;
   return {
     line,
-    clockLabel: message.holdUntilUserAction
-      ? "Waits for Send now"
-      : isNext
-        ? "Goes to the Mate as soon as it can"
-        : "Sends after the messages above it",
+    clockLabel: isNext ? "Goes to the Mate as soon as it can" : "Sends after the messages above it",
     send: {
       label: blocked ? WAITS_FOR_ANSWER : reason !== undefined ? "Retry" : "Send now",
       retry: reason !== undefined,

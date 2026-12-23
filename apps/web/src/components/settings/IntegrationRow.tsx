@@ -70,7 +70,7 @@ export function IntegrationRow({
   /** The mark on its tile: a logo or an icon, sized by the tile. */
   readonly mark: ReactNode;
   readonly name: ReactNode;
-  /** One line: what it does, or where it stands once connected. */
+  /** What it does, where it stands once connected, or what went wrong. */
   readonly line: ReactNode;
   readonly state: IntegrationState;
   /** The row's one press. */

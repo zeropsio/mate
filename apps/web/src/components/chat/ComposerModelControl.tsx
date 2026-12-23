@@ -131,17 +131,18 @@ function TraitsChoices({
     tier?.options.find((option) => option.isDefault) ?? tier?.options[0],
     tier?.options.find((option) => !option.isDefault),
   ];
+  const fasterOn = tier !== undefined && selectedValue(tier) === faster?.id;
   const others = rest.filter((descriptor) => descriptor !== tier);
   const modes = [
     ...(tier === undefined || standard === undefined || faster === undefined
       ? []
       : [
           <ModeToggle
-            description={faster.description}
+            description={fasterOn ? undefined : faster.description}
             icon={<ZapIcon aria-hidden />}
             key={tier.id}
             label={faster.label}
-            on={selectedValue(tier) === faster.id}
+            on={fasterOn}
             onChange={(on) => select(tier, on ? faster.id : standard.id)}
           />,
         ]),
@@ -176,6 +177,12 @@ function TraitsChoices({
           </EffortScale>
         </div>
       )}
+      {/* What Fast costs, while it is on. */}
+      {fasterOn && faster?.description ? (
+        <Text className="px-4 pt-2" render={<p />} variant="note">
+          {faster.description}
+        </Text>
+      ) : null}
       <Foot alone={effort === undefined && modes.length === 0}>
         {others.map((descriptor) => (
           <FootChoice

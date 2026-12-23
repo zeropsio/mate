@@ -210,6 +210,19 @@ export function fileChipName(name: string, max: number): string {
   return `${name.slice(0, max - extension.length - 1)}…${extension}`;
 }
 
+/** The longest name a sent file's chip shows before it cuts it in the middle. */
+export const SENT_FILE_NAME_CHARS = 28;
+
+/** The names of one message's files that read as another of its files' once cut. */
+export function filesAlikeOnceCut(
+  files: ReadonlyArray<{ readonly name: string }>,
+): ReadonlySet<string> {
+  const names = Map.groupBy(new Set(files.map(({ name }) => name)), (name) =>
+    fileChipName(name, SENT_FILE_NAME_CHARS),
+  );
+  return new Set([...names.values()].filter((alike) => alike.length > 1).flat());
+}
+
 /** How many attachments the message carries: pictures, their kept originals and files. */
 export function composerAttachmentCount(
   images: ReadonlyArray<{

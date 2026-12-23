@@ -15,7 +15,7 @@
 import { CREW_WORDS, CREWMATE_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewMemberKind, MatePersona, ServerProvider } from "@t3tools/contracts";
 import { MATE_SHAPE_OF_TINT, type MateTintId } from "@t3tools/shared/brand";
-import { ChevronDownIcon, ChevronLeftIcon, EllipsisIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronLeftIcon, EllipsisIcon, PencilIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import type { OrgPersonaTemplatesInput } from "../../persona/PersonaPanel.logic";
@@ -123,46 +123,45 @@ export function CrewmatePage(props: CrewmatePageProps) {
       <div className="flex min-w-0 items-center gap-4">
         <FacePress onTint={props.onTint} tint={props.tint} />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex h-9 min-w-0 items-center gap-2">
+          {/* The name grows, so its presses end the row beside it and start the row they wrap to. */}
+          <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <NameField fresh={model.fresh} name={props.name} onName={props.onName} />
-            {model.fresh ? null : <span className="min-w-3 grow" />}
-            {model.conversation === null ? null : model.conversation === "open" ? (
-              <Button onClick={props.onOpenConversation} size="sm" variant="secondary">
-                {CREWMATE_WORDS.openConversation}
-              </Button>
-            ) : (
-              <Tooltip>
-                <TooltipTrigger render={<Button aria-disabled size="sm" variant="secondary" />}>
+            <span className="flex shrink-0 items-center gap-2">
+              {model.conversation === null ? null : model.conversation === "open" ? (
+                <Button onClick={props.onOpenConversation} size="sm" variant="secondary">
                   {CREWMATE_WORDS.openConversation}
-                </TooltipTrigger>
-                <TooltipPopup>{CREWMATE_WORDS.noConversation(shownName, crewName)}</TooltipPopup>
-              </Tooltip>
-            )}
-            {model.menu === null ? null : (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      aria-label={CREWMATE_WORDS.menu}
-                      className="-me-1.5"
-                      size="icon-sm"
-                      variant="ghost"
-                    />
-                  }
-                >
-                  <EllipsisIcon aria-hidden="true" />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem disabled={!model.menu.clear} onClick={props.onClear}>
-                    {CREWMATE_WORDS.clear}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem onClick={props.onRemove} variant="destructive">
-                    {CREWMATE_WORDS.removeFrom(crewName)}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
+                </Button>
+              ) : (
+                <Text className="shrink-0" render={<span />} variant="description">
+                  {CREWMATE_WORDS.noConversation}
+                </Text>
+              )}
+              {model.menu === null ? null : (
+                <Menu>
+                  <MenuTrigger
+                    render={
+                      <Button
+                        aria-label={CREWMATE_WORDS.menu}
+                        className="-me-1.5"
+                        size="icon-sm"
+                        variant="ghost"
+                      />
+                    }
+                  >
+                    <EllipsisIcon aria-hidden="true" />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem disabled={!model.menu.clear} onClick={props.onClear}>
+                      {CREWMATE_WORDS.clear}
+                    </MenuItem>
+                    <MenuSeparator />
+                    <MenuItem onClick={props.onRemove} variant="destructive">
+                      {CREWMATE_WORDS.removeFrom(crewName)}
+                    </MenuItem>
+                  </MenuPopup>
+                </Menu>
+              )}
+            </span>
           </div>
           {/* The pickers wrap rather than cut what they say: a model's name runs long. */}
           <div className="-ms-1.5 flex min-w-0 flex-wrap items-center gap-1">
@@ -301,10 +300,9 @@ function SeatRow({
       >
         {SEATS.map((kind) =>
           kind === "lead" && leadTaken !== null ? (
-            // Taken: it stays where the person reads why.
             <Tooltip key={kind}>
               <TooltipTrigger render={<Toggle aria-disabled value={kind} />}>
-                {CREW_WORDS.seats[kind]}
+                {CREWMATE_WORDS.seatTaken}
               </TooltipTrigger>
               <TooltipPopup>{CREWMATE_WORDS.leadTaken(leadTaken)}</TooltipPopup>
             </Tooltip>
@@ -385,6 +383,8 @@ function NameField({
   const [typing, setTyping] = useState<string | null>(null);
   // Escape leaves the name as it was, whatever the field's blur says as it goes.
   const left = useRef(false);
+  /** Enter and Escape hand the focus back to the name; a press elsewhere keeps its own. */
+  const back = useRef(false);
   if (fresh) {
     return (
       <Text className="min-w-0" render={<h2 />} variant="title">
@@ -408,28 +408,38 @@ function NameField({
     if (next !== "" && next !== name) onName(next);
   };
   return typing === null ? (
-    <Text className="min-w-0" render={<h2 />} variant="title">
+    <Text className="min-w-0 grow" render={<h2 />} variant="title">
       <Tooltip>
         <TooltipTrigger
           render={
             <Button
               aria-label={`${CREWMATE_WORDS.rename} ${name}`}
-              className="max-w-full min-w-0"
+              className="inline-flex max-w-full min-w-0 items-center"
               onClick={() => {
                 left.current = false;
                 setTyping(name);
+              }}
+              ref={(node) => {
+                if (node === null || !back.current) return;
+                back.current = false;
+                node.focus();
               }}
               variant="bare"
             />
           }
         >
           <span className="truncate">{name}</span>
+          {/* Nothing hovers under a finger, so the name shows there that it can be changed. */}
+          <PencilIcon
+            aria-hidden="true"
+            className="ms-1.5 hidden size-3.5 shrink-0 text-muted-foreground pointer-coarse:block"
+          />
         </TooltipTrigger>
         <TooltipPopup>{CREWMATE_WORDS.rename}</TooltipPopup>
       </Tooltip>
     </Text>
   ) : (
-    <Text className="min-w-0" render={<h2 />} variant="title">
+    <Text className="min-w-0 grow" render={<h2 />} variant="title">
       <Input
         aria-label={CREWMATE_WORDS.name}
         autoFocus
@@ -437,8 +447,14 @@ function NameField({
         onChange={(event) => setTyping(event.target.value)}
         onFocus={(event) => event.target.select()}
         onKeyDown={(event) => {
-          if (event.key === "Enter") done();
+          if (event.key === "Enter") {
+            // The same press must not also reach the name's button, which takes the focus.
+            event.preventDefault();
+            back.current = true;
+            done();
+          }
           if (event.key === "Escape") {
+            back.current = true;
             left.current = true;
             setTyping(null);
           }

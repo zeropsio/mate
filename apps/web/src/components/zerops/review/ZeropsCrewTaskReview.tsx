@@ -221,7 +221,8 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
     if (pressed.act === "accept-piece") props.onLand();
   };
   // A piece its reviewer judged says that verdict first, its box and the presses that follow from
-  // it: Accept, Try it, Ask to change it where it passed; Accept it anyway where it went back.
+  // it: Accept, Try it, Ask to change it where it passed; Accept what it has so far where it
+  // went back.
   const review = props.review ?? null;
   const judged = review !== null && JUDGED_STATES.has(task.state) ? review : null;
   const notesFold = useReviewFold();
@@ -256,9 +257,12 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
         )}
       </div>
     ) : null;
-  // Sent back, it is with its builder again: what it has goes in only against the verdict.
+  // Sent back, it is with its builder again: what it has goes in only against the verdict, and
+  // while the builder works on it, those words stand in the press's place.
   const anyway =
-    judged?.sentBack === true && primary !== undefined ? (
+    judged?.sentBack !== true || primary === undefined ? null : waits !== null ? (
+      <Text variant="description">{waits}</Text>
+    ) : (
       <Tooltip>
         <TooltipTrigger
           render={
@@ -271,11 +275,11 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           }
         >
           {press.kind === "running" ? <Spinner size="xs" /> : null}
-          {CREW_PROCESS_WORDS.acceptAnyway}
+          {CREW_PROCESS_WORDS.acceptAnyway(face.name)}
         </TooltipTrigger>
         <TooltipPopup className="max-w-xs">{model.consequence}</TooltipPopup>
       </Tooltip>
-    ) : null;
+    );
   const reportFold = useReviewFold(true);
   const changesFold = useReviewFold();
   const checksFold = useReviewFold();

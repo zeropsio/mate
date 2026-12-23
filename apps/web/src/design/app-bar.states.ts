@@ -131,6 +131,10 @@ export default {
         "GitHub disconnected holds two Drafts: the panel says it once, its rows keep their mark",
     },
     {
+      id: "p148-held-list",
+      label: "HQ is away, its presses held: pressed, one says why under its row",
+    },
+    {
       id: "p134-conflict-list",
       label:
         "One Draft In review whose check failed on a clash with the merged code, its list open",
@@ -156,6 +160,10 @@ export default {
       id: "p144-others-only",
       label:
         "The tasks panel with nothing of the Mate's, an empty Backlog and another Mate's Draft, which the Board lists",
+    },
+    {
+      id: "p150-many-places",
+      label: "A project with five places: each keeps a short word of its state, two failed",
     },
     {
       id: "p145-free-backlog",
@@ -238,6 +246,7 @@ export default {
     { id: "p103-360-releasing", label: "At 360, releasing" },
     { id: "p104-360-failed", label: "At 360, a release failed" },
     { id: "p105-390-mate", label: "At 390, the tasks panel" },
+    { id: "p149-390-held", label: "At 390, HQ is away, its presses held" },
     { id: "p106-360-mate", label: "At 360, the tasks panel" },
     { id: "p107-320-mate", label: "At 320, the tasks panel" },
     { id: "p108-360-crews", label: "At 360, the crews' card" },

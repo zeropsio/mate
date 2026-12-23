@@ -282,6 +282,34 @@ const CHECK_PLAN_WAITS = crewOf("check", "Check crew", [lead(INES), builds(THEO)
   attention: [PLAN_WAITS],
 });
 
+/** `start-waits`: Docs crew's task taken, its start held by work Theo's copy still holds. */
+const DOCS_START_WAITS = crewOf("docs", "Docs crew", [lead(INES), builds(THEO)], {
+  run: null,
+  starting: {
+    run: "run-docs",
+    ask: "task-search",
+    draft: { number: 11 },
+    waiting: 1,
+    held: [
+      {
+        handle: THEO.handle,
+        text: "Waits for your Mate to land or discard Theo's work (edits not committed).",
+      },
+    ],
+  },
+  crew: {
+    name: "Docs crew",
+    briefTitle: "Add search to the docs and its index page",
+    briefVersion: 1,
+    briefExcerpt: "",
+  },
+});
+const RELEASE_COPY_FAILED = crewOf("release", "Release crew", [
+  lead(INES),
+  builds(THEO),
+  builds(PAX, { lane: "failed" }),
+]);
+
 /** A crew of six: one lead, four builders, one reviewer. */
 const SIX = crewOf("main", "Crew", [
   lead(NELL),
@@ -349,8 +377,11 @@ export const CREW_TAB_STATES: Readonly<Record<string, CrewTabState>> = {
   "edit-six": { crews: [SIX], opened: { editing: "main" } },
   work: { crews: [WORKING, DOCS_UP_NEXT, CHECK] },
   now: { crews: [WORKING, DOCS_UP_NEXT], runs: RUNS },
+  "start-waits": { crews: [DOCS_START_WAITS, CHECK] },
+  "copy-failed": { crews: [RELEASE_COPY_FAILED] },
   waits: { crews: [WORKING, DOCS_UP_NEXT_WAITS, CHECK_PLAN_WAITS] },
   edit: { crews: THREE, opened: { editing: "guestbook" } },
+  "edit-work": { crews: [WORKING], opened: { editing: "guestbook" } },
   "edit-asks-on": {
     crews: [
       {

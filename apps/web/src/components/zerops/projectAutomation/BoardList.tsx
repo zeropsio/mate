@@ -14,6 +14,7 @@ import {
   WORK_PHASE_WORDS,
   type WorkStop,
 } from "@t3tools/client-runtime/zerops/phaseWords";
+import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
@@ -55,7 +56,7 @@ import { Row } from "../../ui/row";
 import { Skeleton } from "../../ui/skeleton";
 import { Text } from "../../ui/text";
 import { SectionHeader } from "../../ui/section";
-import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { Chip } from "../../ui/chip";
 import { numberInk, StopGlyph, stopInk, WaitsOnYou } from "../../ui/stops";
 import {
@@ -609,7 +610,9 @@ function WorkMark({
  * pill's muted ink (a failure's in its own), its recorded details on hover. Nothing here presses.
  */
 function RowWords({ look }: { readonly look: RowLook }) {
-  const { word, waits, reason } = look;
+  const { waits, reason } = look;
+  // What the task waits for says more than that it has no Draft.
+  const word = waits !== null && look.word?.text === MATE_BAR_WORDS.noDraft ? null : look.word;
   const failed = word?.tone === "failed";
   return (
     <Tooltip>
@@ -624,10 +627,18 @@ function RowWords({ look }: { readonly look: RowLook }) {
             />
           </span>
         )}
-        {word === null ? null : (
+        {word === null ? (
+          waits === null ? null : (
+            <Text aria-hidden="true" render={<span />} truncate variant="meta">
+              {waits.said}
+            </Text>
+          )
+        ) : (
           <Text
             render={<span role={failed ? "alert" : undefined} />}
-            truncate
+            // Why it failed is read here whole; any other word is one line.
+            className={failed ? "min-w-0 sm:text-end" : undefined}
+            truncate={!failed}
             variant={failed ? "error" : "meta"}
           >
             {reason === null ? word.text : `${word.text} · ${reason}`}
@@ -905,33 +916,32 @@ function AskChangeMate({
  * The next release as the Merged lane's heading offers it: a small button with its tag, as the
  * Backlog's New task ("Release v0.4.2"), saying on hover what it puts live, or that it is on its way; either opens the
  * release's review. An offer, never a wait: it asks nothing of the reader. HQ's gate words stand
- * one line beside an open press (`note`) or in place of a closed one (`reason`), as HQ wrote them. A reader who can't release asks for it
- * from here instead, the review it opens saying who can; once asked, the words say so and the
- * button takes it back.
+ * after the heading (`ReleaseGateWords`). A reader who can't release asks for it from here instead,
+ * the review it opens saying who can; once asked, the words say so and the button takes it back.
  */
 function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
   if (!offer.offered && !offer.releasing) {
-    if (offer.ask !== undefined) {
-      const ask = (
-        <Button
-          onClick={(event) => {
-            offer.onReview(event.currentTarget);
-          }}
-          size="xs"
-          variant="secondary"
-        >
-          {offer.ask === "may" ? PRODUCTION_SLOT_WORDS.askOpen : PRODUCTION_SLOT_WORDS.takeBackOpen}
-        </Button>
-      );
-      if (offer.ask === "may") return ask;
-      return (
-        <span className="flex min-w-0 items-center gap-2">
-          <ReleaseGateWords words={PRODUCTION_SLOT_WORDS.asked} />
-          {ask}
-        </span>
-      );
-    }
-    return offer.reason === undefined ? null : <ReleaseGateWords words={offer.reason} />;
+    if (offer.ask === undefined) return null;
+    const ask = (
+      <Button
+        onClick={(event) => {
+          offer.onReview(event.currentTarget);
+        }}
+        size="xs"
+        variant="secondary"
+      >
+        {offer.ask === "may" ? PRODUCTION_SLOT_WORDS.askOpen : PRODUCTION_SLOT_WORDS.takeBackOpen}
+      </Button>
+    );
+    if (offer.ask === "may") return ask;
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        <Text className="min-w-0" render={<span />} variant="remark">
+          {PRODUCTION_SLOT_WORDS.asked}
+        </Text>
+        {ask}
+      </span>
+    );
   }
   // A roll back on its way says its own act, as the app bar's Release does.
   const words = offer.releasing
@@ -954,21 +964,13 @@ function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
       {words.label}
     </Button>
   );
-  const offered =
-    words.sentence === undefined ? (
-      press
-    ) : (
-      <Tooltip>
-        <TooltipTrigger render={press} />
-        <TooltipPopup>{words.sentence}</TooltipPopup>
-      </Tooltip>
-    );
-  if (offer.releasing || offer.note === undefined) return offered;
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      <ReleaseGateWords words={offer.note} />
-      {offered}
-    </span>
+  return words.sentence === undefined ? (
+    press
+  ) : (
+    <Tooltip>
+      <TooltipTrigger render={press} />
+      <TooltipPopup>{words.sentence}</TooltipPopup>
+    </Tooltip>
   );
 }
 
@@ -1045,12 +1047,15 @@ function MainHistoryItem({ to }: { readonly to: GitLink }) {
   );
 }
 
-/** HQ's release gate words, one line, its whole sentence on hover where it is cut. */
-function ReleaseGateWords({ words }: { readonly words: string }) {
-  return (
-    <TooltipWhole render={<Text className="min-w-0 truncate" render={<span />} variant="remark" />}>
+/**
+ * HQ's release gate words, whole, while they are true: beside an open press (`note`) or why there
+ * is none (`reason`). They stand after the lane's heading, and under it where the line has no room.
+ */
+function ReleaseGateWords({ words }: { readonly words: string | undefined }) {
+  return words === undefined ? null : (
+    <Text className="min-w-0" variant="remark">
       {words}
-    </TooltipWhole>
+    </Text>
   );
 }
 
@@ -1457,29 +1462,44 @@ export function BoardLanes({
         onPointerEnter={() => setPointed(lane.id)}
         onPointerLeave={() => setPointed((was) => (was === lane.id ? null : was))}
       >
-        <LaneHeading
-          action={
-            lane.id === "queued" ? (
-              newTask?.("lane")
-            ) : !known ? undefined : lane.id === "merged" ? (
-              <MainLaneActions history={board.mainHistory}>
-                {board.release === undefined ? null : <ReleaseOfferPress offer={board.release} />}
-              </MainLaneActions>
-            ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
-              <LiveVersionPicker
-                brought={brought}
-                more={history.versionsMore}
-                onMore={history.onShowEarlierVersions}
-                onPick={history.onPick}
-                picked={version?.tag ?? null}
-                versions={versions}
-              />
-            ) : undefined
-          }
-          id={heading}
-          lane={lane.id}
-          name={lane.name}
-        />
+        <div className="flex flex-wrap items-center gap-x-2">
+          <LaneHeading
+            action={
+              lane.id === "queued" ? (
+                newTask?.("lane")
+              ) : !known ? undefined : lane.id === "merged" ? (
+                <MainLaneActions history={board.mainHistory}>
+                  {board.release === undefined ? null : <ReleaseOfferPress offer={board.release} />}
+                </MainLaneActions>
+              ) : lane.id === "live" && versions.length > 0 && history !== undefined ? (
+                <LiveVersionPicker
+                  brought={brought}
+                  more={history.versionsMore}
+                  onMore={history.onShowEarlierVersions}
+                  onPick={history.onPick}
+                  picked={version?.tag ?? null}
+                  versions={versions}
+                />
+              ) : undefined
+            }
+            id={heading}
+            lane={lane.id}
+            name={lane.name}
+          />
+          {!known || lane.id !== "merged" || board.release === undefined ? null : (
+            <ReleaseGateWords
+              words={
+                board.release.releasing
+                  ? undefined
+                  : board.release.offered
+                    ? board.release.note
+                    : board.release.ask === undefined
+                      ? board.release.reason
+                      : undefined
+              }
+            />
+          )}
+        </div>
         {lane.items.length === 0 ? null : (
           <ul aria-labelledby={heading} className={ROWS} role="listbox">
             {lane.items.map((item) => itemRow(item, lane.name))}

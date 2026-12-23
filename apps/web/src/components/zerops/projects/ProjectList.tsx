@@ -33,7 +33,7 @@ function OtherProject<T>({
   const held = entry.line ?? props.heldWords?.(entry.group.groupId);
   return (
     <li
-      className="group/other -ms-2 flex h-10 min-w-0 items-center gap-2.5 rounded-control px-2 text-body transition-colors duration-150 ease-out-strong hover:bg-item-hover"
+      className="group/other -ms-2 flex min-h-10 min-w-0 items-center gap-2.5 rounded-control px-2 text-body transition-colors duration-150 ease-out-strong hover:bg-item-hover"
       data-zerops-group={entry.group.groupId}
       id={`project-${entry.group.groupId}`}
     >
@@ -45,7 +45,7 @@ function OtherProject<T>({
           <PlaceLine density="compact" groupId={entry.group.groupId} line={line} />
         )
       ) : (
-        <span className="min-w-0 truncate text-muted-foreground tabular-nums">{held}</span>
+        <span className="min-w-0 py-2 text-muted-foreground tabular-nums">{held}</span>
       )}
       <span className="ms-auto flex opacity-0 transition-opacity duration-150 ease-out-strong group-hover/other:opacity-100 focus-within:opacity-100 has-data-popup-open:opacity-100 motion-reduce:transition-none">
         {props.renderGroupMenu(entry)}

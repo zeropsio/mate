@@ -239,6 +239,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
   const isSlashSkill =
     props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
+  const path = props.item.type === "path";
   // A description cut off in its row shows whole beside the highlighted item.
   const descriptionRef = useRef<HTMLSpanElement>(null);
   const [descriptionTruncated, setDescriptionTruncated] = useState(false);
@@ -287,7 +288,12 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
         <MateFace size={16} state="idle" tint={props.item.tint} shape={props.item.shape} />
       ) : null}
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 max-w-[45%] shrink-0 truncate font-sans text-caption font-medium">
+        <span
+          className={cn(
+            "min-w-0 shrink-0 font-sans text-caption font-medium",
+            path ? "max-w-[65%] wrap-anywhere" : "max-w-[45%] truncate",
+          )}
+        >
           {isSlashSkill ? (
             <>
               <span className="text-secondary-label">/skill:</span>
@@ -297,20 +303,31 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             props.item.label
           )}
         </span>
-        <Tooltip open={descriptionTruncated}>
-          <TooltipTrigger
-            tabIndex={-1}
-            render={
-              <span
-                ref={descriptionRef}
-                className="min-w-0 flex-1 truncate text-left text-secondary-label text-caption"
-              />
-            }
+        {path ? (
+          // Two files of one name differ by the folder they sit in, which a path says last: one too
+          // long for the row loses its front.
+          <span
+            className="min-w-0 flex-1 truncate text-left text-secondary-label text-caption"
+            dir="rtl"
           >
-            {props.item.description}
-          </TooltipTrigger>
-          <TooltipPopup variant="rich">{props.item.description}</TooltipPopup>
-        </Tooltip>
+            <bdi dir="ltr">{props.item.description}</bdi>
+          </span>
+        ) : (
+          <Tooltip open={descriptionTruncated}>
+            <TooltipTrigger
+              tabIndex={-1}
+              render={
+                <span
+                  ref={descriptionRef}
+                  className="min-w-0 flex-1 truncate text-left text-secondary-label text-caption"
+                />
+              }
+            >
+              {props.item.description}
+            </TooltipTrigger>
+            <TooltipPopup variant="rich">{props.item.description}</TooltipPopup>
+          </Tooltip>
+        )}
         {skillSourceKind ? (
           <SkillSourceBadge
             kind={skillSourceKind}

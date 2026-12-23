@@ -514,8 +514,8 @@ export function useChangeAskPress(
   readonly pending: boolean;
   /** Why it cannot be sent now: HQ's link, no longer offered, or HQ's reason; pressed, it says so. */
   readonly held: string | undefined;
-  /** What HQ said of the last press of the change. */
-  readonly said: string | undefined;
+  /** What came of the last press here, until the next one. */
+  readonly said: ReturnType<typeof changePressSaid> | undefined;
   readonly press: () => void;
 } {
   const { pressRead: read, readAfresh } = useChangeReviewRead(link);
@@ -532,7 +532,7 @@ export function useChangeAskPress(
     ready: state.kind === "ready" || state.kind === "awaits-record",
     pending: state.kind === "on-its-way",
     held: state.kind === "held" ? state.why : undefined,
-    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome).line,
+    said: operation.outcome === undefined ? undefined : changePressSaid(operation.outcome),
     press: () => operation.act(presses),
   };
 }

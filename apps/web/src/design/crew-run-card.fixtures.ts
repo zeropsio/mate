@@ -275,7 +275,7 @@ export const CREW_RUN_CARD_STATES = {
         held: [
           {
             handle: "erik",
-            text: "Edda's copy holds work that is in no Draft yet (edits not committed): your Mate lands or discards it, and the crew starts once it has.",
+            text: "Waits for your Mate to land or discard Edda's work (edits not committed).",
           },
         ],
       },

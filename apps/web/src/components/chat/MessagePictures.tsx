@@ -14,6 +14,7 @@ import type { AssetResource, EnvironmentId } from "@t3tools/contracts";
 import { Fragment, type ReactNode, use } from "react";
 
 import type { AssetUrlState } from "~/assets/assetUrls";
+import { filesAlikeOnceCut } from "~/lib/composerFiles";
 import type { ChatImageAttachment } from "~/types";
 import { LocalPreviewRelease } from "../useAttachmentPreviewHandoff";
 import { formatPictureBytes } from "./ComposerPictureView";
@@ -50,6 +51,9 @@ export function MessagePictureBody(props: {
   readonly fileUrls?: ReadonlyMap<string, string> | undefined;
   readonly renderText: (segment: Extract<MessagePictureSegment, { kind: "text" }>) => ReactNode;
 }) {
+  const alike = filesAlikeOnceCut(
+    props.segments.flatMap((segment) => (segment.kind === "file" ? [segment.file] : [])),
+  );
   return (
     <div className="flex flex-col gap-2.5">
       {messagePictureRows(props.segments).map((row) => {
@@ -78,6 +82,7 @@ export function MessagePictureBody(props: {
                 <MessageFile
                   key={`file:${segment.n}`}
                   file={segment.file}
+                  alike={alike}
                   url={props.fileUrls?.get(segment.file.id) ?? null}
                 />
               ) : null,

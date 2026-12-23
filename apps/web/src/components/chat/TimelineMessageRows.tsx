@@ -29,7 +29,7 @@ import {
   resolveAssistantMessageCopyState,
   shouldPreserveAssistantLineBreaks,
 } from "./MessagesTimeline.logic";
-import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import { useEngineLiveMessage } from "./useEngineLiveMessage";
@@ -110,12 +110,13 @@ export function QueuedMessageTimelineRow({
               .join(", ")}
           </div>
         ) : null}
-        <div className="mt-2 flex items-center gap-4 text-secondary-label text-caption">
-          {/* The clock's place, one line high: what it waits for, or why its send was refused. */}
+        <div className="mt-2 flex items-start gap-4 text-secondary-label text-caption">
+          {/* The clock's place: what it waits for, or why its send was refused, whole, the presses
+              on its first line. */}
           {state.line === null ? (
             <Tooltip>
               <TooltipTrigger
-                render={<span className="inline-flex h-6 items-center" />}
+                render={<span className="inline-flex h-7 items-center" />}
                 aria-label={`Queued. ${state.clockLabel}.`}
               >
                 <ClockIcon className="size-3.5" aria-hidden />
@@ -123,20 +124,15 @@ export function QueuedMessageTimelineRow({
               <TooltipPopup side="bottom">{state.clockLabel}</TooltipPopup>
             </Tooltip>
           ) : (
-            <TooltipWhole
-              render={
-                <span
-                  className={cn(
-                    "min-w-0 truncate leading-6",
-                    state.line.tone === "error" && "text-status-failed-text",
-                  )}
-                  data-queued-line={state.line.tone}
-                />
-              }
-              side="bottom"
+            <span
+              className={cn(
+                "min-w-0 py-1.5 leading-4 wrap-anywhere",
+                state.line.tone === "error" && "text-status-failed-text",
+              )}
+              data-queued-line={state.line.tone}
             >
               {state.line.text}
-            </TooltipWhole>
+            </span>
           )}
           {watching ? null : (
             <div className="ml-auto flex items-center gap-0.5">

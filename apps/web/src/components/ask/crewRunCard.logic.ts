@@ -176,6 +176,10 @@ type CrewRunPress = CrewRunPressAction & {
   readonly does: string;
   readonly variant: "primary" | "secondary";
   readonly disabled: boolean;
+  /** Why its piece stopped, where the card's one line cannot say it: the press stands beside it. */
+  readonly about?: string | undefined;
+  /** The stopped piece it is for, by the id its row shows (`CrewRunPiece.shows`). */
+  readonly piece?: string | undefined;
 };
 
 export interface CrewRunMenuItem {
@@ -756,17 +760,9 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                 kind: "command",
                 command: { _tag: "stop", runId: on.id },
               })
-            : press(
-                CREW_PROCESS_WORDS.finishRun,
-                CREW_PROCESS_WORDS.finishRunTip(mateName),
-                finishRun,
-              );
+            : press(CREW_PROCESS_WORDS.finishRun, CREW_PROCESS_WORDS.finishRunTip, finishRun);
         case "finish":
-          return press(
-            CREW_PROCESS_WORDS.finishRun,
-            CREW_PROCESS_WORDS.finishRunTip(mateName),
-            finishRun,
-          );
+          return press(CREW_PROCESS_WORDS.finishRun, CREW_PROCESS_WORDS.finishRunTip, finishRun);
         // Let it, its row's first act; Not now stands beside it (`besidePress`).
         case "dev": {
           const [allow] = rowActs();
@@ -848,20 +844,31 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
                       ? "failed"
                       : "held",
             );
-    const fixes = placed.flatMap((piece) => {
-      const fix = pieceFix(piece);
-      return fix === null ? [] : [[piece.task.id, fix] as const];
-    });
     // The broken piece the press itself offers its way on for, where it waits first.
     const fixed = waits?.kind === "fails" || waits?.kind === "stuck" ? waits.taskId : null;
+    const fixes = placed.flatMap((piece) => {
+      const fix = pieceFix(piece);
+      if (fix === null) return [];
+      const stop = standing.stops[piece.task.id];
+      // A sentence, as the card's one line says it: said beside its press, that line is not said twice.
+      return [
+        [
+          piece.task.id,
+          { ...fix, piece: piece.task.id, about: stop === undefined ? undefined : `${stop}.` },
+        ] as const,
+      ];
+    });
+    const also = fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix]));
+    // One stopped piece is the card's own line; two or more each say their own beside their press.
+    const first = also.length === 0 ? undefined : fixes.find(([taskId]) => taskId === fixed);
     return {
       ...base,
       progress: standing.runProgress,
       say,
       waits,
-      press: thePress,
+      press: first?.[1] ?? thePress,
       beside: besidePress(),
-      also: fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix])),
+      also,
       reply: replyOf(),
       menu,
       fold: placed.length === 0 ? "crew" : "pieces",
@@ -958,7 +965,8 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
   function pieceFix(piece: Placed | undefined): CrewRunPress | null {
     if (piece?.kind !== "broke" || (phase !== "running" && phase !== "planning")) return null;
     const fix = fixOf(piece.task, piece.need);
-    return fix === undefined ? null : press(fix.label, fix.does, fix.action);
+    if (fix === undefined) return null;
+    return press(fix.label, fix.does, fix.action);
   }
 
   /**
@@ -969,13 +977,18 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     task: Placed["task"],
     need: CrewAttention | undefined,
   ):
-    | { readonly label: string; readonly does: string; readonly action: CrewRunPressAction }
+    | {
+        readonly label: string;
+        readonly does: string;
+        readonly action: CrewRunPressAction;
+      }
     | undefined {
     const who = nameOf(task.owner);
+    const { name } = crewReportPiece(task.title);
     if (need === undefined)
       return {
         label: CREW_RUN_PRESS.retry(who),
-        does: CREW_RUN_PRESS.retryLine(who, crewReportPiece(task.title).name),
+        does: CREW_RUN_PRESS.retryLine(who, name),
         action: { kind: "command", command: { _tag: "taskRetry", taskId: task.id } },
       };
     if (need.handle !== null && crewAgentRefusal(need) !== null)
@@ -995,7 +1008,11 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
             (action.command._tag === "taskRetry" || action.command._tag === "message")
           ? CREW_RUN_PRESS.retry(who)
           : action.label;
-    return { label, does: action.line, action: { kind: "command", command: action.command } };
+    return {
+      label,
+      does: action.line,
+      action: { kind: "command", command: action.command },
+    };
   }
 
   /** A piece's words: where it stands, and what it waits for. */

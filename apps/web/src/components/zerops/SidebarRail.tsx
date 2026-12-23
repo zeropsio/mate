@@ -817,25 +817,21 @@ export function SidebarRail({
   );
 }
 
-/** New project in the closed menu; off, it says why. */
+/** New project in the closed menu. Who may not start one reads who may on its page. */
 export function RailNewProject({
   onNewProject,
-  why,
 }: {
+  /** Opens New project; absent, there is no +. */
   readonly onNewProject?: (() => void) | undefined;
-  readonly why?: string | undefined;
 }) {
-  const disabled = onNewProject === undefined;
-  if (disabled && why === undefined) return null;
+  if (onNewProject === undefined) return null;
   return (
     <Tooltip>
       <TooltipTrigger
-        closeOnClick={!disabled}
         render={
           <Button
-            aria-disabled={disabled || undefined}
-            aria-label={disabled ? `New project: ${why ?? ""}` : "New project"}
-            data-zerops-create={disabled ? undefined : "project"}
+            aria-label="New project"
+            data-zerops-create="project"
             data-zerops-surface="sidebar-create"
             onClick={onNewProject}
             size="icon-md"
@@ -846,7 +842,7 @@ export function RailNewProject({
         <CirclePlusIcon aria-hidden="true" className="size-5" />
       </TooltipTrigger>
       <TooltipPopup side="right">
-        <RailTip name={disabled ? (why ?? "") : "New project"} />
+        <RailTip name="New project" />
       </TooltipPopup>
     </Tooltip>
   );

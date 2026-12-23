@@ -119,9 +119,13 @@ export function ProductionRowView({
     </Button>
   );
   // A note gives way before the row's words, which are never cut. On a phone the page's note, and on
-  // a card at any width the reason the reader may not, wrap under them instead: why there is no press
+  // a card at any width why it cannot go live yet, wrap under them instead: why there is no press
   // reads whole (Karel 12-20 15:01), the row's words staying on their own first line.
-  const reasoned = !page && (slot.kind === "who-can" || (slot.kind === "again" && !slot.may));
+  const reasoned =
+    !page &&
+    (slot.kind === "who-can" ||
+      slot.kind === "nothing-yet" ||
+      (slot.kind === "again" && !slot.may));
   const wraps = page ? "max-sm:whitespace-normal" : reasoned && "whitespace-normal";
   const quiet = (words: string) => (
     <TooltipWhole render={<span className={cn("min-w-0 truncate", wraps)} />}>
@@ -199,9 +203,8 @@ export function ProductionRowView({
       <span
         className={cn(
           "relative -my-1 flex min-w-0 items-center gap-2",
-          // Wrapped, it stands under the words, past the mark's column.
           // The press ends the row whether or not words stand before it.
-          reasoned && "grow pl-3 [&>button]:ml-auto",
+          reasoned && "grow [&>button]:ml-auto",
         )}
       >
         {view.end}
@@ -212,13 +215,13 @@ export function ProductionRowView({
     // The gaps a place's own line keeps (`PlaceLine`), so its words stand where this row's do.
     page ? "min-h-8 gap-x-2" : "min-h-5 gap-x-1",
   );
+  // Wrapped, the reason stands under the words, past the mark's column, which the first line alone
+  // takes back: beside the words it needs no more room than any note.
+  const reasonedRow = reasoned && "flex-wrap gap-y-2 pl-3 [&>:first-child]:-ml-3";
   if (!opens) {
     return (
       <div
-        className={cn(
-          row,
-          page ? "max-sm:flex-wrap max-sm:gap-y-1" : slot.kind === "who-can" && "flex-wrap gap-y-2",
-        )}
+        className={cn(row, page ? "max-sm:flex-wrap max-sm:gap-y-1" : reasonedRow)}
         data-zerops-place="production"
         data-zerops-production-slot={slot.kind}
       >
@@ -230,7 +233,7 @@ export function ProductionRowView({
   // The whole row opens the steps, yet a press at its end is its own button beside it, never
   // inside it: the row's button stretches over the row (its ::after) and the end stands above.
   return (
-    <div className={cn(row, "relative w-full", reasoned && "flex-wrap gap-y-2")}>
+    <div className={cn(row, "relative w-full", reasonedRow)}>
       <Button
         aria-label={`${view.words}: open its steps`}
         className={cn(

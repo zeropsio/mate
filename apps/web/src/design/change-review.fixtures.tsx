@@ -32,6 +32,7 @@ import {
   ChangeReviewView,
   type ChangeReviewViewProps,
 } from "~/components/zerops/review/ZeropsChangeReview";
+import { CrewTryPress } from "~/components/zerops/crew/CrewTryIt";
 import { CrewTaskReviewView } from "~/components/zerops/review/ZeropsCrewTaskReview";
 import {
   WorkspaceBreadcrumb,
@@ -217,7 +218,13 @@ function Crew({
   conflicts = NO_CONFLICTS,
   review,
   history = [],
+  untried,
+  works,
 }: {
+  /** Its work cannot be tried now: *Try it* beside Accept stands off. */
+  readonly untried?: true;
+  /** Its builder's turn runs, so its work cannot go in yet. */
+  readonly works?: true;
   readonly over?: Partial<CrewTask>;
   readonly conflicts?: ReadonlyArray<string>;
   readonly review?: ReturnType<typeof reviewed>;
@@ -225,8 +232,20 @@ function Crew({
 }) {
   return (
     <CrewTaskReviewView
+      acceptWaits={works ? { kind: "working", name: "Juno" } : null}
       conflicts={conflicts}
       review={review}
+      tryIt={
+        untried ? (
+          <CrewTryPress
+            enabled={false}
+            handle="juno"
+            off="Theo's work can't be opened now"
+            onPress={noop}
+            title="Ease the camera"
+          />
+        ) : undefined
+      }
       face={{ name: "Juno", tint: "sky", face: "idle" }}
       history={history}
       mateName="Fen"
@@ -567,6 +586,12 @@ export const changeReviewFixtures = {
   "crew-passed": { sheet: <Crew over={{ state: "review" }} review={reviewed(false)} /> },
   "crew-sent-back": {
     sheet: <Crew over={{ state: "rework", reason: "Sent back" }} review={reviewed(true)} />,
+  },
+  "crew-passed-untried": {
+    sheet: <Crew over={{ state: "review" }} review={reviewed(false)} untried />,
+  },
+  "crew-sent-back-works": {
+    sheet: <Crew over={{ state: "rework", reason: "Sent back" }} review={reviewed(true)} works />,
   },
   "crew-rebuilt": { sheet: <Crew history={REBUILT_HISTORY} /> },
 } satisfies Record<

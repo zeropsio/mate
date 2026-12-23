@@ -19,14 +19,15 @@ import {
   ChartReadoutRow,
   Legend,
   LegendItem,
+  useChartMarks,
 } from "~/components/ui/chart";
 import { Text } from "~/components/ui/text";
 import {
-  Tooltip,
-  TooltipCreateHandle,
-  TooltipPopup,
-  TooltipTrigger,
-} from "~/components/ui/tooltip";
+  Popover,
+  PopoverCreateHandle,
+  PopoverPopup,
+  PopoverTrigger,
+} from "~/components/ui/popover";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
 
 const VIEW_WIDTH = 960;
@@ -125,8 +126,9 @@ export function UsageProviderChart({
         : new Map(daily.map((entry) => [entry.day, entry])),
     [daily, hourly, resolution],
   );
-  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const [handle] = useState(() => TooltipCreateHandle<number>());
+  const [handle] = useState(() => PopoverCreateHandle<number>());
+  const [shown, setShown] = useState<string | null>(null);
+  const mark = useChartMarks({ handle, count: periods.length });
 
   const { ticks, stepX, toY, series } = useMemo(() => {
     const columns = buildPeriodColumns(periods, byPeriod, metric);
@@ -177,11 +179,24 @@ export function UsageProviderChart({
 
   return (
     <div className="flex flex-col gap-1">
-      <Tooltip handle={handle}>
+      <Popover
+        handle={handle}
+        onOpenChange={(open, { trigger }) =>
+          setShown((open && trigger?.getAttribute("data-period")) || null)
+        }
+      >
         {({ payload }) => {
           const period = payload === undefined ? undefined : periods[payload];
           return period === undefined || payload === undefined ? null : (
-            <TooltipPopup variant="rich" side="top">
+            <PopoverPopup
+              className="pointer-events-none"
+              initialFocus={false}
+              collisionPadding={8}
+              side="top"
+              // With no room over the plot it opens under it, clear of the days' names.
+              sideOffset={({ side }) => (side === "bottom" ? 24 : 4)}
+              variant="tooltip"
+            >
               <ChartReadout title={formatTooltipPeriod(period)}>
                 {agents.map(({ provider, label, mark: Mark }) => (
                   <ChartReadoutRow
@@ -191,16 +206,19 @@ export function UsageProviderChart({
                     value={providerValue(period, provider)}
                   />
                 ))}
-                <ChartReadoutRow
-                  label={metric === "cost" ? "Priced cost" : "Total"}
-                  total
-                  value={periodTotal(period, series[payload])}
-                />
+                {/* One provider is its own total. */}
+                {providers.length < 2 ? null : (
+                  <ChartReadoutRow
+                    label={metric === "cost" ? "Priced cost" : "Total"}
+                    total
+                    value={periodTotal(period, series[payload])}
+                  />
+                )}
               </ChartReadout>
-            </TooltipPopup>
+            </PopoverPopup>
           );
         }}
-      </Tooltip>
+      </Popover>
       <div className="flex gap-2">
         {/* Axis labels sit outside the plot so they stay aligned to gridlines. */}
         <div className="relative h-56 w-14 shrink-0">
@@ -216,7 +234,7 @@ export function UsageProviderChart({
           ))}
         </div>
 
-        <div className="relative h-56 flex-1" onMouseLeave={() => setHoverIndex(null)}>
+        <div className="relative h-56 flex-1">
           <svg
             className="h-full w-full"
             viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
@@ -245,7 +263,7 @@ export function UsageProviderChart({
               const width = Math.min(BAR_MOST, stepX * BAR_SHARE);
               let below = 0;
               return (
-                <g key={period} opacity={hoverIndex === null || hoverIndex === index ? 1 : 0.5}>
+                <g key={period} opacity={shown === null || shown === period ? 1 : 0.5}>
                   {agents.map(({ provider, color }) => {
                     const value = series[index]?.bands.find(
                       (band) => band.provider === provider,
@@ -269,21 +287,21 @@ export function UsageProviderChart({
               );
             })}
           </svg>
-          {/* Each period's hover and focus target, over its column: one tooltip names them all. */}
+          {/* Each period's target, over its column: hovered, focused by keyboard or tapped, it opens the
+              one readout and dims the others. */}
           <div className="absolute inset-0 flex">
             {periods.map((period, index) => (
-              <TooltipTrigger
+              <PopoverTrigger
                 aria-label={`${formatTooltipPeriod(period)}; ${metric === "tokens" ? "processed tokens" : "cost"}; ${agents.map(({ provider, label }) => `${label}: ${providerValue(period, provider)}`).join("; ")}`}
                 className="h-full min-w-0 flex-1"
+                data-period={period}
                 delay={0}
                 handle={handle}
                 key={period}
-                onBlur={() => setHoverIndex(null)}
-                onFocus={() => setHoverIndex(index)}
-                onMouseEnter={() => setHoverIndex(index)}
+                openOnHover
                 payload={index}
                 render={<div />}
-                tabIndex={0}
+                {...mark(index)}
               />
             ))}
           </div>

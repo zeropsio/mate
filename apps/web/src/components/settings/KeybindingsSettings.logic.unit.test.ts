@@ -5,6 +5,7 @@ import {
   buildKeybindingCommandOptions,
   buildKeybindingRows,
   commandLabel,
+  keybindingConflictLabels,
   hostedKeybindings,
   shortcutGroups,
 } from "./KeybindingsSettings.logic";
@@ -45,6 +46,31 @@ it("TI-MATE-SHORTCUTS: Settings lists and offers only the shortcuts a Mate has: 
   const names = offered.map(commandLabel);
   expect(new Set(names).size).toBe(names.length);
   expect(names.filter((name) => /toggle|queued|picker|: Jump/iu.test(name))).toEqual([]);
+});
+
+// witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | input.order > last.order; → input.order < last.order;
+it("TI-SAMEKEYS: Where two commands hold the same keys each row says which other one does and which of them runs, the later in the configuration, and an unsaved edit always wins; breaks: a person presses the keys and cannot know which command answers", () => {
+  const rows = buildKeybindingRows(
+    compileResolvedKeybindingsConfig([
+      { command: "commandPalette.toggle", key: "mod+k" },
+      { command: "chat.new", key: "mod+k" },
+    ]),
+    "",
+    "MacIntel",
+  );
+  const said = (command: string, edited = false) => {
+    const row = rows.find((candidate) => candidate.command === command)!;
+    return keybindingConflictLabels(rows, { ...row, order: edited ? undefined : row.order });
+  };
+  expect(said("chat.new")).toEqual({ labels: ["Open search"], winner: null });
+  expect(said("commandPalette.toggle")).toEqual({
+    labels: ["Start a new conversation"],
+    winner: "Start a new conversation",
+  });
+  expect(said("commandPalette.toggle", true)).toEqual({
+    labels: ["Start a new conversation"],
+    winner: null,
+  });
 });
 
 // witness: apps/web/src/components/settings/KeybindingsSettings.logic.ts | if (members.length > 0) entries.push({ kind: "series", name, members }); → for (const member of members) entries.push({ kind: "one", ...member });

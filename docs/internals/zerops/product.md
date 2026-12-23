@@ -131,7 +131,7 @@ V: the work ladder table (**Backlog**, **Drafts**, **Pull requests**, **main**, 
   its next note or, judging it another task, moves it to a turn of its own after the current one.
   Queued, it stands after the card with Take it back.
 - **Work card**: Plays Accept and Merge inside itself, then offers Stage and Production in one quiet
-  line. A hover shows the stepper. Merged and live, it folds to one line, **Merged #N · Live**, for
+  line. Merged and live, it folds to one line, **Merged #N · Live**, for
   everyone; pressed, it opens the change's sheet.
 - **Draft site**: Opens in the side panel's browser with a quick version switch, a full view and a
   new tab. Shows the phase colour and the number.

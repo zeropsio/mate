@@ -10,7 +10,6 @@ import type { ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { Row } from "../ui/row";
-import { TooltipWhole } from "../ui/tooltip";
 import { formatWorkDuration } from "./conversation.logic";
 import { ElapsedSince } from "./ConversationRows";
 import { Badge } from "~/components/ui/badge";
@@ -53,8 +52,9 @@ export function DetailRow({
   readonly word?: string | undefined;
   readonly time: ReactNode;
   /**
-   * Which of the two runs long and gives way, whole on hover: a helper's
-   * title, or — a failed service — the reason its word says.
+   * Which of the two runs long: a helper's title, which is cut (its row opens
+   * its card), or — a failed service — the reason its word says, whole on as
+   * many lines as it takes, since nothing here opens the rest.
    */
   readonly long?: "title" | "word";
   /** It opens onto its own work elsewhere (a helper's card): the row is its button. */
@@ -71,20 +71,24 @@ export function DetailRow({
         {title}
       </span>
       {word === undefined ? null : long === "word" ? (
-        <TooltipWhole
-          render={<span className="min-w-0 truncate text-muted-foreground" />}
-          side="bottom"
-        >
-          {word}
-        </TooltipWhole>
+        <span className="min-w-0 text-muted-foreground wrap-anywhere">{word}</span>
       ) : (
         <span className="shrink-0 text-muted-foreground">{word}</span>
       )}
     </span>
   );
   const lead = <ToneDot tone={tone} />;
+  const whole = long === "word" && word !== undefined;
   return onOpen === undefined ? (
-    <Row lead={lead} meta={time} render={<li />} size="bar" title={line} />
+    <Row
+      className={whole ? "items-start py-1.5" : undefined}
+      lead={lead}
+      meta={time}
+      render={<li />}
+      size="bar"
+      title={line}
+      titleWraps={whole}
+    />
   ) : (
     <li>
       <Row

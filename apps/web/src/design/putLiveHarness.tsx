@@ -72,6 +72,7 @@ import {
 } from "~/zerops/putLive.logic";
 import { harnessPlaceVersion } from "./placeSitesFixtures";
 import { OPERATION_PRESS_REFUSED, type OperationPresses } from "~/zerops/useOperationPresses";
+import { cn } from "~/lib/utils";
 import "../index.css";
 
 const params = new URLSearchParams(location.search);
@@ -149,7 +150,7 @@ const seatOf = (live: boolean): ReleaseSeatView =>
             "api-1c2d-8080.prg1.zerops.app",
           ]),
         }
-      : { kind: "missing", onAdd: noop, adding: false, blocked: false };
+      : { kind: "missing", onAdd: noop, adding: false, blocked: undefined };
 
 /** An invented production tier, highly available as recipes write it, with a part of each kind. */
 const TIER = [
@@ -423,9 +424,12 @@ function Frame({
   readonly children: ReactNode;
 }) {
   return (
-    <section className="grid content-start gap-2">
+    <section
+      className="grid min-w-0 content-start gap-2 max-lg:grid-cols-[minmax(0,1fr)]"
+      data-harness-state={name}
+    >
       <h3 className="text-caption text-muted-foreground">{name}</h3>
-      <div className={width === "card" ? "w-95" : "w-212"}>
+      <div className={cn("max-w-full", width === "card" ? "w-95" : "w-212")}>
         <Card>
           <div className={width === "card" ? "px-4.5 py-3" : "px-4 py-3"}>{children}</div>
         </Card>
@@ -486,7 +490,7 @@ function Composed({
 
 function Doors() {
   return (
-    <main className="grid gap-x-10 gap-y-6 bg-background p-10 text-foreground lg:grid-cols-[auto_auto]">
+    <main className="grid gap-x-10 gap-y-6 bg-background p-4 text-foreground max-lg:grid-cols-[minmax(0,1fr)] sm:p-10 lg:grid-cols-[auto_auto]">
       {DOORS.map(({ name, slot }) => (
         <div className="contents" key={name}>
           <Frame name={`${name} · card`} width="card">

@@ -646,6 +646,7 @@ function EnvironmentProviderSettingsBody({
           mode === "editor" && row.isDefault && row.isDirty ? (
             <SettingResetButton
               label={`${resetLabel} provider settings`}
+              whole
               onClick={() => deleteProviderInstance(row.instanceId)}
             />
           ) : null

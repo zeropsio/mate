@@ -123,7 +123,7 @@ function PlacesCards({
       stageMissing={
         <StageMissing
           adding={adding.get(groupId) === "stage"}
-          blocked={held.has(groupId)}
+          blocked={held.get(groupId)}
           onAdd={offers.addStage ? () => openAddStage(groupId) : undefined}
         />
       }

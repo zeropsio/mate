@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { defaultAccessMenu } from "./projectPeople.ts";
+import { defaultAccessMenu, tellApart, type PersonFace } from "./projectPeople.ts";
 
 const menu = (
   memberRole: "ADMIN" | "BASIC_USER" | "READ_ONLY",
@@ -26,4 +26,31 @@ it("ZV-BACKTOROLE: Dropping the grant of someone whose role reaches every projec
     choice: "remove",
     label: "Back to Edit (your role)",
   });
+});
+
+// witness: packages/client-runtime/src/zerops/projectPeople.ts |     if (counts.get(face.short) === 1) return face; →     return face;
+it("ZV-TELLAPART: Two people of one list whose short names are the same read whole, and by e-mail where the whole name is another's too, while everyone else keeps the short one; breaks: two rows read Jan N. and a person takes away the wrong one's access", () => {
+  const face = (name: string, short: string, email: string): PersonFace => ({
+    userId: undefined,
+    name,
+    short,
+    email,
+    initials: "",
+    avatarUrl: null,
+    role: "Developer",
+  });
+  const people = [
+    face("Jan Novak", "Jan N.", "novak@example.com"),
+    face("Jan Novy", "Jan N.", "novy@example.com"),
+    face("Ada Lovelace", "Ada L.", "ada@example.com"),
+    face("Eva Berg", "Eva B.", "eva@example.com"),
+    face("eva berg", "Eva B.", "berg@example.com"),
+  ];
+  expect(tellApart(people).map(({ short }) => short)).toEqual([
+    "Jan Novak",
+    "Jan Novy",
+    "Ada L.",
+    "eva@example.com",
+    "berg@example.com",
+  ]);
 });

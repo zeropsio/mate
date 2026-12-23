@@ -1741,8 +1741,8 @@ export function ZeropsProjectsContent({
       ) : undefined;
     const name = rowName(mateFacts, candidate.project.id);
     const { tint, shape } = rowFace(mateFacts, candidate.project.id);
-    // On its project's page card its line's verb stands on the card's verb line (`renderLineVerb`).
-    const verbApart = layout === "page-card" && mateLineHoldsVerb(action);
+    // On its project's card its line's verb stands under its words (`renderLineVerb`).
+    const verbApart = (layout === "row" || layout === "page-card") && mateLineHoldsVerb(action);
     const line = renderMateLine(candidate, presentation, action, live, busy, !verbApart);
 
     // On its project's card: read as its menu row reads it — one face, one line 2, one time.

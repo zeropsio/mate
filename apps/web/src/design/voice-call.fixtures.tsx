@@ -31,6 +31,7 @@ export const voiceCallScenes = {
   played: { played: true },
   ready: {},
   connecting: { call: { slow: true } },
+  listens: { call: { link: "live" } },
   "you-speak": { call: { ...LIVE, turn: "you" }, voices: { you: 0.7 } },
   "mate-speaks": {
     call: {

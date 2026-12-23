@@ -9,9 +9,10 @@ import { useMemo } from "react";
 import { AssetDownloadLink } from "~/assets/AssetDownloadLink";
 import { useAssetUrls } from "~/assets/assetUrls";
 import { useTheme } from "~/hooks/useTheme";
+import { filesAlikeOnceCut } from "~/lib/composerFiles";
 import { cn } from "~/lib/utils";
 import type { ChatAttachment } from "~/types";
-import { AttachedFileFace } from "./ComposerFile";
+import { SentFileFace } from "./ComposerFile";
 import { formatPictureBytes } from "./ComposerPictureView";
 
 type AttachmentResource = Extract<AssetResource, { readonly _tag: "attachment" }>;
@@ -44,15 +45,21 @@ export function useMessageFileUrls(
   );
 }
 
-/** A file in a sent message: its icon, name and size on one quiet line. */
+/** A file in a sent message: its icon, name and size on one quiet line, or a whole long name. */
 const MESSAGE_FILE_CLASS_NAME =
-  "inline-flex h-10 max-w-full items-center gap-2 rounded-control bg-foreground/5 px-3 text-inherit no-underline ring-1 ring-foreground/12";
+  "inline-flex min-h-10 max-w-full items-center gap-2 rounded-control bg-foreground/5 px-3 py-1 text-inherit no-underline ring-1 ring-foreground/12";
 
-export function MessageFile(props: { readonly file: ChatAttachment; readonly url: string | null }) {
+export function MessageFile(props: {
+  readonly file: ChatAttachment;
+  readonly url: string | null;
+  /** The names of its message's files that read alike once cut (`filesAlikeOnceCut`). */
+  readonly alike: ReadonlySet<string>;
+}) {
   const { resolvedTheme } = useTheme();
   const face = (
-    <AttachedFileFace
+    <SentFileFace
       name={props.file.name}
+      whole={props.alike.has(props.file.name)}
       detail={formatPictureBytes(props.file.sizeBytes)}
       theme={resolvedTheme}
     />
@@ -80,10 +87,16 @@ export function MessageFilesAbove(props: {
   readonly urls: ReadonlyMap<string, string>;
 }) {
   if (props.files.length === 0) return null;
+  const alike = filesAlikeOnceCut(props.files);
   return (
     <div className="mb-2 flex flex-wrap gap-2">
       {props.files.map((file) => (
-        <MessageFile key={file.id} file={file} url={props.urls.get(file.id) ?? null} />
+        <MessageFile
+          key={file.id}
+          file={file}
+          url={props.urls.get(file.id) ?? null}
+          alike={alike}
+        />
       ))}
     </div>
   );

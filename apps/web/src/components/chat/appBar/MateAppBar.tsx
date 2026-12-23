@@ -815,7 +815,9 @@ export function MateAppBar({
                 }}
                 pending={write?.kind === "working"}
                 said={
-                  write?.kind === "failed" || write?.kind === "unresolved" ? write.words : undefined
+                  write?.kind === "failed" || write?.kind === "unresolved"
+                    ? { line: write.words, failed: write.kind === "failed" }
+                    : undefined
                 }
               />
             );

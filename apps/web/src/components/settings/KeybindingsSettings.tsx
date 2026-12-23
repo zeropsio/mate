@@ -61,6 +61,7 @@ import {
   buildKeybindingCommandOptions,
   commandLabel,
   keybindingConflictLabels,
+  type KeybindingConflict,
   keybindingFromKeyboardEvent,
   keyCap,
   shortcutGroups,
@@ -127,31 +128,27 @@ function KeysFace({ children }: { readonly children: ReactNode }) {
   );
 }
 
-function KeybindingConflictWarning({ labels }: { labels: ReadonlyArray<string> }) {
-  if (labels.length === 0) return null;
-  const description = oneOrMany(
-    labels.length,
-    `Conflicts with ${labels[0]}.`,
-    `Conflicts with ${labels.slice(0, 3).join(", ")}${labels.length > 3 ? ", and more" : ""}.`,
-  );
-
+/** Under its row while true: which command holds the same keys, and which of them wins. */
+function KeybindingConflictWarning({ conflict }: { readonly conflict: KeybindingConflict | null }) {
+  if (conflict === null) return null;
+  const { labels, winner } = conflict;
+  const [, another] = labels;
+  const others = `${labels.slice(0, 3).join(", ")}${labels.length > 3 ? " and more" : ""}`;
+  const wins =
+    winner === null
+      ? "This one wins."
+      : another === undefined
+        ? "That one wins."
+        : `"${winner}" wins.`;
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            tabIndex={0}
-            aria-label={description}
-            className="inline-flex size-5 shrink-0 items-center justify-center rounded-mark text-warning outline-none transition-colors hover:bg-warning/10 focus-visible:ring-3 focus-visible:ring-warning/25"
-          >
-            <TriangleAlertIcon className="size-3.5" />
-          </span>
-        }
-      />
-      <TooltipPopup variant="rich" side="top">
-        {description} The most recent matching binding wins when both conditions can apply.
-      </TooltipPopup>
-    </Tooltip>
+    <Text
+      className="-mt-1 flex items-start gap-1.5 ps-4 pe-2.5 pb-2.5"
+      render={<p />}
+      variant="remark"
+    >
+      <TriangleAlertIcon aria-hidden="true" className="mt-0.75 size-3 shrink-0 text-warning" />
+      <span className="min-w-0 wrap-break-word">{`Same keys as ${others}. ${wins}`}</span>
+    </Text>
   );
 }
 
@@ -198,7 +195,7 @@ export interface ShortcutActions {
 }
 
 /** One shortcut: what it does, and its keys, the press that records new ones. */
-function ShortcutLine({
+export function ShortcutLine({
   name,
   row,
   allRows,
@@ -217,10 +214,11 @@ function ShortcutLine({
   const canReset = row.source === "Custom" && row.defaultKey !== null;
   const canRemove = row.source !== "Default";
   const showKeys = !isRecording && keyDraft === row.key && row.key.length > 0 && !isDirty;
-  const conflictLabels = keybindingConflictLabels(allRows, {
-    rowId: row.id,
+  const conflict = keybindingConflictLabels(allRows, {
+    command: row.command,
     key: keyDraft,
     when: whenDraftExpression,
+    order: isDirty ? undefined : row.order,
   });
 
   const captureKeybinding = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -241,7 +239,6 @@ function ShortcutLine({
       <div className="flex min-h-11 items-center gap-2 ps-4 pe-2.5">
         <span className="min-w-0 flex-1 truncate text-body">{name}</span>
         {row.kept ? <Badge tone="warning">Browser’s</Badge> : null}
-        <KeybindingConflictWarning labels={conflictLabels} />
         {actions === null ? (
           <KeysFace>
             <KeybindingKeys parts={row.keyParts} />
@@ -325,6 +322,7 @@ function ShortcutLine({
           </Menu>
         ) : null}
       </div>
+      <KeybindingConflictWarning conflict={conflict} />
       {actions?.refusal?.command === row.command ? (
         <RowRefusal words={actions.refusal.words} />
       ) : null}
@@ -355,8 +353,10 @@ function ShortcutSeriesLine({
     entry.members.every(
       ({ row }) => row.keyParts.slice(0, -1).join("+") === first.keyParts.slice(0, -1).join("+"),
     );
+  // A member whose keys another command holds is said at once, so the row starts open.
+  const shared = entry.members.some(({ row }) => keybindingConflictLabels(allRows, row) !== null);
   return (
-    <Collapsible defaultOpen={opened}>
+    <Collapsible defaultOpen={opened || shared}>
       <div className="flex min-h-11 items-center gap-2 ps-4 pe-2.5">
         <CollapsibleTrigger className="group/series flex min-w-0 flex-1 items-center gap-1.5 text-start text-body outline-none focus-visible:underline">
           <span className="truncate">{entry.name}</span>
@@ -408,10 +408,11 @@ function NewShortcut({
   const { keyDraft, whenDraft, isRecording, isWhenDraftValid } = draft;
   const whenDraftExpression = whenAstToExpression(whenDraft);
   const saving = actions.saving !== null;
-  const conflictLabels = keybindingConflictLabels(allRows, {
-    rowId: "new",
+  const conflict = keybindingConflictLabels(allRows, {
+    command: commandDraft,
     key: keyDraft,
     when: whenDraftExpression,
+    order: undefined,
   });
   const commandLabelText = commandDraft ? commandLabel(commandDraft) : "the new shortcut";
 
@@ -448,7 +449,6 @@ function NewShortcut({
             </SelectContent>
           </Select>
         </span>
-        <KeybindingConflictWarning labels={conflictLabels} />
         <span className="grid w-36">
           <Input
             aria-label={`Shortcut to ${commandLabelText}`}
@@ -494,6 +494,7 @@ function NewShortcut({
           <TooltipPopup side="top">Cancel</TooltipPopup>
         </Tooltip>
       </div>
+      <KeybindingConflictWarning conflict={conflict} />
       {actions.refusal?.command === "new" ? <RowRefusal words={actions.refusal.words} /> : null}
     </SettingsGroup>
   );

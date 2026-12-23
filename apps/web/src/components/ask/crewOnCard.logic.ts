@@ -228,6 +228,10 @@ export interface CrewCardPress {
   readonly does: string | null;
   readonly look: "primary" | "secondary" | "quiet";
   readonly disabled: boolean;
+  /** Why its piece stopped: the press stands beside this line, its own row of the reader's part. */
+  readonly about?: string | undefined;
+  /** The stopped piece it is for (`CrewRunPiece.shows`): its row holds this press while the pieces are open. */
+  readonly piece?: string | undefined;
   /** This press is under way: its working word, and past a second the wait cue (`withCrewPress`). */
   readonly working?: { readonly word: string; readonly cue: boolean } | undefined;
 }
@@ -348,6 +352,8 @@ export interface CrewOnCard {
   readonly failed: boolean;
   /** The one line of words, where words add something. */
   readonly notice: CrewRunSay | null;
+  /** The piece `notice` is about (`CrewRunPiece.shows`), whose row says it no second time. */
+  readonly noticeOf: string | null;
   /** A second, quiet line: where its work goes, why this reader only reads, an agent signed out. */
   readonly notes: ReadonlyArray<string>;
   /** What runs in the card in the presses' place: the press on its way, the copies being made. */
@@ -450,6 +456,7 @@ const base = (name: string): CrewOnCard => ({
   waits: false,
   failed: false,
   notice: null,
+  noticeOf: null,
   notes: [],
   progress: null,
   presses: NO_PRESSES,
@@ -601,8 +608,12 @@ const quiet = (press: CrewRunCard["press"], look: CrewCardPress["look"]): CrewCa
         act: press,
         label: press.label,
         does: press.does,
-        look: press.variant === "primary" ? look : "quiet",
+        // Several stopped pieces ask alike: no one of them leads.
+        look:
+          press.about !== undefined ? "secondary" : press.variant === "primary" ? look : "quiet",
         disabled: press.disabled,
+        about: press.about,
+        piece: press.piece,
       };
 
 /**
@@ -935,7 +946,8 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
       ? (input.pick ?? []).map((crew): CrewCardPress => ({
           act: { kind: "pick", crewId: crew.crewId },
           label: crew.name,
-          does: CREW_TASK_WORDS.startWithTip(crew.name),
+          // It only picks who works: the start is the next press.
+          does: null,
           look: "secondary",
           disabled: false,
         }))
@@ -952,6 +964,7 @@ function crewStands(input: CrewOnCardInput): CrewOnCard | null {
     waits,
     failed: notice?.tone === "failed",
     notice: ended === null ? notice : said,
+    noticeOf: run.waits?.taskId ?? null,
     presses,
     reply:
       run.reply === null

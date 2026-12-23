@@ -342,10 +342,11 @@ export function stageDeploysOf(
   return stage.selection.map((entry) => ({
     key: entry.repo,
     title: many ? `${entry.repo} ${entry.sha.slice(0, 7)}` : entry.sha.slice(0, 7),
+    // Behind leads: it is what the row's one line keeps where it is cut.
     line: [
+      ...(entry.behind ? [`Behind ${source}`] : []),
       stageCauseSaid(entry.cause, source),
       entry.by === null ? "automatically" : `by ${nameOf(entry.by) ?? "someone on the project"}`,
-      ...(entry.behind ? [`behind ${source}`] : []),
     ].join(" · "),
     at: entry.at,
   }));

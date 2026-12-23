@@ -10,11 +10,12 @@ import type { StageRowFacts } from "~/zerops/stage.logic";
 /** `main · every push  On main`, `release · manually  Behind release`. */
 export function StageFollowSays({ facts }: { readonly facts: StageRowFacts }) {
   return (
-    <span className="flex min-w-0 items-center gap-x-2 truncate" data-zerops-stage-follow="">
-      <span className="truncate text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-x-2" data-zerops-stage-follow="">
+      <span className="min-w-0 truncate text-muted-foreground">
         {facts.source} · {facts.rule}
       </span>
-      <StateWord tone={facts.behind ? "warning" : "neutral"}>
+      {/* The source and the rule give way; whether it is behind stays whole. */}
+      <StateWord className="shrink-0" tone={facts.behind ? "warning" : "neutral"}>
         {facts.behind ? `Behind ${facts.source}` : `On ${facts.source}`}
       </StateWord>
     </span>

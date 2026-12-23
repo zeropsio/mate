@@ -63,7 +63,11 @@ import {
   type PictureMark,
 } from "~/lib/composerPictures";
 import type { AttachmentUploadState } from "~/lib/attachmentUploadState";
-import { composerAttachmentRoute, optimisticFileAttachments } from "~/lib/composerFiles";
+import {
+  INLINE_FILE_PLACEHOLDER as F,
+  composerAttachmentRoute,
+  optimisticFileAttachments,
+} from "~/lib/composerFiles";
 import { fitPictureCopy, pictureCanvasEncoder } from "~/lib/imageCompression";
 import { drawPictureComposite } from "~/lib/pictureDrawing";
 import type { ChatAttachment } from "~/types";
@@ -469,6 +473,71 @@ function LiveSent(props: { readonly text: string; readonly attachments: ChatAtta
   );
 }
 
+const attached = (id: string, name: string, sizeBytes: number) => ({
+  type: "file" as const,
+  id,
+  name,
+  mimeType: "application/pdf",
+  sizeBytes,
+});
+const REPORTS = [
+  attached("f1", "quarterly-report-shop-2026-orders-draft.pdf", 482_000),
+  attached("f2", "quarterly-report-shop-2026-returns-draft.pdf", 517_000),
+  attached("f3", "brief.pdf", 61_000),
+];
+
+/** `?files=1`: files in the composer and sent, two of them cut to the same words. */
+function Files() {
+  const editorRef = useRef<ComposerPromptEditorHandle>(null);
+  const [prompt, setPrompt] = useState(`Which of these is final? ${F}${F}${F}`);
+  const [cursor, setCursor] = useState(0);
+  return (
+    <div className="mx-auto grid w-full max-w-3xl gap-10">
+      <State label="Files in the composer" note="Two long names and a short one.">
+        <div className="rounded-sheet border border-border bg-card px-4 pt-4 pb-3 shadow-lg/5">
+          <ComposerPromptEditor
+            editorRef={editorRef}
+            value={prompt}
+            cursor={cursor}
+            terminalContexts={[]}
+            skills={[]}
+            files={REPORTS.map((file, index) => ({
+              id: file.id,
+              number: index + 1,
+              name: file.name,
+              sizeBytes: file.sizeBytes,
+              status: "ready",
+              progress: 1,
+            }))}
+            onRemoveFile={() => undefined}
+            onRetryFile={() => undefined}
+            disabled={false}
+            placeholder=""
+            onRemoveTerminalContext={() => undefined}
+            onChange={(value, nextCursor) => {
+              setPrompt(value);
+              setCursor(nextCursor);
+            }}
+            onPaste={() => undefined}
+          />
+        </div>
+      </State>
+      <State label="Sent, two alike once cut" note="Each says its whole name.">
+        <LiveSent
+          text={"[File 1]\n[File 2]\nWhich of these is final?"}
+          attachments={REPORTS.slice(0, 2)}
+        />
+      </State>
+      <State label="Sent, one long name" note="Nothing to confuse it with: one line.">
+        <LiveSent
+          text={"[File 1]\n[File 2]\nIs this one final?"}
+          attachments={[REPORTS[0]!, REPORTS[2]!]}
+        />
+      </State>
+    </div>
+  );
+}
+
 function Wire(props: { readonly parts: ReadonlyArray<PictureContentPart>; readonly made: Made }) {
   return (
     <ol className="grid gap-0 rounded-card border border-border bg-card text-card-foreground">
@@ -717,7 +786,13 @@ const host = document.getElementById("design");
 if (host) {
   createRoot(host).render(
     <StrictMode>
-      <Harness />
+      {params.get("files") === "1" ? (
+        <div className="min-h-screen bg-background px-6 py-8">
+          <Files />
+        </div>
+      ) : (
+        <Harness />
+      )}
     </StrictMode>,
   );
 }

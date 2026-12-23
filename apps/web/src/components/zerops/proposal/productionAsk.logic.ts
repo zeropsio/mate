@@ -39,7 +39,7 @@ export const RELEASE_OFFER_WORDS = {
   carriesTip: "Opens the release: what it carries and its steps.",
   /** After the release production still runs, where one failed: "v0.1.3 still runs". */
   stillRuns: "still runs",
-  reviewTip: "Opens the release to review. Nothing is released until you press Release there.",
+  reviewTip: "Opens the release; nothing goes out yet.",
 } as const;
 
 /** The live release offer as the card reads it from the application's flow. */

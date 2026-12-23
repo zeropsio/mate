@@ -249,6 +249,7 @@ function OpenCodeProviderKeyRow({
         controlStays
         title={`${provider.name} key`}
         line={error ?? undefined}
+        lineWraps
         control={
           readOnly ? undefined : (
             <Button

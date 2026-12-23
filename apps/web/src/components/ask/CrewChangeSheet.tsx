@@ -86,7 +86,7 @@ export function CrewChangeSheet({
   const now =
     !leads || !says ? null : (
       <div className="grid min-w-0 gap-3 pt-4">
-        {crew.waits ? <CrewTurn actions={actions} crew={crew} /> : null}
+        {crew.waits ? <CrewTurn actions={actions} crew={crew} listed={piecesFold.open} /> : null}
         <CrewWords crew={crew} />
         {run === null ? null : (
           <Progress

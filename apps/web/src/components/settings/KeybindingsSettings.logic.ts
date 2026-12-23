@@ -31,7 +31,8 @@ export interface KeybindingRow {
   readonly defaultKey: string | null;
   readonly defaultWhen: string;
   readonly binding: ResolvedKeybindingRule;
-  readonly conflicts: ReadonlyArray<string>;
+  /** Its place in the configuration: of two that match, the later one runs. */
+  readonly order: number;
   /** The browser keeps it for its own windows and tabs: the page never receives it. */
   readonly kept: boolean;
 }
@@ -137,22 +138,39 @@ function conflictsWithWhen(leftWhen: string, rightWhen: string): boolean {
   return always(leftWhen) || always(rightWhen) || leftWhen === rightWhen;
 }
 
+/** The other commands that hold the same keys, and which of them wins: `null` where this one does. */
+export interface KeybindingConflict {
+  readonly labels: ReadonlyArray<string>;
+  readonly winner: string | null;
+}
+
+/** What else answers these keys; `null` where nothing does. */
 export function keybindingConflictLabels(
   rows: ReadonlyArray<KeybindingRow>,
-  input: { readonly rowId: string; readonly key: string; readonly when: string },
-): ReadonlyArray<string> {
-  if (input.key.trim().length === 0) return [];
-  const conflicts: Array<string> = [];
-  for (const candidate of rows) {
-    if (
-      candidate.id !== input.rowId &&
-      candidate.key === input.key &&
-      conflictsWithWhen(candidate.when, input.when)
-    ) {
-      conflicts.push(commandLabel(candidate.command));
-    }
-  }
-  return [...new Set(conflicts)].toSorted();
+  input: {
+    readonly command: string;
+    readonly key: string;
+    readonly when: string;
+    /** The saved row's place; a draft has none, since saving it puts it last. */
+    readonly order: number | undefined;
+  },
+): KeybindingConflict | null {
+  if (input.key.trim().length === 0) return null;
+  const others = rows
+    .filter(
+      (row) =>
+        row.command !== input.command &&
+        row.key === input.key &&
+        conflictsWithWhen(row.when, input.when),
+    )
+    .toSorted((left, right) => left.order - right.order);
+  const last = others.at(-1);
+  if (last === undefined) return null;
+  const wins = input.order === undefined || input.order > last.order;
+  return {
+    labels: [...new Set(others.map((row) => commandLabel(row.command)))].toSorted(),
+    winner: wins ? null : commandLabel(last.command),
+  };
 }
 
 /**
@@ -274,24 +292,13 @@ export function buildKeybindingRows(
         defaultKey: defaultBinding ? shortcutToKeybindingInput(defaultBinding.shortcut) : null,
         defaultWhen: whenAstToExpression(defaultBinding?.whenAst),
         binding,
-        conflicts: [],
+        order: index,
         kept: browserKeepsKeybinding(binding, platform),
       } satisfies KeybindingRow,
     ];
   });
 
-  const rowsWithConflicts = rows.map((row) => {
-    const conflicts = keybindingConflictLabels(rows, {
-      rowId: row.id,
-      key: row.key,
-      when: row.when,
-    });
-    return conflicts.length > 0
-      ? Object.assign({}, row, { conflicts: [...new Set(conflicts)].toSorted() })
-      : row;
-  });
-
-  rowsWithConflicts.sort((left, right) => {
+  rows.sort((left, right) => {
     const commandCompare = commandLabel(left.command).localeCompare(
       commandLabel(right.command),
       undefined,
@@ -302,10 +309,10 @@ export function buildKeybindingRows(
   });
 
   if (normalizedQuery.length === 0) {
-    return rowsWithConflicts;
+    return rows;
   }
 
-  return rowsWithConflicts.filter((row) => {
+  return rows.filter((row) => {
     return (
       row.command.toLowerCase().includes(normalizedQuery) ||
       commandLabel(row.command).toLowerCase().includes(normalizedQuery) ||

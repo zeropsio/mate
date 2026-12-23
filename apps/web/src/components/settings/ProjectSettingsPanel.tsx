@@ -196,7 +196,7 @@ function ProjectSettingsBreadcrumb({ projectKey }: { projectKey: string }) {
             <span className="min-w-0 truncate">{selected.displayName}</span>
             <ChevronDownIcon
               aria-hidden
-              className="text-muted-foreground opacity-0 transition-opacity group-hover/project-title:opacity-100 group-focus-visible/project-title:opacity-100"
+              className="text-muted-foreground opacity-0 transition-opacity group-hover/project-title:opacity-100 group-focus-visible/project-title:opacity-100 pointer-coarse:opacity-100"
             />
           </InlineButton>
         ) : projectsRead ? (
@@ -666,8 +666,8 @@ function ProjectDetail({ group }: { group: SidebarProjectSnapshot }) {
                   control={
                     <>
                       {shortcutLabel ? <Text variant="meta">{shortcutLabel}</Text> : null}
-                      {/* Shown while the row is hovered or holds focus. */}
-                      <span className="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+                      {/* Shown while the row is hovered or holds focus, and from the start under a finger. */}
+                      <span className="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
                         <Button
                           size="icon-sm"
                           variant="ghost-muted"

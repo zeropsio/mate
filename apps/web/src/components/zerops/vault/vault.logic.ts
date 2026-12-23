@@ -17,11 +17,10 @@ import { crewPossessive } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import type { ConfirmAsk } from "~/confirmDialog";
+import { appVaultName, SHARED_NAME } from "~/zerops/vaultWords";
 
 /** "app", "app and api", "app, api and web". */
 const ref = (name: string) => `\${${name}}`;
-
-const SHARED_NAME = "Shared vault";
 
 /** A part of the vault as its words need it: which part, and its app's hostname. */
 export type VaultPart = Pick<VaultScope, "kind" | "hostname">;
@@ -45,8 +44,7 @@ function scopeName(scope: Pick<VaultScope, "hostname">): string {
  * place the values are kept (the owner, 2026-11-10).
  */
 export function vaultName(scope: VaultPart, mateName: string | null): string {
-  if (scope.kind === "mate") return mateVaultName(mateName);
-  return scope.hostname === null ? SHARED_NAME : `${scope.hostname} vault`;
+  return scope.kind === "mate" ? mateVaultName(mateName) : appVaultName(scope.hostname);
 }
 
 /** Whom a part's values reach, where a vault is picked: "every app", "only bot", "only Fen". */
@@ -292,7 +290,7 @@ export function reviewLine(
       consequence:
         hosts.length === 0
           ? "nothing reads it"
-          : `${reads(hosts)} — ${oneOrMany(hosts.length, "it", "they")} would get the literal text`,
+          : `${reads(hosts)} — ${oneOrMany(hosts.length, "it", "they")} would get its name instead of its value`,
       guarded: hosts.length > 0,
     };
   }

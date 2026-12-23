@@ -7,7 +7,7 @@
  * it opens; `advanced` — *Manage location & access* open; `adding` — its *Add people* card
 open; `found` — "ka" typed there; `ticked` — the first found given Full; `role-back` — Rex, whose
  * role works on every project, given Full; `outsider` — Sal, whose role reaches no project, added with
- * Full; `unnamed` — Start pressed with no name;
+ * Full; `alike`, `alike-found` — people whose names read alike, listed and searched for; `unnamed` — Start pressed with no name;
  * `name-taken` — a name typed that a project with no Mate holds;
  * `style` — the Mate's ring open; `picked` — Rose and Seal picked on the ring,
  * then saved; `checking` — the account's Mates' names still being read, nothing said of them;
@@ -125,12 +125,25 @@ function Harness() {
     window.__newProjectHarness = { created };
     // Reached the way a person reaches them, a step at a time.
     const steps: Array<() => void> = [];
-    if (["advanced", "adding", "found", "ticked", "role-back", "outsider"].includes(STATE))
+    if (
+      [
+        "advanced",
+        "adding",
+        "found",
+        "ticked",
+        "role-back",
+        "outsider",
+        "alike",
+        "alike-found",
+      ].includes(STATE)
+    )
       steps.push(() => click('[data-zerops-new-project="setup"] button[aria-expanded]'));
-    if (["adding", "found", "ticked"].includes(STATE))
+    if (["adding", "found", "ticked", "alike-found"].includes(STATE))
       steps.push(() => click('[data-zerops-surface="add-access"]'));
     if (["found", "ticked"].includes(STATE))
       steps.push(() => typeInto('input[aria-label="Search people"]', "ka"));
+    if (STATE === "alike-found")
+      steps.push(() => typeInto('input[aria-label="Search people"]', "jan"));
     if (STATE === "ticked")
       steps.push(() =>
         click('[data-zerops-surface="add-people"] [data-slot="toggle-group"] > :last-child'),
@@ -178,6 +191,7 @@ function Harness() {
               input={{
                 access: (onChange, _mate, onOpen, held) => (
                   <HarnessAccess
+                    alike={STATE.startsWith("alike")}
                     held={held}
                     initial={CHOSEN[STATE] ?? []}
                     onOpen={onOpen}

@@ -3,6 +3,7 @@ import { memo, type ReactNode } from "react";
 import type { PendingApproval } from "../../session-logic";
 
 import { AskDock } from "../ask/AskCard";
+import { ApprovalCautions } from "./ApprovalCautions";
 import { ApprovalDetail } from "./ApprovalDetail";
 import { ComposerAskMark } from "./ComposerAsk";
 import { Text } from "~/components/ui/text";
@@ -105,6 +106,7 @@ export const ComposerPendingApprovalPanel = memo(function ComposerPendingApprova
         label={detailAriaLabel}
         prose={approval.requestKind === "mcp-elicitation"}
       />
+      {waitingLabel === undefined ? <ApprovalCautions options={approval.options} /> : null}
     </AskDock>
   );
 });

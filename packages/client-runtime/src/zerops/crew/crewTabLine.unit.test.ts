@@ -37,6 +37,7 @@ const shown = (fields: Partial<CrewTabLineInput>) =>
 /** A builder's copy in `state`, by handle, as the crew's snapshot carries it. */
 const copy = (handle: string, state: NonNullable<Crewmate["lane"]>["state"] | null) => ({
   handle,
+  displayName: handle === "pax" ? "Pax" : handle,
   kind: "writer" as const,
   lane:
     state === null
@@ -97,8 +98,8 @@ it("CA-PLACESUNREAD: A new crew's Create crew holds where it stands while the pr
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     return { kind: "setup-failed", handle: card.copies.handle, need }; →     return { kind: "setup", need };
-it("CA62: A standing crew's line is its task while it works, its task up next while that waits, Ask to fix it naming the first builder whose copy failed or is gone, Setting up while a copy is still made, and otherwise Give it a task, off while nobody leads; breaks: a failed set-up spins as Setting up forever, a crew at work is offered another task, or a leaderless crew is offered a task it cannot plan", () => {
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts |     return { kind: "setup-failed", handle: card.copies.handle, said: card.copies.said, need }; →     return { kind: "setup", need };
+it("CA62: A standing crew's line is its task while it works, its task up next while that waits, Ask to fix it beside the words naming the first builder whose copy failed or is gone, Setting up while a copy is still made, and otherwise Give it a task, off while nobody leads; breaks: a failed set-up spins as Setting up forever, a crew at work is offered another task, or a leaderless crew is offered a task it cannot plan", () => {
   expect([
     shown({ atWork: true, upNext: "Write the README" }),
     shown({ upNext: "Write the README" }),
@@ -114,7 +115,7 @@ it("CA62: A standing crew's line is its task while it works, its task up next wh
   ]).toEqual([
     { kind: "work" },
     { kind: "up-next", task: "Write the README", need: null },
-    { kind: "setup-failed", handle: "pax", need: null },
+    { kind: "setup-failed", handle: "pax", said: "Pax's copy is missing", need: null },
     { kind: "setup", need: null },
     { kind: "setup", need: null },
     { kind: "give", off: null, need: null },

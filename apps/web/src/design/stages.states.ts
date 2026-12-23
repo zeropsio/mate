@@ -14,6 +14,12 @@ export default {
       label: "Project page with no Stage yet: its row, Add a Stage…",
     },
     { id: "first-setting-up", label: "The first Stage being made: its row, which opens its steps" },
+    {
+      id: "first-held-rename",
+      label: "No Stage yet while the project is renamed: when one can be added",
+    },
+    { id: "first-held-delete", label: "No Stage yet while the project is deleted" },
+    { id: "first-failed", label: "Stage's first deploy failed: why, whole" },
     { id: "add", label: "Add a Stage, Options open: its name, source and rule" },
     { id: "add-next", label: "A further Stage: its name filled, its details open" },
     { id: "add-branch", label: "Add a Stage from a branch, only manually" },

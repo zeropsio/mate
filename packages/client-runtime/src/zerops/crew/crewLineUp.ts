@@ -49,7 +49,6 @@ export interface CrewLineUpReader {
 /** That person as their seat says them: "You", or the colleague's name. */
 export interface CrewLineUpYou extends CrewLineUpReader {
   readonly label: string;
-  readonly tip: string;
 }
 
 export interface CrewLineUpInput {
@@ -147,12 +146,8 @@ export function crewLineUp(input: CrewLineUpInput): CrewLineUpModel {
       person === null
         ? null
         : person.colleague === true
-          ? {
-              ...person,
-              label: person.name,
-              tip: crewSeatTip(person.name, CREW_WORDS.seats.reader, null),
-            }
-          : { ...person, label: CREW_WORDS.you, tip: CREW_WORDS.youTip };
+          ? { ...person, label: person.name }
+          : { ...person, label: CREW_WORDS.you };
     const empty = seated.length === 0 && you === null;
     const ghost = empty || (input.editing && kind !== "lead") ? CREW_WORDS.addSeat[kind] : null;
     return {

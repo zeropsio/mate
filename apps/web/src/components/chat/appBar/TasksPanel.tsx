@@ -42,6 +42,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { BacklogEmpty, NoNumberMark } from "~/components/zerops/projectAutomation/BoardList";
 import type { NewTaskAt } from "~/components/zerops/projectAutomation/NewBoardTask";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
+import { PressAnswer, type PressSaid } from "~/components/zerops/process/ChangeCard";
 import { ReleaseTrayContext } from "~/components/zerops/review/ReleaseCard";
 import { useReleaseSteps, ZeropsReleaseSteps } from "~/components/zerops/review/ZeropsReleaseSteps";
 import { useReviewSheet, ZeropsReviewDialog } from "~/components/zerops/review/ZeropsReviewDialog";
@@ -116,10 +117,10 @@ export function TaskPress({
   readonly turn?: "affirming" | "inverting" | undefined;
   readonly busyLabel: string;
   readonly pending: boolean;
-  /** Why it cannot be sent now; its reason is its tooltip, and pressed it says so. */
+  /** Why it cannot be sent now: its tooltip says it early, and pressed the row says it. */
   readonly held: string | undefined;
-  /** What HQ said of the last press, where it did not simply go through. */
-  readonly said: string | undefined;
+  /** What came of the last press, where it did not simply go through: said under the row. */
+  readonly said: PressSaid | undefined;
   readonly onPress: () => void;
 }) {
   const way = use(RowWayContext);
@@ -136,7 +137,6 @@ export function TaskPress({
         {busyLabel}
       </Text>
     );
-  const why = held ?? said;
   const button = (
     <Button
       aria-disabled={held === undefined ? undefined : true}
@@ -151,17 +151,25 @@ export function TaskPress({
       {label}
     </Button>
   );
-  if (why === undefined) return button;
   return (
-    <Tooltip>
-      <TooltipTrigger render={button} />
-      <TooltipPopup>{why}</TooltipPopup>
-    </Tooltip>
+    <>
+      {held === undefined ? (
+        button
+      ) : (
+        <Tooltip>
+          <TooltipTrigger render={button} />
+          <TooltipPopup>{held}</TooltipPopup>
+        </Tooltip>
+      )}
+      {said === undefined ? null : <PressAnswer className={PRESS_SAID} said={said} />}
+    </>
   );
 }
 
 /** A section's title, on the rows' left edge. */
 const SECTION_TITLE = "min-w-0 px-2 font-medium";
+/** What came of a row's press, on a line of its own under the row, at its title's edge. */
+const PRESS_SAID = "order-last w-full ps-12 pb-2.5";
 
 /** What a row's press tells the drawing over the list: pointed at, and on its way. */
 interface RowWay {
@@ -203,7 +211,7 @@ function TaskRow({
   );
   return (
     <li
-      className="group/row relative flex min-h-10 min-w-0 items-center gap-2 rounded-control pe-2 pointer-fine:hover:bg-item-hover"
+      className="group/row relative flex min-h-10 min-w-0 flex-wrap items-center gap-x-2 rounded-control pe-2 pointer-fine:hover:bg-item-hover"
       onBlur={() => onPoint(key, false)}
       onFocus={() => onPoint(key, true)}
       onPointerEnter={() => onPoint(key, true)}
@@ -238,7 +246,8 @@ function TaskRow({
       {press === null ? null : (
         <span
           className={cn(
-            "flex shrink-0",
+            // Its press keeps the row's own line, what came of it takes the next one.
+            waiting ? "flex shrink-0" : "contents",
             waiting &&
               "opacity-0 transition-opacity duration-200 ease-out-strong group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100 pointer-fine:group-hover/row:opacity-100",
           )}

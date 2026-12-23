@@ -35,6 +35,7 @@ import {
   type VaultText,
   type VaultTextSection,
 } from "./vaultText.logic";
+import { HIDDEN_READERS } from "~/zerops/vaultWords";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
 
@@ -192,12 +193,6 @@ export function VaultAddCard(props: VaultAddCardProps) {
             <LockIcon aria-hidden="true" className="size-3" />
             <span className={sensitive ? "text-foreground" : undefined}>Hidden</span>
           </Text>
-          {/* Given for a message, the line above says where the value goes and who reads it. */}
-          {props.forMessage === true ? null : (
-            <Text className="min-w-0" data-vault-add-auto truncate variant="note">
-              {sensitive ? "nobody reads it back once saved" : ""}
-            </Text>
-          )}
           <span className="grow" />
           <Button onClick={props.onCancel} size="sm" variant="ghost">
             Cancel
@@ -207,6 +202,12 @@ export function VaultAddCard(props: VaultAddCardProps) {
             {props.forMessage === true ? "Add to message" : "Save"}
           </Button>
         </div>
+        {/* Given for a message, the line above says where the value goes and who reads it. */}
+        {props.forMessage === true || !sensitive ? null : (
+          <Text data-vault-add-auto render={<p />} variant="note">
+            {HIDDEN_READERS}
+          </Text>
+        )}
         {props.onPasteEnv === undefined ? null : (
           <Text render={<p />} variant="note">
             Paste a whole .env into the name to add many at once.
@@ -348,7 +349,7 @@ export function VaultReview(props: VaultReviewProps) {
   const applied = lines.filter(({ write, line }) => !line.guarded || forced.has(write.key));
   return (
     <Card data-vault-review variant="flat">
-      <div className="grid px-4 pt-1 pb-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] px-4 pt-1 pb-3">
         <List>
           {lines.map(({ write, line }) => (
             <div
@@ -414,12 +415,12 @@ export function VaultReview(props: VaultReviewProps) {
           <Button onClick={props.onBack} size="sm" variant="ghost">
             Back to text
           </Button>
-          <Text className="ml-auto" truncate variant="note">
-            {props.mateName === null
-              ? "Each one shows what it needs once applied"
-              : `${props.mateName} hears about them with your next message`}
-          </Text>
         </div>
+        <Text className="pb-1" render={<p />} variant="note">
+          {props.mateName === null
+            ? "Each one shows what it needs once applied"
+            : `${props.mateName} hears about them with your next message`}
+        </Text>
       </div>
     </Card>
   );

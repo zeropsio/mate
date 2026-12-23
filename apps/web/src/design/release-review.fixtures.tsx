@@ -611,7 +611,12 @@ const FERNWOOD_LIVE = releaseSeat("production", [
   ["api", "api.fernwood.example.com"],
 ]);
 /** No Stage: the release can be looked at nowhere before it goes out, and says so. */
-const NO_STAGE: ReleaseSeatView = { kind: "missing", onAdd: noop, adding: false, blocked: false };
+const NO_STAGE: ReleaseSeatView = {
+  kind: "missing",
+  onAdd: noop,
+  adding: false,
+  blocked: undefined,
+};
 /** Stage didn't deploy what goes out: its row's words, and Juno asked to fix it. */
 const FERNWOOD_STAGE_FAILED: ReleaseSeatView = {
   kind: "stage",

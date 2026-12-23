@@ -340,7 +340,7 @@ function StartAction({ view }: { readonly view: CopyStartView }) {
   );
 }
 
-/** A refusal's reason on a stopped part's tile or row, else the press as it is. */
+/** A stopped part's press, and under it why the last one was refused, while it is. */
 function WithReason({
   view,
   children,
@@ -350,20 +350,29 @@ function WithReason({
 }) {
   if (view.reason === undefined) return children;
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="flex min-w-0" />}>{children}</TooltipTrigger>
-      <TooltipPopup>{view.reason}</TooltipPopup>
-    </Tooltip>
+    <span className="grid min-w-0 justify-items-start gap-0.5">
+      {children}
+      <Text className="wrap-break-word" render={<span role="alert" />} variant="note">
+        {view.reason}
+      </Text>
+    </span>
   );
 }
 
 /**
  * A stopped part (`ChangePart.start`) as a tile: nothing to open wakes it, so the tile is its
  * start, saying Stopped with Start; Starting while the start has its time; that it did not start,
- * with Start again, once refused (HQ's reason in its tooltip) or still stopped past the wait.
+ * with Start again, once refused (HQ's reason under it) or still stopped past the wait.
  */
 function StartTile({ part }: { readonly part: TilePart & Required<Pick<ChangePart, "start">> }) {
-  const { view, press } = useCopyStart(part.start);
+  return <StartTileView part={part} {...useCopyStart(part.start)} />;
+}
+
+export function StartTileView({
+  part,
+  view,
+  press,
+}: ReturnType<typeof useCopyStart> & { readonly part: TilePart }) {
   return (
     <WithReason view={view}>
       <Changed part={part}>

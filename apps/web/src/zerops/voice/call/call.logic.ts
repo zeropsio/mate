@@ -282,7 +282,7 @@ export function voiceCallLine(
   if (call.turn !== "mate" && call.message?.phase === "waits" && call.message.why !== undefined)
     return line(call.message.why);
   if (call.said !== null) return { kind: "words", said: call.said };
-  return call.slow && !call.greeted ? line(`${mateName} is listening.`) : null;
+  return call.greeted ? null : line(`${mateName} is listening. Say what you want done.`);
 }
 
 /** As many of the last whole sentences as two lines hold. */

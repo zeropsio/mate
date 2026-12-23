@@ -44,6 +44,7 @@ import {
   ACCESS_LEVEL_LINES,
   asksFirst,
   BADGE_WORDS,
+  hasNamesake,
   LEVEL_MEANING,
   personMenu,
   type AccessCandidate,
@@ -170,7 +171,16 @@ export function ProjectAccessChips({
         <Failure cause={view.line} size="line" />
       ) : (
         // A row's own 12 px inset stands outside the column, so faces and levels meet its edges.
-        <ul aria-label={label} className={rows ? "-mx-3 flex flex-col" : ACCESS_CHIPS}>
+        <ul
+          aria-label={label}
+          className={
+            rows
+              ? "-mx-3 flex flex-col"
+              : view.people.some((person) => namesakeEmail(person) !== null)
+                ? ACCESS_CHIPS_WIDE
+                : ACCESS_CHIPS
+          }
+        >
           {view.people.map((person) => {
             const Person = rows ? AccessRow : AccessChip;
             return (
@@ -220,7 +230,7 @@ export const ACCESS_CHIPS_WIDE =
 /** A chip: a pill lifted off its card, its face and words, a ⋮ where it has a menu. */
 export function accessChip(menu: boolean): string {
   return cn(
-    "grid h-12 grid-cols-[minmax(0,1fr)] items-center rounded-full bg-foreground/4 px-1.5",
+    "grid min-h-12 grid-cols-[minmax(0,1fr)] items-center rounded-full bg-foreground/4 px-1.5",
     menu && "grid-cols-[minmax(0,1fr)_auto] pe-1",
   );
 }
@@ -229,8 +239,7 @@ export function accessChip(menu: boolean): string {
 export const ACCESS_CHIP_WHO =
   "grid min-w-0 cursor-default grid-cols-[32px_minmax(0,1fr)] items-center gap-x-2.5";
 export const ACCESS_CHIP_TEXT = "grid min-w-0 justify-items-start gap-y-0.75";
-export const ACCESS_CHIP_NAME =
-  "max-w-full truncate text-body leading-4 font-medium text-foreground";
+export const ACCESS_CHIP_NAME = "max-w-full text-body leading-4 font-medium text-foreground";
 
 /** A line of a chip's hover card. */
 const HOVER_LINE = "text-caption leading-4 text-muted-foreground";
@@ -268,12 +277,33 @@ interface AccessPersonProps {
   readonly onChoose?: (choice: AccessChoice) => void;
 }
 
+/** Beside a level until the person joins: they have it, and cannot get in yet. */
+export function InvitedWord() {
+  return (
+    <Text render={<span />} variant="meta">
+      Invited
+    </Text>
+  );
+}
+
+/** The e-mail that alone tells two people of one name apart (`tellApart`), said under the name. */
+const namesakeEmail = (person: ProjectPerson): string | null =>
+  !person.creator && person.short === person.email && person.short !== person.name
+    ? person.email
+    : null;
+
 /** A pill in the chips' grid: a 32 px face, the short name over the level, then the ⋮. */
 function AccessChip({ person, busy, linked, onChoose }: AccessPersonProps) {
   const change = person.change;
+  const email = namesakeEmail(person);
   const { choose, asking } = useAskFirst(person, onChoose);
   return (
-    <li className={accessChip(change !== null && onChoose !== undefined)}>
+    <li
+      className={cn(
+        accessChip(change !== null && onChoose !== undefined),
+        email !== null && "py-1.5",
+      )}
+    >
       <Tooltip>
         <TooltipTrigger
           render={
@@ -296,12 +326,24 @@ function AccessChip({ person, busy, linked, onChoose }: AccessPersonProps) {
           <PersonAvatar name={person.name} picture={person.avatarUrl} size={32} />
           <span className={ACCESS_CHIP_TEXT}>
             <span
-              className={cn(ACCESS_CHIP_NAME, "underline-offset-2 group-hover/who:underline")}
+              // A name said whole, where two shorten to one, wraps: its end tells them apart.
+              className={cn(
+                ACCESS_CHIP_NAME,
+                "wrap-anywhere underline-offset-2 group-hover/who:underline",
+              )}
               data-part="name"
             >
-              {person.creator ? "You" : person.short}
+              {person.creator ? "You" : email === null ? person.short : person.name}
             </span>
-            <AccessBadge busy={busy} level={person.level} />
+            {email === null ? null : (
+              <Text className="max-w-full truncate" render={<span />} variant="meta">
+                {email}
+              </Text>
+            )}
+            <span className="flex items-center gap-1.5">
+              <AccessBadge busy={busy} level={person.level} />
+              {person.pending ? <InvitedWord /> : null}
+            </span>
           </span>
         </TooltipTrigger>
         <TooltipPopup variant="rich" side="bottom">
@@ -325,10 +367,12 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
   const change = person.change;
   const { choose, asking } = useAskFirst(person, onChoose);
   const dim = person.pending ? "opacity-55" : undefined;
+  const email = namesakeEmail(person);
   return (
     <Row
       control={
         <>
+          {person.pending ? <InvitedWord /> : null}
           <AccessBadge busy={busy} level={person.level} />
           {change === null || onChoose === undefined ? null : (
             <ChipMenu
@@ -349,8 +393,10 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
       }
       // 36 px a row: the list reads as one column, denser than the kit's 44 px rows.
       className="min-h-9 py-1"
+      line={email}
       render={<li />}
       size="sm"
+      titleWraps
       title={
         <Tooltip>
           <TooltipTrigger
@@ -367,7 +413,7 @@ function AccessRow({ person, busy, linked, onChoose }: AccessPersonProps) {
             }
           >
             <span className={dim} data-part="name">
-              {person.creator ? "You" : person.short}
+              {person.creator ? "You" : email === null ? person.short : person.name}
             </span>
           </TooltipTrigger>
           <TooltipPopup variant="rich" side="bottom">
@@ -620,12 +666,13 @@ export function AddAccessPicker({
         <ul aria-label="People in the organization" className={PICK_LIST}>
           {shown.map((candidate) => {
             const level = ticked[candidate.clientUserId];
+            const email = hasNamesake(candidate, candidates) ? candidate.email : null;
             return (
               <Row
                 control={
                   // One choice per person, its two answers the same width on every row.
                   <ToggleGroup
-                    aria-label={`Access for ${candidate.name}`}
+                    aria-label={`Access for ${candidate.name}${email === null ? "" : `, ${email}`}`}
                     className="grid grid-cols-2"
                     onValueChange={(value) => pick(candidate.clientUserId, value[0])}
                     value={level === undefined ? [] : [level]}
@@ -642,6 +689,8 @@ export function AddAccessPicker({
                 lead={
                   <PersonAvatar name={candidate.name} picture={candidate.avatarUrl} size={24} />
                 }
+                line={email}
+                lineWraps
                 picked={level !== undefined}
                 render={<li />}
                 size="sm"

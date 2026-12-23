@@ -52,6 +52,8 @@ export default {
     { id: "crew-conflict", label: "Crew task, conflicts" },
     { id: "crew-passed", label: "Crew piece its reviewer checked" },
     { id: "crew-sent-back", label: "Crew piece its reviewer sent back" },
+    { id: "crew-passed-untried", label: "Crew piece checked, its work not to be opened now" },
+    { id: "crew-sent-back-works", label: "Crew piece sent back, its builder at work on it" },
     { id: "crew-rebuilt", label: "Crew piece built again after its reviewer sent it back" },
   ],
 } as const;

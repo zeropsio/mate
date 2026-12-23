@@ -307,7 +307,10 @@ function PlaceRow({
           x={plan.words}
           y={y + 19}
         >
-          {cut(place.word, plan.nameRoom)}
+          {cut(
+            place.word.length > plan.nameRoom ? (place.brief ?? place.word) : place.word,
+            plan.nameRoom,
+          )}
         </text>
       )}
     </g>

@@ -452,13 +452,14 @@ function SavedDesign({
   return (
     <PictureFrame className="group/saved aspect-square" render={<figure />} size="control">
       {url === undefined ? null : (
-        // The whole design on its mat: a design is never cropped to fill its tile.
-        <span className="flex size-full p-3">
+        // The whole design on its mat: a design is never cropped to fill its tile, and under a
+        // finger, where its press stands from the start, it stands above the press.
+        <span className="flex size-full p-3 pointer-coarse:pb-12">
           <img alt={entry.name} className="size-full object-contain drop-shadow-sm" src={url} />
         </span>
       )}
       <span
-        className="absolute inset-x-2 bottom-2 flex opacity-0 transition-opacity group-hover/saved:opacity-100 focus-within:opacity-100 data-reopening:opacity-100"
+        className="absolute inset-x-2 bottom-2 flex opacity-0 transition-opacity group-hover/saved:opacity-100 focus-within:opacity-100 data-reopening:opacity-100 pointer-coarse:opacity-100"
         data-reopening={reopening || undefined}
       >
         <Button

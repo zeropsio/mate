@@ -5,6 +5,7 @@ export default {
     { id: "played", label: "A whole call, to press through", group: "Played" },
     { id: "ready", label: "A key is added: the Mate’s head in the row", group: "On the box" },
     { id: "connecting", label: "Calls the Mate", group: "On the box" },
+    { id: "listens", label: "It is on and the Mate has not greeted yet", group: "On the box" },
     { id: "you-speak", label: "You speak", group: "On the box" },
     { id: "mate-speaks", label: "The Mate speaks", group: "On the box" },
     { id: "thinks", label: "It works out an answer, its last words quiet", group: "On the box" },

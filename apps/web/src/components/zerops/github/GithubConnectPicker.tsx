@@ -1209,6 +1209,7 @@ function RepositoryList({
                   }
                   disabled={disabled}
                   line={row.inactive ?? words}
+                  lineWraps={disabled}
                   title={<span className="font-mono font-normal">{name}</span>}
                   value={name}
                 />

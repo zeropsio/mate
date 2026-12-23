@@ -242,15 +242,33 @@ export function SettingsRow({
   );
 }
 
+/**
+ * Sets one thing back to its default: an arrow beside its row. Where it throws away everything
+ * set at once (`whole`), the press says so in words.
+ */
 export function SettingResetButton({
   label,
+  whole = false,
   disabled = false,
   onClick,
 }: {
   label: string;
+  whole?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
+  if (whole)
+    return (
+      <Button
+        aria-label={`Reset ${label} to default`}
+        disabled={disabled}
+        onClick={onClick}
+        size="sm"
+        variant="ghost-muted"
+      >
+        Reset to default
+      </Button>
+    );
   return (
     <Tooltip>
       <TooltipTrigger

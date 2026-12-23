@@ -92,7 +92,7 @@ function State({
   readonly children: React.ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-2" data-harness-state={label}>
+    <section className="flex min-w-0 flex-col gap-2" data-harness-state={label}>
       <h2 className="text-muted-foreground text-caption">{label}</h2>
       <TimelineRowCtx value={{ ...SHARED, queueBlockedByAnswer: blocked }}>
         <div className="flex flex-col gap-3">{children}</div>
@@ -103,7 +103,7 @@ function State({
 
 function Harness() {
   return (
-    <main className="mx-auto grid max-w-[1400px] grid-cols-2 gap-x-16 gap-y-10 p-10">
+    <main className="mx-auto grid max-w-[1400px] gap-x-16 gap-y-10 p-4 sm:grid-cols-2 sm:p-10">
       <State label="Waiting for the turn">
         <Row queued={message("a", FOLLOW_UP)} />
         <Row isNext={false} queued={message("b", "Then write the release note.")} />
@@ -112,7 +112,8 @@ function Harness() {
         <Row
           queued={message("a", FOLLOW_UP, {
             holdUntilUserAction: true,
-            heldReason: "Your sign-in could not be recorded.",
+            heldReason:
+              "Your organization has used up this month's plan, so the coding agent takes no new message until 1 January.",
           })}
         />
         <Row heldAhead isNext={false} queued={message("b", "Then write the release note.")} />

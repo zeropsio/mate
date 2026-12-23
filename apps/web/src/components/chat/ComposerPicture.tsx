@@ -5,13 +5,13 @@
  * decorator's content, so it reads what it shows from the composer, by the
  * picture's id.
  */
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { AssetImage } from "~/assets/AssetImage";
 import { CircleAlertIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { createContext, use, type KeyboardEvent } from "react";
 
 import { Button } from "../ui/button";
 import { PictureFrame } from "../ui/picture-frame";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 
 /** What the text shows of a picture: everything but the file. */
 export interface ComposerPictureView {
@@ -108,27 +108,21 @@ export function ComposerPicture({ id }: { readonly id: string }) {
             </PictureFrame>
           </span>
         </Button>
-        {/* Over the picture, on the stage's dark ground: the untouched file goes along. */}
+        {/* The untouched file goes along: over the picture, on the stage's dark ground. */}
         {picture.keepOriginal ? (
           <span className="pointer-events-none absolute bottom-1.5 left-1.5 h-4.5 rounded-mark bg-stage/66 px-1.5 text-caption leading-4.5 font-medium text-stage-foreground">
             Original
           </span>
         ) : null}
         {picture.unsaved ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <span
-                  role="img"
-                  aria-label="Not kept for a reload"
-                  className="absolute top-1.5 left-1.5 flex rounded-mark bg-popover p-0.5 text-warning-foreground [&_svg]:size-3"
-                />
-              }
-            >
-              <CircleAlertIcon aria-hidden="true" />
-            </TooltipTrigger>
-            <TooltipPopup side="top">Not kept for a reload</TooltipPopup>
-          </Tooltip>
+          // Which picture the line under the text means (`PicturesNotKept`).
+          <span
+            aria-label={NOT_KEPT_WORDS}
+            className="pointer-events-none absolute top-1.5 left-1.5 flex rounded-mark bg-popover p-0.5 text-warning-foreground [&_svg]:size-3"
+            role="img"
+          >
+            <CircleAlertIcon aria-hidden="true" />
+          </span>
         ) : null}
         {picture.failure !== null ? (
           <span className="absolute right-1.5 bottom-1.5 flex">
@@ -164,6 +158,30 @@ export function ComposerPicture({ id }: { readonly id: string }) {
           {picture.failure}
         </span>
       ) : null}
+    </span>
+  );
+}
+
+const NOT_KEPT_WORDS = "Lost if you reload";
+
+/** Under the text, once, where this browser could not keep a picture of it: nothing else says so. */
+export function PicturesNotKept({
+  pictures,
+}: {
+  readonly pictures: Iterable<ComposerPictureView>;
+}) {
+  const all = [...pictures];
+  const lost = all.filter((picture) => picture.unsaved).length;
+  if (lost === 0) return null;
+  return (
+    <span
+      className="mt-1 flex items-center gap-1 text-caption text-warning-foreground [&_svg]:size-3"
+      role="status"
+    >
+      <CircleAlertIcon aria-hidden="true" />
+      {lost === all.length
+        ? NOT_KEPT_WORDS
+        : `${lost} ${oneOrMany(lost, "picture is", "pictures are")} lost if you reload`}
     </span>
   );
 }

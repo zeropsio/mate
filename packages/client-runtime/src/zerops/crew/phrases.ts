@@ -402,15 +402,15 @@ export const CREW_PROCESS_WORDS = {
   /** A builder's copy that failed, as its set-up's step says it. */
   copyFailed: (builder: string, reason: string | undefined) =>
     reason === undefined || reason.trim() === ""
-      ? `${builder}'s copy failed.`
-      : `${builder}'s copy: ${reason.trim()}`,
+      ? `${builder}'s set-up failed.`
+      : `${builder}'s set-up failed. ${reason.trim().replace(/\.$/u, "")}.`,
   giveTask: "Give it a task",
   acceptPlanTip: "The crew starts building from this plan.",
   acceptPieceTip: (builder: string) =>
     `Adds this piece to the task's work. ${builder} moves to the next piece.`,
   changePieceTip: (builder: string) => `Write what to change. ${builder} keeps working on it.`,
   /** A piece its reviewer sent back, back with its builder: added as it stands, against the verdict. */
-  acceptAnyway: "Accept it anyway",
+  acceptAnyway: (builder: string) => `Accept what ${builder} has so far`,
   /** What Ask <builder> to change it leaves in that crewmate's composer, for the person to finish. */
   changeAbout: (piece: string) => `In "${piece}", change: `,
   /** A question the crew's lead asks the person. */
@@ -450,7 +450,7 @@ export const CREW_PROCESS_WORDS = {
   pieceDone: "Done",
   /** Ends a run whose pieces are all in: its lead's own act, the person's where it has none. */
   finishRun: "Finish",
-  finishRunTip: (mate: string) => `Ends the crew's run with every piece in. ${mate} opens a Draft.`,
+  finishRunTip: "Ends the crew's run with every piece in.",
   /** Ends a run whose work in its Mate's code moved, so no finish verifies it: its work is kept. */
   stopKeepWork: "Stop and keep its work",
   stopKeepWorkTip: (mate: string) =>
@@ -1138,7 +1138,6 @@ export const CREW_WORDS = {
   },
   /** The person's seat in Reviews while no crewmate sits there. */
   you: "You",
-  youTip: "With nobody in Reviews, a finished piece comes to you",
   create: "Create crew",
   createTip: "Makes a working copy for each builder. About a minute.",
   /** Create crew's working word, from the press until the crew stands and sets up. */
@@ -1162,7 +1161,7 @@ export const CREW_WORDS = {
   namePlaceholder: "Crew's name",
   edit: "Edit",
   removeCrew: "Remove crew",
-  removeCrewOff: "A crew with a task cannot be removed",
+  removeCrewOff: "A crew with a task can't be removed",
   remove: "Remove",
   keepIt: "Keep it",
   /** The press at the Crew tab's head that adds a crew. */
@@ -1399,13 +1398,14 @@ export const CREWMATE_WORDS = {
   changeFace: "Change face",
   rename: "Rename",
   openConversation: "Open conversation",
-  /** Why Open conversation is off: "Pax hasn't worked in Guestbook crew yet". */
-  noConversation: (name: string, crewName: string | null): string =>
-    `${name} hasn't worked in ${crewNamed(crewName)} yet`,
+  /** In Open conversation's place until it has one. */
+  noConversation: "No conversation yet",
   clear: "Clear its conversation",
   removeFrom: (crewName: string | null): string => `Remove from ${crewNamed(crewName)}`,
   seat: "Seat",
-  /** Why Leads is off: "Ines leads this crew". */
+  /** Leads' own label while another crewmate leads. */
+  seatTaken: "Lead taken",
+  /** Who took it, sooner on its label: "Ines leads this crew". */
   leadTaken: (name: string): string => `${name} leads this crew`,
   /** "Job in Guestbook crew"; in a crew with no name yet, "Job". */
   jobIn: (crewName: string | null): string => (crewName === null ? "Job" : `Job in ${crewName}`),
@@ -1947,15 +1947,15 @@ export function crewShowFailedWords(crewmate: {
     : `${crewPossessive(crewmate.displayName)} copy didn't start on ${failure.host}: ${clause(failure.reason)}`;
 }
 
-/** Why *Try it* is off, beside it, in the person's words: what stands in the way and what frees it. */
+/** Why *Try it* is off, beside it, in the person's words. */
 export function crewTryOffWords(why: "no-address" | "dev-taken" | "working", name: string): string {
   switch (why) {
     case "no-address":
-      return `${name}'s work has no address to open yet: it opens here once its app answers.`;
+      return `${crewPossessive(name)} work can't be opened now`;
     case "dev-taken":
-      return "Dev shows another crewmate's work now: try this once that's done.";
+      return "Dev isn't available now";
     case "working":
-      return `${name} is working: try it once ${name}'s turn ends.`;
+      return `${name} is working on it`;
   }
 }
 

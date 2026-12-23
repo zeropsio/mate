@@ -4,6 +4,8 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
 
+import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
+
 import { PlaceLine } from "../system";
 import { OpensRow } from "./OpensRow";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -11,6 +13,11 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 export const STAGE_MISSING_WORDS = {
   name: "Stage",
   optional: "Optional",
+  /** The change of the whole project that holds it (`ProjectChange`). */
+  held: {
+    rename: "Not now: the project is being renamed.",
+    delete: "The project is being deleted.",
+  },
   why: "Try each release on Stage before it goes live.",
   /** It opens the confirm (`AddPlaceDialog`): nothing is made before its own press. */
   add: "Add a Stage…",
@@ -36,7 +43,7 @@ export function MissingPlaceLine({
     >
       <Badge aria-label={words} dot hollow tone="neutral" />
       <span className="shrink-0 font-medium text-foreground">{name}</span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">{words}</span>
+      <span className="min-w-0 flex-1 text-muted-foreground">{words}</span>
       {children}
     </div>
   );
@@ -51,23 +58,28 @@ export function MissingPlaceLine({
 export function StageMissing({
   onAdd,
   adding = false,
-  blocked = false,
+  blocked,
 }: {
   /** *Add a Stage…*: the one flow that adds the application's Stage; none where the reader may not. */
   readonly onAdd?: (() => void) | undefined;
   /** A Stage is being added, from its press until HQ holds it. */
   readonly adding?: boolean | undefined;
-  /** HQ or this account is setting up an environment of this application. */
-  readonly blocked?: boolean | undefined;
+  /** The project's rename or deletion, which holds every place's start. */
+  readonly blocked?: ProjectChange | undefined;
 }) {
   return (
-    <MissingPlaceLine name={STAGE_MISSING_WORDS.name} words={STAGE_MISSING_WORDS.optional}>
-      {onAdd === undefined ? null : (
+    <MissingPlaceLine
+      name={STAGE_MISSING_WORDS.name}
+      words={
+        blocked !== undefined && onAdd !== undefined
+          ? STAGE_MISSING_WORDS.held[blocked]
+          : STAGE_MISSING_WORDS.optional
+      }
+    >
+      {onAdd === undefined || blocked !== undefined ? null : (
         <Tooltip>
           <TooltipTrigger
-            render={
-              <Button disabled={adding || blocked} onClick={onAdd} size="xs" variant="secondary" />
-            }
+            render={<Button disabled={adding} onClick={onAdd} size="xs" variant="secondary" />}
           >
             {STAGE_MISSING_WORDS.add}
           </TooltipTrigger>

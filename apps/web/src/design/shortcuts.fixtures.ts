@@ -8,6 +8,9 @@ type Props = ComponentProps<typeof ShortcutsView>;
 
 const MAC: Readonly<Record<string, string>> = { mod: "⌘", alt: "⌥", shift: "⇧" };
 
+/** Each row's place in the keybindings file: the one written last runs. */
+let placed = 0;
+
 /** A shortcut as the settings list holds it: `parts` as the keybindings file writes them. */
 const row = (
   command: KeybindingCommand,
@@ -37,7 +40,7 @@ const row = (
     defaultKey: key,
     defaultWhen: "",
     binding,
-    conflicts: [],
+    order: placed++,
     kept: false,
     ...extra,
   };

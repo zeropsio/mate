@@ -61,7 +61,7 @@ import { Spinner } from "../../ui/spinner";
 import { StopGlyph } from "../../ui/stops";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
 import { CrewLineUp, MateFace, PersonAvatar } from "../primitives";
 import type { CrewCardPiece } from "~/components/chat/appBar/CrewsCard";
@@ -300,13 +300,13 @@ export function CrewSection({
   const action =
     lock !== null || asking ? undefined : line.kind === "edit" ? (
       <span className="flex items-center gap-2">
-        {removable === null ? null : (
-          <RemoveCrewPress
-            busy={presses.busy}
-            onRemove={presses.onRemoveCrew}
-            removable={removable}
-          />
-        )}
+        {/* Remove crew asks first, on the card's line. While the crew holds a task the line says why
+            it cannot go, in the press's place. */}
+        {removable === true ? (
+          <Button disabled={presses.busy} onClick={presses.onRemoveCrew} size="sm" variant="ghost">
+            {CREW_WORDS.removeCrew}
+          </Button>
+        ) : null}
         <Button onClick={presses.onDone} size="sm">
           {WORK_ENDED_WORD}
         </Button>
@@ -332,8 +332,9 @@ export function CrewSection({
               <CrewNameField name={name} onName={onName} />
             </div>
           ) : null}
+          {/* What a start waits for, and why a copy failed, stand whole: their line wraps for them. */}
           <div
-            className="flex min-h-10 min-w-0 items-center gap-2 px-2.5 py-1.5"
+            className="flex min-h-10 min-w-0 items-center gap-2 px-2.5 py-1.5 has-data-crew-whole:flex-wrap has-data-crew-whole:gap-y-1"
             data-crew-line={line.kind}
           >
             {lock === null || reads ? (
@@ -341,6 +342,16 @@ export function CrewSection({
             ) : (
               <LockLine lock={lock} />
             )}
+            {line.kind === "edit" && lock === null && removable === false ? (
+              <Text
+                className="basis-full"
+                data-crew-whole=""
+                render={<span />}
+                variant="description"
+              >
+                {CREW_WORDS.removeCrewOff}
+              </Text>
+            ) : null}
           </div>
           {line.kind === "work" && pieces.length > 0 ? (
             <CrewAtWork lineUp={lineUp} onFace={onFace} pieces={pieces} />
@@ -421,7 +432,9 @@ function Line({
       const lead = (
         <>
           <StopGlyph label={WORK_PHASE_WORDS[1]} stop={1} />
-          <span className="min-w-0 truncate">{work?.title ?? ""}</span>
+          <span className={cn("min-w-0", work?.waits == null && "truncate")}>
+            {work?.title ?? ""}
+          </span>
         </>
       );
       return (
@@ -436,7 +449,11 @@ function Line({
               <TooltipTrigger
                 render={
                   <Button
-                    className="-ms-2.5 min-w-0 shrink"
+                    className={cn(
+                      "-ms-2.5 min-w-0 shrink",
+                      // A task that waits says so under its name: both stand whole.
+                      work.waits != null && "h-auto min-h-7 text-start whitespace-normal",
+                    )}
                     data-crew-task=""
                     onClick={work.onOpen}
                     size="sm"
@@ -453,15 +470,16 @@ function Line({
             // What waits on the reader, where the count stood: the task's card answers it.
             <WorkNeedPress need={work.need} onOpen={work.onAnswer} />
           ) : work?.waits != null ? (
-            // What its start waits on the Mate for: nothing of it is the reader's to press.
-            <TooltipWhole
-              render={
-                <Text className="ms-auto min-w-0" render={<span />} truncate variant="remark" />
-              }
-              whole={work.waits}
+            // What its start waits on the Mate for, whole under the task's name: nothing of it is
+            // the reader's to press.
+            <Text
+              className="basis-full ps-5.5"
+              data-crew-whole=""
+              render={<span />}
+              variant="remark"
             >
               {work.waits}
-            </TooltipWhole>
+            </Text>
           ) : work?.meter != null ? (
             // Its pieces done of planned, in the one meter the menu and its card draw.
             <span className="ms-auto">
@@ -523,6 +541,9 @@ function Line({
       const fix = PROCESS_PRESS_WORDS.askToFix(presses.mateName);
       return (
         <>
+          <Text className="min-w-0" data-crew-whole="" render={<span />} variant="description">
+            {line.said}
+          </Text>
           <Tooltip>
             <TooltipTrigger
               render={
@@ -728,27 +749,6 @@ function WorkNeedPress({
 }
 
 /** A press that cannot be pressed, with the tooltip that says why: its holder takes the pointer. */
-/**
- * Remove crew, beside Done while the crew is edited. It asks first, on the card's line; held while
- * the crew holds a task, saying why.
- */
-function RemoveCrewPress({
-  removable,
-  busy,
-  onRemove,
-}: {
-  readonly removable: boolean;
-  readonly busy: boolean;
-  readonly onRemove: () => void;
-}) {
-  const press = (
-    <Button disabled={busy || !removable} onClick={onRemove} size="sm" variant="ghost">
-      {CREW_WORDS.removeCrew}
-    </Button>
-  );
-  return removable ? press : <Off tip={CREW_WORDS.removeCrewOff}>{press}</Off>;
-}
-
 function Off({ tip, children }: { readonly tip: string; readonly children: ReactNode }) {
   return (
     <Tooltip>

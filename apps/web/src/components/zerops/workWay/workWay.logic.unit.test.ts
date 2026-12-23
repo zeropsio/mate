@@ -203,6 +203,13 @@ it("AB-WAYPLACEWORD: A place on the work's drawing says the version Production r
     "success",
     "warning",
   ]);
+  // A phone's column shows one word of it.
+  expect(wayPlacesOf(ROWS).map(({ brief }) => brief)).toEqual([
+    undefined,
+    "Live",
+    undefined,
+    "Behind",
+  ]);
   const failed = { word: "Deploy failed", tone: "danger", moving: false } as const;
   expect(
     words([

@@ -970,7 +970,7 @@ export const MATE_BAR_WORDS = {
     drafts: "Changes a Mate is making, and those waiting for you to accept or edit.",
     /** The lanes' Pull requests, short where the drawing's steps stand close (design-system.md §2). */
     readyName: "PRs",
-    ready: "Changes you accepted: each builds its Preview, then waits for Merge.",
+    ready: "Changes you accepted, not in your project's code yet.",
     merged: "Merged into your project's code, and not released yet.",
     production:
       "Production: what everyone using your app sees. A release puts the merged code there.",

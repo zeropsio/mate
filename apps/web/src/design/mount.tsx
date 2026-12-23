@@ -62,6 +62,7 @@ import { cn } from "~/lib/utils";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "~/session-logic";
 import { harnessRunCards, type HarnessTimeline } from "~/components/chat/__fixtures__/runCards";
 import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
+import { environmentProjects } from "~/state/projects";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
 import { AccountDataContext, AccountStoreContext, type AccountData } from "~/zerops/accountData";
@@ -148,6 +149,8 @@ export interface FlowEvidence {
     readonly mates?: ZeropsMateDirectory;
     readonly candidates?: Atom.Type<typeof allCandidateListingAtom>;
     readonly appChanges?: Atom.Type<typeof shownHqAppChangesAtom>;
+    /** The projects the reader's environments hold (`useProjects`). */
+    readonly projects?: Atom.Type<typeof environmentProjects.projectsAtom>;
     readonly stopServices?: Readonly<
       Record<
         string,
@@ -405,6 +408,9 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     ...(atomSeeds?.appChanges === undefined
       ? []
       : [[shownHqAppChangesAtom, atomSeeds.appChanges] as const]),
+    ...(atomSeeds?.projects === undefined
+      ? []
+      : [[environmentProjects.projectsAtom, atomSeeds.projects] as const]),
     ...(evidence.threads ?? []).map(
       ({ environmentId, thread }) =>
         [

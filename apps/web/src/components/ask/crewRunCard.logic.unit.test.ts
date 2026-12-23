@@ -944,7 +944,7 @@ it("AK-PIECEFIX: A piece that broke while its run works carries its own way on, 
   ]).toEqual(["planAccept", { _tag: "taskRetry", taskId: "task-17" }, null]);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts |       also: fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix])), →       also: [],
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     const also = fixes.flatMap(([taskId, fix]) => (taskId === fixed ? [] : [fix])); →     const also: typeof thePress[] = [];
 it("AK-EVERYPRESS: A crew run card whose lead asks the person after a builder's piece stopped offers the answer and that piece's retry together, and offers a retry once where the stopped piece waits first; breaks: the lead's question takes the retry off the card, so the person can answer but no longer retry", () => {
   const parked = FIXTURE.attention.find((need) => need.id === "parked:task-17")!;
   const asked: CrewAttention = {
@@ -972,6 +972,23 @@ it("AK-EVERYPRESS: A crew run card whose lead asks the person after a builder's 
   expect([presses([parked, asked]), presses([parked])]).toEqual([
     { reply: "lead", presses: [retry] },
     { reply: null, presses: [retry] },
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts |     const first = also.length === 0 ? undefined : fixes.find( →     const first = false ? undefined : fixes.find(
+it("AK-TWORETRIES: Two stopped pieces of one builder each say why beside their own press, and one alone is the card's line", () => {
+  const stopped = taskOf("task-17");
+  const presses = (tasks: ReadonlyArray<typeof stopped>) => {
+    const card = crewRunCard(input(crewOn({ attention: [], board: { tasks: [...tasks] } })));
+    return [card?.press, ...(card?.also ?? [])].flatMap((press) =>
+      press ? [[press.about?.split(":")[0], press.label, press.piece]] : [],
+    );
+  };
+  const other = { ...stopped, id: "task-18", number: stopped.number + 1, title: "Product card" };
+  expect(presses([stopped])).toEqual([[undefined, "Ask Erik to try again", undefined]]);
+  expect(presses([{ ...stopped, title: "Checkout" }, other])).toEqual([
+    ["Checkout stopped.", "Ask Erik to try again", "task-17"],
+    ["Product card stopped.", "Ask Erik to try again", "task-18"],
   ]);
 });
 

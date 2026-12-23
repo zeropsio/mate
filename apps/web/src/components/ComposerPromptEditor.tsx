@@ -101,6 +101,7 @@ import {
 import {
   ComposerPicture,
   ComposerPicturesContext,
+  PicturesNotKept,
   type ComposerPicturesValue,
   type ComposerPictureView,
 } from "./chat/ComposerPicture";
@@ -2786,7 +2787,7 @@ function ComposerPromptEditorInner({
                     // The wrapper owns the appearance preference; keep everything else here.
                     // The scroll box clips at its edge: it reaches 4 px left of the words, so a
                     // picture at the start of a line keeps its ring and rounded corners whole.
-                    "-ms-1 block max-h-50 min-h-17.5 overflow-y-auto whitespace-pre-wrap wrap-break-word bg-transparent ps-1 leading-relaxed text-foreground focus:outline-none",
+                    "-ms-1 block max-h-50 max-sm:max-h-66 min-h-17.5 overflow-y-auto whitespace-pre-wrap wrap-break-word bg-transparent ps-1 leading-relaxed text-foreground focus:outline-none",
                     COMPOSER_ATTACHMENT_RUNS_CLASS_NAME,
                     // In the composer: room for the full-screen toggle in its corner, and its
                     // measured full-screen height (`--composer-full-height`), eased both ways.
@@ -2814,6 +2815,7 @@ function ComposerPromptEditorInner({
               }
               ErrorBoundary={LexicalErrorBoundary}
             />
+            <PicturesNotKept pictures={pictures} />
             <OnChangePlugin onChange={handleEditorChange} />
             <ComposerCommandKeyPlugin {...(onCommandKeyDown ? { onCommandKeyDown } : {})} />
             <ComposerSurroundSelectionPlugin

@@ -11,7 +11,7 @@ import {
   PencilIcon,
   PlusIcon,
   StarIcon,
-  XIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -405,7 +405,7 @@ export function ProviderModelsSection({
                           />
                         }
                       >
-                        <XIcon className="size-3" />
+                        <Trash2Icon className="size-3" />
                       </TooltipTrigger>
                       <TooltipPopup side="top">Remove custom model</TooltipPopup>
                     </Tooltip>

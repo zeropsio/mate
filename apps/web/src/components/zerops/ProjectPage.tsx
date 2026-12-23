@@ -344,7 +344,7 @@ function useProjectPageFacts(
     slots,
     release,
     // Only the project's rename or deletion holds an add; a Stage being created holds none.
-    addingBlocked: placesHeld.has(groupId),
+    addingBlocked: placesHeld.get(groupId),
     addingStage: adding.get(groupId) === "stage",
     onAddStage: () => openAddStage(groupId),
     onStageDetails: (projectId?: string) => openStageDetails(groupId, projectId),

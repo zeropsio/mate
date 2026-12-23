@@ -183,7 +183,7 @@ export function WorkSheetHistory({
           className="flex min-w-0 items-baseline justify-between gap-4 text-line leading-5"
           key={`${moment.words}:${String(index)}`}
         >
-          <span className="min-w-0 truncate text-foreground">{moment.words}</span>
+          <span className="min-w-0 text-pretty text-foreground">{moment.words}</span>
           <Text className="shrink-0" render={<span />} variant="meta">
             {moment.at}
           </Text>

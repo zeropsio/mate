@@ -128,6 +128,8 @@ export interface WayPlace {
   readonly from: string;
   /** What it runs or how it stands, in its row's words (`placeRows`). */
   readonly word: string | undefined;
+  /** `word` in one word, for the column a phone leaves a place; none where it is one already. */
+  readonly brief?: string | undefined;
   readonly tone: StateTone | undefined;
   /** Work on it is under way: its mark breathes. */
   readonly moving: boolean;
@@ -150,18 +152,18 @@ export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<Wa
     const behind = !failed && row.kind === "stage" && row.source?.behind === true;
     // Live only where the state read says it serves: while it is read, or stopped, its own word.
     const serves = row.state?.tone === "success" || row.state?.tone === "info";
-    const word = behind
-      ? WAY_WORDS.behind(from)
+    const said: Pick<WayPlace, "word" | "brief"> = behind
+      ? { word: WAY_WORDS.behind(from), brief: WAY_WORDS.behindBrief }
       : row.kind === "production" && row.version !== undefined && serves
-        ? WAY_WORDS.live(row.version)
-        : row.state?.word;
+        ? { word: WAY_WORDS.live(row.version), brief: WAY_WORDS.liveBrief }
+        : { word: row.state?.word, brief: row.state?.brief };
     return [
       {
         id: row.id,
         kind: row.kind,
         name: row.name,
         from,
-        word,
+        ...said,
         tone: behind ? "warning" : row.state?.tone,
         moving: row.state?.moving === true,
         page: row.page,
@@ -182,6 +184,8 @@ export function wayPlacesOf(rows: ReadonlyArray<PlaceRowRead>): ReadonlyArray<Wa
 export const WAY_WORDS = {
   live: (version: string) => `${version} live`,
   behind: (branch: string) => `Behind ${branch}`,
+  liveBrief: "Live",
+  behindBrief: "Behind",
 } as const;
 
 /**

@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { releasePressState } from "./releaseSheet.logic.ts";
+import { releasePressState, valueRowWords } from "./releaseSheet.logic.ts";
 
 const free = {
   running: false,
@@ -24,4 +24,15 @@ it("CDS-RELEASE-WAITS: A release pressed while its candidate's review or HQ's pl
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   if (input.running) return { kind: "on-its-way" }; →   if (input.running && input.reading) return { kind: "on-its-way" };
 it("CDS-RELEASE-ONCE: While a release of the review is on its way no other can be pressed; breaks: a second slide sends a second release and replaces the running one's state", () => {
   expect(kindOf({ running: true })).toBe("on-its-way");
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | step.readers.filter((reader) => reader !== step.holder) → []
+it("CDS-RELEASE-VALUE-VAULT: A value Production lacks says whose vault it goes in, and which other service reads it there; breaks: a value meant for one app is saved where another reads it", () => {
+  const vaultOf = (holder: string | null, readers: ReadonlyArray<string>) =>
+    valueRowWords({ id: "x", key: "KEY", holder, readers, write: { kind: "none" } }).vault;
+  expect([
+    vaultOf(null, ["web", "api"]),
+    vaultOf("api", ["api"]),
+    vaultOf("api", ["api", "web"]),
+  ]).toEqual(["Shared vault", "api vault", "api vault, web reads it too"]);
 });

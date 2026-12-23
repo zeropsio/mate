@@ -27,13 +27,18 @@ import { formatUsd } from "@t3tools/shared/usageFormat";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
-import { ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
 import {
-  Tooltip,
-  TooltipCreateHandle,
-  TooltipPopup,
-  TooltipTrigger,
-} from "~/components/ui/tooltip";
+  ChartReadout,
+  ChartReadoutLine,
+  ChartReadoutRow,
+  useChartMarks,
+} from "~/components/ui/chart";
+import {
+  Popover,
+  PopoverCreateHandle,
+  PopoverPopup,
+  PopoverTrigger,
+} from "~/components/ui/popover";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Text } from "~/components/ui/text";
 import { cn } from "~/lib/utils";
@@ -149,11 +154,11 @@ const NO_PROJECTS: ReadonlyArray<never> = [];
  */
 const COMPUTE_FILL = {
   today: "bg-spend-compute",
-  past: "bg-muted-foreground/35 group-hover/day:bg-spend-compute",
+  past: "bg-muted-foreground/35 group-hover/day:bg-spend-compute group-data-popup-open/day:bg-spend-compute",
 } as const;
 const TOKENS_FILL = {
   today: "bg-spend-tokens",
-  past: "bg-muted-foreground/35 group-hover/day:bg-spend-tokens",
+  past: "bg-muted-foreground/35 group-hover/day:bg-spend-tokens group-data-popup-open/day:bg-spend-tokens",
 } as const;
 
 interface BarsGeometry {
@@ -216,34 +221,51 @@ export function SpendBars({
         ? `${String(Math.max(2, (usd / series.maxUsd) * 100))}%`
         : 0;
   const today = series.todayIndex >= 0 ? series.days[series.todayIndex]?.day : undefined;
-  const [handle] = useState(() => TooltipCreateHandle<number>());
+  const [handle] = useState(() => PopoverCreateHandle<number>());
+  const mark = useChartMarks({
+    handle,
+    count: series.days.length,
+    ...(series.todayIndex >= 0 ? { start: series.todayIndex } : {}),
+  });
   return (
     <>
-      <Tooltip handle={handle}>
+      {/* A day's amounts open under the pointer, and on a tap where nothing hovers. */}
+      <Popover handle={handle}>
         {({ payload }) => {
           const row = payload === undefined ? undefined : series.days[payload];
           return row === undefined ? null : (
-            <TooltipPopup variant="rich" side="top">
-              <ChartReadout title={tooltipDay(row.day, today ?? "")}>
-                <ChartReadoutRow
-                  color="var(--color-spend-compute)"
-                  label="Compute"
-                  value={formatUsd(row.computeUsd)}
-                />
-                {series.tokensRead ? (
+            <PopoverPopup
+              className="pointer-events-none"
+              initialFocus={false}
+              collisionPadding={8}
+              side="top"
+              variant="tooltip"
+            >
+              {series.tokensRead ? (
+                <ChartReadout title={tooltipDay(row.day, today ?? "")}>
+                  <ChartReadoutRow
+                    color="var(--color-spend-compute)"
+                    label="Compute"
+                    value={formatUsd(row.computeUsd)}
+                  />
                   <ChartReadoutRow
                     color="var(--color-spend-tokens)"
                     label="Model tokens"
                     value={formatUsd(row.tokensUsd)}
                   />
-                ) : null}
-              </ChartReadout>
-            </TooltipPopup>
+                </ChartReadout>
+              ) : (
+                <ChartReadoutLine
+                  title={tooltipDay(row.day, today ?? "")}
+                  value={formatUsd(row.computeUsd)}
+                />
+              )}
+            </PopoverPopup>
           );
         }}
-      </Tooltip>
+      </Popover>
       <div
-        role="img"
+        role="group"
         aria-label={`Daily spend, last ${String(series.days.length)} days: compute ${formatUsd(series.computeUsd)}${series.tokensRead ? `, model tokens ${formatUsd(series.tokensUsd)}` : ""}`}
         className={cn(
           "relative flex items-end",
@@ -259,12 +281,15 @@ export function SpendBars({
           const tokensDrawn = row.tokensUsd > 0;
           const isToday = at === series.todayIndex;
           return (
-            <TooltipTrigger
+            <PopoverTrigger
               key={row.day}
               handle={handle}
               payload={at}
+              openOnHover
               delay={0}
+              aria-label={`${tooltipDay(row.day, today ?? "")}: compute ${formatUsd(row.computeUsd)}${series.tokensRead ? `, model tokens ${formatUsd(row.tokensUsd)}` : ""}`}
               render={<div />}
+              {...mark(at)}
               className={cn(
                 "group/day flex h-full flex-col-reverse items-center",
                 geometry.slot === null && "min-w-0 flex-1",
@@ -306,7 +331,7 @@ export function SpendBars({
                   ) : null}
                 </span>
               )}
-            </TooltipTrigger>
+            </PopoverTrigger>
           );
         })}
       </div>

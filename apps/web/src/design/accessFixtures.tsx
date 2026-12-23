@@ -43,14 +43,32 @@ const PEOPLE = [
   ["kam", "Kamila Novak", "NO_ACCESS"],
   ["kar", "Karin Dvorak", "NO_ACCESS"],
 ] as const;
-const MEMBERS = PEOPLE.map(([id, fullName, roleCode]) => ({
-  id: `cu-${id}`,
-  status: "ACTIVE",
-  roleCode,
-  user: { id: `u-${id}`, fullName },
-}));
-const DRAFT: Omit<DraftInput, "list"> = {
-  members: { known: true, status: "ready", refused: false, list: MEMBERS },
+/** People whose names read alike: once shortened, or even whole. */
+const NAMESAKES = [
+  ["me", "Mia Moss", "ADMIN"],
+  ["n1", "Marian Kovar", "ADMIN"],
+  ["n2", "Marian Krause", "ADMIN"],
+  ["n3", "Petra Holm", "ADMIN", "petra.holm@acme.test"],
+  ["n4", "Petra Holm", "ADMIN", "petra@holmdesign.test"],
+  ["n5", "Alexandra Papadopoulou", "ADMIN"],
+  ["n6", "Alexandra Petrou", "ADMIN"],
+  ["n7", "Ada Lind", "ADMIN"],
+  ["n8", "Jan Berg", "NO_ACCESS", "jan.berg@acme.test"],
+  ["n9", "Jan Berg", "NO_ACCESS", "berg@northlight.test"],
+  ["n10", "Jan Bergman", "NO_ACCESS", "jan.bergman@acme.test"],
+] as const;
+const membersOf = (
+  people: ReadonlyArray<readonly [id: string, fullName: string, roleCode: string, email?: string]>,
+) =>
+  people.map(([id, fullName, roleCode, email]) => ({
+    id: `cu-${id}`,
+    status: "ACTIVE",
+    roleCode,
+    user: { id: `u-${id}`, fullName, ...(email === undefined ? {} : { email }) },
+  }));
+const ALL = membersOf(PEOPLE);
+const ALIKE = membersOf(NAMESAKES);
+const DRAFT: Omit<DraftInput, "list" | "members"> = {
   kind: "mate",
   app: { projects: [], grants: {}, owners: {} },
   pictures: {},
@@ -67,6 +85,7 @@ export function HarnessAccess({
   held,
   chips = false,
   names = false,
+  alike = false,
 }: {
   readonly onChange: (list: ReadonlyArray<ProjectGrant>) => void;
   readonly label?: string;
@@ -81,12 +100,23 @@ export function HarnessAccess({
   readonly chips?: boolean;
   /** How many open it and the first few by name (`ProjectAccessDraft`'s `names`). */
   readonly names?: boolean;
+  /** An organization where some names read alike. */
+  readonly alike?: boolean;
 }) {
+  const members = alike ? ALIKE : ALL;
   const [own, setOwn] = useState<ReadonlyArray<ProjectGrant>>(initial);
   const list = held?.chosen ?? own;
   const setList = (next: (held: ReadonlyArray<ProjectGrant>) => ReadonlyArray<ProjectGrant>) =>
     held === undefined ? setOwn(next) : held.choose(next(list));
-  const view = useMemo(() => draftView({ ...DRAFT, list }), [list]);
+  const view = useMemo(
+    () =>
+      draftView({
+        ...DRAFT,
+        members: { known: true, status: "ready", refused: false, list: members },
+        list,
+      }),
+    [members, list],
+  );
   useEffect(() => onChange(list), [list, onChange]);
   if (onOpen !== undefined)
     return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Acme s.r.o.")} />;
@@ -114,7 +144,7 @@ export function HarnessAccess({
         setList((held) =>
           picks.reduce(
             (next, { candidate, level }) =>
-              draftChoose(next, MEMBERS, candidate.clientUserId, level),
+              draftChoose(next, members, candidate.clientUserId, level),
             held,
           ),
         )
@@ -125,7 +155,7 @@ export function HarnessAccess({
         setList((held) =>
           draftChoose(
             held,
-            MEMBERS,
+            members,
             change.clientUserId,
             choice === "withdraw" ? "remove" : choice,
           ),

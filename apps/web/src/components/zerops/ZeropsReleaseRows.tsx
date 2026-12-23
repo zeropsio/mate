@@ -133,7 +133,9 @@ function ReleaseRow({
   // and who made them.
   const held: ReactNode =
     release.verdict === "refused" && release.detail !== undefined ? (
-      <span className="min-w-0 truncate text-body text-foreground">{release.detail}</span>
+      <span className="line-clamp-2 min-w-0 text-body pointer-coarse:line-clamp-none text-foreground">
+        {release.detail}
+      </span>
     ) : release.rollbackOf !== undefined ? (
       <Text className="flex min-w-0 items-center gap-1.5" variant="description">
         {RELEASE_ROW_WORDS.rolledBack}
@@ -185,15 +187,16 @@ function ReleaseRow({
         >
           <Version>{release.tag}</Version>
         </InlineButton>
-        <span className="flex min-w-0 items-center gap-2.5">
+        {/* Under a finger the way back always stands, so these words take the line under it. */}
+        <span className="flex min-w-0 items-center gap-2.5 pointer-coarse:order-last pointer-coarse:col-span-full pointer-coarse:flex-wrap pointer-coarse:gap-y-1">
           {pill}
           {held}
         </span>
         <span
           className={cn(
-            "text-end text-caption whitespace-nowrap text-muted-foreground/80 tabular-nums",
+            "text-end text-caption whitespace-nowrap text-muted-foreground/80 tabular-nums pointer-coarse:last:col-span-2",
             release.rollBack &&
-              "transition-opacity duration-150 group-focus-within/release:opacity-0 group-hover/release:opacity-0 motion-reduce:transition-none",
+              "transition-opacity duration-150 motion-reduce:transition-none pointer-fine:group-focus-within/release:opacity-0 pointer-fine:group-hover/release:opacity-0",
             rollingBack && "opacity-0",
           )}
         >
@@ -205,7 +208,7 @@ function ReleaseRow({
           // like any button.
           <span
             className={cn(
-              "absolute inset-y-0 end-0 z-10 flex items-center rounded-e-control bg-card transition-opacity duration-150 motion-reduce:transition-none",
+              "absolute inset-y-0 end-0 z-10 flex items-center rounded-e-control bg-card transition-opacity duration-150 motion-reduce:transition-none pointer-coarse:static pointer-coarse:bg-transparent",
               !rollingBack &&
                 // A touch screen points at nothing and an iPhone's tap focuses no row: there it
                 // always stands.
@@ -213,7 +216,7 @@ function ReleaseRow({
             )}
             data-zerops-surface="release-roll-back"
           >
-            <span className="flex h-full items-center rounded-e-control bg-item-hover ps-3 pe-3.5">
+            <span className="flex h-full items-center rounded-e-control bg-item-hover ps-3 pe-3.5 pointer-coarse:bg-transparent pointer-coarse:p-0">
               <Button
                 disabled={rollingBack}
                 onClick={(event) => {

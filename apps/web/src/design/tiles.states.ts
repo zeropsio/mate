@@ -18,6 +18,7 @@ export default {
     },
     { id: "building", label: "Building: a tile with nothing to open, its meter and clock" },
     { id: "asleep", label: "Asleep: the tile wakes it as it opens" },
+    { id: "start-refused", label: "A stopped part whose start HQ refused: why, under its press" },
     { id: "didnt-build", label: "Didn't build: a crossed tile with nothing to open" },
   ],
 } as const satisfies FlowStates;

@@ -91,6 +91,8 @@ export interface CrewTaskCardState {
   readonly missed?: boolean;
   /** The Mate's crews to pick among, where the card cannot tell which the task is for. */
   readonly pick?: ReadonlyArray<{ readonly crewId: string; readonly name: string }>;
+  /** No crewmate has a conversation to open, so a piece's row opens nothing. */
+  readonly closed?: boolean;
   /** Its Board task's press and ways, the card being that task's one card in its chapter. */
   readonly task?: CrewOnCardInput["task"];
 }
@@ -181,7 +183,7 @@ export function CrewTaskStill({
       mate={frame.mate}
       nowMs={frame.reader.now}
       onAct={onAct}
-      faceOpens={() => () => {}}
+      faceOpens={() => (state.closed ? null : () => {})}
       onOpen={() => {}}
       onOpenChat={() => {}}
       onPiece={() => {}}
@@ -498,7 +500,7 @@ export function CrewTaskScene({
       className="flex h-dvh bg-background text-foreground"
       style={{ "--menu": `${String(MENU)}px` } as CSSProperties}
     >
-      <div className="w-(--menu) shrink-0 border-e border-border bg-sidebar" />
+      <div className="w-(--menu) shrink-0 border-e max-sm:hidden border-border bg-sidebar" />
       <main className="min-w-0 flex-1 overflow-y-auto">
         <div className={cn("mx-auto w-full min-w-0 max-w-3xl py-10", TEXT_EDGE)}>
           <div

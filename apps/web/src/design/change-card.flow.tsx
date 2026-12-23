@@ -290,7 +290,7 @@ function cardProps({
   title = TITLE,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
-    standingOf: held ? () => ({ held: "Reconnecting…" }) : undefined,
+    standingOf: held ? () => ({ held: "Reconnecting. Try again in a moment." }) : undefined,
     facts: given,
     knownBy: making?.knownBy,
     pictures: making?.pictures,

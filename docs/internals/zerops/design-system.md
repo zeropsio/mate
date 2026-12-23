@@ -422,10 +422,10 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   `Dot` in the same tones.
 
 - A quantity is drawn by the kit: one amount against its limit is a `Meter`, a whole split into
-  parts a `ShareBar`, and a chart's legend, hover readout, time axis and plot ground are its chart
-  pieces (`components/ui/chart.tsx`). A series takes its colour from a token: `--color-series-1` to
-  `-8` in that order, a coding agent's `--color-agent-*`, spend's `--color-spend-*`; the words
-  beside it stay in the ink of words.
+  parts a `ShareBar`, and a chart's legend, readout (the same under the pointer and a tap), time
+  axis and plot ground are its chart pieces (`components/ui/chart.tsx`). A series takes its colour
+  from a token: `--color-series-1` to `-8` in that order, a coding agent's `--color-agent-*`,
+  spend's `--color-spend-*`; the words beside it stay in the ink of words.
 
 ## 4. Asks
 

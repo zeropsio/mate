@@ -79,7 +79,7 @@ export function ComposerRoomHeld({ draft = "" }: { readonly draft?: string }) {
               {/* The draft laid out as the editor will lay it out (`heldDraftRuns`), unseen. */}
               <div
                 className={cn(
-                  "block max-h-50 min-h-17.5 w-full overflow-hidden whitespace-pre-wrap wrap-break-word leading-relaxed",
+                  "block max-h-50 max-sm:max-h-66 min-h-17.5 w-full overflow-hidden whitespace-pre-wrap wrap-break-word leading-relaxed",
                   COMPOSER_ATTACHMENT_RUNS_CLASS_NAME,
                 )}
               >

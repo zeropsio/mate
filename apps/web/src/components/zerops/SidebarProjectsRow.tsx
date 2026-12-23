@@ -11,7 +11,6 @@ import { cn } from "~/lib/utils";
 
 import { ProjectsIcon } from "../Icons";
 import { Button } from "../ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { overviewDoor, PROJECTS_PAGE_NAME } from "./projects/projectsView.logic";
 
 /** What the page of all projects shows now, where it is the page open: all, or what waits. */
@@ -83,57 +82,42 @@ export function SidebarProjectsRow({
   );
 }
 
-/** New project, at the menu's very end whatever the list holds; off, it says why. */
+/**
+ * New project, at the menu's very end whatever the list holds. Who may not start one reads who may
+ * on its page.
+ */
 export function SidebarNewProjectRow({
   onNewProject,
-  why,
   end,
 }: {
+  /** Opens New project; absent, there is no row. */
   readonly onNewProject?: (() => void) | undefined;
-  /** Why the person starts none; the row is not there where neither is known. */
-  readonly why?: string | undefined;
   /** At the row's end: a phone's way to close the menu. */
   readonly end?: ReactNode;
 }) {
-  const disabled = onNewProject === undefined;
-  if (disabled && why === undefined)
+  if (onNewProject === undefined)
     return end === undefined ? null : <div className={LOOK}>{end}</div>;
-  const press = (
-    <Button
-      aria-disabled={disabled || undefined}
-      aria-label={disabled ? `New project: ${why ?? ""}` : undefined}
-      className="group/new min-w-0 flex-1"
-      data-zerops-create={disabled ? undefined : "project"}
-      data-zerops-surface="sidebar-create"
-      onClick={onNewProject}
-      variant="bare"
-    >
-      <span
-        className={cn(
-          LOOK,
-          "text-sidebar-muted-foreground",
-          disabled
-            ? "opacity-64"
-            : "transition-colors duration-150 ease-out-strong group-hover/new:bg-sidebar-row-hover group-hover/new:text-sidebar-foreground motion-reduce:transition-none",
-        )}
-      >
-        <RowIcon>
-          <CirclePlusIcon aria-hidden="true" />
-        </RowIcon>
-        <span className="truncate text-emphasis leading-5.5 font-medium">New project</span>
-      </span>
-    </Button>
-  );
   return (
     <div className="flex items-center gap-1">
-      {disabled ? (
-        <Tooltip>
-          <TooltipTrigger closeOnClick={false} render={press} />
-          <TooltipPopup side="top">{why}</TooltipPopup>
-        </Tooltip>
-      ) : (
-        press
-      )}
+      <Button
+        className="group/new min-w-0 flex-1"
+        data-zerops-create="project"
+        data-zerops-surface="sidebar-create"
+        onClick={onNewProject}
+        variant="bare"
+      >
+        <span
+          className={cn(
+            LOOK,
+            "text-sidebar-muted-foreground transition-colors duration-150 ease-out-strong group-hover/new:bg-sidebar-row-hover group-hover/new:text-sidebar-foreground motion-reduce:transition-none",
+          )}
+        >
+          <RowIcon>
+            <CirclePlusIcon aria-hidden="true" />
+          </RowIcon>
+          <span className="truncate text-emphasis leading-5.5 font-medium">New project</span>
+        </span>
+      </Button>
       {end}
     </div>
   );

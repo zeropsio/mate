@@ -79,13 +79,7 @@ it("MN467: Each place's add reads its own place's creation from HQ's application
       },
     });
   const mountAddActions = () => {
-    let activity:
-      | {
-          blocked: ReadonlySet<string>;
-          held: ReadonlySet<string>;
-          naming: ReadonlyMap<string, ReadonlyArray<string>>;
-        }
-      | undefined;
+    let activity: ReturnType<typeof useEnvironmentCreationActivity> | undefined;
     function AddActions() {
       activity = useEnvironmentCreationActivity();
       return null;
@@ -96,7 +90,7 @@ it("MN467: Each place's add reads its own place's creation from HQ's application
     // Production holds, every hold, and the names a next Stage skips.
     return [
       [...(activity?.blocked ?? [])],
-      [...(activity?.held ?? [])],
+      [...(activity?.held.keys() ?? [])],
       [...(activity?.naming.get(appId) ?? [])],
     ];
   };

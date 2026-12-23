@@ -5,12 +5,16 @@
  * the Mate's own project and is never called a Stage here.
  */
 
+import { HqEnvironmentId } from "@t3tools/contracts";
+
 import { AppSidebarLayout } from "~/components/AppSidebarLayout";
 import { SettingsNext } from "~/components/settingsNext/SettingsNext";
 import { ZeropsReviewProvider } from "~/components/zerops/review/ZeropsReviewProvider";
 import { DialogPopup } from "~/components/ui/dialog";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { FirstStageSeat } from "~/components/zerops/place/StageMissing";
+import { StopLine } from "~/components/zerops/project/ProjectPageBody";
+import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 import { StageConfirm } from "~/components/zerops/place/StageConfirm";
 import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
@@ -94,10 +98,10 @@ function AddStage({
 }
 
 /**
- * The project page's Stage seat while the first Stage is being made: the app's own setting-up row,
- * which opens its steps. Drawn alone, as the account's creation activity is no fixture.
+ * The project page's Stage seat while the first Stage is being made, while the project's own change
+ * holds it, or once its first deploy failed. Drawn alone, as the account's activity is no fixture.
  */
-function StageSeatAt() {
+function StageSeatAt({ view }: { readonly view: SeatView }) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-3 p-6 max-sm:p-4">
       <Text render={<h2 />} variant="heading">
@@ -105,7 +109,29 @@ function StageSeatAt() {
       </Text>
       <Card>
         <div className="grid gap-1.5 px-4 py-3 max-sm:px-3">
-          <FirstStageSeat adding name="Stage" onAdd={noop} onOpen={noop} />
+          {view === "first-failed" ? (
+            <StopLine
+              environment={{
+                id: HqEnvironmentId.make("almanac-stage"),
+                name: "Stage",
+                tier: "stage",
+              }}
+              firstDeploy={{
+                kind: "unresolved",
+                reason: "HQ lost track of this deploy. Check it in Platform, or run it again.",
+              }}
+              groupId="almanac"
+              notice={null}
+            />
+          ) : (
+            <FirstStageSeat
+              adding={view === "first-setting-up"}
+              blocked={SEAT_HELD[view]}
+              name="Stage"
+              onAdd={noop}
+              onOpen={noop}
+            />
+          )}
         </div>
       </Card>
     </div>
@@ -161,9 +187,16 @@ const REMOVAL_VIEWS: ReadonlyArray<string> = [
 ] satisfies ReadonlyArray<RemovalView>;
 const isRemoval = (view: View): view is RemovalView => REMOVAL_VIEWS.includes(view);
 
+type SeatView = "first-setting-up" | "first-held-rename" | "first-held-delete" | "first-failed";
+const SEAT_HELD: Partial<Record<SeatView, ProjectChange>> = {
+  "first-held-rename": "rename",
+  "first-held-delete": "delete",
+};
+const isSeat = (view: View): view is SeatView => view.startsWith("first-");
+
 type View =
   | RemovalView
-  | "first-setting-up"
+  | SeatView
   | "project"
   | "project-none"
   | "add"
@@ -184,7 +217,7 @@ type StagesProps = ProjectHomeProps & { readonly view: View };
 /** The app as it runs: its menu at the left, the project page or a Stage's place page beside it. */
 function StagesInApp({ view, ...home }: StagesProps) {
   if (isRemoval(view)) return <StageRemovalAt at={view} />;
-  if (view === "first-setting-up") return <StageSeatAt />;
+  if (isSeat(view)) return <StageSeatAt view={view} />;
   return (
     <AppSidebarLayout>
       <ZeropsReviewProvider>
@@ -217,6 +250,9 @@ export default defineFlow<(typeof states.states)[number], StagesProps>(states, {
     project: at("project", projectHomeStages),
     "project-none": at("project-none", projectHomeFixtures["names-mate"]),
     "first-setting-up": at("first-setting-up", projectHomeFixtures["names-mate"]),
+    "first-held-rename": at("first-held-rename", projectHomeFixtures["names-mate"]),
+    "first-held-delete": at("first-held-delete", projectHomeFixtures["names-mate"]),
+    "first-failed": at("first-failed", projectHomeFixtures["names-mate"]),
     add: at("add", projectHomeFixtures["names-mate"]),
     "add-next": at("add-next", projectHomeStages),
     "add-branch": at("add-branch", projectHomeStages),

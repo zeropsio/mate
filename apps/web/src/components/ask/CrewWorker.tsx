@@ -161,22 +161,15 @@ export function CrewLine({
           </span>
         ))}
         {crew.you === null ? null : (
-          <Tooltip>
-            {/* Beside the crew's own reviewer, the reader's face joins its Reviews, said once. */}
-            <TooltipTrigger
-              render={
-                <span className={cn("flex shrink-0 items-center gap-2", reviews && "-ms-2")} />
-              }
-            >
-              {reviews ? null : (
-                <Text className="@max-sm:hidden" variant="note">
-                  {CREW_WORDS.seats.reader}
-                </Text>
-              )}
-              <ReaderSeat you={crew.you} />
-            </TooltipTrigger>
-            <TooltipPopup className="max-w-xs">{CREW_WORDS.youTip}</TooltipPopup>
-          </Tooltip>
+          // Beside the crew's own reviewer, the reader's face joins its Reviews, said once.
+          <span className={cn("flex shrink-0 items-center gap-2", reviews && "-ms-2")}>
+            {reviews ? null : (
+              <Text className="@max-sm:hidden" variant="note">
+                {CREW_WORDS.seats.reader}
+              </Text>
+            )}
+            <ReaderSeat you={crew.you} />
+          </span>
         )}
       </span>
       <span className="min-w-0 flex-1" />
@@ -410,17 +403,32 @@ const PIECE_GROUND =
 
 /**
  * One piece as a row: its mark, its title, where it stands in a word where its mark does not say
- * it, and its builder's face and name. What it waits for on hover; a press where it opens something.
+ * it, and its builder's face and name; a press where it opens something. What it waits for stands
+ * under a row that opens nothing, unless the card's own line says it (`said`). A stopped piece
+ * holds its reason and its press here while the list is open (`stop`).
  */
 function PieceLine({
   piece,
   builder,
   press,
+  said,
+  stop,
+  onPress,
 }: {
   readonly piece: CrewRunPiece;
   readonly builder: CrewOnCard["roster"][number] | undefined;
   readonly press: ((from: HTMLElement) => void) | null;
+  readonly said: boolean;
+  readonly stop: CrewCardPress | undefined;
+  readonly onPress: CrewCardActions["onPress"];
 }) {
+  const over = piece.done || piece.dropped;
+  const why =
+    stop !== undefined
+      ? (piece.words ?? stop.about ?? null)
+      : press === null && !said && !over
+        ? piece.words
+        : null;
   const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
   const body = (
     <>
@@ -471,18 +479,17 @@ function PieceLine({
       </Text>
     </>
   );
-  return (
-    <Tooltip disabled={piece.words === null}>
+  const line = (
+    <Tooltip disabled={piece.words === null || why !== null}>
       <TooltipTrigger
         render={
           press === null ? (
-            <div aria-label={named} className={PIECE_GRID} role="listitem" />
+            <div className={PIECE_GRID} />
           ) : (
             <Button
               aria-label={named}
               className="group/piece flex w-full"
               onClick={(event) => press(event.currentTarget)}
-              role="listitem"
               variant="bare"
             />
           )
@@ -495,7 +502,34 @@ function PieceLine({
       </TooltipPopup>
     </Tooltip>
   );
+  return (
+    <div className="grid min-w-0" role="listitem">
+      {line}
+      {why === null ? null : (
+        // Under the title, its own element: the title's two lines never cut it.
+        <div
+          className="grid min-w-0 items-center gap-x-4 gap-y-2 ps-7.5 pb-2 @md:grid-cols-[minmax(0,1fr)_auto]"
+          data-crew-piece-why=""
+        >
+          <Text className="text-pretty" render={<p />} variant="note">
+            {why}
+          </Text>
+          {stop === undefined ? null : <CrewPressButton onPress={onPress} press={stop} />}
+        </div>
+      )}
+    </div>
+  );
 }
+
+/** The presses whose reason and seat are a piece's own row while the pieces are open. */
+const pressesInRows = (crew: CrewOnCard): ReadonlyMap<string, CrewCardPress> =>
+  new Map(
+    crew.presses.flatMap((press) =>
+      press.about !== undefined && crew.pieces.some((piece) => piece.shows === press.piece)
+        ? [[press.piece!, press] as const]
+        : [],
+    ),
+  );
 
 /** Past this many pieces a list folds what is finished, and all but its next few planned ones. */
 const LONG_PLAN = 12;
@@ -558,11 +592,12 @@ function PiecesFold({
  */
 export function CrewPieceList({
   crew,
-  actions: { onPiece, faceOpens },
+  actions: { onPiece, onPress, faceOpens },
 }: {
   readonly crew: CrewOnCard;
-  readonly actions: Pick<CrewCardActions, "onPiece" | "faceOpens">;
+  readonly actions: Pick<CrewCardActions, "onPiece" | "onPress" | "faceOpens">;
 }) {
+  const stops = pressesInRows(crew);
   const piecePress = (piece: CrewRunPiece): ((from: HTMLElement) => void) | null => {
     if (piece.opens !== null) return (from) => onPiece(piece, from);
     const opens = faceOpens?.(piece.who) ?? null;
@@ -573,8 +608,11 @@ export function CrewPieceList({
       <PieceLine
         builder={crew.roster.find((face) => face.handle === piece.who)}
         key={piece.id}
+        onPress={onPress}
         piece={piece}
         press={piecePress(piece)}
+        said={crew.waits && crew.noticeOf === piece.shows}
+        stop={stops.get(piece.shows)}
       />
     ));
   const { now, next, over } = crewPieceShelves(crew.pieces);
@@ -755,27 +793,50 @@ export function CrewReplyField({
   );
 }
 
+/** The ink of the reader's part: amber where it waits, red where the crew broke. */
+const turnInk = (crew: CrewOnCard): string =>
+  crew.failed ? "text-status-failed-text" : "text-status-attention-text";
+
 /** The reader's part: their answer's field where the crew asks, then the crew's presses. */
 export function CrewPresses({
   crew,
   actions,
+  listed = false,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
+  /** The pieces are open: a stopped piece's reason and press stand in its row, not here. */
+  readonly listed?: boolean | undefined;
 }) {
-  if (crew.reply === null && crew.presses.length === 0) return null;
+  const inRows = listed ? pressesInRows(crew) : null;
+  const presses = crew.presses.filter((press) => inRows?.get(press.piece ?? "") !== press);
+  if (crew.reply === null && presses.length === 0) return null;
+  const told = presses.filter((press) => press.about !== undefined);
+  const rest = presses.filter((press) => press.about === undefined);
   return (
     <div className="grid min-w-0 gap-2.5" data-crew-presses="">
       {crew.reply === null ? null : <CrewReplyField onReply={actions.onReply} reply={crew.reply} />}
-      {crew.presses.length === 0 ? null : (
+      {/* Several stopped pieces: each says why on its own row, its press beside it, under it on a phone. */}
+      {told.length === 0 ? null : (
+        <div className="grid min-w-0 gap-5">
+          {told.map((press) => (
+            <div
+              className="grid min-w-0 items-center gap-x-4 gap-y-2 @md:grid-cols-[minmax(0,1fr)_auto]"
+              data-crew-stop=""
+              key={press.piece ?? press.label}
+            >
+              <p className={cn("min-w-0 text-body font-medium text-pretty", turnInk(crew))}>
+                {press.about}
+              </p>
+              <CrewPressButton onPress={actions.onPress} press={press} />
+            </div>
+          ))}
+        </div>
+      )}
+      {rest.length === 0 ? null : (
         <div className="flex flex-wrap gap-2">
-          {crew.presses.map((press) => (
-            // Two broken pieces of one builder each offer its retry: their label alone is no key.
-            <CrewPressButton
-              key={`${press.label}:${press.does ?? ""}`}
-              onPress={actions.onPress}
-              press={press}
-            />
+          {rest.map((press) => (
+            <CrewPressButton key={press.label} onPress={actions.onPress} press={press} />
           ))}
         </div>
       )}
@@ -789,21 +850,35 @@ export function CrewPresses({
  * apart from everything the card only tells. The block's head is their move as the wait names it,
  * or why the crew stands; under it what the move cannot say (a crewmate's question, a lead's last
  * words), then their answer's field and the presses. `children` is what their last press said,
- * where it did not take.
+ * where it did not take. Where the open pieces (`listed`) say all of it, no block stands.
  */
 export function CrewTurn({
   crew,
   actions,
+  listed = false,
   children,
 }: {
   readonly crew: CrewOnCard;
   readonly actions: CrewCardActions;
+  readonly listed?: boolean | undefined;
   readonly children?: ReactNode;
 }) {
-  const { notice } = crew;
+  // A line one of the presses stands beside is said there, once.
+  const notice = crew.presses.some((press) => press.about === crew.notice?.words)
+    ? null
+    : crew.notice;
+  const inRows = listed ? pressesInRows(crew).size : 0;
+  const over = crew.over === null ? null : <CrewOver finished={crew.finished} over={crew.over} />;
+  if (notice === null && crew.reply === null && inRows === crew.presses.length)
+    return over === null && children == null ? null : (
+      <div className="grid min-w-0 gap-2.5" data-crew-turn="">
+        {over}
+        {children}
+      </div>
+    );
   return (
     <div className="grid min-w-0 gap-2.5" data-crew-turn="">
-      {crew.over === null ? null : <CrewOver finished={crew.finished} over={crew.over} />}
+      {over}
       <Card size="sm" tone={crew.failed ? "failed" : "attention"} variant="wash">
         <div className="grid min-w-0 gap-2.5">
           {notice === null ? null : (
@@ -811,7 +886,7 @@ export function CrewTurn({
               <p
                 className={cn(
                   "line-clamp-3 min-w-0 text-body font-medium text-pretty",
-                  crew.failed ? "text-status-failed-text" : "text-status-attention-text",
+                  turnInk(crew),
                 )}
               >
                 {notice.words}
@@ -823,7 +898,7 @@ export function CrewTurn({
               )}
             </div>
           )}
-          <CrewPresses actions={actions} crew={crew} />
+          <CrewPresses actions={actions} crew={crew} listed={listed} />
           {children}
         </div>
       </Card>

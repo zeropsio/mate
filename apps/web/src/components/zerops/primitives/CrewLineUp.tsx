@@ -502,31 +502,21 @@ function FaceCorner({
  */
 function YouSeat({ you, look }: { readonly you: CrewLineUpYou; readonly look: Look }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <span
-            aria-label={you.label}
-            className={cn("relative flex flex-col items-center", look.room, look.named)}
-            role="img"
-          />
-        }
+    <span
+      aria-label={you.label}
+      className={cn("relative flex flex-col items-center", look.room, look.named)}
+      role="img"
+    >
+      <span className="relative flex">
+        <PersonAvatar name={you.name} picture={you.picture ?? null} size={look.face} />
+        <FaceCorner corner={you.waits === true ? "asks" : null} look={look} />
+      </span>
+      <span
+        className={cn("line-clamp-2 max-w-full text-center text-balance wrap-anywhere", look.name)}
       >
-        <span className="relative flex">
-          <PersonAvatar name={you.name} picture={you.picture ?? null} size={look.face} />
-          <FaceCorner corner={you.waits === true ? "asks" : null} look={look} />
-        </span>
-        <span
-          className={cn(
-            "line-clamp-2 max-w-full text-center text-balance wrap-anywhere",
-            look.name,
-          )}
-        >
-          {you.label}
-        </span>
-      </TooltipTrigger>
-      <TooltipPopup>{you.tip}</TooltipPopup>
-    </Tooltip>
+        {you.label}
+      </span>
+    </span>
   );
 }
 

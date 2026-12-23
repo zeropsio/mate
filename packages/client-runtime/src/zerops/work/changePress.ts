@@ -85,8 +85,8 @@ export function changePressOutcomeStands(
 export const CHANGE_PRESS_WORDS = {
   connecting: "Connecting to your account…",
   reading: "Reading it…",
-  reconnecting: "Reconnecting…",
-  notAnswering: "It can't be sent right now. The press comes back on its own.",
+  reconnecting: "Reconnecting. Try again in a moment.",
+  notAnswering: "HQ isn't answering. Try again in a moment.",
   gone: "This change is gone.",
   unreadable: (reason: string) => `Couldn't read it: ${reason}`,
   notOffered: "This is no longer offered: it changed since. Its new state is on its way.",
