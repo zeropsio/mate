@@ -230,7 +230,14 @@ function noteWords(was: ReadonlyArray<DesignNote>, now: ReadonlyArray<DesignNote
 
 /** The screens in both lists that stand elsewhere in the later one. */
 const movedIn = (was: DesignManifest, now: DesignManifest): ReadonlyArray<string> =>
-  [...new Set([...Object.keys(was.places), ...Object.keys(was.rows)])].filter(
+  [
+    ...new Set([
+      ...Object.keys(was.places),
+      ...Object.keys(was.rows),
+      ...Object.keys(now.places),
+      ...Object.keys(now.rows),
+    ]),
+  ].filter(
     (file) =>
       (file in now.places || file in now.rows) &&
       !(same(was.places[file], now.places[file]) && same(was.rows[file], now.rows[file])),

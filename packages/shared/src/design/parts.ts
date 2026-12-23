@@ -287,13 +287,17 @@ export const expandInstance = (
 
   const root = holder.childNodes.find(isElement);
   if (root) {
-    const own = attribute(instance, "class")?.trim();
-    if (own)
-      setAttribute(
-        root,
-        "class",
-        [attribute(root, "class")?.trim(), own].filter(Boolean).join(" "),
-      );
+    // The instance's own classes go over its root's by what they set, as an `x-set`'s do: a card
+    // given another width (`w-[342px]`, `w-full`) takes it, whatever width the component says.
+    const added = (attribute(instance, "class") ?? "").split(/\s+/u).filter(Boolean);
+    if (added.length > 0) {
+      const theme = options.theme ?? null;
+      const kept = (attribute(root, "class") ?? "")
+        .split(/\s+/u)
+        .filter(Boolean)
+        .filter((token) => !added.some((other) => classReplaces(theme, token, other)));
+      setAttribute(root, "class", [...kept, ...added].join(" "));
+    }
     const style = attribute(instance, "style")?.trim();
     if (style) {
       const base = attribute(root, "style")?.trim().replace(/;?$/, ";");

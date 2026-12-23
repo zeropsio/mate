@@ -6,6 +6,8 @@
  */
 import { useState, useSyncExternalStore } from "react";
 
+import { MANIFEST_FILE, readManifest, SCREEN_GAP } from "@t3tools/shared/design/format";
+import type { Box } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
@@ -27,7 +29,13 @@ import { addLivePage } from "../app/AddLivePage";
 import { useDesignApp } from "../app/DesignApp";
 import { liveSizeOf, typedPlace } from "../app/livePage.logic";
 import type { CanvasAct } from "../canvas/canvasActs";
-import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
+import {
+  screenBox,
+  useDesignSession,
+  useDesignSessionStore,
+  type DesignSession,
+  type DesignSessionStore,
+} from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
 
 /** What the dialog opens with (an address, and after a refusal what was asked and why); null while closed. */
@@ -80,11 +88,46 @@ const WIDTHS = [
 /** How long the new screen is waited for in the design's own stream before it is selected anyway. */
 const ARRIVAL_MS = 10_000;
 
-/** Selects a new screen once the design's stream brings its file, and shows it. */
-export function showWhenArrived(store: DesignSessionStore, file: string) {
+/**
+ * A page brought in, once the design's stream brings its file: beside the page of the app it came
+ * from (`beside`, where that room is free), and, if the person has not gone on since `asked` (the
+ * view and the selection as they stood at the press), chosen and brought into sight, never flown
+ * to. Gone on, nothing moves: it stands there, said by the notice.
+ */
+export function showWhenArrived(
+  store: DesignSessionStore,
+  file: string,
+  asked: Pick<DesignSession, "view" | "selection">,
+  beside?: Box,
+) {
   const show = () => {
-    store.getState().select({ kind: "screens", screens: [file] });
-    store.getState().fitSelection();
+    const state = store.getState();
+    if (
+      beside !== undefined &&
+      readManifest(state.files.get(MANIFEST_FILE)?.text ?? null).places[file] === undefined
+    ) {
+      const own = screenBox(state, file);
+      const at = { x: beside.x + beside.width + SCREEN_GAP, y: beside.y };
+      const room = own === null ? null : { ...at, width: own.width, height: own.height };
+      const overlaps = (box: Box) =>
+        room !== null &&
+        box.x < room.x + room.width &&
+        room.x < box.x + box.width &&
+        box.y < room.y + room.height &&
+        room.y < box.y + box.height;
+      const taken = [
+        ...state.screens
+          .filter((each) => each !== file)
+          .flatMap((each) => screenBox(state, each) ?? []),
+        ...state.livePlaces.values(),
+      ];
+      if (room !== null && !taken.some(overlaps)) state.placeScreens(new Map([[file, at]]));
+    }
+    const now = store.getState();
+    if (now.view !== asked.view || now.selection !== asked.selection) return;
+    now.select({ kind: "screens", screens: [file] });
+    const box = screenBox(store.getState(), file);
+    if (box) store.getState().see([box]);
   };
   if (store.getState().files.has(file)) {
     show();
@@ -128,6 +171,7 @@ function BringPageDialog({ initial }: { readonly initial: Opened }) {
   const bring = () => {
     const address = wholeAddress(url);
     const asked = { url, width, selector };
+    const pressed = store.getState();
     closeBringPage();
     const work = store.getState().bringPage({
       url: address,
@@ -141,7 +185,7 @@ function BringPageDialog({ initial }: { readonly initial: Opened }) {
           reopenBringPage({ ...asked, refusal: answer.message });
           return;
         }
-        showWhenArrived(store, answer.file);
+        showWhenArrived(store, answer.file, pressed);
         const notes = [
           ...(answer.picturesLeft > 0
             ? [

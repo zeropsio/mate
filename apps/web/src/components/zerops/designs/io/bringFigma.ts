@@ -15,7 +15,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { madeMeanwhileLine } from "../people/clashLines";
 
-import type { DesignSessionStore, FileChange } from "../designSession";
+import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
 import type { FigmaAsk, FigmaTold } from "./figmaWorker";
 
 type Place = {
@@ -169,7 +169,7 @@ export async function bringFigma(
   s().changeDesign({ files: changes, ...(screen ? { screen } : {}) });
   if (screens.length > 0) {
     s().select({ kind: "screens", screens: screens.map((entry) => entry.file) });
-    s().fitSelection();
+    s().see(screens.flatMap((entry) => screenBox(s(), entry.file) ?? []));
   }
 
   const came = [

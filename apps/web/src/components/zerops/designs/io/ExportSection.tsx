@@ -15,6 +15,7 @@ import { useDesignSession, useDesignSessionStore } from "../designSession";
 import {
   ChoiceSelect,
   IconPress,
+  InspectorLooksOnly,
   InspectorRow,
   InspectorSection,
 } from "../inspector/InspectorParts";
@@ -44,77 +45,81 @@ export function ExportSection() {
   const [busy, setBusy] = useState(false);
   const change = (index: number, next: Partial<ExportSetting>) =>
     setExportRows(settings.map((row, at) => (at === index ? { ...row, ...next } : row)));
+  // What is exported and how is the person's own, never the design's: one who only looks
+  // chooses it as anybody does.
   return (
-    <InspectorSection
-      actions={
-        <IconPress
-          icon={<PlusIcon />}
-          name="Add an export"
-          onPress={() => setExportRows([...settings, { format: "png", scale: 1 }])}
-        />
-      }
-      title="Export"
-    >
-      {settings.map((row, index) => (
-        <InspectorRow key={index}>
-          {/* One export is one bar: its scale, its format, and its own remove at the bar's end. */}
-          <FieldBar>
-            {/* A drawing has no scale: its seat stays, so the formats stand in one column. */}
-            <span className="w-16 shrink-0">
-              {isPictureFormat(row.format) ? (
-                <ChoiceSelect
+    <InspectorLooksOnly value={false}>
+      <InspectorSection
+        actions={
+          <IconPress
+            icon={<PlusIcon />}
+            name="Add an export"
+            onPress={() => setExportRows([...settings, { format: "png", scale: 1 }])}
+          />
+        }
+        title="Export"
+      >
+        {settings.map((row, index) => (
+          <InspectorRow key={index}>
+            {/* One export is one bar: its scale, its format, and its own remove at the bar's end. */}
+            <FieldBar>
+              {/* A drawing has no scale: its seat stays, so the formats stand in one column. */}
+              <span className="w-16 shrink-0">
+                {isPictureFormat(row.format) ? (
+                  <ChoiceSelect
+                    bare
+                    choices={SCALES.map((scale) => ({ value: scale, label: `${scale}×` }))}
+                    name="Scale"
+                    onChoose={(scale) => change(index, { scale: Number(scale) })}
+                    value={String(row.scale) as (typeof SCALES)[number]}
+                  />
+                ) : null}
+              </span>
+              <span className="min-w-0 flex-1">
+                <ChoiceSelect<ExportFormat>
                   bare
-                  choices={SCALES.map((scale) => ({ value: scale, label: `${scale}×` }))}
-                  name="Scale"
-                  onChoose={(scale) => change(index, { scale: Number(scale) })}
-                  value={String(row.scale) as (typeof SCALES)[number]}
+                  choices={EXPORT_FORMATS.map((format) => ({
+                    value: format,
+                    label: FORMAT_NAMES[format],
+                  }))}
+                  name="Format"
+                  onChoose={(format) => change(index, { format })}
+                  value={row.format}
                 />
-              ) : null}
-            </span>
-            <span className="min-w-0 flex-1">
-              <ChoiceSelect<ExportFormat>
-                bare
-                choices={EXPORT_FORMATS.map((format) => ({
-                  value: format,
-                  label: FORMAT_NAMES[format],
-                }))}
-                name="Format"
-                onChoose={(format) => change(index, { format })}
-                value={row.format}
-              />
-            </span>
-            {/* Under a finger the press keeps a target of its own after the format. */}
-            <span className="flex shrink-0 pointer-coarse:mx-2.5">
-              <IconPress
-                icon={<MinusIcon />}
-                name="Remove this export"
-                onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
-              />
-            </span>
-          </FieldBar>
-        </InspectorRow>
-      ))}
-      {settings.length > 0 ? (
-        // Under a finger its 28 px press keeps 8 px to either side: its target ends at the row above.
-        <div className="grid pointer-coarse:py-2">
-          <Button
-            aria-busy={busy || undefined}
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void exportSelection(store, settings).finally(() => setBusy(false));
-            }}
-            size="xs"
-            variant="secondary"
-          >
-            {busy ? <Spinner /> : <DownloadIcon />}
-            <span className="min-w-0 truncate">
-              {words === null ? "Export" : `Export ${words}`}
-            </span>
-            {EXPORT_KEYS === null ? null : <Kbd size="sm">{EXPORT_KEYS}</Kbd>}
-          </Button>
-        </div>
-      ) : null}
-    </InspectorSection>
+              </span>
+              {/* Under a finger the press keeps a target of its own after the format. */}
+              <span className="flex shrink-0 pointer-coarse:mx-2.5">
+                <IconPress
+                  icon={<MinusIcon />}
+                  name="Remove this export"
+                  onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
+                />
+              </span>
+            </FieldBar>
+          </InspectorRow>
+        ))}
+        {settings.length > 0 ? (
+          // Under a finger its 28 px press keeps 8 px to either side: its target ends at the row above.
+          <div className="grid pointer-coarse:py-2">
+            <Button
+              aria-busy={busy || undefined}
+              disabled={busy}
+              onClick={() => {
+                setBusy(true);
+                void exportSelection(store, settings).finally(() => setBusy(false));
+              }}
+              size="xs"
+              variant="secondary"
+            >
+              {busy ? <Spinner /> : <DownloadIcon />}
+              <span className="min-w-0 truncate">
+                {words === null ? "Export" : `Export ${words}`}
+              </span>
+              {EXPORT_KEYS === null ? null : <Kbd size="sm">{EXPORT_KEYS}</Kbd>}
+            </Button>
+          </div>
+        ) : null}
+      </InspectorSection>
+    </InspectorLooksOnly>
   );
 }

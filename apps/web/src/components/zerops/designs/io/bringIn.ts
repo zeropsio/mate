@@ -11,7 +11,7 @@ import { isFigmaClipboard } from "@t3tools/shared/design/io/figma";
 import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-import type { DesignSessionStore } from "../designSession";
+import { screenBox, type DesignSessionStore } from "../designSession";
 import { bringFigma } from "./bringFigma";
 import { bringPen } from "./bringPen";
 import { openBringPage } from "./BringPage";
@@ -261,8 +261,9 @@ async function bringOne(
     const file = freeScreenFile(name, (candidate) => s().files.has(candidate));
     s().createFile(file, text);
     s().select({ kind: "screens", screens: [file] });
-    // Shown where it stands: a new screen goes after the others, often out of view.
-    s().fitSelection();
+    // A new screen goes after the others, often out of view: it comes into sight, never flown to.
+    const made = screenBox(s(), file);
+    s().see(made === null ? [] : [made]);
     return true;
   };
 

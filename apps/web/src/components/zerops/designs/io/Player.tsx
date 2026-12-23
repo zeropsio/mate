@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
-import { composeScreen } from "@t3tools/shared/design/compose";
+import { composeScreen, type ComposedScreen } from "@t3tools/shared/design/compose";
 import { desktopOf } from "@t3tools/shared/design/format";
 import {
   playedScreen,
@@ -51,7 +51,7 @@ import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import { designTailwindUrl } from "../panel/designTailwind";
 import { onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
-import { PLAY_RUNTIME, readPlayed } from "./playRuntime";
+import { PLAY_PROTOCOL, PLAY_RUNTIME, readPlayed } from "./playRuntime";
 import { screensInOrder, setPlaying, usePlaying, type Playing } from "./playing";
 import { SlideSorter } from "./SlideSorter";
 
@@ -85,7 +85,7 @@ export const Player = memo(function Player({ ask }: { readonly ask?: PlayerAsk |
   return playing.kind === "slides" ? <SlideSorter /> : <PlayerView ask={ask} playing={playing} />;
 });
 
-/** A screen's page as the player loads it. */
+/** A screen's page as the player loads it, and the parts a page already open takes in place. */
 function usePlayedPage() {
   const store = useDesignSessionStore();
   const files = useDesignSession((s) => s.files);
@@ -105,7 +105,7 @@ function usePlayedPage() {
         marked: false,
         showTheme: theme,
         script: PLAY_RUNTIME,
-      }).document;
+      });
     },
     [files, store, theme],
   );
@@ -277,6 +277,7 @@ function PlayerView({
           now.map((layer) => (layer.id === id ? { ...layer, ready: true } : layer)),
         );
       } else if (message.kind === "key") onKey(message.key);
+      else if (message.kind === "pinch") setActual(message.nearer);
       else if (playing.kind === "play") {
         const press = pressOf(message.tag, new Map(Object.entries(message.attributes)), screens);
         if (press === null) return;
@@ -364,7 +365,8 @@ function PlayerView({
     <div
       aria-label={playing.kind === "play" ? "Playing the design" : "Presenting the design"}
       aria-modal
-      className="@container absolute inset-0 z-50 flex animate-arrive bg-stage outline-none text-stage-foreground motion-reduce:animate-none [&_svg.lucide]:[stroke-width:1.5]"
+      // Two fingers never zoom the app around a played page: they zoom the page (`playRuntime`).
+      className="@container absolute inset-0 z-50 flex animate-arrive touch-pan-x touch-pan-y bg-stage outline-none text-stage-foreground motion-reduce:animate-none [&_svg.lucide]:[stroke-width:1.5]"
       data-canvas-chrome
       ref={root}
       role="dialog"
@@ -416,7 +418,7 @@ function PlayerView({
               motion={entry.motion}
               onClose={() => back()}
               onGone={closed}
-              page={pageOf(entry.screen)}
+              page={pageOf(entry.screen)?.document ?? null}
               register={(element) => {
                 const window_ = element?.contentWindow;
                 if (window_) frames.current.set(window_, -1 - index);
@@ -698,7 +700,7 @@ function PlayerHead(props: {
 function PlayedLayer(props: {
   readonly layer: Layer;
   readonly incoming: Layer;
-  readonly page: string;
+  readonly page: ComposedScreen;
   readonly width: number;
   readonly height: number;
   readonly scale: number;
@@ -710,8 +712,30 @@ function PlayedLayer(props: {
   const { layer, incoming, top, leaving, onDone } = props;
   const name = useDesignSession((s) => s.screenName(layer.screen));
   const element = useRef<HTMLDivElement | null>(null);
-  // The page loads once: later changes of the design play on the next step.
-  const [page] = useState(props.page);
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  // The page loads once; the design saved meanwhile comes into it where it stands, its scroll kept,
+  // so whoever plays it sees what everybody else sees.
+  const [page] = useState(props.page.document);
+  const { live } = props.page;
+  // Composed anew each render: what it says decides, sent once each time it says something new.
+  const said = `${live.styles}\u0000${JSON.stringify(live.bodyAttributes)}\u0000${live.body}`;
+  const sent = useRef(said);
+  useEffect(() => {
+    if (!layer.ready || sent.current === said) return;
+    sent.current = said;
+    frame.current?.contentWindow?.postMessage(
+      {
+        protocol: PLAY_PROTOCOL,
+        message: {
+          kind: "page",
+          body: live.body,
+          styles: live.styles,
+          bodyAttributes: live.bodyAttributes,
+        },
+      },
+      "*",
+    );
+  }, [layer.ready, said, live]);
   useEffect(() => {
     if (!top || !layer.ready || !element.current) return;
     const quiet = layer.motion === "none" || prefersReducedMotion();
@@ -755,7 +779,10 @@ function PlayedLayer(props: {
     >
       <iframe
         className="block origin-top-left border-0"
-        ref={props.register}
+        ref={(element) => {
+          frame.current = element;
+          props.register(element);
+        }}
         sandbox="allow-scripts"
         srcDoc={page}
         style={{ width: props.width, height: props.height, transform: `scale(${props.scale})` }}

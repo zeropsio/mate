@@ -620,8 +620,86 @@ function exportRuntime(
     return [length(across, w), length(down, h)];
   };
 
+  /** Whether SVG says a ground as it is: pictures alone, or one linear gradient. */
+  const groundSaid = (image: string) =>
+    image === "none" ||
+    linearGradient(image, "probe", 1, 1) !== null ||
+    layersOf(image).every((layer) => layer.startsWith("url("));
+
+  /**
+   * The grounds SVG cannot say (a pattern of repeating gradients, a radial one, several layers),
+   * each as the picture of itself the browser draws, at twice its size: what the drawing tool gets
+   * is the ground as the page shows it, a picture where it can be no shape.
+   */
+  const groundPictures = async (
+    shown: ReadonlyArray<Element>,
+    pictures: ReadonlyMap<string, string>,
+  ): Promise<ReadonlyMap<Element, string>> => {
+    const out = new Map<Element, string>();
+    const every = shown.flatMap((each) => [each, ...each.querySelectorAll("*")]);
+    await Promise.all(
+      every.map(async (element) => {
+        const look = getComputedStyle(element);
+        if (groundSaid(look.backgroundImage) || look.visibility === "hidden") return;
+        const rect = element.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return;
+        const image = look.backgroundImage.replace(
+          /url\("([^"]+)"\)/gu,
+          (whole, source: string) => `url("${pictures.get(source) ?? source}")`,
+        );
+        const ground = [
+          `width:${rect.width}px`,
+          `height:${rect.height}px`,
+          `background-image:${image}`,
+          `background-size:${look.backgroundSize}`,
+          `background-position:${look.backgroundPosition}`,
+          `background-repeat:${look.backgroundRepeat}`,
+          `background-origin:${look.backgroundOrigin}`,
+          `background-clip:${look.backgroundClip}`,
+          `border-style:solid;border-color:transparent`,
+          `border-width:${look.borderTopWidth} ${look.borderRightWidth} ${look.borderBottomWidth} ${look.borderLeftWidth}`,
+          "box-sizing:border-box",
+        ].join(";");
+        const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="${rect.width * 2}" height="${rect.height * 2}"><foreignObject width="${rect.width}" height="${rect.height}" transform="scale(2)"><div xmlns="http://www.w3.org/1999/xhtml" style="${escapeXml(ground)}"></div></foreignObject></svg>`;
+        try {
+          const drawn = new Image();
+          drawn.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(picture)}`;
+          await drawn.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(rect.width * 2));
+          canvas.height = Math.max(1, Math.round(rect.height * 2));
+          canvas.getContext("2d")?.drawImage(drawn, 0, 0, canvas.width, canvas.height);
+          out.set(element, canvas.toDataURL("image/png"));
+        } catch {
+          // A ground that will not draw stays out, as before.
+        }
+      }),
+    );
+    return out;
+  };
+
+  /** A computed `background-image`'s layers, each whole, however many commas each holds. */
+  const layersOf = (image: string): ReadonlyArray<string> => {
+    const layers: string[] = [];
+    let depth = 0;
+    let from = 0;
+    for (let at = 0; at < image.length; at++) {
+      const char = image[at];
+      if (char === "(") depth++;
+      else if (char === ")") depth--;
+      else if (char === "," && depth === 0) {
+        layers.push(image.slice(from, at).trim());
+        from = at + 1;
+      }
+    }
+    layers.push(image.slice(from).trim());
+    return layers;
+  };
+
   /** A computed `linear-gradient(…)` as an SVG gradient over the box; null for any other image. */
   const linearGradient = (image: string, id: string, w: number, h: number) => {
+    // One layer only: several (a grid of two) are no one gradient.
+    if (layersOf(image).length > 1) return null;
     const match = /^linear-gradient\((.*)\)$/u.exec(image.trim());
     if (!match) return null;
     const parts = match[1]!.split(/,(?![^(]*\))/u).map((part) => part.trim());
@@ -714,12 +792,49 @@ function exportRuntime(
    * places, each word where it stands; its filters, clips and masks as SVG says them. What it
    * cannot say (a backdrop, a transform) it leaves.
    */
+  /** What paints an inline drawing's shape, said on it as an attribute, unless it is SVG's own default. */
+  const DRAWING_PAINT = [
+    "fill",
+    "fill-opacity",
+    "fill-rule",
+    "stroke",
+    "stroke-width",
+    "stroke-opacity",
+    "stroke-dasharray",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stop-color",
+    "stop-opacity",
+    "opacity",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "letter-spacing",
+    "text-anchor",
+  ] as const;
+  const DRAWING_PAINT_PLAIN: Readonly<Record<string, string>> = {
+    "fill-opacity": "1",
+    "fill-rule": "nonzero",
+    "stroke-opacity": "1",
+    "stroke-dasharray": "none",
+    "stroke-linecap": "butt",
+    "stroke-linejoin": "miter",
+    "stop-opacity": "1",
+    opacity: "1",
+    "font-style": "normal",
+    "letter-spacing": "normal",
+    "text-anchor": "start",
+  };
+  /** The boxes a `::first-letter` can stand in. */
+  const FIRST_LETTER_BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, blockquote, div, figcaption, dd, dt";
   const vectorSvg = (
     targets: ReadonlyArray<Element>,
     origin: DOMRect,
     faces: string,
     pictures: ReadonlyMap<string, string>,
     ground: string | null,
+    grounds: ReadonlyMap<Element, string>,
   ) => {
     let ids = 0;
     const defs: string[] = [];
@@ -736,11 +851,37 @@ function exportRuntime(
         copy.setAttribute("viewBox", `0 0 ${ownWidth} ${ownHeight}`);
       for (const name of ["x", "y", "width", "height", "class", "style"])
         copy.removeAttribute(name);
-      for (const each of [copy, ...copy.querySelectorAll("*")]) {
+      // Each shape with the paint the page's rules gave it (`fill-surface`, `stroke-ink`, a label's
+      // face): a drawing tool reads no classes, and without them a shape is black.
+      const shapes = [drawing, ...drawing.querySelectorAll("*")];
+      [copy, ...copy.querySelectorAll("*")].forEach((each, index) => {
+        const original = shapes[index];
+        if (original && original !== drawing) {
+          const look = getComputedStyle(original);
+          const tag = original.localName;
+          for (const name of DRAWING_PAINT) {
+            // Each said where it does something: a face on words, a stop's colour on a stop.
+            if (name.startsWith("stop-") !== (tag === "stop")) continue;
+            if (
+              /^(font|letter|text-anchor)/u.test(name) &&
+              tag !== "text" &&
+              tag !== "tspan" &&
+              tag !== "textPath"
+            )
+              continue;
+            const value = look.getPropertyValue(name);
+            if (value !== "" && value !== DRAWING_PAINT_PLAIN[name])
+              each.setAttribute(name, name === "font-family" ? value.replaceAll('"', "'") : value);
+          }
+          if (look.mixBlendMode !== "normal")
+            each.setAttribute("style", `mix-blend-mode:${look.mixBlendMode}`);
+          else each.removeAttribute("style");
+          each.removeAttribute("class");
+        }
         for (const attribute of [...each.attributes]) {
           if (attribute.name.startsWith("data-")) each.removeAttribute(attribute.name);
         }
-      }
+      });
       // Its currentColor as the page computed it: the classes that set it stay behind.
       copy.setAttribute("color", getComputedStyle(drawing).color);
       copy.setAttribute("x", String(round(x)));
@@ -816,22 +957,6 @@ function exportRuntime(
         radii[3] ?? radii[1] ?? radii[0],
       ].map((each) => cornerOf(each ?? "0px", w - l - r, h - t - b));
       return boxShape(x + l, y + t, w - l - r, h - t - b, corner, "");
-    };
-    /** A value's comma-separated layers, commas inside brackets (a gradient's stops) kept. */
-    const layersOf = (value: string) => {
-      const layers: string[] = [];
-      let depth = 0;
-      let start = 0;
-      for (let at = 0; at < value.length; at++) {
-        if (value[at] === "(") depth++;
-        else if (value[at] === ")") depth--;
-        else if (value[at] === "," && depth === 0) {
-          layers.push(value.slice(start, at).trim());
-          start = at + 1;
-        }
-      }
-      layers.push(value.slice(start).trim());
-      return layers;
     };
     /** Alpha as white, so a luminance mask (every drawing tool's) masks by what is painted. */
     let whiteId: string | null = null;
@@ -1056,8 +1181,21 @@ function exportRuntime(
             boxShape(x, y, rect.width, rect.height, radii, paint("fill", style.backgroundColor)),
           );
         }
+        // A ground SVG cannot say comes as its picture, in its corners.
+        const groundPicture = grounds.get(element);
+        if (groundPicture !== undefined) {
+          const id = `c${++ids}`;
+          defs.push(
+            `<clipPath id="${id}">${boxShape(x, y, rect.width, rect.height, radii, "")}</clipPath>`,
+          );
+          out.push(
+            `<image href="${groundPicture}" x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}" preserveAspectRatio="none" clip-path="url(#${id})"/>`,
+          );
+        }
         // A picture as its ground, sized as the page sizes it (cover, contain, or its lengths).
-        for (const match of style.backgroundImage.matchAll(/url\("([^"]+)"\)/gu)) {
+        for (const match of groundPicture === undefined
+          ? style.backgroundImage.matchAll(/url\("([^"]+)"\)/gu)
+          : []) {
           const source = match[1]!;
           const size = style.backgroundSize.split(",")[0]!.trim();
           const lengths = size.split(/\s+/u).map((part) => Number.parseFloat(part));
@@ -1079,7 +1217,7 @@ function exportRuntime(
             `<image href="${escapeXml(pictures.get(source) ?? source)}" x="${round(ix)}" y="${round(iy)}" width="${round(fitted ? rect.width : w)}" height="${round(fitted ? rect.height : h)}" preserveAspectRatio="${size === "cover" ? "xMidYMid slice" : "xMidYMid meet"}"/>`,
           );
         }
-        if (style.backgroundImage !== "none") {
+        if (style.backgroundImage !== "none" && groundPicture === undefined) {
           const id = `g${++ids}`;
           const gradient = linearGradient(style.backgroundImage, id, rect.width, rect.height);
           if (gradient) {
@@ -1105,10 +1243,17 @@ function exportRuntime(
           style.borderBottomColor,
           style.borderLeftColor,
         ];
+        const borderStyles = [
+          style.borderTopStyle,
+          style.borderRightStyle,
+          style.borderBottomStyle,
+          style.borderLeftStyle,
+        ];
         if (
           widths.every((w) => w === widths[0]) &&
           widths[0]! > 0 &&
           borderColors.every((c) => c === borderColors[0]) &&
+          borderStyles.every((each) => each === "solid") &&
           !clearColor(borderColors[0]!)
         ) {
           const w = widths[0]!;
@@ -1132,12 +1277,31 @@ function exportRuntime(
             [x, y + rect.height - widths[2]! / 2, x + rect.width, y + rect.height - widths[2]! / 2],
             [x + widths[3]! / 2, y, x + widths[3]! / 2, y + rect.height],
           ];
+          // Inward from each side: a double rule is its two thirds, a dashed or dotted one dashes.
+          const inward: ReadonlyArray<readonly [number, number]> = [
+            [0, 1],
+            [-1, 0],
+            [0, -1],
+            [1, 0],
+          ];
           sides.forEach((side, index) => {
-            if (widths[index]! > 0 && !clearColor(borderColors[index]!)) {
+            const w = widths[index]!;
+            const kind = borderStyles[index]!;
+            if (w <= 0 || clearColor(borderColors[index]!) || kind === "none" || kind === "hidden")
+              return;
+            const line = (offset: number, width: number, extra = "") => {
+              const [dx, dy] = inward[index]!;
+              return `<line x1="${round(side[0] + dx * offset)}" y1="${round(side[1] + dy * offset)}" x2="${round(side[2] + dx * offset)}" y2="${round(side[3] + dy * offset)}" ${paint("stroke", borderColors[index]!)} stroke-width="${round(width)}"${extra}/>`;
+            };
+            if (kind === "double" && w >= 3) {
+              edges.push(line(-w / 3, w / 3), line(w / 3, w / 3));
+            } else if (kind === "dashed") {
+              edges.push(line(0, w, ` stroke-dasharray="${round(w * 3)} ${round(w * 3)}"`));
+            } else if (kind === "dotted") {
               edges.push(
-                `<line x1="${round(side[0])}" y1="${round(side[1])}" x2="${round(side[2])}" y2="${round(side[3])}" ${paint("stroke", borderColors[index]!)} stroke-width="${round(widths[index]!)}"/>`,
+                line(0, w, ` stroke-dasharray="0 ${round(w * 2)}" stroke-linecap="round"`),
               );
-            }
+            } else edges.push(line(0, w));
           });
         }
         // What paint drew in the element's shadow root: a shader's still as a picture of the box,
@@ -1230,6 +1394,9 @@ function exportRuntime(
       if (style.backdropFilter !== "none") lacks.add("glass");
       const opacity = Number(style.opacity);
       if (opacity < 1) wrapped = `<g opacity="${round(opacity)}">${wrapped}</g>`;
+      // Inks that mix (a print's two colours overprinted): SVG says it as CSS does.
+      if (style.mixBlendMode !== "normal")
+        wrapped = `<g style="mix-blend-mode:${escapeXml(style.mixBlendMode)}">${wrapped}</g>`;
       return wrapped;
     };
     /** Words' shadows (`text-shadow`, the first on top) as one filter under the words; null for none. */
@@ -1323,6 +1490,13 @@ function exportRuntime(
       return `<text x="${round(start - width)}" y="${round(baseline)}" font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${paint("fill", style.color)}>${escapeXml(symbol)}</text>`;
     };
     const range = document.createRange();
+    /** The first words a block shows: what its `::first-letter` takes its letter from. */
+    const firstTextOf = (block: Element): Text | null => {
+      const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+      for (let at = walker.nextNode(); at; at = walker.nextNode())
+        if ((at.textContent ?? "").trim() !== "") return at as Text;
+      return null;
+    };
     const textOf = (node: Text, style: CSSStyleDeclaration) => {
       const text = node.textContent ?? "";
       if (text.trim() === "" || clearColor(style.color)) return "";
@@ -1332,30 +1506,97 @@ function exportRuntime(
       const words: string[] = [];
       // Each line's run of words, for an underline or a line through it.
       const runs = new Map<number, { left: number; right: number }>();
+      const cased = (word: string) =>
+        transform === "uppercase"
+          ? word.toUpperCase()
+          : transform === "lowercase"
+            ? word.toLowerCase()
+            : word;
+      const rectOf = (from: number, to: number) => {
+        range.setStart(node, from);
+        range.setEnd(node, to);
+        return range.getBoundingClientRect();
+      };
+      // A first letter its block draws apart (a drop cap): its own face and place, its own text.
+      const block = node.parentElement?.closest(FIRST_LETTER_BLOCKS) ?? null;
+      const capital = block ? getComputedStyle(block, "::first-letter") : null;
+      let firstOwn = 0;
+      let firstText = "";
+      if (
+        block &&
+        capital &&
+        capital.fontSize !== getComputedStyle(block).fontSize &&
+        firstTextOf(block) === node
+      ) {
+        firstOwn = /^\s*[\p{P}]*[\p{L}\p{N}]/u.exec(text)?.[0].length ?? 0;
+        if (firstOwn > 0) {
+          const rect = rectOf(text.length - text.trimStart().length, firstOwn);
+          const { ascent: up, descent: down } = fontMetrics(
+            `${capital.fontStyle} ${capital.fontWeight} ${capital.fontSize} ${capital.fontFamily}`,
+          );
+          const baseline = rect.top + (rect.height - (up + down)) / 2 + up - origin.top;
+          firstText = `<text x="${round(rect.left - origin.left)}" y="${round(baseline)}" font-family="${escapeXml(capital.fontFamily)}" font-size="${escapeXml(capital.fontSize)}" font-weight="${escapeXml(capital.fontWeight)}"${capital.fontStyle === "normal" ? "" : ` font-style="${escapeXml(capital.fontStyle)}"`} ${paint("fill", capital.color)}>${escapeXml(cased(text.slice(0, firstOwn).trim()))}</text>`;
+        }
+      }
       for (const match of text.matchAll(/\S+/gu)) {
-        range.setStart(node, match.index);
-        range.setEnd(node, match.index + match[0].length);
-        const rect = range.getBoundingClientRect();
-        if (rect.width === 0) continue;
-        const word =
-          transform === "uppercase"
-            ? match[0].toUpperCase()
-            : transform === "lowercase"
-              ? match[0].toLowerCase()
-              : match[0];
-        // The baseline sits where the line box puts the font's ascent above it.
-        const baseline = rect.top + (rect.height - (ascent + descent)) / 2 + ascent - origin.top;
-        words.push(
-          `<tspan x="${round(rect.left - origin.left)}" y="${round(baseline)}">${escapeXml(word)}</tspan>`,
-        );
-        const line = round(baseline);
-        const run = runs.get(line);
-        runs.set(line, {
-          left: Math.min(run?.left ?? Infinity, rect.left - origin.left),
-          right: Math.max(run?.right ?? -Infinity, rect.right - origin.left),
+        const start = Math.max(match.index, firstOwn);
+        const end = match.index + match[0].length;
+        if (start >= end) continue;
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        // A word the browser broke over two lines (hyphenated) is drawn in its pieces, each on
+        // its line, the break's hyphen with the first.
+        const lineRects = [...range.getClientRects()].filter((each) => each.width > 0);
+        const pieces: Array<{ from: number; to: number }> = [];
+        if (lineRects.length > 1) {
+          // Where each line begins: the first letter whose taking in gives the word one line more.
+          const linesUpTo = (to: number) => {
+            range.setStart(node, start);
+            range.setEnd(node, to);
+            const tops: number[] = [];
+            for (const box of range.getClientRects()) {
+              if (box.width > 0 && !tops.some((top) => Math.abs(top - box.top) < 2))
+                tops.push(box.top);
+            }
+            return tops.length;
+          };
+          let from = start;
+          let lines = 1;
+          for (let at = start + 2; at <= end; at++) {
+            const now = linesUpTo(at);
+            if (now > lines) {
+              pieces.push({ from, to: at - 1 });
+              from = at - 1;
+              lines = now;
+            }
+          }
+          pieces.push({ from, to: end });
+        } else pieces.push({ from: start, to: end });
+        pieces.forEach((piece, index) => {
+          // A piece's own box: its widest, never the empty one a break leaves at a line's end.
+          rectOf(piece.from, piece.to);
+          const rect = [...range.getClientRects()].toSorted((a, b) => b.width - a.width)[0];
+          if (rect === undefined || rect.width === 0) return;
+          const said = text.slice(piece.from, piece.to);
+          const word = cased(
+            index < pieces.length - 1 && !said.endsWith("-") && !said.endsWith("\u00ad")
+              ? `${said}-`
+              : said.replace(/\u00ad/gu, ""),
+          );
+          // The baseline sits where the line box puts the font's ascent above it.
+          const baseline = rect.top + (rect.height - (ascent + descent)) / 2 + ascent - origin.top;
+          words.push(
+            `<tspan x="${round(rect.left - origin.left)}" y="${round(baseline)}">${escapeXml(word)}</tspan>`,
+          );
+          const line = round(baseline);
+          const run = runs.get(line);
+          runs.set(line, {
+            left: Math.min(run?.left ?? Infinity, rect.left - origin.left),
+            right: Math.max(run?.right ?? -Infinity, rect.right - origin.left),
+          });
         });
       }
-      if (words.length === 0) return "";
+      if (words.length === 0) return firstText;
       // A line under or through the words, as the element or one around it draws it: a
       // decoration is no inherited style, so it is looked for on the way up.
       let decorated: CSSStyleDeclaration | null = null;
@@ -1399,7 +1640,7 @@ function exportRuntime(
           ? ""
           : ` letter-spacing="${escapeXml(style.letterSpacing)}"`;
       const shadow = textShadow(style.textShadow);
-      return `<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}${shadow ? ` filter="url(#${shadow})"` : ""}>${words.join(" ")}</text>${lines.join("")}`;
+      return `${firstText}<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}${shadow ? ` filter="url(#${shadow})"` : ""}>${words.join(" ")}</text>${lines.join("")}`;
     };
     const body = targets.map(draw).join("");
     const width = Math.ceil(origin.width);
@@ -1548,13 +1789,17 @@ function exportRuntime(
     const area = new DOMRect(box.left, box.top, box.width, box.height);
     const words = shown.flatMap((each) => wordsOf(each, area));
     const theme = page.getAttribute("data-theme");
+    const pictured = vector
+      ? new Map((await Promise.all(shown.map(picturesOf))).flatMap((each) => [...each]))
+      : new Map<string, string>();
     const drawing = vector
       ? vectorSvg(
           shown,
           new DOMRect(box.left, box.top, box.width, box.height),
           facesOf(css),
-          new Map((await Promise.all(shown.map(picturesOf))).flatMap((each) => [...each])),
+          pictured,
           node ? null : pageGround,
+          await groundPictures(shown, pictured),
         )
       : null;
     return {

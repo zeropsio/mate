@@ -734,7 +734,8 @@ const containerName = (node: ScreenNode, source: NamingSource): string => {
     if (
       siblings.length >= 2 &&
       siblings.includes(node) &&
-      siblings.every((each) => alike(each, node))
+      // One of the row made a component is still one of them: the others keep their name.
+      siblings.every((each) => alike(each, node) || (isPart(each) && !isPart(node)))
     ) {
       return painted(node, source.width) ? "Card" : "Item";
     }

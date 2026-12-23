@@ -35,6 +35,7 @@ const SHARE = "Share";
 export function SharePress({
   environmentId,
   mayMake,
+  whyNot,
 }: {
   /** The Mate whose application holds the link. */
   readonly environmentId: DesignLinkInput["environmentId"];
@@ -43,6 +44,8 @@ export function SharePress({
    * link there is, and makes or changes none.
    */
   readonly mayMake: boolean;
+  /** Why this person makes no link here, where it is not that they only read the project. */
+  readonly whyNot?: string | undefined;
 }) {
   const store = useDesignSessionStore();
   const path = useDesignSession((s) => s.path);
@@ -132,6 +135,7 @@ export function SharePress({
             onUpdate={link.update}
             opens={DESIGN_LINK_OPENS}
             view={view}
+            {...(whyNot === undefined ? {} : { whyNot })}
           />
         </div>
       </PopoverPopup>

@@ -14,7 +14,7 @@ import type { PenImport } from "@t3tools/shared/design/io/pen";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 
-import type { DesignSessionStore, FileChange } from "../designSession";
+import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
 import { joinTheme } from "./bringFigma";
 import { pickPenScreens } from "./PenPicker";
 import type { PenAsk, PenTold } from "./penWorker";
@@ -158,7 +158,7 @@ export async function bringPen(store: DesignSessionStore, file: File): Promise<b
   ];
   s().changeDesign({ files: changes });
   s().select({ kind: "screens", screens: screens.map((screen) => screen.file) });
-  s().fitSelection();
+  s().see(screens.flatMap((screen) => screenBox(s(), screen.file) ?? []));
   const lost = [...design.left].map(([one, { many, count }]) => countWords(count, one, many));
   s().say(
     `From pen.dev: ${listWords([countWords(screens.length, "screen"), countWords(parts.size, "component")])}.${lost.length > 0 ? `\nCould not come: ${listWords(lost)}.` : ""}`,
