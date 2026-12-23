@@ -25,7 +25,9 @@ import type {
 
 import { NO_ANSWER_IN_TIME } from "@t3tools/client-runtime/data";
 import {
+  containersChangeSaid,
   creationSaid,
+  isContainersChange,
   LINK_WORDS,
   notCarriedLines,
   owedSettingsSaid,
@@ -35,7 +37,7 @@ import {
   type NamingWords,
   type SettingLine,
 } from "@t3tools/client-runtime/zerops/phaseWords";
-import { flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
+import { effectsWithReasons, flowVerbLabel, gitTagPushes } from "@t3tools/client-runtime/zerops";
 import type { HqGitReleasePreflight } from "@t3tools/shared/hqRelease";
 import type { WayOut } from "@t3tools/client-runtime/zerops/flow";
 import { serviceKindWords } from "@t3tools/client-runtime/zerops";
@@ -88,7 +90,7 @@ function planEffects(
   plan: ReleaseSheetServicePlan | undefined,
 ): ReadonlyArray<RecordedEffect> | undefined {
   if (plan === undefined) return undefined;
-  return plan.operations.flatMap((operation): ReadonlyArray<RecordedEffect> => {
+  const effects = plan.operations.flatMap((operation): ReadonlyArray<RecordedEffect> => {
     if (operation.kind === "create") {
       const type = operation.settings.type;
       return [
@@ -100,9 +102,17 @@ function planEffects(
       ];
     }
     return operation.kind === "settings"
-      ? [{ kind: "settings", service: operation.service, changes: operation.changes }]
+      ? [
+          {
+            kind: "settings",
+            service: operation.service,
+            changes: operation.changes,
+            ...(operation.line === undefined ? {} : { line: operation.line }),
+          },
+        ]
       : [];
   });
+  return effectsWithReasons(effects, plan.containers);
 }
 
 /**
@@ -253,8 +263,8 @@ const sentence = (words: string) => (/[.!?]$/u.test(words) ? words : `${words}.`
 
 /**
  * What a release does to Production besides its deploys, in one line per effect, the same before
- * its press as while it goes out and after: each service it creates, by what it runs; each setting
- * it changes on a service Production runs. Before the press they are HQ's review's (`plan`), each
+ * its press as while it goes out and after: each service it creates, by what it runs; how many
+ * containers a service runs where that turns, and why where it is one; each other setting it changes on a service Production runs. Before the press they are HQ's review's (`plan`), each
  * creation with what it costs and then what the setup changed that the release leaves as Production
  * runs it, and why; once pressed, what the release records (`effects`), each said as HQ says it went:
  * to come, done or failed, whatever the release's own standing. Nothing where neither is known. An
@@ -290,9 +300,24 @@ export function releaseEffectsSaid(
         ];
       }
       if (effect.kind !== "settings" || effect.changes === undefined) return [];
-      const fresh = effect.changes.filter((change) => change.owed !== true);
-      const owed = effect.changes.filter((change) => change.owed === true);
+      const { line } = effect;
+      const containers = line === undefined ? [] : effect.changes.filter(isContainersChange);
+      const others = effect.changes.filter((change) => !containers.includes(change));
+      const fresh = others.filter((change) => change.owed !== true);
+      const owed = others.filter((change) => change.owed === true);
       return [
+        ...(line !== undefined && containers.length > 0
+          ? [
+              {
+                key: `containers:${effect.service}`,
+                words: containersChangeSaid(effect.service, containers, {
+                  line,
+                  because: effect.because,
+                  state: effect.state,
+                }),
+              },
+            ]
+          : []),
         ...(fresh.length > 0
           ? [
               {

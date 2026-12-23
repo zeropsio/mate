@@ -58,6 +58,7 @@ import {
 import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
 import {
   editPlan,
+  linesOn,
   productionPlan,
   productionServicesOf,
   shapesSaying,
@@ -177,7 +178,7 @@ export function usePutLiveSheet(groupId: string) {
   );
   const shape = picked ?? (shapes !== undefined && shapes.length > 0 ? "small" : undefined);
   // Each service's settings as the person set them over the answer (Karel 12-21 14:39, 14:40): the
-  // press creates production with them, every row as shown.
+  // press creates production with them.
   // Each within what Zerops lets this organization set its type to.
   const planTypes = useMemo(
     () =>
@@ -197,10 +198,6 @@ export function usePutLiveSheet(groupId: string) {
     [recipe.tier, typeLimits],
   );
   const [planEdits, setPlanEdits] = useState<PlanEdits>({});
-  const plan =
-    shape === undefined || planServices.length === 0
-      ? undefined
-      : productionPlan(planServices, shape, planEdits);
   // Asked to fix what HQ found: the reader's own Mate in the project, the one they used last (`fixMates.ts`).
   const [asker] = useFixMates({ projectId: groupId, groupId });
   const askMateToFix = useAskMateToFix();
@@ -260,6 +257,30 @@ export function usePutLiveSheet(groupId: string) {
     work.answer?.release?.candidate ?? undefined,
     shape,
   );
+  // How many containers each part can run is the merged code's, whoever production is for: held while
+  // the other answer's review is read, so no row loses its number on a change of answer.
+  const mergedKey =
+    release === undefined
+      ? ""
+      : [
+          release.groupHead,
+          ...release.entries.map(({ service, commit }) => `${service}@${commit}`),
+        ].join();
+  const reviewed = firstReview.view.kind === "ready" ? firstReview.view.plan.containers : undefined;
+  const [lines, setLines] = useState<{
+    readonly of: string;
+    readonly containers: NonNullable<typeof reviewed>;
+  }>();
+  if (reviewed !== undefined && lines?.of !== mergedKey)
+    setLines({ of: mergedKey, containers: reviewed });
+  const services = useMemo(
+    () => linesOn(planServices, lines?.of === mergedKey ? lines.containers : undefined),
+    [lines, mergedKey, planServices],
+  );
+  const plan =
+    shape === undefined || services.length === 0
+      ? undefined
+      : productionPlan(services, shape, planEdits);
   const first = {
     wanted,
     reviewing: firstReview.owner,
@@ -328,7 +349,9 @@ export function usePutLiveSheet(groupId: string) {
                 groupHead: release.groupHead,
                 entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
                 ...(shape === undefined ? {} : { shape }),
-                ...(plan === undefined ? {} : { services: productionServicesOf(plan) }),
+                ...(plan === undefined || shape === undefined
+                  ? {}
+                  : { services: productionServicesOf(plan, shape) }),
               },
               // The press approves what the sheet named, and nothing else.
               approves: putLiveApproves(
@@ -471,14 +494,14 @@ export function usePutLiveSheet(groupId: string) {
         );
     },
     reader,
-    /** The answers, the picked one saying what the person changed of it. */
-    shapes: shapesSaying(shapes, shape, plan),
+    /** The answers with what each costs, the picked one saying what the person changed of it. */
+    shapes: shapesSaying(shapes, shape, services, planEdits),
     shape,
     setShape,
     /** Production's services as they will be created, the person's edits over the answer. */
     plan,
     editPlan: (hostname: string, change: Partial<ServiceSettings>) => {
-      const service = planServices.find((each) => each.hostname === hostname);
+      const service = services.find((each) => each.hostname === hostname);
       if (service !== undefined && shape !== undefined)
         setPlanEdits((now) => editPlan(now, service, shape, change));
     },

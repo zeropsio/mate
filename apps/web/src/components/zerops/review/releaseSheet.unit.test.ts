@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import {
   canonicalEnvironmentRowInputsOf,
+  effectsWithReasons,
   releaseOutcomeOf,
   type FlowReleaseRow,
 } from "@t3tools/client-runtime/zerops";
@@ -547,6 +548,58 @@ it("RV-OWED: A reviewed release's sheet says in a line of its own each setting i
   expect(said.map(({ words }) => words)).toEqual([
     "Changes cache's maximum containers from the default to 3.",
     "Changes cache's eviction policy to noeviction (the last release couldn't).",
+  ]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   return effectsWithReasons(effects, plan.containers); →   return effects;
+it("RV-CONTAINERS: A release's sheet says a service's containers as one number where the release turns it, from what to what and why where it comes to one, before the press as after it, and its other changes apart; breaks: a person sees two setting fields move and never reads that the app now runs one container, or why", () => {
+  const settings = (
+    service: string,
+    line: string,
+    to: readonly [number, number],
+    state?: string,
+  ) => ({
+    kind: "settings" as const,
+    service,
+    changes: [
+      { field: "minContainers", from: 3 - to[0], to: to[0] },
+      { field: "maxContainers", from: to[1] === 1 ? 4 : 1, to: to[1] },
+    ],
+    line,
+    ...(state === undefined ? {} : { state }),
+  });
+  const because = "it keeps uploads on its own disk.";
+  const containers = [{ service: "chat", containers: "one", because }];
+  const api = settings("api", "several", [2, 4]);
+  expect(
+    planSaid({
+      hash: "b".repeat(64),
+      vault: { state: "known", gaps: [] },
+      operations: [
+        settings("chat", "one", [1, 1]),
+        {
+          ...api,
+          changes: [...api.changes, { field: "verticalAutoscaling.maxRam", from: 2, to: 4 }],
+        },
+        settings("old", "none", [1, 1]),
+      ],
+      notCarried: [],
+      containers,
+      tags: [],
+    }).map(({ words }) => words),
+  ).toEqual([
+    "chat: 2 to 4 containers → 1, because it keeps uploads on its own disk.",
+    "api: 1 container → 2 to 4.",
+    "Changes api's maximum RAM from 2 GB to 4 GB.",
+    "old: 2 to 4 containers → 1, because its setup no longer says it can run several.",
+  ]);
+  const recorded = (state: string) =>
+    releaseEffectsSaid({
+      effects: effectsWithReasons([settings("chat", "one", [1, 1], state)], containers),
+    }).map(({ words }) => words);
+  expect([recorded("done"), recorded("failed")]).toEqual([
+    ["chat: 2 to 4 containers → 1, because it keeps uploads on its own disk."],
+    ["Couldn't change chat: 2 to 4 containers → 1."],
   ]);
 });
 

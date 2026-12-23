@@ -22,6 +22,7 @@ import {
   placeParts,
   placeRowOf,
   placeSubPage,
+  withContainersWhy,
   withTierStops,
   type BandServiceRow,
 } from "./places.logic";
@@ -336,4 +337,38 @@ it("SNL-TIERSTOP: A service HQ stopped because the place's setup no longer has i
     ["worker", true, 30, { why: "No longer in the setup", deletable: true }],
     ["mailer", true, undefined, { why: "Rolled back to v0.1.1", deletable: false }],
   ]);
+});
+
+// witness: apps/web/src/components/settingsNext/places/places.logic.ts | if (row.single !== true || row.scaling === undefined) return row; → if (row.scaling === undefined) return row;
+it("SNL-CONTAINERS-WHY: Production's page says why beside a service that runs one container because its setup says so, and only the number of one that runs several, was set to one by a person or has no such line; breaks: nobody learns why the app runs one container, or a service on several reads a reason for one", () => {
+  const row = (name: string, scaling: string, single: boolean): BandServiceRow => ({
+    serviceId: `svc-${name}`,
+    name,
+    mark: "runtime",
+    kind: undefined,
+    stopped: false,
+    scaling,
+    single,
+    usage: undefined,
+    cents: undefined,
+  });
+  const because = "it keeps uploads on its own disk";
+  const rows = [
+    row("files", "1 container", true),
+    row("moving", "1 of 1–4 containers", false),
+    row("app", "1 container", true),
+    row("old", "1 container", true),
+  ];
+  const said = [
+    { service: "files", containers: "one", because },
+    { service: "moving", containers: "one", because },
+    { service: "app", containers: "several" },
+  ];
+  expect(withContainersWhy(rows, said).map(({ why }) => why)).toEqual([
+    "1 container, because it keeps uploads on its own disk.",
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(withContainersWhy(rows, undefined)).toEqual(rows);
 });

@@ -232,7 +232,7 @@ export function stageSheetNow(
 /**
  * What the Stage runs on, from its setup file: its running copies, as the file sets them, on the
  * Lightweight core it is born on (`EnvironmentCreationChoice.corePackage`). A highly
- * available managed service runs three; storage's are left uncounted (`putLiveShapes`).
+ * available managed service runs three; storage's are left uncounted.
  */
 function stageCosts(yaml: string): string {
   const running = recipeTierRunning(yaml) ?? [];

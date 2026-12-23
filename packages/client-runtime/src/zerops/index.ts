@@ -231,6 +231,7 @@ export {
   compareForRelease,
   flowReleaseOf,
   gitPreflightOfTag,
+  effectsWithReasons,
   gitTagPushes,
   releaseRunBy,
   nameStopByRelease,

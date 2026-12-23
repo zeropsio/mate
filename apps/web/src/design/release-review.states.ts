@@ -25,6 +25,10 @@ export default {
     { id: "release-one", label: "Release · one change, one service" },
     { id: "release-create", label: "Release · ready, with a service to create first" },
     {
+      id: "release-containers",
+      label: "Release · one service moves to one container with its reason, another to several",
+    },
+    {
       id: "release-tag-workflows",
       label: "Release · its tag push to GitHub may start two workflows: named",
     },

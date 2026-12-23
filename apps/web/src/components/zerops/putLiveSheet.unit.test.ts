@@ -16,7 +16,6 @@ import {
   productionSlotOf,
   putLiveOf,
   putLiveSheetOf,
-  putLiveShapes,
   nextReleaseDoor,
   firstFindingsOf,
   firstReleaseOf,
@@ -643,69 +642,22 @@ it("MN73: A Put live waiting on a lost answer can be ended by whoever HQ offers 
   expect(endOperationIntent(putLiveOf(waiting(["continue"])), "org-1", "app-1")).toBeUndefined();
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts | costs: `What its ${copies(running.length)} ${oneOrMany(running.length, "uses", "use")}; the Lightweight core adds no monthly fee.`, → costs: "Free",
-it("MN-PLACE-COSTS: A new place's cost says what Zerops bills, its services by what they use and the core's monthly fee or none, and the two answers to who production is for differ by cost and copies, never free or paid; breaks: a Stage or a first release reads as free while its services cost by use (Karel 12-20 19:26)", () => {
-  const yaml = [
-    "services:",
+// witness: apps/web/src/zerops/addStage.logic.ts | the Lightweight core adds no monthly fee.` → the Lightweight core is free.`
+it("MN-PLACE-COSTS: A new Stage's cost says what Zerops bills, its services by what they use and that the core adds no monthly fee, never free or paid; breaks: a Stage reads as free while its services cost by use (Karel 12-20 19:26)", () => {
+  const costs = (...lines: ReadonlyArray<string>) =>
+    stageSheet({ project: "Shop", recipe: "present", yaml: ["services:", ...lines].join("\n") })
+      .stage.costs;
+  const two = costs(
     "  - hostname: app",
     "    type: bun@1.4",
     "  - hostname: db",
     "    type: postgresql@18",
-  ].join("\n");
-  const stage = stageSheet({ project: "Shop", recipe: "present", yaml }).stage.costs;
-  expect(stage).toBe("What its 2 running copies use; the Lightweight core adds no monthly fee.");
-  const shapes = putLiveShapes(yaml);
-  expect(shapes.map(({ shape, figures, costs }) => [shape, figures, costs])).toEqual([
-    [
-      "small",
-      expect.stringMatching(/^Lower cost: /u),
-      "What its 2 copies use; the Lightweight core adds no monthly fee.",
-    ],
-    [
-      "available",
-      expect.stringMatching(/^Higher cost: /u),
-      expect.stringMatching(/plus the Serious core's monthly fee\.$/u),
-    ],
-  ]);
-  for (const words of [stage, ...shapes.flatMap(({ figures, costs }) => [figures, costs])])
-    expect(words).not.toMatch(/\b(?:free|paid)\b/iu);
-  const one = ["services:", "  - hostname: site", "    type: static"].join("\n");
-  expect(stageSheet({ project: "Shop", recipe: "present", yaml: one }).stage.costs).toBe(
+  );
+  expect(two).toBe("What its 2 running copies use; the Lightweight core adds no monthly fee.");
+  expect(two).not.toMatch(/\b(?:free|paid)\b/iu);
+  expect(costs("  - hostname: site", "    type: static")).toBe(
     "What its 1 running copy uses; the Lightweight core adds no monthly fee.",
   );
-  expect(putLiveShapes(one)[0]?.costs).toBe(
-    "What its 1 copy uses; the Lightweight core adds no monthly fee.",
-  );
-});
-
-// witness: apps/web/src/zerops/putLive.logic.ts |           ? "Higher cost: every part highly available, so the app keeps running when a server fails or Zerops does maintenance." →           ? "Higher cost."
-it("MN-PLACE-HA: The answers to who production is for say what a server's failure or Zerops' maintenance does to the app, which parts run on how many copies, that a database made for trying it out cannot be made highly available later, and what the app must handle as several copies; a part the setup files leave on one copy is named so; breaks: a person picks For real customers without knowing every part runs highly available and the app must work as several copies, or Trying it out without knowing its database stays on one copy (Karel 12-21 12:30, #1527)", () => {
-  const services = (dbMode: string) =>
-    [
-      "services:",
-      "  - hostname: app",
-      "    type: bun@1.4",
-      "    zeropsSetup: prod",
-      "  - hostname: db",
-      "    type: postgresql@18",
-      dbMode,
-    ].join("\n");
-  const [trying, customers] = putLiveShapes(services("    mode: HA"));
-  expect([trying?.figures, trying?.runs, trying?.needs]).toEqual([
-    "Lower cost: the app is down for a while when a server fails or Zerops does maintenance.",
-    "app and db on one copy each, on the Lightweight core. The core can be upgraded later, but db can't be made highly available.",
-    undefined,
-  ]);
-  expect([customers?.figures, customers?.runs]).toEqual([
-    "Higher cost: every part highly available, so the app keeps running when a server fails or Zerops does maintenance.",
-    "app on at least 2 copies, db on 3 servers, on the highly available Serious core.",
-  ]);
-  expect(customers?.needs).toMatch(/^An app that works as several copies at once: /u);
-  const [, partly] = putLiveShapes(services(""));
-  expect([partly?.figures, partly?.runs]).toEqual([
-    "Higher cost: the app keeps running when a server fails, unless it runs db.",
-    "app on at least 2 copies, db on one copy, on the highly available Serious core.",
-  ]);
 });
 
 // witness: apps/web/src/components/zerops/projects/ProjectAccessChips.tsx |   const who = picks.length === 1 ? first.candidate.name : `${picks.length} people`; →   const who = `${picks.length} people`;

@@ -13,6 +13,7 @@ import {
   type ChangePartMark,
 } from "@t3tools/client-runtime/zerops/changeSites";
 import { NOTHING_DEPLOYED, type StopTierStop } from "@t3tools/client-runtime/zerops/flow";
+import { becauseSaid } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { ZeropsServiceUsage } from "@t3tools/client-runtime/zerops/topology";
 
 import type { StatusTone } from "~/components/ui/status-mark";
@@ -64,6 +65,10 @@ export interface ServiceLine {
   readonly stopped: boolean;
   /** How many containers it runs of what it may; none while it is stopped. */
   readonly scaling: string | undefined;
+  /** It is set to run one container at most. */
+  readonly single?: boolean;
+  /** Why it runs one container, whole, in place of its scaling (`withContainersWhy`). */
+  readonly why?: string;
   /** Its CPU, RAM and Disk, `waiting` while they are read; none where nobody read them. */
   readonly usage: ZeropsServiceUsage | "waiting" | undefined;
 }
@@ -109,6 +114,7 @@ export function bandServiceRows(
     kind: `${service.hostname} · ${service.type}`,
     stopped: service.stopped,
     scaling: "scaling" in service ? service.scaling : undefined,
+    ...("single" in service && service.single ? { single: true } : {}),
     usage: "usage" in service ? service.usage : "waiting",
     cents: costs.get(service.serviceId),
   }));
@@ -149,6 +155,28 @@ export function bandServiceRows(
     ...(read.otherCents === 0 ? [] : [unmetered(OTHER_SPEND, "Other", "core", read.otherCents)]),
   ];
 }
+
+/**
+ * Production's services with why one runs a single container, where its setup says so (HQ's
+ * `ReleaseRollout.containers`) and it is set to one now.
+ */
+export const withContainersWhy = (
+  rows: ReadonlyArray<BandServiceRow>,
+  containers:
+    | ReadonlyArray<{
+        readonly service: string;
+        readonly containers: string;
+        readonly because?: string;
+      }>
+    | undefined,
+): ReadonlyArray<BandServiceRow> =>
+  rows.map((row) => {
+    if (row.single !== true || row.scaling === undefined) return row;
+    const said = containers?.find(({ service }) => service === row.name);
+    return said?.containers === "one" && said.because !== undefined
+      ? { ...row, why: becauseSaid(row.scaling, said.because) }
+      : row;
+  });
 
 /**
  * A place's services with what HQ stopped among them (`stopTierStops`): a stopped service's own row

@@ -194,6 +194,8 @@ export type PlaceResources =
           readonly usage: ZeropsServiceUsage;
           /** How many containers it runs, of its range or as HA; none while it is stopped. */
           readonly scaling: string | undefined;
+          /** It is set to run one container at most. */
+          readonly single?: boolean;
         }
       >;
       readonly total: ZeropsServiceUsage;

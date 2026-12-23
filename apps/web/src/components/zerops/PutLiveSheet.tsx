@@ -11,6 +11,7 @@ import type {
   ProcessReader,
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import { ChevronRightIcon } from "lucide-react";
 import { useId, type ReactNode, type Ref } from "react";
 
@@ -258,6 +259,13 @@ export function PutLiveShapeTiles({
           key={choice.shape}
           line={choice.figures}
           lineWraps
+          meta={
+            choice.from === undefined ? undefined : (
+              <span className="tabular-nums text-foreground">
+                from {formatUsd(choice.from)} / month
+              </span>
+            )
+          }
           size="sm"
           title={choice.title}
           value={choice.shape}

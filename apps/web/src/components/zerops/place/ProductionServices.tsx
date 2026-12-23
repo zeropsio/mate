@@ -39,7 +39,7 @@ import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 
 const SCALING_DOCS = "https://docs.zerops.io/features/scaling";
 
-/** What the app must handle once a runtime runs as several containers (`putLiveShapes`' Needs). */
+/** What the app must handle once a runtime whose setup has no line runs as several containers. */
 const SEVERAL_CONTAINERS =
   "On several containers, your app must keep sessions and uploads in the database or storage and run each job once.";
 
@@ -107,8 +107,12 @@ export function ProductionServices({
 
 const usd = (value: number) => formatUsd(value);
 
-/** The month's estimate: from what runs at rest, up to what everything grown to its limits costs. */
+/**
+ * The month's estimate: from what runs at rest, up to what everything grown to its limits costs.
+ * Its room stands empty until HQ says how many containers each part can run.
+ */
 function Total({ plan }: { readonly plan: ProductionPlan }) {
+  if (plan.total === undefined) return <div aria-hidden="true" className="min-h-10" />;
   return (
     <div className="flex items-start justify-between gap-4 pt-1">
       <Text className="min-w-0" render={<p />} variant="note">
@@ -167,7 +171,10 @@ function ServiceRow({
             }
             controlStays
             line={
-              <WholeParts parts={[...row.words.split(PART), ...(row.edited ? ["changed"] : [])]} />
+              <>
+                {row.why === undefined ? null : <span className="block">{row.why}</span>}
+                <WholeParts parts={[...row.parts, ...(row.edited ? ["changed"] : [])]} />
+              </>
             }
             lineUnderControl
             lineWraps
@@ -206,48 +213,59 @@ function Settings({
   const { limits } = service;
   // The free tier's bounds are said where they stop a stepper (docs billing/overview, Limits).
   const freeMost = (words: string) => (limits.freeTier ? ` Free tier: up to ${words}.` : "");
+  // A runtime whose setup says what it can run has its number alone: none where it runs one.
+  const switched = service.managed || service.line?.kind === "none";
+  const counted = service.line?.kind === "none" || service.line?.kind === "several";
   return (
     <>
-      <Setting
-        label="Highly available"
-        note={
-          !service.haOffered
-            ? "This type runs on one server only."
-            : service.managed
-              ? settings.ha
-                ? `${service.servers ?? "Several"} servers: keeps running when one fails. Can't be changed later.`
-                : "One server: down while it fails or is maintained. Can't be changed later."
-              : settings.ha
-                ? "At least 2 containers: keeps serving when one fails. Turn off if your app can't run as several at once."
-                : oneOrMany(
-                    settings.upTo,
-                    "One container: down while it fails. Turn on once your app can run as several at once.",
-                    "No spare container: down while its only one fails at low load. Set Containers to 1 if your app can't run as several at once.",
-                  )
-        }
-      >
-        <Switch
-          aria-label={`Highly available: ${service.hostname}`}
-          checked={settings.ha}
-          disabled={disabled === true || !service.haOffered}
-          onCheckedChange={(ha) => onEdit({ ha })}
-        />
-      </Setting>
-      {service.managed ? null : (
+      {switched ? (
+        <Setting
+          label="Highly available"
+          note={
+            !service.haOffered
+              ? "This type runs on one server only."
+              : service.managed
+                ? settings.ha
+                  ? `${service.servers ?? "Several"} servers: keeps running when one fails. Can't be changed later.`
+                  : "One server: down while it fails or is maintained. Can't be changed later."
+                : settings.ha
+                  ? "At least 2 containers: keeps serving when one fails. Turn off if your app can't run as several at once."
+                  : oneOrMany(
+                      settings.upTo,
+                      "One container: down while it fails. Turn on once your app can run as several at once.",
+                      "No spare container: down while its only one fails at low load. Set Containers to 1 if your app can't run as several at once.",
+                    )
+          }
+        >
+          <Switch
+            aria-label={`Highly available: ${service.hostname}`}
+            checked={settings.ha}
+            disabled={disabled === true || !service.haOffered}
+            onCheckedChange={(ha) => onEdit({ ha })}
+          />
+        </Setting>
+      ) : null}
+      {counted ? (
         <Setting
           label="Containers, up to"
-          note={`Zerops adds and removes containers with load.${freeMost(String(limits.containers.most))}`}
+          note={`${
+            switched
+              ? "Zerops adds and removes containers with load."
+              : settings.ha
+                ? "At least 2, so it keeps serving when one fails. Zerops adds more with load."
+                : "One container: down while it fails."
+          }${freeMost(String(limits.containers.most))}`}
         >
           <Stepper
             disabled={disabled}
             label="Containers, up to"
             max={limits.containers.most}
-            min={leastContainers(settings)}
+            min={switched ? leastContainers(settings) : 1}
             onChange={(upTo) => onEdit({ upTo })}
             value={settings.upTo}
           />
         </Setting>
-      )}
+      ) : null}
       {/* One row, as Zerops' own: the processor's kind, and its cores beside it (Karel 14:39). */}
       <div className="grid gap-0.5 px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -317,7 +335,6 @@ function Setting({
 }
 
 /** A row's plan, its parts joined by " · " and each kept whole where the line wraps. */
-const PART = " · ";
 function WholeParts({ parts }: { readonly parts: ReadonlyArray<string> }) {
   return parts.map((part, index) => (
     <span key={part}>

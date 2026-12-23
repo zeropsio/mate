@@ -24,7 +24,7 @@ export interface ProductionPlanState {
   readonly pick: (shape: ProductionShape) => void;
   readonly edit: (hostname: string, change: Partial<ServiceSettings>) => void;
   readonly reset: () => void;
-  /** The answers, the picked one saying what the person changed of it. */
+  /** The answers with what each costs, the picked one saying what the person changed of it. */
   readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
 }
 
@@ -40,7 +40,7 @@ export function useProductionPlan(
   return {
     shape,
     plan,
-    shapes: shapesSaying(shapes, shape, plan),
+    shapes: shapesSaying(shapes, shape, services, edits),
     pick,
     edit: (hostname, change) => {
       const service = services.find((each) => each.hostname === hostname);

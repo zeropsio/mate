@@ -32,6 +32,7 @@ import { DnsRecords } from "~/components/zerops/addresses/DnsRecords";
 import { PartMark } from "~/components/zerops/addresses/PartMark";
 import { useProjectVault } from "~/components/zerops/vault/VaultPanelContainer";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
+import { useProductionPlace } from "~/zerops/projectFlows";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { usePlaceResources } from "~/zerops/usePlaceResources";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
@@ -48,6 +49,7 @@ import {
   bandServiceRows,
   placeParts,
   placeRowOf,
+  withContainersWhy,
   withTierStops,
   type BandServiceRow,
   type PlacePart,
@@ -156,6 +158,14 @@ function PlaceFacts({
   const addresses = usePlaceAddresses(projectId);
   // A Zerops Stage's own source and rule, as HQ carries them on its environment.
   const stage = useStageRecord(groupId, row?.kind === "stage" ? projectId : undefined);
+  const production = useProductionPlace(row?.kind === "production" ? groupId : undefined);
+  // What HQ set Production's services to, its reason for one container with it.
+  const containers =
+    projectId !== undefined &&
+    production?.target.kind === "zerops" &&
+    production.target.projectId === projectId
+      ? production.release?.containers
+      : undefined;
   const deleteOf = ({ serviceId, name, tierStop }: BandServiceRow) =>
     projectId !== undefined && tierStop?.deletable === true ? (
       <TierStopDelete name={name} projectId={projectId} serviceId={serviceId} />
@@ -189,7 +199,10 @@ function PlaceFacts({
         resources === undefined
           ? undefined
           : {
-              rows: withTierStops(bandServiceRows(resources, spend), work?.tierStops ?? []),
+              rows: withTierStops(
+                withContainersWhy(bandServiceRows(resources, spend), containers),
+                work?.tierStops ?? [],
+              ),
               cents: spend.kind === "read" ? spend.totalCents : undefined,
               actionOf: deleteOf,
             }

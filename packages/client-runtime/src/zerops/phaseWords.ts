@@ -686,6 +686,66 @@ export function settingsChangeSaid(
   )}`;
 }
 
+/** "2 to 4 containers", "1 container". */
+export const containersWords = (least: number, most: number): string =>
+  most > least
+    ? `${String(least)} to ${String(most)} containers`
+    : `${String(least)} ${oneOrMany(least, "container", "containers")}`;
+
+/** What is so and why, one sentence: "1 container, because it keeps uploads on its disk." */
+export function becauseSaid(said: string, because: string | undefined): string {
+  const why = because?.trim().replace(/\.$/u, "") ?? "";
+  return why === "" ? `${said}.` : `${said}, because ${why}.`;
+}
+
+const CONTAINER_FIELDS = ["minContainers", "maxContainers"];
+
+/** Whether a setting is one of a service's containers, said as one number (`containersChangeSaid`). */
+export const isContainersChange = ({ field }: Pick<SettingChange, "field">): boolean =>
+  CONTAINER_FIELDS.includes(field);
+
+/**
+ * How many containers a service runs once a release turns what its setup says, and why where it is
+ * one: "chat: 2 to 4 containers → 1, because it keeps uploads on its disk."
+ */
+export function containersChangeSaid(
+  service: string,
+  changes: ReadonlyArray<SettingChange>,
+  effect: {
+    readonly line: string;
+    readonly because?: string | undefined;
+    readonly state?: string | undefined;
+  },
+): string {
+  const [least, most] = CONTAINER_FIELDS.map((field) =>
+    changes.find((change) => change.field === field),
+  );
+  const range = (side: "from" | "to"): readonly [number, number] | undefined => {
+    const low = least?.[side] ?? most?.[side];
+    const high = most?.[side] ?? least?.[side];
+    return typeof low === "number" && typeof high === "number" ? [low, high] : undefined;
+  };
+  const [before, after] = [range("from"), range("to")];
+  const now =
+    after === undefined
+      ? "another number"
+      : before === undefined
+        ? containersWords(...after)
+        : after[1] > after[0]
+          ? `${String(after[0])} to ${String(after[1])}`
+          : String(after[0]);
+  const said = `${service}: ${before === undefined ? now : `${containersWords(...before)} → ${now}`}`;
+  if (effectTense(effect.state) === "failed") return `Couldn't change ${said}.`;
+  return becauseSaid(
+    said,
+    effect.line === "one"
+      ? effect.because
+      : effect.line === "none"
+        ? "its setup no longer says it can run several"
+        : undefined,
+  );
+}
+
 /** One service's settings and the values a release sets them to: "cache's eviction policy to noeviction". */
 export function settingsSetSaid(
   service: string,

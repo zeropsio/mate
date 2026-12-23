@@ -38,7 +38,12 @@
 
 import type { HqRepoRemote, RepoListEntry } from "@t3tools/shared/hqChanges";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
-import { compareReleaseTags, type Release } from "@t3tools/shared/hqRelease";
+import {
+  compareReleaseTags,
+  type Release,
+  type ReleaseEffect,
+  type ServiceContainers,
+} from "@t3tools/shared/hqRelease";
 import type { ProductionRollout } from "./productionRollout.ts";
 
 import type { HqEnvironmentTarget } from "@t3tools/shared/hqEnvironment";
@@ -409,6 +414,22 @@ export function releaseWord(verdict: ReleaseVerdict): string {
   return verdict === "approved" ? "Approved" : "Refused";
 }
 
+/** An effect with why its service runs one container, where its setup says so (`ServiceContainers`). */
+export type FlowReleaseEffect = ReleaseEffect & { readonly because?: string | undefined };
+
+/** A release's effects, a service's move to one container with the reason its setup gives. */
+export const effectsWithReasons = (
+  effects: ReadonlyArray<ReleaseEffect>,
+  containers: ReadonlyArray<ServiceContainers> | undefined,
+): ReadonlyArray<FlowReleaseEffect> =>
+  effects.map((effect) => {
+    const because =
+      effect.line === "one"
+        ? containers?.find(({ service }) => service === effect.service)?.because
+        : undefined;
+    return because === undefined ? effect : { ...effect, because };
+  });
+
 /** A release as HQ records it, as the flow lists it: approved or refused, and when it was made. */
 export function flowReleaseOf(release: Release): FlowRelease {
   const entries = release.entries.map(({ service, sha }) => ({ service, commit: sha }));
@@ -422,7 +443,7 @@ export function flowReleaseOf(release: Release): FlowRelease {
     taggedAt: release.at,
     by: release.by,
     ...(release.history === undefined ? {} : { history: release.history }),
-    effects: release.effects,
+    effects: effectsWithReasons(release.effects, release.containers),
     tags: release.tags,
     ...(release.rollbackOf === null ? {} : { rollbackOf: release.rollbackOf }),
   };
@@ -433,7 +454,7 @@ export interface FlowRelease {
   readonly problems?: Release["problems"] | undefined;
   readonly history?: Release["history"];
   /** What it does to its production besides its deploys (`Release.effects`). */
-  readonly effects: Release["effects"];
+  readonly effects: ReadonlyArray<FlowReleaseEffect>;
   /** Its tag in each code repository and whether GitHub has it (`Release.tags`). */
   readonly tags: Release["tags"];
   readonly tag: string;

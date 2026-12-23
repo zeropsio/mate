@@ -180,6 +180,18 @@ export const ReleaseHistory = Schema.Struct({
 export type ReleaseHistory = typeof ReleaseHistory.Type;
 
 /**
+ * How many containers one service's setup says it can run as (HQ `spec/delivery.md`, "Containers by
+ * the line"): `several`, or `one` with the reason its setup gives. Read as words, so one a later HQ
+ * adds decodes. A list that names no row for a runtime says its setup has no such line.
+ */
+export const ServiceContainers = Schema.Struct({
+  service: Schema.String,
+  containers: Schema.String,
+  because: Schema.optionalKey(Schema.String),
+});
+export type ServiceContainers = typeof ServiceContainers.Type;
+
+/**
  * One thing the plan a release was approved with does to its production besides its deploys
  * (`Release.effects`): a creation, by its service and the type it runs, or a settings change of a
  * service production runs, and how it went there as HQ derives it (`state`: `pending`, `done` or
@@ -191,6 +203,8 @@ export const ReleaseEffect = Schema.Struct({
   service: Schema.String,
   type: Schema.optionalKey(Schema.String),
   changes: Schema.optionalKey(Schema.Array(HqSettingChange)),
+  /** What its setup's line says where `changes` moves its containers: `several`, `one` or `none`. */
+  line: Schema.optionalKey(Schema.String),
   state: Schema.optionalKey(Schema.String),
 });
 export type ReleaseEffect = typeof ReleaseEffect.Type;
@@ -218,6 +232,8 @@ export const Release = Schema.Struct({
    * first; `[]` for none.
    */
   effects: Schema.Array(ReleaseEffect),
+  /** Each service's line at the commits it lists; absent for a Git release and one made before HQ read it. */
+  containers: Schema.optionalKey(Schema.Array(ServiceContainers)),
   /**
    * Its tag in each code repository it released, by repository name; `[]` for a release made before
    * HQ tagged code repositories.
@@ -317,6 +333,8 @@ export const ReleaseRollout = Schema.Struct({
    * production runs.
    */
   jobs: Schema.Array(Schema.String),
+  /** The line of each service as production is set to it now; `[]` for a Git production. */
+  containers: Schema.optionalKey(Schema.Array(ServiceContainers)),
 }).check(Schema.makeFilter((value) => releaseTargetMatches({ ...value, entries: [] })));
 export type ReleaseRollout = typeof ReleaseRollout.Type;
 
@@ -402,11 +420,15 @@ export const ReleaseServicePlan = Schema.Struct({
         kind: Schema.Literal("settings"),
         service: Schema.String,
         changes: Schema.Array(HqSettingChange),
+        /** As `ReleaseEffect.line`. */
+        line: Schema.optionalKey(Schema.String),
       }),
       Schema.Struct({ kind: Schema.Literal("deploy"), service: Schema.String, sha: Sha }),
     ]),
   ),
   notCarried: Schema.optionalKey(Schema.Array(HqNotCarried)),
+  /** Each service's line at the commits the release lists, on a first release's review too. */
+  containers: Schema.optionalKey(Schema.Array(ServiceContainers)),
   /** The release's tag pushes to GitHub (`ReleaseTagPush`). */
   tags: Schema.Array(ReleaseTagPush),
 });
@@ -427,7 +449,8 @@ export type ProductionShape = typeof ProductionShape.Type;
  * production services), by hostname: `ha` a runtime on at least two containers or a managed
  * service on its `:ha` variant, a runtime's `maxContainers`, and each container's `cpuMode`,
  * whole `maxCpu` and `maxRam` in GB (a 0.125 GB step). HQ applies them over the shape to the
- * services the release creates and keeps them with it on production.
+ * services the release creates and keeps them with it on production. A runtime's `ha` and
+ * `maxContainers` left out follow the shape and its setup's line, now and at each later release.
  */
 export const ProductionServiceSettings = Schema.Struct({
   ha: Schema.optionalKey(Schema.Boolean),

@@ -127,8 +127,8 @@ export function PutLiveConfirm({
   readonly onCancel: () => void;
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
   /**
-   * Production's services with their settings (`ProductionServices`), in place of what the picked
-   * answer runs and costs in words; a prototype (Karel 12-21 14:07, #1545).
+   * Production's services with their settings (`ProductionServices`), under the picked answer
+   * (Karel 12-21 14:07, #1545).
    */
   readonly plan?: ReactNode;
 }) {
@@ -275,13 +275,6 @@ export function PutLiveConfirm({
                 </Fact>
               )}
               {made === undefined ? null : <Fact label="Zerops project">{made}</Fact>}
-              {made === undefined || chosen === undefined || plan !== undefined ? null : (
-                <>
-                  <Fact label="Runs">{chosen.runs}</Fact>
-                  {chosen.needs === undefined ? null : <Fact label="Needs">{chosen.needs}</Fact>}
-                  <Fact label="Costs">{chosen.costs}</Fact>
-                </>
-              )}
             </Facts>
             {made === undefined || chosen === undefined ? null : plan}
           </div>

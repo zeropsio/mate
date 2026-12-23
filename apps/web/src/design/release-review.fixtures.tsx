@@ -268,6 +268,36 @@ const DEPLOY_PLAN: ReleasePlan = {
   operations: [{ kind: "deploy", service: "app", sha: SEVEN_E }],
   tags: [],
 };
+/** A release that turns how many containers two services run: one line each way, with another setting. */
+const CONTAINERS_PLAN: ReleasePlan = {
+  ...DEPLOY_PLAN,
+  operations: [
+    { kind: "deploy", service: "app", sha: SEVEN_E },
+    {
+      kind: "settings",
+      service: "app",
+      changes: [
+        { field: "minContainers", from: 2, to: 1 },
+        { field: "maxContainers", from: 4, to: 1 },
+      ],
+      line: "one",
+    },
+    {
+      kind: "settings",
+      service: "api",
+      changes: [
+        { field: "minContainers", from: 1, to: 2 },
+        { field: "maxContainers", from: 1, to: 4 },
+        { field: "verticalAutoscaling.maxRam", from: 2, to: 4 },
+      ],
+      line: "several",
+    },
+  ],
+  containers: [
+    { service: "app", containers: "one", because: "it keeps uploads on its own disk" },
+    { service: "api", containers: "several" },
+  ],
+};
 /** A release that moves the app alone: the api stays as it is. */
 const APP_ALONE = {
   services: ["app"],
@@ -1096,6 +1126,7 @@ const RELEASE_SHEETS = [
     id: "release-create",
     props: { over: { ...APP_ALONE, servicePlan: CREATION_PLAN } },
   },
+  { id: "release-containers", props: { over: { servicePlan: CONTAINERS_PLAN } } },
   {
     id: "release-tag-workflows",
     props: {

@@ -137,7 +137,10 @@ export const placePageRecords = {
       [domain("shop.example", "live")],
     ),
     services: services(
-      service("app", "Bun 1.2", "runtime", usage(0.1, 0.21, 0.2), 1120),
+      {
+        ...service("app", "Bun 1.2", "runtime", usage(0.1, 0.21, 0.2), 1120),
+        why: "1 container, because it keeps uploads on its own disk.",
+      },
       service("db", "PostgreSQL 17", "data", usage(0.05, 0.31, 0.4), 980),
       core(70),
     ),

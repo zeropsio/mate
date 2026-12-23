@@ -259,6 +259,11 @@ const FREE_RUNTIME: ServiceLimits = {
   freeTier: true,
 };
 const FREE_POSTGRESQL: ServiceLimits = { ...FREE_RUNTIME, memory: { least: 1, most: 6 } };
+/** What each runtime's setup says of its containers, as HQ's review names it. */
+const SEVERAL = { kind: "several" } as const;
+const ONE_FILES = { kind: "one", because: "it keeps uploads on its own disk" } as const;
+const ONE_JOBS = { kind: "one", because: "two copies would run each scheduled job twice" } as const;
+const NO_LINE = { kind: "none" } as const;
 const PLAN_ALMANAC: ReadonlyArray<PlanService> = [
   {
     hostname: "db",
@@ -268,15 +273,40 @@ const PLAN_ALMANAC: ReadonlyArray<PlanService> = [
     servers: 3,
     limits: PAID,
   },
-  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "app",
+    kind: "Bun 1.4",
+    managed: false,
+    haOffered: true,
+    line: SEVERAL,
+    limits: PAID,
+  },
+];
+const almanacApp = (line: PlanService["line"]): ReadonlyArray<PlanService> => [
+  PLAN_ALMANAC[0]!,
+  { ...PLAN_ALMANAC[1]!, line },
 ];
 const PLAN_FREE: ReadonlyArray<PlanService> = [
   { ...PLAN_ALMANAC[0]!, limits: FREE_POSTGRESQL },
   { ...PLAN_ALMANAC[1]!, limits: FREE_RUNTIME },
 ];
 const PLAN_MANY: ReadonlyArray<PlanService> = [
-  { hostname: "app", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
-  { hostname: "jobs", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "app",
+    kind: "Bun 1.4",
+    managed: false,
+    haOffered: true,
+    line: SEVERAL,
+    limits: PAID,
+  },
+  {
+    hostname: "jobs",
+    kind: "Bun 1.4",
+    managed: false,
+    haOffered: true,
+    line: ONE_JOBS,
+    limits: PAID,
+  },
   {
     hostname: "db",
     kind: "PostgreSQL 18",
@@ -297,17 +327,46 @@ const PLAN_MANY: ReadonlyArray<PlanService> = [
 ];
 /** A project of eleven services of many kinds, a long hostname among them. */
 const PLAN_CROWDED: ReadonlyArray<PlanService> = [
-  { hostname: "web", kind: "Static 1.0", managed: false, haOffered: true, limits: PAID },
-  { hostname: "app", kind: "Node.js 22", managed: false, haOffered: true, limits: PAID },
-  { hostname: "api", kind: "Bun 1.4", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "web",
+    kind: "Static 1.0",
+    managed: false,
+    haOffered: true,
+    line: SEVERAL,
+    limits: PAID,
+  },
+  {
+    hostname: "app",
+    kind: "Node.js 22",
+    managed: false,
+    haOffered: true,
+    line: SEVERAL,
+    limits: PAID,
+  },
+  {
+    hostname: "api",
+    kind: "Bun 1.4",
+    managed: false,
+    haOffered: true,
+    line: NO_LINE,
+    limits: PAID,
+  },
   {
     hostname: "notificationsworker",
     kind: "Bun 1.4",
     managed: false,
     haOffered: true,
+    line: SEVERAL,
     limits: PAID,
   },
-  { hostname: "cron", kind: "Python 3.12", managed: false, haOffered: true, limits: PAID },
+  {
+    hostname: "cron",
+    kind: "Python 3.12",
+    managed: false,
+    haOffered: true,
+    line: ONE_JOBS,
+    limits: PAID,
+  },
   {
     hostname: "db",
     kind: "PostgreSQL 18",
@@ -377,17 +436,23 @@ const PLANS: Partial<
     opened: "app",
   },
   "plan-free-tier": { services: PLAN_FREE, shape: "available", opened: "app" },
-  "plan-many": {
-    services: PLAN_MANY,
+  "plan-many": { services: PLAN_MANY, shape: "available", opened: "jobs" },
+  "plan-crowded": { services: PLAN_CROWDED, shape: "available" },
+  "plan-chosen-one": {
+    services: PLAN_ALMANAC,
     shape: "available",
-    edits: { jobs: { ha: false } },
-    opened: "jobs",
+    edits: { app: { upTo: 1 } },
+    opened: "app",
   },
-  "plan-crowded": {
-    services: PLAN_CROWDED,
+  "plan-one": { services: almanacApp(ONE_FILES), shape: "available" },
+  "plan-no-line": { services: almanacApp(NO_LINE), shape: "available", opened: "app" },
+  "plan-no-line-more": {
+    services: almanacApp(NO_LINE),
     shape: "available",
-    edits: { notificationsworker: { ha: false, upTo: 1 }, cron: { ha: false, upTo: 1 } },
+    edits: { app: { ha: true, upTo: 4 } },
+    opened: "app",
   },
+  "plan-unread": { services: almanacApp(undefined), shape: "available" },
   "plan-max": {
     services: PLAN_ALMANAC,
     shape: "available",

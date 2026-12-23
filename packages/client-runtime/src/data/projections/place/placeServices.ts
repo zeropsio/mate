@@ -79,7 +79,14 @@ export function placeResourcesOf(snapshot: ProjectTopologySnapshot): PlaceResour
   const services = view.services.flatMap((service) => {
     const usage = service.usage;
     if (usage === undefined) return [];
-    return [{ ...placeService(service), usage, scaling: serviceScaling(service) }];
+    return [
+      {
+        ...placeService(service),
+        usage,
+        scaling: serviceScaling(service),
+        single: service.scaling?.containers?.max === 1,
+      },
+    ];
   });
   if (services.length === 0) return undefined;
   return { kind: "known", services, total: usageTotal(services.map(({ usage }) => usage)) };

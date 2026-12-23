@@ -8,17 +8,30 @@ import {
   productionServicesOf,
   settingsOf,
   limitsOf,
+  linesOn,
   PLATFORM_LIMITS,
+  shapesSaying,
+  type PlanEdits,
   type PlanService,
 } from "./productionPlan.logic";
+import type { PutLiveShapeChoice } from "./putLive.logic";
 
 const app: PlanService = {
   hostname: "app",
   kind: "Bun 1.4",
   managed: false,
   haOffered: true,
+  line: { kind: "several" },
   limits: PLATFORM_LIMITS,
 };
+/** A runtime whose setup says it runs one, and why. */
+const files: PlanService = {
+  ...app,
+  hostname: "files",
+  line: { kind: "one", because: "it keeps uploads on its own disk" },
+};
+/** A runtime whose setup says nothing of its containers. */
+const old: PlanService = { ...app, hostname: "old", line: { kind: "none" } };
 const db: PlanService = {
   hostname: "db",
   kind: "PostgreSQL 18",
@@ -36,8 +49,8 @@ const search: PlanService = {
 };
 
 describe("productionPlan", () => {
-  // witness: apps/web/src/zerops/productionPlan.logic.ts |     ha: customers && service.haOffered, →     ha: service.haOffered,
-  it("CDS-PLAN-PRESET: For real customers presets every service highly available and a runtime growing to 4 containers, Trying it out one non-HA container, and a type with no HA variant stays non-HA; breaks: a tryout production is billed for HA containers, or Meilisearch is sent as HA and HQ refuses it", () => {
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |  return { ha: grown > 1, upTo: grown }; →   return { ha, upTo: grown };
+  it("CDS-PLAN-PRESET: For real customers presets every managed service highly available and a runtime whose setup says it can run several growing to 4 containers, any other runtime one, Trying it out one non-HA container, a type with no HA variant stays non-HA, and a runtime that can run several takes its number as its only setting; breaks: a part that keeps files on its disk is started twice, a tryout production is billed for HA containers, or Meilisearch is sent as HA and HQ refuses it", () => {
     expect(presetOf(app, "small")).toEqual({
       ha: false,
       upTo: 1,
@@ -46,19 +59,31 @@ describe("productionPlan", () => {
       memory: 2,
     });
     expect(presetOf(app, "available")).toMatchObject({ ha: true, upTo: 4 });
+    for (const part of [files, old])
+      expect(presetOf(part, "available")).toMatchObject({ ha: false, upTo: 1 });
+    expect(settingsOf(files, "available", { files: { ha: true, upTo: 4 } })).toMatchObject({
+      ha: false,
+      upTo: 1,
+    });
+    expect(settingsOf(app, "available", { app: { upTo: 1 } })).toMatchObject({
+      ha: false,
+      upTo: 1,
+    });
+    expect(settingsOf(app, "small", { app: { upTo: 3 } })).toMatchObject({ ha: true, upTo: 3 });
     expect(presetOf(db, "available").ha).toBe(true);
     expect(presetOf(search, "available").ha).toBe(false);
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |   for (const key of KEYS) if (next[key] === preset[key]) delete next[key]; →   for (const key of KEYS) if (next[key] === undefined) delete next[key];
   it("CDS-PLAN-EDITS: A setting changed back to the answer's value is no change, and a change is kept across a switch of answer and said on the picked answer; breaks: the answer says Changed after the person undid it, or a worker made non-HA still grows to several containers and runs its jobs twice", () => {
-    const once = editPlan({}, app, "available", { ha: false });
-    expect(once).toEqual({ app: { ha: false, upTo: 1 } });
-    expect(editPlan(once, app, "available", { ha: true })).toEqual({});
+    const once = editPlan({}, old, "small", { ha: true });
+    expect(once).toEqual({ old: { ha: true, upTo: 4 } });
+    expect(editPlan(once, old, "small", { ha: false })).toEqual({});
+    expect(editPlan({ app: { upTo: 1 } }, app, "available", { upTo: 4 })).toEqual({});
     const edits = editPlan({}, db, "available", { ha: false });
     const plan = productionPlan([db, app], "available", edits);
     expect(plan.edited).toBe("db: 1\u00a0server.");
-    const both = editPlan(editPlan({}, app, "available", { ha: false }), db, "available", {
+    const both = editPlan(editPlan({}, app, "available", { upTo: 1 }), db, "available", {
       ha: false,
     });
     expect(productionPlan([db, app], "available", both).edited).toBe(
@@ -68,16 +93,16 @@ describe("productionPlan", () => {
     expect(productionPlan([db, app], "small", edits).edited).toBeUndefined();
   });
 
-  // witness: apps/web/src/zerops/productionPlan.logic.ts |     severalContainers: rows.some((row) => !row.service.managed && row.settings.upTo > 1), →     severalContainers: rows.some((row) => !row.service.managed && row.settings.ha),
-  it("CDS-PLAN-SEVERAL: What an app must handle on several containers is said wherever a runtime may grow past one container, highly available or not; breaks: a worker made non-HA but growing to 4 containers runs its jobs four times with no word of it", () => {
-    expect(productionPlan([app, db], "small", {}).severalContainers).toBe(false);
-    expect(productionPlan([app, db], "small", { app: { upTo: 4 } }).severalContainers).toBe(true);
-    expect(productionPlan([app, db], "available", {}).severalContainers).toBe(true);
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |row.service.line?.kind === "none" && row.settings.upTo > 1), → row.settings.upTo > 1),
+  it("CDS-PLAN-SEVERAL: What an app must handle on several containers is said only where a runtime whose setup says nothing of it may grow past one container, highly available or not; breaks: an old worker switched to 4 containers runs its jobs four times with no word of it, or a part that can run several is asked for what it already does", () => {
+    expect(productionPlan([old, db], "available", {}).severalContainers).toBe(false);
+    expect(productionPlan([old, db], "small", { old: { upTo: 4 } }).severalContainers).toBe(true);
+    expect(productionPlan([app, files, db], "available", {}).severalContainers).toBe(false);
   });
 
   // witness: apps/web/src/zerops/productionPlan.logic.ts |   settings.ha ? HA_CONTAINERS : 1; →   settings.ha ? 1 : 1;
   it("CDS-PLAN-HA-CONTAINERS: A highly available runtime runs on at least two containers, and containers and cores stay within Zerops' 1–10 and 1–8; breaks: HA is ticked but production starts on one container, or HQ refuses a value Zerops never takes", () => {
-    expect(settingsOf(app, "small", { app: { ha: true } })).toMatchObject({ ha: true, upTo: 2 });
+    expect(settingsOf(old, "small", { old: { ha: true } })).toMatchObject({ ha: true, upTo: 2 });
     expect(settingsOf(app, "small", { app: { upTo: 40, cores: 12 } })).toMatchObject({
       upTo: 10,
       cores: 8,
@@ -112,26 +137,67 @@ describe("productionPlan", () => {
   // witness: apps/web/src/zerops/productionPlan.logic.ts |   const core = PRICE_LIST.core[settings.cpu]; →   const core = PRICE_LIST.core.shared;
   it("CDS-PLAN-PRICE: The estimate is Zerops' dollars, a shared core $0.60 and a dedicated $6, from a container at rest to all grown, with the Serious core's $10 for customers; breaks: a dedicated processor is shown at the shared price", () => {
     const plan = productionPlan([db, app], "available", {});
-    expect(plan.total.from).toBeCloseTo(10 + 3 * 2.2 + 2 * 2.2);
+    expect(plan.total?.from).toBeCloseTo(10 + 3 * 2.2 + 2 * 2.2);
     const dedicated = productionPlan(
       [app],
       "small",
       editPlan({}, app, "small", { cpu: "dedicated", cores: 3 }),
     );
-    expect(dedicated.rows[0]?.words).toBe(
-      "Non-HA · 1 container · Dedicated, up to 3 cores · up to 2 GB",
-    );
-    expect(dedicated.total.from).toBeCloseTo(6 + 1.5 + 0.1);
-    expect(dedicated.total.upTo).toBeCloseTo(3 * 6 + 2 * 3 + 0.1);
+    expect(dedicated.rows[0]?.parts).toEqual([
+      "1 container",
+      "Dedicated, up to 3 cores",
+      "up to 2 GB",
+    ]);
+    expect(dedicated.total?.from).toBeCloseTo(6 + 1.5 + 0.1);
+    expect(dedicated.total?.upTo).toBeCloseTo(3 * 6 + 2 * 3 + 0.1);
   });
 
-  // witness: apps/web/src/zerops/productionPlan.logic.ts |         ...(service.haOffered ? { ha: settings.ha } : {}), →         ...{ ha: settings.ha },
-  it("CDS-PLAN-SENDS: The press sends every service as shown, a runtime's containers and ha only where the type has an HA variant; breaks: production is created other than the dialog showed, or HQ refuses ha on Meilisearch", () => {
-    const plan = productionPlan([app, db, search], "available", { app: { memory: 1.5 } });
-    expect(productionServicesOf(plan)).toEqual({
-      app: { ha: true, maxContainers: 4, cpuMode: "SHARED", maxCpu: 2, maxRam: 1.5 },
-      db: { ha: true, cpuMode: "SHARED", maxCpu: 2, maxRam: 2 },
-      search: { cpuMode: "SHARED", maxCpu: 2, maxRam: 2 },
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |             : ha === given.ha && upTo === given.upTo →             : false
+  it("CDS-PLAN-SENDS: The press sends each service's processor and memory, a managed one's ha only where its type has an HA variant, and a runtime's containers only where they are not what the answer and its line give; breaks: a 1 nobody chose is kept and holds the part on one container after its setup says it can run several, a chosen number is lost, or HQ refuses ha on Meilisearch", () => {
+    const shared = { cpuMode: "SHARED", maxCpu: 2, maxRam: 2 };
+    const sent = (services: ReadonlyArray<PlanService>, edits: PlanEdits) =>
+      productionServicesOf(productionPlan(services, "available", edits), "available");
+    expect(sent([app, files, old, db, search], { app: { memory: 1.5 } })).toEqual({
+      app: { ...shared, maxRam: 1.5 },
+      files: shared,
+      old: shared,
+      db: { ...shared, ha: true },
+      search: shared,
     });
+    expect(sent([app, files, old], { app: { upTo: 1 }, old: { ha: true, upTo: 4 } })).toEqual({
+      app: { ...shared, ha: false, maxContainers: 1 },
+      files: shared,
+      old: { ...shared, ha: true, maxContainers: 4 },
+    });
+  });
+
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |     total: services.some(unread) ? undefined : total, →     total,
+  it("CDS-PLAN-LINES: Each runtime takes the line HQ's review names for it, none where it names no row, one says its reason beside its number, and until the review answers no runtime has a number and no answer for customers a price; breaks: a person reads 1 container before anyone knows, or a part runs one with no word why", () => {
+    const said = (services: ReadonlyArray<PlanService>) =>
+      productionPlan(services, "available", {}).rows.map(({ why, parts }) => why ?? parts[0]);
+    const bare = [app, files, old].map((service) => ({ ...service, line: undefined }));
+    const read = linesOn(
+      [...bare, db],
+      [
+        { service: "app", containers: "several" },
+        { service: "files", containers: "one", because: "it keeps uploads on its own disk." },
+      ],
+    );
+    expect(said(read)).toEqual([
+      "2 to 4 containers",
+      "1 container, because it keeps uploads on its own disk.",
+      "1 container",
+      "HA",
+    ]);
+    expect(linesOn(bare, undefined)).toEqual(bare);
+    expect(said(bare)).toEqual(Array(3).fill("Shared, up to 2 cores"));
+    const shapes: ReadonlyArray<PutLiveShapeChoice> = [
+      { shape: "small", title: "", figures: "" },
+      { shape: "available", title: "", figures: "" },
+    ];
+    const prices = (services: ReadonlyArray<PlanService>) =>
+      shapesSaying(shapes, "available", services, {})?.map(({ from }) => from !== undefined);
+    expect(prices(bare)).toEqual([true, false]);
+    expect(prices(read)).toEqual([true, true]);
   });
 });

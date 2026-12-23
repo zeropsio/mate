@@ -90,7 +90,7 @@ export default {
     {
       id: "plan-runtime",
       label:
-        "Put live with its services, For real customers: the app opened, HA on up to 4 containers",
+        "Put live with its services, For real customers: the app that can run several opened, its number alone",
     },
     {
       id: "plan-database-ha",
@@ -108,12 +108,29 @@ export default {
     },
     {
       id: "plan-many",
-      label: "Put live with five services: the worker made non-HA, Meilisearch has no HA",
+      label: "Put live with five services: the app runs several, jobs one with its reason, opened",
     },
     {
       id: "plan-crowded",
       label:
-        "Put live with eleven services of many kinds: runtimes, databases, a cache, a queue, search; two runtimes non-HA",
+        "Put live with eleven services of many kinds: runtimes that run several, one with its reason and one whose setup says nothing",
+    },
+    {
+      id: "plan-chosen-one",
+      label: "Put live with an app that can run several set to one container by the person",
+    },
+    { id: "plan-one", label: "Put live with an app that runs one container, its reason beside it" },
+    {
+      id: "plan-no-line",
+      label: "Put live with an app whose setup says nothing of its containers: one, and a switch",
+    },
+    {
+      id: "plan-no-line-more",
+      label: "The same app switched to more containers: what it must handle is said",
+    },
+    {
+      id: "plan-unread",
+      label: "Put live while HQ's review is read: no number and no total yet",
     },
     {
       id: "plan-max",
