@@ -16,6 +16,7 @@ import { changeWorkKey, taskWorkKey, type HqWorkAsk, type HqWorkRow } from "@t3t
 
 import { mateCrews, type CrewFaceState, type MateCrewsSeat } from "./crew/crewLineUp.ts";
 import { LANE_WORDS, WORK_CARD_WORDS, type WorkStop } from "./phaseWords.ts";
+import { carriedWords, type ReleaseCommits } from "./carriedWords.ts";
 import { stageLacksSentence, type StageLacks } from "./stageLacks.ts";
 import type { MergedGateState, MergedGateView } from "./work/mergedGate.ts";
 import { taskNotStarted } from "./work/taskWork.ts";
@@ -149,6 +150,8 @@ export type ReleaseOpens =
 export interface ReleaseWaitMark {
   readonly can: boolean;
   readonly count: number | null;
+  /** What waits where it is no change: commits pushed to `main` outside any. */
+  readonly commits?: ReleaseCommits;
 }
 
 /** The head's Release button, as the Merged gate stands: its look, its sentence, what it opens. */
@@ -167,6 +170,12 @@ export interface MateBarRelease {
 }
 
 const counted = (count: number): number | null => (count > 0 ? count : null);
+
+const commitsOf = ({
+  commits,
+}: {
+  readonly commits?: ReleaseCommits;
+}): Pick<ReleaseWaitMark, "commits"> => (commits === undefined ? {} : { commits });
 
 /**
  * The Release button for one state of the Merged gate, `view` as the gate draws it now; `null`
@@ -208,7 +217,10 @@ export function mateBarRelease(
         ...says,
         opens: gate.next === null ? { kind: "card", tag: gate.version } : card,
         // The changes it carried still wait: the count stays, the reader's where they may go again.
-        waits: gate.count === 0 ? null : { can: gate.next !== null, count: gate.count },
+        waits:
+          gate.count === 0 && gate.commits === undefined
+            ? null
+            : { can: gate.next !== null, count: counted(gate.count), ...commitsOf(gate) },
       };
     case "released": {
       // Just live for a day (the gate's own clock), and only a release that carried changes: a
@@ -241,7 +253,7 @@ export function mateBarRelease(
         look: "offered",
         ...says,
         opens: card,
-        waits: { can: true, count: counted(gate.count) },
+        waits: { can: true, count: counted(gate.count), ...commitsOf(gate) },
       };
     case "unknown":
       // Nobody can tell which merged changes Production has: a number would claim it.
@@ -997,8 +1009,8 @@ export const MATE_BAR_WORDS = {
   /** The failed word where a phone's bar has no room for the whole; its card and name say it all. */
   releaseFailedShort: "Failed",
   /** What the Release button's mark says to a screen reader, after the button's word. */
-  releaseWaits: ({ can, count }: ReleaseWaitMark) => {
-    const what = count === null ? "Merged changes" : countWords(count, "change");
+  releaseWaits: ({ can, count, commits }: ReleaseWaitMark) => {
+    const what = carriedWords(count ?? 0, commits) ?? "Merged changes";
     return can ? `${what} ready for you to release` : `${what} wait for a release by someone else`;
   },
   /** What a roll back says while it runs, and once it landed: the release it goes back to. */

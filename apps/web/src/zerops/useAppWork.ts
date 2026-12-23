@@ -12,6 +12,7 @@ import {
   type ReleaseStandingOf,
   type WorkOf,
 } from "@t3tools/client-runtime/data";
+import type { ReleaseCarried } from "@t3tools/client-runtime/zerops/carriedWords";
 import { useCallback, useMemo } from "react";
 import { Atom } from "effect/reactivity";
 import { useAccountOrgId, useDetailDemand, useProjection } from "./accountData";
@@ -19,7 +20,7 @@ import { useDetailHolds } from "./useDetailHolds";
 import { useHqAppDetail, useHqAppDetailHold } from "./useHqAppDetail";
 
 const EMPTY = Atom.make(EMPTY_APP_WORK);
-const NO_OFFERS = Atom.make<ReadonlyArray<readonly [string, number]>>([]);
+const NO_OFFERS = Atom.make<ReadonlyArray<readonly [string, ReleaseCarried]>>([]);
 const NO_FAILURES = Atom.make<ReadonlyArray<readonly [string, string]>>([]);
 const NO_NAMED_WORK = Atom.make<NamedWorkRead>({ works: new Map(), unlisted: [] });
 
@@ -36,10 +37,10 @@ export function useHeldAppWork(appId: string | null) {
 }
 
 /**
- * The applications whose next release the viewer may make now, each with how many changes it
- * carries (`releaseOffers`).
+ * The applications whose next release the viewer may make now, each with what it carries
+ * (`releaseOffers`).
  */
-export function useReleaseOffers(): ReadonlyMap<string, number> {
+export function useReleaseOffers(): ReadonlyMap<string, ReleaseCarried> {
   const offers = useProjection(releaseOffers, useAccountOrgId(), NO_OFFERS);
   return useMemo(() => new Map(offers), [offers]);
 }

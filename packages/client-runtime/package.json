@@ -873,6 +873,10 @@
       "types": "./src/zerops/projectAttention.ts",
       "default": "./src/zerops/projectAttention.ts"
     },
+    "./zerops/carriedWords": {
+      "types": "./src/zerops/carriedWords.ts",
+      "default": "./src/zerops/carriedWords.ts"
+    },
     "./zerops/stageLacks": {
       "types": "./src/zerops/stageLacks.ts",
       "default": "./src/zerops/stageLacks.ts"

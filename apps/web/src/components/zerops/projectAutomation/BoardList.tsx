@@ -975,7 +975,11 @@ function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
         ),
         sentence: undefined,
       }
-    : changePressWords("release", { tag: offer.tag, carries: offer.carries });
+    : changePressWords("release", {
+        tag: offer.tag,
+        carries: offer.carries,
+        commits: offer.commits,
+      });
   const press = (
     <Button
       onClick={(event) => {

@@ -29,6 +29,7 @@ import {
   releaseOfferWords,
 } from "../../../zerops/appOffers.ts";
 import { summarizeEnvironmentServices } from "../../../zerops/environmentSummary.ts";
+import type { ReleaseCarried, ReleaseCommits } from "../../../zerops/carriedWords.ts";
 import { RELEASE_FROM_ROOT } from "../../../zerops/release.ts";
 
 export interface ProjectReleaseRead {
@@ -56,6 +57,8 @@ export interface ProjectReleaseRead {
   readonly putLiveSays: string | null;
   /** How many changes the next release carries (HQ's `summary.changeCount`). */
   readonly count: number;
+  /** What a release HQ's gate opens carries where that is no change (HQ's `summary.total`). */
+  readonly commits?: ReleaseCommits;
   /** The release on its way to production, by its tag. */
   readonly inFlight: string | null;
   /** The version HQ suggests the next release cuts. */
@@ -209,6 +212,9 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
     putLiveSays: firstReleaseRefusal(releases?.putLive),
     merged: offer.summary.changeCount > 0 || offer.repos.some(({ changeCount }) => changeCount > 0),
     count: offer.summary.changeCount,
+    ...(offer.gate.allow && offer.summary.changeCount === 0 && offer.summary.total > 0
+      ? { commits: { count: offer.summary.total, atLeast: offer.summary.atLeast } }
+      : {}),
     inFlight: offer.inFlight,
     suggestion: offer.suggestion,
     failed,
@@ -251,25 +257,29 @@ export const releaseOfProject = {
   /** What a surface draws before an account or an organization is in view. */
 } satisfies Projection<{ readonly orgId: string; readonly appId: string }, ProjectReleaseRead>;
 
+const carriedOf = ({ count, commits }: ProjectReleaseRead): ReleaseCarried =>
+  commits === undefined ? { count } : { count, commits };
+
 /**
  * View: the organization's applications whose next release the reader may make now, each with
- * its count — offers, never waits on them. Demand: navigation (key: the organization).
+ * what it carries — offers, never waits on them. Demand: navigation (key: the organization).
  */
-export const offeredReleases: Projection<string, ReadonlyArray<readonly [string, number]>> = {
+export const offeredReleases: Projection<
+  string,
+  ReadonlyArray<readonly [string, ReleaseCarried]>
+> = {
   name: "releaseOffers",
   keyOf: (orgId) => orgId,
   derive: (read, orgId) =>
     read.members(hqAppReleasesScope(orgId)).ids.flatMap((appId) => {
       const release = releaseOf(read, orgId, appId);
-      return release.offered ? [[appId, release.count] as const] : [];
+      return release.offered ? [[appId, carriedOf(release)] as const] : [];
     }),
   equals: sameValue,
 };
 
 /** A release that waits in an application, as the menu's release mark tells it. */
-export interface ReleaseWaits {
-  /** How many changes it carries (HQ's `summary.changeCount`). */
-  readonly count: number;
+export interface ReleaseWaits extends ReleaseCarried {
   /** It waits for the application's first production, which Put live makes. */
   readonly first?: true;
 }
@@ -285,7 +295,7 @@ export interface ReleaseWaits {
  * and a Put live that would replace that production is no release waiting.
  */
 function releaseWaitsOf(release: ProjectReleaseRead): ReleaseWaits | undefined {
-  if (release.offered) return { count: release.count };
+  if (release.offered) return carriedOf(release);
   return release.firstProduction && release.putLive && release.putLiveBy === null && release.merged
     ? { count: release.count, first: true }
     : undefined;

@@ -262,7 +262,7 @@ it("WSA202: Where HQ records nothing some Production part runs, the gate says ev
   });
 });
 
-// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |     return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves, ...asks }; →     return { g: "unknown", next: release.suggestion, count, runs, halves: null, ...asks };
+// witness: packages/client-runtime/src/zerops/work/mergedGate.ts |         detail: withHalves(`${EVERYTHING_GOES} · ${someLive(gate)}`, gate.halves), →         detail: withHalves(`${EVERYTHING_GOES} · ${someLive(gate)}`, null),
 it("WSA-HALVES: HQ's words on a change merged in only some of its repositories stand in the gate's detail wherever its gate is open: beside everything merged going live, and alone on a plain open gate; breaks: an unknown Production drops \"#5 merged in web, not in api\"", () => {
   const halves = "#5 merged in web, not in api";
   expect({

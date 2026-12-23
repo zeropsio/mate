@@ -1,4 +1,3 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
 import {
   accountReadsAtom,
@@ -12,6 +11,7 @@ import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 
+import { carriedWords, type ReleaseCommits } from "@t3tools/client-runtime/zerops/carriedWords";
 import { isRecipeChange } from "@t3tools/client-runtime/zerops/projectFlow";
 
 /**
@@ -30,17 +30,21 @@ export function applicationChangeStandings<
 export interface ReleaseWaiting {
   /** How many changes the release carries (HQ's `summary.changeCount`). */
   readonly count: number;
+  /** What it carries where that is no change. */
+  readonly commits?: ReleaseCommits;
   /** It waits for the project's first production, which Put live makes. */
   readonly first?: true;
 }
 
 /** The release mark's words: what waits for production, or for the first. */
 export function releaseTagTip(release: ReleaseWaiting): string {
-  const { count } = release;
+  const { count, commits } = release;
   // Before a first production a release may carry changes outside production's setup, uncounted.
-  if (count <= 0)
+  const what = carriedWords(count, commits);
+  if (what === null)
     return release.first === true ? "Ready for the first production" : "Ready for production";
-  const waits = oneOrMany(count, "1 change waits", `${String(count)} changes wait`);
+  const alone = count > 0 ? count === 1 : commits?.count === 1 && !commits.atLeast;
+  const waits = `${what} ${alone ? "waits" : "wait"}`;
   return release.first === true ? `${waits} for the first production` : `${waits} for production`;
 }
 

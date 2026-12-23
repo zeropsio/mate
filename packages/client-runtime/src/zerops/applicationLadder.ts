@@ -4,6 +4,7 @@ import type { HqOutsideEnvironment } from "@t3tools/shared/hqEnvironment";
 import type { GroupEnvironment } from "./groupEnvironments.ts";
 import type { UnreadEnvironment } from "./hq/environments.ts";
 import { PHASE_WORDS } from "./phaseWords.ts";
+import { carriedWords, type ReleaseCommits } from "./carriedWords.ts";
 
 type LadderEnvironment = Pick<GroupEnvironment, "tier" | "sources">;
 
@@ -58,9 +59,17 @@ export interface PressContext {
   readonly services?: ReadonlyArray<string> | undefined;
   /** How many merged changes a release puts live (HQ's application work `release.carries`). */
   readonly carries?: number | undefined;
+  /** What it puts live where that is no change (`projectRelease.commits`). */
+  readonly commits?: ReleaseCommits | undefined;
   readonly gitRelease?:
     | { readonly branch: string; readonly destinations: ReadonlyArray<string> }
     | undefined;
+}
+
+/** A release that carries no change, by its commits; `undefined` where HQ counted none. */
+function commitsLive(tag: string, commits: ReleaseCommits | undefined): string | undefined {
+  const words = carriedWords(0, commits);
+  return words === null ? undefined : `Puts ${tag} on production: ${words}.`;
 }
 
 interface PressWords {
@@ -100,6 +109,7 @@ export function changePressWords(
     creates = [],
     services,
     carries,
+    commits,
     gitRelease,
   }: PressContext = {},
 ): PressWords {
@@ -185,8 +195,8 @@ export function changePressWords(
         sentence:
           services !== undefined
             ? `Puts ${tag} live: ${listWords(services)} ${oneOrMany(services.length, "gets", "get")} it.`
-            : carries === undefined
-              ? undefined
+            : carries === undefined || carries === 0
+              ? commitsLive(tag, commits)
               : `Puts ${tag} on production: ${String(carries)} merged ${oneOrMany(carries, "change", "changes")}.`,
       };
     }

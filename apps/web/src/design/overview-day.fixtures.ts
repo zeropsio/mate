@@ -213,6 +213,8 @@ interface DayProject {
   readonly changes?: ReadonlyArray<DayChange>;
   /** Changes merged and not live, which the viewer may release. */
   readonly ready?: number;
+  /** Commits pushed to `main` outside changes, which the viewer may release. */
+  readonly readyCommits?: number;
   /** Its Board's tasks, as HQ answered them. */
   readonly tasks?: ReadonlyArray<HqAppTask>;
   /** A task the viewer took that its Mate answered without a change: Mark done waits. */
@@ -524,7 +526,11 @@ export function overviewDay(
           : {
               head: "c".repeat(40),
               suggestion: "v0.5.0",
-              summary: { changeCount: project.ready, total: project.ready, atLeast: false },
+              summary: {
+                changeCount: project.ready,
+                total: project.ready + (project.readyCommits ?? 0),
+                atLeast: false,
+              },
               gate: { allow: true },
               releaser: { allow: true },
               inFlight: null,
@@ -878,6 +884,18 @@ export const ONE_PROJECT: ReadonlyArray<DayProject> = [
         minutes: 12,
       },
     ],
+  },
+];
+
+/** One project whose next release carries a commit and no change. */
+export const RELEASE_OF_COMMITS: ReadonlyArray<DayProject> = [
+  {
+    id: "bakery",
+    name: "Bakery",
+    live: "v0.1.3",
+    ready: 0,
+    readyCommits: 1,
+    mates: [{ id: "hazel", name: "Hazel", face: "amber" }],
   },
 ];
 

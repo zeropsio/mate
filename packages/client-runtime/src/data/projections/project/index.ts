@@ -40,6 +40,7 @@ import {
 } from "./stagesBeingRemoved.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
 import type { MergedGateState } from "../../../zerops/work/mergedGate.ts";
+import type { ReleaseCarried } from "../../../zerops/carriedWords.ts";
 import type { AppProduction } from "../../../zerops/phaseWords.ts";
 import { gateOfMerged } from "./mergedGate.ts";
 import {
@@ -130,10 +131,10 @@ export interface SourceDown {
 export const projectIntakeDown: Projection<HqAppKey, SourceDown | null> = intakeDownOfProject;
 /** Whether its Discord channel is down, since when and why (`project.discordDown`). */
 export const projectDiscordDown: Projection<HqAppKey, SourceDown | null> = discordDownOfProject;
-/** Each application whose next release HQ offers the reader, with its change count. */
+/** Each application whose next release HQ offers the reader, with what it carries. */
 export const releaseOffers: Projection<
   string,
-  ReadonlyArray<readonly [string, number]>
+  ReadonlyArray<readonly [string, ReleaseCarried]>
 > = offeredReleases;
 /** Each application whose release waits, its first production's included, with what waits. */
 export const releaseWaits: Projection<

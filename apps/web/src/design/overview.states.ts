@@ -9,6 +9,11 @@ export default {
     },
     { id: "day-calm", label: "A calm day: work under way, nothing waits on you", shows: "known" },
     { id: "day-one", label: "One project and one Draft to accept", shows: "known" },
+    {
+      id: "release-commits",
+      label: "One project whose next release carries a commit and no change",
+      shows: "known",
+    },
     { id: "day-new", label: "A new account with no project yet", shows: "known" },
     { id: "day-colleagues", label: "Only colleagues' projects", shows: "known" },
     {

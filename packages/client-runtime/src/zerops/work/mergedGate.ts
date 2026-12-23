@@ -11,12 +11,16 @@ import type { HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork } from "@t3tools/shared/hqWork";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 
+import { carriedWords, type ReleaseCarried, type ReleaseCommits } from "../carriedWords.ts";
+
 /** HQ's release offer for the reader, as `projectRelease` reads it. */
 export interface MergedGateRelease {
   readonly known: boolean;
   readonly offered: boolean;
   readonly refused: boolean;
   readonly count: number;
+  /** What it carries where that is no change (`projectRelease.commits`). */
+  readonly commits?: ReleaseCommits;
   readonly inFlight: string | null;
   readonly suggestion: string | null;
   readonly failed: string | null;
@@ -133,6 +137,7 @@ export type MergedGateState =
       readonly g: "unknown";
       readonly next: string | null;
       readonly count: number;
+      readonly commits?: ReleaseCommits;
       readonly runs: string | null;
       readonly halves: string | null;
     } & GateAsks)
@@ -146,6 +151,7 @@ export type MergedGateState =
       readonly g: "ready";
       readonly next: string | null;
       readonly count: number;
+      readonly commits?: ReleaseCommits;
       readonly runs: string | null;
       readonly halves: string | null;
     } & GateAsks)
@@ -176,6 +182,7 @@ export type MergedGateState =
       readonly runs: string | null;
       readonly next: string | null;
       readonly count: number;
+      readonly commits?: ReleaseCommits;
     } & GateAsks)
   /**
    * The application has no Production yet: its first release makes it. `putLive`: HQ's Put
@@ -222,6 +229,7 @@ export function mergedGateOf(
   });
   if (!release.known && work === undefined && release.failed === null) return { g: "unread" };
   const count = release.count;
+  const carried = release.commits === undefined ? { count } : { count, commits: release.commits };
   const runs = work?.live?.tag ?? null;
   const asks = asksOf(release, reader, person);
   const inFlight = release.inFlight ?? work?.release.inFlight ?? null;
@@ -232,7 +240,7 @@ export function mergedGateOf(
       version: release.failed,
       runs,
       next: release.offered ? release.suggestion : null,
-      count,
+      ...carried,
       ...asks,
     };
   if (release.hidden) return { g: "hidden", count };
@@ -258,9 +266,23 @@ export function mergedGateOf(
       break;
   }
   if (release.offered && release.fromRoot)
-    return { g: "unknown", next: release.suggestion, count, runs, halves: release.halves, ...asks };
+    return {
+      g: "unknown",
+      next: release.suggestion,
+      ...carried,
+      runs,
+      halves: release.halves,
+      ...asks,
+    };
   if (release.offered)
-    return { g: "ready", next: release.suggestion, count, runs, halves: release.halves, ...asks };
+    return {
+      g: "ready",
+      next: release.suggestion,
+      ...carried,
+      runs,
+      halves: release.halves,
+      ...asks,
+    };
   if (!release.refused || count === 0) return { g: "nothing", runs };
   const releasers = releasersOf(release)?.map(person) ?? null;
   if (releasers?.length === 0) return { g: "noReleaser", count, runs, ...asks };
@@ -578,7 +600,7 @@ function ownReleaserLine(gate: MergedGateState): ReleaseCardLine | null {
     case "ready":
       return gate.runs === null ? null : said(`Production runs ${gate.runs}`);
     case "unknown":
-      return said(EVERYTHING_GOES, `some of these ${changes(gate.count)} may be live already`);
+      return said(EVERYTHING_GOES, someLive(gate));
     case "noRelease":
       return cannot(gate.releasers, gate.says);
     case "noReleaser":
@@ -700,6 +722,20 @@ const releasePill = (next: string): MergedGatePill => ({
 
 const changes = (count: number): string => oneOrMany(count, "1 change", `${String(count)} changes`);
 
+/** A line, then what the release carries where HQ counted any. */
+const withCarried = (line: string, { count, commits }: ReleaseCarried): string => {
+  const words = carriedWords(count, commits);
+  return words === null ? line : `${line} · ${words}`;
+};
+
+/** What nobody can tell of a release that takes all of `main`. */
+const someLive = ({ count, commits }: ReleaseCarried): string => {
+  const words = carriedWords(count, commits);
+  return words === null
+    ? "some of it may be live already"
+    : `${oneOrMany(count === 0 ? (commits?.count ?? 0) : count, words, `some of these ${words}`)} may be live already`;
+};
+
 const toProduction = (runs: string | null): string | null =>
   runs === null ? null : `to Production, which runs ${runs}`;
 
@@ -790,10 +826,7 @@ export function mergedGateView(
         return nothing === null ? null : { ...nothing, ...production };
       }
       return {
-        head:
-          gate.count === 0
-            ? `${gate.version} is live`
-            : `${gate.version} is live · ${changes(gate.count)}`,
+        head: withCarried(`${gate.version} is live`, gate),
         detail: `In Production since ${clockWords(landed, "dayTime", clock)}`,
         ...production,
         tone: "ok",
@@ -806,10 +839,7 @@ export function mergedGateView(
       const next = gate.next ?? "the next version";
       return {
         head: `Ready to release ${next}`,
-        detail: withHalves(
-          `${EVERYTHING_GOES} · some of these ${changes(gate.count)} may be live already`,
-          gate.halves,
-        ),
+        detail: withHalves(`${EVERYTHING_GOES} · ${someLive(gate)}`, gate.halves),
         tone: "neutral",
         pill: releasePill(next),
         presses: [{ press: "release", label: `Release ${next}…`, primary: true }],
@@ -829,7 +859,7 @@ export function mergedGateView(
     case "ready": {
       const next = gate.next ?? "the next version";
       return {
-        head: `Ready to release ${next} · ${changes(gate.count)}`,
+        head: withCarried(`Ready to release ${next}`, gate),
         detail: gate.halves ?? toProduction(gate.runs),
         tone: "neutral",
         pill: releasePill(next),
@@ -858,7 +888,7 @@ export function mergedGateView(
       };
     case "releasing":
       return {
-        head: `${gate.version} is going to Production · ${changes(gate.count)}`,
+        head: withCarried(`${gate.version} is going to Production`, gate),
         detail:
           gate.runs === null
             ? "Production keeps its version until every step passes"
@@ -876,7 +906,7 @@ export function mergedGateView(
         detail:
           gate.next === null
             ? askedWords(gate.request, { nowMs, clock })
-            : `You can release ${gate.next} once it's fixed · ${changes(gate.count)}`,
+            : withCarried(`You can release ${gate.next} once it's fixed`, gate),
         tone: "danger",
         pill: { word: `${gate.version} failed`, tone: "danger", pulse: false, press: "log" },
         presses: [

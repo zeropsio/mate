@@ -8,6 +8,8 @@
 
 import { oneOrMany } from "@t3tools/shared/listWords";
 
+import { carriedWords } from "./carriedWords.ts";
+
 /**
  * How many changes are merged and not live — the one way it is said, on the stop's verdict, the
  * projects page, the project page and the left menu's next step — with `+` where it is only how
@@ -19,6 +21,10 @@ export function changesNotLive(count: number, atLeast: boolean, changeCount?: nu
 
 /** How many changes: `1 change`, `12 changes`, `10000+ changes` where HQ stopped counting. */
 export function changesCountWords(count: number, atLeast: boolean, changeCount?: number): string {
+  if (changeCount === 0) {
+    const commits = carriedWords(0, { count, atLeast });
+    if (commits !== null) return commits;
+  }
   if (changeCount !== undefined) {
     const changes = `${changeCount} ${oneOrMany(changeCount, "change", "changes")}`;
     const commits = `${count}${atLeast ? "+" : ""} ${count === 1 && !atLeast ? "commit" : "commits"}`;

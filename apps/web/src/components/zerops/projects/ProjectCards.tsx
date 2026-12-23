@@ -10,7 +10,7 @@
  */
 import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { countWords } from "@t3tools/shared/listWords";
+import { carriedWords } from "@t3tools/client-runtime/zerops/carriedWords";
 import { PRODUCTION_RELEASING } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
@@ -938,9 +938,8 @@ function ProjectCard<T>({
         face={<PackageIcon className="size-4" />}
         // The card is the project and its heading says ready for production: this says how much.
         text={
-          releaseCarries === undefined
-            ? "Merged changes"
-            : countWords(releaseCarries, "change", "changes")
+          (releaseCarries && carriedWords(releaseCarries.count, releaseCarries.commits)) ??
+          "Merged changes"
         }
         verb={drawn(releaseDoor) ? releaseDoor : null}
         waitKey="release"

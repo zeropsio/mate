@@ -7,7 +7,7 @@
  * Read from the release the flow offers (`useReleaseOffer`) and the card's reading of it
  * (`cardReady`). Pure: no React.
  */
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { carriedWords, type ReleaseCommits } from "@t3tools/client-runtime/zerops/carriedWords";
 import { REVIEW_RELEASE_LABEL } from "@t3tools/client-runtime/zerops/reviewVerdict";
 import {
   productionStanding,
@@ -38,17 +38,23 @@ export type NextReleaseView =
  * "2 changes ready for production": what the release carries, by HQ's one count of it
  * (`ReleaseOffer.carries`); unsaid while HQ has not said.
  */
-export function readyForProductionWords(carries: number | undefined): string {
-  if (carries === undefined) return "Changes ready for production";
-  return `${String(carries)} ${oneOrMany(carries, "change", "changes")} ready for production`;
+export function readyForProductionWords(
+  carries: number | undefined,
+  commits?: ReleaseCommits,
+): string {
+  return `${carriedWords(carries ?? 0, commits) ?? "Changes"} ready for production`;
 }
 
 /** What stands muted after the title: its commits where they are counted apart, where it is now. */
 function readyFacts(ready: CardReady | undefined, onStage: boolean | undefined): string[] {
   if (ready === undefined) return [];
-  const facts = [
-    `${String(ready.count)}${ready.atLeast ? "+" : ""} ${ready.count === 1 && !ready.atLeast ? "commit" : "commits"}`,
-  ];
+  // A release of commits alone counts them in its title.
+  const facts =
+    ready.changeCount === 0
+      ? []
+      : [
+          `${String(ready.count)}${ready.atLeast ? "+" : ""} ${ready.count === 1 && !ready.atLeast ? "commit" : "commits"}`,
+        ];
   if (ready.stage !== undefined && onStage !== undefined)
     facts.push(onStage ? `on ${ready.stage}` : `not on ${ready.stage} yet`);
   return facts;
@@ -72,6 +78,8 @@ export function nextReleaseView(input: {
     readonly failed?: string | undefined;
     /** How many changes it carries (`ReleaseOffer.carries`). */
     readonly carries?: number | undefined;
+    /** What it carries where that is no change (`ReleaseOffer.commits`). */
+    readonly commits?: ReleaseCommits | undefined;
   };
   readonly ready: CardReady | undefined;
   readonly onStage?: boolean | undefined;
@@ -94,7 +102,7 @@ export function nextReleaseView(input: {
     };
   }
   if (!release.offered) return { kind: "none" };
-  const title = readyForProductionWords(release.carries);
+  const title = readyForProductionWords(release.carries, release.commits);
   if (release.failed !== undefined) {
     const told = productionStanding(release.standing ?? {});
     const standing =

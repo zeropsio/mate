@@ -2,6 +2,7 @@ import { useProjectRelease } from "~/zerops/projectDoor";
 import { useAppWork } from "~/zerops/useAppWork";
 import { useCallback, useMemo } from "react";
 import { flowVerbKey, flowVerbLabel } from "@t3tools/client-runtime/zerops";
+import type { ReleaseCommits } from "@t3tools/client-runtime/zerops/carriedWords";
 import type { ProductionStandingInput } from "@t3tools/client-runtime/zerops/work/placeLine";
 import { useFlowVerbs } from "~/zerops/flowVerbs";
 import { usePutLiveStanding } from "~/zerops/putLive";
@@ -53,6 +54,7 @@ export function useReleaseOffer(groupId: string, standing?: ProductionStandingIn
     failed: release.failed ?? undefined,
     tag: release.suggestion ?? undefined,
     carries: release.known ? release.count : undefined,
+    commits: release.commits,
     carried,
     inFlight,
     standing,
@@ -108,6 +110,8 @@ export interface ReleaseOffer {
    * count of a release; `undefined` while HQ has not said.
    */
   readonly carries?: number | undefined;
+  /** What it puts live where that is no change (`projectRelease.commits`). */
+  readonly commits?: ReleaseCommits | undefined;
   /** The work it carries, by work key (`changeWorkKey`); `undefined` while HQ has not said. */
   readonly carried?: ReadonlySet<string> | undefined;
   /** The release tag on its way to production (`release.inFlight`); `undefined` while none is. */

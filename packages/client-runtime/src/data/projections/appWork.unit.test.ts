@@ -468,10 +468,22 @@ it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, 
   const { store, app } = navigationStore();
   const offered = () => releaseOffers.derive(readsOfState(store.state()), ORG);
   app(releaseOffer, 1);
-  expect(offered()).toEqual([[appId, 2]]);
+  expect(offered()).toEqual([[appId, { count: 2 }]]);
   app({ ...releaseOffer, gate: { allow: false, reason: "Nothing new to release." } }, 2);
   expect(offered()).toEqual([]);
   expect(readsOfState(store.state()).stream(workScope).demanded).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | ? { commits: { count: offer.summary.total, atLeast: offer.summary.atLeast } } → ? {}
+it("PJ-RELEASE-OF-COMMITS: A release HQ offers with commits and no change says how many commits it carries, and one HQ's gate refuses says none; breaks: a project's card invites to release 0 changes", () => {
+  const { store, app } = navigationStore();
+  const offered = () => releaseOffers.derive(readsOfState(store.state()), ORG);
+  const pushed = { ...releaseOffer, summary: { total: 1, changeCount: 0, atLeast: false } };
+  app(pushed, 1);
+  expect(offered()).toEqual([[appId, { count: 0, commits: { count: 1, atLeast: false } }]]);
+  app({ ...pushed, gate: { allow: false, reason: "nothing-new" } }, 2);
+  const read = projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
+  expect(read.commits).toBeUndefined();
 });
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | : (releaseOfferWords(offer) ?? null), → : offer.gate.reason,
