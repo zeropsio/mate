@@ -6,7 +6,6 @@
  * code; a failed deploy offers the service's own log around the failure. The compact run card
  * keeps its step names (`PipelineStepList`); this is the pipeline's whole account.
  */
-import { InlineDoor } from "~/components/ui/opens";
 import {
   processFailureWords,
   type ActivityProcess,
@@ -22,6 +21,7 @@ import type { JSX } from "react";
 import { cn } from "~/lib/utils";
 
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
+import { InlineButton } from "../../ui/button";
 import { EmptyState } from "../../ui/empty";
 import { StepGlyph, type StepGlyphState } from "../primitives";
 import { PipelineCalculating } from "../operation/PipelineStepList";
@@ -177,9 +177,9 @@ function FailureCause({
           )}
           {onServiceLog === undefined ? null : (
             <p className="m-0">
-              <InlineDoor onClick={onServiceLog}>
+              <InlineButton onClick={onServiceLog}>
                 Show the service's log around the failure
-              </InlineDoor>
+              </InlineButton>
             </p>
           )}
         </AlertDescription>

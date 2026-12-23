@@ -139,7 +139,7 @@ One word for each thing:
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
   running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its
-  part's mark, its name and its ↗ on a secondary button, which stands only once it has something to press. The tile opens the part beside the chat, its ↗ in a new
+  part's mark, its name and its ↗ on a secondary button. The tile opens the part beside the chat, its ↗ in a new
   tab. Running, its mark says so alone; otherwise it says how it stands in a word (Asleep, Building with its meter and
   clock, Stopped with Start, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
   **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
@@ -341,20 +341,24 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   inside `rounded-card` inside `rounded-sheet`; `rounded-full` only for a pill or a circle), three
   durations (`--duration-quick`, `--duration-base`, `--duration-slow`) with `ease-out-strong` for
   what arrives and `ease-in-out-strong` for a paired enter and leave.
-- **One press on a surface stands out; the quiet ones have no edge.** A box around every word makes each as
-  loud as the next. `primary` and `secondary` have a ground or an edge; `ghost` and `InlineButton` `tone="act"`
-  are words in the full ink that light under the pointer, their words on the column's own edge.
-  A sign says what opens: `FoldButton`/`InlineFold` turn a ⌄ over for more of the same
-  screen, `DoorButton`/`InlineDoor` end in › (a page or panel of Mate), ↗ (out of Mate) or ⌄ (over this
-  page), or start with ‹ (back). A row of a list or a conversation says by the › or ⌄ at its end that it
-  opens; a title or a name that opens what it names has its › right behind it at rest, never only on hover
-  (`NameDoor`, `OpensSign`); a name or an address inside a sentence is blue and underlined (`InlineButton`).
-  A Mate's row in the menu holds no press its page has.
-  What is no press has no edge: people press a boxed word.
-- A row that waits on the person carries its verb as a `Button` at its end; the state's words alone
-  ("Ready to accept") are read as a note.
+- **Plain ink is never a press.** People who see a screen for the first time pass over plain words as a note,
+  so a press is on a ground, or a blue word, or a grey word with a sign, and nothing else looks like one of
+  them: no blue fact, no boxed note.
+  - On a ground stands a verb by itself: in a head, a card's foot, a row's end, an empty place. `primary` once
+    on a surface, `secondary` for the rest; past two, the rest go under ⋯.
+  - Blue is a press that belongs to the text or the list it stands in: an act or a link in a sentence or at its
+    end, an address, a list's "+ Add …". It has no underline at rest.
+  - Grey is the page's own structure only: a fold, a way back, more of a list. It always has its sign.
+- **A sign says what comes of a press**, one on a press, in the ink of its words: words ⌄ unfold or drop right
+  here (`FoldButton`, `InlineFold`), ‹ words go back, words ↗ leave Mate, always. A › ends a row that opens
+  (`OpensSign`), in the rows' end column: never behind a name, a blue word or beside a button.
+- A press starts on its column with its first letter; its hover ground hangs outside. A card or a row that
+  opens is one press. A row that waits on the person carries its verb as a `Button` at its end: the state's
+  words alone ("Ready to accept") are read as a note. The menu's own presses are quiet words, and a Mate's
+  row there holds no press its page has.
 - An action is a `Button`: `primary` for the one next step, `secondary` beside it, `ghost` for
-  a quieter act, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production. Buttons are rectangles, except `shape="round"`: the round icon press (the composer's send)
+  quiet tools drawn by an icon, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production, `link` inside
+  text. Buttons are rectangles, except `shape="round"`: the round icon press (the composer's send)
   and the pill press (a quiet choice under a name, like Shuffle; the app bar's, `size="bar"`, as tall
   as the place switch). A word that acts inside a sentence
   is `InlineButton`; a name that opens what it names is its `plain` tone. A list's row is `Row`,

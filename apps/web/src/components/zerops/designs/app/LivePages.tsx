@@ -13,6 +13,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { boxAt, type ElementBox } from "@t3tools/shared/design/io/elementBoxes";
 import { failureWords } from "@t3tools/shared/failureWords";
 import {
+  ArrowUpRightIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   CameraIcon,
@@ -37,7 +38,6 @@ import { useFrameRefusal } from "~/zerops/useFrameRefusal";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
-import { DoorButton } from "~/components/ui/opens";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
@@ -430,13 +430,14 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
               </Button>
             )}
             {refusal === undefined || url === null ? null : (
-              <DoorButton
+              <Button
                 render={<a href={url} rel="noreferrer" target="_blank" />}
                 size="2xs"
-                to="away"
+                variant="ghost"
               >
                 Open in a new tab
-              </DoorButton>
+                <ArrowUpRightIcon aria-hidden="true" />
+              </Button>
             )}
           </>
         ) : null}
@@ -508,9 +509,10 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         {!active || url === null ? null : (
           // A sign-in inside the canvas does not stick (its cookies need a tab): the press says so
           // in its own words, where the person looks, and leads out to the tab.
-          <DoorButton onClick={() => app.openSite(url)} size="2xs" to="away">
+          <Button onClick={() => app.openSite(url)} size="2xs" variant="ghost">
             Sign in in a tab
-          </DoorButton>
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
         )}
         {active && mayEdit ? (
           <Button

@@ -1,20 +1,19 @@
-import { DoorButton } from "~/components/ui/opens";
+import { FoldButton } from "~/components/ui/opens";
 
 import { definePlayground, jsxElement } from "../kitPlayground";
 
 export default definePlayground({
   section: "opens",
-  name: "Folds and doors",
-  imports:
-    'import { DoorButton, FoldButton, InlineDoor, InlineFold } from "~/components/ui/opens";',
+  name: "Folds",
+  imports: 'import { FoldButton, InlineFold, OpensSign } from "~/components/ui/opens";',
   controls: {
-    to: { kind: "enum", options: ["page", "away", "pop", "back"], note: "where it leads" },
+    open: { kind: "boolean", note: "turns the ⌄ over" },
   },
-  initial: { to: "page" },
-  render: ({ to }) => <DoorButton to={to}>Open repository</DoorButton>,
-  jsx: ({ to }) => jsxElement("DoorButton", { to }, "Open repository"),
+  initial: { open: false },
+  render: ({ open }) => <FoldButton open={open}>More settings</FoldButton>,
+  jsx: ({ open }) => jsxElement("FoldButton", { open }, "More settings"),
   usage: {
-    do: ["Fold more of the same screen with FoldButton.", "Lead elsewhere with DoorButton."],
-    dont: ["Put an act in either: a sign promises that something opens."],
+    do: ["Fold more of the same screen with FoldButton.", "End a row that opens in OpensSign."],
+    dont: ["Put an act in a fold: its sign promises more of the same screen."],
   },
 });

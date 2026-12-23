@@ -58,13 +58,7 @@ export function MatesView(props: MatesViewProps) {
               <Failure
                 size="line"
                 cause={props.cause}
-                action={
-                  props.retry && (
-                    <InlineButton tone="act" onClick={props.retry}>
-                      Try again
-                    </InlineButton>
-                  )
-                }
+                action={props.retry && <InlineButton onClick={props.retry}>Try again</InlineButton>}
               />
               {props.add && <MateGrid>{props.add}</MateGrid>}
             </>

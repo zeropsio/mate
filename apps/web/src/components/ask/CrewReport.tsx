@@ -13,7 +13,6 @@
  * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
  * and in the group's unfolded list. Reports recorded as text keep their original words.
  */
-import { DoorButton, InlineFold } from "~/components/ui/opens";
 import { useHourClock } from "../../hooks/useHourClock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
@@ -38,7 +37,8 @@ import { useRowHeightSteps } from "../chat/useRowHeightSteps";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { useTimelineRowReading } from "../chat/timelineRowReads";
-import { NameDoor } from "../ui/opens";
+import { Button, InlineButton } from "../ui/button";
+import { InlineFold } from "../ui/opens";
 import { Dot, type DotTone } from "../ui/dot";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
@@ -261,9 +261,9 @@ export function CrewReportView({
         end={
           onOpen === undefined ? null : (
             // The way on, after what it reports: the run in the Crew tab.
-            <DoorButton className="@max-md:flex-1" onClick={onOpen} size="md">
+            <Button className="@max-md:flex-1" onClick={onOpen} size="md" variant="secondary">
               Open crew run
-            </DoorButton>
+            </Button>
           )
         }
         mark={<AskGlyph kind="crew" />}
@@ -384,7 +384,9 @@ export function CrewReportGroups({
                         {chat === null || onOpenChat === undefined ? (
                           holder.name
                         ) : (
-                          <NameDoor onClick={() => onOpenChat(chat)}>{holder.name}</NameDoor>
+                          <InlineButton onClick={() => onOpenChat(chat)} tone="plain">
+                            {holder.name}
+                          </InlineButton>
                         )}
                       </Text>
                     </span>

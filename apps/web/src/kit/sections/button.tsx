@@ -31,6 +31,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   inverting: true,
   affirming: true,
   destructive: true,
+  link: true,
   "destructive-ghost": true,
   sidebar: true,
   send: true,
@@ -294,10 +295,10 @@ function ButtonSpecimens() {
             </div>
           </Specimen>
           <Specimen
-            label='variant="ghost" render={<a href="#button" />}'
-            note="A link that is a press"
+            label='variant="link" render={<a href="#button" />}'
+            note="A link drawn as a press"
           >
-            <Button render={<a href="#button" />} variant="ghost">
+            <Button render={<a href="#button" />} variant="link">
               A link that looks like a button
             </Button>
           </Specimen>
@@ -339,7 +340,7 @@ export default defineKitSection({
   id: "button",
   title: "Button",
   purpose:
-    "The one action: primary for the single next step, secondary beside it, ghost for quiet tools, destructive only for what deletes; send in the composer's ink, scrim on a picture's stage, warning for a count that opens what waits, bare around a picture or tile. A rectangle on the control radius; md by default, sm in dense rows, lg for a page's one hero action.",
+    "The one action: primary for the single next step, secondary beside it, ghost for quiet tools, destructive only for what deletes, link inside text; send in the composer's ink, scrim on a picture's stage, warning for a count that opens what waits, bare around a picture or tile. A rectangle on the control radius; md by default, sm in dense rows, lg for a page's one hero action.",
   group: "Chosen",
   kind: "Actions",
   source: "apps/web/src/components/ui/button.tsx",

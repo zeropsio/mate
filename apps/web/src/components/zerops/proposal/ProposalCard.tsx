@@ -8,7 +8,6 @@
  * approved domain says how far it is from answering, and opens the project's addresses. Nothing
  * ran before the person approved it. Props only: the container carries out the approval.
  */
-import { InlineFold, InlineDoor } from "~/components/ui/opens";
 import { askedMateNames, type ZeropsProposal } from "@t3tools/client-runtime/zerops/model";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { CheckIcon, ChevronRightIcon, CircleAlertIcon } from "lucide-react";
@@ -21,7 +20,8 @@ import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { MateMark } from "../../MateMark";
 import { DnsRecords } from "../addresses/DnsRecords";
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
+import { InlineFold } from "../../ui/opens";
 import { Card } from "../../ui/card";
 import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { Spinner } from "../../ui/spinner";
@@ -224,14 +224,14 @@ export function ProposalCard(props: ProposalCardProps) {
     ) : stage === "done" && props.onOpenRecipient !== undefined ? (
       // Its line once told: the way on is a link in it.
       proposal.kind === "mate.message" ? (
-        <InlineDoor onClick={props.onOpenRecipient}>
+        <InlineButton onClick={props.onOpenRecipient}>
           Open {props.recipient?.name ?? proposal.params.to.mateName}
-        </InlineDoor>
+        </InlineButton>
       ) : proposal.kind === "chief.message" ? (
-        <InlineDoor onClick={props.onOpenRecipient}>Open Chief</InlineDoor>
+        <InlineButton onClick={props.onOpenRecipient}>Open Chief</InlineButton>
       ) : undefined
     ) : proposal.kind === "domain.add" && decided && props.onOpenAddresses !== undefined ? (
-      <InlineDoor onClick={props.onOpenAddresses}>Open addresses</InlineDoor>
+      <InlineButton onClick={props.onOpenAddresses}>Open addresses</InlineButton>
     ) : undefined;
   // What exactly it would do: unfolded under its head while it waits on the reader, gone once decided.
   const body = proposalBody({
@@ -425,7 +425,7 @@ function PeerAskWords({
       </Card>
       {folds ? (
         <Text className="flex min-w-0" render={<div />} variant="voice">
-          <InlineFold aria-expanded={expanded} onClick={() => setExpanded((shown) => !shown)}>
+          <InlineFold onClick={() => setExpanded((shown) => !shown)} open={expanded}>
             {expanded ? "Show less" : "Show more"}
           </InlineFold>
         </Text>

@@ -5,14 +5,14 @@
  * steps; live, what shipped. What the card has no shape of its own for (values production lacks,
  * a refusal, a release that stopped) stands in the sheet's own words and presses.
  */
-import { DoorButton, InlineFold, InlineDoor } from "~/components/ui/opens";
 import type { ReleaseCardLine } from "@t3tools/client-runtime/zerops/work/mergedGate";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
-import { SettingsIcon } from "lucide-react";
+import { ChevronRightIcon, SettingsIcon } from "lucide-react";
 import { createContext, use, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { Button } from "~/components/ui/button";
+import { Button, InlineButton } from "~/components/ui/button";
+import { InlineFold } from "~/components/ui/opens";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { Dot } from "~/components/ui/dot";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -228,7 +228,7 @@ export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) 
   return (
     <Text data-release-where="" render={<p />} variant="remark">
       {RELEASE_CARD_WORDS.where}{" "}
-      <InlineDoor onClick={onAccess}>{RELEASE_CARD_WORDS.access}</InlineDoor>
+      <InlineButton onClick={onAccess}>{RELEASE_CARD_WORDS.access}</InlineButton>
     </Text>
   );
 }
@@ -237,7 +237,10 @@ export function ReleasersWhere({ onAccess }: { readonly onAccess: () => void }) 
 export function ReleaseCardAll({ onAll }: { readonly onAll: () => void }) {
   return (
     <div className="grid shrink-0 p-1.5">
-      <DoorButton onClick={onAll}>{RELEASE_CARD_WORDS.all}</DoorButton>
+      <Button onClick={onAll} variant="ghost">
+        {RELEASE_CARD_WORDS.all}
+        <ChevronRightIcon aria-hidden="true" />
+      </Button>
     </div>
   );
 }

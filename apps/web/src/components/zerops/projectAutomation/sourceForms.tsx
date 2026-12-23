@@ -346,9 +346,7 @@ export function AppChannelView({
           {form.invite === null ? null : (
             <p className="text-caption text-foreground">
               {form.invite}{" "}
-              <InlineButton tone="act" onClick={() => choices?.again()}>
-                Check again
-              </InlineButton>
+              <InlineButton onClick={() => choices?.again()}>Check again</InlineButton>
             </p>
           )}
           <form
@@ -373,9 +371,10 @@ export function AppChannelView({
           {typing ? (
             <Text render={<p />} variant="note">
               Or{" "}
-              <InlineButton onClick={() => setTyping(false)} tone="act">
-                Choose from the bot's channels
+              <InlineButton onClick={() => setTyping(false)}>
+                choose from the bot's channels
               </InlineButton>
+              .
             </Text>
           ) : null}
         </div>
@@ -424,9 +423,7 @@ export function AppChannelView({
           </form>
           <Text render={<p />} variant="note">
             Not listed? Invite the bot to it, or{" "}
-            <InlineButton onClick={() => setTyping(true)} tone="act">
-              Type its ID
-            </InlineButton>
+            <InlineButton onClick={() => setTyping(true)}>type its ID</InlineButton>.
           </Text>
         </div>
       )}

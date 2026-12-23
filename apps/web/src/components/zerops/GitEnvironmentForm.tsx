@@ -1,3 +1,4 @@
+import { ArrowUpRightIcon } from "lucide-react";
 import { deriveEnvironmentName } from "@t3tools/shared/hqEnvironment";
 import {
   tokenExpiryLabel,
@@ -6,7 +7,6 @@ import {
 } from "@t3tools/shared/hqChanges";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { GitEnvironmentSetup } from "~/zerops/setUpEnvironment";
-import { DoorButton } from "~/components/ui/opens";
 import { Button } from "../ui/button";
 import {
   DialogDescription,
@@ -248,16 +248,17 @@ export function GitEnvironmentForm({
                   Create a fine-grained token on GitHub for {repository.guide.repository} only. The
                   link fills in the name, owner, expiry and permissions.
                 </p>
-                <DoorButton
+                <Button
                   className="-ms-2.5"
                   render={
                     <a href={repository.guide.tokenUrl} rel="noopener noreferrer" target="_blank" />
                   }
                   size="sm"
-                  to="away"
+                  variant="link"
                 >
                   Create the token on GitHub
-                </DoorButton>
+                  <ArrowUpRightIcon aria-hidden="true" />
+                </Button>
                 <p className="text-body">
                   On GitHub, under Repository access choose Only select repositories and pick{" "}
                   {repository.guide.repository} — the link cannot do it for you.
@@ -283,18 +284,19 @@ export function GitEnvironmentForm({
                   {repository.guide.hostLabel}’s settings; other hosts may use different permission
                   names.
                 </p>
-                <DoorButton
+                <Button
                   className="-ms-2.5"
                   render={
                     <a href={repository.guide.tokenUrl} rel="noopener noreferrer" target="_blank" />
                   }
                   size="sm"
-                  to="away"
+                  variant="link"
                 >
                   {repository.guide.host === "unknown"
                     ? "Open likely token settings"
                     : `Create ${repository.guide.hostLabel} token`}
-                </DoorButton>
+                  <ArrowUpRightIcon aria-hidden="true" />
+                </Button>
               </>
             )}
             <Label htmlFor={`${id}-token`}>Token</Label>
@@ -472,10 +474,9 @@ export function GitEnvironmentForm({
           {pending === "add" ? "Close" : "Cancel"}
         </Button>
         {step !== "repository" || onBack ? (
-          <DoorButton
-            to="back"
-            size="md"
+          <Button
             type="button"
+            variant="secondary"
             disabled={busy}
             onClick={() => {
               setToken("");
@@ -485,7 +486,7 @@ export function GitEnvironmentForm({
             }}
           >
             Back
-          </DoorButton>
+          </Button>
         ) : null}
         <Button
           type="submit"

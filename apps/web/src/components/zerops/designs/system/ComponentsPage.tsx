@@ -10,6 +10,7 @@ import type { DesignPart } from "@t3tools/shared/design/model";
 import { INSTANCE_PREFIX, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
+  ChevronDownIcon,
   ComponentIcon,
   DownloadIcon,
   EllipsisIcon,
@@ -35,7 +36,6 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "~/components/ui/menu";
-import { DoorButton } from "~/components/ui/opens";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -450,19 +450,20 @@ function NoComponents(props: {
             )}
           </span>
           <Menu>
-            <MenuTrigger render={<DoorButton size="xs" to="pop" />}>
+            <MenuTrigger render={<Button size="xs" variant="ghost" />}>
               <LibraryBigIcon aria-hidden />
               {libraryWords}
+              <ChevronDownIcon aria-hidden />
             </MenuTrigger>
             <MenuPopup align="start">
               <LibraryMenuItems />
             </MenuPopup>
           </Menu>
           {ask === undefined ? null : (
-            <DoorButton onClick={props.onBring} size="xs" to="pop">
+            <Button onClick={props.onBring} size="xs" variant="ghost">
               <DownloadIcon aria-hidden />
               Bring in from the app
-            </DoorButton>
+            </Button>
           )}
         </div>
       ) : null}

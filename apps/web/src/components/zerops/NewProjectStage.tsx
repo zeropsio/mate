@@ -3,8 +3,7 @@
  * its location and access folded to two lines. `/zerops/new` opens on it (`ZeropsNewProjectPage`);
  * an account's first run meets the Mate before it (`FirstRunView`).
  */
-import { DoorButton } from "~/components/ui/opens";
-import { DicesIcon, PencilIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, DicesIcon, PencilIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -148,9 +147,10 @@ export function NewProjectStage({ input, noMate, opensAt, onClose }: NewProjectS
               <Text className="m-0" render={<p />} variant="description">
                 You can still open any project you've been added to.
               </Text>
-              <DoorButton onClick={closed.browse} size="sm" type="button">
+              <Button onClick={closed.browse} size="sm" type="button" variant="link">
                 Browse projects
-              </DoorButton>
+                <ArrowRightIcon aria-hidden />
+              </Button>
             </div>
           </div>
         ) : editing ? (

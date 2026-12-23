@@ -52,7 +52,8 @@ import type { DraftlessName } from "@t3tools/client-runtime/zerops/work/workTitl
 import {
   ChevronDownIcon,
   ChevronRightIcon,
-  ChevronUpIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   CircleDashedIcon,
   EllipsisIcon,
   QuoteIcon,
@@ -72,7 +73,6 @@ import {
 } from "react";
 
 import { Button } from "~/components/ui/button";
-import { DoorButton, OpensSign } from "~/components/ui/opens";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
@@ -519,7 +519,6 @@ function HeadPress({
       >
         {align === "start" ? <span className="flex h-6 shrink-0 items-center">{seat}</span> : seat}
         {children}
-        <OpensSign className={align === "start" ? "mt-1 -ms-1" : "-ms-1"} />
       </span>
     </Button>
   );
@@ -672,7 +671,7 @@ function MinimisedCard({
           number={number}
           onOpen={onOpen}
         >
-          <Text className="min-w-0" truncate variant="heading">
+          <Text className="min-w-0 flex-1" truncate variant="heading">
             <HeadTitle
               arrival={arrival}
               knownBy={knownBy}
@@ -787,7 +786,7 @@ function ExpandPress({ onExpand }: { readonly onExpand: () => void }) {
           />
         }
       >
-        <ChevronDownIcon />
+        <ChevronsUpDownIcon />
       </TooltipTrigger>
       <TooltipPopup>{CHANGE_CARD_WORDS.expand}</TooltipPopup>
     </Tooltip>
@@ -831,7 +830,7 @@ function EndedCrewTask({
           <StopGlyph label={word} stop={PASSED_STOP} tone="muted" />
         )}
         <HeadPress align="center" number={number} onOpen={onOpen}>
-          <Text className="min-w-0" truncate variant="heading">
+          <Text className="min-w-0 flex-1" truncate variant="heading">
             {title}
           </Text>
         </HeadPress>
@@ -899,7 +898,7 @@ export function EndedChangeCard({
       <div className="flex min-w-0 items-center gap-2 px-3 py-2.5 sm:px-4">
         <StopGlyph ended={stop === undefined} label={word} stop={stop ?? 0} />
         <HeadPress align="center" number={number} onOpen={onOpen}>
-          <Text className="min-w-0" truncate variant="heading">
+          <Text className="min-w-0 flex-1" truncate variant="heading">
             {title}
           </Text>
         </HeadPress>
@@ -967,15 +966,14 @@ function StatusLine({
       <StatusWords {...status} />
       {/* Each opens its own Draft. */}
       {status.drafts?.map(({ number, title }) => (
-        <DoorButton
-          className="max-w-full min-w-0"
-          key={number}
-          onClick={() => onRelated?.(number)}
-          size="xs"
-        >
-          <span className="text-muted-foreground tabular-nums">{`#${String(number)}`}</span>
-          {title === undefined ? null : <span className="min-w-0 truncate">{title}</span>}
-        </DoorButton>
+        <Button key={number} onClick={() => onRelated?.(number)} variant="bare">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Chip form="change">{`#${String(number)}`}</Chip>
+            {title === undefined ? null : (
+              <span className="min-w-0 truncate text-foreground">{title}</span>
+            )}
+          </span>
+        </Button>
       ))}
     </Text>
   );
@@ -1160,7 +1158,7 @@ function OpenCard({
                     />
                   }
                 >
-                  <ChevronUpIcon />
+                  <ChevronsDownUpIcon />
                 </TooltipTrigger>
                 <TooltipPopup>{CHANGE_CARD_WORDS.minimise}</TooltipPopup>
               </Tooltip>

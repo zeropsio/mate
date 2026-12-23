@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import type { ProviderDriverKind, ServerProviderModel } from "@t3tools/contracts";
 import type { CustomModelDefinition } from "@t3tools/shared/model";
 
+import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -274,7 +275,7 @@ export function CustomModelEditor({
               type="button"
               size="sm"
               variant="ghost"
-              className="self-start"
+              className="-ml-2 self-start"
               onClick={() =>
                 updateDescriptor(descriptor.key, {
                   choices: [...descriptor.choices, emptyEditorChoice()],
@@ -356,6 +357,7 @@ export function CustomModelEditor({
                   type="button"
                   size="sm"
                   variant="ghost"
+                  className={cn("-ml-2 first:ml-0")}
                   onClick={() => addDescriptor(descriptorFromPreset(preset))}
                 >
                   <PlusIcon />

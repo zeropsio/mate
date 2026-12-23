@@ -668,9 +668,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       ) : (
         <>
           Its work didn't load.
-          <InlineButton tone="act" onClick={readUnread}>
-            Try again
-          </InlineButton>
+          <InlineButton onClick={readUnread}>Try again</InlineButton>
         </>
       )}
     </Text>

@@ -15,13 +15,12 @@ import type {
   ProcessReader,
   ReleaseProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronRightIcon } from "lucide-react";
 import { use, useId, type ReactNode } from "react";
 
 import { AskCard, AskFooter } from "../../ask/AskCard";
 import { ConversationWatchContext } from "../../chat/conversationWatch";
-import { Button } from "../../ui/button";
-import { InlineDoor } from "../../ui/opens";
+import { Button, InlineButton } from "../../ui/button";
 import { Meter } from "../../ui/meter";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace } from "../primitives";
@@ -132,9 +131,10 @@ export function ReleaseOfferAskCard(props: ReleaseOfferAskCardProps) {
               </span>
               {props.changes === 0 ? null : (
                 <Tipped tip={RELEASE_OFFER_WORDS.carriesTip}>
-                  <InlineDoor onClick={props.onReview}>
+                  <InlineButton onClick={props.onReview} tone="muted">
                     {RELEASE_OFFER_WORDS.carries(props.changes)}
-                  </InlineDoor>
+                    <ChevronRightIcon aria-hidden="true" />
+                  </InlineButton>
                 </Tipped>
               )}
             </span>

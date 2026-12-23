@@ -2,12 +2,11 @@ import { projectOffers } from "@t3tools/client-runtime/data";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
 import { UNREAD_REPOSITORIES } from "~/zerops/projectDoor";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FolderXIcon } from "lucide-react";
+import { ChevronLeftIcon, FolderXIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { DoorButton } from "~/components/ui/opens";
+import { Button, InlineButton } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { ZeropsHostedFrame } from "~/components/zerops/landing/ZeropsHostedFrame";
@@ -100,14 +99,15 @@ function ProjectSettings({
         ) : null
       ) : (
         // A part of the project opens under the pill as its own page; its way back is the project.
-        <DoorButton
+        <InlineButton
           className="justify-self-start"
           data-zerops-surface="project-back"
           render={<Link params={{ groupId }} to="/group/$groupId/settings" />}
-          to="back"
+          tone="muted"
         >
+          <ChevronLeftIcon aria-hidden="true" />
           {groupName ?? "Project"}
-        </DoorButton>
+        </InlineButton>
       )}
       {tab === "overview" ? (
         <>

@@ -10,8 +10,8 @@ import { cn } from "~/lib/utils";
 
 /**
  * The one action. `primary` is the single next step on a surface (blue acts), `secondary` sits
- * beside it, `ghost` a quieter one, its word in the full ink, lit under the pointer. `destructive` only deletes, stops or acts on Production,
- * `sidebar` is a ghost on the menu's own ground, `send` the composer's
+ * beside it, `ghost` is a quiet tool, `destructive` only deletes, stops or acts on Production,
+ * `link` reads as a word, `sidebar` is a ghost on the menu's own ground, `send` the composer's
  * message-action ink, `scrim` a ghost on a picture's dark stage, `warning` a count that opens what
  * waits, `news` the app's own news on the menu, `bare` a press whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
@@ -89,7 +89,7 @@ const controlVariants = cva(
         outline:
           "[--control-icon-color:var(--contrast-muted-foreground)] border-foreground/12 bg-transparent text-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-item-hover",
         /**
-         * A quieter press: under the pointer it lights on the item's hover ground (`bg-item-hover`), a
+         * A quiet tool: under the pointer it lights on the item's hover ground (`bg-item-hover`), a
          * step of the ink over whatever it stands on, so it shows alike on a page, a card, a well
          * and a menu; as a menu's trigger it keeps that ground while its popup is open.
          */
@@ -103,6 +103,7 @@ const controlVariants = cva(
           "[--control-icon-color:currentColor] border-transparent font-normal text-muted-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground",
         destructive:
           "border-destructive bg-destructive text-primary-foreground shadow-xs shadow-destructive/24 not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-destructive/90",
+        link: "border-transparent text-primary underline-offset-4 [:hover,[data-pressed]]:underline",
         /**
          * A ghost on the menu: under the pointer or while its popup is open, a step of the menu's ink
          * over whatever it stands on, so a row's verb still shows on the row's own hover ground.
@@ -207,13 +208,8 @@ const inlineButtonVariants = cva(
     defaultVariants: { tone: "default" },
     variants: {
       tone: {
-        /** A name or an address inside a sentence that leads there, underlined as links are. */
-        default: "text-primary underline decoration-primary/30 hover:decoration-primary",
-        /**
-         * A press in a line of text (Try again, Details, Open): the full ink in a quieter line, on
-         * the item's hover ground under the pointer.
-         */
-        act: "-mx-1 -my-0.5 rounded-mark px-1 py-0.5 text-foreground hover:bg-item-hover hover:no-underline",
+        /** An action word in a line of text: blue acts. */
+        default: "text-primary",
         muted: "text-muted-foreground hover:text-foreground",
         /** A name that opens what it names (a file, a release, a run): the text's own ink. */
         plain: "text-foreground",
@@ -226,8 +222,7 @@ const inlineButtonVariants = cva(
          */
         token:
           "inline rounded-mark bg-foreground/6 px-1 whitespace-normal text-foreground box-decoration-clone hover:bg-foreground/10 hover:no-underline [&_svg]:inline [&_svg]:size-[1em] [&_svg]:align-[-0.14em]",
-        destructive:
-          "-mx-1 -my-0.5 rounded-mark px-1 py-0.5 text-destructive-foreground hover:bg-destructive/8 hover:no-underline",
+        destructive: "text-destructive/80 hover:text-destructive",
         /** Opens a menu from inside a sentence; the dotted underline marks it as a choice. */
         picker:
           "gap-1.5 text-foreground underline decoration-foreground/30 decoration-dotted decoration-from-font underline-offset-4 hover:decoration-foreground hover:decoration-solid data-popup-open:decoration-foreground data-popup-open:decoration-solid",
@@ -237,8 +232,8 @@ const inlineButtonVariants = cva(
 );
 
 /**
- * A press inside a sentence: it keeps the size of the text around it. `act` is in the
- * full ink; `default` is a name or an address that leads there. A press that stands on its own is a Button.
+ * A word that acts inside a sentence: it keeps the size of the text around it, is blue, and
+ * underlines on hover. A press that stands on its own is a Button.
  * An icon in it (the arrow that says a link leaves, a file's glyph before its path) is the size of
  * the words, 12 px in a caption and 14 px in body text: it names no size of its own.
  */

@@ -17,6 +17,7 @@ import type { TurnService } from "@t3tools/client-runtime/zerops/changeSites";
 import { Atom } from "effect/reactivity";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { ArrowUpRightIcon } from "lucide-react";
 import {
   use,
   useContext,
@@ -69,8 +70,7 @@ import { useTurnThread } from "../zerops/designs/app/turnThread";
 
 /** No files written, no pages looked at. */
 const NO_PATHS: ReadonlyArray<string> = [];
-import { Button } from "~/components/ui/button";
-import { InlineDoor } from "~/components/ui/opens";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Separator } from "~/components/ui/separator";
@@ -114,16 +114,16 @@ function OpenLink({
   if (address.href === undefined) return null;
   return (
     <>
-      {separated ? " " : null}
-      <InlineDoor
+      {separated ? " · " : null}
+      <InlineButton
         aria-label={`Open ${row.title}`}
         render={
           <ServiceBrowserLink href={url} rel="noreferrer" showIndicator={false} target="_blank" />
         }
-        to="away"
       >
         Open
-      </InlineDoor>
+        <ArrowUpRightIcon aria-hidden="true" className="ms-0.5" />
+      </InlineButton>
     </>
   );
 }

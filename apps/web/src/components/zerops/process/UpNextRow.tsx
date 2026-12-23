@@ -8,7 +8,6 @@ import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
 import { useMemo } from "react";
 
 import { InlineButton } from "~/components/ui/button";
-import { OpensSign } from "~/components/ui/opens";
 import { Card } from "~/components/ui/card";
 import { StopGlyph } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -31,7 +30,6 @@ function Title({
         <span className="grid min-w-0 grid-cols-[minmax(0,auto)]">
           <InlineButton className="min-w-0" onClick={onOpen} tone="plain">
             {words}
-            <OpensSign className="self-center" />
           </InlineButton>
         </span>
       )}

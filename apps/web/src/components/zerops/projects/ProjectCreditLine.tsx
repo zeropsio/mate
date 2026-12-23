@@ -5,6 +5,7 @@
  * Zerops. Amber while away, red once stopped or within the Zerops GUI's own hours. Nothing while
  * all is well, and nothing to anyone but the organization's owners and admins (`mayReadBilling`).
  */
+import { ArrowUpRightIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { listedProjectAtom, projectsCreditAtom } from "@t3tools/client-runtime/data";
 import { Atom } from "effect/reactivity";
@@ -15,7 +16,7 @@ import { useAccountDataOptional } from "~/zerops/accountData";
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 
-import { InlineDoor } from "../../ui/opens";
+import { InlineButton } from "../../ui/button";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
@@ -50,12 +51,10 @@ export function ProjectCreditLine({
     >
       {project?.name ?? "A project"} {stop.sentence}{" "}
       {!stop.topUp ? null : addCredit && orgId !== null ? (
-        <InlineDoor
-          render={<a href={hqCreditUrl(orgId)} rel="noreferrer" target="_blank" />}
-          to="away"
-        >
+        <InlineButton render={<a href={hqCreditUrl(orgId)} rel="noreferrer" target="_blank" />}>
           Top up in HQ
-        </InlineDoor>
+          <ArrowUpRightIcon aria-hidden="true" />
+        </InlineButton>
       ) : (
         "Ask an owner to top up."
       )}

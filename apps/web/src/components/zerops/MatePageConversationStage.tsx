@@ -1,4 +1,3 @@
-import { DoorButton } from "~/components/ui/opens";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { Link } from "@tanstack/react-router";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
@@ -45,9 +44,9 @@ export function MatePageConversationStage({
   held = false,
 }: MatePageConversationStageProps) {
   const projects = (
-    <DoorButton render={<Link to="/zerops" />} size="md">
+    <Button render={<Link to="/zerops" />} size="md" variant="ghost">
       Go to projects
-    </DoorButton>
+    </Button>
   );
   if (opening.kind === "failed" || opening.kind === "waiting-for-operator") {
     const failed = opening.kind === "failed";

@@ -1,10 +1,10 @@
-import { DoorButton, FoldButton } from "~/components/ui/opens";
 import { useProjectActivityRead } from "~/zerops/activity/useProjectActivity";
 import { useState } from "react";
 import { deployLogProcess, type DeployLogTarget } from "@t3tools/client-runtime/zerops/hq";
 import { useDeployLog } from "~/zerops/activity/useDeployLog";
 import { useOpenPipeline } from "~/zerops/pipelineSearch";
-import { InlineButton } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
+import { FoldButton } from "../ui/opens";
 import { ZeropsBuildLog } from "./ZeropsBuildLog";
 import { PipelineCalculating, PipelineStepList } from "./operation/PipelineStepList";
 import { Text } from "~/components/ui/text";
@@ -31,9 +31,9 @@ export function ZeropsDeployLog({
     // A deploy whose version is known opens its pipeline: one place for a pipeline's detail.
     return (
       <span className="justify-self-end" data-zerops-deploy-job={target.jobId}>
-        <DoorButton onClick={() => openPipeline(versionId)} size="sm">
+        <Button onClick={() => openPipeline(versionId)} size="sm" variant="link">
           View deploy
-        </DoorButton>
+        </Button>
       </span>
     );
   }
@@ -105,7 +105,7 @@ export function DeployLogDetails({
           {again === undefined ? null : (
             <>
               {" "}
-              <InlineButton tone="act" onClick={again}>
+              <InlineButton onClick={again} tone="muted">
                 Try again
               </InlineButton>
             </>

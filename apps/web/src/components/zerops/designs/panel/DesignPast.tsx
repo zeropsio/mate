@@ -10,7 +10,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { DoorButton } from "~/components/ui/opens";
+import { ChevronLeftIcon } from "lucide-react";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -178,9 +178,10 @@ export function PastLine(props: {
             Bring back
           </Button>
         )}
-        <DoorButton disabled={props.leaving} onClick={props.onNow} size="sm" to="back">
+        <Button disabled={props.leaving} onClick={props.onNow} size="sm" variant="ghost-muted">
+          <ChevronLeftIcon aria-hidden="true" />
           Back to now
-        </DoorButton>
+        </Button>
       </Toolbar>
       {failure === null ? null : <Failure cause={failure} />}
     </div>

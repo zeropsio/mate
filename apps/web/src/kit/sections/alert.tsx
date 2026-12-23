@@ -117,7 +117,7 @@ function AlertSpecimens() {
               <Alert controlAlignment="first-line" surface="tint" variant="error">
                 <AlertTitle>It no longer merges cleanly</AlertTitle>
                 <AlertAction>
-                  <Button size="sm" variant="ghost">
+                  <Button size="sm" variant="link">
                     Ask Nova to resolve it
                   </Button>
                 </AlertAction>

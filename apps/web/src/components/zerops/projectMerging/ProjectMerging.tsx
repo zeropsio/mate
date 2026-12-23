@@ -10,10 +10,9 @@
  * Mate (`openMains`), whoever sets the limit is told so, with what closes it: on the row under its
  * line, and in the section while a limit is chosen.
  */
-import { DoorButton } from "~/components/ui/opens";
 import type { MergersPeople, MembersRead } from "@t3tools/client-runtime/data";
 import { MERGERS_WRITERS } from "@t3tools/client-runtime/zerops/hq";
-import { TriangleAlertIcon } from "lucide-react";
+import { ArrowUpRightIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { ACT_CUE_MS } from "~/zerops/act";
@@ -329,13 +328,14 @@ function OpenMainNote({ main }: { readonly main: OpenMain }) {
       </AlertDescription>
       {main.rulesUrl === undefined ? null : (
         <AlertAction>
-          <DoorButton
-            to="away"
+          <Button
             render={<a href={main.rulesUrl} rel="noreferrer" target="_blank" />}
             size="sm"
+            variant="secondary"
           >
             Open its rules on GitHub
-          </DoorButton>
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
         </AlertAction>
       )}
     </Alert>

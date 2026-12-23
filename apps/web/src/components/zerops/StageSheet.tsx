@@ -115,12 +115,7 @@ export function StageSheet({
       card={
         <div className="grid min-w-0 gap-4">
           {model.gitOnly === true && onGit !== undefined ? (
-            <Button
-              className="-ms-2.5 justify-self-start"
-              onClick={onGit}
-              size="sm"
-              variant="ghost"
-            >
+            <Button className="-ms-2 justify-self-start" onClick={onGit} size="sm" variant="link">
               Add it as a Git branch…
             </Button>
           ) : null}

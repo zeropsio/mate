@@ -17,7 +17,6 @@
  * reads its projection and expresses detail intents; drafts, selection, sort and layout
  * remain local. The adapter fences superseded calls and appends pages in their own target.
  */
-import { DoorButton } from "~/components/ui/opens";
 import { managedKind } from "@t3tools/client-runtime/zerops";
 import { clockWords } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
@@ -1018,14 +1017,14 @@ export function ZeropsDataPanel({
                       nodeListing.model.nextCursor !== undefined,
                     )}
                   </span>
-                  <DoorButton
-                    to="back"
+                  <Button
                     data-zerops-data-document-search-back
                     onClick={handleDocumentSearchClear}
                     size="sm"
+                    variant="ghost"
                   >
                     Back to index
-                  </DoorButton>
+                  </Button>
                 </Text>
               ),
             }
@@ -1117,9 +1116,9 @@ export function ZeropsDataPanel({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-zerops-data-content>
       {selectedNode !== null ? (
         <div className="flex flex-wrap items-center gap-2 py-2 text-caption">
-          <DoorButton to="back" size="sm" data-zerops-data-back onClick={() => setShowList(true)}>
+          <Button size="sm" variant="ghost" data-zerops-data-back onClick={() => setShowList(true)}>
             Back to {noun}
-          </DoorButton>
+          </Button>
           <span>{selectedNode.name}</span>
           <Button size="sm" variant="ghost" onClick={refreshDetail}>
             Refresh detail
@@ -1157,9 +1156,9 @@ export function ZeropsDataPanel({
       {queryState ? (
         <div className="flex items-center gap-2 py-1 text-caption" data-zerops-data-query-result>
           <span>{`Query result · ${queryState.model.rows.length.toLocaleString()} rows loaded`}</span>
-          <DoorButton
-            to="back"
+          <Button
             size="sm"
+            variant="ghost"
             data-zerops-data-query-back
             onClick={() => {
               database.update({ kind: "clear-query" });
@@ -1171,7 +1170,7 @@ export function ZeropsDataPanel({
             }}
           >
             Back to table
-          </DoorButton>
+          </Button>
         </div>
       ) : null}
       {missingItem ? <p role="status">This item is missing or has expired.</p> : null}

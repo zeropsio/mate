@@ -1,8 +1,8 @@
-import { DoorButton } from "~/components/ui/opens";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import type { EnvironmentId } from "@t3tools/contracts";
 
+import { Button } from "~/components/ui/button";
 import { menuTreeAtom } from "~/zerops/menuRows";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 
@@ -22,8 +22,8 @@ export function MateSettingsLink({ environmentId }: { readonly environmentId: En
       : mateSettingsOf(groups, mate.groupId, mate.projectId);
   if (location === null) return null;
   return (
-    <DoorButton size="sm" render={<Link {...location} />}>
+    <Button size="sm" variant="secondary" render={<Link {...location} />}>
       Open Mate settings
-    </DoorButton>
+    </Button>
   );
 }

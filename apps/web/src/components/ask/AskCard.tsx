@@ -52,7 +52,6 @@ import { formatWorkDuration } from "../chat/conversation.logic";
 import { AskUnderRowContext, ConversationWatchContext } from "../chat/conversationWatch";
 
 import { Button } from "../ui/button";
-import { OpensSign } from "../ui/opens";
 import { Card } from "../ui/card";
 import { Collapsible, CollapsiblePanel } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -330,7 +329,6 @@ export function AskCard(props: AskCardProps) {
               variant="bare"
             >
               {title}
-              <OpensSign className="ms-1 inline-block align-[-0.2em]" />
             </Button>
           )}
         </>

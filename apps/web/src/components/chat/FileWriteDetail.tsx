@@ -8,11 +8,11 @@
  * as any file there, outside it as the thread's newest write of it left it
  * (`threads.writtenFile`).
  */
-import { InlineDoor } from "~/components/ui/opens";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { FileWrite, ScopedThreadRef } from "@t3tools/contracts";
 import { Fragment, type ReactNode, use, useEffect, useEffectEvent, useState } from "react";
 
+import { InlineButton } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import { accountMemory } from "~/zerops/accountMemory";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -169,12 +169,13 @@ export function FileWriteDetail({
                 {shown}
               </span>
               {opensInFiles && target !== null && threadRef !== null ? (
-                <InlineDoor
+                <InlineButton
                   data-open-in-files={target.kind}
                   onClick={() => useRightPanelStore.getState().openFile(threadRef, target.path)}
+                  tone="muted"
                 >
                   Open in Files
-                </InlineDoor>
+                </InlineButton>
               ) : null}
             </div>
             {box(`write:${index}`, <WrittenChanges write={write} />)}

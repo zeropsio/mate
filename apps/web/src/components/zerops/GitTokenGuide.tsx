@@ -1,5 +1,6 @@
+import { ArrowUpRightIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { DoorButton } from "~/components/ui/opens";
+import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import { Input } from "~/components/ui/input";
@@ -82,16 +83,17 @@ export function GitTokenGuide({ project }: { readonly project: string }) {
                   </>
                 )}
                 <p>
-                  <DoorButton
+                  <Button
                     className="-ms-2.5"
                     render={<a href={guide.tokenUrl} rel="noopener noreferrer" target="_blank" />}
                     size="sm"
-                    to="away"
+                    variant="link"
                   >
                     {guide.host === "unknown"
                       ? "Open likely token settings"
                       : `Create ${guide.host === "github" ? "GitHub fine-grained" : "GitLab personal access"} token`}
-                  </DoorButton>
+                    <ArrowUpRightIcon aria-hidden="true" />
+                  </Button>
                 </p>
               </>
             )}

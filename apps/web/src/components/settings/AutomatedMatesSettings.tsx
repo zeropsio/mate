@@ -12,7 +12,7 @@ import { useId, useState } from "react";
 
 import { KeyRoundIcon } from "lucide-react";
 
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Spinner } from "../ui/spinner";
@@ -175,16 +175,15 @@ export function OrganizationKeyView({
           </Button>
           {set ? (
             <span className="ms-auto text-caption">
-              <Button
-                size="sm"
-                variant="destructive-ghost"
+              <InlineButton
                 onClick={() => {
                   close();
                   onRemove(provider.id);
                 }}
+                tone="destructive"
               >
                 Remove key
-              </Button>
+              </InlineButton>
             </span>
           ) : null}
         </div>

@@ -1,4 +1,4 @@
-import { DoorButton, FoldButton, OpensSign } from "~/components/ui/opens";
+import { FoldButton, OpensSign } from "~/components/ui/opens";
 import { HqProblems } from "./HqProblems";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 /**
@@ -657,7 +657,7 @@ function PlanLate({
     >
       {RELEASE_READING_LATE}
       {onAgain !== undefined ? (
-        <InlineButton tone="act" data-release-plan-again="" onClick={onAgain}>
+        <InlineButton data-release-plan-again="" onClick={onAgain}>
           {TRY_AGAIN}
         </InlineButton>
       ) : null}
@@ -681,7 +681,7 @@ function SheetLine({
       {again === undefined ? null : (
         <>
           {" "}
-          <InlineButton tone="act" data-release-plan-again="" onClick={again.onPress}>
+          <InlineButton data-release-plan-again="" onClick={again.onPress}>
             {again.label}
           </InlineButton>
         </>
@@ -809,7 +809,7 @@ function ReleaseVersionField({
             disabled={disabled}
             onClick={() => version.onChange(suggestion.tag.slice(1))}
             size="sm"
-            variant="ghost"
+            variant="link"
           >
             Use it
           </Button>
@@ -1866,9 +1866,9 @@ function RollbackListSection({
           {list.state === "unrecorded" && list.compare !== undefined ? (
             <>
               {" · "}
-              <DoorButton onClick={list.compare} size="sm">
+              <Button onClick={list.compare} size="sm" variant="link">
                 Compare
-              </DoorButton>
+              </Button>
             </>
           ) : null}
         </Text>

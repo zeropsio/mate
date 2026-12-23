@@ -7,7 +7,6 @@
  * HQ's answer to this card's press. A project with no automated Mates says so, with the press that
  * adds them; anyone but an Owner or Admin reads who can.
  */
-import { InlineDoor } from "~/components/ui/opens";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -23,7 +22,7 @@ import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { scheduleLine } from "../settings/taskSourcesSettings.logic";
-import { Button } from "../ui/button";
+import { Button, InlineButton } from "../ui/button";
 import { Card } from "../ui/card";
 import { Fact, Facts } from "../ui/facts";
 import { Text } from "../ui/text";
@@ -318,7 +317,7 @@ export function ScheduleAskCardView({
         <AskFooter
           action={
             state.kind === "done" ? (
-              <InlineDoor onClick={onOpenAutomation}>Open in Automation</InlineDoor>
+              <InlineButton onClick={onOpenAutomation}>Open in Automation</InlineButton>
             ) : state.kind === "failed" && press.kind === "refused" ? (
               <Button onClick={onCreate} size="md" variant="secondary">
                 Try again

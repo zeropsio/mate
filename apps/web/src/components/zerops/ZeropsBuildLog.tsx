@@ -14,9 +14,10 @@
  * the lines and whether the dialog is open.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { ChevronRightIcon } from "lucide-react";
 import type { JSX } from "react";
 
-import { InlineDoor } from "~/components/ui/opens";
+import { InlineButton } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import {
   Dialog,
@@ -94,7 +95,7 @@ export function ZeropsBuildLog({
       data-zerops-build-log
       data-zerops-build-log-status={status}
     >
-      <InlineDoor
+      <InlineButton
         aria-haspopup="dialog"
         aria-hidden={openable ? undefined : true}
         aria-label={count === undefined ? "Open the build's log" : `Open the build's log, ${count}`}
@@ -102,9 +103,11 @@ export function ZeropsBuildLog({
         disabled={!openable}
         onClick={onToggle}
         tabIndex={openable ? undefined : -1}
+        tone="muted"
       >
         Log
-      </InlineDoor>
+        <ChevronRightIcon aria-hidden="true" />
+      </InlineButton>
       <Dialog
         onOpenChange={(next) => {
           if (!next) onToggle();

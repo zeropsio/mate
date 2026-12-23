@@ -5,8 +5,7 @@
  * `productionPlan`; this draws it, and the press creates production with it. Fine tuning (database profiles, disk, scaling thresholds) is
  * Zerops' own, said once under the rows with its link: the project does not exist yet.
  */
-import { DoorButton } from "~/components/ui/opens";
-import { ChevronDownIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { oneOrMany } from "@t3tools/shared/listWords";
@@ -23,7 +22,7 @@ import {
   type ServiceSettings,
 } from "~/zerops/productionPlan.logic";
 
-import { InlineButton } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { List } from "../../ui/list";
 import {
@@ -66,7 +65,7 @@ export function ProductionServices({
           Services
         </Text>
         {plan.changed === 0 ? null : (
-          <InlineButton tone="act" disabled={disabled} onClick={onReset}>
+          <InlineButton disabled={disabled} onClick={onReset} tone="muted">
             Reset {plan.changed} {oneOrMany(plan.changed, "service", "services")}
           </InlineButton>
         )}
@@ -93,13 +92,14 @@ export function ProductionServices({
         <Text className="min-w-0 flex-1" render={<p />} variant="note">
           Tune disk, database settings and scaling in Zerops once it runs.
         </Text>
-        <DoorButton
-          to="away"
+        <Button
           render={<a href={SCALING_DOCS} rel="noreferrer" target="_blank" />}
           size="sm"
+          variant="outline"
         >
           Scaling in Zerops
-        </DoorButton>
+          <ArrowUpRightIcon aria-hidden="true" />
+        </Button>
       </div>
     </div>
   );

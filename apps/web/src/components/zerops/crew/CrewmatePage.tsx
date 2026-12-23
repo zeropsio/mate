@@ -21,7 +21,6 @@ import { useRef, useState, type ReactNode } from "react";
 import type { OrgPersonaTemplatesInput } from "../../persona/PersonaPanel.logic";
 import { PersonaPick } from "../../persona/PersonaPick";
 import { Button } from "../../ui/button";
-import { DoorButton } from "../../ui/opens";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
 import {
@@ -112,7 +111,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
               className="-ms-2.5 mb-4.5 self-start"
               onClick={props.onBack}
               size="sm"
-              variant="ghost"
+              variant="ghost-muted"
             />
           }
         >
@@ -129,9 +128,9 @@ export function CrewmatePage(props: CrewmatePageProps) {
             <NameField fresh={model.fresh} name={props.name} onName={props.onName} />
             <span className="flex shrink-0 items-center gap-2">
               {model.conversation === null ? null : model.conversation === "open" ? (
-                <DoorButton onClick={props.onOpenConversation} size="sm">
+                <Button onClick={props.onOpenConversation} size="sm" variant="secondary">
                   {CREWMATE_WORDS.openConversation}
-                </DoorButton>
+                </Button>
               ) : (
                 <Text className="shrink-0" render={<span />} variant="description">
                   {CREWMATE_WORDS.noConversation}

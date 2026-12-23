@@ -300,7 +300,7 @@ export function GithubAppView({
             {back === null || question === null ? null : (
               <Text data-github-question="" render={<p />} variant="note">
                 You came here from a Mate's question about its code.{" "}
-                <InlineButton render={<a href={question} />} tone="act">
+                <InlineButton className="inline" render={<a href={question} />}>
                   Back to the question
                 </InlineButton>
               </Text>
@@ -378,7 +378,7 @@ export function GithubAppView({
                   )}
                 </Button>
                 <span className="text-caption">
-                  <InlineButton disabled={working} onClick={startCreating} tone="act">
+                  <InlineButton disabled={working} onClick={startCreating} tone="muted">
                     Add another bot
                   </InlineButton>
                 </span>

@@ -1020,12 +1020,8 @@ function ToolFacts(props: {
           <span data-mcp-sign-in-label>{row.signInLabel ?? MCP_WORDS.whenAsked}</span>
           {row.actions.signOut ? (
             <>
-              {" "}
-              <InlineButton
-                tone="act"
-                disabled={props.pending !== null}
-                onClick={() => props.onSignOut(null)}
-              >
+              {" · "}
+              <InlineButton disabled={props.pending !== null} onClick={() => props.onSignOut(null)}>
                 {MCP_WORDS.signOut}
               </InlineButton>
             </>
@@ -1040,9 +1036,8 @@ function ToolFacts(props: {
                 {item.signer.agent} · {item.words}
                 {item.press === null ? null : (
                   <>
-                    {" "}
+                    {" · "}
                     <InlineButton
-                      tone="act"
                       disabled={props.pending !== null}
                       onClick={() =>
                         item.press === "signIn"

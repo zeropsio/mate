@@ -808,7 +808,7 @@ function OpenCardSteps({
         </span>
         <span className={cn(STEP_HINT_CLASS, "text-status-failed-text")} role="alert">
           {steps.why}{" "}
-          <InlineButton tone="act" disabled={disabled} onClick={onRetry}>
+          <InlineButton disabled={disabled} onClick={onRetry}>
             {words.tryAgain}
           </InlineButton>
         </span>

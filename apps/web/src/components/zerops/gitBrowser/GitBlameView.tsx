@@ -4,7 +4,6 @@
  * blame the file as that commit's parent had it. `b` goes back to the file. A file blame cannot
  * read says why.
  */
-import { DoorButton } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { SelectedLineRange } from "@pierre/diffs";
 import { VirtualizedFile } from "@pierre/diffs";
@@ -376,7 +375,8 @@ function BlameAt({
           Blame
         </Toggle>
         {hasView("commits") ? (
-          <DoorButton
+          <Button
+            variant="ghost"
             size="sm"
             onClick={() =>
               navigate({
@@ -387,7 +387,7 @@ function BlameAt({
             }
           >
             History
-          </DoorButton>
+          </Button>
         ) : null}
       </div>
       {why !== null ? (

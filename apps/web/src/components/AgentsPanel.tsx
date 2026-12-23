@@ -575,7 +575,7 @@ export function AgentsPanel({
               className="-ms-2.5 self-start"
               onClick={() => select({ kind: "group", id: groupOfCard.id })}
               size="sm"
-              variant="ghost"
+              variant="ghost-muted"
             >
               <ChevronLeft aria-hidden />
               Subagents

@@ -3,7 +3,6 @@
  * against its first parent with the file's counts — a list that jumps to the file's diff below.
  * Hunks come with the page while its budget lasts; a later file is read on press.
  */
-import { DoorButton, InlineDoor } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { GitBrowseView } from "@t3tools/client-runtime/data";
 import type { GitCommit } from "@t3tools/shared/hqGitBrowse/commit";
@@ -108,15 +107,15 @@ function GitCommitSummary({
           <Button onClick={() => copyToClipboard(commit.sha)} size="sm" variant="ghost">
             {isCopied ? "Copied" : "Copy commit id"}
           </Button>
-          <InlineDoor
+          <InlineButton
             render={<a {...pageAnchor({ rev: commit.sha, view: "code" }, { hrefOf, navigate })} />}
           >
             Browse files
-          </InlineDoor>
+          </InlineButton>
           {commit.change === undefined || onOpenChange === undefined ? null : (
-            <DoorButton onClick={() => onOpenChange(commit.change!.number)} size="sm">
+            <Button onClick={() => onOpenChange(commit.change!.number)} size="sm" variant="link">
               Merged from change #{commit.change.number}
-            </DoorButton>
+            </Button>
           )}
         </Text>
         {commit.parents.length > 1 ? (

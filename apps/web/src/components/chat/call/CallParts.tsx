@@ -132,7 +132,7 @@ function LinePress({
   readonly onPress: () => void;
 }) {
   return (
-    <InlineButton tone="act" onPointerDown={keepCaret} onClick={onPress}>
+    <InlineButton onPointerDown={keepCaret} onClick={onPress}>
       {CALL_PRESS_WORDS[press]}
     </InlineButton>
   );

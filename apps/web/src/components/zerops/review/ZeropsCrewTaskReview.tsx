@@ -31,8 +31,7 @@ import { CheckIcon, Undo2Icon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { InlineDoor } from "~/components/ui/opens";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Loading } from "~/components/ui/loading";
@@ -369,7 +368,9 @@ export function CrewTaskReviewView(props: CrewTaskReviewViewProps) {
           {props.showFailed == null ? null : <Failure cause={props.showFailed} size="line" />}
           {/* A review piece is done with its verdict: it links to the piece that verdict moved. */}
           {props.reviews == null || props.onOpenReviewed === undefined ? null : (
-            <InlineDoor onClick={props.onOpenReviewed}>{props.reviews.name}</InlineDoor>
+            <InlineButton onClick={props.onOpenReviewed} tone="muted">
+              {props.reviews.name}
+            </InlineButton>
           )}
           {(at !== undefined || judged !== null) && !withheld ? null : (
             <Text render={<p />} variant="remark">

@@ -1,6 +1,6 @@
+import { ArrowUpRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { DoorButton } from "~/components/ui/opens";
 import { Button } from "~/components/ui/button";
 
 /**
@@ -18,17 +18,18 @@ export function SectionAction({
 }) {
   if (href !== undefined)
     return (
-      <DoorButton render={<a href={href} rel="noreferrer" target="_blank" />} size="sm" to="away">
+      <Button render={<a href={href} rel="noreferrer" target="_blank" />} size="sm" variant="link">
         {children}
-      </DoorButton>
+        <ArrowUpRightIcon aria-hidden="true" />
+      </Button>
     );
   return (
     <Button
       onClick={(event) => {
         onClick?.(event.currentTarget);
       }}
-      size="xs"
-      variant="ghost"
+      size="sm"
+      variant="link"
     >
       {children}
     </Button>

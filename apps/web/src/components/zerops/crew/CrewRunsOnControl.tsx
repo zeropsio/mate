@@ -5,12 +5,11 @@
  * crewmate editor. While its agent is not fully available, it carries the
  * model control's dot, and opens on why before the way to its editor (S6).
  */
-import { InlineDoor } from "~/components/ui/opens";
 import { useState } from "react";
 
 import { AvailabilityDot, AvailabilityNote, availabilityName } from "../../chat/AgentAvailability";
 import type { ProviderAvailability } from "../../chat/providerAvailability.logic";
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 
 export function CrewRunsOnControl({
@@ -62,9 +61,9 @@ export function CrewRunsOnControl({
       </PopoverTrigger>
       <PopoverPopup align="start" padding="none">
         <AvailabilityNote availability={availability} onOpenSetup={null}>
-          <InlineDoor className="mt-0.5 block" onClick={close(onEdit)}>
+          <InlineButton className="mt-0.5 block" onClick={close(onEdit)}>
             Edit in the crewmate editor
-          </InlineDoor>
+          </InlineButton>
         </AvailabilityNote>
       </PopoverPopup>
     </Popover>

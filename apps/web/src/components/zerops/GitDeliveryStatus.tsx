@@ -1,4 +1,4 @@
-import { InlineDoor } from "~/components/ui/opens";
+import { ArrowUpRightIcon } from "lucide-react";
 import { Fragment } from "react";
 import {
   gitCiLine,
@@ -28,12 +28,10 @@ function GitCommitLink({ remote, sha }: { readonly remote: string; readonly sha:
   return (
     <>
       {" · "}
-      <InlineDoor
-        to="away"
-        render={<a href={`${url}${path}${sha}`} rel="noreferrer" target="_blank" />}
-      >
+      <InlineButton render={<a href={`${url}${path}${sha}`} rel="noreferrer" target="_blank" />}>
         Open {new URL(remote).host}
-      </InlineDoor>
+        <ArrowUpRightIcon aria-hidden="true" />
+      </InlineButton>
     </>
   );
 }
@@ -54,6 +52,7 @@ function GitCiStatus({ repo }: { readonly repo: GitRepositoryDelivery }) {
           ) : (
             <InlineButton render={<a href={check.url} rel="noreferrer" target="_blank" />}>
               {check.name}
+              <ArrowUpRightIcon aria-hidden="true" />
             </InlineButton>
           )}
         </Fragment>

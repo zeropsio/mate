@@ -4,8 +4,7 @@
  */
 import { dayWords } from "@t3tools/shared/dateWords";
 import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
-import { DoorButton } from "~/components/ui/opens";
-import { ChevronDownIcon, CreditCardIcon } from "lucide-react";
+import { ArrowUpRightIcon, ChevronDownIcon, CreditCardIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -421,9 +420,10 @@ const paidUntil = (validTill: string | undefined) => {
 
 function OpenInZerops({ url }: { readonly url: string }): ReactNode {
   return (
-    <DoorButton render={<a href={url} rel="noreferrer" target="_blank" />} size="sm" to="away">
+    <Button render={<a href={url} rel="noreferrer" target="_blank" />} size="sm" variant="link">
       <ZeropsMark className="size-3.25" />
       Open in Platform
-    </DoorButton>
+      <ArrowUpRightIcon aria-hidden="true" />
+    </Button>
   );
 }

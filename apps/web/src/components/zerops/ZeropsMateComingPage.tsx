@@ -193,13 +193,12 @@ import { MateDetailFailure } from "./MateDetailFailure";
 import { useMateDetailRead } from "~/zerops/accountEnvironments";
 import { ARRIVAL_ACTS_CLASS, MateLinkLine, MateOpeningLine } from "./MateLinkLine";
 import { ZeropsProjectLink } from "./ZeropsProjectLink";
-import { DoorButton } from "~/components/ui/opens";
 import { Button } from "../ui/button";
 import { HAND_OVER_VERB, mateKeyRefused } from "~/zerops/mateHandOver.logic";
 import { SidebarInset } from "../ui/sidebar";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { PanelLayoutControls } from "../chat/PanelLayoutControls";
-import { EllipsisIcon } from "lucide-react";
+import { ArrowUpRightIcon, EllipsisIcon } from "lucide-react";
 import { useZeropsThreadActivity } from "~/zerops/useZeropsAgentActivity";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import {
@@ -1629,6 +1628,7 @@ export function ComingBelow({
             render={<a href={addCredit} rel="noreferrer" target="_blank" />}
           >
             Top up in HQ
+            <ArrowUpRightIcon aria-hidden="true" />
           </Button>
           {/* Credit may come from another tab, another device or before a reload: *Try again*
               stands beside the way to HQ for as long as the refusal does. */}
@@ -1725,13 +1725,14 @@ export function ComingBelow({
           {/* The whole process stays in Platform: a quiet link inside the details, never a
               second primary beside the way on. */}
           {setupFailureDetails?.projectUrl === undefined ? null : (
-            <DoorButton
+            <Button
               render={<a href={setupFailureDetails.projectUrl} target="_blank" rel="noreferrer" />}
               size="sm"
-              to="away"
+              variant="link"
             >
               Open the process in Platform
-            </DoorButton>
+              <ArrowUpRightIcon aria-hidden="true" />
+            </Button>
           )}
         </FailureDetails>
       )}

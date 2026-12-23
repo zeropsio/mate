@@ -85,7 +85,6 @@ export function ComposerPlaceLine({ notice }: { readonly notice: ComposerPlaceNo
         <span className="min-w-0 flex-1 truncate">{notice.words}</span>
         {action === undefined ? null : (
           <InlineButton
-            tone="act"
             className="shrink-0"
             disabled={action.busy === true}
             onClick={action.onAction}

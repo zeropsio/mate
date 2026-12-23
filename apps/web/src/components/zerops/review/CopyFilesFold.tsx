@@ -4,9 +4,9 @@
  * the copy live. It lists no file of its own: the copy changes under it, and a list that lagged
  * the Mate would be wrong while it works.
  */
-import { DoorButton } from "~/components/ui/opens";
 import { WORK_CARD_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
+import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 
 import { ReviewSection, type ReviewFoldState } from "./ZeropsReviewSurface";
@@ -40,9 +40,9 @@ export function CopyFilesFold({
           {WORK_CARD_WORDS.leftWhere(mate)}
         </Text>
         {onOpenCode === undefined ? null : (
-          <DoorButton onClick={onOpenCode} size="sm">
+          <Button onClick={onOpenCode} size="sm" variant="secondary">
             Open in Code
-          </DoorButton>
+          </Button>
         )}
       </div>
     </ReviewSection>

@@ -60,7 +60,6 @@ export function AccessOperationRow({
     <>
       {operation.state === "waiting" && operation.mine && onContinue !== undefined ? (
         <InlineButton
-          tone="act"
           aria-busy={pending === "continue" || undefined}
           disabled={pending !== null}
           onClick={() => press("continue")}

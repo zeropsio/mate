@@ -60,7 +60,7 @@ export function WorkSheetFacts({
             onOpen(opens);
           }}
           render={<a href={opens} />}
-          tone="act"
+          tone="plain"
         >
           <span className="me-1 flex">{mark}</span>
           {holder.kind === "crew"
@@ -72,7 +72,7 @@ export function WorkSheetFacts({
       {pullRequest === null ? null : (
         <InlineButton
           render={<a href={pullRequest.href} rel="noreferrer" target="_blank" />}
-          tone="act"
+          tone="plain"
         >
           <GitHubIcon aria-hidden="true" className="me-0.5" />
           {pullRequest.label}

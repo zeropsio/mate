@@ -9,6 +9,7 @@ import type {
   ScreenNode,
 } from "@t3tools/shared/design/model";
 import {
+  ArrowLeftIcon,
   CornerDownRightIcon,
   DiamondIcon,
   EllipsisIcon,
@@ -30,7 +31,6 @@ import {
 import { variableWords } from "../system/variables.logic";
 
 import { Button } from "~/components/ui/button";
-import { DoorButton } from "~/components/ui/opens";
 import { Dot } from "~/components/ui/dot";
 import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
@@ -439,9 +439,9 @@ export function ComponentSection({
       )}
       <div className="flex flex-wrap gap-1.5 pt-1">
         {onGoToComponent === null ? null : (
-          <DoorButton onClick={() => onGoToComponent(part.file)} size="xs">
+          <Button onClick={() => onGoToComponent(part.file)} size="xs" variant="secondary">
             Go to component
-          </DoorButton>
+          </Button>
         )}
         <Button
           disabled={!mayEdit}
@@ -583,9 +583,10 @@ export function DefinitionSection({
       </InspectorRow>
       <div className="flex flex-wrap gap-1.5 pt-1">
         {onBack === null ? null : (
-          <DoorButton onClick={onBack} size="xs" to="back">
+          <Button onClick={onBack} size="xs" variant="secondary">
+            <ArrowLeftIcon />
             Back to where I was
-          </DoorButton>
+          </Button>
         )}
         <Button onClick={() => onCloseCard(part.file)} size="xs" variant="secondary">
           <XIcon />

@@ -4,6 +4,7 @@ import { mateServicesRead, orgMateRows } from "@t3tools/client-runtime/data/proj
 import { NO_MATE_ROWS, rowTint } from "~/zerops/mateRowFallback";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useCanGoBack, useNavigate } from "@tanstack/react-router";
+import { ChevronLeftIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   appEnvironments,
@@ -39,8 +40,7 @@ import { endOperationIntent } from "./ZeropsOperationEnd.logic";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
-import { DoorButton } from "~/components/ui/opens";
+import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Fact, Facts } from "~/components/ui/facts";
 import { Failure } from "~/components/ui/failure";
@@ -696,13 +696,14 @@ export function ZeropsDeletionPageContainer({
       <ZeropsDeletionPage
         back={
           state.kind === "gone" ? undefined : (
-            <DoorButton
+            <InlineButton
               data-zerops-surface="project-back"
               render={<Link params={{ groupId: appId }} to="/group/$groupId/settings" />}
-              to="back"
+              tone="muted"
             >
+              <ChevronLeftIcon aria-hidden="true" />
               {projectName ?? "Project"}
-            </DoorButton>
+            </InlineButton>
           )
         }
         key={failedFormId === undefined ? `past:${past ?? "first"}` : `failed:${failedFormId}`}

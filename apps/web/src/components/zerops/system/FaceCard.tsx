@@ -17,8 +17,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { ChevronRightIcon } from "lucide-react";
-
 import { cn } from "~/lib/utils";
 import { Text } from "~/components/ui/text";
 import { Separator } from "~/components/ui/separator";
@@ -98,13 +96,6 @@ export function FaceCard({
   const phone = use(FacePhoneContext);
   const said = (
     <>
-      {/* A card that opens says so at rest, as a row does: its › in the corner. */}
-      {press === undefined || stamp != null ? null : (
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="absolute top-3.5 right-3.5 size-4 text-muted-foreground"
-        />
-      )}
       {stamp === undefined || stamp === null ? null : (
         // A few quiet characters in the body's top corner: when it last moved.
         <Text

@@ -21,7 +21,7 @@ export function CardMoreLink({
   // Its room stands around the words, as the rows' own: what follows it stands as far as after a row.
   return (
     <Text className="justify-self-start px-1.5 pt-0.5 pb-2.5" variant="description">
-      <InlineButton aria-label={label} render={<Link params={{ groupId }} to={to} />} tone="act">
+      <InlineButton aria-label={label} render={<Link params={{ groupId }} to={to} />} tone="muted">
         + {more} more
       </InlineButton>
     </Text>

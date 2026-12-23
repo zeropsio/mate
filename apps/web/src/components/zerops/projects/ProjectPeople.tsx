@@ -102,8 +102,7 @@ import { PersonAvatarStack } from "../primitives";
 import { peopleSummary } from "../project/projectSetup.logic";
 import { SetupRow } from "../project/SetupCard";
 import { AccessUnread, PlaceAccessSummary } from "./PlaceAccessSummary";
-import { Button } from "../../ui/button";
-import { InlineDoor } from "../../ui/opens";
+import { Button, InlineButton } from "../../ui/button";
 
 const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);
 
@@ -587,7 +586,7 @@ export function PlaceAccess({
     <PlaceAccessSummary
       change={
         <span className="justify-self-start text-body">
-          <InlineDoor
+          <InlineButton
             render={
               <Link
                 hash={`access-${projectId}`}
@@ -599,7 +598,7 @@ export function PlaceAccess({
             }
           >
             {placeLinkWords(groupName, view.kind === "table" && view.editable)}
-          </InlineDoor>
+          </InlineButton>
         </span>
       }
       unread={<AccessUnread view={view} />}

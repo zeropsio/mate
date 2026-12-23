@@ -8,7 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { useCodeStandings } from "~/zerops/useCodeStandings";
 import { useHqStructure } from "~/zerops/useHqOffers";
 
-import { InlineDoor } from "../ui/opens";
+import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { noMateLine, noMateProjects } from "./NoMateProjects.logic";
 
@@ -27,7 +27,8 @@ export function NoMateProjects({ count }: { readonly count: number }) {
   if (line === undefined) return null;
   return (
     <Text variant="description">
-      {line} <InlineDoor render={<Link search={{ tab: "kept" }} to="/git" />}>Kept code</InlineDoor>
+      {line}{" "}
+      <InlineButton render={<Link search={{ tab: "kept" }} to="/git" />}>Kept code</InlineButton>
     </Text>
   );
 }

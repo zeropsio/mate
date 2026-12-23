@@ -509,7 +509,7 @@ function useRepositoryUpkeepSlots(
       {said === null ? null : (
         <Text render={<p />} variant="error" role="status">
           {said.words}{" "}
-          <InlineButton tone="act" onClick={said.dismiss}>
+          <InlineButton onClick={said.dismiss} tone="muted">
             Dismiss
           </InlineButton>
         </Text>

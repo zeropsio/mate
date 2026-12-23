@@ -21,6 +21,7 @@ const VARIANTS = variantsOf<ButtonVariant>({
   affirming: true,
   destructive: true,
   "destructive-ghost": true,
+  link: true,
   sidebar: true,
   bare: true,
   send: true,

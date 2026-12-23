@@ -264,7 +264,7 @@ it("MN485: Needs you stands the changes of one project that one press frees toge
   });
 });
 
-// witness: apps/web/src/zerops/waitingKinds.ts |   if (change?.signIn === true) return NEED_WORDS.signIn; →
+// witness: apps/web/src/zerops/waitingKinds.ts |   change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept"); →   workNeedWord(change?.need ?? "accept");
 it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix it ends its Needs you row in Sign in, not Fix; breaks: the row offers Fix, a press its signed-out Mate cannot take", () => {
   const fix = waitingChange("fix", ["stand", "herbs"], "fix");
   if (fix.kind !== "change" || fix.mate.change === undefined) throw new Error("no change");
@@ -273,13 +273,6 @@ it("MN-SIGNIN: A change whose Mate needs the reader's sign-in before it can fix 
     mate: { ...fix.mate, change: { ...fix.mate.change, signIn: true } },
   };
   expect([needsYouRow(fix).word, needsYouRow(signedOut).word]).toEqual(["Fix", "Sign in"]);
-});
-
-// witness: apps/web/src/zerops/waitingKinds.ts | ? workNeedWord(need) : NEED_WORDS.review; → ? workNeedWord(need) : workNeedWord(need);
-it("MN-REVIEW: A Draft to accept and a change to merge end their Needs you rows in Review, for the press opens the change to read; breaks: the row says Accept or Merge and accepts nothing", () => {
-  const word = (need: "accept" | "merge") =>
-    needsYouRow(waitingChange(need, ["stand", "herbs"], need)).word;
-  expect([word("accept"), word("merge")]).toEqual(["Review", "Review"]);
 });
 
 // witness: apps/web/src/zerops/waitingKinds.ts |           ? NEED_WORDS.open →           ? workNeedWord("take")

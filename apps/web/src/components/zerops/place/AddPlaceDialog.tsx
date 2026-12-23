@@ -1,4 +1,3 @@
-import { InlineFold, InlineDoor } from "~/components/ui/opens";
 /**
  * Adding a place, Stage or Production: one centred confirm on the kit `Dialog`, the sibling of
  * `ZeropsDeleteDialog` (Karel 12-20: "otevře se ti modal ... abys to ty nějak vědomě odklikl").
@@ -17,7 +16,8 @@ import type { PlaceFoot } from "~/zerops/addPlace.logic";
 import { PLACE_STOPPED_WORDS } from "~/zerops/addPlace.logic";
 import { cn } from "~/lib/utils";
 
-import { Button } from "../../ui/button";
+import { Button, InlineButton } from "../../ui/button";
+import { InlineFold } from "../../ui/opens";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import {
   DialogDescription,
@@ -177,7 +177,7 @@ function Foot({
         <Text render={<p />} variant="remark">
           {PLACE_STOPPED_WORDS.line}{" "}
           {onDetails === undefined ? null : (
-            <InlineDoor onClick={onDetails}>{PLACE_STOPPED_WORDS.details}</InlineDoor>
+            <InlineButton onClick={onDetails}>{PLACE_STOPPED_WORDS.details}</InlineButton>
           )}
         </Text>
       );

@@ -3,10 +3,9 @@
  * one plain list, each folded to its row (`ChangedFileLine`, a change's sheet's own) until it opens
  * in place to its lines. The list is the code view's own, so a long diff stays virtualized.
  */
-import { DoorButton } from "~/components/ui/opens";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ChevronDownIcon, FileCodeIcon, SlidersHorizontalIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import type { DraftId } from "../composerDraftId";
@@ -316,9 +315,10 @@ export function CodePage({
         {/* Unfolded, a file offers itself whole, over its counts. */}
         {!lines || file.collapsed || open === undefined ? null : (
           <span className="absolute inset-y-0 end-9 flex items-center bg-card ps-2">
-            <DoorButton onClick={open} size="xs">
+            <Button onClick={open} size="xs" variant="ghost-muted">
+              <FileCodeIcon />
               Open file
-            </DoorButton>
+            </Button>
           </span>
         )}
       </div>

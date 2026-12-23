@@ -297,7 +297,8 @@ const ASK_CHANGE_PRESSES = {
 type AskChangePress = (typeof ASK_CHANGE_PRESSES)[keyof typeof ASK_CHANGE_PRESSES];
 
 /**
- * The press a list's row makes at once on its change for a Work ask (the tasks panel's row), and the word it wears (`workNeedWord`); none where the ask is answered where the
+ * The press a list's row makes at once on its change for a Work ask (Needs you's row, the tasks
+ * panel's row), and the word it wears (`workNeedWord`); none where the ask is answered where the
  * row opens.
  */
 export function workAskPress(

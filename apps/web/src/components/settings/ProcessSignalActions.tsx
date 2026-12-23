@@ -19,7 +19,7 @@ export function ProcessSignalActions({
             <InlineButton
               disabled={disabled}
               aria-label="Send SIGINT"
-              tone="act"
+              tone="muted"
               onClick={() => onSignal("SIGINT")}
             >
               INT

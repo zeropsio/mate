@@ -137,10 +137,9 @@ function PersonaFailure({ view }: { readonly view: MatePersonaView }) {
   const { failure } = view;
   return failure === null ? null : (
     <Text render={<p />} role="alert" variant="error">
-      {failure.words}{" "}
-      <InlineButton tone="act" onClick={() => view.onPick(failure.choice)}>
-        Try again
-      </InlineButton>
+      {failure.words}
+      {" · "}
+      <InlineButton onClick={() => view.onPick(failure.choice)}>Try again</InlineButton>
     </Text>
   );
 }

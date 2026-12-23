@@ -125,7 +125,7 @@ export function ChosenEmpty() {
         <div className="flex w-[440px] rounded-card border">
           <EmptyState
             action={
-              <Button size="sm" variant="ghost">
+              <Button size="sm" variant="link">
                 Show all projects
               </Button>
             }

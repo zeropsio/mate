@@ -8,7 +8,6 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
-import { InlineFold, OpensSign } from "~/components/ui/opens";
 import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { countWords } from "@t3tools/shared/listWords";
@@ -79,6 +78,7 @@ import type {
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { InlineFold } from "~/components/ui/opens";
 import { Row } from "~/components/ui/row";
 import { ProjectCreditLine } from "./ProjectCreditLine";
 import { CARD_ROOM, CARD_ROW, RAIL, ROW_CARD } from "./overviewLayout";
@@ -952,7 +952,6 @@ function ProjectCard<T>({
                   to="/group/$groupId/settings"
                 >
                   <GroupName entry={entry} />
-                  <OpensSign className="self-center" />
                 </Link>
               </h2>
               {/* The project's menu stays in sight: its verbs are the overview's, not a hover's. */}

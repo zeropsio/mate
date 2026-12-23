@@ -294,7 +294,6 @@ function PersonCard({
         {card.trouble === null ? null : <Failure cause={card.trouble} role="alert" size="line" />}
         {offer === null && !card.busy ? null : (
           <InlineButton
-            tone="act"
             aria-busy={card.busy || undefined}
             disabled={card.busy || person.userId === undefined}
             onClick={() => onSendAgain?.(person)}
