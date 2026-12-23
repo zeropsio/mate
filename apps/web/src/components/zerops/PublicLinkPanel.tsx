@@ -36,8 +36,8 @@ export function PublicLinkPanel({
   /** What anyone who holds the link may do with it, said before one is made. */
   readonly opens: string;
   /**
-   * What the link will not carry, said before a press puts it there; null for nothing. With
-   * `blocks`, it cannot be put there at all and no press is offered.
+   * What the link does not carry, said before a press puts it there and beside its address after;
+   * null for nothing. With `blocks`, it cannot be put there at all and no press is offered.
    */
   readonly leaves?: { readonly words: string; readonly blocks: boolean } | null;
   readonly onMake: () => void;
@@ -101,7 +101,8 @@ export function PublicLinkPanel({
           ) : (
             <Skeleton className="h-4 w-40" />
           )}
-          {view.kind === "made" && view.changed && view.may !== false ? leavesLine : null}
+          {/* Beside the address: what stays behind, the export's own word once the files were made. */}
+          {view.kind === "made" ? leavesLine : null}
           {view.kind === "made" && view.alert !== null ? (
             <Failure cause={view.alert} role="alert" size="line" />
           ) : null}

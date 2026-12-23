@@ -2,6 +2,7 @@ import { useImageIntent } from "~/assets/MateImages";
 import { useMateImageSize } from "~/assets/mateImageSize";
 import { AssetImage } from "~/assets/AssetImage";
 import { DesignFileLink } from "./zerops/designs/app/DesignFileLink";
+import { foldSaid } from "./zerops/designs/app/saidFold";
 import { ServiceBrowserLink, useLinkDestination } from "./ServiceBrowserLink";
 import { renderBareChangeNumbers } from "./zerops/BareChangeNumber";
 import { ChangeToken } from "./zerops/ChangeToken";
@@ -2684,7 +2685,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
     return (
       <p {...props}>
         {renderSkillInlineMarkdownChildren(
-          renderBareChangeNumbers(children, linkChangeNumbers, skills),
+          renderBareChangeNumbers(foldSaid(children), linkChangeNumbers, skills),
           skills,
         )}
       </p>
@@ -2734,7 +2735,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       // `data-md-li` is what the stylesheet's "item after an item" rules key on (index.css).
       <li {...props} data-md-li="" data-task-marker-offset={markerOffset ?? undefined}>
         {renderSkillInlineMarkdownChildren(
-          renderBareChangeNumbers(children, linkChangeNumbers, skills),
+          renderBareChangeNumbers(foldSaid(children), linkChangeNumbers, skills),
           skills,
         )}
       </li>

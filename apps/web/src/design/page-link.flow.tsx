@@ -59,11 +59,20 @@ export default defineFlow<(typeof states.states)[number], PageLinkProps, PageLin
         ...at(none),
         opens: DESIGN_OPENS,
         leaves: {
-          words: "2 things the screens load from other sites will not show.",
+          words:
+            "The live page stays out, being the app's own, and a form sends nothing, as in Play.",
           blocks: false,
         },
       },
       "design-changed": { ...at({ ...made, changed: true }), opens: DESIGN_OPENS },
+      "design-made": {
+        ...at(made),
+        opens: DESIGN_OPENS,
+        leaves: {
+          words: "The export could not put in hero.png, so the link lacks it.",
+          blocks: false,
+        },
+      },
       "design-too-large": {
         ...at(none),
         opens: DESIGN_OPENS,

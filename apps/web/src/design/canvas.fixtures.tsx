@@ -21,6 +21,14 @@ import type {
 
 export const DESIGN_PATH = "app/design/checkout";
 
+/** The design opened played from one screen: the first step of its way, nothing over it. */
+const playedFrom = (screen: string): DesignCanvasProps["playing"] => ({
+  kind: "play",
+  state: { path: [{ screen, motion: "none" }], over: [], motion: "none", back: false },
+});
+export const PLAYED_HOME = playedFrom("home.html");
+export const PLAYED_HOME_PHONE = playedFrom("home-phone.html");
+
 /** How long the stand-in Mate takes to fetch an open font: long enough to see the line wait. */
 const OPEN_FONT_FETCH_MS = 1400;
 

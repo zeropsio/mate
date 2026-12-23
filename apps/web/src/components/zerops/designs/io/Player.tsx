@@ -6,18 +6,19 @@
  * leaves; the corner bar goes back, starts again, fills the screen and closes.
  */
 import {
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   MaximizeIcon,
+  MonitorIcon,
   PresentationIcon,
-  RotateCcwIcon,
-  XIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
+  SmartphoneIcon,
+  TabletIcon,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
 import { composeScreen } from "@t3tools/shared/design/compose";
+import { desktopOf } from "@t3tools/shared/design/format";
 import {
   playedScreen,
   playStep,
@@ -28,9 +29,17 @@ import {
 import { screenNotes } from "@t3tools/shared/design/io/slides";
 
 import { Button } from "~/components/ui/button";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
-import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
@@ -41,22 +50,39 @@ import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import { designTailwindUrl } from "../panel/designTailwind";
+import { onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
 import { PLAY_RUNTIME, readPlayed } from "./playRuntime";
-import { setPlaying, usePlaying, type Playing } from "./playing";
+import { screensInOrder, setPlaying, usePlaying, type Playing } from "./playing";
 import { SlideSorter } from "./SlideSorter";
 
 /** How long a screen takes to come in. */
 const MOTION_MS = 260;
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
-/** Room around a played screen. */
+/** Room beside a played screen, and in a room as narrow as a phone. */
 const MARGIN = 32;
+const MARGIN_NARROW = 12;
+const NARROW_ROOM = 600;
+/** Room over and under it: the head's row, and as much under so the screen stands in the middle. */
+const HEAD_ROOM = 56;
+/** A device's body around its screen, in the page's own pixels: its edge and the screen's corner. */
+const DEVICE_BODY = {
+  desktop: { edge: 0, corner: 0 },
+  tablet: { edge: 14, corner: 18 },
+  phone: { edge: 10, corner: 40 },
+} as const;
 /** A screen opened over another names its height; one that does not stands this tall. */
 const OVER_HEIGHT = 480;
 
-export const Player = memo(function Player() {
+/** Asking the Mate about the screen shown: its name for the press, and the ask itself. */
+export interface PlayerAsk {
+  readonly mate: string;
+  readonly about: (screen: string, title: string) => void;
+}
+
+export const Player = memo(function Player({ ask }: { readonly ask?: PlayerAsk | undefined }) {
   const playing = usePlaying();
   if (playing === null) return null;
-  return playing.kind === "slides" ? <SlideSorter /> : <PlayerView playing={playing} />;
+  return playing.kind === "slides" ? <SlideSorter /> : <PlayerView ask={ask} playing={playing} />;
 });
 
 /** A screen's page as the player loads it. */
@@ -108,7 +134,13 @@ const away = (motion: PlayMotion): Keyframe => {
   }
 };
 
-function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "slides" }> }) {
+function PlayerView({
+  playing,
+  ask,
+}: {
+  readonly playing: Exclude<Playing, { kind: "slides" }>;
+  readonly ask: PlayerAsk | undefined;
+}) {
   const store = useDesignSessionStore();
   const pageOf = usePlayedPage();
   const screens = useDesignSession((s) => s.screens);
@@ -118,6 +150,7 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
   const [room, setRoom] = useState({ width: 0, height: 0 });
   /** The page at its own size, scrolled, rather than fitted: a desktop page read on a phone. */
   const [actual, setActual] = useState(false);
+  const present = playing.kind === "present";
   const presenter = playing.kind === "present" && playing.presenter === true;
   // While it plays, the player is the whole canvas for the keyboard: what stands behind it is
   // inert (Tab never walks the hidden tools), and the keys start on its bar.
@@ -132,9 +165,9 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
     // Where the keys were, to be given back: closed, the player takes its focused press along.
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     for (const child of behind) child.inert = true;
-    element
-      .querySelector<HTMLElement>("button:not([aria-disabled])")
-      ?.focus({ preventScroll: true });
+    // The player itself takes the keys, no press of its head: Tab walks them from the first, and
+    // nothing wears a ring or a tooltip the person did not ask for.
+    element.focus({ preventScroll: true });
     return () => {
       for (const child of behind) child.inert = false;
       const back =
@@ -246,11 +279,22 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
       } else if (message.kind === "key") onKey(message.key);
       else if (playing.kind === "play") {
         const press = pressOf(message.tag, new Map(Object.entries(message.attributes)), screens);
-        if (press !== null) setPlaying({ ...playing, state: playStep(playing.state, press) });
+        if (press === null) return;
+        // A press goes on on the device being played: a phone page's to the next phone page.
+        const from = playedScreen(playing.state);
+        const onDevice =
+          press.kind === "go" || press.kind === "open"
+            ? { ...press, screen: onPlayedDevice(from, press.screen, screens) }
+            : press;
+        setPlaying({ ...playing, state: playStep(playing.state, onDevice) });
       }
     };
     const onWindowKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      // A menu of the head open over the player keeps its own keys: Escape closes it, not the play.
+      const target = event.target;
+      if (target instanceof Element && target !== document.body && !root.current?.contains(target))
+        return;
       if (/^(Escape|ArrowLeft|ArrowRight| |PageDown|PageUp|p|P)$/u.test(event.key)) {
         event.preventDefault();
         event.stopPropagation();
@@ -268,88 +312,345 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
   const tree = useDesignSession((s) => (base === null ? null : s.tree(base)));
   const head = tree?.head;
   const width = head?.width ?? 1440;
-  // A screen that names its height (a phone's, a slide's) is shown whole at it; one without
-  // fills the room and scrolls.
-  const fitHeight = head?.height ?? (playing.kind === "present" ? (width * 9) / 16 : null);
+  // A slide is shown whole at its own shape; a screen stands as its device shows it.
+  const frame =
+    playing.kind === "present"
+      ? { device: "desktop" as const, height: head?.height ?? (width * 9) / 16 }
+      : playedFrame({ width, height: head?.height ?? null });
+  // In a room as narrow as a phone a phone's page is the screen itself: no body drawn around it,
+  // from the head to the foot, at its own size.
+  const narrow = room.width > 0 && room.width < NARROW_ROOM;
+  const bare = narrow && frame.device !== "desktop";
+  const body = bare ? DEVICE_BODY.desktop : DEVICE_BODY[frame.device];
+  const fitHeight = bare ? null : frame.height;
+  const marginX = bare ? 0 : narrow ? MARGIN_NARROW : MARGIN;
   const fitted =
     room.width === 0
       ? 1
       : Math.min(
           1,
-          (room.width - MARGIN * 2) / width,
-          fitHeight === null ? 1 : (room.height - MARGIN * 2) / fitHeight,
+          (room.width - marginX * 2) / (width + body.edge * 2),
+          fitHeight === null ? 1 : (room.height - HEAD_ROOM * 2) / (fitHeight + body.edge * 2),
         );
   const scale = actual ? 1 : fitted;
-  const shownHeight = fitHeight ?? Math.max(1, (room.height - MARGIN * 2) / Math.max(scale, 0.01));
+  const shownHeight =
+    fitHeight ?? Math.max(1, (room.height - HEAD_ROOM * 2) / Math.max(scale, 0.01));
 
   const register = (id: number) => (element: HTMLIFrameElement | null) => {
     const window_ = element?.contentWindow;
     if (window_) frames.current.set(window_, id);
   };
 
-  const name = head?.title || base || "";
-  const atStart =
-    playing.kind === "play"
-      ? playing.state.path.length <= 1 && playing.state.over.length === 0
-      : playing.index === 0;
+  const layersDrawn = layers.map((layer, index) => {
+    const page = pageOf(layer.screen);
+    return page === null ? null : (
+      <PlayedLayer
+        height={shownHeight}
+        key={layer.id}
+        layer={layer}
+        leaving={index < layers.length - 1}
+        onDone={settle}
+        page={page}
+        register={register(layer.id)}
+        scale={scale}
+        top={layers.at(-1)?.id === layer.id}
+        width={width}
+        incoming={layers.at(-1)!}
+      />
+    );
+  });
 
-  const bar = (
-    <Toolbar aria-label="Player" size="stage">
-      <Tip label={playing.kind === "play" ? "Back" : "Previous slide"} side="bottom">
-        <Button
-          aria-disabled={atStart || undefined}
-          aria-label={playing.kind === "play" ? "Back" : "Previous slide"}
-          onClick={atStart ? undefined : back}
-          size="icon-sm"
-          variant="ghost"
+  return (
+    <div
+      aria-label={playing.kind === "play" ? "Playing the design" : "Presenting the design"}
+      aria-modal
+      className="@container absolute inset-0 z-50 flex animate-arrive bg-stage outline-none text-stage-foreground motion-reduce:animate-none [&_svg.lucide]:[stroke-width:1.5]"
+      data-canvas-chrome
+      ref={root}
+      role="dialog"
+      tabIndex={-1}
+    >
+      <div
+        className={cn("relative min-w-0 flex-1", actual ? "overflow-auto" : "overflow-hidden")}
+        ref={stage}
+      >
+        <div
+          className={actual ? "relative mx-auto" : "absolute top-1/2 left-1/2"}
+          style={{
+            width: (width + body.edge * 2) * scale,
+            height: (shownHeight + body.edge * 2) * scale,
+            ...(actual ? { marginBlock: HEAD_ROOM } : { transform: "translate(-50%, -50%)" }),
+          }}
         >
+          {bare ? (
+            <div className="relative size-full overflow-hidden bg-background">{layersDrawn}</div>
+          ) : frame.device === "desktop" ? (
+            <PictureFrame className="size-full" render={<div />}>
+              {layersDrawn}
+            </PictureFrame>
+          ) : (
+            // A phone's or a tablet's page stands in its device's shape: a quiet body around a
+            // screen with the device's corners, both at the page's scale.
+            <div
+              className="size-full bg-stage-foreground/12 inset-ring inset-ring-stage-foreground/16"
+              data-device={frame.device}
+              style={{
+                padding: body.edge * scale,
+                borderRadius: (body.corner + body.edge) * scale,
+              }}
+            >
+              <div
+                className="relative size-full overflow-hidden bg-background"
+                style={{ borderRadius: body.corner * scale }}
+              >
+                {layersDrawn}
+              </div>
+            </div>
+          )}
+        </div>
+        {[...over, ...(closing && closing.index === over.length ? [closing.entry] : [])].map(
+          (entry, index) => (
+            <OverScreen
+              key={`${index}:${entry.screen}`}
+              leaving={index >= over.length}
+              motion={entry.motion}
+              onClose={() => back()}
+              onGone={closed}
+              page={pageOf(entry.screen)}
+              register={(element) => {
+                const window_ = element?.contentWindow;
+                if (window_) frames.current.set(window_, -1 - index);
+              }}
+              room={room}
+              size={store.getState().tree(entry.screen)?.head ?? null}
+            />
+          ),
+        )}
+        <PlayerHead
+          actual={actual}
+          back={back}
+          close={close}
+          fitted={fitted}
+          forward={forward}
+          onActual={setActual}
+          onFullScreen={() => void root.current?.requestFullscreen?.()}
+          playing={playing}
+          screen={base}
+        />
+        {/* Asking keeps the seat it has on the canvas, in the stage's quiet ink: what is seen
+            while it plays is said about the screen it is seen on. */}
+        {ask && base !== null ? (
+          <div className="absolute inset-x-0 bottom-3 flex justify-center">
+            <Tip label={present ? "About this slide" : "About this screen"}>
+              <Button
+                onClick={() => ask.about(base, store.getState().screenName(base))}
+                size="xs"
+                variant="scrim"
+              >
+                {`Ask ${ask.mate}`}
+              </Button>
+            </Tip>
+          </div>
+        ) : null}
+      </div>
+      {presenter && playing.kind === "present" ? (
+        <PresenterSide
+          began={began}
+          next={playing.slides[playing.index + 1] ?? null}
+          slide={base}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+const DEVICE_ICON = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
+const DEVICE_NAME = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;
+
+/**
+ * The player's head, on the stage itself as a picture viewer's is: at its start the way back to
+ * the design and the screen shown, which opens every screen to go to; at its end how it is seen:
+ * on which device, at what size, on the whole screen. Light ink on the dark stage, no ground of
+ * its own, so the played page is the one lit thing.
+ */
+function PlayerHead(props: {
+  readonly playing: Exclude<Playing, { kind: "slides" }>;
+  /** The screen or slide shown. */
+  readonly screen: string | null;
+  readonly fitted: number;
+  readonly actual: boolean;
+  readonly onActual: (actual: boolean) => void;
+  readonly onFullScreen: () => void;
+  readonly back: () => void;
+  readonly forward: () => void;
+  readonly close: () => void;
+}) {
+  const { playing, screen, fitted, actual } = props;
+  const store = useDesignSessionStore();
+  const screens = useDesignSession((s) => s.screens);
+  const present = playing.kind === "present";
+  // Every screen to go to, as the canvas orders them; a phone or tablet page is reached by its
+  // device beside, so the list names each page once.
+  const siblings = screen === null || present ? [] : playedSiblings(screen, screens);
+  const listed = present
+    ? playing.slides
+    : screensInOrder(store.getState()).filter((each) => desktopOf(each, new Set(screens)) === null);
+  // A phone page goes by its page's name: the device beside says which of them this is.
+  const shown = present ? screen : (siblings[0]?.screen ?? screen);
+  const name = useDesignSession((s) => (shown === null ? "" : s.screenName(shown)));
+  const goTo = (to: string) => {
+    if (playing.kind === "present") {
+      setPlaying({ ...playing, index: Math.max(0, playing.slides.indexOf(to)) });
+      return;
+    }
+    if (screen === null || to === shown) return;
+    setPlaying({
+      ...playing,
+      state: playStep(playing.state, {
+        kind: "go",
+        screen: onPlayedDevice(screen, to, screens),
+        motion: "fade",
+      }),
+    });
+  };
+  const before = playing.kind === "play" ? playing.state.path.at(-2)?.screen : undefined;
+  const atStart = playing.kind === "play" ? before === undefined : playing.index === 0;
+  return (
+    <div
+      aria-label="Player"
+      className="absolute inset-x-0 top-0 flex h-12 items-center gap-1 px-2"
+      role="toolbar"
+    >
+      <Tip keys="Esc" label="Leave the player" side="bottom">
+        <Button aria-label="Back to the design" onClick={props.close} size="xs" variant="scrim">
           <ChevronLeftIcon aria-hidden />
+          <span className="@max-lg:hidden">Back to the design</span>
         </Button>
       </Tip>
+      {present ? (
+        <Tip label="Previous slide" side="bottom">
+          <Button
+            aria-disabled={atStart || undefined}
+            aria-label="Previous slide"
+            onClick={atStart ? undefined : props.back}
+            size="icon-sm"
+            variant="scrim"
+          >
+            <ChevronLeftIcon aria-hidden />
+          </Button>
+        </Tip>
+      ) : null}
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              aria-label={`${present ? "Slide" : "Screen"}: ${name}. Go to another`}
+              className="min-w-0"
+              size="xs"
+              variant="scrim"
+            />
+          }
+        >
+          {playing.kind === "present" ? (
+            <span className="shrink-0 font-normal tabular-nums opacity-62">
+              {playing.index + 1} / {playing.slides.length}
+            </span>
+          ) : null}
+          <span className="truncate">{name}</span>
+          <ChevronDownIcon aria-hidden />
+        </MenuTrigger>
+        <MenuPopup align="start">
+          <MenuRadioGroup
+            onValueChange={(value) => {
+              if (typeof value === "string") goTo(value);
+            }}
+            value={shown ?? ""}
+          >
+            {listed.map((each) => (
+              <MenuRadioItem closeOnClick key={each} value={each}>
+                {store.getState().screenName(each)}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+          {playing.kind === "play" && before !== undefined ? (
+            <>
+              <MenuSeparator />
+              <MenuItem onClick={props.back}>
+                Back to {store.getState().screenName(before)}
+              </MenuItem>
+              <MenuItem
+                onClick={() =>
+                  setPlaying({ kind: "play", state: startPlay(playing.state.path[0]!.screen) })
+                }
+              >
+                Start again
+              </MenuItem>
+            </>
+          ) : null}
+        </MenuPopup>
+      </Menu>
       {playing.kind === "present" ? (
         <Tip label="Next slide" side="bottom">
           <Button
             aria-disabled={playing.index >= playing.slides.length - 1 || undefined}
             aria-label="Next slide"
-            onClick={forward}
+            onClick={props.forward}
             size="icon-sm"
-            variant="ghost"
+            variant="scrim"
           >
             <ChevronRightIcon aria-hidden />
           </Button>
         </Tip>
       ) : null}
-      {/* The name gives way, cut at its end: the bar's presses, Close last, stay on the screen. */}
-      <span className="min-w-0 px-2">
-        <Text truncate variant="meta">
-          {playing.kind === "present"
-            ? `${playing.index + 1} / ${playing.slides.length} · ${name}`
-            : name}
-        </Text>
-      </span>
-      {playing.kind === "play" ? (
-        <Tip label="Start again" side="bottom">
-          <Button
-            aria-label="Start again"
-            onClick={() =>
-              setPlaying({ kind: "play", state: startPlay(playing.state.path[0]!.screen) })
-            }
-            size="icon-sm"
-            variant="ghost"
-          >
-            <RotateCcwIcon aria-hidden />
-          </Button>
-        </Tip>
+      <span className="flex-1" />
+      {/* The same page as each device it is drawn for shows it. */}
+      {playing.kind === "play" && siblings.length > 1 ? (
+        <span aria-label="Device" className="me-2 flex items-center gap-1" role="group">
+          {siblings.map((each) => {
+            const Icon = DEVICE_ICON[each.device];
+            const on = each.screen === screen;
+            return (
+              <Tip key={each.screen} label={`On a ${each.device}`} side="bottom">
+                <Button
+                  aria-label={DEVICE_NAME[each.device]}
+                  aria-pressed={on}
+                  data-pressed={on || undefined}
+                  onClick={() => {
+                    if (on) return;
+                    // The same step of the way, seen on the other device: back leads where it led.
+                    const state = playing.state;
+                    setPlaying({
+                      ...playing,
+                      state: {
+                        path: [
+                          ...state.path.slice(0, -1),
+                          { screen: each.screen, motion: state.path.at(-1)!.motion },
+                        ],
+                        over: [],
+                        motion: "fade",
+                        back: false,
+                      },
+                    });
+                  }}
+                  size="icon-sm"
+                  variant="scrim"
+                >
+                  <Icon aria-hidden />
+                </Button>
+              </Tip>
+            );
+          })}
+        </span>
       ) : null}
       {playing.kind === "present" ? (
         <Tip keys="P" label="Presenter view" side="bottom">
           <Button
             aria-label="Presenter view"
-            aria-pressed={presenter}
-            data-pressed={presenter || undefined}
-            onClick={() => setPlaying({ ...playing, presenter: !presenter })}
+            aria-pressed={playing.presenter === true}
+            data-pressed={playing.presenter === true || undefined}
+            onClick={() => setPlaying({ ...playing, presenter: playing.presenter !== true })}
             size="icon-sm"
-            variant="ghost"
+            variant="scrim"
           >
             <PresentationIcon aria-hidden />
           </Button>
@@ -360,12 +661,13 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
           <Button
             aria-label={actual ? "Fit the page" : "Actual size"}
             aria-pressed={actual}
-            data-pressed={actual || undefined}
-            onClick={() => setActual((now) => !now)}
-            size="icon-sm"
-            variant="ghost"
+            onClick={() => props.onActual(!actual)}
+            size="xs"
+            variant="scrim"
           >
-            {actual ? <ZoomOutIcon aria-hidden /> : <ZoomInIcon aria-hidden />}
+            <span className="min-w-9 text-center font-normal tabular-nums">
+              {Math.round((actual ? 1 : fitted) * 100)}%
+            </span>
           </Button>
         </Tip>
       ) : null}
@@ -373,93 +675,14 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
         <Tip label="Full screen" side="bottom">
           <Button
             aria-label="Full screen"
-            onClick={() => void root.current?.requestFullscreen?.()}
+            onClick={props.onFullScreen}
             size="icon-sm"
-            variant="ghost"
+            variant="scrim"
           >
             <MaximizeIcon aria-hidden />
           </Button>
         </Tip>
       ) : null}
-      <Tip keys="Esc" label="Close" side="bottom">
-        <Button aria-label="Close" onClick={close} size="icon-sm" variant="ghost">
-          <XIcon aria-hidden />
-        </Button>
-      </Tip>
-    </Toolbar>
-  );
-
-  return (
-    <div
-      aria-label={playing.kind === "play" ? "Playing the design" : "Presenting the design"}
-      aria-modal
-      className="absolute inset-0 z-50 flex flex-col bg-muted"
-      data-canvas-chrome
-      ref={root}
-      role="dialog"
-    >
-      <div className="flex shrink-0 p-3">{bar}</div>
-      <div className="flex min-h-0 flex-1">
-        <div
-          className={cn("relative min-w-0 flex-1", actual ? "overflow-auto" : "overflow-hidden")}
-          ref={stage}
-        >
-          <div
-            className={actual ? "relative mx-auto" : "absolute top-1/2 left-1/2"}
-            style={{
-              width: width * scale,
-              height: shownHeight * scale,
-              ...(actual ? {} : { transform: "translate(-50%, -50%)" }),
-            }}
-          >
-            <PictureFrame className="size-full" render={<div />}>
-              {layers.map((layer, index) => {
-                const page = pageOf(layer.screen);
-                return page === null ? null : (
-                  <PlayedLayer
-                    height={shownHeight}
-                    key={layer.id}
-                    layer={layer}
-                    leaving={index < layers.length - 1}
-                    onDone={settle}
-                    page={page}
-                    register={register(layer.id)}
-                    scale={scale}
-                    top={layers.at(-1)?.id === layer.id}
-                    width={width}
-                    incoming={layers.at(-1)!}
-                  />
-                );
-              })}
-            </PictureFrame>
-          </div>
-          {[...over, ...(closing && closing.index === over.length ? [closing.entry] : [])].map(
-            (entry, index) => (
-              <OverScreen
-                key={`${index}:${entry.screen}`}
-                leaving={index >= over.length}
-                motion={entry.motion}
-                onClose={() => back()}
-                onGone={closed}
-                page={pageOf(entry.screen)}
-                register={(element) => {
-                  const window_ = element?.contentWindow;
-                  if (window_) frames.current.set(window_, -1 - index);
-                }}
-                room={room}
-                size={store.getState().tree(entry.screen)?.head ?? null}
-              />
-            ),
-          )}
-        </div>
-        {presenter && playing.kind === "present" ? (
-          <PresenterSide
-            began={began}
-            next={playing.slides[playing.index + 1] ?? null}
-            slide={base}
-          />
-        ) : null}
-      </div>
     </div>
   );
 }
@@ -557,8 +780,8 @@ function OverScreen(props: {
   const height = props.size?.height ?? OVER_HEIGHT;
   const scale = Math.min(
     1,
-    (props.room.width - MARGIN * 2) / width,
-    (props.room.height - MARGIN * 2) / height,
+    (props.room.width - MARGIN_NARROW * 2) / width,
+    (props.room.height - HEAD_ROOM * 2) / height,
   );
   const motion = props.motion;
   const { leaving, onGone } = props;

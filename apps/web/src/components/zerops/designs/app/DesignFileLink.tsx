@@ -8,7 +8,7 @@
  */
 import { designFileKind } from "@t3tools/shared/design/format";
 import { ShapesIcon } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, type ReactNode } from "react";
 
 import { InlineButton } from "~/components/ui/button";
 
@@ -16,8 +16,9 @@ import { useDesignFiles, useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
 import { useDesignOn } from "../panel/useDesignOn";
 import { namedHover } from "../versions/namedInReply";
+import { useSaidFold } from "./saidFold";
 import { useGivenDesigns } from "./TurnDesigns";
-import { designFileNamed, endsOnName, screenTitleOf } from "./turnDesigns.logic";
+import { designFileNamed, endsOnName, saidCut, screenTitleOf } from "./turnDesigns.logic";
 import { useTurnThread, type TurnThread } from "./turnThread";
 
 export function DesignFileLink(props: {
@@ -66,10 +67,18 @@ function NamedDesignFile(props: {
     named.file !== null && designFileKind(named.file) === "screen"
       ? screenTitleOf(files, named.file)
       : named.name;
-  const said =
-    props.words === undefined &&
-    props.saidBefore !== undefined &&
-    endsOnName(props.saidBefore, name);
+  // The words before it in its sentence: handed over by its paragraph (`saidFold`), which then
+  // lets the chip take the name out of them, or read from the source where it stands elsewhere.
+  const fold = useSaidFold();
+  const before = fold?.before ?? props.saidBefore;
+  const ends = props.words === undefined && before !== undefined && endsOnName(before, name);
+  const cut = ends && fold !== null ? saidCut(fold.before, name) : null;
+  useLayoutEffect(() => {
+    fold?.keep(cut ?? fold.before.length);
+  }, [cut, fold]);
+  // Said and not folded (no paragraph handed the words over, or the name is said another way):
+  // the sign alone follows the name.
+  const said = ends && cut === null;
   const place = {
     design: named.design,
     file: named.file,

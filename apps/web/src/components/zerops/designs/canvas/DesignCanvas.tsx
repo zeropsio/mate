@@ -294,7 +294,20 @@ export function DesignCanvas({
               viewed={session !== undefined}
               onStands={onStands}
             />
-            <Player />
+            <Player
+              ask={
+                asks && mate !== undefined
+                  ? {
+                      mate,
+                      about: (file, title) =>
+                        asks(undefined, {
+                          design: source.path,
+                          at: [{ kind: "screen", file, title }],
+                        }),
+                    }
+                  : undefined
+              }
+            />
             <BringPage />
             <PenPicker />
             <Vectorise />

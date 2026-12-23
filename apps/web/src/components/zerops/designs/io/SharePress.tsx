@@ -2,14 +2,20 @@
  * Share: the design at a public link anyone who holds it opens without signing in, its screens to
  * click through as Export as a website makes them (`siteOf`), fitted to what a link takes
  * (`siteForLink`). Its popover is every link's (`PublicLinkPanel`): before the press it says what
- * anyone may do, how long the link lives and what will not come along (`linkLeaves`: its fonts all
- * come, a TrueType or OpenType one as a woff, with their licences); then the
- * address with Copy, Update once the design moved on, and Turn off. What stands at the press is
+ * anyone may do, how long the link lives and what is sure to stay behind; then the address with
+ * Copy, what the export could not pack in beside it (`linkBehind`, from `siteOf`'s own `missing`),
+ * Update once the design moved on, and Turn off. Its fonts come as the files they are, with their
+ * licences. What stands at the press is
  * published, whoever is drawing. A press of its own, with no layout: the canvas gives it its seat.
  */
-import { designLinkVersion, linkLeaves, siteForLink } from "@t3tools/shared/design/io/linkSite";
+import {
+  designLinkVersion,
+  linkBehind,
+  screensWithForms,
+  siteForLink,
+} from "@t3tools/shared/design/io/linkSite";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { countWords, listWords } from "@t3tools/shared/listWords";
 import { LinkIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -63,6 +69,8 @@ export function SharePress({
     readonly words: string;
   } | null>(null);
   const refused = tooLarge?.version === version ? tooLarge.words : null;
+  // What the export could not pack in when it last made the link's files: its own answer.
+  const [missing, setMissing] = useState<ReadonlyArray<string> | null>(null);
   const link = useDesignLink({
     environmentId,
     design: { path, name, version },
@@ -72,6 +80,7 @@ export function SharePress({
       try {
         const site = await siteOf(store);
         if (site === null) return null;
+        setMissing(site.missing);
         // A font's licence travels with it where the design holds it (`assets/<font>-OFL.txt`).
         const licences = await licencesOf(assets);
         const fitted = siteForLink(new Map([...site.files, ...licences]));
@@ -92,10 +101,10 @@ export function SharePress({
       }
     },
   });
-  // What will not come along, read only while the popover is open: it reads every text.
+  // What stays behind, read only while the popover is open: it reads every text for a form.
   const leaves = useMemo(
-    () => (open ? leavesWords(files, live, refused) : null),
-    [open, files, live, refused],
+    () => (open ? leavesWords(files, live, missing, refused) : null),
+    [open, files, live, missing, refused],
   );
   const view =
     !mayMake && (link.view.kind === "none" || link.view.kind === "made")
@@ -153,21 +162,23 @@ async function licencesOf(
 const bytesOf = (files: ReadonlyMap<string, Uint8Array>) =>
   [...files.values()].reduce((sum, bytes) => sum + bytes.byteLength, 0);
 
-/** What the link will not carry, in one line before the press; or why it cannot be made. */
+/**
+ * What the link leaves behind, in one line: before the press what is sure, after it what the export
+ * could not pack in too (`missing`, null before); or why it cannot be made.
+ */
 function leavesWords(
   files: ReadonlyMap<string, { readonly text: string }>,
   live: number,
+  missing: ReadonlyArray<string> | null,
   refused: string | null,
 ): { readonly words: string; readonly blocks: boolean } | null {
   if (refused !== null) return { words: `Too large for a link. ${refused}`, blocks: true };
-  const { outside, forms } = linkLeaves([...files.values()].map((each) => each.text));
-  const said: string[] = [];
-  if (live > 0)
-    said.push(
-      `${oneOrMany(live, "the live page stays", "the live pages stay")} out, being the app's own`,
-    );
-  if (forms > 0) said.push("a form sends nothing, as in Play");
-  if (outside > 0)
-    said.push(`${countWords(outside, "thing")} the screens load from other sites will not show`);
-  return said.length === 0 ? null : { words: `${listWords(said)}.`, blocks: false };
+  const said = linkBehind({
+    live,
+    forms: screensWithForms([...files.values()].map((each) => each.text)),
+    missing,
+  });
+  if (said.length === 0) return null;
+  const words = `${listWords(said)}.`;
+  return { words: `${words.charAt(0).toUpperCase()}${words.slice(1)}`, blocks: false };
 }

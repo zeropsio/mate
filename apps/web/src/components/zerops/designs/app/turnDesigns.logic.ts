@@ -330,6 +330,17 @@ export function endsOnName(words: string, name: string): boolean {
   return said.endsWith(called) || said.replace(DEVICE_AFTER, "").endsWith(called);
 }
 
+/**
+ * Where a name starts in the words that end on it, as they were written ("… Home " ends on Home at
+ * its H); null where they end on it only in other letters (a device said another way), which a
+ * chip cannot take out of the sentence.
+ */
+export function saidCut(words: string, name: string): number | null {
+  const said = words.replace(/[\s:(,—–-]+$/u, "");
+  const at = said.toLowerCase().lastIndexOf(name.trim().toLowerCase());
+  return at >= 0 && name.trim().length > 0 && at + name.trim().length === said.length ? at : null;
+}
+
 /** A design's folder name as `designsDrawnIn` names it: `app/design/checkout` is `checkout`. */
 export const designFolderOf = (path: string): string => folderName(path);
 

@@ -1,6 +1,6 @@
 import { DesignCanvas } from "~/components/zerops/designs/canvas/DesignCanvas";
 
-import { canvasScene } from "./canvas.fixtures";
+import { canvasScene, PLAYED_HOME, PLAYED_HOME_PHONE } from "./canvas.fixtures";
 import states from "./canvas.states";
 import { defineFlow } from "./mount";
 
@@ -25,5 +25,7 @@ export default defineFlow(states, {
     words: canvasScene("words"),
     "use-words": canvasScene("use-words"),
     tidied: canvasScene("tidied"),
+    played: { ...canvasScene("rows"), playing: PLAYED_HOME },
+    "played-phone": { ...canvasScene("rows"), playing: PLAYED_HOME_PHONE },
   },
 });

@@ -16,6 +16,7 @@ export default {
     { id: "failed", label: "Links unreadable", shows: "failed" },
     { id: "design", label: "A design: no link, what stays behind", shows: "none" },
     { id: "design-changed", label: "A design: moved on since its link", shows: "made" },
+    { id: "design-made", label: "A design's link: a file it lacks", shows: "made" },
     { id: "design-too-large", label: "A design too large for a link", shows: "none" },
   ],
 } as const;

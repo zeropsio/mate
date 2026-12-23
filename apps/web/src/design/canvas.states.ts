@@ -1,6 +1,7 @@
 const working = "Working on a design";
 const standing = "How the design stands";
 const real = "A page as a style draws it";
+const played = "Played";
 
 export default {
   title: "Design canvas",
@@ -35,5 +36,7 @@ export default {
       group: standing,
       label: "Tidied: rows that wrap, Home's versions, an app page",
     },
+    { id: "played", group: played, label: "Home played: the way back, every screen, its devices" },
+    { id: "played-phone", group: played, label: "Home's phone page played, in a phone's shape" },
   ],
 } as const;
