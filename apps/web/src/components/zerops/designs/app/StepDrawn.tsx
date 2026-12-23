@@ -4,9 +4,8 @@
  * with one step of the card at a time (`stepPages`), and a light passes over it while it is
  * written. Once the turn has ended the reply has the pages, and its steps are their lines alone.
  */
-import { createContext, use, useMemo, useState } from "react";
+import { createContext, use, useMemo } from "react";
 
-import { InSlotContext } from "~/components/chat/runCardContext";
 import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
@@ -113,17 +112,11 @@ function DesignStepSheets(props: {
   // Open beside the conversation, the canvas is where the drawing is watched: the step's line
   // names the page, and its picture would be the same page a second time.
   const beside = use(DesignBesideContext) === props.design;
-  // In the working row a sheet is there from its line's first moment or not at all: what the Mate
-  // does now never grows under the eye. A new page's first write shows as it lands in the log.
-  const inSlot = use(InSlotContext);
-  const drawn = (file: string) => hasDrawing(files?.get(file)?.text ?? "");
-  const [atFirst] = useState(() => props.pages.flatMap(({ file }) => (drawn(file) ? [file] : [])));
   if (files === undefined || inputs === null || beside) return null;
   return props.pages.map((page) => {
     const text = files.get(page.file)?.text;
     // A page with nothing in it yet is no picture: its step's line says it is being written.
-    if (text === undefined || !drawn(page.file)) return null;
-    if (inSlot && !atFirst.includes(page.file)) return null;
+    if (text === undefined || !hasDrawing(text)) return null;
     const shape = sheetShapeOf(text, page.file);
     const title = screenTitleOf(files, page.file);
     const place = { design: props.design, file: page.file, lines: null };

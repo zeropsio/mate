@@ -374,6 +374,13 @@ export const SHEET_LINE_GAP = 14;
 export const NAME_ROOM = 26;
 /** The least room a sheet has for its name, however narrow its page: every sheet says what it is. */
 const NAME_LEAST = 64;
+/** The most room a narrow sheet is given for its name's sake. */
+const NAME_MOST = 150;
+/** How wide a sheet's name stands with its device's sign and what the turn did to it, near enough. */
+const namedPx = (sheet: Pick<DesignSheet, "title" | "pair" | "how">): number =>
+  Math.ceil(sheet.title.length * NAME_LETTER_PX) +
+  (sheet.pair === null ? 0 : NAME_SIGN_PX) +
+  (sheet.how === null ? 0 : HOW_PX[sheet.how]);
 /** Below this room the sheets are an index beside the canvas; from it they are the picture. */
 const NARROW_ROOM = 480;
 /**
@@ -434,7 +441,10 @@ export function laySheets(
   const lineCount = shown.length <= laid.across ? 1 : laid.lines;
   const first = Math.ceil(shown.length / lineCount);
   const split = lineCount === 1 ? [shown] : [shown.slice(0, first), shown.slice(first)];
-  const roomOf = (sheet: DesignSheet, scale: number) => Math.max(NAME_LEAST, sheet.width * scale);
+  // A sheet narrower than its name (a phone's page) has the name's room, up to `NAME_MOST`: laid
+  // in a full line it was cut to "Pay, ph…" while the wide sheets beside it had room to spare.
+  const roomOf = (sheet: DesignSheet, scale: number) =>
+    Math.max(NAME_LEAST, Math.min(NAME_MOST, namedPx(sheet)), sheet.width * scale);
   const taken = (line: ReadonlyArray<DesignSheet>, scale: number) =>
     line.reduce((sum, sheet) => sum + roomOf(sheet, scale), 0) + SHEET_GAP * (line.length - 1);
   // The largest scale at which the fullest line fits: a sheet held to a name's room stops
@@ -470,10 +480,7 @@ export function laySheets(
     let left =
       room - sized.reduce((sum, sheet) => sum + sheet.room, 0) - SHEET_GAP * (sized.length - 1);
     for (const sheet of sized) {
-      const named =
-        Math.ceil(sheet.title.length * NAME_LETTER_PX) +
-        (sheet.pair === null ? 0 : NAME_SIGN_PX) +
-        (sheet.how === null ? 0 : HOW_PX[sheet.how]);
+      const named = namedPx(sheet);
       const more = Math.min(Math.max(0, named - sheet.room), Math.max(0, Math.floor(left)));
       sheet.room += more;
       left -= more;

@@ -13,8 +13,9 @@ import type { Projection } from "../store.ts";
 
 export interface MateDesignRead {
   /**
-   * `reading`: nothing read yet; `live`: the files stand as the Mate has them; `away`: the link is
-   * down, the files last read stand; `gone`: the folder is not there; `refused`: the Mate will not
+   * `reading`: nothing read yet, whether or not the link is up (a design never read is never an
+   * empty one); `live`: the files stand as the Mate has them; `away`: the link is down, the files
+   * last read stand; `gone`: the folder is not there; `refused`: the Mate will not
    * show it, or this reader may not see it.
    */
   readonly state: "reading" | "live" | "away" | "gone" | "refused";
@@ -53,8 +54,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
     const stream = read.stream(mateDesignScope(key));
     const fact = read.fact("mateDesign", mateDesignId(key));
     if (stream.phase === "refused" || fact.kind === "withheld") return nothing("refused");
-    if (fact.kind !== "known")
-      return nothing(stream.fault !== null && !liveOrHeld(stream) ? "away" : "reading");
+    if (fact.kind !== "known") return nothing("reading");
     if (fact.value.kind === "gone") return nothing("gone", fact.value);
     return {
       state: liveOrHeld(stream) ? "live" : "away",

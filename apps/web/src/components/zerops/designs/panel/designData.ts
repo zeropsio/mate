@@ -2,9 +2,10 @@
  * Where the panel reads a Mate's designs and writes a new one: the Mate's data layer
  * (`useDesigns`, `useDesign`, `useDesignHands`), in the shapes the panel and the canvas take.
  */
+import { accountMemory } from "~/zerops/accountMemory";
 import { useMateRestarting } from "~/zerops/useMateMoments";
 import { useAtomValue } from "@effect/atom-react";
-import { mateDesignsAtom } from "@t3tools/client-runtime/data";
+import { type MateDesigns, mateDesignsAtom } from "@t3tools/client-runtime/data";
 import { designListView, type DesignListView } from "@t3tools/client-runtime/zerops/designList";
 import type {
   DesignCarried,
@@ -245,6 +246,32 @@ export type DesignHistoryRead =
 
 const HISTORY_UNREAD: DesignHistoryRead = { state: "reading" };
 
+const HISTORIES_HELD = 20;
+
+/** Each design's history as it was last asked for, by its last save: one asking serves every reply and card that shows it. */
+const HISTORY_ASKED = accountMemory<
+  string,
+  { readonly savedAt: string | null; readonly asked: Promise<DesignHistory> }
+>(HISTORIES_HELD);
+
+function askHistory(
+  host: MateDesigns,
+  environmentId: EnvironmentId,
+  path: string,
+  savedAt: string | null,
+): Promise<DesignHistory> {
+  const key = `${environmentId} ${path}`;
+  const held = HISTORY_ASKED.get(key);
+  if (held !== undefined && held.savedAt === savedAt) return held.asked;
+  const asked = host.history({ environmentId, path });
+  HISTORY_ASKED.set(key, { savedAt, asked });
+  // One that failed is asked again by the next that needs it.
+  asked.catch(() => {
+    if (HISTORY_ASKED.get(key)?.asked === asked) HISTORY_ASKED.delete(key);
+  });
+  return asked;
+}
+
 /**
  * The history of a design of the project, read while `path` is given and again once `savedAt`, its
  * last save, moves; what was read stands meanwhile.
@@ -266,7 +293,7 @@ export function useDesignHistory(
     const answer = (history: DesignHistoryRead) => {
       if (current) setRead({ of: path, savedAt, history });
     };
-    host.history({ environmentId, path }).then(
+    askHistory(host, environmentId, path, savedAt).then(
       (history) => answer({ state: "known", ...history }),
       (error: unknown) =>
         answer({ state: "failed", message: failureWords(error, "The Mate didn't answer.") }),

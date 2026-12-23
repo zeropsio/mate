@@ -1,9 +1,9 @@
 /**
  * Where a working card shows the pages its run draws: with the step that drew them, small, and
  * each page once. A page is the files' own state, never a record of one write, so of the steps
- * that wrote it one alone holds its picture: the newest that stands in the log, and until one
- * does, the one writing it now. It changes hands only as a step lands in the log, with the log's
- * own move, and a write that folds into the line above it moves nothing.
+ * that wrote it one alone holds its picture: the newest that stands in the log. The working row
+ * holds none: what the Mate does now is its line, and a page shows as its write lands, by the
+ * log's own move; a write that folds into the line above it moves nothing.
  */
 
 /** A step of a run's work, as far as its pages go: whether it runs, and its calls with their files. */
@@ -44,21 +44,17 @@ export function stepPages(
   // By page: the call that holds it, and the path that call wrote it as.
   const held = new Map<string, { key: string; path: string }>();
   const written = new Set<string>();
-  const read = (steps: ReadonlyArray<DrawingStep>, keeps: boolean) => {
-    for (const step of steps) {
-      for (const entry of step.entries) {
-        for (const path of entry.changedFiles ?? []) {
-          const page = PAGE_IN.exec(path)?.[1];
-          if (page === undefined) continue;
-          if (step.state === "running") written.add(page);
-          if (!keeps || !held.has(page)) held.set(page, { key: entry.id, path });
-        }
-      }
-    }
-  };
-  // The working row's first: a step in the log takes the page from it, and the newest of them.
-  read(now.toReversed(), true);
-  read(landed, false);
+  const pagesOf = (step: DrawingStep) =>
+    step.entries.flatMap((entry) =>
+      (entry.changedFiles ?? []).flatMap((path) => {
+        const page = PAGE_IN.exec(path)?.[1];
+        return page === undefined ? [] : [{ page, path, key: entry.id }];
+      }),
+    );
+  for (const step of landed)
+    for (const { page, path, key } of pagesOf(step)) held.set(page, { key, path });
+  for (const step of now)
+    if (step.state === "running") for (const { page } of pagesOf(step)) written.add(page);
   if (held.size === 0) return NO_STEP_PAGES;
   const holds = new Map<string, string[]>();
   const writing = new Set<string>();
