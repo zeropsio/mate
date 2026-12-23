@@ -21,7 +21,121 @@ interface Declaration {
 }
 
 const BASE = /^(?:@theme(?:\s+[\w\s()-]*)?|:root|html)$/;
-const THEMED = /^(?::root|html)?\[data-theme\s*=\s*(["']?)([\w-]+)\1\s*\]$/;
+/** One or more `[data-<axis>="value"]` in a row, after an optional `:root` or `html`. */
+const THEMED = /^(?::root|html)?((?:\s*\[data-[\w-]+\s*=\s*(["']?)[\w-]+\2\s*\])+)$/;
+const AXIS_PART = /\[data-([\w-]+)\s*=\s*(["']?)([\w-]+)\2\s*\]/g;
+
+/**
+ * A theme's key: `dark` for `[data-theme="dark"]` (one axis reads as it always did), `brand=kiln`
+ * for another axis's value, and `dark+brand=kiln` for a block that sets where both meet. The
+ * theme axis comes first, the others by name, so one block has one key however it is written.
+ */
+const keyOfSelector = (selector: string): string | null => {
+  const run = THEMED.exec(selector)?.[1];
+  if (run === undefined) return null;
+  const parts = [...run.matchAll(AXIS_PART)].map(([, axis, , value]) =>
+    axis === "theme" ? value! : `${axis!}=${value!}`,
+  );
+  if (
+    new Set(parts.map((part) => (part.split("=").length === 1 ? "theme" : part.split("=")[0])))
+      .size !== parts.length
+  )
+    return null;
+  return parts.toSorted(byAxis).join("+");
+};
+
+const axisOfPart = (part: string) =>
+  part.includes("=") ? part.slice(0, part.indexOf("=")) : "theme";
+const byAxis = (a: string, b: string) => {
+  const [one, other] = [axisOfPart(a), axisOfPart(b)];
+  return one === other
+    ? 0
+    : one === "theme"
+      ? -1
+      : other === "theme"
+        ? 1
+        : one.localeCompare(other);
+};
+
+/**
+ * The selector a key is written as: `dark+brand=kiln` → `[data-theme="dark"][data-brand="kiln"]`,
+ * and, where two meet, also each inside the other, so a section of kiln on a dark page takes the
+ * block of both as an element carrying both does.
+ */
+const selectorOfKey = (key: string) => {
+  const parts = key
+    .split("+")
+    .map((part) =>
+      part.includes("=")
+        ? `[data-${axisOfPart(part)}="${part.slice(part.indexOf("=") + 1)}"]`
+        : `[data-theme="${part}"]`,
+    );
+  if (parts.length !== 2) return parts.join("");
+  const [one, other] = parts as [string, string];
+  return `${one}${other},\n${one} ${other},\n${other} ${one}`;
+};
+
+/** A theme key's parts by axis: `dark+brand=kiln` → { theme: "dark", brand: "kiln" }. */
+export const themeKeyParts = (key: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    key
+      .split("+")
+      .map((part) => [
+        axisOfPart(part),
+        part.includes("=") ? part.slice(part.indexOf("=") + 1) : part,
+      ]),
+  );
+
+/** The key a choice of one value per axis is written under, or null when it chooses none. */
+export const themeKeyOf = (chosen: Readonly<Record<string, string | null>>): string | null => {
+  const parts = Object.entries(chosen)
+    .filter((entry): entry is [string, string] => entry[1] !== null && entry[1] !== "")
+    .map(([axis, value]) => (axis === "theme" ? value : `${axis}=${value}`))
+    .toSorted(byAxis);
+  return parts.length === 0 ? null : parts.join("+");
+};
+
+/**
+ * The axes a theme file's keys name, `theme` (light and dark) first, each with its values in the
+ * file's order. Keys where two axes meet name no axis of their own.
+ */
+export const themeAxes = (
+  keys: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly axis: string; readonly values: ReadonlyArray<string> }> => {
+  const axes = new Map<string, string[]>();
+  for (const key of keys) {
+    if (key.includes("+")) continue;
+    const axis = axisOfPart(key);
+    const value = themeKeyParts(key)[axis]!;
+    const values = axes.get(axis) ?? [];
+    if (!values.includes(value)) values.push(value);
+    axes.set(axis, values);
+  }
+  return [...axes]
+    .map(([axis, values]) => ({ axis, values }))
+    .toSorted((a, b) =>
+      byAxis(a.axis === "theme" ? "x" : `${a.axis}=x`, b.axis === "theme" ? "x" : `${b.axis}=x`),
+    );
+};
+
+/**
+ * A variable's value under a choice of one value per axis, as the browser's cascade gives it: the
+ * block that names the most of the chosen values wins (a meeting of two beats either), a later
+ * block beats an earlier one that names as many, and the base stands under all of them.
+ */
+export const themedValue = (
+  token: DesignToken,
+  chosen: Readonly<Record<string, string | null>>,
+): string => {
+  let best: { readonly value: string; readonly parts: number } | null = null;
+  for (const [key, value] of Object.entries(token.themes)) {
+    const parts = themeKeyParts(key);
+    const fits = Object.entries(parts).every(([axis, wanted]) => chosen[axis] === wanted);
+    const count = Object.keys(parts).length;
+    if (fits && (best === null || count >= best.parts)) best = { value, parts: count };
+  }
+  return best?.value ?? token.value;
+};
 
 /** The rules at the file's top level, comments and strings skipped. */
 const blocks = (text: string): Block[] => {
@@ -49,9 +163,7 @@ const blocks = (text: string): Block[] => {
       depth = Math.max(0, depth - 1);
       if (depth === 0 && open >= 0) {
         const prelude = stripComments(text.slice(statement, open)).trim().replace(/\s+/g, " ");
-        const themed = prelude
-          .split(",")
-          .map((selector) => THEMED.exec(selector.trim())?.[2] ?? null);
+        const themed = prelude.split(",").map((selector) => keyOfSelector(selector.trim()));
         const theme = BASE.test(prelude)
           ? null
           : themed.length > 0 && themed.every((name) => name !== null && name === themed[0])
@@ -210,7 +322,7 @@ const lineStart = (text: string, at: number) => text.lastIndexOf("\n", at - 1) +
 const indentOf = (text: string, at: number) => /^[ \t]*/.exec(text.slice(lineStart(text, at)))![0];
 
 const newBlock = (text: string, theme: string | null, body: string) => {
-  const selector = theme === null ? "@theme" : `[data-theme="${theme}"]`;
+  const selector = theme === null ? "@theme" : selectorOfKey(theme);
   const separator =
     text === "" ? "" : text.endsWith("\n\n") ? "" : text.endsWith("\n") ? "\n" : "\n\n";
   return `${text}${separator}${selector} {\n${body}}\n`;

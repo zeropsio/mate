@@ -36,9 +36,14 @@ export interface LiveScreen extends Box {
   readonly title: string | null;
   /**
    * The screen it was built from (`home.html`): it stands to the right of that screen, which it is
-   * compared with, and moves with it. Null: it stands at its own place.
+   * compared with, and moves with it. Null: it stands at its own place, or in the flow.
    */
   readonly screen: string | null;
+  /**
+   * Its `x` and `y` are a person's own place. Unplaced, it stands in the flow (`layDesign`): right
+   * of its screen, or with no screen in a line of its own after the rest.
+   */
+  readonly placed: boolean;
 }
 
 /** A person's or an agent's note, pinned to the canvas or to an element of a screen. */
@@ -123,6 +128,8 @@ export interface DesignManifest {
   readonly library: string | null;
   /** This design offers its components and variables to the project's other designs. */
   readonly isLibrary: boolean;
+  /** Its look (theme and components) is a style of the project: the style gallery shows it first. */
+  readonly isStyle: boolean;
   /** Its components linked to the app's files, by the component's file: `parts/button.html`. */
   readonly links: Readonly<Record<string, DesignLink>>;
 }

@@ -65,11 +65,11 @@ Give each big block a \`data-name\`: layers and pointing use it.
 }
 \`\`\`
 
-Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`, so a design changes style by changing its theme. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop or text follows (\`cta="var(--hero-cta)"\`), and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0.
+Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`, so a design changes style by changing its theme. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop or text follows (\`cta="var(--hero-cta)"\`), and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0. A second axis beside dark is any \`data-<axis>\`, a block per value: \`[data-brand="kiln"] { --color-brand: …; }\`, and \`[data-theme="dark"][data-brand="kiln"]\` decides where both set one variable. A screen or element chooses a value as it chooses a theme, \`data-brand="kiln"\`. Add an axis only when asked.
 
 ## Start from a style
 
-\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole: its \`theme.css\`, how to compose in it and a sample screen. Unless the person named one or the app has a look already (then take its fonts, colours and spacing), copy the fitting style's theme and read its guidance and sample before the first screen.
+\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Unless the person named one or the app has a look already (then take its fonts, colours and spacing), copy the fitting style's theme and read its guidance and sample before the first screen.
 
 ## Components
 
@@ -97,11 +97,11 @@ Its attributes are the props: \`a | b\` lists choices, the first the default; \`
 
 ## Libraries
 
-\`"library": "brand"\` in \`design.json\` makes \`design/brand/\`, the design beside this one, its library: an \`<x-…>\` with no part here is the library's, and its theme comes first, so its variables work here and this design's own win. Use them, never copy them; change one in the library, for every design using it. A design offering itself as one has \`"isLibrary": true\`.
+\`"library": "brand"\` in \`design.json\` makes \`design/brand/\`, the design beside this one, its library: an \`<x-…>\` with no part here is the library's, and its theme comes first, so its variables work here and this design's own win. Change them in the library, never copy them. A design offering itself as one has \`"isLibrary": true\`.
 
 ## Prototypes
 
-A press on \`data-go="checkout.html"\` (or a link) goes to that screen, \`data-go="back"\` back; \`data-open="menu.html"\` opens a screen over this one (give it a height) and \`data-close\` closes it; \`data-motion="slide | fade | up"\` is how the next comes in. On an instance they land on the part's root. No script needed.
+A press on \`data-go="checkout.html"\` goes to that screen, \`data-go="back"\` back; \`data-open="menu.html"\` opens a screen over this one (give it a height) and \`data-close\` closes it; \`data-motion="slide | fade | up"\` is how the next comes in. On an instance they land on the part's root. No script needed.
 
 ## Shaders and scripts
 
@@ -118,19 +118,19 @@ Open each screen with \`zerops_browser\` and \`screenshot: true\`:
 - \`/api/mate/design/screen?design=<folder>&screen=home.html\` — one screen as the canvas draws it; add \`&theme=dark\` for the dark theme.
 - \`/api/mate/design/sheet?design=<folder>\` — every screen on one page.
 
-Fix what is wrong (clipped text, weak contrast, gaps that group nothing) and look again, in the dark theme too. Say what you made only after the picture is right.
+Fix what is wrong and look again, in the dark theme too. Say what you made only after the picture is right.
 
 ## What makes a design look machine-made
 
-Never: a purple-blue gradient on white; three equal cards with an icon each; emoji as icons; glass or blur for its own sake; a centred hero over a blurred blob; every section the same width and rhythm; grey text on grey; every box rounded and softly shadowed; real companies' logos. Instead: one strong idea per screen, the style's signature where it matters, the accent used rarely, the density the product's users need.
+Never: a purple-blue gradient on white; three equal cards with an icon each; emoji as icons; every section the same width and rhythm; grey text on grey; real companies' logos. Instead: one strong idea per screen, the style's signature where it matters, the accent used rarely, the density the product's users need.
 
 ## When the person points
 
-A message may carry a \`<design_context>\` block: the design's folder and each screen or element the person pointed at, with its file, lines and source. "This" means that: change those lines and leave every other byte. On an instance of a part (\`<x-…>\`), change the instance unless the words mean every use. Edit in place, never rewriting a whole file, then look again.
+A \`<design_context>\` block names what the person pointed at. "This" means that: change those lines and leave every other byte. On an instance of a part (\`<x-…>\`), change the instance unless the words mean every use. Edit in place, never rewriting a whole file, then look again.
 
 ## Notes
 
-\`design.json\`'s \`notes\` are what people pinned on the canvas: \`{ "id", "text", "by", "screen", "x", "y", "done", "replies": [{ "by", "at", "text" }] }\`. A \`<design_context>\` block may carry one with the element it is pinned to. Do what it asks, then add to its \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave a note of your own only for what the person must see on the canvas.
+\`design.json\`'s \`notes\` are what people pinned on the canvas. A \`<design_context>\` block may carry one with the element it is pinned to. Do what it asks, then add to its \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave a note of your own only for what the person must see on the canvas.
 
 ## Name what you made
 

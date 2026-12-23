@@ -1,6 +1,13 @@
 import { expect, it } from "vite-plus/test";
 
-import { EMPTY_MANIFEST, placeScreens, readManifest, SCREEN_GAP, writeManifest } from "./format.ts";
+import {
+  EMPTY_MANIFEST,
+  layDesign,
+  placeScreens,
+  readManifest,
+  SCREEN_GAP,
+  writeManifest,
+} from "./format.ts";
 
 // witness: packages/shared/src/design/format.ts | if (key in known) { → if (true) {
 it("DSG-MANIFEST: design.json reads what it can and leaves the rest at its default, and a write keeps the keys it does not know", () => {
@@ -19,7 +26,7 @@ it("DSG-MANIFEST: design.json reads what it can and leaves the rest at its defau
   expect(readManifest("{ not json")).toEqual(EMPTY_MANIFEST);
 });
 
-// witness: packages/shared/src/design/format.ts | const shownHeight = (file: string, box: Box) => Math.max(heights.get(file) ?? 0, box.height); → const shownHeight = (file: string, box: Box) => box.height;
+// witness: packages/shared/src/design/format.ts |     return { width: size.width, height: Math.max(heights.get(file) ?? 0, size.height) }; →     return { width: size.width, height: size.height };
 it("DSG-PLACES: A screen stands at its own place, else where it was already shown, else in its row: each row under the lowest thing above as the screens show, left edges aligned, in its order, a phone screen after its desktop one, a screen without a row yet in the last row; breaks: a page taller than its file says lies under the row below it", () => {
   const head = (width: number) => ({ title: "", width, height: null });
   const places = placeScreens({
@@ -57,4 +64,73 @@ it("DSG-PLACES: A screen stands at its own place, else where it was already show
     ["c.html", 0, first],
     ["e.html", 800 + SCREEN_GAP, second],
   ]);
+});
+
+// witness: packages/shared/src/design/format.ts |       height: top + (row.length > 0 ? LINE_GAP + rowHeight : 0), →       height: top,
+it("DSG-NO-OVERLAP: In a tidied design no two screens, versions or pages of the app stand over each other, nor their names: a line takes in its screens' versions and the pages built from them, and a page of the app with no place stands in a line of its own; breaks: Home's versions lie under the second line of the row, names over names", () => {
+  const head = (width: number) => ({ title: "", width, height: null });
+  const files = [
+    ["home.html", 1440, 2040],
+    ["home-phone.html", 390, 1700],
+    ["checkout.html", 1440, 1284],
+    ["parcel.html", 1440, 1400],
+    ["roastery.html", 1440, 1800],
+    ["roastery-phone.html", 390, 1600],
+    ["beans.html", 1440, 1500],
+    ["gift.html", 1440, 1350],
+    ["account.html", 1440, 1300],
+    ["home.v2.html", 1440, 2040],
+    ["home.v3.html", 1440, 1900],
+    ["home.v4.html", 1440, 2000],
+  ] as const;
+  const flow = files.filter(([file]) => !file.includes(".v")).map(([file]) => file);
+  const laid = layDesign({
+    screens: files.map(([file, width]) => ({ file, head: head(width) })),
+    manifest: {
+      ...EMPTY_MANIFEST,
+      rows: Object.fromEntries(flow.map((file, n) => [file, { at: 1, n }])),
+      live: [
+        {
+          id: "app",
+          service: "app",
+          path: "/",
+          title: null,
+          screen: null,
+          placed: false,
+          x: 0,
+          y: 0,
+          width: 1440,
+          height: 900,
+        },
+      ],
+    },
+    held: new Map(),
+    heights: new Map(files.map(([file, , height]) => [file, height])),
+  });
+  // Each as it shows, with its name's strip above it.
+  const NAME = 24;
+  const boxes = [
+    ...[...laid.screens].map(([file, box]) => ({
+      name: file,
+      ...box,
+      height: files.find(([each]) => each === file)![2],
+    })),
+    ...[...laid.live].map(([id, box]) => ({ name: id, ...box })),
+  ].map((box) => ({ ...box, y: box.y - NAME, height: box.height + NAME }));
+  const over: string[] = [];
+  for (const a of boxes) {
+    for (const b of boxes) {
+      if (a.name >= b.name) continue;
+      if (
+        a.x < b.x + b.width &&
+        b.x < a.x + a.width &&
+        a.y < b.y + b.height &&
+        b.y < a.y + a.height
+      ) {
+        over.push(`${a.name} × ${b.name}`);
+      }
+    }
+  }
+  expect(over).toEqual([]);
+  expect(laid.live.has("app")).toBe(true);
 });

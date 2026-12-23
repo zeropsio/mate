@@ -15,7 +15,7 @@ import {
   readCodeHead,
 } from "./shaders/code.ts";
 import { paintRuntimeScript } from "./shaders/runtime.ts";
-import { readTokens } from "./tokens.ts";
+import { readTokens, themeAxes, themedValue } from "./tokens.ts";
 import { isElement, readScreenSource } from "./tree.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -78,6 +78,8 @@ export interface ComposeInput {
   readonly script?: string;
   /** The theme of `theme.css` the page shows (`dark`); none shows the base. */
   readonly showTheme?: string | null;
+  /** The value shown of each other axis the theme names (`{ brand: "kiln" }`); none: its base. */
+  readonly showAxes?: Readonly<Record<string, string | null>>;
   /**
    * Its shaders move from the start, inside a frame too (Play). Otherwise a framed page shows
    * stills until its host lets it move, as the canvas does for the few largest on screen.
@@ -116,6 +118,9 @@ export const CARD_VARIANT_ATTRIBUTE = "data-card-variant";
 
 /** An element shown only while a switch variable is on: `data-show="var(--show-badge)"`. */
 export const SHOW_ATTRIBUTE = "data-show";
+/** The value chosen of each axis (`theme`, `brand`…); null: its base. */
+type Chosen = Readonly<Record<string, string | null>>;
+
 const SHOWN_BY = /^var\(\s*(--[\w-]+)\s*\)$/u;
 
 /**
@@ -173,13 +178,28 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       ...readTokens(input.design.theme ?? "").tokens,
     ].map((token) => [token.name, token]),
   );
-  const variableIn = (theme: string | null) => (name: string) => {
+  // Each axis the themes name (`theme` for light and dark, `brand`…): an element's data-<axis>
+  // chooses its value for what stands inside it.
+  const axes = themeAxes([
+    ...new Set([...tokens.values()].flatMap((token) => Object.keys(token.themes))),
+  ]).map((each) => each.axis);
+  const variableIn = (chosen: Chosen) => (name: string) => {
     const token = tokens.get(name);
     if (token === undefined) return null;
-    return (theme ? token.themes[theme] : undefined) ?? (token.value || null);
+    return themedValue(token, chosen) || null;
+  };
+  const chosenAt = (element: Element, around: Chosen): Chosen => {
+    let out: Record<string, string | null> | null = null;
+    for (const axis of axes) {
+      const own = attributeOf(element, `data-${axis}`);
+      if (own !== null && own !== around[axis]) (out ??= { ...around })[axis] = own;
+    }
+    return out ?? around;
   };
   const resolveInLibrary = library === null ? resolve : resolver(library.assetUrl);
 
+  // What the page shows before any element chooses: the canvas's theme and its other axes.
+  const shown: Chosen = { ...input.showAxes, theme: input.showTheme ?? null };
   const missing = new Set<string>();
   const drawnBy = new Map<NodeId, string>();
 
@@ -189,8 +209,8 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     readonly parts: ReadonlyArray<string>;
     /** Inside a library's component, its components and its pictures are the library's. */
     readonly within: "own" | "library";
-    /** The theme it stands in: the page's, else the nearest data-theme around it. */
-    readonly theme: string | null;
+    /** The value of each axis it stands in: the page's, else the nearest data-<axis> around it. */
+    readonly theme: Chosen;
   }
   const slottedIn = new Map<ChildNode, Context>();
 
@@ -208,7 +228,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       }
       resolveElement(child, own.within === "library" ? resolveInLibrary : resolve);
       const id = own.owner ?? idOf.get(child) ?? null;
-      const theme = attributeOf(child, "data-theme") ?? own.theme;
+      const theme = chosenAt(child, own.theme);
       // Shown while a switch variable is on (`data-show="var(--show-badge)"`): off in the theme it
       // stands in, it is drawn hidden, as Hide would write it.
       const shownBy = SHOWN_BY.exec(attributeOf(child, SHOW_ATTRIBUTE)?.trim() ?? "");
@@ -257,11 +277,11 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   if (component && bodyElement) {
     const content = (component as DefaultTreeAdapterTypes.Template).content;
     const varying = partVariants(input.text)[0]?.prop ?? null;
-    const shown = input.showVariant ?? null;
+    const chosenVariant = input.showVariant ?? null;
     fillDefaults(
       content,
       input.text,
-      varying === null || shown === null ? null : { prop: varying, value: shown },
+      varying === null || chosenVariant === null ? null : { prop: varying, value: chosenVariant },
     );
     const own: Element = {
       nodeName: "div",
@@ -273,7 +293,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     };
     for (const child of own.childNodes) child.parentNode = own;
     // The other variants are drawn as instances would be, unmarked: a press on one picks nothing.
-    const variants = partVariants(input.text, shown).map((variant): Element => {
+    const variants = partVariants(input.text, chosenVariant).map((variant): Element => {
       const instance: Element = {
         nodeName: "x-variant",
         tagName: "x-variant",
@@ -301,7 +321,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       owner: null,
       parts: [],
       within: "own",
-      theme: attributeOf(bodyElement, "data-theme") ?? input.showTheme ?? null,
+      theme: chosenAt(bodyElement, shown),
     });
   } else if (bodyElement) {
     resolveElement(bodyElement, resolve);
@@ -310,7 +330,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       owner: null,
       parts: [],
       within: "own",
-      theme: attributeOf(bodyElement, "data-theme") ?? input.showTheme ?? null,
+      theme: chosenAt(bodyElement, shown),
     });
   }
 
@@ -393,8 +413,15 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   // The canvas's pages always carry the paint runtime: a shader may be added to one already open.
   const painted = input.marked || codeFiles.length > 0 || drawn.includes(`${GRAIN_ATTRIBUTE}=`);
 
-  const htmlAttributes = (html?.attrs ?? []).filter((attribute) => attribute.name !== "data-theme");
+  // The page's own choice of each axis gives way to the one it is shown in.
+  const shownAxes = new Set(["theme", ...Object.keys(input.showAxes ?? {})]);
+  const htmlAttributes = (html?.attrs ?? []).filter(
+    (attribute) => !(attribute.name.startsWith("data-") && shownAxes.has(attribute.name.slice(5))),
+  );
   if (input.showTheme) htmlAttributes.push({ name: "data-theme", value: input.showTheme });
+  for (const [axis, value] of Object.entries(input.showAxes ?? {})) {
+    if (value) htmlAttributes.push({ name: `data-${axis}`, value });
+  }
   const head_ = source.tree.head;
   const viewport = `width=${head_.width}${head_.height === null ? "" : `, height=${head_.height}`}`;
 

@@ -44,6 +44,7 @@ export const EMPTY_MANIFEST: DesignManifest = {
   appTheme: null,
   library: null,
   isLibrary: false,
+  isStyle: false,
   links: {},
 };
 
@@ -80,8 +81,10 @@ const readPoint = (value: unknown): Point | null =>
 const readLive = (value: unknown): LiveScreen | null => {
   if (!isObject(value) || !isText(value.id) || !isText(value.service) || !isText(value.path))
     return null;
-  const at = readPoint(value) ?? { x: 0, y: 0 };
+  const own = readPoint(value);
+  const at = own ?? { x: 0, y: 0 };
   return {
+    placed: own !== null,
     id: value.id,
     service: value.service,
     path: value.path,
@@ -194,6 +197,7 @@ export const readManifest = (text: string | null): DesignManifest => {
     appTheme: isText(json.appTheme) && json.appTheme.trim() !== "" ? json.appTheme : null,
     library: isText(json.library) && isFolderName(json.library.trim()) ? json.library.trim() : null,
     isLibrary: json.isLibrary === true,
+    isStyle: json.isStyle === true,
     links: isObject(json.links)
       ? Object.fromEntries(
           Object.entries(json.links).flatMap(([file, value]) => {
@@ -215,12 +219,17 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
     slides: next.slides.length > 0 ? next.slides : undefined,
     live:
       next.live.length > 0
-        ? next.live.map(({ screen, ...page }) => (screen === null ? page : { ...page, screen }))
+        ? next.live.map(({ screen, placed, x, y, ...page }) => ({
+            ...page,
+            ...(placed ? { x, y } : {}),
+            ...(screen === null ? {} : { screen }),
+          }))
         : undefined,
     notes: next.notes.length > 0 ? next.notes : undefined,
     appTheme: next.appTheme ?? undefined,
     library: next.library ?? undefined,
     isLibrary: next.isLibrary ? true : undefined,
+    isStyle: next.isStyle ? true : undefined,
     links:
       Object.keys(next.links).length > 0
         ? Object.fromEntries(
@@ -299,6 +308,12 @@ export const versionRows = (
     ),
   );
 
+/**
+ * Between one line of screens and the next, and over a row of versions: room for the screens'
+ * names, which keep their size at any zoom, down to about a tenth.
+ */
+export const LINE_GAP = SCREEN_GAP * 2;
+
 /** A row of screens wraps once it would pass about four desktop widths. */
 export const ROW_WRAP = 6400;
 
@@ -348,7 +363,7 @@ export const layInRow = (
   let { x, y, height } = cursor;
   for (const size of sizes) {
     if (x > cursor.left && x + size.width - cursor.left > ROW_WRAP) {
-      y += height + SCREEN_GAP;
+      y += height + LINE_GAP;
       x = cursor.left;
       height = 0;
     }
@@ -371,36 +386,143 @@ export const rowUnder = (standing: ReadonlyArray<Box>): RowCursor =>
       };
 
 /**
- * Where every screen stands, the canvas's one derivation: a screen a person put somewhere stands
- * at its place; the others stand in rows (`design.json`'s `rows`), each row under the lowest thing
- * above it as the screens show (`heights`, measured; else the sizes their files name), left edges
- * aligned, in their order, each phone screen after its desktop one, wrapping after about four
- * desktop widths; a version design.json gives no place in one row under its screen. A screen with
- * neither place nor row yet (its row not written) goes on in the last row. `held` keeps a place
- * already shown, so a design.json written without it moves nothing.
+ * Where every screen stands, the canvas's one derivation (`layDesign`), the screens alone.
  */
-export const placeScreens = (input: {
+export const placeScreens = (input: Parameters<typeof layDesign>[0]): ReadonlyMap<string, Box> =>
+  layDesign(input).screens;
+
+/**
+ * Where every screen and every page of the app stands, the canvas's one derivation. A screen a
+ * person put somewhere stands at its place, its versions in a row under it. The others stand in
+ * rows (`design.json`'s `rows`), each row under the lowest thing above it as the screens show
+ * (`heights`, measured; else the sizes their files name), left edges aligned, in their order, each
+ * phone screen after its desktop one, wrapping after about four desktop widths. In a row each
+ * screen is a block with what belongs to it: its versions in a row under it and the page of the
+ * app built from it at its right, so the next screen, line and row stand clear of them all. A
+ * screen with neither place nor row yet (its row not written) goes on in the last row. A page of
+ * the app with no screen stands at its own place, or with none in a line of its own after the
+ * rest. `held` keeps a place already shown, so a design.json written without it moves nothing.
+ */
+export const layDesign = (input: {
   readonly screens: ReadonlyArray<{ readonly file: string; readonly head: ScreenHead }>;
   readonly manifest: DesignManifest;
   readonly held: ReadonlyMap<string, Point>;
   readonly heights?: ReadonlyMap<string, number>;
-}): ReadonlyMap<string, Box> => {
+}): { readonly screens: ReadonlyMap<string, Box>; readonly live: ReadonlyMap<string, Box> } => {
   const files = input.screens.map((screen) => screen.file);
   const heads = new Map(input.screens.map((screen) => [screen.file, screen.head]));
   const heights = input.heights ?? new Map<string, number>();
   const versions = versionRows(files, input.manifest);
+  const sets = new Map(
+    versionSets(files).map((set) => [
+      set.base,
+      set.members.slice(1).filter((file) => versions.has(file)),
+    ]),
+  );
+  const pairedTo = new Map<string, LiveScreen[]>();
+  for (const page of input.manifest.live) {
+    if (page.screen !== null && heads.has(page.screen)) {
+      pairedTo.set(page.screen, [...(pairedTo.get(page.screen) ?? []), page]);
+    }
+  }
+  const sizeOfFile = (file: string) => sizeOf(heads.get(file)!);
+  const shown = (file: string) => {
+    const size = sizeOfFile(file);
+    return { width: size.width, height: Math.max(heights.get(file) ?? 0, size.height) };
+  };
   const placed = new Map<string, Box>();
+  const live = new Map<string, Box>();
+  /** Everything laid so far, as tall as it shows. */
+  const standing: Box[] = [];
+  const stand = (box: Box) => standing.push(box);
+
+  /**
+   * A screen and what belongs to it, from its top left: in a line the screen, its phone and
+   * tablet screens and the pages of the app built from them; under them the screen's versions.
+   */
+  const block = (file: string, companions: ReadonlyArray<string>) => {
+    const along = [file, ...companions].flatMap((each) => [
+      { kind: "screen" as const, id: each, ...shown(each) },
+      ...(pairedTo.get(each) ?? []).map((page) => ({
+        kind: "page" as const,
+        id: page.id,
+        width: page.width,
+        height: page.height,
+      })),
+    ]);
+    const lineWidth = along.reduce((sum, item) => sum + item.width + SCREEN_GAP, -SCREEN_GAP);
+    const top = Math.max(...along.map((item) => item.height));
+    const row = sets.get(file) ?? [];
+    const rowSizes = row.map(shown);
+    const rowWidth = rowSizes.reduce((sum, size) => sum + size.width + SCREEN_GAP, -SCREEN_GAP);
+    const rowHeight = Math.max(0, ...rowSizes.map((size) => size.height));
+    return {
+      width: Math.max(lineWidth, row.length > 0 ? rowWidth : 0),
+      height: top + (row.length > 0 ? LINE_GAP + rowHeight : 0),
+      put: (x: number, y: number) => {
+        let at = x;
+        for (const item of along) {
+          const box = { x: at, y, width: item.width, height: item.height };
+          if (item.kind === "screen") placed.set(item.id, { x: at, y, ...sizeOfFile(item.id) });
+          else live.set(item.id, box);
+          stand(box);
+          at += item.width + SCREEN_GAP;
+        }
+        let next = x;
+        row.forEach((version, index) => {
+          const size = rowSizes[index]!;
+          placed.set(version, { x: next, y: y + top + LINE_GAP, ...sizeOfFile(version) });
+          stand({ x: next, y: y + top + LINE_GAP, ...size });
+          next += size.width + SCREEN_GAP;
+        });
+      },
+    };
+  };
+
   const rows = new Map<number, Array<{ file: string; n: number }>>();
   const loose: string[] = [];
+  const own: string[] = [];
   for (const screen of input.screens) {
     if (versions.has(screen.file)) continue;
     const at = input.manifest.places[screen.file] ?? input.held.get(screen.file);
     const spot = input.manifest.rows[screen.file];
-    if (at) placed.set(screen.file, { ...at, ...sizeOf(screen.head) });
-    else if (spot)
+    if (at) {
+      placed.set(screen.file, { ...at, ...sizeOfFile(screen.file) });
+      own.push(screen.file);
+    } else if (spot) {
       rows.set(spot.at, [...(rows.get(spot.at) ?? []), { file: screen.file, n: spot.n }]);
-    else loose.push(screen.file);
+    } else loose.push(screen.file);
   }
+  // Screens at their own places: their pages at their right, their versions under them.
+  for (const file of own) {
+    const box = placed.get(file)!;
+    stand({ ...box, ...shown(file) });
+    let at = box.x + box.width + SCREEN_GAP;
+    for (const page of pairedTo.get(file) ?? []) {
+      const pageBox = { x: at, y: box.y, width: page.width, height: page.height };
+      live.set(page.id, pageBox);
+      stand(pageBox);
+      at += page.width + SCREEN_GAP;
+    }
+  }
+  if (versions.size > 0) {
+    const before = new Set(placed.keys());
+    placeVersionRows(input.screens, placed, versions, heights);
+    for (const [file, box] of placed) {
+      if (!before.has(file))
+        stand({ ...box, height: Math.max(heights.get(file) ?? 0, box.height) });
+    }
+  }
+  const unpaired = input.manifest.live.filter(
+    (page) => page.screen === null || !heads.has(page.screen),
+  );
+  for (const page of unpaired) {
+    if (!page.placed) continue;
+    const box = { x: page.x, y: page.y, width: page.width, height: page.height };
+    live.set(page.id, box);
+    stand(box);
+  }
+
   const order = [...rows.keys()].toSorted((a, b) => a - b);
   const last = order.at(-1) ?? Number.POSITIVE_INFINITY;
   if (loose.length > 0) {
@@ -410,29 +532,46 @@ export const placeScreens = (input: {
       ...loose.map((file) => ({ file, n: Number.POSITIVE_INFINITY })),
     ]);
   }
-  const shownHeight = (file: string, box: Box) => Math.max(heights.get(file) ?? 0, box.height);
-  if (versions.size > 0) placeVersionRows(input.screens, placed, versions, heights);
   for (const at of order) {
     const members = rows
       .get(at)!
       .toSorted((a, b) => a.n - b.n)
       .map((member) => member.file);
-    const standing = [...placed].map(([file, box]) => ({ ...box, height: shownHeight(file, box) }));
+    // A phone screen stands in its desktop screen's block, when both are in the row.
+    const inRow = new Set(members);
+    const companions = new Map<string, string[]>();
+    for (const file of members) {
+      const base = desktopOf(file, inRow);
+      if (base !== null) companions.set(base, [...(companions.get(base) ?? []), file]);
+    }
+    const blocks = new Map(
+      members
+        .filter((file) => desktopOf(file, inRow) === null)
+        .map((file) => [file, block(file, companions.get(file) ?? [])]),
+    );
     const laid = layInRow(
-      withCompanions(members).map((file) => {
-        const size = sizeOf(heads.get(file)!);
-        return { file, width: size.width, height: Math.max(heights.get(file) ?? 0, size.height) };
-      }),
+      [...blocks].map(([file, each]) => ({ file, width: each.width, height: each.height })),
       rowUnder(standing),
     );
-    for (const [file, point] of laid.places) {
-      placed.set(file, { ...point, ...sizeOf(heads.get(file)!) });
-    }
-    // The row's versions stand under it before the next row goes under them.
-    if (versions.size > 0) placeVersionRows(input.screens, placed, versions, heights);
+    for (const [file, point] of laid.places) blocks.get(file)!.put(point.x, point.y);
   }
-  // The order given, whatever had a place.
-  return new Map(input.screens.map((screen) => [screen.file, placed.get(screen.file)!]));
+  // The app's pages that stand in the flow and belong to no screen: a line of their own.
+  const flowing = unpaired.filter((page) => !page.placed);
+  if (flowing.length > 0) {
+    const laid = layInRow(
+      flowing.map((page) => ({ file: page.id, width: page.width, height: page.height })),
+      rowUnder(standing),
+    );
+    for (const page of flowing) {
+      const point = laid.places.get(page.id)!;
+      live.set(page.id, { ...point, width: page.width, height: page.height });
+    }
+  }
+  return {
+    // The order given, whatever had a place.
+    screens: new Map(input.screens.map((screen) => [screen.file, placed.get(screen.file)!])),
+    live,
+  };
 };
 
 /**

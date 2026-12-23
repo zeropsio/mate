@@ -97,7 +97,7 @@ it("DSG-PART-LOOKUP: A component is drawn from the design's own file first, else
   expect(partTextOf("card", own, null)).toBeUndefined();
 });
 
-// witness: packages/shared/src/design/compose.ts | return (theme ? token.themes[theme] : undefined) ?? (token.value || null); → return token.value || null;
+// witness: packages/shared/src/design/compose.ts | return themedValue(token, chosen) || null; → return token.value || null;
 it("DSG-THEMED-VARIANT: A component's variant set to a word variable follows the theme the page shows, and falls back to its default where the variable has no value; breaks: a dark screen draws the base theme's variant", () => {
   const theme = `@theme {\n  --button-look: "solid";\n}\n[data-theme="dark"] {\n  --button-look: "ghost";\n}\n`;
   const screen = `<body><x-button variant="var(--button-look)">Go</x-button><x-button variant="var(--nothing)">Stop</x-button></body>`;
@@ -136,7 +136,7 @@ it("DSG-EMPTY-PLACE: On the canvas an instance's empty place for content, one wi
   expect(drawn(false)).not.toContain("data-empty-place");
 });
 
-// witness: packages/shared/src/design/compose.ts | const theme = attributeOf(child, "data-theme") ?? own.theme; → const theme = own.theme;
+// witness: packages/shared/src/design/compose.ts | const theme = chosenAt(child, own.theme); → const theme = own.theme;
 it("DSG-FRAME-THEME: A frame set to a theme chooses the variants bound to it of every instance it holds, while the page around it keeps its own; breaks: a dark card on a light page draws its buttons light", () => {
   const theme = `@theme {\n  --button-look: "solid";\n}\n[data-theme="dark"] {\n  --button-look: "ghost";\n}\n`;
   const screen = `<body><x-button variant="var(--button-look)">Light</x-button><section data-theme="dark"><x-button variant="var(--button-look)">Dark</x-button></section></body>`;

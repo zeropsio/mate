@@ -212,3 +212,93 @@ it("DIO-KIWI: Kiwi data is read by the schema it carries: a message's fields by 
   );
   expect(message).toEqual({ size: 1.5, kinds: ["B", "A"], name: "Hi" });
 });
+
+/** A page with a button whose variants differ only in their ground, an instance of one, and a text with a bold word. */
+const VARIANTS: FigmaDocument = {
+  blobs: [],
+  pictures: new Map(),
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    {
+      guid: guid(2),
+      parentIndex: under(1, "!"),
+      type: "FRAME",
+      isStateGroup: true,
+      name: "Button",
+      size: { x: 200, y: 40 },
+    },
+    {
+      guid: guid(3),
+      parentIndex: under(2, "!"),
+      type: "SYMBOL",
+      name: "State=Default",
+      size: { x: 96, y: 40 },
+      cornerRadius: 8,
+      fillPaints: solid({ r: 0, g: 0, b: 0, a: 1 }),
+    },
+    {
+      guid: guid(4),
+      parentIndex: under(2, '"'),
+      type: "SYMBOL",
+      name: "State=Hover",
+      size: { x: 96, y: 40 },
+      cornerRadius: 8,
+      fillPaints: solid({ r: 1, g: 0, b: 0, a: 1 }),
+    },
+    {
+      guid: guid(10),
+      parentIndex: under(1, "#"),
+      type: "FRAME",
+      name: "Home",
+      size: { x: 800, y: 600 },
+      stackMode: "VERTICAL",
+      stackPrimarySizing: "FIXED",
+    },
+    {
+      guid: guid(11),
+      parentIndex: under(10, "!"),
+      type: "INSTANCE",
+      name: "Button",
+      size: { x: 96, y: 40 },
+      symbolData: { symbolID: guid(4) },
+    },
+    {
+      guid: guid(12),
+      parentIndex: under(10, '"'),
+      type: "TEXT",
+      name: "Lead",
+      size: { x: 300, y: 20 },
+      fontSize: 16,
+      fontName: { family: "Inter", style: "Regular" },
+      textAutoResize: "WIDTH_AND_HEIGHT",
+      textData: {
+        characters: "Grown slowly here",
+        characterStyleIDs: [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
+        styleOverrideTable: [{ styleID: 1, fontName: { family: "Inter", style: "Bold" } }],
+      },
+    },
+  ],
+};
+
+// witness: packages/shared/src/design/io/figma.ts | root ? `${onRoot(pairsOf[index]!)}${name}` : `${inRoot(pairsOf[index]!)}${name}`, → name,
+it("DIO-FIGVARIANTS: A Figma component's variants that differ only in their looks are one part with a choice per property, each look written for its own choice, and an instance of a variant names the part with that choice; a set is no screen", () => {
+  const files = Object.fromEntries(
+    figmaToDesign(VARIANTS, () => false).files.map((file) => [file.file, file.text]),
+  );
+  expect(Object.keys(files).toSorted()).toEqual(["home.html", "parts/button.html", "theme.css"]);
+  expect(files["parts/button.html"]).toBe(
+    '<template state="default | hover">\n  <div class="w-24 h-10 rounded-lg overflow-hidden data-[state=default]:bg-[#000000] data-[state=hover]:bg-[#ff0000]" data-state="{state}"></div>\n</template>\n',
+  );
+  expect(files["home.html"]).toContain(
+    '<x-button class="w-24 h-10 shrink-0" state="hover"></x-button>',
+  );
+});
+
+// witness: packages/shared/src/design/io/figma.ts | if (at === characters.length || (ids[at] ?? 0) !== (ids[start] ?? 0)) { → if (at === characters.length) {
+it("DIO-FIGRUNS: A Figma text whose words carry styles of their own keeps them, each run a span with what it changes, the rest in the text's own style", () => {
+  const home = figmaToDesign(VARIANTS, () => false).files.find(
+    (file) => file.file === "home.html",
+  )!;
+  expect(home.text).toContain('>Grown <span class="font-bold">slowly</span> here</p>');
+});

@@ -1,7 +1,7 @@
 /** Reads a screen's file as a tree whose every node knows its place in the text. */
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
-import type { NodeId, ScreenHead, ScreenNode, ScreenTree, TextRange } from "./model.ts";
+import type { Layer, NodeId, ScreenHead, ScreenNode, ScreenTree, TextRange } from "./model.ts";
 import { designFileKind } from "./format.ts";
 import { BODY_LAYER, layerOf, nameOf, screenNames, type NamingSource } from "./naming.ts";
 
@@ -171,8 +171,6 @@ export const readScreenSource = (text: string): ScreenSource => {
     layer: BODY_LAYER,
   });
 
-  // Names last: a name reads what its element holds (`naming.ts`).
-  const labelled = new Map<NodeId, ScreenNode>();
   // Reading order: the body first, then every node as its start tag stands in the text.
   const ordered = [...nodes.values()].toSorted(
     (a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)),
@@ -199,39 +197,58 @@ export const readScreenSource = (text: string): ScreenSource => {
   const head: ScreenHead = template
     ? { title: "", width: COMPONENT_CARD_WIDTH, height: null }
     : readHead(document);
+  // What a name is read from, kept apart from the parsed elements: every node's words and whether
+  // it has words of its own. Names themselves are read on first asking (below), and must not hold
+  // the parsed page until then.
   const words = new Map<NodeId, string>();
+  const ownWords = new Set<NodeId>();
+  for (const node of ordered) {
+    if (node.id === bodyId) continue;
+    words.set(node.id, wordsIn(node));
+    const own = elements
+      .get(node.id)
+      ?.childNodes.some(
+        (child) =>
+          child.nodeName === "#text" &&
+          (child as DefaultTreeAdapterTypes.TextNode).value.trim() !== "",
+      );
+    if (own) ownWords.add(node.id);
+  }
   const naming: NamingSource = {
     node: (id) => nodes.get(id),
-    words: (node) => {
-      let known = words.get(node.id);
-      if (known === undefined) words.set(node.id, (known = wordsIn(node)));
-      return known;
-    },
-    ownWords: (node) =>
-      elements
-        .get(node.id)
-        ?.childNodes.some(
-          (child) =>
-            child.nodeName === "#text" &&
-            (child as DefaultTreeAdapterTypes.TextNode).value.trim() !== "",
-        ) ?? false,
+    words: (node) => words.get(node.id) ?? "",
+    ownWords: (node) => ownWords.has(node.id),
     body: bodyId,
     width: head.width,
   };
+  // Names and layers are read when first asked for, for the whole screen at once: an edit reads
+  // the file again only to find its elements, and pays for no name.
+  let named: ReadonlyMap<NodeId, { readonly label: string; readonly layer: Layer }> | null = null;
+  const nameOfNode = (id: NodeId) => {
+    if (named === null) {
+      const all = new Map<NodeId, { readonly label: string; readonly layer: Layer }>();
+      for (const node of ordered) {
+        if (node.id !== bodyId) {
+          all.set(node.id, { label: nameOf(node, naming), layer: layerOf(node, naming) });
+        }
+      }
+      named = all;
+    }
+    return named.get(id)!;
+  };
   for (const node of ordered) {
-    labelled.set(
-      node.id,
-      node.id === bodyId
-        ? node
-        : { ...node, label: nameOf(node, naming), layer: layerOf(node, naming) },
-    );
+    if (node.id === bodyId) continue;
+    Object.defineProperties(node, {
+      label: { enumerable: true, get: () => nameOfNode(node.id).label },
+      layer: { enumerable: true, get: () => nameOfNode(node.id).layer },
+    });
   }
 
   return {
     tree: {
       head,
       body: bodyId,
-      nodes: labelled,
+      nodes: new Map(ordered.map((node) => [node.id, node])),
     },
     elements,
     attributeRanges,

@@ -13,6 +13,7 @@
  * its size, named, and is counted.
  */
 import { inflateSync, unzipSync } from "fflate";
+import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { decompress } from "fzstd";
 
 import { utilitiesFor } from "../utilities.ts";
@@ -217,6 +218,11 @@ function pathOf(blob: Uint8Array | undefined): string {
   return d;
 }
 
+/** A component set: Figma writes one as a frame that holds a component's variants (its state group). */
+const isComponentSet = (node: Record_ | undefined) =>
+  node !== undefined &&
+  (node.type === "COMPONENT_SET" || (node.type === "FRAME" && node.isStateGroup === true));
+
 const VECTORS = new Set([
   "VECTOR",
   "BOOLEAN_OPERATION",
@@ -237,6 +243,200 @@ const WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
   [/black|heavy/iu, 900],
   [/bold/iu, 700],
 ];
+
+/**
+ * A component set's variants (each named `Size=md, State=Hover`) as one part when they share one
+ * structure: every element and word in the same place, only their looks differing. Each element
+ * keeps the classes all variants share; a class only some have is written for their choices
+ * (`data-[size=sm]:` on the root, `in-[[data-size=sm]]:` inside it), and the root carries each
+ * choice as `data-<property>="{property}"`. Variants drawn differently stand whole side by side, each
+ * shown only for its own choices. Null when their names say no properties.
+ */
+function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly html: string }>): {
+  readonly html: string;
+  readonly props: string;
+  readonly attributes: ReadonlyArray<string>;
+} | null {
+  if (variants.length < 2) return null;
+  const choicesOf = variants.map((variant) =>
+    variant.name.split(",").map((pair) => {
+      const [key, value] = pair.split("=").map((part) => slug(part ?? ""));
+      return key && value && pair.includes("=") ? ([key, value] as const) : null;
+    }),
+  );
+  if (choicesOf.some((pairs) => pairs.some((pair) => pair === null))) return null;
+  const pairsOf = choicesOf as ReadonlyArray<ReadonlyArray<readonly [string, string]>>;
+  const keys = pairsOf[0]!.map(([key]) => key);
+  if (pairsOf.some((pairs) => pairs.map(([key]) => key).join() !== keys.join())) return null;
+  const trees = variants.map((variant) => parseFragment(variant.html));
+  const choices = keys.map((key, index) => {
+    const values: string[] = [];
+    for (const pairs of pairsOf)
+      if (!values.includes(pairs[index]![1])) values.push(pairs[index]![1]);
+    return ` ${key}="${values.join(" | ")}"`;
+  });
+  const attributes = pairsOf.map((pairs) =>
+    pairs.map(([key, value]) => ` ${key}="${value}"`).join(""),
+  );
+  type Node = DefaultTreeAdapterTypes.ChildNode;
+  const elementsOf = (node: DefaultTreeAdapterTypes.ParentNode) =>
+    node.childNodes.filter((child): child is DefaultTreeAdapterTypes.Element => "tagName" in child);
+  const wordsOf = (node: DefaultTreeAdapterTypes.ParentNode) =>
+    node.childNodes
+      .filter((child: Node) => child.nodeName === "#text")
+      .map((child) => (child as DefaultTreeAdapterTypes.TextNode).value.trim())
+      .join(" ");
+  /** Every attribute but the classes, as one text: a path's shape, a picture, a name. */
+  const restOf = (node: DefaultTreeAdapterTypes.Element) =>
+    node.attrs
+      .filter((attribute) => attribute.name !== "class")
+      .map((attribute) => `${attribute.name}=${attribute.value}`)
+      .join(" ");
+  const same = (nodes: ReadonlyArray<DefaultTreeAdapterTypes.ParentNode>): boolean => {
+    const first = nodes[0]!;
+    const kids = elementsOf(first);
+    return (
+      nodes.every((node) => {
+        const own = elementsOf(node);
+        return (
+          own.length === kids.length &&
+          wordsOf(node) === wordsOf(first) &&
+          own.every(
+            (kid, index) =>
+              kid.tagName === kids[index]!.tagName && restOf(kid) === restOf(kids[index]!),
+          )
+        );
+      }) && kids.every((_, index) => same(nodes.map((node) => elementsOf(node)[index]!)))
+    );
+  };
+  const condition = (pairs: ReadonlyArray<readonly [string, string]>) =>
+    pairs.map(([key, value]) => `[data-${key}=${value}]`).join("");
+  // Tailwind's own words for "for these choices": on the root, each choice a data variant; inside
+  // it, the root that holds them all (`in-[…]`). No `&`, so a file reads as it is written.
+  const onRoot = (pairs: ReadonlyArray<readonly [string, string]>) =>
+    pairs.map(([key, value]) => `data-[${key}=${value}]:`).join("");
+  const inRoot = (pairs: ReadonlyArray<readonly [string, string]>) => `in-[${condition(pairs)}]:`;
+  if (!same(trees)) {
+    // Drawn differently (another icon, another layer): each variant stands whole in one root,
+    // shown only for its choices, the root taking the instance's place.
+    const DISPLAY = /^(flex|inline-flex|grid|inline-grid|block|inline-block|hidden)$/u;
+    const shown = trees.map((tree, index) => {
+      const root = elementsOf(tree)[0]!;
+      const attribute = root.attrs.find((entry) => entry.name === "class");
+      const list = (attribute?.value ?? "").split(/\s+/u).filter(Boolean);
+      const display = list.find((name) => DISPLAY.test(name) && name !== "hidden") ?? "block";
+      const next = [
+        "hidden",
+        `${inRoot(pairsOf[index]!)}${display}`,
+        ...list.filter((name) => !DISPLAY.test(name)),
+      ].join(" ");
+      if (attribute) attribute.value = next;
+      else root.attrs.push({ name: "class", value: next });
+      return serialize(tree).replace(/^/gmu, "  ").trimEnd();
+    });
+    const data = keys.map((key) => ` data-${key}="{${key}}"`).join("");
+    return {
+      html: `  <div class="flex"${data}>\n${shown.join("\n")}\n  </div>`,
+      props: choices.join(""),
+      attributes,
+    };
+  }
+  const merge = (nodes: ReadonlyArray<DefaultTreeAdapterTypes.Element>, root: boolean) => {
+    const classes = nodes.map((node) =>
+      (node.attrs.find((attribute) => attribute.name === "class")?.value ?? "")
+        .split(/\s+/u)
+        .filter(Boolean),
+    );
+    const shared = classes[0]!.filter((name) => classes.every((list) => list.includes(name)));
+    const own = classes.flatMap((list, index) =>
+      list
+        .filter((name) => !shared.includes(name))
+        .map((name) =>
+          root ? `${onRoot(pairsOf[index]!)}${name}` : `${inRoot(pairsOf[index]!)}${name}`,
+        ),
+    );
+    const target = nodes[0]!;
+    const all = [...shared, ...own].join(" ");
+    const attribute = target.attrs.find((entry) => entry.name === "class");
+    if (attribute) attribute.value = all;
+    else if (all) target.attrs.push({ name: "class", value: all });
+    const kids = nodes.map((node) => elementsOf(node));
+    kids[0]!.forEach((_, index) =>
+      merge(
+        kids.map((list) => list[index]!),
+        false,
+      ),
+    );
+  };
+  const roots = trees.map((tree) => elementsOf(tree)[0]!);
+  merge(roots, true);
+  for (const key of keys) roots[0]!.attrs.push({ name: `data-${key}`, value: `{${key}}` });
+  return { html: serialize(trees[0]!), props: choices.join(""), attributes };
+}
+
+/**
+ * A text's words with the styles some of them carry beside the text's own (Figma's per-character
+ * style ids and their table of overrides): each run of one override a `span` with what it changes
+ * (weight, slant, size, colour, a line through or under it, spacing), the rest the text's words.
+ */
+function styledRuns(
+  node: Record_,
+  text: string,
+  family: string,
+  colorOf: (paint: Record_) => string,
+): string {
+  const data = (node.textData ?? {}) as Record_;
+  const ids = Array.isArray(data.characterStyleIDs)
+    ? (data.characterStyleIDs as ReadonlyArray<number>)
+    : [];
+  const words = (part: string) => escapeText(part).replace(/\n/gu, "<br />");
+  if (ids.length === 0) return words(text);
+  const table = new Map<number, Record_>();
+  for (const entry of (data.styleOverrideTable ?? []) as ReadonlyArray<Record_>) {
+    table.set(num(entry.styleID), entry);
+  }
+  // Each character's style id by its place in the text (code points, as Figma counts them).
+  const characters = [...text];
+  let out = "";
+  let start = 0;
+  const run = (from: number, to: number) => {
+    const part = characters.slice(from, to).join("");
+    const override = table.get(ids[from] ?? 0);
+    if (!override) return words(part);
+    const css: Array<readonly [string, string]> = [];
+    const font = (override.fontName ?? {}) as Record_;
+    if (typeof font.family === "string" && font.family !== family) {
+      css.push(["font-family", /\s/u.test(font.family) ? `"${font.family}"` : font.family]);
+    }
+    if (typeof font.style === "string") {
+      const weight = WEIGHTS.find(([pattern]) => pattern.test(String(font.style)))?.[1] ?? 400;
+      css.push(["font-weight", String(weight)]);
+      if (/italic/iu.test(String(font.style))) css.push(["font-style", "italic"]);
+    }
+    if (typeof override.fontSize === "number") css.push(["font-size", px(override.fontSize)]);
+    const paint = paintsOf(override.fillPaints).at(-1);
+    if (paint?.type === "SOLID") css.push(["color", colorOf(paint)]);
+    if (override.textDecoration === "UNDERLINE") css.push(["text-decoration-line", "underline"]);
+    else if (override.textDecoration === "STRIKETHROUGH")
+      css.push(["text-decoration-line", "line-through"]);
+    const spacing = (override.letterSpacing ?? {}) as Record_;
+    if (typeof spacing.value === "number") {
+      css.push([
+        "letter-spacing",
+        spacing.units === "PERCENT" ? `${spacing.value / 100}em` : px(spacing.value),
+      ]);
+    }
+    const classes = classesOf(css);
+    return classes ? `<span class="${classes}">${words(part)}</span>` : words(part);
+  };
+  for (let at = 1; at <= characters.length; at++) {
+    if (at === characters.length || (ids[at] ?? 0) !== (ids[start] ?? 0)) {
+      out += run(start, at);
+      start = at;
+    }
+  }
+  return out;
+}
 
 /**
  * The document as design files. `taken` says which files the design already has, so new names
@@ -310,22 +510,28 @@ export function figmaToDesign(
 
   // Components: one part each, named after the component.
   const partNames = new Map<string, string>();
-  for (const node of tree.byId.values()) {
-    if (node.type !== "SYMBOL") continue;
-    const parent = tree.byId.get(idOf((node.parentIndex as Record_ | undefined)?.guid));
-    const name = slug(
-      parent?.type === "COMPONENT_SET"
-        ? `${String(parent.name)} ${String(node.name)}`
-        : String(node.name ?? "part"),
-    );
+  /** An instance of a variant names its set's part and these choices: ` size="sm" state="hover"`. */
+  const variantAttributes = new Map<string, string>();
+  const uniquePart = (name: string) => {
     let unique = name;
     for (
       let index = 2;
       [...partNames.values()].includes(unique) || taken(`parts/${unique}.html`);
       index++
-    )
+    ) {
       unique = `${name}-${index}`;
-    partNames.set(idOf(node.guid), unique);
+    }
+    return unique;
+  };
+  for (const node of tree.byId.values()) {
+    if (node.type !== "SYMBOL") continue;
+    const parent = tree.byId.get(idOf((node.parentIndex as Record_ | undefined)?.guid));
+    const name = slug(
+      isComponentSet(parent)
+        ? `${String(parent!.name)} ${String(node.name)}`
+        : String(node.name ?? "part"),
+    );
+    partNames.set(idOf(node.guid), uniquePart(name));
   }
   const propNames = new Map<string, string>();
   for (const node of tree.byId.values()) {
@@ -529,7 +735,7 @@ export function figmaToDesign(
       );
       const propName = prop ? propNames.get(idOf(prop.defID)) : undefined;
       const words =
-        propName && insidePart ? `{${propName}}` : escapeText(text).replace(/\n/gu, "<br />");
+        propName && insidePart ? `{${propName}}` : styledRuns(node, text, family, colorOf);
       return `${indent}<p class="${classesOf(css)}"${named}>${words}</p>`;
     }
     if (VECTORS.has(type)) {
@@ -577,6 +783,8 @@ export function figmaToDesign(
               : "";
           })
           .join("");
+        const chosen =
+          variantAttributes.get(idOf((node.symbolData as Record_ | undefined)?.symbolID)) ?? "";
         const place = classesOf(
           css.filter(([property]) =>
             [
@@ -592,7 +800,7 @@ export function figmaToDesign(
             ].includes(property),
           ),
         );
-        return `${indent}<x-${part}${place ? ` class="${place}"` : ""}${props}></x-${part}>`;
+        return `${indent}<x-${part}${place ? ` class="${place}"` : ""}${chosen}${props}></x-${part}>`;
       }
     }
     if (type === "RECTANGLE" && picture && fills.at(-1)?.type === "IMAGE") {
@@ -650,19 +858,9 @@ export function figmaToDesign(
   };
 
   // Parts first: instances on the screens name them.
-  for (const [id, name] of partNames) {
-    const node = tree.byId.get(id)!;
+  /** One component's own file: its root takes the instance's place, sized as the component. */
+  const drawPart = (node: Record_) => {
     insidePart = true;
-    const props = ((node.componentPropDefs ?? []) as ReadonlyArray<Record_>)
-      .filter((definition) => definition.type === "TEXT")
-      .map((definition) => {
-        const initial = (
-          (definition.initialValue as Record_ | undefined)?.textValue as Record_ | undefined
-        )?.characters;
-        return ` ${propNames.get(idOf(definition.id))}="${escapeAttribute(typeof initial === "string" ? initial : "")}"`;
-      })
-      .join("");
-    // Its root takes the instance's place: its size is the component's, its place the instance's.
     const size = (node.size ?? {}) as Record_;
     const body = layer(node, null, "  ", true, "div").replace(
       /^(\s*)<div(?: class="([^"]*)")?/u,
@@ -678,7 +876,47 @@ export function figmaToDesign(
           .trim()}"`,
     );
     insidePart = false;
-    files.push({ file: `parts/${name}.html`, text: `<template${props}>\n${body}\n</template>\n` });
+    return body;
+  };
+  const textProps = (node: Record_) =>
+    ((node.componentPropDefs ?? []) as ReadonlyArray<Record_>)
+      .filter((definition) => definition.type === "TEXT")
+      .map((definition) => {
+        const initial = (
+          (definition.initialValue as Record_ | undefined)?.textValue as Record_ | undefined
+        )?.characters;
+        return ` ${propNames.get(idOf(definition.id))}="${escapeAttribute(typeof initial === "string" ? initial : "")}"`;
+      })
+      .join("");
+  const written = new Set<string>();
+  // A set of variants that differ only in their looks is one component with a choice per property.
+  for (const set of tree.byId.values()) {
+    if (!isComponentSet(set)) continue;
+    const variants = (tree.children.get(idOf(set.guid)) ?? []).filter(
+      (child) => child.type === "SYMBOL",
+    );
+    const merged = mergeVariants(
+      variants.map((variant) => ({ name: String(variant.name ?? ""), html: drawPart(variant) })),
+    );
+    if (merged === null) continue;
+    const name = uniquePart(slug(String(set.name ?? "part")));
+    for (const [index, variant] of variants.entries()) {
+      partNames.set(idOf(variant.guid), name);
+      variantAttributes.set(idOf(variant.guid), merged.attributes[index]!);
+      written.add(idOf(variant.guid));
+    }
+    files.push({
+      file: `parts/${name}.html`,
+      text: `<template${merged.props}${textProps(variants[0]!)}>\n${merged.html}\n</template>\n`,
+    });
+  }
+  for (const [id, name] of partNames) {
+    if (written.has(id)) continue;
+    const node = tree.byId.get(id)!;
+    files.push({
+      file: `parts/${name}.html`,
+      text: `<template${textProps(node)}>\n${drawPart(node)}\n</template>\n`,
+    });
   }
 
   // Screens: every frame standing on a page, or in a section on one.
@@ -692,7 +930,7 @@ export function figmaToDesign(
       for (const child of tree.children.get(idOf(parent.guid)) ?? []) {
         if (child.visible === false) continue;
         if (child.type === "SECTION") walk(child, paintsOf(child.fillPaints).at(-1) ?? section);
-        else if (child.type === "FRAME") {
+        else if (child.type === "FRAME" && !isComponentSet(child)) {
           screens.push(child);
           if (section && paintsOf(child.fillPaints).length === 0) grounds.set(child, section);
         }

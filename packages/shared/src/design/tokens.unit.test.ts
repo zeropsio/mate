@@ -8,7 +8,10 @@ import {
   removeTheme,
   renameToken,
   setToken,
+  themeAxes,
+  themedValue,
   themeDifferences,
+  themeKeyOf,
   tokenUses,
 } from "./tokens.ts";
 
@@ -112,4 +115,60 @@ it("DSG-TOKEN-KINDS: A variable reads as a word when quoted, as an on/off when i
     "--show-badge": "switch",
     "--columns": "number",
   });
+});
+
+// witness: packages/shared/src/design/tokens.ts | if (fits && (best === null || count >= best.parts)) best = { value, parts: count }; → if (fits && best === null) best = { value, parts: count };
+it("DSG-TOKEN-AXES: A second axis is its own blocks, where two meet a block of both decides as the cascade does, and a theme of one axis reads and writes as it always did; breaks: dark kiln draws kiln's brand", () => {
+  const AXES = `@theme {
+  --color-brand: #e9644a;
+  --color-ink: #111;
+}
+
+[data-theme="dark"] {
+  --color-brand: #ff8a65;
+  --color-ink: #eee;
+}
+
+[data-brand="kiln"] {
+  --color-brand: #b5542f;
+}
+
+[data-brand="kiln"][data-theme="dark"] {
+  --color-brand: #d9774f;
+}
+`;
+  const { tokens, themes } = readTokens(AXES);
+  expect(themes).toEqual(["dark", "brand=kiln", "dark+brand=kiln"]);
+  expect(themeAxes(themes)).toEqual([
+    { axis: "theme", values: ["dark"] },
+    { axis: "brand", values: ["kiln"] },
+  ]);
+  const brand = tokens.find((token) => token.name === "--color-brand")!;
+  const ink = tokens.find((token) => token.name === "--color-ink")!;
+  expect(themedValue(brand, { theme: "dark", brand: "kiln" })).toBe("#d9774f");
+  expect(themedValue(brand, { theme: null, brand: "kiln" })).toBe("#b5542f");
+  expect(themedValue(ink, { theme: "dark", brand: "kiln" })).toBe("#eee");
+  expect(themedValue(ink, { theme: null, brand: null })).toBe("#111");
+  // A meeting written anew lands in a block of both, written theme first, and nested either way.
+  const key = themeKeyOf({ brand: "kiln", theme: "dark" })!;
+  expect(key).toBe("dark+brand=kiln");
+  const met = setToken("@theme {\n  --color-ink: #111;\n}\n", {
+    name: "--color-ink",
+    theme: key,
+    value: "#fff",
+  });
+  expect(met).toContain(
+    '[data-theme="dark"][data-brand="kiln"],\n[data-theme="dark"] [data-brand="kiln"],\n[data-brand="kiln"] [data-theme="dark"] {\n  --color-ink: #fff;\n}',
+  );
+  expect(readTokens(met).tokens[0]!.themes).toEqual({ "dark+brand=kiln": "#fff" });
+  // One axis: the same file, the same keys, the same writes as before there were axes.
+  const one = readTokens(THEME);
+  expect(one.themes).toEqual(["dark"]);
+  expect(setToken(THEME, { name: "--color-surface", theme: "dark", value: "#000" })).toBe(
+    THEME.replace("--color-surface: #0b0b0c;", "--color-surface: #000;"),
+  );
+  // An app's own dark mode by class still comes in as the dark theme.
+  expect(bringInTheme(THEME, ".dark { --color-surface: #111; }")).toContain(
+    '[data-theme="dark"] {\n  --color-surface: #111;',
+  );
 });

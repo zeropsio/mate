@@ -10,7 +10,67 @@
  * outside itself. Its answer is JSON text.
  */
 
+/**
+ * The few pieces of a page the walk touches, typed by their shape: the script runs in a browser,
+ * but this module is also read where no DOM is (the Mate's server sends it).
+ */
+interface Styles {
+  readonly length: number;
+  readonly display: string;
+  readonly visibility: string;
+  readonly position: string;
+  [index: number]: string;
+  getPropertyValue(name: string): string;
+}
+interface Rule {
+  readonly type: number;
+  readonly selectorText?: string;
+  readonly style?: Styles;
+  readonly conditionText?: string;
+  readonly cssRules?: ArrayLike<Rule>;
+}
+interface Item {
+  readonly nodeType: number;
+  readonly textContent: string | null;
+}
+interface El extends Item {
+  readonly localName: string;
+  readonly childNodes: ArrayLike<Item>;
+  readonly parentElement: El | null;
+  readonly style: Styles & { cssText: string };
+  readonly currentSrc?: string;
+  readonly alt?: string;
+  readonly href?: string;
+  readonly type?: string;
+  getAttribute(name: string): string | null;
+  matches(selector: string): boolean;
+  append(child: unknown): void;
+  remove(): void;
+  attachShadow(init: { mode: "open" }): { append(child: unknown): void };
+  textContent: string | null;
+}
+interface Page {
+  readonly document: {
+    readonly body: El;
+    readonly documentElement: El & { readonly clientWidth: number };
+    readonly title: string;
+    readonly styleSheets: ArrayLike<{ readonly cssRules: ArrayLike<Rule> }>;
+    createElement(tag: string): El;
+    querySelector(selector: string): El | null;
+  };
+  getComputedStyle(element: El): Styles;
+  matchMedia(query: string): { readonly matches: boolean };
+  readonly XMLSerializer: new () => { serializeToString(node: El): string };
+}
+
 function snapshotPage(selector: string | null, limit: number): string {
+  const page = globalThis as unknown as Page;
+  const document = page.document;
+  const getComputedStyle = (element: El) => page.getComputedStyle(element);
+  const TEXT = 3;
+  const ELEMENT = 1;
+  const STYLE_RULE = 1;
+  const MEDIA_RULE = 4;
   type Snap =
     | { text: string }
     | {
@@ -93,7 +153,7 @@ function snapshotPage(selector: string | null, limit: number): string {
     "button,input,select,optgroup,textarea{font:inherit;color:inherit;letter-spacing:inherit;background-color:transparent;border-radius:0}" +
     "table{text-indent:0;border-color:inherit;border-collapse:collapse}";
   shadow.append(base);
-  const defaults = new Map<string, CSSStyleDeclaration>();
+  const defaults = new Map<string, Styles>();
   const defaultOf = (tag: string) => {
     let known = defaults.get(tag);
     if (!known) {
@@ -107,28 +167,28 @@ function snapshotPage(selector: string | null, limit: number): string {
 
   // Which elements a readable stylesheet sizes: a rule with a width or height whose selector matches.
   const sizing: Array<{ selector: string; names: string[] }> = [];
-  const readRules = (rules: CSSRuleList) => {
-    for (const rule of rules) {
-      if (rule instanceof CSSStyleRule) {
-        const names = [...rule.style].filter((name) => SIZES.has(name));
+  const readRules = (rules: ArrayLike<Rule>) => {
+    for (const rule of Array.from(rules)) {
+      if (rule.type === STYLE_RULE && rule.style && rule.selectorText) {
+        const names = Array.from(rule.style).filter((name) => SIZES.has(name));
         if (names.length > 0) sizing.push({ selector: rule.selectorText, names });
-      } else if (rule instanceof CSSMediaRule) {
-        if (matchMedia(rule.conditionText).matches) readRules(rule.cssRules);
-      } else if ("cssRules" in rule && rule.cssRules instanceof CSSRuleList) {
+      } else if (rule.type === MEDIA_RULE && rule.cssRules) {
+        if (page.matchMedia(rule.conditionText ?? "all").matches) readRules(rule.cssRules);
+      } else if (rule.cssRules) {
         readRules(rule.cssRules);
       }
     }
   };
-  for (const sheet of document.styleSheets) {
+  for (const sheet of Array.from(document.styleSheets)) {
     try {
       readRules(sheet.cssRules);
     } catch {
       // Another site's stylesheet hides its rules: its sizes go unread.
     }
   }
-  const sizedBy = (element: Element): Set<string> => {
+  const sizedBy = (element: El): Set<string> => {
     const out = new Set<string>();
-    if (element instanceof HTMLElement || element instanceof SVGElement) {
+    if (element.style) {
       for (const name of SIZES) if (element.style.getPropertyValue(name)) out.add(name);
     }
     for (const rule of sizing) {
@@ -142,7 +202,7 @@ function snapshotPage(selector: string | null, limit: number): string {
   };
 
   let count = 0;
-  const walk = (element: Element, parentStyle: CSSStyleDeclaration | null): Snap | null => {
+  const walk = (element: El, parentStyle: Styles | null): Snap | null => {
     const tag = element.localName;
     if (SKIPPED.has(tag) || count >= limit) return null;
     const style = getComputedStyle(element);
@@ -150,14 +210,14 @@ function snapshotPage(selector: string | null, limit: number): string {
       return null;
     count++;
     const attributes: Record<string, string> = {};
-    if (element instanceof HTMLImageElement && element.currentSrc) {
+    if (tag === "img" && element.currentSrc) {
       attributes.src = element.currentSrc;
-      attributes.alt = element.alt;
+      attributes.alt = element.alt ?? "";
     }
-    if (element instanceof HTMLAnchorElement && element.href) attributes.href = element.href;
+    if (tag === "a" && element.href) attributes.href = element.href;
     const placeholder = element.getAttribute("placeholder");
     if (placeholder) attributes.placeholder = placeholder;
-    if (element instanceof HTMLInputElement) attributes.type = element.type;
+    if (tag === "input" && element.type) attributes.type = element.type;
     const fallback = defaultOf(tag === "body" ? "div" : tag);
     const sized = sizedBy(element);
     const styles: Record<string, string> = {};
@@ -175,7 +235,7 @@ function snapshotPage(selector: string | null, limit: number): string {
       styles[name] = value;
     }
     if (tag === "svg") {
-      const markup = new XMLSerializer().serializeToString(element);
+      const markup = new page.XMLSerializer().serializeToString(element);
       if (markup.length <= 60_000)
         return {
           tag,
@@ -187,12 +247,12 @@ function snapshotPage(selector: string | null, limit: number): string {
       return null;
     }
     const children: Snap[] = [];
-    for (const child of element.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
+    for (const child of Array.from(element.childNodes)) {
+      if (child.nodeType === TEXT) {
         const text = child.textContent ?? "";
         if (text.trim() !== "") children.push({ text: text.slice(0, 4000) });
-      } else if (child instanceof Element) {
-        const snap = walk(child, style);
+      } else if (child.nodeType === ELEMENT) {
+        const snap = walk(child as El, style);
         if (snap) children.push(snap);
       }
     }
