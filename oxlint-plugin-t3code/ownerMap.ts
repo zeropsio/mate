@@ -335,6 +335,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A design's undo, view and selection live as long as its tab stands in the conversation's panel.
+    concept: "the session a design's tab holds",
+    owner: [`${WEB}/components/zerops/designs/canvas/heldSessions.ts`],
+    answer: ["heldSession", "holdSession"],
+    derive: [],
+  },
+  {
     // What a person points at on a design's canvas, as the composer's one chip and the message's
     // <design_context> block, and that block read back when its chip is pressed.
     concept: "what a design's canvas points at, as a message carries it",

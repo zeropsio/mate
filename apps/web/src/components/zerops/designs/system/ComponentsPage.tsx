@@ -228,12 +228,11 @@ export function ComponentsPage() {
       );
       return;
     }
-    // The name asked of a component just made is part of making it: one undo step. A renamed tag
-    // stands where it stood, under the same node, so what was selected stays selected.
+    // A renamed tag stands where it stood, under the same node, so what was selected stays selected.
     const selected = state.selection;
-    state.changeDesign({ files: renamed.files, join: part.file === justMade });
+    state.changeDesign({ files: renamed.files });
     if (selected.kind === "nodes") store.getState().select(selected);
-    // The name it was given is its answer too: it asks no more. Joined, it keeps its change.
+    // The name it was given is its answer too: it asks no more.
     answer(renamed.file);
   };
 

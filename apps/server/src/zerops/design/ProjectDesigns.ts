@@ -1381,7 +1381,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const sittings = [
         ...sittingsOf(saves).map((sitting) => ({ ...sitting, beside: false })),
         ...besides,
-      ].toSorted((a, b) => b.at.localeCompare(a.at));
+      ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
       // The files at each save, from the newest back over what each changed: no call of its own.
       const wanted = new Set(sittings.map(({ id }) => id));

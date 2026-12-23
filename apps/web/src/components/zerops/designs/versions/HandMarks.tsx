@@ -160,6 +160,16 @@ export const HandMarks = memo(function HandMarks({
   );
   useFollowPerson(people);
   useWordsKept(people);
+  // A turn that ended leaves nothing half drawn: what its screen still draws in stands at once.
+  const drawnScreens = drawn.map((hand) => hand.screen).join("\n");
+  const wasDrawn = useRef<ReadonlyArray<string>>([]);
+  useEffect(() => {
+    const now = drawnScreens === "" ? [] : drawnScreens.split("\n");
+    for (const screen of wasDrawn.current) {
+      if (!now.includes(screen)) store.getState().frame(screen)?.post({ kind: "settle" });
+    }
+    wasDrawn.current = now;
+  }, [drawnScreens, store]);
   const byScreen = useMemo(() => {
     const map = new Map<string, PlacedHand[]>();
     for (const hand of hands) {
@@ -248,6 +258,9 @@ const CHIP_ROOM = 180;
 /** How far apart, up and down, two pointers' chips stand clear of each other. */
 const CHIP_CLEAR = 30;
 
+/** How long a writer rests between writes before its plate says it is thinking. */
+const IDLE_SAID_MS = 10_000;
+
 /** How long a screen counts as being written after its last walked change. */
 const WRITTEN_LINGER_MS = 2400;
 
@@ -335,11 +348,24 @@ function HandPointer({
   const followed = useDesignSession((s) => s.following === hand.id);
   // A tap of the plate shows its Stop, as a hover does; another tap puts it away.
   const [opened, setOpened] = useState(false);
+  // Between writes the arrow rests; only a pause that lasts is said, quietly, on the plate.
+  const [idle, setIdle] = useState(false);
+  const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const restAgain = useCallback(() => {
+    setIdle(false);
+    clearTimeout(idleTimer.current);
+    idleTimer.current = setTimeout(() => setIdle(true), IDLE_SAID_MS);
+  }, []);
+  useEffect(() => {
+    if (!hand.writing) restAgain();
+    return () => clearTimeout(idleTimer.current);
+  }, [hand.writing, restAgain]);
   // Where it rests, on which screen and from that screen's corner: a screen moved carries it.
   const rest = useRef<{ screen: string; x: number; y: number } | null>(null);
 
   useEffect(() => {
     const walkTo: WalkTo = (screen, walk) => {
+      restAgain();
       const motion = pointer.current;
       const path = walkPath(walk.steps, { x: 0, y: 0, width: 0, height: 0 });
       const end = walkEnd(path);
@@ -347,8 +373,10 @@ function HandPointer({
       rest.current = { screen, ...end };
       onRest(hand.id, { s: screen, x: Math.round(end.x), y: Math.round(end.y) });
       const origin = () => store.getState().places.get(screen) ?? { x: 0, y: 0 };
-      if (walk.animated && !prefersReducedMotion()) motion.walk(path, origin);
-      else motion.set(origin().x + end.x, origin().y + end.y);
+      // A frame asleep says its walk still: the pointer glides to where it ended, never jumps.
+      if (prefersReducedMotion()) motion.set(origin().x + end.x, origin().y + end.y);
+      else if (walk.animated) motion.walk(path, origin);
+      else motion.glide(origin().x + end.x, origin().y + end.y);
       // Followed, the view glides once to hold the whole walk, never step by step.
       const bounds = walkBounds(path);
       if (bounds && store.getState().following === hand.id)
@@ -358,7 +386,7 @@ function HandPointer({
     return () => {
       walkers.delete(hand.id);
     };
-  }, [hand.id, onRest, store, walkers]);
+  }, [hand.id, onRest, restAgain, store, walkers]);
 
   // Until a write lands on its screen, it waits over the screen's far corner. Resting on it, only
   // the screen's own move carries it, as far as the screen went: a screen growing as it is written
@@ -370,7 +398,7 @@ function HandPointer({
     const resting = rest.current;
     if (!motion || placeX === undefined || placeY === undefined || !resting) return;
     if (resting.screen !== hand.screen || motion.walking()) return;
-    motion.set(placeX + resting.x, placeY + resting.y);
+    motion.glide(placeX + resting.x, placeY + resting.y);
   }, [hand.screen, placeX, placeY]);
   useEffect(() => {
     const motion = pointer.current;
@@ -421,6 +449,11 @@ function HandPointer({
             >
               <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
               {compact ? null : hand.name}
+              {compact || !idle || hand.writing ? null : (
+                <Text variant="meta">
+                  {hand.waiting ? "waiting for its subagents" : "thinking"}
+                </Text>
+              )}
             </TooltipTrigger>
             <TooltipPopup>
               {followed ? `Stop following ${handWho(hand)}` : `Follow ${handWho(hand)}`}

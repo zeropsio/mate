@@ -31,6 +31,14 @@ export interface Incoming {
   readonly at: Point;
 }
 
+/**
+ * Whether a file is a picture a page shows as it is: by its name first, since some browsers hand
+ * a dropped file over without saying what it is, then by what the browser names it.
+ */
+export const isPictureFile = (file: { readonly name: string; readonly type: string }): boolean =>
+  /\.(?:png|jpe?g|gif|webp|avif)$/iu.test(file.name) ||
+  (file.type.startsWith("image/") && file.type !== "image/svg+xml");
+
 /** Takes what arrived and answers true, or leaves it to the next and answers false. */
 export type IncomingTaker = (store: DesignSessionStore, incoming: Incoming) => boolean;
 

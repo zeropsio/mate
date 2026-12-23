@@ -5,12 +5,31 @@
  */
 import type { DesignSource } from "../source";
 
+import { designFileKind } from "@t3tools/shared/design/format";
+import type { DesignText } from "@t3tools/shared/design/model";
+import { partWords } from "@t3tools/shared/design/naming";
 import { listWords } from "@t3tools/shared/listWords";
+
+import { screenNameIn } from "../screenName";
 
 import { kindOfTag } from "./wordsKept";
 
 /** One clash as the design's source tells it. */
 type DesignClash = NonNullable<DesignSource["clashes"]>["list"][number];
+
+/** Said where a new screen or component met one somebody else made in its place, called as here. */
+export const madeMeanwhileLine = (
+  files: ReadonlyMap<string, DesignText>,
+  file: string,
+  text: string,
+): string => {
+  const mine = new Map(files).set(file, { file, revision: "", text });
+  const name =
+    designFileKind(file) === "screen"
+      ? screenNameIn(mine, file)
+      : partWords(file.replace(/^.*\//u, "").replace(/\.[^.]*$/u, ""));
+  return `Someone else made ${name} meanwhile, so yours was not saved.`;
+};
 
 const names = (who: DesignClash["who"]) =>
   who.length === 0 ? "Someone" : listWords(who.map((one) => one.name));

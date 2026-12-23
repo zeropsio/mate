@@ -1,7 +1,7 @@
 /**
  * A file of one of the Mate's designs where a run card, a reply's words or a list names a file: the
  * screen's or the component's name with the design's sign, which opens it on the canvas; the folder
- * opens the design. Where the words before it end on that name, the sign alone. Any other file, or
+ * opens the design. Where the words before it end on that name, the quiet sign alone. Any other file, or
  * Design off, stays as the host draws it.
  */
 import { designFileKind } from "@t3tools/shared/design/format";
@@ -70,10 +70,13 @@ function NamedDesignFile(props: {
           ? `Open ${named.designName} in the Design tab`
           : `${name} in ${named.designName}: show it on the canvas`
       }
-      tone="token"
+      tone={said ? "muted" : "token"}
     >
       {/* Apart from its name as a file chip's sign stands (0.33em). */}
-      <ShapesIcon aria-hidden="true" className={said ? undefined : "me-[0.33em]"} />
+      <ShapesIcon
+        aria-hidden="true"
+        className={said ? "inline size-[1em] align-[-0.14em]" : "me-[0.33em]"}
+      />
       {said ? null : name}
     </InlineButton>
   );

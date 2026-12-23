@@ -38,6 +38,7 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import { fileWords } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
@@ -47,6 +48,8 @@ import { innerEdits } from "./canvas/instanceSets";
 import { revertChange } from "./canvas/textPatch";
 import { screenNameIn } from "./screenName";
 import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
+import { madeMeanwhileLine } from "./people/clashLines";
+import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 
@@ -262,6 +265,10 @@ export interface DesignSessionState {
   readonly drag: CanvasDrag | null;
   /** The element whose words are being typed in place. */
   readonly editingText: { readonly screen: string; readonly node: NodeId } | null;
+  /** A field on the stage holds the person's keys (a note, the inspector): the view stays put. */
+  readonly keysHeld: boolean;
+  /** The note this person just put down: it takes their keys as it shows, nobody else's does. */
+  readonly writeNote: string | null;
   /** Boxes of selected and hovered elements, per screen, as their frames last measured. */
   readonly boxes: ReadonlyMap<string, Readonly<Record<NodeId, Box>>>;
   /** How many changes each screen's frame has drawn: looks are asked again at each. */
@@ -360,6 +367,8 @@ export interface DesignSessionActions {
    * place does: any move of the person's stops it where it is.
    */
   readonly glideView: (to: CanvasView) => void;
+  readonly setKeysHeld: (held: boolean) => void;
+  readonly setWriteNote: (note: string | null) => void;
   /** The person takes the view (a press on the canvas): it stops following the design. */
   readonly holdView: () => void;
   readonly setScreenTheme: (theme: string | null) => void;
@@ -430,11 +439,6 @@ export interface DesignSessionActions {
   readonly changeDesign: (change: {
     readonly screen?: { readonly file: string; readonly edits: ReadonlyArray<ScreenEdit> };
     readonly files?: ReadonlyArray<FileChange>;
-    /**
-     * Part of the person's newest change, when it still is the newest and theirs: the name given to
-     * a component just made. One undo step takes back both.
-     */
-    readonly join?: boolean;
   }) => AppliedEdit | null;
   /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
@@ -518,6 +522,8 @@ type PendingOp = {
     }
 );
 
+const NOTHING_TOLD: ReadonlyMap<string, DesignText> = new Map();
+
 /** How long the view takes to glide to a place it is asked to show. */
 const GLIDE_MS = 420;
 /** The room a note on the ground takes, about: what a whole design's view keeps it in. */
@@ -587,7 +593,10 @@ export function createDesignSession(
   let changeId = 0;
   let opId = 0;
   let noticeId = 0;
-  const ownRevisions = new Set<string>();
+  /** What this canvas wrote: whether a change the source tells is the person's own. */
+  const own = ownWrites();
+  /** The ops of the write under way. */
+  let sending: ReadonlySet<number> = new Set();
   const frames = new Map<string, FramePort>();
   const walkers = new Set<(screen: string, walk: FrameWalk) => void>();
   const trees = new Map<string, ScreenTree>();
@@ -705,6 +714,10 @@ export function createDesignSession(
     };
 
     const glideView = (to: CanvasView, ms = GLIDE_MS) => {
+      // Never under a person who writes, drags or has a field open: nothing that moves the view by
+      // itself (a refit, a followed hand, a float opening) takes it while their hands are on it.
+      const now = get();
+      if (now.keysHeld || now.drag !== null || now.editingText !== null) return;
       stopGlide();
       const from = get().view;
       if (prefersReducedMotion() || typeof requestAnimationFrame === "undefined") {
@@ -753,7 +766,9 @@ export function createDesignSession(
           continue;
         }
         if (!current) {
-          dropped.push(`The screen ${op.file} is gone, so your change to it was not kept.`);
+          dropped.push(
+            `${treeOf(op.on).head.title || fileWords(op.file)} is gone, so your change to it was not kept.`,
+          );
           continue;
         }
         let edits = op.edits;
@@ -907,33 +922,17 @@ export function createDesignSession(
       return id;
     };
 
-    /**
-     * Folds a change into the person's newest one: each file runs from its first `before` to its
-     * last `after`, and a file made and gone again within it drops out. Records it alone when the
-     * newest change is not the person's.
-     */
-    const joinNewest = (files: DesignChange["files"]): number => {
-      const { undo } = get();
-      const last = undo.at(-1);
-      if (last?.by !== "You") return record({ by: "You", files });
-      const joined = new Map(last.files.map((file) => [file.file, file]));
-      for (const file of files) {
-        const before = joined.get(file.file);
-        joined.set(file.file, before === undefined ? file : { ...before, after: file.after });
-      }
-      const merged: DesignChange = {
-        ...last,
-        at: Date.now(),
-        files: [...joined.values()].filter((file) => file.before !== file.after),
-      };
-      set({ undo: [...undo.slice(0, -1), merged], redo: [] });
-      return merged.id;
-    };
-
-    const queue = (ops: ReadonlyArray<PendingOp>) => {
+    /** Every change of the person's own goes through here, an undo and a redo too: it is theirs. */
+    const queue = (ops: ReadonlyArray<PendingOp>, extra: Parameters<typeof show>[1] = {}) => {
       pending = [...pending, ...ops];
       const { files, dropped } = fold();
-      show(files);
+      const ownTexts = new Map(get().ownTexts);
+      for (const { file } of ops) {
+        const text = files.get(file)?.text;
+        if (text === undefined) ownTexts.delete(file);
+        else if (designFileKind(file) === "screen") ownTexts.set(file, text);
+      }
+      show(files, { ...extra, ownTexts });
       for (const words of dropped) say(words);
       void flush();
     };
@@ -952,7 +951,11 @@ export function createDesignSession(
             base: confirmed.get(file)?.revision ?? null,
             text: shown.get(file)?.text ?? null,
           }));
+          sending = sent;
+          own.send(new Map(edits.map(({ file, text }) => [file, text])));
           const answer = await latest.write(edits);
+          sending = new Set();
+          own.answered(answer.kind);
           if (answer.kind === "failed") {
             // Nothing was written: the edits leave the screen, and undo forgets them.
             const lost = new Set(
@@ -965,10 +968,7 @@ export function createDesignSession(
             say(`Not saved: ${answer.message}`);
             break;
           }
-          for (const file of answer.files) {
-            confirmed.set(file.file, file);
-            ownRevisions.add(file.revision);
-          }
+          for (const file of answer.files) confirmed.set(file.file, file);
           if (answer.kind === "written") {
             for (const file of touched) {
               if (!answer.files.some((f) => f.file === file)) confirmed.delete(file);
@@ -1101,6 +1101,8 @@ export function createDesignSession(
       hover: null,
       drag: null,
       editingText: null,
+      keysHeld: false,
+      writeNote: null,
       boxes: new Map(),
       looks: [],
       drawn: new Map(),
@@ -1128,49 +1130,55 @@ export function createDesignSession(
       fitting: false,
 
       sync: (next) => {
+        const first = confirmed.size === 0;
+        const told = first ? NOTHING_TOLD : latest.files;
         latest = next;
         if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
-        // What the canvas already shows is no change to the person: the echo of their own write,
-        // which may come back from the source before the write's answer does.
-        // Its pending edits have then landed: laid over again, an insert would show twice.
         const shown = get().files;
-        const landed = new Set<string>();
-        for (const [file, text] of next.files) {
+        // Edits the source tells back have landed: laid over again, an insert would show twice.
+        // `whole`: all of a file's; else those of the write under way, the person having gone on.
+        const landed = new Map<string, "whole" | "sent">();
+        for (const file of new Set([...told.keys(), ...next.files.keys()])) {
+          const text = next.files.get(file);
+          // What the source has not told anew says nothing: an answered write of ours may stand
+          // that it tells in a moment.
+          if (told.get(file)?.revision === text?.revision) continue;
+          const now = text?.text ?? null;
+          const whose = own.told(file, now);
+          if (whose === "behind") continue;
           const was = confirmed.get(file);
-          if (was?.revision === text.revision) continue;
-          if (shown.get(file)?.text === text.text) {
-            ownRevisions.add(text.revision);
-            landed.add(file);
+          if (text === undefined) confirmed.delete(file);
+          else confirmed.set(file, text);
+          if ((was?.text ?? null) === now) continue;
+          if ((shown.get(file)?.text ?? null) === now) {
+            landed.set(file, "whole");
             continue;
           }
-          if (!ownRevisions.has(text.revision) && was?.text !== text.text) {
-            changes.push({ file, before: was?.text ?? null, after: text.text });
-            // The file on disk is the truth of a write, whatever wrote it: a running turn's hand,
-            // unless the server says a person, another Mate or the server itself made it.
-            const writer =
-              confirmed.size === 0 || text.by !== undefined ? null : whoWrote(next.hands, file);
-            if (!writer) lastWriter.delete(file);
-            else {
-              lastWriter.set(file, writer.id);
-              if (writer.screen !== file)
-                claims.set(writer.id, { screen: file, over: writer.screen });
-            }
-            byFile.set(file, writer?.name ?? null);
+          if (whose === "own") {
+            landed.set(file, "sent");
+            continue;
           }
-        }
-        for (const file of confirmed.keys()) {
-          if (next.files.has(file)) continue;
-          if (!shown.has(file)) landed.add(file);
+          changes.push({ file, before: was?.text ?? null, after: now });
+          // The file on disk is the truth of a write, whatever wrote it: a running turn's hand,
+          // unless the server says a person, another Mate or the server itself made it.
+          const writer =
+            first || text === undefined || text.by !== undefined
+              ? null
+              : whoWrote(next.hands, file);
+          if (!writer) lastWriter.delete(file);
           else {
-            changes.push({ file, before: confirmed.get(file)!.text, after: null });
-            byFile.set(file, null);
+            lastWriter.set(file, writer.id);
+            if (writer.screen !== file)
+              claims.set(writer.id, { screen: file, over: writer.screen });
           }
+          byFile.set(file, writer?.name ?? null);
         }
-        pending = pending.filter((op) => !landed.has(op.file));
-        const first = confirmed.size === 0;
-        confirmed = new Map(next.files);
+        pending = pending.filter((op) => {
+          const how = landed.get(op.file);
+          return how === undefined || (how === "sent" && !sending.has(op.id));
+        });
         const { files, dropped } = fold();
         show(files, {
           path: next.path,
@@ -1347,6 +1355,10 @@ export function createDesignSession(
         if (box) glideView(viewToFit(box, 1));
       },
       glideView,
+      setKeysHeld: (keysHeld) => {
+        if (get().keysHeld !== keysHeld) set({ keysHeld });
+      },
+      setWriteNote: (writeNote) => set({ writeNote }),
       holdView: () => {
         if (get().fitting) set({ fitting: false });
       },
@@ -1514,7 +1526,7 @@ export function createDesignSession(
         if (applied && named.length > 0) get().select({ kind: "nodes", screen, nodes: named });
         return applied;
       },
-      changeDesign: ({ screen, files = [], join = false }) => {
+      changeDesign: ({ screen, files = [] }) => {
         const state = get();
         if (!state.mayEdit) return null;
         const entries: Array<DesignChange["files"][number]> = [];
@@ -1559,32 +1571,22 @@ export function createDesignSession(
           });
         }
         if (entries.length === 0) return applied;
-        const id = join ? joinNewest(entries) : record({ by: "You", files: entries });
-        pending = [...pending, ...ops.map((op) => ({ ...op, id: ++opId, change: id }))];
-        const { files: shown, dropped } = fold();
-        const ownTexts = new Map(get().ownTexts);
-        for (const entry of entries) {
-          const text = shown.get(entry.file)?.text;
-          if (text !== undefined && designFileKind(entry.file) === "screen")
-            ownTexts.set(entry.file, text);
-        }
+        const id = record({ by: "You", files: entries });
         // A screen set as a whole (its name, size, theme) stays selected as a screen.
         const setsScreen =
           state.selection.kind === "screens" &&
           (applied?.selection ?? []).every((node) => node === treeOf(applied!.text).body);
-        show(shown, {
-          ...(screen === undefined || applied === null || setsScreen
+        queue(
+          ops.map((op) => ({ ...op, id: ++opId, change: id })),
+          screen === undefined || applied === null || setsScreen
             ? {}
             : {
                 selection:
                   applied.selection.length > 0
                     ? { kind: "nodes", screen: screen.file, nodes: applied.selection }
                     : NOTHING_SELECTED,
-              }),
-          ownTexts,
-        });
-        for (const words of dropped) say(words);
-        void flush();
+              },
+        );
         return applied;
       },
       preview: (screen, edit) => {
@@ -1659,7 +1661,7 @@ export function createDesignSession(
             change,
             kind: "transform",
             file,
-            refused: `${file} was made meanwhile by someone else, so yours was not saved.`,
+            refused: madeMeanwhileLine(get().files, file, text),
             apply: (current) => (current === null ? text : undefined),
           },
         ]);

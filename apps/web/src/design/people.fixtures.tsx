@@ -186,7 +186,7 @@ const LIVE: ReadonlyArray<{
   readonly gaps: ReadonlyArray<number>;
 }> = [
   {
-    hand: { ...JUNO, screen: "home.v2.html", writing: true },
+    hand: { ...JUNO, screen: "home.v2.html" },
     steps: sectionsOf("Home · V2", "card"),
     // Its second save comes while the first is still walked.
     gaps: [1, 1.6, 11, 9, 13],

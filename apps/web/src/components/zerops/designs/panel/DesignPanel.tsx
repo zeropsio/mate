@@ -41,6 +41,7 @@ import {
   useWriteDesign,
 } from "./designData";
 import { DesignDrawers } from "./DesignDrawers";
+import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
 import { DesignPastList } from "./DesignPast";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
@@ -72,7 +73,7 @@ import { awayLine } from "../people/awayLine";
 interface DesignComposer {
   readonly pointDesign: (
     selection: ReturnType<typeof pointingContext> | null,
-    options?: { focus?: boolean; held?: boolean },
+    options?: { focus?: boolean; held?: boolean; pending?: boolean },
   ) => void;
   readonly insertTextAtEnd: (
     text: string,
@@ -303,8 +304,10 @@ export function DesignPanel(props: DesignPanelProps) {
     pointed.current = next;
     const files = new Set(next?.at.map((entry) => entry.file));
     setBuildable(files.size === 1 ? [...files][0]! : null);
+    // A selection waits for the person to turn to the box (or press Ask): never a chip of its own.
     composer.current?.pointDesign(next === null ? null : pointingContext(next, guide), {
       held: !picked,
+      pending: true,
     });
   };
 
@@ -532,9 +535,11 @@ export function DesignPanel(props: DesignPanelProps) {
                 <div className="relative flex min-h-0 flex-1 flex-col">
                   <DesignInTime
                     asked={asked}
+                    held={heldSession(threadRef, source.path)}
                     onSession={(store) => {
                       session.current = store;
                       setCanvas(store);
+                      holdSession(threadRef, source.path, store);
                     }}
                     key={source.path}
                     starting={props.working && startedHere ? `${mate} is starting` : undefined}

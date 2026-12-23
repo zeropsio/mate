@@ -465,7 +465,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     const animate = message.animate;
     // Somebody else's change: the walk says where it landed, drawn in or (less motion) still.
     const marked = message.marked === true;
-    finishTyping();
+    // A new save while the last is still drawn in: the last stands at once, so the drawing is
+    // never more than one save behind the file, and this one is paced to the saves' own beat.
+    const now = performance.now();
+    const cadence = marked && lastMarkedAt > 0 ? now - lastMarkedAt : Infinity;
+    if (marked) lastMarkedAt = now;
+    settleWalk();
+    paceBudget = Math.max(WALK_MIN_MS, cadence * WALK_CADENCE_SHARE);
     // The page's theme and other axes stand on <html>: those it has now, and no others.
     const html = document.documentElement;
     for (const attribute of Array.from(html.attributes)) {
@@ -551,16 +557,33 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   // Somebody else's change is walked by its writer's pointer on the canvas: the elements it added
   // or changed, in reading order, each drawing in as the pointer reaches it, changed words typed
   // at its tip. This runtime owns the schedule, so the two are one motion; the canvas's pointer
-  // travels the steps it is told. A walk ends within about WALK_MS whatever its size.
+  // travels the steps it is told. A walk is paced for a person to watch: a step's time each, a
+  // whole section over a few seconds, never longer than the beat of the saves coming in.
 
   /** When the pointer reaches the first step: its travel from where it rested. */
-  const WALK_FIRST_MS = 240;
-  /** The rest of the walk's arrivals and typing, spread over the steps. */
-  const WALK_SPAN_MS = 860;
-  const WALK_MS = WALK_FIRST_MS + WALK_SPAN_MS;
-  /** The longest pause between two steps: a short walk is calm, not slow. */
-  const WALK_STEP_MAX_MS = 180;
+  const WALK_FIRST_MS = 420;
+  /** One step's time: an element drawn in, a line typed takes a few. */
+  const WALK_STEP_MS = 210;
+  /** The longest a walk takes, a whole section's: what a person watches without waiting. */
+  const WALK_SPAN_MAX_MS = 4600;
+  /** The shortest a walk is squeezed to when saves come fast. */
+  const WALK_MIN_MS = 700;
+  /** Of the time since the last save, how much the next walk may take: it ends before the next. */
+  const WALK_CADENCE_SHARE = 0.85;
+  const WALK_MS = WALK_FIRST_MS + WALK_SPAN_MAX_MS;
   const WALK_STEPS_MAX = 120;
+  /** When the last marked save came, and how long its walk may take. */
+  let lastMarkedAt = 0;
+  let paceBudget = Infinity;
+  /** What the walk draws in now: it stands at once on the next save or the turn's end. */
+  let walkAnimations: Animation[] = [];
+  const settleWalk = () => {
+    finishTyping();
+    for (const animation of walkAnimations) {
+      if (animation.playState !== "finished") animation.finish();
+    }
+    walkAnimations = [];
+  };
 
   type WalkKind = "add" | "change" | "colour" | "type" | "remove";
   interface WalkPlan {
@@ -759,8 +782,11 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     }
     const kept = plans.slice(0, WALK_STEPS_MAX);
     const weights = kept.reduce((sum, plan) => sum + (plan.quiet ? 0 : plan.weight), 0);
-    const unit = weights === 0 ? 0 : Math.min(WALK_STEP_MAX_MS, WALK_SPAN_MS / weights);
-    let at = WALK_FIRST_MS;
+    // A step's time each, up to a section's, and squeezed to the saves' beat.
+    const span = Math.min(weights * WALK_STEP_MS, WALK_SPAN_MAX_MS, paceBudget - WALK_FIRST_MS);
+    const first = Math.min(WALK_FIRST_MS, paceBudget / 3);
+    const unit = weights === 0 ? 0 : Math.max(0, span) / weights;
+    let at = first;
     for (const plan of kept) {
       plan.at = Math.round(at);
       if (plan.quiet) continue;
@@ -791,16 +817,39 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       const element = plan.element;
       if (!element) continue;
       if (plan.kind === "add") {
-        // A new element draws in as the pointer reaches it.
+        // A new element draws in as the pointer reaches it, as its kind would: a box opens from
+        // the corner the pointer holds, a picture or a shape settles in, a line rises into place.
+        const options = { delay: plan.at, easing: EASE, fill: "backwards" } as const;
         const still = getComputedStyle(element).translate === "none";
-        element.animate(
-          still
-            ? [
-                { opacity: 0, translate: "0 6px" },
-                { opacity: 1, translate: "0 0" },
-              ]
-            : [{ opacity: 0 }, { opacity: 1 }],
-          { duration: 280, delay: plan.at, easing: EASE, fill: "backwards" },
+        const picture =
+          /^(?:IMG|SVG|PICTURE|VIDEO|CANVAS)$/iu.test(element.tagName) ||
+          ((element.textContent ?? "").trim() === "" && plan.box.height > 24);
+        walkAnimations.push(
+          picture
+            ? element.animate(
+                [
+                  { opacity: 0, scale: "0.96" },
+                  { opacity: 1, scale: "1" },
+                ],
+                { ...options, duration: 420 },
+              )
+            : plan.box.height > 64
+              ? element.animate(
+                  [
+                    { clipPath: "inset(0 calc(100% - 28px) calc(100% - 24px) 0)", opacity: 0.4 },
+                    { clipPath: "inset(0 0 0 0)", opacity: 1 },
+                  ],
+                  { ...options, duration: Math.min(640, Math.max(360, plan.span * 2)) },
+                )
+              : element.animate(
+                  still
+                    ? [
+                        { opacity: 0, translate: "0 6px" },
+                        { opacity: 1, translate: "0 0" },
+                      ]
+                    : [{ opacity: 0 }, { opacity: 1 }],
+                  { ...options, duration: 300 },
+                ),
         );
       } else if (plan.typing) {
         const { text, prefix, middle, suffix, was } = plan.typing;
@@ -830,12 +879,15 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         }
       }
       if (Object.keys(from).length > 0) {
-        element.animate([from, to], {
-          duration: 220,
-          delay: planned.has(element) ? (when.get(element) ?? 0) : 0,
-          easing: EASE,
-          fill: "backwards",
-        });
+        // A colour washes over, slower than a move: the eye follows it.
+        walkAnimations.push(
+          element.animate([from, to], {
+            duration: 420,
+            delay: planned.has(element) ? (when.get(element) ?? 0) : 0,
+            easing: EASE,
+            fill: "backwards",
+          }),
+        );
       }
     }
     if (plans.length > 0) post({ kind: "walk", animated: true, steps: stepsOf(plans, true) });
@@ -1270,6 +1322,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         break;
       case "text-edit":
         editText(message.node as string | null, message.text as string | undefined);
+        break;
+      case "settle":
+        settleWalk();
         break;
       case "page":
         sayPage(message.id);

@@ -4,10 +4,11 @@
  * a copy. Each is one change with its place in `design.json`: one undo takes back both.
  */
 import { readManifest, writeManifest } from "@t3tools/shared/design/format";
-import type { Box, Point } from "@t3tools/shared/design/model";
+import type { Box, DesignText, Point } from "@t3tools/shared/design/model";
 
 import type { DesignSessionStore, FileChange } from "../designSession";
 import { freeScreenFile, screenFile } from "../io/bringIn";
+import { madeMeanwhileLine } from "../people/clashLines";
 
 /** The room a copy made beside its screen leaves between them, as screens stand in a row. */
 const COPY_GAP = 120;
@@ -24,10 +25,14 @@ const placesChange = (places: ReadonlyMap<string, Point>): FileChange => ({
   refused: "The design's places could not be saved.",
 });
 
-const created = (file: string, text: string): FileChange => ({
+const created = (
+  files: ReadonlyMap<string, DesignText>,
+  file: string,
+  text: string,
+): FileChange => ({
   file,
   apply: (current) => (current === null ? text : undefined),
-  refused: `${file} was made meanwhile by someone else, so yours was not saved.`,
+  refused: madeMeanwhileLine(files, file, text),
 });
 
 /**
@@ -51,7 +56,9 @@ export function newScreenAt(
     body: made?.body ?? "",
   });
   const place = { x: Math.round(box.x), y: Math.round(box.y) };
-  session.changeDesign({ files: [created(file, text), placesChange(new Map([[file, place]]))] });
+  session.changeDesign({
+    files: [created(session.files, file, text), placesChange(new Map([[file, place]]))],
+  });
   session.select({ kind: "screens", screens: [file] });
   return file;
 }
@@ -102,7 +109,7 @@ export function copyScreens(
     taken.add(file);
     const height = session.heights.get(screen) ?? place.height;
     const where = at?.(screen, { ...place, height }) ?? { x: rowEnd(place.y, height), y: place.y };
-    files.push(created(file, copyText(text, title)));
+    files.push(created(session.files, file, copyText(text, title)));
     places.set(file, { x: Math.round(where.x), y: Math.round(where.y) });
     copies.push(file);
   }

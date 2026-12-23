@@ -5,7 +5,7 @@
  * known. Recent changes takes their change back, as it does any.
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
-import { followNodes } from "@t3tools/shared/design/tree";
+import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
 /**
  * What a person's own change typed in each element: the words it added (the stretch between what
@@ -35,7 +35,7 @@ function typedIn(before: string, after: string): string {
 }
 
 /** The words a person's own change typed, by element. */
-export function wordsSet(before: ScreenTree | null, after: ScreenTree): OwnWords {
+function wordsSet(before: ScreenTree | null, after: ScreenTree): OwnWords {
   const set = new Map<NodeId, string>();
   const followed = before === null ? null : followNodes(after, before, [...after.nodes.keys()]);
   for (const id of after.nodes.keys()) {
@@ -88,6 +88,21 @@ export function wordsTakenOver(
     else kept.set(now, typed);
   }
   return { taken, kept };
+}
+
+/**
+ * The words that are the person's after a change of their own made `text`: those they typed now, and
+ * of those they typed before (in `before.text`) the ones they did not take back themselves.
+ */
+export function wordsAfterOwn(
+  before: { readonly text: string; readonly words: OwnWords } | undefined,
+  prior: string | null,
+  text: string,
+): OwnWords {
+  const now = readScreen(text);
+  const kept =
+    before === undefined ? [] : wordsTakenOver(readScreen(before.text), before.words, now, "").kept;
+  return new Map([...kept, ...wordsSet(prior === null ? null : readScreen(prior), now)]);
 }
 
 /** The line that says it: who, what, and where the person's own words still are. */

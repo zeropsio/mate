@@ -33,6 +33,8 @@ export interface ScreenPictureProps {
   /** Its name, for a screen reader. */
   readonly title: string;
   readonly className?: string;
+  /** Stands on the room's width from its top, however narrow its page: the room cuts its foot. */
+  readonly fromTop?: boolean;
   /** Once its page has loaded and it shows. */
   readonly onDrawn?: () => void;
 }
@@ -85,7 +87,7 @@ export function ScreenPicture(props: ScreenPictureProps) {
   }, [box]);
 
   const width = page?.width ?? 0;
-  const narrow = width < NARROW_SCREEN;
+  const narrow = width < NARROW_SCREEN && props.fromTop !== true;
   const frameHeight = page?.height ?? Math.round(width * (narrow ? 2.16 : 0.625));
   const scale =
     room === null || page === null

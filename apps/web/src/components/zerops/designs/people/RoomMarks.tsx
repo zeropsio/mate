@@ -38,7 +38,7 @@ import {
   type PlacedHand,
 } from "../designSession";
 import { Pointer, type PointerMotion } from "./Pointer";
-import { wordsSet, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
+import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
   hereChanges,
   type DesignRoom,
@@ -475,11 +475,8 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
       for (const [file, text] of state.ownTexts) {
         if (before.ownTexts.get(file) === text) continue;
-        const prior = before.files.get(file)?.text;
-        const words = wordsSet(prior === undefined ? null : readScreen(prior), readScreen(text));
-        // A later own change of the same screen adds to what is remembered of it.
-        const kept = own.get(file)?.words ?? new Map();
-        own.set(file, { text, words: new Map([...kept, ...words]) });
+        const prior = before.files.get(file)?.text ?? null;
+        own.set(file, { text, words: wordsAfterOwn(own.get(file), prior, text) });
       }
       for (const [file, mine] of own) {
         const now = state.files.get(file)?.text;

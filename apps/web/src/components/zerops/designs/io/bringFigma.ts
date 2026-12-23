@@ -13,6 +13,7 @@ import {
 } from "@t3tools/shared/design/format";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { madeMeanwhileLine } from "../people/clashLines";
 
 import type { DesignSessionStore, FileChange } from "../designSession";
 import type { FigmaAsk, FigmaTold } from "./figmaWorker";
@@ -128,7 +129,7 @@ export async function bringFigma(
         : current === null
           ? named(entry.text)
           : undefined,
-    refused: `${entry.file} was made meanwhile by someone else, so Figma's was not saved.`,
+    refused: madeMeanwhileLine(s().files, entry.file, entry.text),
   }));
   // Figma's pages are the design's pages beside its own: a page of the same name takes them in.
   if (design.pages.length > 0) {

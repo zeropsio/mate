@@ -169,16 +169,20 @@ export function designFileNamed(
   return null;
 }
 
+/** A page's device after its name: "Birthday Poster · Phone", "Pay, phone". */
+const DEVICE_AFTER = /(?:\s*[·,|–—-]\s*|\s+)(phone|mobile|tablet|desktop)$/u;
+
 /**
  * Whether the words before a file's name in a sentence end on it already ("Home · Parcel First"
- * before `home.v2.html`), whatever case and the punctuation that leads into the file.
+ * before `home.v2.html`), whatever case, the punctuation that leads into the file, and the device
+ * the words say after a name that has none.
  */
 export function endsOnName(words: string, name: string): boolean {
-  const said = words
-    .replace(/[\s:(,—–-]+$/u, "")
-    .trim()
-    .toLowerCase();
-  return name.length > 0 && said.endsWith(name.toLowerCase());
+  const plain = (text: string) => text.trim().toLowerCase().replace(DEVICE_AFTER, " $1");
+  const said = plain(words.replace(/[\s:(,—–-]+$/u, ""));
+  const called = plain(name);
+  if (called.length === 0) return false;
+  return said.endsWith(called) || said.replace(DEVICE_AFTER, "").endsWith(called);
 }
 
 /**

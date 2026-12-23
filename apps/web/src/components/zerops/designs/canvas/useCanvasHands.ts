@@ -26,7 +26,7 @@ import {
 import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
 import { actById, actForKey, HELD_KEYS, nudge } from "./canvasActs";
-import { offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
+import { isPictureFile, offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
 import { componentFieldOf } from "./componentField";
 import { innerElement } from "./instanceSets";
 import { noteAnchorAt } from "./noteAnchor";
@@ -802,7 +802,8 @@ export function useCanvasHands(
       if (
         (event.target as Element).closest("[data-link-handle]") &&
         picked?.nodes.length === 1 &&
-        state.mayEdit
+        state.mayEdit &&
+        tool() === "move"
       ) {
         const node = picked.nodes[0]!;
         gesture = { kind: "link", from: local, screen: picked.screen, node };
@@ -812,7 +813,8 @@ export function useCanvasHands(
       const handle = (event.target as Element)
         .closest("[data-handle]")
         ?.getAttribute("data-handle");
-      if (handle && picked && state.mayEdit) {
+      // A drawing tool in hand makes its thing even on a handle: the press is the tool's.
+      if (handle && picked && state.mayEdit && (tool() === "move" || tool() === "scale")) {
         const port = s().frame(picked.screen);
         if (!port) return;
         const tree = treeOf(picked.screen);
@@ -1771,11 +1773,32 @@ export function useCanvasHands(
       s().setTool("move");
     };
 
+    // Letters typed between a text's press and its field taking the focus: they go into the field,
+    // never to the tools. Null while no text is being placed.
+    let typedEarly: string | null = null;
     const placeText = (world: Point) => {
+      typedEarly = "";
+      const handOver = () => {
+        const words = typedEarly;
+        typedEarly = null;
+        document.removeEventListener("focusin", onFocus, true);
+        clearTimeout(giveUp);
+        return words;
+      };
+      // The field selects its words right after it takes the focus: what was typed replaces them.
+      const onFocus = (event: FocusEvent) => {
+        const field = event.target as HTMLElement;
+        if (field.getAttribute("aria-label") !== "Text" || !field.isContentEditable) return;
+        const words = handOver();
+        if (words) queueMicrotask(() => document.execCommand("insertText", false, words));
+      };
+      document.addEventListener("focusin", onFocus, true);
+      const giveUp = setTimeout(handOver, 2000);
       void insertAt(world, null, (place) => `<p class="${place} text-base">Text</p>`).then(
         (made) => {
           const node = made?.applied?.selection[0];
           if (made && node) s().setEditingText({ screen: made.screen, node });
+          else handOver();
           s().setTool("move");
         },
       );
@@ -1792,28 +1815,36 @@ export function useCanvasHands(
       };
       const personId = s().personId;
       s().setTool("move");
+      s().setWriteNote(id);
       void (on === null ? Promise.resolve(null) : noteAnchorAt(store, on.file, local)).then(
         (anchor) =>
-          s().changeManifest((manifest) => ({
-            ...manifest,
-            notes: [
-              ...manifest.notes,
-              {
-                id,
-                text: "",
-                by: s().person ?? "Someone",
-                ...(personId === null ? {} : { who: { kind: "person" as const, id: personId } }),
-                ...(anchor === null ? {} : { anchor }),
-                at: new Date().toISOString(),
-                screen: on?.file ?? null,
-                ...local,
-                done: false,
-                color: null,
-                picture: null,
-                replies: [],
-              },
-            ],
-          })),
+          // Applied again over the saved file when it lands: a note there already is not added twice.
+          s().changeManifest((manifest) =>
+            manifest.notes.some((note) => note.id === id)
+              ? manifest
+              : {
+                  ...manifest,
+                  notes: [
+                    ...manifest.notes,
+                    {
+                      id,
+                      text: "",
+                      by: s().person ?? "Someone",
+                      ...(personId === null
+                        ? {}
+                        : { who: { kind: "person" as const, id: personId } }),
+                      ...(anchor === null ? {} : { anchor }),
+                      at: new Date().toISOString(),
+                      screen: on?.file ?? null,
+                      ...local,
+                      done: false,
+                      color: null,
+                      picture: null,
+                      replies: [],
+                    },
+                  ],
+                },
+          ),
       );
     };
 
@@ -1852,6 +1883,11 @@ export function useCanvasHands(
         event.stopPropagation();
       };
       // Held keys lend a tool for as long as they are down.
+      if (typedEarly !== null && !meta && !event.altKey && event.key.length === 1) {
+        stop();
+        typedEarly += event.key;
+        return;
+      }
       const held = HELD_KEYS.find((each) => each.code === code)?.tool;
       if (held && !meta && !event.altKey && !event.shiftKey) {
         stop();
@@ -1953,7 +1989,7 @@ export function useCanvasHands(
       target: { screen: string; parent: NodeId; index: number },
       transfer: IncomingTransfer,
     ) => {
-      const picture = transfer.files.find((f) => f.type.startsWith("image/"));
+      const picture = transfer.files.find(isPictureFile);
       if (picture) {
         void s()
           .putAsset(picture)

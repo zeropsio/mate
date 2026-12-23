@@ -34,6 +34,7 @@ import {
 } from "~/components/zerops/designs/panel/DesignPanelView";
 import type { PointedDesign } from "~/components/zerops/designs/pointed";
 import type { DesignSource } from "~/components/zerops/designs/source";
+import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
 import type { DesignDrawer } from "~/zerops/designs/useDesign";
 import type { TerminalContextDraft } from "~/lib/terminalContext";
 import type { RightPanelSurface } from "~/rightPanelStore";
@@ -45,6 +46,7 @@ import {
   HERO_LINES,
   HERO_SOURCE,
 } from "./designs.screens.fixtures";
+import { memoryWrite } from "./canvas.fixtures";
 import type { EvidenceFixture } from "./mount";
 import { withRunCards } from "./mount";
 import { NOW } from "./time.fixtures";
@@ -148,8 +150,25 @@ const readPast = (id: string) =>
   new Promise<DesignSource>((done) => setTimeout(() => done(leftBy(CHECKOUT_PATH, id)), 400));
 const readNoPast = () => Promise.reject(new Error("The Mate didn't answer."));
 
-/** One source for as long as a scene stands, as the panel's hooks give them. */
-const OPEN_CHECKOUT = source(CHECKOUT_PATH);
+/**
+ * One source for as long as a scene stands, as the panel's hooks give them. What the canvas writes
+ * stands, as beside a real conversation: the canvas's session takes the new files.
+ */
+let openSession: DesignSessionStore | null = null;
+let openFiles = source(CHECKOUT_PATH).files;
+const OPEN_CHECKOUT: DesignSource = {
+  ...source(CHECKOUT_PATH),
+  write: memoryWrite(
+    () => openFiles,
+    (files) => {
+      openFiles = files;
+      openSession?.getState().sync({ ...OPEN_CHECKOUT, files });
+    },
+  ),
+};
+const holdOpenSession = (store: DesignSessionStore) => {
+  openSession = store;
+};
 
 const HERO: PointedDesign = {
   design: CHECKOUT_PATH,
@@ -265,6 +284,7 @@ const canvasOf = (
     />
   ),
   source: open,
+  onSession: holdOpenSession,
 });
 
 /** It live, or held at one state of looking back. */

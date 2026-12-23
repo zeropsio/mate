@@ -18,6 +18,7 @@ import {
 } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
+import { Card } from "~/components/ui/card";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -48,15 +49,30 @@ import { followUpsOf } from "./turnFollowUps.logic";
 import { pointingContext } from "../panel/designPointing";
 import { useComposerHandleContext } from "~/composerHandleContext";
 
-/** At most this many screens stand in a row; then how many more. */
-const ROW_SCREENS = 4;
+/** At most this many pages stand on the stage; then how many more. */
+const STAGE_PAGES = 8;
+/** Below this width a page is a phone's or a tablet's. */
+const NARROW_PAGE = 900;
+/** A narrow page's width beside a desktop's, which is 1. */
+const NARROW_SHARE = 0.42;
+/** What the stage keeps free at its sides (`px-6`) and between two pages (`gap-5`), in px. */
+const STAGE_SIDES = 48;
+const STAGE_GAP = 20;
 /**
- * A screen's tile: the reply's main thing, a desktop's up to 256 wide and never wider than the row's
- * room (its container's width, `cqw`), a phone's in its own shape.
+ * How wide a desktop's page stands: as wide as all of them have room for side by side, between a
+ * width it can be read at, past which the stage scrolls sideways, and one it never outgrows (a narrow
+ * page has its own, at which its words still read).
  */
-const TILE_HEIGHT = 160;
-const TILE_WIDE = "min(256px, 100cqw)";
-const TILE_PHONE = Math.round((TILE_HEIGHT * 9) / 19);
+const DESKTOP_LEAST = 240;
+const DESKTOP_MOST = 440;
+const NARROW_MOST = 216;
+
+/** A page's width of `share`, of a stage of `count` pages whose shares come to `shares`. */
+const pageWidth = (share: number, shares: number, count: number): string => {
+  const most = share === NARROW_SHARE ? NARROW_MOST : DESKTOP_MOST;
+  const free = STAGE_SIDES + STAGE_GAP * (count - 1);
+  return `clamp(min(${String(DESKTOP_LEAST * share)}px, ${String(80 * share)}cqw), calc((100cqw - ${String(free)}px) * ${String(share / shares)}), ${String(most)}px)`;
+};
 
 /**
  * The Mate's designs and their files as a flow gives them, where they are not read from the Mate
@@ -260,8 +276,10 @@ const NO_FOLLOW_UPS: ReadonlyArray<{ readonly label: string; readonly onPress: (
 const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
 
 /**
- * One design's row as a reply shows it: its name, then its screens as they stand, at most four, the
- * last saying how many more. One press opens the design on its first screen.
+ * One design's card as a reply shows it: a piece of its canvas with the pages the turn drew as they
+ * stand, each large under its name and running off the stage's foot, and under it one line with
+ * the design's name and what comes next. It is as tall while it is read, drawn and done, and with
+ * one page as with eight: past its room the stage scrolls sideways.
  */
 export function TurnDesignRow(props: {
   readonly name: string;
@@ -287,101 +305,111 @@ export function TurnDesignRow(props: {
   const inputs = useMemo(() => designScreens(files), [files]);
   const assetUrl = useMemo(() => assetUrlOf(props.assets), [props.assets]);
   const library = useMemo(() => composeLibraryOf(props.library), [props.library]);
-  // While the design is read, every screen holds its tile: the row never changes height.
+  // While the design is read, every screen holds its place on the stage.
   const shown = props.screens.filter((screen) => files.size === 0 || files.has(screen));
-  const tiles = shown.slice(0, ROW_SCREENS);
-  const more = shown.length - tiles.length;
   if (shown.length === 0) return null;
+  const pages = shown.slice(0, STAGE_PAGES).map((file) => {
+    const text = files.get(file)?.text;
+    const width = text === undefined ? null : readScreen(text).head.width;
+    return { file, text, share: (width ?? 1440) < NARROW_PAGE ? NARROW_SHARE : 1 };
+  });
+  const shares = pages.reduce((sum, page) => sum + page.share, 0);
+  const more = shown.length - pages.length;
   return (
-    <div className="@container flex min-w-0 flex-col gap-2">
-      {open ? (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
+    <Card data-turn-design="">
+      <div className="@container h-72 overflow-hidden rounded-t-card bg-muted">
+        <ScrollArea hideScrollbars radius="none" scrollFade>
+          <div className="flex h-72 w-max min-w-full items-stretch justify-center gap-5 px-6 pt-4">
+            {pages.map(({ file, text, share }) => {
+              const title = screenTitleOf(files, file);
+              const writing = props.writing?.includes(file) === true;
+              const page = (
+                <span className="flex size-full flex-col items-stretch gap-2">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {writing ? (
+                      <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
+                    ) : null}
+                    <Text className="min-w-0" truncate variant="meta">
+                      {title}
+                    </Text>
+                  </span>
+                  <PictureFrame className="min-h-0 flex-1" edge="off-foot" size="control">
+                    {text === undefined ? null : (
+                      <ScreenPicture
+                        assetUrl={assetUrl}
+                        className="size-full"
+                        design={inputs.page}
+                        fromTop
+                        library={library}
+                        text={text}
+                        title={title}
+                      />
+                    )}
+                  </PictureFrame>
+                </span>
+              );
+              return (
+                <span
+                  className="flex flex-none transition-[width] duration-300 ease-out-strong motion-reduce:transition-none"
+                  key={file}
+                  style={{ width: pageWidth(share, shares, pages.length) }}
+                >
+                  {open ? (
+                    <Button
+                      aria-label={`${title}${writing ? ", being written" : ""}: show it on the canvas`}
+                      className="min-w-0 flex-1 text-start"
+                      onClick={() => open(file)}
+                      variant="bare"
+                    >
+                      {page}
+                    </Button>
+                  ) : (
+                    page
+                  )}
+                </span>
+              );
+            })}
+            {more > 0 && open ? (
+              <Button
+                aria-label={`${props.name}: ${String(more)} more pages`}
+                className="mb-4 flex-none self-center"
+                onClick={() => open(shown[STAGE_PAGES]!)}
+                size="sm"
+                variant="secondary"
+              >
+                {more} more
+              </Button>
+            ) : null}
+          </div>
+        </ScrollArea>
+      </div>
+      <div className="@container flex min-h-12 min-w-0 items-center gap-2 border-t border-border/60 ps-4 pe-3">
+        {open ? (
           <InlineButton
+            className="min-w-0"
             onClick={() => open(shown[0]!)}
             title={`Open ${props.name} in the Design tab`}
             tone="plain"
           >
             {/* Apart from the name as a file chip's sign stands: 0.33em with the press's own gap. */}
-            <ShapesIcon aria-hidden="true" className="me-[0.2em]" />
-            {props.name}
+            <ShapesIcon aria-hidden="true" className="me-[0.2em] shrink-0" />
+            <span className="truncate">{props.name}</span>
           </InlineButton>
-          {props.followUps === undefined || props.followUps.length === 0 ? null : (
-            <FollowUps followUps={props.followUps} name={props.name} />
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-0.5">
-          <Text variant="label">{props.name}</Text>
-          {props.closed ? <Text variant="meta">{props.closed}</Text> : null}
-        </div>
-      )}
-      {/* Past its room the row scrolls sideways, a tile at its edge dissolving there. */}
-      <ScrollArea scrollFade>
-        <div className="flex w-max gap-3 pb-1">
-          {tiles.map((screen) => {
-            const text = files.get(screen)?.text;
-            const head = text === undefined ? null : readScreen(text).head;
-            const phone = (head?.width ?? 1440) < 900;
-            const width = phone ? TILE_PHONE : TILE_WIDE;
-            const title = screenTitleOf(files, screen);
-            const writing = props.writing?.includes(screen) === true;
-            const tile = (
-              <span className="flex flex-col items-start gap-1.5" style={{ width }}>
-                <PictureFrame size="control" style={{ height: TILE_HEIGHT, width }}>
-                  {text === undefined ? null : (
-                    <ScreenPicture
-                      assetUrl={assetUrl}
-                      className="size-full"
-                      library={library}
-                      design={inputs.page}
-                      text={text}
-                      title={title}
-                    />
-                  )}
-                </PictureFrame>
-                <span className="flex max-w-full min-w-0 items-center gap-1">
-                  {writing ? (
-                    <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
-                  ) : null}
-                  <Text className="min-w-0" truncate variant="meta">
-                    {title}
-                  </Text>
-                </span>
-              </span>
-            );
-            return open ? (
-              <Button
-                aria-label={`${title}${writing ? ", being written" : ""}: show it on the canvas`}
-                className="flex-none"
-                key={screen}
-                onClick={() => open(screen)}
-                variant="bare"
-              >
-                {tile}
-              </Button>
-            ) : (
-              <span className="flex-none" key={screen}>
-                {tile}
-              </span>
-            );
-          })}
-          {more > 0 && open ? (
-            <Button
-              aria-label={`${props.name}: ${String(more)} more screens`}
-              className="flex-none"
-              onClick={() => open(shown[ROW_SCREENS]!)}
-              variant="bare"
-            >
-              <PictureFrame size="control" style={{ height: TILE_HEIGHT, width: 72 }}>
-                <span className="flex size-full items-center justify-center text-body font-medium tabular-nums text-muted-foreground">
-                  +{more}
-                </span>
-              </PictureFrame>
-            </Button>
-          ) : null}
-        </div>
-      </ScrollArea>
-    </div>
+        ) : (
+          <div className="flex min-w-0 items-baseline gap-2">
+            <Text variant="label">{props.name}</Text>
+            {props.closed ? (
+              <Text className="min-w-0" truncate variant="meta">
+                {props.closed}
+              </Text>
+            ) : null}
+          </div>
+        )}
+        {props.followUps === undefined || props.followUps.length === 0 ? null : (
+          <FollowUps followUps={props.followUps} name={props.name} />
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -396,24 +424,20 @@ function FollowUps(props: {
   const [first, ...rest] = props.followUps;
   if (first === undefined) return null;
   const press = (follow: { readonly label: string; readonly onPress: () => void }) => (
-    <Button key={follow.label} onClick={follow.onPress} size="xs" variant="ghost-muted">
+    <Button key={follow.label} onClick={follow.onPress} size="sm" variant="outline">
       {follow.label}
     </Button>
   );
   return (
-    <div className="ms-auto flex items-center gap-1" data-design-follow-ups="">
-      <span className="hidden items-center gap-1 @xl:flex">{props.followUps.map(press)}</span>
+    <div className="ms-auto flex flex-none items-center gap-1.5" data-design-follow-ups="">
+      <span className="hidden items-center gap-1.5 @xl:flex">{props.followUps.map(press)}</span>
       <span className="flex items-center gap-1 @xl:hidden">
         {press(first)}
         {rest.length === 0 ? null : (
           <Menu>
             <MenuTrigger
               render={
-                <Button
-                  aria-label={`More for ${props.name}`}
-                  size="icon-xs"
-                  variant="ghost-muted"
-                />
+                <Button aria-label={`More for ${props.name}`} size="icon-sm" variant="outline" />
               }
             >
               <EllipsisIcon />

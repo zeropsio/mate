@@ -11,6 +11,7 @@ import {
   FONT_FILE,
   fontNamed,
   fontTooLarge,
+  isFontBytes,
   readFontTables,
   removeFontFamily,
   sfntTables,
@@ -23,6 +24,10 @@ import type { DesignToken } from "@t3tools/shared/design/model";
 import type { DesignSessionStore } from "../designSession";
 
 export const isFontFile = (file: { readonly name: string }) => FONT_FILE.test(file.name);
+
+/** Whether a file nobody knows by its name is a font all the same: its first bytes say. */
+export const isFontByBytes = async (file: File): Promise<boolean> =>
+  isFontBytes(new Uint8Array(await file.slice(0, 4).arrayBuffer()));
 
 /** The font files a picker offers. */
 export const FONT_ACCEPT = ".woff2,.woff,.ttf,.otf";
@@ -38,11 +43,15 @@ const unpack = async (bytes: Uint8Array, format: string): Promise<Uint8Array> =>
     ).arrayBuffer(),
   );
 
-/** What a font file says of itself; by its file's name where it cannot be read. */
-export async function readFontFile(file: File): Promise<FontNamed> {
+/**
+ * What a font file says of itself; by its file's name where its tables cannot be read. Null for
+ * a file whose first bytes are no font's, whatever it is named.
+ */
+export async function readFontFile(file: File): Promise<FontNamed | null> {
   const wanted = new Set(["name", "OS/2", "fvar"]);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!isFontBytes(bytes)) return null;
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
     const tables = new Map<string, Uint8Array>();
     const plain = sfntTables(bytes);
     const woff = plain === null ? woffTables(bytes) : null;
@@ -78,6 +87,12 @@ export async function addDesignFont(store: DesignSessionStore, file: File): Prom
     return null;
   }
   const named = await readFontFile(file);
+  if (named === null) {
+    store
+      .getState()
+      .say(`${file.name} is not a font: a design takes .woff2, .woff, .ttf and .otf files.`);
+    return null;
+  }
   let asset: string;
   try {
     asset = await store.getState().putAsset(file);
@@ -86,7 +101,10 @@ export async function addDesignFont(store: DesignSessionStore, file: File): Prom
     store.getState().say(`${file.name} could not be put into the design.`);
     return null;
   }
-  const done = store.getState().changeDesign({
+  // A change of files alone answers nothing (`changeDesign` answers a screen's edit): the face
+  // is written unless the person may no longer edit, which the session says itself.
+  if (!store.getState().mayEdit) return null;
+  store.getState().changeDesign({
     files: [
       {
         file: THEME_FILE,
@@ -95,7 +113,7 @@ export async function addDesignFont(store: DesignSessionStore, file: File): Prom
       },
     ],
   });
-  return done === null ? null : named.family;
+  return named.family;
 }
 
 /** Takes a family out of the design's fonts: its faces leave the theme file, in one change. */

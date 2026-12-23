@@ -169,6 +169,15 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const changeManifest = useDesignSession((s) => s.changeManifest);
   const store = useDesignSessionStore();
+  // The note this person just put down takes their keys at once, so what they type is the note's,
+  // never the composer's; a note somebody else puts down takes nothing.
+  const field = useRef<HTMLTextAreaElement>(null);
+  const writeNow = useDesignSession((s) => s.writeNote === note.id && s.mayEdit);
+  useEffect(() => {
+    if (!writeNow || !field.current) return;
+    field.current.focus({ preventScroll: true });
+    store.getState().setWriteNote(null);
+  });
   const [text, setText] = useState(note.text);
   const [reply, setReply] = useState("");
   // Dragged by its head: shown where the hand is, written where it lets go.
@@ -395,7 +404,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         </div>
         <Textarea
           aria-label="Note"
-          autoFocus={note.text === "" && mayEdit}
+          ref={field}
           onBlur={(event) => save(event.target.value)}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {

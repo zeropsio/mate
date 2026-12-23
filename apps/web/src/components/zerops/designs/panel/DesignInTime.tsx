@@ -160,13 +160,16 @@ function DesignThen(props: {
 
 export function DesignInTime({
   readPast,
+  held,
   ...props
 }: Omit<LookedAtProps, "session"> & {
   /** Reads the design as it was; fails with why it could not. */
   readonly readPast: (id: string) => Promise<DesignSource>;
+  /** The session the design had when it was last here: it goes on in it. */
+  readonly held?: DesignSessionStore | undefined;
 }) {
   const [looking, setLooking] = useState<Looking>(NOW);
-  const [session, setSession] = useState<DesignSessionStore | null>(null);
+  const [session, setSession] = useState<DesignSessionStore | null>(held ?? null);
   /** The same, for what a read says once it ends. */
   const standing = useRef<DesignSessionStore | null>(null);
   // A place asked for on the canvas is one in the design as it is.

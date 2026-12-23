@@ -32,6 +32,7 @@ export default {
       group: reply,
       label: "A reply of desktop screens, the chat wide: every press on the design's line",
     },
+    { id: "reply-phone", group: reply, label: "A reply of one phone's page, the chat wide" },
     {
       id: "drawing-beside",
       group: reply,

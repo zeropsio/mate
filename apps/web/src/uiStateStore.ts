@@ -266,8 +266,12 @@ export const useUiStateStore = create<UiStateStore>((set) => ({
 }));
 
 let changingAccount = false;
+/** The page is going: what a last listener still marks (a visit that ends) is written at once. */
+let leaving = false;
 useUiStateStore.subscribe((state) => {
-  if (!changingAccount) debouncedPersistState.maybeExecute(state);
+  if (changingAccount) return;
+  debouncedPersistState.maybeExecute(state);
+  if (leaving) debouncedPersistState.flush();
 });
 onAccountLifetimeClose(() => {
   debouncedPersistState.flush();
@@ -285,7 +289,9 @@ onAccountLifetimeOpen(() => {
 });
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
-  window.addEventListener("beforeunload", () => {
-    debouncedPersistState.flush();
-  });
+  for (const going of ["beforeunload", "pagehide"])
+    window.addEventListener(going, () => {
+      leaving = true;
+      debouncedPersistState.flush();
+    });
 }

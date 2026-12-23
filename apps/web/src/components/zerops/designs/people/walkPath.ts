@@ -72,8 +72,17 @@ function thin(points: ReadonlyArray<WalkPoint>): WalkPoint[] {
   return kept;
 }
 
-/** Where the pointer stands `t` ms into its path, coming from `from`. */
-export function walkPointAt(
+/** A leg longer than this, in the screen's pixels, bends in a slight arc, as a hand's travel does. */
+const ARC_FROM = 160;
+/** How far a long leg bows out of its straight line, as a share of its length. */
+const ARC_BOW = 0.07;
+
+/**
+ * Where the walk's target stands `t` ms into it, coming from `from`: it moves at an even pace from
+ * point to point, each reached at its time, a long leg bowed slightly to its right. The pointer
+ * chases it (`chase`), so the corners are rounded and its speed rises and falls once per stroke.
+ */
+export function walkTargetAt(
   path: ReadonlyArray<WalkPoint>,
   from: { x: number; y: number },
   t: number,
@@ -82,16 +91,55 @@ export function walkPointAt(
   for (const point of path) {
     if (t < point.t) {
       const span = point.t - previous.t;
-      const share = span <= 0 ? 1 : (t - previous.t) / span;
-      const eased = point.even ? share : easeInOut(share);
+      const share = span <= 0 ? 1 : Math.max(0, (t - previous.t) / span);
+      const dx = point.x - previous.x;
+      const dy = point.y - previous.y;
+      const length = Math.hypot(dx, dy);
+      const bow = length > ARC_FROM && !point.even ? Math.sin(Math.PI * share) * ARC_BOW : 0;
       return {
-        x: previous.x + (point.x - previous.x) * eased,
-        y: previous.y + (point.y - previous.y) * eased,
+        x: previous.x + dx * share - dy * bow,
+        y: previous.y + dy * share + dx * bow,
       };
     }
     previous = point;
   }
   return { x: previous.x, y: previous.y };
+}
+
+/** A pointer in motion: where it stands and how fast it goes, in the world's pixels per second. */
+export interface Motion {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
+/**
+ * One frame of a critically damped spring chasing `target`: it never overshoots a target that
+ * stands still, starts from the speed it has, and never goes faster than `limit` (world px/s).
+ * Long frames are taken in small steps, so a busy page moves it the same way.
+ */
+export function chase(
+  motion: Motion,
+  target: { x: number; y: number },
+  stiffness: number,
+  seconds: number,
+  limit: number,
+): void {
+  const total = Math.min(seconds, 0.1);
+  const steps = Math.max(1, Math.ceil(total * 240));
+  const dt = total / steps;
+  for (let index = 0; index < steps; index += 1) {
+    motion.vx += (stiffness * stiffness * (target.x - motion.x) - 2 * stiffness * motion.vx) * dt;
+    motion.vy += (stiffness * stiffness * (target.y - motion.y) - 2 * stiffness * motion.vy) * dt;
+    const speed = Math.hypot(motion.vx, motion.vy);
+    if (speed > limit) {
+      motion.vx *= limit / speed;
+      motion.vy *= limit / speed;
+    }
+    motion.x += motion.vx * dt;
+    motion.y += motion.vy * dt;
+  }
 }
 
 /** Where a path ends: the still mark under reduced motion. */
@@ -115,5 +163,3 @@ export function walkBounds(path: ReadonlyArray<WalkPoint>): Box | null {
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
-
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);

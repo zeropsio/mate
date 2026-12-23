@@ -107,6 +107,13 @@ function formatTerminalContextRange(selection: { lineStart: number; lineEnd: num
     : `lines ${selection.lineStart}-${selection.lineEnd}`;
 }
 
+/** What makes a message worth sending on its own: a design's chip goes only with words. */
+export function contextsSendableAlone<T extends { text: string; kind?: TerminalContextKind }>(
+  contexts: ReadonlyArray<T>,
+): T[] {
+  return filterTerminalContextsWithText(contexts).filter((context) => context.kind !== "design");
+}
+
 export function formatTerminalContextLabel(selection: {
   terminalLabel: string;
   lineStart: number;
@@ -400,9 +407,14 @@ export function removeInlineTerminalContextPlaceholder(
       continue;
     }
     if (placeholderIndex === contextIndex) {
+      // The space its insertion added goes with it: a chip taken off leaves no blank behind.
+      const after = prompt[index + 1] === " " ? 2 : 1;
+      // At the end of the words, the space put before it goes too.
+      const before =
+        index > 0 && prompt[index - 1] === " " && index + after >= prompt.length ? 1 : 0;
       return {
-        prompt: prompt.slice(0, index) + prompt.slice(index + 1),
-        cursor: index,
+        prompt: prompt.slice(0, index - before) + prompt.slice(index + after),
+        cursor: index - before,
       };
     }
     placeholderIndex += 1;

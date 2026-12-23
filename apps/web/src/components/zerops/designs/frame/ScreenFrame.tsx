@@ -74,6 +74,9 @@ export const ScreenFrame = memo(function ScreenFrame({
   const [first] = useState(() => text);
   const versions = useRef(new Map<number, string>([[0, first]]));
   const posted = useRef(0);
+  // What names elements of a text the frame has not been sent yet waits for the morph that sends
+  // it: a question about a text just inserted would otherwise find nothing, and never ask again.
+  const behind = useRef<Array<() => void>>([]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -136,6 +139,21 @@ export const ScreenFrame = memo(function ScreenFrame({
       );
     };
     const nowText = () => store.getState().files.get(screen)?.text;
+    /** Runs at once when the frame has today's text, else after its morph, at most an answer's wait later. */
+    const whenCurrent = (run: () => void) => {
+      if (nowText() === versions.current.get(posted.current)) {
+        run();
+        return;
+      }
+      let done = false;
+      const once = () => {
+        if (done) return;
+        done = true;
+        run();
+      };
+      behind.current.push(once);
+      setTimeout(once, ANSWER_WAIT_MS);
+    };
     /** Names the canvas uses today, as the frame's last page names them. */
     const toFrame = (nodes: ReadonlyArray<NodeId>) => {
       const map = rename(nowText(), versions.current.get(posted.current), nodes);
@@ -184,6 +202,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       });
     };
     const looks = async (nodes: ReadonlyArray<NodeId>) => {
+      await new Promise<void>((resolve) => whenCurrent(resolve));
       const answer = await ask<{ looks: ReadonlyArray<NodeLook>; version: number }>(
         (id) => ({ kind: "styles", id, nodes: toFrame(nodes) }),
         { looks: [], version: posted.current },
@@ -205,9 +224,33 @@ export const ScreenFrame = memo(function ScreenFrame({
         waiting.set(id, (value) => resolve((value as { page?: string }).page ?? null));
         post({ kind: "page", id });
       });
-    const port: FramePort = { post: (message) => post(translated(message)), hit, looks, page };
+    const port: FramePort = {
+      post: (message) => {
+        if (message.kind === "morph" || message.kind === "sleep") post(message);
+        else whenCurrent(() => post(translated(message)));
+      },
+      hit,
+      looks,
+      page,
+    };
     const session = store.getState();
     session.registerFrame(screen, port);
+    // Boxes are named in the text they were measured in: a new text renames them, so a name never
+    // points at another element's box, and a gone element's box goes with it.
+    const stopFollowing = store.subscribe((state, previous) => {
+      const was = previous.files.get(screen)?.text;
+      const now = state.files.get(screen)?.text;
+      const boxes = state.boxes.get(screen);
+      if (was === now || !boxes) return;
+      const keys = Object.keys(boxes);
+      const map = rename(was, now, keys);
+      const followed: Record<NodeId, Box> = {};
+      for (const key of keys) {
+        const named = map.get(key);
+        if (named) followed[named] = boxes[key]!;
+      }
+      state.setBoxes(screen, followed);
+    });
     const onMessage = (event: MessageEvent) => {
       if (event.source !== frame.contentWindow) return;
       const message = readFrameMessage(event.data);
@@ -265,6 +308,7 @@ export const ScreenFrame = memo(function ScreenFrame({
     window.addEventListener("message", onMessage);
     return () => {
       window.removeEventListener("message", onMessage);
+      stopFollowing();
       store.getState().registerFrame(screen, null);
       for (const resolve of waiting.values())
         resolve({ chain: [], looks: [], version: posted.current });
@@ -282,14 +326,21 @@ export const ScreenFrame = memo(function ScreenFrame({
       // The first page is the one the frame loaded; only a theme or an axis shown differs.
       if (Object.keys(html).length === 0) return;
     }
-    if (sentBody.current === key) return;
-    sentBody.current = key;
-    const version = posted.current + 1;
-    posted.current = version;
-    versions.current.set(version, text);
-    // A frame answers at most a few changes behind.
-    versions.current.delete(version - 12);
-    port.post({ kind: "morph", ...composed.live, html, animate, marked, version });
+    if (sentBody.current === key) {
+      // The same page: the frame's names are this text's too.
+      versions.current.set(posted.current, text);
+    } else {
+      sentBody.current = key;
+      const version = posted.current + 1;
+      posted.current = version;
+      versions.current.set(version, text);
+      // A frame answers at most a few changes behind.
+      versions.current.delete(version - 12);
+      port.post({ kind: "morph", ...composed.live, html, animate, marked, version });
+    }
+    const waiting = behind.current;
+    behind.current = [];
+    for (const run of waiting) run();
   }, [composed, animate, marked, screen, store, text]);
 
   return (

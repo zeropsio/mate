@@ -75,6 +75,8 @@ export type ToFrame =
   | { readonly kind: "places"; readonly all: boolean; readonly nodes: ReadonlyArray<NodeId> }
   /** Out of view: animations stop and changes wait; the page stays drawn. */
   | { readonly kind: "sleep"; readonly asleep: boolean }
+  /** Its writer's turn ended: what is still being drawn in stands at once. */
+  | { readonly kind: "settle" }
   /** Its page as it stands, for a still picture of the screen elsewhere (`FromFrame.page`). */
   | { readonly kind: "page"; readonly id: number };
 

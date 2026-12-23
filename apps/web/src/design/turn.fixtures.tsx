@@ -124,6 +124,21 @@ const DESKTOP_ENTRIES: TimelineEntry[] = [
   message("answer", "assistant", at(4), "Home and the Bag are drawn, with the theme's warm paper."),
 ];
 
+/** A turn that drew one phone's page alone. */
+const PHONE_ENTRIES: TimelineEntry[] = [
+  message("ask", "user", at(9), "Make paying work on a phone too."),
+  wrote("w1", at(8), "pay-phone.html"),
+  message(
+    "answer",
+    "assistant",
+    at(4),
+    "Pay · Phone `app/design/checkout/pay-phone.html` keeps the card, the address and one press.",
+  ),
+];
+
+/** What a finished turn drew, of the three screens: by default all of them. */
+const DRAWN_ENTRIES = { all: ENTRIES, desktop: DESKTOP_ENTRIES, phone: PHONE_ENTRIES } as const;
+
 /** The turn ending: every write done, its answer's words arriving at the card's foot. */
 const endingEntries: TimelineEntry[] = [
   message("ask", "user", at(9), ASK),
@@ -193,7 +208,7 @@ const byCommandEntries = (working: boolean): TimelineEntry[] => [
 const transcriptOf = (
   drawing: number | "ending" | null,
   byCommand = false,
-  desktop = false,
+  drew: keyof typeof DRAWN_ENTRIES = "all",
 ): ComponentProps<typeof ConversationTranscript> => ({
   timeline: {
     open: `${environmentId}:${threadId}`,
@@ -203,9 +218,7 @@ const transcriptOf = (
       timelineEntries: byCommand
         ? byCommandEntries(drawing !== null)
         : drawing === null
-          ? desktop
-            ? DESKTOP_ENTRIES
-            : ENTRIES
+          ? DRAWN_ENTRIES[drew]
           : drawing === "ending"
             ? endingEntries
             : drawingEntries(drawing),
@@ -259,8 +272,8 @@ export interface TurnScene {
   readonly drawing?: number | "ending";
   /** Beside the design, the chat's width; the panel's own (416) by default. */
   readonly chatWidth?: number;
-  /** A turn that drew a desktop's screens alone. */
-  readonly desktop?: boolean;
+  /** A finished turn that drew a desktop's screens alone, or one phone's page. */
+  readonly drew?: "desktop" | "phone";
   /** The turn on Codex, whose subagents wrote by command: what it drew is the server's word. */
   readonly byCommand?: boolean;
 }
@@ -282,7 +295,7 @@ export function TurnSceneView(scene: TurnScene) {
           {scene.byCommand === true ? (
             <ByCommandTranscript {...transcriptOf(scene.drawing ?? null, true)} />
           ) : (
-            <Transcript {...transcriptOf(scene.drawing ?? null, false, scene.desktop === true)} />
+            <Transcript {...transcriptOf(scene.drawing ?? null, false, scene.drew)} />
           )}
         </div>
         {scene.beside ? (
@@ -336,8 +349,9 @@ export const turnScenes = {
   "by-command": scene({ beside: false, byCommand: true }),
   "by-command-working": scene({ beside: false, byCommand: true, drawing: 1 }),
   ending: scene({ beside: true, drawing: "ending", chatWidth: 460 }),
-  "reply-460": scene({ beside: true, chatWidth: 460, desktop: true }),
-  "reply-desktop": scene({ beside: false, desktop: true }),
+  "reply-460": scene({ beside: true, chatWidth: 460, drew: "desktop" }),
+  "reply-desktop": scene({ beside: false, drew: "desktop" }),
+  "reply-phone": scene({ beside: false, drew: "phone" }),
   "write-1": scene({ beside: false, drawing: 1 }),
   "write-2": scene({ beside: false, drawing: 2 }),
   "write-3": scene({ beside: false, drawing: 3 }),

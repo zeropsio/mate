@@ -166,10 +166,11 @@ import { resolveShortcutCommand } from "../../keybindings";
 import {
   type TerminalContextDraft,
   type TerminalContextSelection,
-  filterTerminalContextsWithText,
+  contextsSendableAlone,
   insertInlineTerminalContextPlaceholder,
   replaceMentionWithInlineContextPlaceholder,
   removeInlineTerminalContextPlaceholder,
+  stripInlineTerminalContextPlaceholders,
 } from "../../lib/terminalContext";
 import { designChipChange, pointingContext } from "../zerops/designs/panel/designPointing";
 import { useDesignMentions } from "../zerops/designs/panel/designData";
@@ -355,8 +356,12 @@ export interface ChatComposerHandle {
    */
   pointDesign: (
     selection: TerminalContextSelection | null,
-    /** `held`: only changes a chip that stands; one the person took off does not come back. */
-    options?: { focus?: boolean; held?: boolean },
+    /**
+     * `held`: only changes a chip that stands; one the person took off does not come back.
+     * `pending`: a selection on the canvas, which joins the message only once the person turns to
+     * the box, and leaves it again when they turn away without a word.
+     */
+    options?: { focus?: boolean; held?: boolean; pending?: boolean },
   ) => void;
   /** Get the current prompt/effort/model state for use in send. */
   getSendContext: () => {
@@ -1228,8 +1233,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // ------------------------------------------------------------------
   // Derived: composer send state
   // ------------------------------------------------------------------
+  // What the canvas points at never makes the message sendable alone: it goes with words.
   const sendableTerminalContextCount = useMemo(
-    () => filterTerminalContextsWithText(composerTerminalContexts).length,
+    () => contextsSendableAlone(composerTerminalContexts).length,
     [composerTerminalContexts],
   );
   const hasSendableContent = composerHasSendableContent({
@@ -2101,9 +2107,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
 
+  // A selection on the canvas waits here until the person turns to the box (`turnToBox`); the chip
+  // it put in on that turn is taken back when they turn away without a word.
+  const pendingDesignRef = useRef<TerminalContextSelection | null>(null);
+  const joinedOnTurnRef = useRef(false);
   const pointDesign = useCallback(
-    (selection: TerminalContextSelection | null, options?: { focus?: boolean; held?: boolean }) => {
+    (
+      selection: TerminalContextSelection | null,
+      options?: { focus?: boolean; held?: boolean; pending?: boolean },
+    ) => {
       if (!activeThread || isChoiceOnlyPendingQuestion) return;
+      if (options?.pending) pendingDesignRef.current = selection;
+      else {
+        pendingDesignRef.current = null;
+        joinedOnTurnRef.current = false;
+      }
       const change = designChipChange(
         promptRef.current,
         composerTerminalContextsRef.current,
@@ -2113,7 +2131,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (change.kind === "replace") {
         setComposerDraftTerminalContexts(composerDraftTarget, [...change.contexts]);
       }
-      if (change.kind === "insert" && selection !== null && !options?.held) {
+      if (change.kind === "insert" && selection !== null && !options?.held && !options?.pending) {
         const inserted = insertComposerDraftTerminalContext(
           composerDraftTarget,
           change.prompt,
@@ -2143,6 +2161,49 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setComposerDraftTerminalContexts,
     ],
   );
+
+  /** The person turns to the box: what the canvas points at joins the message now. */
+  const turnToBox = useCallback(() => {
+    const selection = pendingDesignRef.current;
+    if (selection === null || !activeThread) return;
+    const change = designChipChange(
+      promptRef.current,
+      composerTerminalContextsRef.current,
+      selection,
+    );
+    if (change.kind !== "insert") return;
+    const inserted = insertComposerDraftTerminalContext(
+      composerDraftTarget,
+      change.prompt,
+      {
+        id: randomUUID(),
+        threadId: activeThread.id,
+        createdAt: new Date().toISOString(),
+        ...selection,
+      },
+      change.index,
+    );
+    if (!inserted) return;
+    promptRef.current = change.prompt;
+    joinedOnTurnRef.current = true;
+  }, [
+    activeThread,
+    composerDraftTarget,
+    composerTerminalContextsRef,
+    insertComposerDraftTerminalContext,
+    promptRef,
+  ]);
+  /** Turned away from the box without a word: the chip that joined on the turn leaves again. */
+  const turnAwayFromBox = useCallback(() => {
+    if (!joinedOnTurnRef.current) return;
+    if (stripInlineTerminalContextPlaceholders(promptRef.current).trim() !== "") {
+      joinedOnTurnRef.current = false;
+      return;
+    }
+    const chip = composerTerminalContextsRef.current.find((context) => context.kind === "design");
+    joinedOnTurnRef.current = false;
+    if (chip !== undefined) removeComposerTerminalContextFromDraft(chip.id);
+  }, [composerTerminalContextsRef, promptRef, removeComposerTerminalContextFromDraft]);
 
   /**
    * The typed `@words` between `rangeStart` and `rangeEnd` become a context's chip where they
@@ -3550,9 +3611,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           // Back in the composer, the picker is closed even where it said no `cancel`.
           composerFilePickingRef.current = false;
           setIsComposerFocused(true);
+          turnToBox();
         }}
         onBlurCapture={() => {
           scheduleComposerCollapseCheck();
+          // Gone from the box altogether (not from one of its own controls to another).
+          window.requestAnimationFrame(() => {
+            const form = composerFormRef.current;
+            const active = document.activeElement;
+            if (form === null || (active instanceof Node && form.contains(active))) return;
+            if (active instanceof Element && isInsideComposerFloatingLayer(active)) return;
+            turnAwayFromBox();
+          });
         }}
         onDragEnterCapture={composerMentionDragHandlers.onDragEnter}
         onDragOverCapture={composerMentionDragHandlers.onDragOver}

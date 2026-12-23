@@ -17,7 +17,7 @@ import {
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
-import { walkPointAt, type WalkPoint } from "./walkPath";
+import { chase, walkTargetAt, type Motion, type WalkPoint } from "./walkPath";
 
 /** How far each lane steps a chip down: one chip's height and its gap. */
 const LANE_PX = 28;
@@ -38,7 +38,14 @@ export interface PointerMotion {
   readonly walking: () => boolean;
 }
 
-const ease = (t: number) => 1 - (1 - t) ** 3;
+/** How stiffly a walking pointer chases its target (rad/s): calm, and close behind it. */
+const WALK_STIFFNESS = 13;
+/** How far ahead its target runs, so the pointer reaches each step as it draws in (2 / stiffness). */
+const WALK_LEAD_MS = 2000 / WALK_STIFFNESS;
+/** A glide settles in about its time: a critically damped spring is there in some 4.5 / stiffness. */
+const GLIDE_SETTLE = 4500;
+/** The fastest a pointer travels, in the stage's pixels a second. */
+const SPEED_PX = 2400;
 
 export function Pointer({
   colour,
@@ -100,11 +107,6 @@ export function Pointer({
       element.style.translate = `calc(var(--vx) * 1px + ${x}px * var(--vz)) calc(var(--vy) * 1px + ${y}px * var(--vz))`;
       element.style.visibility = "visible";
     };
-    const stop = () => {
-      if (frame.current) cancelAnimationFrame(frame.current);
-      frame.current = 0;
-      walkingNow.current = false;
-    };
     const ring = () => {
       if (prefersReducedMotion()) return;
       pulse.current?.animate(
@@ -115,59 +117,120 @@ export function Pointer({
         { duration: 220, easing: "ease-out" },
       );
     };
+    // One motion for every move: the pointer chases where it should be now, a walk's moving
+    // target or a glide's still one, from the place and speed it has, until it stands there.
+    const motion: Motion = { x: 0, y: 0, vx: 0, vy: 0 };
+    let goal: {
+      readonly at: (now: number) => { x: number; y: number };
+      readonly until: number;
+      readonly stiffness: number;
+      readonly pulses: Array<number>;
+      readonly start: number;
+    } | null = null;
+    let last = 0;
+    /** The fastest it goes, in the stage's pixels a second, whatever the zoom. */
+    const limit = () => {
+      const zoom = Number.parseFloat(
+        root.current ? getComputedStyle(root.current).getPropertyValue("--vz") : "",
+      );
+      return SPEED_PX / (zoom > 0 ? zoom : 1);
+    };
+    let fastest = SPEED_PX;
+    const stop = () => {
+      if (frame.current) cancelAnimationFrame(frame.current);
+      frame.current = 0;
+      goal = null;
+      walkingNow.current = false;
+    };
+    const tick = (now: number) => {
+      frame.current = 0;
+      const aim = goal;
+      if (!aim) return;
+      const target = aim.at(now);
+      chase(motion, target, aim.stiffness, Math.max(0, (now - last) / 1000), fastest);
+      last = now;
+      draw(motion.x, motion.y);
+      while (aim.pulses.length > 0 && aim.pulses[0]! <= now - aim.start) {
+        aim.pulses.shift();
+        ring();
+      }
+      const near =
+        Math.hypot(target.x - motion.x, target.y - motion.y) < 0.3 &&
+        Math.hypot(motion.vx, motion.vy) < 3;
+      if (now >= aim.until && near) {
+        draw(target.x, target.y);
+        motion.vx = 0;
+        motion.vy = 0;
+        goal = null;
+        walkingNow.current = false;
+        return;
+      }
+      frame.current = requestAnimationFrame(tick);
+    };
+    const go = (next: NonNullable<typeof goal>) => {
+      const here = position.current;
+      if (here) {
+        motion.x = here.x;
+        motion.y = here.y;
+      }
+      goal = next;
+      fastest = limit();
+      if (!frame.current) {
+        last = performance.now();
+        frame.current = requestAnimationFrame(tick);
+      }
+    };
     return {
       at: () => position.current,
       walking: () => walkingNow.current,
       set: (x, y) => {
         stop();
         sideFor(x);
+        motion.vx = 0;
+        motion.vy = 0;
         draw(x, y);
       },
       glide: (x, y) => {
-        stop();
         sideFor(x);
-        const from = position.current;
-        if (!from || prefersReducedMotion()) {
+        if (!position.current || prefersReducedMotion()) {
+          stop();
           draw(x, y);
           return;
         }
+        walkingNow.current = false;
         const start = performance.now();
-        const step = (now: number) => {
-          const t = ease(Math.min(1, (now - start) / glideMs));
-          draw(from.x + (x - from.x) * t, from.y + (y - from.y) * t);
-          frame.current = t < 1 ? requestAnimationFrame(step) : 0;
-        };
-        frame.current = requestAnimationFrame(step);
+        go({
+          at: () => ({ x, y }),
+          until: start,
+          stiffness: GLIDE_SETTLE / glideMs,
+          pulses: [],
+          start,
+        });
       },
       walk: (path, origin) => {
-        stop();
-        const last = path.at(-1);
-        if (!last) return;
+        const end = path.at(-1);
+        if (!end) return;
         const o = origin();
-        sideFor(o.x + last.x);
-        walkingNow.current = true;
+        sideFor(o.x + end.x);
         const here = position.current ?? { x: o.x + path[0]!.x, y: o.y + path[0]!.y };
+        if (!position.current) draw(here.x, here.y);
         // The path is the screen's; where it started from is too, so a screen moved meanwhile
-        // carries the whole walk.
+        // carries the whole walk. The target runs a little ahead, so the pointer chasing it is
+        // at each step as the frame draws it in.
         const from = { x: here.x - o.x, y: here.y - o.y };
         const start = performance.now();
-        const pulses = path.filter((point) => point.pulse).map((point) => point.t);
-        const step = (now: number) => {
-          const t = now - start;
-          const shift = origin();
-          const point = walkPointAt(path, from, t);
-          draw(shift.x + point.x, shift.y + point.y);
-          while (pulses.length > 0 && pulses[0]! <= t) {
-            pulses.shift();
-            ring();
-          }
-          if (t < last.t) frame.current = requestAnimationFrame(step);
-          else {
-            frame.current = 0;
-            walkingNow.current = false;
-          }
-        };
-        frame.current = requestAnimationFrame(step);
+        walkingNow.current = true;
+        go({
+          at: (now) => {
+            const shift = origin();
+            const point = walkTargetAt(path, from, now - start + WALK_LEAD_MS);
+            return { x: shift.x + point.x, y: shift.y + point.y };
+          },
+          until: start + end.t,
+          stiffness: WALK_STIFFNESS,
+          pulses: path.filter((point) => point.pulse).map((point) => point.t),
+          start,
+        });
       },
     };
   }, [glideMs, sideFor]);

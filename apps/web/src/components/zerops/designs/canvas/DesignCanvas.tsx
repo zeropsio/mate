@@ -434,6 +434,7 @@ function CanvasStage({
   useFrameWatching(store);
   useFollowingFit(store);
   useClearOfFloats(store);
+  useWritingHoldsView(store, stage);
   useFrameSleep(store);
   usePaintBudget(store);
   useSelectionLooks(store);
@@ -1167,7 +1168,8 @@ function useFollowingFit(store: DesignSessionStore) {
       if (!state.fitting) return;
       const handLetGo =
         (previous.drag !== null && state.drag === null) ||
-        (previous.editingText !== null && state.editingText === null);
+        (previous.editingText !== null && state.editingText === null) ||
+        (previous.keysHeld && !state.keysHeld);
       if (
         !handLetGo &&
         state.screens === previous.screens &&
@@ -1226,6 +1228,33 @@ function useClearOfFloats(store: DesignSessionStore) {
       state.glideView({ ...view, x: view.x + by });
     });
   }, [store]);
+}
+
+/**
+ * Whether a field on the stage holds the person's keys (a note being written, the inspector's
+ * fields): while one does, nothing moves the view by itself (`glideView`).
+ */
+function useWritingHoldsView(store: DesignSessionStore, stage: HTMLElement | null) {
+  useEffect(() => {
+    if (!stage) return;
+    const check = () => {
+      const active = document.activeElement;
+      const field =
+        active instanceof HTMLElement &&
+        stage.contains(active) &&
+        (active.isContentEditable || active.matches("input, textarea, select"));
+      store.getState().setKeysHeld(field);
+    };
+    // Focus moves on after focusout: what holds the keys is read once it has.
+    const left = () => queueMicrotask(check);
+    stage.addEventListener("focusin", check);
+    stage.addEventListener("focusout", left);
+    return () => {
+      stage.removeEventListener("focusin", check);
+      stage.removeEventListener("focusout", left);
+      store.getState().setKeysHeld(false);
+    };
+  }, [stage, store]);
 }
 
 /** The room kept between the selection and what floats over the stage's edge. */

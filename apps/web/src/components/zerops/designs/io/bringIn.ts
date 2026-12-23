@@ -16,12 +16,13 @@ import { bringFigma } from "./bringFigma";
 import { openBringPage } from "./BringPage";
 import { cleanPastedHtml } from "./cleanHtml";
 import {
+  isPictureFile,
   takeIncoming,
   type Incoming as IncomingOffer,
   type IncomingTaker,
   type IncomingTransfer,
 } from "../canvas/incoming";
-import { addDesignFont, isFontFile } from "../fonts/designFonts";
+import { addDesignFont, isFontByBytes, isFontFile } from "../fonts/designFonts";
 
 /** Where a paste or a drop goes in: a parent element and a gap among its children. */
 type BringInPlace = IncomingOffer["place"];
@@ -32,6 +33,11 @@ type Incoming =
   | { readonly kind: "picture"; readonly file: File }
   /** A font file: it joins the design's own fonts (`fonts/designFonts.ts`), it is no element. */
   | { readonly kind: "font"; readonly file: File }
+  /**
+   * A file nothing knows by its name or kind: a font when its first bytes say so, else the
+   * person is told it was not taken. A drop never ends in silence.
+   */
+  | { readonly kind: "file"; readonly file: File }
   | { readonly kind: "picture-url"; readonly url: string }
   | { readonly kind: "page"; readonly url: string }
   /** `own`: the canvas's own copy (its source as both HTML and words), put in as it is. */
@@ -63,7 +69,7 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
     if (file.type === "image/svg+xml" || /\.svg$/iu.test(file.name)) {
       return [{ kind: "svg-file", file }];
     }
-    return file.type.startsWith("image/") ? [{ kind: "picture", file }] : [];
+    return isPictureFile(file) ? [{ kind: "picture", file }] : [];
   });
   if (files.length > 0) return files;
   const html = transfer.words["text/html"] ?? "";
@@ -79,7 +85,8 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
     return [{ kind: "html", html: cleanCopiedHtml(html), own: html.trim() === text }];
   }
   if (text.startsWith("<")) return [{ kind: "html", html: text, own: true }];
-  return [];
+  // Nothing readable came but files: each is looked at, and answered.
+  return transfer.files.map((file) => ({ kind: "file", file }));
 }
 
 /**
@@ -97,6 +104,7 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
         entry.kind === "figma-file" ||
         // A font is the design's, wherever on the canvas it was dropped.
         entry.kind === "font" ||
+        entry.kind === "file" ||
         entry.kind === "page" ||
         entry.kind === "picture-url" ||
         (entry.kind === "html" && !entry.own) ||
@@ -270,6 +278,15 @@ async function bringOne(
     }
     case "picture":
       return bringPicture(store, place, entry.file, insert, newScreen);
+    case "file":
+      if (!(await isFontByBytes(entry.file))) {
+        s().say(
+          `${entry.file.name} was not added: a design takes pictures, drawings, fonts and Figma files.`,
+        );
+        return false;
+      }
+      // A font under another name.
+      return bringOne(store, place, { kind: "font", file: entry.file }, host);
     case "font": {
       // Nothing is drawn for a font: the line says where it went.
       const family = await addDesignFont(store, entry.file);
