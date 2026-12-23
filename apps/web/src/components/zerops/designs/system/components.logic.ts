@@ -20,6 +20,12 @@ import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
 
 import type { CanvasSelection, FileChange } from "../designSession";
 
+/**
+ * What a drag from the components column carries: the component's tag (`x-button`). A drop of it
+ * puts one instance where a moved element would land.
+ */
+export const COMPONENT_TYPE = "application/x-design-component";
+
 /** Elements that hold no children of their own: an instance goes beside them, never in. */
 const HOLDS_NOTHING = new Set([
   "img",

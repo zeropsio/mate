@@ -18,6 +18,7 @@ import {
   type DesignSessionStore,
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
+import { COMPONENT_TYPE } from "../system/components.logic";
 import { actById, actForKey, goIn, goOut, nudge } from "./canvasActs";
 import { offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
 import {
@@ -42,12 +43,6 @@ import {
 
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
-/**
- * What a drag from the components column carries: the component's tag (`x-button`). A drop of it
- * puts one instance where a moved element would land.
- */
-export const COMPONENT_TYPE = "application/x-design-component";
-
 /** How soon a second press counts as a double one. */
 const DOUBLE_PRESS_MS = 400;
 /** How close an edge snaps, in the stage's pixels. */

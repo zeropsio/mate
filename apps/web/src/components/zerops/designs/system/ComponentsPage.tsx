@@ -19,9 +19,9 @@ import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
-import { COMPONENT_TYPE } from "../canvas/useCanvasHands";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import {
+  COMPONENT_TYPE,
   deletedComponent,
   instanceOf,
   instancePlace,
