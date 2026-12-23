@@ -45,7 +45,7 @@ it("MN262: A delivered check notice says only that the Mate was told; breaks: de
   expect(noticePersonSentence("Abel")).toBe("Abel was told.");
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | mateMessageNoticeHeading(item.about, title, settled) → mateMessageNoticeHeading(item.about, undefined, settled)
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | mateMessageNoticeHeading(about, title, settled) → mateMessageNoticeHeading(about, undefined, settled)
 it("MN190: A delivered conflict notice settles when HQ says its change merged or was dropped and uses the title when known and the number otherwise; breaks: a settled notice loses its change title", () => {
   const { item } = repairNotice;
   const number = `#${item.about.number}`;
@@ -63,7 +63,7 @@ it("MN190: A delivered conflict notice settles when HQ says its change merged or
   }
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     settled === undefined && →     true &&
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | if (settled === undefined && → if (true &&
 it("MN-CHECKSETTLED: A settled check notice says how its change moved on, never the failure it no longer tells; breaks: a person reads a Preview build failure under a check mark after a Retry replaced it", () => {
   const { previewBuild } = failedTryOnMain;
   const { item } = noticeStackLiterals.previewFailure;
@@ -79,7 +79,7 @@ it("MN-CHECKSETTLED: A settled check notice says how its change moved on, never 
   ]);
 });
 
-// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | build?.state === "failed" && build.id === item.about.buildId → build?.state === "failed"
+// witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | build?.state === "failed" && build.id === about.buildId → build?.state === "failed"
 it("MN319: A delivered repair notice reads failure details only from the build it names.", () => {
   const { previewBuild } = failedTryOnMain;
   const { item } = noticeStackLiterals.previewFailure;

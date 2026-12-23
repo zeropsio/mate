@@ -99,7 +99,7 @@ export type AdmissionVerdict =
       readonly answer?: MessageAnswer;
     };
 
-type MessageClass = "peer" | "conflict" | "refusal" | "check" | "merged-checks";
+type MessageClass = "peer" | "conflict" | "refusal" | "check" | "merged-checks" | "service";
 
 /** Where a message's login stands for its owner. */
 type MessageSignIn = "own" | "token" | "keyless" | "signingIn" | "refused" | "unknown";
@@ -112,6 +112,7 @@ type MessageSignIn = "own" | "token" | "keyless" | "signingIn" | "refused" | "un
  * - `refusal`: HQ's notice that Core refused to merge the Mate's setup change at its head, for
  *   something the Mate repairs on the branch; as a conflict, it stands only while HQ's standing does.
  * - `check`: HQ's notice that the Mate's own change failed its Preview build or GitHub's checks.
+ * - `service`: HQ's notice that a service its project was made with did not come up.
  *
  * - `own`: a login the owner signed in here. `token`: the project's own token for this agent.
  *   `keyless`: OpenCode, which Mate signs nobody in to. A peer waits there: the run could spend the
@@ -160,6 +161,7 @@ const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]
     refused: "wait",
     unknown: "wait",
   },
+  service: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
 };
 
 /** The change a conflict notice is about; none for any other message. */
@@ -178,6 +180,7 @@ export function messageClass(message: MateMessage | undefined): MessageClass {
   if (message?.kind !== "notice") return "peer";
   if (conflictOf(message) !== undefined) return "conflict";
   if (refusalOf(message) !== undefined) return "refusal";
+  if ("service" in message.about) return "service";
   return "mergedChecks" in message.about ? "merged-checks" : "check";
 }
 

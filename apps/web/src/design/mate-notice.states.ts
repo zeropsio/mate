@@ -21,6 +21,12 @@ export default {
     { id: "N-setup-resting", label: "Setup failure offered for repair" },
     { id: "N-woke-working", label: "A run the checks notice woke, still working" },
     { id: "N-woke-ended", label: "A run the checks notice woke, ended" },
+    { id: "N-service", label: "A service of a new Mate that did not build" },
+    {
+      id: "N-woke-service-working",
+      label: "A run the notice of an unbuilt service woke, still working",
+    },
+    { id: "N-woke-service-ended", label: "A run the notice of an unbuilt service woke, ended" },
     { id: "N-woke-task-working", label: "A run its own background command woke, still working" },
     { id: "N-woke-task-ended", label: "A run its own background command woke, ended" },
     { id: "N-limit-continued", label: "Continue on a usage limit, its resume starting" },

@@ -4259,7 +4259,9 @@ export function deriveMessagesTimelineRows(input: {
     // Mate's, so the same Draft may stand on the head under another application than the quote's.
     const quotedNumber =
       runWoke?.kind === "notice"
-        ? runWoke.about.number
+        ? "service" in runWoke.about
+          ? null
+          : runWoke.about.number
         : runWoke?.kind === "merged"
           ? runWoke.draft.number
           : null;

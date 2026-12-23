@@ -551,10 +551,13 @@ export const makeMessageWork = Effect.gen(function* () {
         const list = yield* engine.conversations;
         if (!list.complete) return undefined;
         const chats = list.views.map(engineShellOf);
-        const chosen =
-          conversationOfBranch(chats, message.about.branch, (repo) =>
-            leaseMayBeOfApp(repo, message.about),
-          )?.id ?? resolvePrimaryConversation(chats).primary?.id;
+        // A notice about a service names no branch: the main conversation hears it.
+        const { about } = message;
+        const working =
+          "service" in about
+            ? undefined
+            : conversationOfBranch(chats, about.branch, (repo) => leaseMayBeOfApp(repo, about))?.id;
+        const chosen = working ?? resolvePrimaryConversation(chats).primary?.id;
         if (chosen !== undefined) {
           if (!(yield* keepPlace({ ...kept, target: chosen }))) return undefined;
           place = chosen;

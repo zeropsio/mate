@@ -173,6 +173,29 @@ it("CT-MERGEDCHECKS: HQ's notice that a change merged unchecked and GitHub's che
   );
 });
 
+// witness: packages/contracts/src/mateMessage.ts | code: Schema.optionalKey(Schema.String), → code: Schema.String,
+it("CT-SERVICENOTICE: HQ's notice that a service the project was made with did not come up decodes with its process and code, or without a code, and is headed by the service; breaks: the Mate drops the notice and nobody repairs the service", () => {
+  const service = { name: "worker", serviceId: "s-1", processId: "p-1" };
+  const headed = (about: object) => {
+    const item = mateMessageItemOf(
+      decoded(
+        decodeMessage({
+          id: "message-4",
+          chainId: "message-4",
+          hop: 0,
+          kind: "notice",
+          about,
+          words: "The service did not come up.",
+          sentAt: "2026-12-23T00:00:00.000Z",
+        }),
+      ),
+    );
+    return item.kind === "notice" ? [item.about, mateMessageNoticeHeading(item.about)] : undefined;
+  };
+  for (const about of [{ service: { ...service, code: "zeropsYamlSetupNotFound" } }, { service }])
+    expect(headed(about)).toEqual([about, "worker didn't build"]);
+});
+
 // witness: packages/contracts/src/baseSchemas.ts | (value: string) => !known.has(value) → (value: string) => true
 it("CT1: A list or union member from a newer build is dropped or read as unknown, while a known member with a broken payload still fails", () => {
   const at = "2026-10-05T00:00:00.000Z";

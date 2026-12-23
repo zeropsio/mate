@@ -10,12 +10,19 @@ import {
   mergedRepair,
   noticeChanges,
   noticeWithChange,
+  serviceNotice,
   steeredIntoCompaction,
   wokenByNotice,
   wokenByTask,
 } from "./mate-notice.fixtures";
 import states from "./mate-notice.states";
 import { defineFlow, withRunCards } from "./mount";
+
+const serviceReplies = {
+  working: "The worker's repository has no setup for it; adding one now.",
+  ended:
+    "The worker runs now: its zerops.yaml had no setup named worker, so I added one and deployed it.",
+};
 
 export default defineFlow(states, {
   // The runs its entries tell, as the engine hands a Mate's conversation them.
@@ -43,6 +50,9 @@ export default defineFlow(states, {
     "N-setup-resting": failedSetup(false),
     "N-woke-working": wokenByNotice(true),
     "N-woke-ended": wokenByNotice(false),
+    "N-service": noticeWithChange(noticeChanges.checksFailed, undefined, serviceNotice),
+    "N-woke-service-working": wokenByNotice(true, serviceNotice, serviceReplies),
+    "N-woke-service-ended": wokenByNotice(false, serviceNotice, serviceReplies),
     "N-woke-task-working": wokenByTask(true),
     "N-woke-task-ended": wokenByTask(false),
     "N-limit-continued": continuedAfterLimit(false),

@@ -227,13 +227,17 @@ export const runAbout = (
  * application or a number below 1 names none (`RunAbout`).
  */
 export const messageAbout = (body: PersonBody): RunDraft | undefined => {
+  const notice =
+    body.from.kind === "mate" && body.from.message.kind === "notice"
+      ? body.from.message.about
+      : undefined;
   const about =
     body.from.kind === "aimed"
       ? body.from.about?.kind === "change"
         ? body.from.about
         : undefined
-      : body.from.kind === "mate" && body.from.message.kind === "notice"
-        ? body.from.message.about
+      : notice !== undefined && !("service" in notice)
+        ? notice
         : undefined;
   return about?.appId !== undefined && about.appId.trim() !== "" && about.number >= 1
     ? { appId: about.appId, number: about.number }

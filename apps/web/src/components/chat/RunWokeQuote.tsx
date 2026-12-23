@@ -54,7 +54,9 @@ function NoticeQuote({
   const words = useProjection(noticeQuote, orgId === null ? null : { orgId, about }, NO_WORDS);
   return (
     <Quote failed={live}>
-      <DraftChip draft={{ appId: about.appId, number: about.number }} />
+      {"service" in about ? null : (
+        <DraftChip draft={{ appId: about.appId, number: about.number }} />
+      )}
       <span className="min-w-0 truncate">{words}</span>
     </Quote>
   );

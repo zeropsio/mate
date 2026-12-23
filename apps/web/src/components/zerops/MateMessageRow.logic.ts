@@ -42,6 +42,8 @@ export function mateNoticeLook(
     | undefined,
 ) {
   const { about } = item;
+  if ("service" in about)
+    return { heading: mateMessageNoticeHeading(about), settled: item.settled, hidden: false };
   const there = change?.repos?.find(({ repo }) => repo === about.repo);
   const moved = there?.head ?? there?.headSha;
   const standing = change?.standing?.change?.kind;
@@ -52,27 +54,23 @@ export function mateNoticeLook(
   }
   const hidden =
     ("refused" in about && moved != null && moved !== about.head) || noticeMoot(about, settled);
-  const title = change === undefined ? undefined : workTitleOf(item.about.number, change.work);
+  const title = change === undefined ? undefined : workTitleOf(about.number, change.work);
   // A settled check notice says how its change moved on, not the failure it no longer tells.
-  if (
-    settled === undefined &&
-    "failed" in item.about &&
-    item.about.failed.includes("preview-build")
-  ) {
+  if (settled === undefined && "failed" in about && about.failed.includes("preview-build")) {
     const build = change?.previewBuild;
-    const named = title ?? `#${item.about.number}`;
+    const named = title ?? `#${about.number}`;
     // Before its build is read, what queued it (an Accept or a Rebuild) is
     // unknown: the line says only that it did not build.
     const preview =
-      build?.state === "failed" && build.id === item.about.buildId
+      build?.state === "failed" && build.id === about.buildId
         ? buildWords({ place: "preview", title: named, ...previewBuildFailure(build) }).line
         : `"${named}" did not build on the Preview`;
-    const heading = item.about.failed.includes("github")
+    const heading = about.failed.includes("github")
       ? `${preview} · GitHub's checks failed`
       : preview;
     return { heading, settled, hidden };
   }
-  return { heading: mateMessageNoticeHeading(item.about, title, settled), settled, hidden };
+  return { heading: mateMessageNoticeHeading(about, title, settled), settled, hidden };
 }
 
 /** How a check ended, where its mark alone does not say it: none for a plain failure. */

@@ -3,7 +3,7 @@
  * (`ask`); the asked Mate's turn that wrote the answer ends and HQ makes its answer (`answer`) from
  * it, back to the asker. What the asked Mate writes later on work that turn left running goes back
  * as a follow-up (`follow-up`), a second message on the same ask. HQ also sends a notice about a
- * change. Messages are worked as runs in the receiving Mate's
+ * change or a service. Messages are worked as runs in the receiving Mate's
  * conversation, using its owner's agent login. A conflict notice can settle before opening a run.
  *
  * The frames that carry them on the Mate's link are typed in `@t3tools/shared/mateLink`; the
@@ -17,9 +17,10 @@ import * as Schema from "effect/Schema";
  * The protocol a Mate that takes messages advertises in its overview (`identity.messages`): 5 reads
  * a refusal notice, which HQ sends no link below it; 6 admits a handed-over Draft's own conflict
  * notice (`version` 0), which HQ keeps for no Mate below it; 7 reads what a forced Merge's checks did on
- * main (`mergedChecks`), which HQ sends no link below it.
+ * main (`mergedChecks`), which HQ sends no link below it; 8 reads a service the project was made with that did not
+ * come up (`service`), which HQ sends no link below it.
  */
-export const MATE_MESSAGES_PROTOCOL = 7;
+export const MATE_MESSAGES_PROTOCOL = 8;
 
 /** How long a conversation shows it waits for another Mate's answer at most. */
 export const MATE_ANSWER_WAIT_MS = 24 * 60 * 60_000;
@@ -115,12 +116,25 @@ export const MateMergedChecksNotice = Schema.Struct({
 });
 export type MateMergedChecksNotice = typeof MateMergedChecksNotice.Type;
 
-/** The change HQ's notice concerns and what HQ asks the Mate to fix. */
+/** A service the Mate's project was made with that did not come up: the Zerops process that failed and its code. */
+export const MateServiceNotice = Schema.Struct({
+  service: Schema.Struct({
+    name: Schema.String,
+    serviceId: Schema.String,
+    processId: Schema.String,
+    /** Zerops' error code, `zeropsYamlSetupNotFound`; absent where the process gave none. */
+    code: Schema.optionalKey(Schema.String),
+  }),
+});
+export type MateServiceNotice = typeof MateServiceNotice.Type;
+
+/** The change or the service HQ's notice concerns and what HQ asks the Mate to fix. */
 export const MateMessageAbout = Schema.Union([
   CheckNotice,
   MateConflictNotice,
   MateRefusalNotice,
   MateMergedChecksNotice,
+  MateServiceNotice,
 ]);
 
 /**
@@ -236,10 +250,12 @@ export const mateMessageNoticeHeading = (
     | Pick<typeof CheckNotice.Type, "number" | "failed">
     | Pick<MateConflictNotice, "number" | "conflict">
     | Pick<MateRefusalNotice, "number" | "refused">
-    | Pick<MateMergedChecksNotice, "number" | "repo" | "branch" | "mergedChecks" | "checks">,
+    | Pick<MateMergedChecksNotice, "number" | "repo" | "branch" | "mergedChecks" | "checks">
+    | MateServiceNotice,
   title?: string,
   settled?: MateNoticeSettlement,
 ): string => {
+  if ("service" in about) return `${about.service.name} didn't build`;
   const name = title?.trim();
   const change = name || `#${about.number}`;
   const reference = name ? `"${name}"` : change;

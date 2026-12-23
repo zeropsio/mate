@@ -173,9 +173,16 @@ function NoticeMessageRow({
         <NoticeLines lines={[]} told={`${mateName} was asked to fix it.`} />
       </SpeakerTurn>
     );
+  if ("service" in item.about)
+    return (
+      <SpeakerTurn face={<NoteMark />} name={heading} quiet surface="mate-message">
+        <NoticeLines lines={[]} told={noticePersonSentence(mateName)} />
+      </SpeakerTurn>
+    );
   const checks = item.about.checks ?? [];
   // The pull request of the repository the notice is about.
-  const pullRequest = change?.repos.find(({ repo }) => repo === item.about.repo)?.pullRequest;
+  const noticed = item.about.repo;
+  const pullRequest = change?.repos.find(({ repo }) => repo === noticed)?.pullRequest;
   const lines =
     checks.length > 0
       ? checks.map((check, index) => checkLine(check, index))
@@ -295,17 +302,20 @@ function NoticeLines({
   );
 }
 
+const NO_CHANGE = { appId: null, number: 0 } as const;
+
 function useNoticeChange(about: Extract<MateMessageItem, { kind: "notice" }>["about"]) {
-  const { appId, number } = about;
+  // A notice about a service has no change to read.
+  const { appId, number } = "service" in about ? NO_CHANGE : about;
   const listed = useAtomValue(shownHqAppChangesAtom, (apps) =>
-    apps[appId]?.find((change) => change.number === number),
+    appId === null ? undefined : apps[appId]?.find((change) => change.number === number),
   );
   // A conflict follows its change's standing, a refusal its head: both read the change's record.
   const { changes } = useHqAppDetail("conflict" in about || "refused" in about ? appId : null);
   const current = changes?.find((change) => change.number === number);
   // The shared app stream has all visible open changes and bounded settled history.
   const older = useLinkedChange(
-    changes !== undefined && current === undefined ? { appId, number } : null,
+    changes !== undefined && current === undefined && appId !== null ? { appId, number } : null,
   );
   return current ?? (older.kind === "read" ? older.pull : listed);
 }

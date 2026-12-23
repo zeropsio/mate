@@ -1618,26 +1618,30 @@ export interface NoticeKey {
 /**
  * The words a turn quotes under the Draft's number for the HQ notice that woke it · the notice and
  * the Draft's Preview build on navigation's row, else on its detail record · it conflicts with
- * main, its check failed (with the reason of the build the notice names), GitHub's checks failed.
+ * main, its check failed (with the reason of the build the notice names), GitHub's checks failed. A
+ * notice about a service says its name itself.
  */
 export const noticeQuote: Projection<NoticeKey, string> = {
   name: "noticeQuote",
   keyOf: ({ orgId, about }) =>
-    JSON.stringify([
-      orgId,
-      about.appId,
-      about.number,
-      "conflict" in about
-        ? "conflict"
-        : "refused" in about
-          ? about.refused
-          : "mergedChecks" in about
-            ? // One notice per repository merged: each its own words.
-              [about.repo, about.branch, about.mergedChecks, about.checks?.[0]?.name ?? null]
-            : about.failed,
-      "buildId" in about ? about.buildId : null,
-    ]),
+    "service" in about
+      ? JSON.stringify([orgId, "service", about.service.name])
+      : JSON.stringify([
+          orgId,
+          about.appId,
+          about.number,
+          "conflict" in about
+            ? "conflict"
+            : "refused" in about
+              ? about.refused
+              : "mergedChecks" in about
+                ? // One notice per repository merged: each its own words.
+                  [about.repo, about.branch, about.mergedChecks, about.checks?.[0]?.name ?? null]
+                : about.failed,
+          "buildId" in about ? about.buildId : null,
+        ]),
   derive: (read, { orgId, about }) => {
+    if ("service" in about) return noticeQuoteOf(about, undefined);
     const { appId, number } = about;
     const named = (change: { readonly number: number }) => change.number === number;
     const change =

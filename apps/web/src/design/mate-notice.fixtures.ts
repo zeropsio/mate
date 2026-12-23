@@ -156,6 +156,24 @@ export const mergedChecksNotices = {
   unread: mergedChecksNotice("colours-merged-checks-unread", "unread"),
 };
 
+/** HQ's notice that a service the Mate's project was made with did not come up. */
+export const serviceNotice = {
+  ...repairNotice,
+  item: {
+    id: "worker-did-not-come-up",
+    kind: "notice",
+    about: {
+      service: {
+        name: "worker",
+        serviceId: "wren-worker",
+        processId: "worker-build",
+        code: "zeropsYamlSetupNotFound",
+      },
+    },
+  },
+  text: 'The service "worker" of this project did not come up when the project was made.',
+} satisfies NoticeProps;
+
 const conflictingRepo: HqChangeRepo = {
   repo,
   head,
@@ -452,8 +470,16 @@ export function compactingAfterAnswer(): EvidenceFixture<TimelineProps> {
   return { ...fixture, props: { ...fixture.props, compactingSince: Date.now() - 42_000 } };
 }
 
-export function wokenByNotice(live: boolean): EvidenceFixture<TimelineProps> {
-  const fixture = noticeWithChange(noticeChanges.checksFailed, undefined, checkNotices.github);
+/** A run HQ's notice woke; the replies say what the Mate found, still working and at its end. */
+export function wokenByNotice(
+  live: boolean,
+  notice: NoticeProps = checkNotices.github,
+  replies: { readonly working: string; readonly ended: string } = {
+    working: "Release smoke times out on the theme switch; looking at the unit tests next.",
+    ended: "The theme switch waited on a font that never loaded; both checks pass now.",
+  },
+): EvidenceFixture<TimelineProps> {
+  const fixture = noticeWithChange(noticeChanges.checksFailed, undefined, notice);
   const run = TurnId.make("checks-run");
   const ranAt = "2026-11-25T12:02:00Z";
   const answeredAt = "2026-11-25T12:04:00Z";
@@ -489,9 +515,7 @@ export function wokenByNotice(live: boolean): EvidenceFixture<TimelineProps> {
           message: {
             id: replyId,
             role: "assistant",
-            text: live
-              ? "Release smoke times out on the theme switch; looking at the unit tests next."
-              : "The theme switch waited on a font that never loaded; both checks pass now.",
+            text: live ? replies.working : replies.ended,
             turnId: run,
             createdAt: answeredAt,
             updatedAt: answeredAt,
