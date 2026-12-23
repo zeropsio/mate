@@ -130,7 +130,9 @@ export const RunSummary = Schema.Struct({
    * The files of the Mate's designs its own agent changed while the run worked (`RunDrew`), each
    * once in the order first seen: what its reply shows of its designs. `how`: what became of it from
    * before the run's first change of it to after its last, so a file the run made and took away
-   * again is not here; absent: a run from before the Mate told it. Absent: none, or a Mate before.
+   * again is not here; absent: a run from before the Mate told it. What its helpers draw after it
+   * ended is here too, until a later run's reply tells of them and shows it: then it is that run's.
+   * Absent: none, or a Mate before.
    */
   drew: Schema.optionalKey(
     Schema.Array(

@@ -370,13 +370,15 @@ export type Command =
   | { readonly _tag: "ProviderUsage"; readonly usage: ProviderUsageReport }
   /**
    * The designs' service saw a file of a design changed by this Mate's own agent (`AgentDesignWrites`),
-   * last written at `at`: every run of the conversation at work then drew it.
+   * last written at `at`: every run of the conversation at work then drew it, or the `helper`
+   * whose call names the file, by its key, which may have outlived its run.
    */
   | {
       readonly _tag: "AgentDrew";
       readonly design: string;
       readonly file: string;
       readonly how: DrewHow;
+      readonly helper?: string;
       readonly at: number;
     }
   | {

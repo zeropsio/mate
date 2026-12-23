@@ -255,6 +255,9 @@ const projectWith = (
     case "QueueHeld":
     case "ReportsTaken":
     case "ReportDue":
+    // What it shows is told of each run (`RunDrew`).
+    case "HelperDrew":
+    case "HelpersTold":
     case "ConversationArchived":
     case "ConversationUnarchived":
     case "MateAnswerHeard":

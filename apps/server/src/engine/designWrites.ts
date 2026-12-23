@@ -1,43 +1,40 @@
 /**
  * The engine's watch on what the Mate's own agent drew: each design file the designs' service
- * offers (`AgentDesignWrites`) goes to every conversation with a run that worked when the file was
- * last written (`AgentDrew`), and the conversation puts it on those runs (`agentDrew`).
+ * offers (`AgentDesignWrites`) goes to every conversation it can be of (`whoDrew`), as `AgentDrew`,
+ * and the conversation puts it on the runs it belongs to (`agentDrew`).
  *
  * @module engine/designWrites
  */
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import * as SqlClient from "effect/sql/SqlClient";
-import { CommandId, ConversationId } from "@t3tools/contracts";
+import { CommandId } from "@t3tools/contracts";
 
 import { Conversations } from "./Conversations.ts";
 import type { AgentDesignWrites } from "./ports.ts";
+import { whoDrew } from "./read/whoDrew.ts";
 
 const ENGINE = { kind: "engine" } as const;
 
 export const watchAgentDesignWrites = (writes: AgentDesignWrites["Service"]) =>
   Effect.gen(function* () {
     const conversations = yield* Conversations;
-    const sql = yield* SqlClient.SqlClient;
     yield* writes.changes.pipe(
       Stream.runForEach((change) =>
         Effect.gen(function* () {
-          const working = yield* sql<{ readonly conversation_id: string }>`
-            SELECT DISTINCT conversation_id FROM engine_run
-            WHERE started_at IS NOT NULL AND started_at <= ${change.at}
-              AND (ended_at IS NULL OR ended_at >= ${change.at})
-          `;
-          for (const row of working) {
-            const conversation = ConversationId.make(row.conversation_id);
+          for (const { conversationId, helper } of yield* whoDrew(change)) {
             yield* conversations
               .tell({
                 // The same offer again (a restart) is the same command, told once.
                 commandId: CommandId.make(
-                  `drew:${conversation}:${change.design}/${change.file}@${String(change.at)}`,
+                  `drew:${conversationId}:${change.design}/${change.file}@${String(change.at)}`,
                 ),
-                conversationId: conversation,
+                conversationId,
                 principal: ENGINE,
-                command: { _tag: "AgentDrew", ...change },
+                command: {
+                  _tag: "AgentDrew",
+                  ...change,
+                  ...(helper === undefined ? {} : { helper }),
+                },
               })
               .pipe(
                 Effect.catchCause((cause) =>

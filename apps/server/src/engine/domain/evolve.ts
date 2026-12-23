@@ -32,6 +32,7 @@ import {
   runAbout,
   withAbout,
   type ConversationState,
+  type HelperDrawn,
   type RunRecord,
 } from "./state.ts";
 
@@ -366,6 +367,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         items: keep(ended.items, (item) => item.runId),
         closedItems: prune ? without(ended.closedItems, dropped) : ended.closedItems,
         askedKeys: keep(ended.askedKeys, (run) => run),
+        helpersDrew: prune
+          ? ended.helpersDrew.filter((drawn) => drawn.runId !== dropped)
+          : ended.helpersDrew,
         queue: state.queue.filter((id) => id !== event.runId),
         activeRunId: state.activeRunId === event.runId ? null : state.activeRunId,
         endedRuns: kept,
@@ -412,6 +416,49 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
         const drawn = how === null ? [] : [{ design, file, ...(how === undefined ? {} : { how }) }];
         return { ...run, drew: drew.toSpliced(at === -1 ? drew.length : at, 1, ...drawn) };
       });
+    case "HelpersTold": {
+      const told = new Set(event.helpers);
+      return {
+        ...state,
+        closedItems: Object.fromEntries(
+          Object.entries(state.closedItems).map(([runId, closed]) => [
+            runId,
+            Object.keys(closed).some((key) => told.has(key))
+              ? Object.fromEntries(
+                  Object.entries(closed).map(([key, item]) => [
+                    key,
+                    told.has(key) ? { ...item, toldIn: event.runId } : item,
+                  ]),
+                )
+              : closed,
+          ]),
+        ),
+      };
+    }
+    case "HelperDrew": {
+      const { runId, design, file, how, helper } = event;
+      const same = (each: { readonly design: string; readonly file: string }) =>
+        each.design === design && each.file === file;
+      const at = state.helpersDrew.findIndex((drawn) => drawn.runId === runId && same(drawn));
+      const held = state.helpersDrew[at];
+      const helpers = held?.helpers ?? [];
+      const drawn: HelperDrawn = {
+        runId,
+        design,
+        file,
+        how,
+        own: held === undefined ? (state.runs[runId]?.drew?.find(same)?.how ?? null) : held.own,
+        helpers: helper === null || helpers.includes(helper) ? helpers : [...helpers, helper],
+      };
+      return {
+        ...state,
+        helpersDrew: state.helpersDrew.toSpliced(
+          at === -1 ? state.helpersDrew.length : at,
+          1,
+          drawn,
+        ),
+      };
+    }
     case "RunNotContinued":
       return withRun(state, event.runId, (run) =>
         run.end?.kind === "cut-by-restart"
@@ -573,6 +620,9 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                     digest: contentDigest(event.body),
                     ...(event.body.kind === "work" && event.body.endedAt !== undefined
                       ? { endedAt: event.body.endedAt }
+                      : {}),
+                    ...(event.body.kind === "work" && event.body.workKind === "helper"
+                      ? { helper: event.body.status }
                       : {}),
                   },
                 },

@@ -61,6 +61,20 @@ export interface RunDrawn {
   readonly how?: DrewHow;
 }
 
+/**
+ * A file a helper that `runId` started drew after that run had ended (`HelperDrew`): `own` is what that
+ * run had made of it itself, null for nothing.
+ */
+export interface HelperDrawn {
+  readonly runId: RunId;
+  readonly design: string;
+  readonly file: string;
+  readonly how: DrewHow | null;
+  readonly own: DrewHow | null;
+  /** The helpers known to have written it, by key. */
+  readonly helpers: ReadonlyArray<string>;
+}
+
 export interface RunRecord {
   readonly id: RunId;
   readonly ordinal: number;
@@ -109,7 +123,7 @@ export interface RunRecord {
   readonly endedAt: number | null;
   readonly lastActivityAt: number | null;
   readonly unresponsiveSince: number | null;
-  /** The files of the Mate's designs its agent changed while it worked (`RunDrew`), in that order. */
+  /** The files of the Mate's designs it shows as drawn (`RunDrew`), in that order. */
   readonly drew?: ReadonlyArray<RunDrawn>;
   readonly nextItemOrdinal: number;
   readonly nextRequestOrdinal: number;
@@ -306,6 +320,10 @@ interface ClosedItem {
   readonly digest: string;
   /** Background work's end, as first recorded: a later word on it keeps that time. */
   readonly endedAt?: number;
+  /** How a helper of the agent's ended. */
+  readonly helper?: string;
+  /** The latest run that tells of the helper, where its own had ended (`HelpersTold`). */
+  readonly toldIn?: RunId;
 }
 
 /** A closed item found by the driver's key, and the run it closed in. */
@@ -575,6 +593,8 @@ export interface ConversationState {
    * turn joins the run of the one it takes.
    */
   readonly reportsDue: ReadonlyArray<RunId>;
+  /** What the kept runs' helpers drew after them, in that order; `tellDrawn` says which run shows it. */
+  readonly helpersDrew: ReadonlyArray<HelperDrawn>;
   readonly effects: Readonly<Record<string, EffectInFlight>>;
 }
 
@@ -620,6 +640,7 @@ export const initialState = (conversationId: ConversationId): ConversationState 
   answering: {},
   wakes: {},
   reportsDue: [],
+  helpersDrew: [],
   effects: {},
 });
 

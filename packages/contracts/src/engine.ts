@@ -1738,6 +1738,29 @@ export const RunDrew = event("RunDrew", {
    */
   how: Schema.optionalKey(Schema.NullOr(DrewHow)),
 });
+/**
+ * A file of the Mate's designs that a run's helper drew after that run had ended (Claude's in the
+ * background). No turn of the agent's drew it, so it is shown (`RunDrew`) in the run that started
+ * the helper until a turn tells of that helper (`HelpersTold`).
+ */
+export const HelperDrew = event("HelperDrew", {
+  /** The run whose turn started the helper. */
+  runId: RunId,
+  /** The helper, by its work's key; null where no call names the file. */
+  helper: Schema.NullOr(Schema.String),
+  design: Schema.String,
+  file: Schema.String,
+  /** From before that run's first change of it to after this one, whoever made them (`RunDrew.how`). */
+  how: Schema.NullOr(DrewHow),
+});
+/**
+ * A turn of the agent's took in the results of helpers that finished after the run that started
+ * them ended, by their keys: its reply tells of them. Told again of a later turn over the same.
+ */
+export const HelpersTold = event("HelpersTold", {
+  runId: RunId,
+  helpers: Schema.Array(Schema.String),
+});
 export const RunUnresponsive = event("RunUnresponsive", { runId: RunId, silentSince: Millis });
 export const RunResponsive = event("RunResponsive", { runId: RunId });
 export const ItemOpened = event("ItemOpened", {
@@ -2111,6 +2134,8 @@ const knownEvents = [
   RunRequeued,
   RunTakenUp,
   RunDrew,
+  HelperDrew,
+  HelpersTold,
   RunUnresponsive,
   RunResponsive,
   ItemOpened,

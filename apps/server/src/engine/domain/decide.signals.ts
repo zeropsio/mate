@@ -51,6 +51,7 @@ import {
   markResponsive,
   markStarted,
 } from "./decide.runs.ts";
+import { resultsTaken } from "./decide.drew.ts";
 import { agentSchedule } from "./decide.wakes.ts";
 import { resetTime, limited, limitBeside } from "./decide.usage.ts";
 import {
@@ -559,6 +560,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
       // One turn may take several results (Claude folds what finished into the turn that runs,
       // and hands a batch over at once): its word that nothing waits ends every one still due.
       const due = b.state.wakes[turnDueWakeId(b)];
+      resultsTaken(b);
       if (b.state.reportsDue.length === 0 && due === undefined) return;
       b.emit({ _tag: "ReportsTaken", reason: "the agent took every finished result" });
       if (due !== undefined)

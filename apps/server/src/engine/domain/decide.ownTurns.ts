@@ -7,6 +7,7 @@ import type { Principal, RunId, RunTrigger, TurnHandle } from "@t3tools/contract
 
 import { activeRun, attachmentsOf, type RunRecord } from "./state.ts";
 import { steeredWith } from "./told.ts";
+import { takeResults } from "./decide.drew.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit } from "./decide.sessions.ts";
@@ -80,7 +81,9 @@ export const fileTurn = (
   const own = steered === undefined;
   const under = filingRun(b, sending, steered);
   b.emit({ _tag: "TurnFiled", runId: under.id, turn, providerTurnId, own });
-  if (own) endTurnDue(b);
+  if (!own) return;
+  takeResults(b, under.id);
+  endTurnDue(b);
 };
 
 /** The run a steer still in flight was asked into, when `turn` is that steer's message. */
@@ -135,6 +138,7 @@ export const joinOwnTurn = (
     principal: run.principal,
   });
   markStarted(b, b.run(run.id), providerTurnId, turn, "steered", true);
+  takeResults(b, run.id);
 };
 
 export const selfStarted = (
@@ -161,4 +165,5 @@ export const selfStarted = (
   b.emit({ _tag: "RunAdmitted", runId: run });
   // A steer's own turn carries the steered words, never a finished result.
   markStarted(b, b.run(run), providerTurnId, turn, "delivered", steered === undefined);
+  if (steered === undefined) takeResults(b, run, wokenBy === undefined);
 };
