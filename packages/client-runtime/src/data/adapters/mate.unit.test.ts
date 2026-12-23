@@ -19,8 +19,8 @@ const target = (platform: MateTarget["platform"]): MateTarget => ({
 const closes: Array<() => void> = [];
 afterEach(() => closes.splice(0).forEach((close) => close()));
 
-/** A Mate a route waits on, known by its address before the platform listed it. */
-async function opening() {
+/** A Mate a route waits on (or no one), known by its address before the platform listed it. */
+async function opening(route: ReadonlyArray<MateTarget["key"]> = [KEY]) {
   const registry = AtomRegistry.make();
   const store = makeAccountStore(registry);
   const never = () => new Promise<never>(() => undefined);
@@ -53,7 +53,7 @@ async function opening() {
   });
   adapter.setAccount({ verified: true, zeropsState: "live" });
   adapter.setVisible(true);
-  adapter.setDemand("route", [KEY]);
+  adapter.setDemand("route", route);
   adapter.setTargets([target(null)]);
   await adapter.settled();
   return { adapter, asked };
@@ -79,4 +79,14 @@ it("AD-ONEDOOR: A connect asked while the Mate is already being reached does not
   await adapter.settled();
   expect(asked.exchange).toBe(1);
   expect(asked.probe).toBe(0);
+});
+
+// witness: packages/client-runtime/src/data/adapters/mate.ts | reason === "action" || reason === "user" || reason === "ahead"; → reason === "action" || reason === "user";
+it("AD-AHEAD: A conversation read ahead reaches its Mate though no page shows it, once", async () => {
+  const { adapter, asked } = await opening([]);
+  expect(asked.exchange).toBe(0);
+  adapter.hold(KEY, "ahead");
+  adapter.hold(KEY, "ahead");
+  await adapter.settled();
+  expect(asked.exchange).toBe(1);
 });

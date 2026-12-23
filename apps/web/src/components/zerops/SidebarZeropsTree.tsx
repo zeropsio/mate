@@ -32,7 +32,7 @@ import {
   type MateRowFacts,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { MateRowStateLine } from "~/components/settingsNext/mates/useMateConfigurationReading";
-import { useWarmIntent } from "../chat/warmTimeline";
+import { useWarmIntent } from "../../zerops/warmTimeline";
 import {
   activityPlaces,
   activityRanking,

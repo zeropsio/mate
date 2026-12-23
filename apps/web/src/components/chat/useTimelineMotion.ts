@@ -4,6 +4,7 @@ import { useConversationOpeningUnderway } from "./ConversationOpeningStage";
 import { createEndFollow, type EndFollow, type OwnScroll } from "./timelineEndFollow";
 import { foldTimelineWork } from "./timelineFold";
 import { ownRow } from "./MessagesTimeline.logic";
+import { resolveTimelineScrollAnchor } from "./timelineScrollAnchoring";
 
 /** What moves the list's view, shared by every part that moves it: the end follower, the folds and an answer's landing that take turns at the scroll, the room the follower stays out of, and the latest placed, following and arriving. Each cell has one writer; every field is a ref or a callback with no dependencies. */
 export function useTimelineMotion({
@@ -79,6 +80,17 @@ export function useTimelineMotion({
       tail: () => {
         const rows: ReadonlyArray<{ readonly id: string }> = listRef.current?.getState().data ?? [];
         return rows.findLast((row) => ownRow(row.id))?.id;
+      },
+      rows: {
+        at: (top) => {
+          const state = listRef.current?.getState();
+          return state && resolveTimelineScrollAnchor({ ...state, scroll: top })?.rowId;
+        },
+        topOf: (id) => {
+          const state = listRef.current?.getState();
+          const index = state?.indexByKey(id);
+          return index === undefined ? undefined : state?.positionAtIndex(index);
+        },
       },
       placeEnd: () => {
         void listRef.current?.scrollToEnd({ animated: false, viewOffset: followRoomRef.current });

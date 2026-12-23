@@ -77,9 +77,10 @@ export const ENGINE_FORGET_AFTER_MS = 30 * 60 * 1_000;
 /**
  * How many released conversations are kept at once; leaving one more forgets the one left longest
  * ago. A kept conversation is its window and the run pages its cards read, a few hundred KB to
- * ~1.5 MB of JSON, so the bound keeps an all-day tab within ~10 MB of conversations nobody shows.
+ * ~1.5 MB of JSON, so the bound keeps an all-day tab within ~12 MB of conversations nobody shows,
+ * the few read ahead of an opening included.
  */
-export const ENGINE_KEPT_RELEASED = 6;
+export const ENGINE_KEPT_RELEASED = 8;
 
 /**
  * How many pages of what a finished run's result draws from it reads before its card is drawn. A
@@ -1323,6 +1324,12 @@ export function makeMateEngineConversations(options: {
   return {
     readEarlier,
     readRunPage,
+    /**
+     * HQ says the person may no longer open this Mate: its words leave memory at once, a kept
+     * conversation's too, which has no link of its own to hear it from.
+     */
+    denied: (environmentId: string, message: string) =>
+      receiveAccess(environmentId, { outcome: "authoritative-denial", message }),
     /** Holds the conversation while drawn; the returned release lets it go. */
     hold(key: EngineConversationKey): () => void {
       if (closed) return () => {};

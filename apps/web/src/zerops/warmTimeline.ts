@@ -7,7 +7,7 @@
 import { useSyncExternalStore, type FocusEvent, type PointerEvent } from "react";
 import { useRef } from "react";
 
-import { onAccountLifetimeClose } from "../../zerops/accountLifetime";
+import { onAccountLifetimeClose } from "./accountLifetime";
 
 /** How long the pointer, or a finger, rests on a row before its conversation warms. */
 const WARM_AFTER_REST_MS = 100;

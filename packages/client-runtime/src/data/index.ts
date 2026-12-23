@@ -108,6 +108,7 @@ export { changeDiscussion, type ChangeDiscussionRead } from "./projections/chang
 export { discussionDemand } from "./families/hqDiscussion.ts";
 export { appDeliveriesDemand } from "./families/hqAppDeliveries.ts";
 export { mateDetailDemand, mateDetailOwner } from "./families/hqMateDetail.ts";
+export { projectServicesDemand } from "./families/service.ts";
 export {
   appDeliveries,
   appEnvironments,
@@ -158,6 +159,7 @@ export {
   unavailableVerdict,
 } from "../zerops/data/zeropsSession.ts";
 export { followAccessChanges } from "./accountRuntime/accessChanges.ts";
+export { followTakenRights } from "./accountRuntime/takenRights.ts";
 export { endIssuedSession } from "./adapters/issuedSessions.ts";
 export { makeBuildLogTransport } from "./adapters/buildLog.ts";
 export { makeVaultReveal, type VaultReveal, type VaultRevealed } from "./adapters/vaultReveal.ts";

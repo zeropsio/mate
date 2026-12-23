@@ -272,14 +272,23 @@ const toIntentRecord = (target: TargetKey, intent: ContainerIntent): IntentRecor
 
 // ── Shared helpers ───────────────────────────────────────────────────────────────────────────
 
-/** The demands in priority order (§4.4): the user's Connect ranks after the route's and the screen's. */
-const PRIORITY: ReadonlyArray<DemandReason | LeaseKind> = ["route", "screen", "user", "action"];
+/**
+ * The demands in priority order (§4.4): the user's Connect ranks after the route's and the
+ * screen's, a conversation read ahead after everything the person asked for.
+ */
+const PRIORITY: ReadonlyArray<DemandReason | LeaseKind> = [
+  "route",
+  "screen",
+  "user",
+  "action",
+  "ahead",
+];
 
 /** The demands of the person's own asking: past every budget. */
 const ASKED_RANK = PRIORITY.indexOf("action");
 
 const isLease = (reason: DemandReason | LeaseKind): reason is LeaseKind =>
-  reason === "action" || reason === "user";
+  reason === "action" || reason === "user" || reason === "ahead";
 
 const sameJson = (left: unknown, right: unknown): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
@@ -406,6 +415,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
   const holds = new Map<LeaseKind, Map<TargetKey, number>>([
     ["action", new Map()],
     ["user", new Map()],
+    ["ahead", new Map()],
   ]);
   const connects = new Map<TargetKey, Array<(outcome: ConnectOutcome) => void>>();
   const listeners = new Set<() => void>();
@@ -503,7 +513,7 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
     )
       return "repair";
     const top = wantedBy(entry.key)[0];
-    if (top === undefined || !isLease(top)) return "restore";
+    if (top === undefined || !isLease(top) || top === "ahead") return "restore";
     return entry.userReason ?? "user";
   };
 

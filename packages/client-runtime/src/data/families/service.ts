@@ -222,6 +222,8 @@ const decodeClient = Schema.decodeUnknownOption(ClientRow);
 export const ROUTE_SERVICES = "route-services";
 /** One project's services, every kind, read while a screen draws them. */
 export const PROJECT_SERVICES = "project-services";
+export const projectServicesDemand = (projectId: string) =>
+  ({ family: "service", listing: PROJECT_SERVICES, ownerId: projectId }) as const;
 /**
  * Several projects' services, every kind, read together while one surface draws them all: its
  * owner is the projects' ids, sorted and joined with `,`.

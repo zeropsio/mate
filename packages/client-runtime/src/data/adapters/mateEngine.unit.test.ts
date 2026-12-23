@@ -148,6 +148,7 @@ function rig(
     read,
     item,
     deny: (fault: StreamFault) => access?.(fault),
+    allow: () => access?.(null),
     close: () => {
       conversations.close();
       store.close();
@@ -245,6 +246,31 @@ it.effect("AD18: An authoritative denial forgets the conversation and its stream
     expect(r.read().stream(engineConversationLink(ada)).phase).toBe("refused");
     r.close();
   }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | receiveAccess(environmentId, { outcome: "authoritative-denial", message }), → undefined,
+it.effect(
+  "AD-DENIEDKEPT: A conversation left or read ahead loses its words once HQ says the person may no longer open its Mate, and is read whole again after the right returns",
+  () =>
+    Effect.gen(function* () {
+      const r = rig();
+      const leave = r.conversations.hold(ada);
+      yield* settle;
+      yield* r.send(snapshot(), synchronized(12));
+      leave();
+      yield* settle;
+      expect(r.item(`${run1}/i/2`).kind).toBe("known");
+      r.conversations.denied(ENV, "No longer yours.");
+      yield* settle;
+      expect(r.item(`${run1}/i/2`).kind).toBe("unknown");
+      r.allow();
+      r.conversations.hold(ada);
+      yield* settle;
+      expect(r.opens.at(-1)!.after).toBeNull();
+      yield* r.send(snapshot(), synchronized(12));
+      expect(r.item(`${run1}/i/2`).kind).toBe("known");
+      r.close();
+    }),
 );
 
 // witness: packages/client-runtime/src/data/adapters/mateEngine.ts | return { ...uncut, text: detail.text }; → return { ...uncut, text: item.text };

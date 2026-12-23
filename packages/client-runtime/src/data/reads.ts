@@ -29,7 +29,7 @@ import { mateVariables } from "./projections/mateVariables.ts";
 import { projectProcesses } from "./projections/processes.ts";
 import type { ProjectProcesses } from "../zerops/projectProcesses.ts";
 import { ROUTE_PROJECT, type ProjectValue } from "./families/project.ts";
-import { PROJECT_SERVICES, ROUTE_SERVICES } from "./families/service.ts";
+import { projectServicesDemand, ROUTE_SERVICES } from "./families/service.ts";
 import {
   projectContainers,
   projectServices,
@@ -222,9 +222,7 @@ const projectServicesDemandAtom = Atom.family((projectId: string) =>
   Atom.make((get) => {
     const account = get(accountReadsAtom);
     if (account !== null && account.orgId !== null)
-      get.onObserved(() =>
-        account.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: projectId }),
-      );
+      get.onObserved(() => account.demandDetail(projectServicesDemand(projectId)));
   }),
 );
 

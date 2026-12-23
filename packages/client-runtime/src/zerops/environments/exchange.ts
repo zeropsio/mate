@@ -24,10 +24,11 @@ export type DemandReason = "route" | "screen";
 
 /**
  * A lease one caller holds on one target until it lets it go: an action from outside the Mate's
- * own view (a send, a Stop, a rename), or the user's Connect. Each counts: the target is wanted
- * while any holds.
+ * own view (a send, a Stop, a rename), the user's Connect, or a conversation read before the
+ * person opens it (`ahead`), which nobody waits on. Each counts: the target is wanted while any
+ * holds.
  */
-export type LeaseKind = "action" | "user";
+export type LeaseKind = "action" | "user" | "ahead";
 
 /** Background exchanges in flight at once, counting asked-for ones (§4.4). */
 export const EXCHANGE_CONCURRENCY = 3;

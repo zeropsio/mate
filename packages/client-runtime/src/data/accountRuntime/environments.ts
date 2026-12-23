@@ -209,6 +209,11 @@ export interface AccountEnvironments {
    */
   readonly hold: (environmentId: EnvironmentId) => () => void;
   /**
+   * Holds a Mate connected while a conversation of it is read before the person opens it: after
+   * everything they asked for, and none of its project's details with it.
+   */
+  readonly holdAhead: (environmentId: EnvironmentId) => () => void;
+  /**
    * Our verb was accepted for this target: its container shows it until a read fact settles it.
    * False when no container took it — the store holds no such target, or the platform's facts
    * already overrule it — so nothing will say when it is over.
@@ -354,6 +359,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   /** Each action's lease: the target its environment named when last resolved, and its release. */
   interface ActionLease {
     readonly environmentId: EnvironmentId;
+    readonly kind: "action" | "ahead";
     key: TargetKey | null;
     letGo: (() => void) | null;
   }
@@ -561,7 +567,7 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       if (key === action.key) continue;
       action.letGo?.();
       action.key = key;
-      action.letGo = key === null ? null : adapter.hold(key, "action");
+      action.letGo = key === null ? null : adapter.hold(key, action.kind);
     }
   };
 
@@ -817,8 +823,8 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     const shownProject = onScreen?.projectId ?? null;
     // What the route's project read ahead holds is part of the listing: it is fed again, once.
     if (updatePreview(routedProject ?? shownProject)) return listingsChanged();
-    const actionProjects = [...actions].map(({ environmentId }) =>
-      projectOfEnvironment(environmentId),
+    const actionProjects = [...actions].flatMap(({ environmentId, kind }) =>
+      kind === "action" ? [projectOfEnvironment(environmentId)] : [],
     );
     // The route's project waits for the Mate its load's ticket named, as its read ahead does, also
     // while the screen shows it; an explicit action reads it.
@@ -1111,13 +1117,22 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
       },
       hold: (environmentId) => {
         if (closed) return () => undefined;
-        const action: ActionLease = { environmentId, key: null, letGo: null };
+        const action: ActionLease = { environmentId, kind: "action", key: null, letGo: null };
         actions.add(action);
         updateActions();
         updateRoute();
         return () => {
           if (actions.delete(action)) action.letGo?.();
           updateRoute();
+        };
+      },
+      holdAhead: (environmentId) => {
+        if (closed) return () => undefined;
+        const ahead: ActionLease = { environmentId, kind: "ahead", key: null, letGo: null };
+        actions.add(ahead);
+        updateActions();
+        return () => {
+          if (actions.delete(ahead)) ahead.letGo?.();
         };
       },
       intend: (key, intent) => !closed && built.intend(key, intent),

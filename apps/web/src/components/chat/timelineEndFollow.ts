@@ -6,7 +6,10 @@
  * right panel crawled thousands of pixels for seconds (the owner, 2026-11-19). Only an arrival —
  * new content at the end — glides, and a glide is bounded in time, not capped in speed: it ends
  * within its window however far it goes, and a way longer than the view starts a view short of
- * the end. Which is which the list's own rows say (`endReach`): a row new at the end arrived.
+ * the end. Which is which the list's own rows say (`endReach`): a row new at the end arrived. What
+ * grew wholly above the view is never an arrival, told or not: the list gives rows not yet drawn
+ * the average height of those it measured, so opening a conversation grew it 269 px up there with
+ * no row to tell it, and every word in view jumped down and glided back.
  *
  * Whether it follows is one judgement, ChatView's (`nextTimelineFollow`, read
  * through `follows()`): the follower keeps none of its own, so follow coming
@@ -155,6 +158,7 @@ export function createEndFollow({
   room = () => 0,
   unseen = () => false,
   tail,
+  rows,
   placeEnd,
 }: {
   readonly viewport: () => HTMLElement | null;
@@ -172,6 +176,11 @@ export function createEndFollow({
   readonly unseen?: () => boolean;
   /** The list's last row of the conversation itself, by its id: a new one arrived at the end. */
   readonly tail: () => string | undefined;
+  /** Where the list's rows stand in it: the row at `top`, and a row's own top. */
+  readonly rows?: {
+    readonly at: (top: number) => string | undefined;
+    readonly topOf: (id: string) => number | undefined;
+  };
   /** The list commits this measured alignment after pending virtualizer layout. */
   readonly placeEnd: () => void;
 }): EndFollow {
@@ -193,6 +202,17 @@ export function createEndFollow({
   let stoodWith: string | undefined;
   const stood = () => {
     stoodWith = tail();
+  };
+  // The row at the view's top when the end was last followed, and where it stood in the list.
+  let atTop: { readonly id: string; readonly top: number } | undefined;
+  const readTop = (element: HTMLElement) => {
+    const id = rows?.at(element.scrollTop);
+    const top = id === undefined ? undefined : rows?.topOf(id);
+    atTop = id === undefined || top === undefined ? undefined : { id, top };
+  };
+  const grewAbove = () => {
+    const top = atTop === undefined ? undefined : rows?.topOf(atTop.id);
+    return atTop === undefined || top === undefined ? 0 : Math.max(0, top - atTop.top);
   };
   // The list it glides, and said so on: a kept list swapped in since is not it.
   let gliding: HTMLElement | null = null;
@@ -250,6 +270,7 @@ export function createEndFollow({
     last = now;
     glideWindow = { ...glideWindow, left: end - at };
     scrollOwn(element, at);
+    readTop(element);
     if (at !== end) frame = requestAnimationFrame(step);
     else {
       stood();
@@ -343,8 +364,9 @@ export function createEndFollow({
       const end = endOf(element);
       observe(element);
       // What was already there grew: carried whole, however much, in the frame the end takes it.
-      if (grew > 0) owed += grew;
+      owed += Math.max(0, grew) + grewAbove();
       if (owed > 0) carryOwed(element);
+      readTop(element);
       const gap = end - element.scrollTop;
       if (frame === 0 && Math.abs(gap) < 0.5) stood();
       // Standing in the room under the end is the person's: it is not taken back.
@@ -358,6 +380,7 @@ export function createEndFollow({
       ) {
         scrollOwn(element, end);
         at = element.scrollTop;
+        readTop(element);
         stood();
         return;
       }

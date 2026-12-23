@@ -15,7 +15,7 @@ import {
 } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 import { deliveryWords } from "./deliveryWords.logic";
-import { endReach } from "./timelineEndFollow";
+import { createEndFollow, endReach } from "./timelineEndFollow";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
 
@@ -182,6 +182,47 @@ it("CS-ARRIVAL-GLIDES: A row new at the conversation's end since the view last s
     endReach({ gap: 12, tail: "answer", stoodWith: "answer" }),
     endReach({ gap: 120, tail: "answer", stoodWith: "answer" }),
   ]).toEqual(["glide", "at-once", "glide"]);
+});
+
+// witness: apps/web/src/components/chat/timelineEndFollow.ts |       owed += Math.max(0, grew) + grewAbove(); →       owed += Math.max(0, grew);
+it("CS-GREWABOVE: Rows not yet drawn above the view taking a new estimate move the end with no row to tell it, and the view stands at the end in that same frame; what grows in the view glides; breaks: opening a conversation throws its words 269 px down and glides them back", () => {
+  let frames = 0;
+  const browser = {
+    window: { matchMedia: () => ({ matches: false }) },
+    requestAnimationFrame: () => ++frames,
+    cancelAnimationFrame: () => undefined,
+  };
+  Object.assign(globalThis, browser);
+  try {
+    const tops = new Map([
+      ["old", 0],
+      ["read", 2000],
+      ["last", 2500],
+    ]);
+    const element = { scrollTop: 2200, scrollHeight: 3000, clientHeight: 800 };
+    const follow = createEndFollow({
+      viewport: () => element as HTMLElement,
+      follows: () => true,
+      tail: () => "last",
+      rows: {
+        at: (top) => [...tops].findLast(([, rowTop]) => rowTop <= top)?.[0],
+        topOf: (id) => tops.get(id),
+      },
+      placeEnd: () => undefined,
+    });
+    follow.follow();
+    tops.set("read", 2269).set("last", 2769);
+    element.scrollHeight += 269;
+    follow.follow();
+    expect({ top: element.scrollTop, frames }).toEqual({ top: 2469, frames: 0 });
+
+    tops.set("last", 2900);
+    element.scrollHeight += 131;
+    follow.follow();
+    expect({ top: element.scrollTop, frames }).toEqual({ top: 2469, frames: 1 });
+  } finally {
+    for (const name of Object.keys(browser)) Reflect.deleteProperty(globalThis, name);
+  }
 });
 
 // witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         entry.message.stoppedUnread !== undefined →         entry.message.stoppedUnread === undefined

@@ -18,6 +18,7 @@ import {
   selectRouteGate,
   type MateVoice,
 } from "@t3tools/client-runtime/zerops/environments";
+import { idleAfterFirstScreen } from "~/lib/firstScreen";
 import { useTabShown } from "~/zerops/browserSignals";
 import { useHeldFor } from "~/zerops/useHeldFor";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
@@ -33,7 +34,7 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppDisplayName } from "../branding.logic";
@@ -172,11 +173,27 @@ function RootRouteView() {
   return <SignedInOpenMate />;
 }
 
+/** Its code loads once the first screen stands; a failed load reads nothing ahead. */
+function useConversationsAhead(): ReactNode {
+  const [ahead, setAhead] = useState<ReactNode>(null);
+  useEffect(() => {
+    idleAfterFirstScreen(() => {
+      void import("../zerops/ConversationsAhead").then(
+        ({ ConversationsAhead }) => setAhead(<ConversationsAhead />),
+        () => undefined,
+      );
+    });
+  }, []);
+  return ahead;
+}
+
 function SignedInOpenMate() {
   const openMate = useOpenMateFromRouter();
+  const conversationsAhead = useConversationsAhead();
   return (
     <OpenMateRouteProvider value={openMate}>
       <SignedInRootRouteView />
+      {conversationsAhead}
     </OpenMateRouteProvider>
   );
 }
