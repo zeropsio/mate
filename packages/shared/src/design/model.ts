@@ -16,7 +16,15 @@ export interface DesignText {
    */
   readonly by?: "person" | "project" | "server" | undefined;
   /** With `project`: whose save it came in with, by name. */
-  readonly who?: ReadonlyArray<{ readonly name: string }> | undefined;
+  readonly who?:
+    | ReadonlyArray<{
+        readonly kind: "person" | "mate";
+        readonly id: string;
+        readonly name: string;
+      }>
+    | undefined;
+  /** It came as an earlier state was brought back: the ISO time that state is of. */
+  readonly back?: string | undefined;
   /** What this new screen was called here until another person's took its name. */
   readonly was?: string | undefined;
 }

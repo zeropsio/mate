@@ -3,8 +3,10 @@
  * the wait for the link to be up.
  */
 import type { EnvironmentId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -24,6 +26,26 @@ export const neverLeft = (
   error: unknown,
 ): error is EnvironmentRpcUnavailableError | EnvironmentNotRegisteredError =>
   isUnavailable(error) || isUnregistered(error);
+
+/** The link went under a request: whether the Mate got it, and what came of it, is not known. */
+export const ANSWER_LOST = "answer-lost";
+
+/**
+ * How a request to a Mate ended, as a value. A link that goes interrupts what waits on it: that is
+ * an answer lost, never an interruption for a person to read.
+ */
+export const answerOf = <A, E>(
+  asked: Effect.Effect<A, E>,
+): Promise<Result.Result<A, E | typeof ANSWER_LOST>> =>
+  Effect.runPromise(
+    Effect.result(asked).pipe(
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.succeed(Result.fail(ANSWER_LOST as typeof ANSWER_LOST))
+          : Effect.failCause(cause),
+      ),
+    ),
+  );
 
 /**
  * Ends `true` once the Mate's link is up, on whichever supervisor the account holds for it then (a

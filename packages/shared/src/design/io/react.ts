@@ -7,6 +7,7 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import { partFileOf, partNameOf, readPart } from "../parts.ts";
+import { MASK_ATTRIBUTE } from "../naming.ts";
 import { applyEffects, effectsHolder } from "../shaders/effects.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -241,6 +242,7 @@ function component(
     ? (template as Element & { content: DefaultTreeAdapterTypes.DocumentFragment }).content
     : fragment;
   const roots = content.childNodes.filter(isElement);
+  const painted = withPaint(content, []);
   const props = new Set(part.props.map((prop) => prop.name.toLowerCase()));
   const writing: Writing = { props, parts, used, root: roots[0] ?? null };
   const body = content.childNodes.map((child) => write(child, "      ", writing)).filter(Boolean);
@@ -258,12 +260,68 @@ function component(
     "className",
   ];
   const single = body.length === 1;
+  const jsx = single ? body[0]!.replace(/^ {6}/gmu, "    ") : `    <>\n${body.join("\n")}\n    </>`;
   return `export function ${componentName(name)}({ ${defaults.join(", ")} }: { ${fields.join("; ")} }) {
-  return (
-${single ? body[0]!.replace(/^ {6}/gmu, "    ") : `    <>\n${body.join("\n")}\n    </>`}
+${painted ? PAINT_IDS : ""}  return (
+${painted ? ownIds(jsx) : jsx}
   );
 }`;
 }
+
+/**
+ * Puts a fragment's effects and outline masks in it as the page draws them: each element's filter
+ * and mask pointing at one hidden `<svg>` at the end. `masks` are the `<mask>`s the page drew for
+ * its text and drawing masks, in the order their groups stand (the runtime's, asked at export).
+ * Whether anything was put in: the module then makes its ids its own per instance (`useId`).
+ */
+function withPaint(
+  fragment: DefaultTreeAdapterTypes.DocumentFragment,
+  masks: ReadonlyArray<string | null>,
+): boolean {
+  const filters: string[] = [];
+  let maskAt = 0;
+  const walk = (parent: ParentNode) => {
+    for (const child of parent.childNodes) {
+      if (!isElement(child)) continue;
+      applyEffects(child, filters);
+      const first = child.childNodes.find(isElement);
+      if (first?.attrs.some((attribute) => attribute.name === MASK_ATTRIBUTE)) {
+        const drawn = masks[maskAt];
+        maskAt += 1;
+        if (drawn) {
+          const id = `mate-mask-${maskAt}`;
+          filters.push(drawn.replace(/id="[^"]*"/u, `id="${id}"`));
+          const style = child.attrs.find((attribute) => attribute.name === "style");
+          const own = style?.value.trim().replace(/;?$/u, "") ?? "";
+          const value = `${own === "" ? "" : `${own};`}mask-image:url(#${id})`;
+          if (style) style.value = value;
+          else child.attrs.push({ name: "style", value });
+        }
+      }
+      walk(child);
+    }
+  };
+  walk(fragment);
+  if (filters.length === 0) return false;
+  fragment.childNodes.push(...parseFragment(effectsHolder(filters)).childNodes);
+  return true;
+}
+
+/** The page's own ids (`mate-fx-…`, `mate-mask-…`) made the instance's, after `useId`'s `paint`. */
+const ownIds = (jsx: string) =>
+  jsx
+    .replace(
+      /([A-Za-z]+)="([^"\n]*mate-(?:fx|mask)-[^"\n]*)"/gu,
+      (_, name: string, value: string) =>
+        `${name}={\`${value.replace(/mate-(fx|mask)-/gu, "${paint}-mate-$1-")}\`}`,
+    )
+    .replace(
+      /: "([^"\n]*mate-(?:fx|mask)-[^"\n]*)"/gu,
+      (_, value: string) => `: \`${value.replace(/mate-(fx|mask)-/gu, "${paint}-mate-$1-")}\``,
+    );
+
+/** The line that gives an instance its own ids, React's `useId` without its colons. */
+const PAINT_IDS = `  const paint = useId().replace(/[^\\w-]/gu, "");\n`;
 
 /** The theme's variables as plain CSS: Tailwind's `@theme` as `:root`, each theme as it is. */
 function themeCssOf(theme: string | null): string {
@@ -289,21 +347,12 @@ export function toReact(input: {
   readonly markup: string;
   readonly parts: ReadonlyMap<string, string>;
   readonly theme: string | null;
+  /** The `<mask>`s the page drew for its text and drawing masks, in the order they stand. */
+  readonly masks?: ReadonlyArray<string | null>;
 }): string {
   const used = new Set<string>();
   const fragment = parseFragment(input.markup.replace(/<\/?body[^>]*>/giu, ""));
-  // Its effects as the page draws them: each element's filter, the filters at the end.
-  const filters: string[] = [];
-  const withEffects = (parent: ParentNode) => {
-    for (const child of parent.childNodes) {
-      if (!isElement(child)) continue;
-      applyEffects(child, filters);
-      withEffects(child);
-    }
-  };
-  withEffects(fragment);
-  if (filters.length > 0)
-    fragment.childNodes.push(...parseFragment(effectsHolder(filters)).childNodes);
+  const painted = withPaint(fragment, input.masks ?? []);
   const writing: Writing = { props: new Set(), parts: input.parts, used, root: null };
   const body = fragment.childNodes.map((child) => write(child, "      ", writing)).filter(Boolean);
   // Each component the screen names, and those they name in turn, once.
@@ -319,6 +368,10 @@ export function toReact(input: {
     }
   }
   const theme = themeCssOf(input.theme);
+  const jsx =
+    body.length === 1
+      ? body[0]!.replace(/^ {6}/gmu, "    ")
+      : `    <>\n${body.join("\n")}\n    </>`;
   // One component standing alone with nothing of its own is that component: the module's default
   // is it. Any other screen takes a name no component of it has.
   const elements = fragment.childNodes.filter(
@@ -341,12 +394,14 @@ export function toReact(input: {
     alone !== null && written.has(alone)
       ? `export default ${componentName(alone)};`
       : `export default function ${own}() {
-  return (
-${body.length === 1 ? body[0]!.replace(/^ {6}/gmu, "    ") : `    <>\n${body.join("\n")}\n    </>`}
+${painted ? PAINT_IDS : ""}  return (
+${painted ? ownIds(jsx) : jsx}
   );
 }`;
+  const usesIds = painted || [...written.values()].some((text) => text.includes(PAINT_IDS));
   return [
     `import type React from "react";`,
+    ...(usesIds ? [`import { useId } from "react";`] : []),
     ...(theme
       ? [
           `\n/** The design's variables, as CSS: put them in the page's stylesheet beside Tailwind. */\nexport const themeCss = ${JSON.stringify(theme)};`,

@@ -11,7 +11,7 @@ import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { RpcSession } from "./session.ts";
-import { linkUp } from "./link.ts";
+import { ANSWER_LOST, answerOf, linkUp } from "./link.ts";
 
 const mate = EnvironmentId.make("mate");
 
@@ -39,3 +39,9 @@ it.effect(
       expect(yield* Fiber.join(waiting)).toEqual(Option.some(false));
     }),
 );
+
+// witness: packages/client-runtime/src/rpc/link.ts | Result.fail(ANSWER_LOST as typeof ANSWER_LOST) → Result.succeed(undefined as never)
+it("SCH-LINKCUT: A request whose link is cut under it ends as an answer lost, a refusal as the Mate's own; breaks: a person whose Mate restarts reads the runtime's words about interrupted fibers", async () => {
+  expect(await answerOf(Effect.interrupt)).toMatchObject({ failure: ANSWER_LOST });
+  expect(await answerOf(Effect.fail("no"))).toMatchObject({ failure: "no" });
+});

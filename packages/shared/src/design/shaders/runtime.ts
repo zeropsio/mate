@@ -39,10 +39,13 @@ export type ToPaint =
       readonly attribute: string | null;
       readonly value: string | null;
     }
-  /** Asks what a script drew in the element `node` (its `data-node`): answered as `PaintDrawn`. */
+  /**
+   * Asks what the runtime drew for the element `node` (its `data-node`): a script's drawing in it,
+   * or the `<mask>` a mask group stands under; answered as `PaintDrawn`.
+   */
   | { readonly paint: "drawn"; readonly id: number; readonly node: string };
 
-/** The runtime's answer to `drawn`: the script's elements as HTML, null when nothing stands drawn. */
+/** The runtime's answer to `drawn`: the script's elements or the mask as markup, null for none. */
 export interface PaintDrawn {
   readonly paint: "drawn";
   readonly id: number;
@@ -705,7 +708,12 @@ function paintRuntime(
     if (data.paint === "drawn" && typeof data.node === "string") {
       const host = document.querySelector(`[data-node="${CSS.escape(data.node)}"]`);
       const target = host === null ? undefined : targets.get(host);
-      const html = target && target.scriptKey !== "" ? target.drawn.innerHTML : null;
+      const html =
+        target && target.scriptKey !== ""
+          ? target.drawn.innerHTML
+          : host === null
+            ? null
+            : (maskDrawn.get(host as unknown as MaskNode) ?? null);
       (page.parent as { postMessage(message: unknown, origin: string): void }).postMessage(
         { paint: "drawn", id: data.id, html },
         "*",

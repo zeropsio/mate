@@ -1,0 +1,39 @@
+import { assert, it } from "@effect/vitest";
+
+import { nextPass, type Pace } from "./designPace.ts";
+
+const quiet: Pace = {
+  writing: null,
+  lookWanted: false,
+  watched: true,
+  hears: false,
+  lookedAt: 100_000,
+  againAt: null,
+};
+
+// witness: apps/server/src/zerops/design/designPace.ts | const looking = look <= at; → const looking = look <= at && writing === null;
+it("DG-PACE: What another person saved is looked for every 15 seconds while anybody has the designs open, however much is drawn here meanwhile, and what is drawn here is saved once it rests for 3 seconds, at the latest after 20; breaks: a person who keeps drawing never sees what the other one saved", () => {
+  assert.deepStrictEqual(nextPass(quiet, 101_000), { at: 115_000, looking: true, midway: false });
+  assert.strictEqual(nextPass({ ...quiet, watched: false }, 101_000), null);
+  // Drawn at without a rest: the look comes when it is due, and takes nothing of the drawing.
+  const drawing = { ...quiet, writing: { from: 104_000, last: 114_500 } };
+  assert.deepStrictEqual(nextPass(drawing, 114_600), { at: 115_000, looking: true, midway: true });
+  assert.deepStrictEqual(nextPass({ ...drawing, lookedAt: 115_200 }, 115_300), {
+    at: 117_500,
+    looking: false,
+    midway: false,
+  });
+  const busy = { ...quiet, lookedAt: 115_200, writing: { from: 104_000, last: 123_900 } };
+  assert.deepStrictEqual(nextPass(busy, 123_950), { at: 124_000, looking: false, midway: false });
+  // Asked for at once, or due again: now, late as it is.
+  assert.deepStrictEqual(nextPass({ ...quiet, lookWanted: true }, 101_000), {
+    at: 101_000,
+    looking: true,
+    midway: false,
+  });
+  assert.deepStrictEqual(nextPass({ ...quiet, againAt: 90_000 }, 101_000), {
+    at: 101_000,
+    looking: true,
+    midway: false,
+  });
+});

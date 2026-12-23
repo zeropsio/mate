@@ -38,3 +38,23 @@ export function sittingWords(
   if (of("asset").length > 0) return "Pictures";
   return of("manifest").length > 0 ? "Places and notes" : "Details";
 }
+
+/**
+ * Whose work bringing the state `id` back takes along, by name, each once: whoever drew after it,
+ * but the person who asks. What was set aside does not stand, so nothing of it goes.
+ */
+export const drewSince = (
+  sittings: ReadonlyArray<Pick<DesignSitting, "id" | "by" | "beside">>,
+  id: string,
+  viewer: string | null,
+): ReadonlyArray<string> => {
+  const at = sittings.findIndex((sitting) => sitting.id === id);
+  const later = sittings.slice(0, Math.max(0, at)).filter(({ beside }) => beside !== true);
+  return [
+    ...new Map(
+      later.flatMap(({ by }) =>
+        by.flatMap((one) => (one.id === viewer ? [] : [[one.id, one.name] as const])),
+      ),
+    ).values(),
+  ];
+};

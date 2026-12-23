@@ -132,6 +132,8 @@ export const DesignFile = Schema.Struct({
   by: Schema.optionalKey(DesignHandOrigin),
   /** Beside `by: "project"`: whose save it came in with. Absent from an older Mate. */
   who: Schema.optionalKey(Schema.Array(DesignBy)),
+  /** It came as an earlier state was brought back: the ISO time that state is of. */
+  back: Schema.optionalKey(Schema.String),
   /** What this new screen was called here until another person's took its name. */
   was: Schema.optionalKey(DesignFileName),
 });

@@ -28,7 +28,7 @@ import {
 } from "@t3tools/contracts";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { request } from "../../rpc/client.ts";
-import { neverLeft } from "../../rpc/link.ts";
+import { answerOf, neverLeft } from "../../rpc/link.ts";
 import { mateDesignId, type MateDesignKey, type MateDesignValue } from "../families/mateDesign.ts";
 import { operationResult } from "../model.ts";
 import { makeOperations } from "../operations/coordinator.ts";
@@ -300,15 +300,13 @@ export function makeDesignWrites(options: {
     if (asset.bytes > DESIGN_ASSET_MAX_BYTES)
       throw new Error("A picture or font goes in up to 10 MB.");
     const base64 = await asset.base64();
-    const answer = await Effect.runPromise(
-      Effect.result(
-        options.sendAsset(key.environmentId as EnvironmentId, {
-          path: key.path,
-          name: asset.name,
-          base64,
-          ...(writer === undefined ? {} : { writer }),
-        }),
-      ),
+    const answer = await answerOf(
+      options.sendAsset(key.environmentId as EnvironmentId, {
+        path: key.path,
+        name: asset.name,
+        base64,
+        ...(writer === undefined ? {} : { writer }),
+      }),
     );
     if (answer._tag === "Success") return answer.success;
     const error = answer.failure;
@@ -367,15 +365,13 @@ export function makeDesignWrites(options: {
     files: ReadonlyArray<string>,
     writer: string | undefined,
   ): Promise<DesignCopied["files"]> => {
-    const answer = await Effect.runPromise(
-      Effect.result(
-        options.sendCopy(key.environmentId as EnvironmentId, {
-          from,
-          into: key.path,
-          files,
-          ...(writer === undefined ? {} : { writer }),
-        }),
-      ),
+    const answer = await answerOf(
+      options.sendCopy(key.environmentId as EnvironmentId, {
+        from,
+        into: key.path,
+        files,
+        ...(writer === undefined ? {} : { writer }),
+      }),
     );
     if (answer._tag === "Success") return answer.success.files;
     const error = answer.failure;
@@ -390,10 +386,8 @@ export function makeDesignWrites(options: {
     file: string,
     look: DesignVectoriseInput["look"],
   ): Promise<string> => {
-    const answer = await Effect.runPromise(
-      Effect.result(
-        options.sendVectorise(key.environmentId as EnvironmentId, { path: key.path, file, look }),
-      ),
+    const answer = await answerOf(
+      options.sendVectorise(key.environmentId as EnvironmentId, { path: key.path, file, look }),
     );
     if (answer._tag === "Success") return answer.success.svg;
     const error = answer.failure;
@@ -404,13 +398,11 @@ export function makeDesignWrites(options: {
 
   /** Moves a design found outside the project into it; answers its path there. */
   const move = async (key: MateDesignKey, writer: string | undefined): Promise<string> => {
-    const answer = await Effect.runPromise(
-      Effect.result(
-        options.sendMove(key.environmentId as EnvironmentId, {
-          path: key.path,
-          ...(writer === undefined ? {} : { writer }),
-        }),
-      ),
+    const answer = await answerOf(
+      options.sendMove(key.environmentId as EnvironmentId, {
+        path: key.path,
+        ...(writer === undefined ? {} : { writer }),
+      }),
     );
     if (answer._tag === "Success") return answer.success.path;
     const error = answer.failure;
@@ -422,8 +414,8 @@ export function makeDesignWrites(options: {
 
   /** Takes a design further, or what is merged into it; answers where it went. */
   const carry = async (key: MateDesignKey, method: DesignCarryMethod): Promise<DesignCarried> => {
-    const answer = await Effect.runPromise(
-      Effect.result(options.sendCarry(key.environmentId as EnvironmentId, method, key.path)),
+    const answer = await answerOf(
+      options.sendCarry(key.environmentId as EnvironmentId, method, key.path),
     );
     if (answer._tag === "Success") return answer.success;
     const error = answer.failure;

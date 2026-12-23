@@ -89,15 +89,9 @@ import {
   type DesignSaveRecord,
   type SavedChanges,
 } from "./designSave.ts";
+import { nextPass } from "./designPace.ts";
 import { makeWatches } from "./designWatch.ts";
 
-/** How long a design holds still before it is saved, and the longest a busy one waits for it. */
-const SETTLES_AFTER_MS = 3_000;
-const SAVED_WITHIN_MS = 20_000;
-/** How often HQ is asked what other Mates saved, while somebody looks. */
-const LOOKS_EVERY_MS = 15_000;
-/** And while HQ says by itself what moved: the look is only for a word that was lost. */
-const LOOKS_BESIDE_LINK_MS = 60_000;
 /** How long another Mate's live change waits here for that Mate's own save, before this one saves it. */
 const SAVES_FOR_OTHERS_AFTER_MS = 45_000;
 /** How long a save HQ did not take waits to be tried again, doubling while it does not. */
@@ -566,9 +560,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (draws.length > 0) yield* options.agentDrew(draws);
     });
 
-  /** The hands known by name in what is not saved of these files. */
-  const handsOn = (name: string, files: ReadonlyArray<string>) => [
-    ...new Map(files.flatMap((file) => [...(drawn.get(name)?.get(file)?.by ?? [])])).values(),
+  /** The hands known by name in what is not saved of these files: now, or as a save found them. */
+  const handsOn = (name: string, files: ReadonlyArray<string>, found = drawn.get(name)) => [
+    ...new Map(files.flatMap((file) => [...(found?.get(file)?.by ?? [])])).values(),
   ];
 
   /** What a hand last left under one name is what stands under another now: it is theirs still. */
@@ -651,7 +645,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const told = new Map<string, Told>(
           edits.flatMap(({ file }) => {
             const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
-            return save === undefined ? [] : [[file, { who: save.by }] as const];
+            if (save === undefined) return [];
+            const { by: who, back } = save;
+            return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
           }),
         );
         for (const [was, file] of names) told.set(file, { was });
@@ -796,6 +792,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             met,
             asides,
             from: last ?? source,
+            // As the folder was found: a hand that writes on from here belongs to the next save.
             drawnHere: drawn.get(name),
           };
         }),
@@ -843,7 +840,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       hurried.delete(name);
 
       yield* setStanding(name, { _tag: "saving" });
-      const people = handsOn(name, touched);
+      const people = drawnHere === undefined ? [] : handsOn(name, touched, drawnHere);
       const byHand = (file: string) => {
         const hand = drawnHere?.get(file);
         return hand !== undefined && hand.id === (merged.get(file) ?? null);
@@ -1300,17 +1297,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ),
       ),
     );
-
-  /** Waits for a sitting to pause: a save of half a drawing helps nobody. */
-  const stillness = Effect.gen(function* () {
-    while (writing !== null) {
-      const now = yield* Clock.currentTimeMillis;
-      const { from, last } = writing as { readonly from: number; readonly last: number };
-      const due = Math.min(last + SETTLES_AFTER_MS, from + SAVED_WITHIN_MS);
-      if (now >= due) return;
-      yield* Effect.sleep(Duration.millis(due - now));
-    }
-  });
 
   const notNow = (message: string) => new DesignError({ failure: "not_now", message });
   /** A press needs HQ now: its repository, its branches and the Mate's changes read afresh. */
@@ -1825,27 +1811,39 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const started = yield* Deferred.make<void>();
   const loop = Effect.gen(function* () {
     yield* Deferred.await(started);
-    yield* guarded(true);
+    lookWanted = true;
+    let lookedAt = 0;
+    let passedAt = 0;
     while (true) {
-      const waits = [
-        ...(lookers > 0
-          ? [(yield* options.link.hears) ? LOOKS_BESIDE_LINK_MS : LOOKS_EVERY_MS]
-          : []),
-        ...(unsaved ? [retryMs] : []),
-        ...(theirsDue === null ? [] : [Math.max(0, theirsDue - (yield* Clock.currentTimeMillis))]),
+      const now = yield* Clock.currentTimeMillis;
+      const again = [
+        ...(unsaved ? [passedAt + retryMs] : []),
+        ...(theirsDue === null ? [] : [theirsDue]),
       ];
-      const woke = yield* Queue.take(woken).pipe(
-        Effect.timeoutOption(
-          waits.length === 0 ? Duration.infinity : Duration.millis(Math.min(...waits)),
-        ),
+      const next = nextPass(
+        {
+          writing,
+          lookWanted,
+          watched: lookers > 0,
+          hears: yield* options.link.hears,
+          lookedAt,
+          againAt: again.length === 0 ? null : Math.min(...again),
+        },
+        now,
       );
-      const looking = lookWanted || Option.isNone(woke) || unsaved;
+      // Written in, asked to look or watched meanwhile: what is due is told anew.
+      if (next === null || next.at > now) {
+        yield* Queue.take(woken).pipe(
+          Effect.timeoutOption(next === null ? Duration.infinity : Duration.millis(next.at - now)),
+        );
+        continue;
+      }
       lookWanted = false;
-      if (!looking) yield* stillness;
-      const midway = looking && writing !== null;
-      if (!midway) writing = null;
-      yield* guarded(looking, midway);
-      if (midway) Queue.offerUnsafe(woken, undefined);
+      theirsDue = null;
+      if (!next.midway) writing = null;
+      yield* guarded(next.looking, next.midway);
+      passedAt = yield* Clock.currentTimeMillis;
+      if (next.looking) lookedAt = passedAt;
     }
   });
   yield* Effect.forkScoped(loop);

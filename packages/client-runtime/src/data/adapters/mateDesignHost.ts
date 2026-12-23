@@ -22,7 +22,7 @@ import { pngText } from "@t3tools/shared/design/io/pngText";
 
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { request } from "../../rpc/client.ts";
-import { neverLeft } from "../../rpc/link.ts";
+import { answerOf, neverLeft } from "../../rpc/link.ts";
 import { mateDesignId, type MateDesignKey } from "../families/mateDesign.ts";
 import { designWriteSend } from "../operations/executors/mateDesignWrite.ts";
 import type { AccountStore } from "../store.ts";
@@ -106,21 +106,19 @@ export function makeMateDesigns(options: {
       page: { readonly url: string; readonly width: number; readonly selector?: string },
       writer: string | undefined,
     ): Promise<DesignBrought> {
-      const answer = await Effect.runPromise(
-        Effect.result(
-          registry
-            .run(
-              key.environmentId as EnvironmentId,
-              request(WS_METHODS.designsBringPage, {
-                path: key.path,
-                url: page.url,
-                width: page.width,
-                ...(page.selector === undefined ? {} : { selector: page.selector }),
-                ...(writer === undefined ? {} : { writer }),
-              }),
-            )
-            .pipe(Effect.timeout(BRING_PAGE_BOUND_MS)),
-        ),
+      const answer = await answerOf(
+        registry
+          .run(
+            key.environmentId as EnvironmentId,
+            request(WS_METHODS.designsBringPage, {
+              path: key.path,
+              url: page.url,
+              width: page.width,
+              ...(page.selector === undefined ? {} : { selector: page.selector }),
+              ...(writer === undefined ? {} : { writer }),
+            }),
+          )
+          .pipe(Effect.timeout(BRING_PAGE_BOUND_MS)),
       );
       if (answer._tag === "Success") return answer.success;
       const error = answer.failure;
@@ -137,21 +135,19 @@ export function makeMateDesigns(options: {
       page: { readonly url: string; readonly width: number; readonly name: string },
       writer: string | undefined,
     ): Promise<DesignPictured> {
-      const answer = await Effect.runPromise(
-        Effect.result(
-          registry
-            .run(
-              key.environmentId as EnvironmentId,
-              request(WS_METHODS.designsTakePicture, {
-                path: key.path,
-                url: page.url,
-                width: page.width,
-                name: page.name,
-                ...(writer === undefined ? {} : { writer }),
-              }),
-            )
-            .pipe(Effect.timeout(BRING_PAGE_BOUND_MS)),
-        ),
+      const answer = await answerOf(
+        registry
+          .run(
+            key.environmentId as EnvironmentId,
+            request(WS_METHODS.designsTakePicture, {
+              path: key.path,
+              url: page.url,
+              width: page.width,
+              name: page.name,
+              ...(writer === undefined ? {} : { writer }),
+            }),
+          )
+          .pipe(Effect.timeout(BRING_PAGE_BOUND_MS)),
       );
       if (answer._tag === "Success") return answer.success;
       const error = answer.failure;
@@ -164,15 +160,13 @@ export function makeMateDesigns(options: {
      * where the picture could not be fetched, `read` with none where it carries none.
      */
     async pictureBoxes(address: string): Promise<PictureBoxes> {
-      const read = await Effect.runPromise(
-        Effect.result(
-          Effect.gen(function* () {
-            const http = yield* HttpClient.HttpClient;
-            const response = yield* http.execute(HttpClientRequest.get(address));
-            if (response.status < 200 || response.status >= 300) return null;
-            return new Uint8Array(yield* response.arrayBuffer);
-          }).pipe(Effect.provide(FetchHttpClient.layer)),
-        ),
+      const read = await answerOf(
+        Effect.gen(function* () {
+          const http = yield* HttpClient.HttpClient;
+          const response = yield* http.execute(HttpClientRequest.get(address));
+          if (response.status < 200 || response.status >= 300) return null;
+          return new Uint8Array(yield* response.arrayBuffer);
+        }).pipe(Effect.provide(FetchHttpClient.layer)),
       );
       if (read._tag === "Failure" || read.success === null) return { kind: "unread" };
       const text = pngText(read.success, BOXES_KEYWORD);

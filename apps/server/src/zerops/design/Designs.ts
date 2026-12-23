@@ -546,6 +546,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         Queue.offerUnsafe(changes, undefined);
       });
       yield* Effect.addFinalizer(() => Effect.sync(watches.close));
+      // Whoever has it open sees what others save, whether or not a list is shown beside it.
+      if (project !== undefined && projectName(designPath) !== null) yield* project.designs.looking;
       // Armed before the first read, so a change made during it is read again; the folders above
       // see the design go, and come or come back.
       const above = [path.dirname(folder), path.dirname(path.dirname(folder))];
@@ -996,7 +998,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       } satisfies DesignWriteResult;
     });
 
-  /** Tells the project whose hand wrote these files, for the save they go into. */
+  /**
+   * Tells the project whose hand wrote these files, for the save they go into: under the folder's
+   * lock, so a save that finds them there finds whose they are.
+   */
   const drew = (
     designPath: string,
     by: DesignBy | null,
@@ -1024,11 +1029,23 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     const result = yield* lockOf(folder).withPermits(1)(
       Effect.tap(applyEdits(folder, input.edits, "person"), (result) =>
         result._tag === "written"
-          ? (watched.get(folder)?.wrote(
-              result.files,
-              input.edits.flatMap((edit) => (edit.text === null ? [edit.file] : [])),
-              by,
-            ) ?? Effect.void)
+          ? Effect.andThen(
+              drew(
+                input.path,
+                by,
+                new Map(
+                  input.edits.map((edit) => [
+                    edit.file,
+                    edit.text === null ? null : encoder.encode(edit.text),
+                  ]),
+                ),
+              ),
+              watched.get(folder)?.wrote(
+                result.files,
+                input.edits.flatMap((edit) => (edit.text === null ? [edit.file] : [])),
+                by,
+              ) ?? Effect.void,
+            )
           : Effect.void,
       ),
     );
@@ -1036,16 +1053,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const name = projectName(input.path);
       if (project !== undefined && name !== null && input.thread !== undefined)
         yield* project.designs.drawingIn(name, input.thread, true);
-      yield* drew(
-        input.path,
-        by,
-        new Map(
-          input.edits.map((edit) => [
-            edit.file,
-            edit.text === null ? null : encoder.encode(edit.text),
-          ]),
-        ),
-      );
       yield* poke(folder);
     }
     return result;
@@ -1082,10 +1089,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const wrote = yield* disk.write(folder, [{ file, base: null, bytes }], "person");
         if (wrote._tag === "conflict")
           return yield* failure("unwritable", "The picture could not be written");
+        yield* drew(input.path, by, new Map([[file, bytes]]));
         return file;
       }),
     );
-    yield* drew(input.path, by, new Map([[file, bytes]]));
     yield* poke(folder);
     // A font says what it is called and how heavy it is: read here, where it can be unpacked.
     const font = FONT_FILE.test(file) ? readFontFile(bytes) : null;
@@ -1234,13 +1241,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           const wrote = yield* disk.write(into.folder, edits, "person");
           if (wrote._tag === "conflict")
             return yield* failure("unwritable", "Another write took a name meanwhile: copy again");
-          return { landed, edits };
+          yield* drew(input.into, by, new Map(edits.map((edit) => [edit.file, edit.bytes])));
+          return landed;
         }),
       ),
     );
-    yield* drew(input.into, by, new Map(copied.edits.map((edit) => [edit.file, edit.bytes])));
     yield* poke(into.folder);
-    return { files: copied.landed };
+    return { files: copied };
   });
 
   const vectorise = Effect.fn("Designs.vectorise")(function* (input: DesignVectoriseInput) {

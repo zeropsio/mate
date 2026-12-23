@@ -28,8 +28,8 @@ export type DiskWrite =
   /** A file no longer stands as its edit's base says: all of them as they stand, null for none. */
   | { readonly _tag: "conflict"; readonly standing: ReadonlyMap<string, Uint8Array | null> };
 
-/** What else a change of a project's file says: whose save it came in with, what it was called here. */
-export type Told = Pick<DesignFile, "who" | "was">;
+/** What else a change of a project's file says: what save it came in with, what it was called here. */
+export type Told = Pick<DesignFile, "who" | "back" | "was">;
 /** Who wrote a file through the server, as a change of it says. */
 interface Hand extends Told {
   readonly by: DesignHandOrigin;

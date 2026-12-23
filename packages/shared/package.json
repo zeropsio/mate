@@ -532,6 +532,10 @@
       "types": "./src/design/edit.ts",
       "import": "./src/design/edit.ts"
     },
+    "./design/changed": {
+      "types": "./src/design/changed.ts",
+      "import": "./src/design/changed.ts"
+    },
     "./design/compose": {
       "types": "./src/design/compose.ts",
       "import": "./src/design/compose.ts"
