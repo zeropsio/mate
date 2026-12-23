@@ -1,8 +1,10 @@
 /**
- * A file of one of the Mate's designs where a run card, a reply's words or a list names a file: the
- * screen's or the component's name with the design's sign, which opens it on the canvas; the folder
- * opens the design. Where the words before it end on that name, the quiet sign alone. Any other file, or
- * Design off, stays as the host draws it.
+ * A file of one of the Mate's designs where a reply's words, a run card or a list names it: the
+ * page's or the component's name is the press, the design's sign before it, on the quiet ground a
+ * name in a sentence stands on. Pressed, it shows on the canvas (the element on its line, where the
+ * link names one); under the pointer the canvas beside marks it. The Mate's own words for it (a
+ * link's label) stand as the name; where the words before it end on its name already, the sign
+ * alone. The folder opens the design. Any other file, or Design off, stays as the host draws it.
  */
 import { designFileKind } from "@t3tools/shared/design/format";
 import { ShapesIcon } from "lucide-react";
@@ -13,6 +15,7 @@ import { InlineButton } from "~/components/ui/button";
 import { useDesignFiles, useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
 import { useDesignOn } from "../panel/useDesignOn";
+import { namedHover } from "../versions/namedInReply";
 import { useGivenDesigns } from "./TurnDesigns";
 import { designFileNamed, endsOnName, screenTitleOf } from "./turnDesigns.logic";
 import { useTurnThread, type TurnThread } from "./turnThread";
@@ -24,6 +27,10 @@ export function DesignFileLink(props: {
   readonly children: ReactNode;
   /** The words it follows in its sentence: where they end on its name, it is the sign alone. */
   readonly saidBefore?: string;
+  /** The Mate's own words for it, a link's label: they stand as its name. */
+  readonly words?: ReactNode;
+  /** The line of the file the link names: the element that starts there shows. */
+  readonly line?: number | undefined;
 }) {
   const thread = useTurnThread();
   const opens = useDesignOn();
@@ -38,6 +45,8 @@ function NamedDesignFile(props: {
   readonly path: string;
   readonly children: ReactNode;
   readonly saidBefore?: string;
+  readonly words?: ReactNode;
+  readonly line?: number | undefined;
 }) {
   const given = useGivenDesigns();
   const list = useDesignList(props.thread.environmentId);
@@ -57,27 +66,37 @@ function NamedDesignFile(props: {
     named.file !== null && designFileKind(named.file) === "screen"
       ? screenTitleOf(files, named.file)
       : named.name;
-  const said = props.saidBefore !== undefined && endsOnName(props.saidBefore, name);
+  const said =
+    props.words === undefined &&
+    props.saidBefore !== undefined &&
+    endsOnName(props.saidBefore, name);
+  const place = {
+    design: named.design,
+    file: named.file,
+    lines:
+      props.line === undefined || named.file === null ? null : ([props.line, props.line] as const),
+  };
   return (
     <InlineButton
       {...(said ? { "aria-label": `Show ${name} on the canvas` } : {})}
+      onBlur={() => namedHover.getState().hover(null)}
       onClick={(event) => {
         event.stopPropagation();
-        useDesignReveal.getState().show({ design: named.design, file: named.file, lines: null });
+        useDesignReveal.getState().show(place);
       }}
+      onFocus={() => namedHover.getState().hover(place)}
+      onPointerEnter={() => namedHover.getState().hover(place)}
+      onPointerLeave={() => namedHover.getState().hover(null)}
       title={
         named.file === null
           ? `Open ${named.designName} in the Design tab`
           : `${name} in ${named.designName}: show it on the canvas`
       }
-      tone={said ? "muted" : "token"}
+      tone="token"
     >
       {/* Apart from its name as a file chip's sign stands (0.33em). */}
-      <ShapesIcon
-        aria-hidden="true"
-        className={said ? "inline size-[1em] align-[-0.14em]" : "me-[0.33em]"}
-      />
-      {said ? null : name}
+      <ShapesIcon aria-hidden="true" className={said ? undefined : "me-[0.33em]"} />
+      {said ? null : (props.words ?? name)}
     </InlineButton>
   );
 }

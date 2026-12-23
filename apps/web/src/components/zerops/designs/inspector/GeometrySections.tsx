@@ -113,7 +113,7 @@ export function PositionSection({ hands }: { readonly hands: InspectorHands }) {
   );
   return (
     <InspectorSection title="Position">
-      <InspectorRow label="Align">
+      <InspectorRow bar="position.align" label="Align">
         <span className="flex w-full justify-between">
           {(["x", "y"] as const).flatMap((axis) =>
             ALIGN_TO.map((to: AlignTo, index) => {
@@ -217,7 +217,7 @@ export function LayoutSection({
   const laidOut = mode !== null && mode !== "none";
   return (
     <InspectorSection title="Layout">
-      <InspectorRow label="Flow">
+      <InspectorRow bar="layout.flow" label="Flow">
         <Choices
           choices={LAYOUTS}
           disabled={!mayEdit}
@@ -247,7 +247,7 @@ export function LayoutSection({
               </span>
             )}
           </InspectorRow>
-          <InspectorRow label="Gap">
+          <InspectorRow bar="layout.gap" label="Gap">
             <NumberProp
               hands={hands}
               label={<MoveHorizontalIcon />}
@@ -505,7 +505,7 @@ export function SidesRow({
     />
   );
   return (
-    <InspectorRow label={words.name}>
+    <InspectorRow bar="corners.radius" label={words.name}>
       {each ? <span className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">{fields}</span> : fields}
       {toggle}
     </InspectorRow>

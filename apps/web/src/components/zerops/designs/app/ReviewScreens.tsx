@@ -1,24 +1,25 @@
 /**
- * A change's screens in its review: each screen of a design it changed drawn as it stood before the
- * change and as the change leaves it, side by side, from the change's own files at both commits;
- * its text diff is one press away under them. Read only while the review shows them.
+ * A change's screens in its review: each page of a design it touches as it stood before the change
+ * and as the change leaves it (`ScreenChange`), from the change's own files at both commits; its
+ * text diff is one press away under them. Read only while the review shows them.
  */
+import { ArrowRightIcon } from "lucide-react";
 import { useMemo, type ComponentProps } from "react";
 
+import { Badge } from "~/components/ui/badge";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
+import { cn } from "~/lib/utils";
 import { useDesignAtRevision } from "~/zerops/designs/useDesignAtRevision";
 
 import { ReviewFiles } from "../../review/ZeropsReviewSurface";
 import { assetUrlOf, designScreens } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import { changedDesigns, type ChangedDesign } from "./changedScreens.logic";
+import { sheetShapeOf } from "./turnDesigns.logic";
 import { screenNameIn } from "../screenName";
 
 type FilesProps = ComponentProps<typeof ReviewFiles>;
-
-/** A screen's picture in the review: as wide as half the room, a desktop's shape at any width. */
-const PICTURE_SHAPE = { aspectRatio: "16 / 10" } as const;
 
 export interface ReviewScreensProps {
   readonly appId: string;
@@ -68,15 +69,16 @@ function ReviewDesign(props: ReviewScreensProps & { readonly design: ChangedDesi
     true,
   );
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {design.screens.map((screen) => {
         const file = props.files.find((each) => each.path === screen.path);
         return (
-          <div className="flex flex-col gap-2" key={screen.path}>
-            <div className="grid grid-cols-2 gap-3">
-              <ScreenSide label="Before" read={before} screen={screen.file} />
-              <ScreenSide label="After" read={after} screen={screen.file} />
-            </div>
+          <div className="flex flex-col gap-2.5" key={screen.path}>
+            <ScreenChange
+              after={screen.status === "deleted" ? null : after}
+              before={screen.status === "added" ? null : before}
+              screen={screen.file}
+            />
             {file === undefined ? null : (
               <ReviewFiles
                 diffOf={props.diffOf}
@@ -92,42 +94,100 @@ function ReviewDesign(props: ReviewScreensProps & { readonly design: ChangedDesi
   );
 }
 
-function ScreenSide(props: {
-  readonly label: string;
-  readonly read: ReturnType<typeof useDesignAtRevision>;
+/** A design's files at one side of a change, as `useDesignAtRevision` reads them. */
+type SideRead = Pick<ReturnType<typeof useDesignAtRevision>, "files" | "assets" | "reading">;
+
+/** A sheet in a review is at most this tall. */
+const SHEET_MOST_HEIGHT = 260;
+/** Until a side is read, a desktop page's shape holds its room. */
+const UNREAD_SHAPE = { width: 1440, height: 900 } as const;
+
+/**
+ * One page a change touches: its name, then the page as it stood and as the change leaves it, each a
+ * sheet in the page's own shape, at one scale. A page the change brings is its one sheet, marked
+ * New; one it takes away, the sheet it was, its name struck. Nothing is drawn for the side that
+ * does not exist.
+ */
+export function ScreenChange(props: {
   readonly screen: string;
+  /** Null: the change brings the page. */
+  readonly before: SideRead | null;
+  /** Null: the change takes the page away. */
+  readonly after: SideRead | null;
+}) {
+  const named = props.after ?? props.before;
+  const title = named === null ? props.screen : screenNameIn(named.files, props.screen);
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-screen-change="">
+      <div className="flex min-w-0 items-center gap-2">
+        <Text className="min-w-0" truncate variant="heading">
+          {props.after === null ? <s>{title}</s> : title}
+        </Text>
+        {props.before === null ? (
+          <Badge tone="info">New</Badge>
+        ) : props.after === null ? (
+          <Text variant="meta">Removed</Text>
+        ) : null}
+      </div>
+      <div className="flex min-w-0 items-center gap-3">
+        {props.before === null ? null : (
+          <ScreenSide
+            quiet={props.after !== null}
+            read={props.before}
+            screen={props.screen}
+            title={`${title}, before`}
+          />
+        )}
+        {props.before === null || props.after === null ? null : (
+          <ArrowRightIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+        )}
+        {props.after === null ? null : (
+          <ScreenSide
+            quiet={false}
+            read={props.after}
+            screen={props.screen}
+            title={props.before === null ? title : `${title}, after`}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ScreenSide(props: {
+  readonly read: SideRead;
+  readonly screen: string;
+  readonly title: string;
+  /** How it stood, beside how it is: it stands back. */
+  readonly quiet: boolean;
 }) {
   const { files, assets } = props.read;
   const inputs = useMemo(() => designScreens(files), [files]);
   const assetUrl = useMemo(() => assetUrlOf(assets), [assets]);
   const text = files.get(props.screen)?.text;
-  const title = screenNameIn(files, props.screen);
+  const shape = useMemo(() => {
+    const { width, height } = text === undefined ? UNREAD_SHAPE : sheetShapeOf(text, props.screen);
+    return {
+      aspectRatio: `${String(width)} / ${String(height)}`,
+      maxWidth: Math.round((SHEET_MOST_HEIGHT * width) / height),
+      flexGrow: width,
+    };
+  }, [props.screen, text]);
+  if (text === undefined && !props.read.reading) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <PictureFrame
-        size="control"
-        style={PICTURE_SHAPE}
-        waiting={props.read.reading && text === undefined}
-      >
-        {text === undefined ? (
-          props.read.reading ? null : (
-            <span className="flex size-full items-center justify-center">
-              <Text variant="meta">{props.label === "Before" ? "New screen" : "Removed"}</Text>
-            </span>
-          )
-        ) : (
+    <span className={cn("flex min-w-0 basis-0", props.quiet && "opacity-70")} style={shape}>
+      <PictureFrame className="size-full" size="control" waiting={text === undefined}>
+        {text === undefined ? null : (
           <ScreenPicture
             assetUrl={assetUrl}
             className="size-full"
             design={inputs.page}
+            fromTop
             text={text}
-            title={`${title}, ${props.label.toLowerCase()}`}
+            title={props.title}
           />
         )}
       </PictureFrame>
-      <Text className="min-w-0" truncate variant="meta">
-        {`${props.label} · ${title}`}
-      </Text>
-    </div>
+    </span>
   );
 }

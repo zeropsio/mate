@@ -47,6 +47,7 @@ function worksAtFoot(s: DesignSession): boolean {
 
 export function BringBackOffers({ at }: { readonly at: "head" | "foot" }) {
   const offers = useDesignSession((s) => s.offers);
+  const brought = useDesignSession((s) => s.brought);
   const here = useDesignSession(
     (s) => s.offers.length > 0 && (worksAtFoot(s) ? "head" : "foot") === at,
   );
@@ -60,14 +61,14 @@ export function BringBackOffers({ at }: { readonly at: "head" | "foot" }) {
       role="status"
     >
       <Card variant="float">
-        {offers.length === 1 ? (
+        {offers.length === 1 && brought === null ? (
           <Offer offer={only!} press={only!.press ?? "Bring mine back"}>
             {only!.line}
           </Offer>
         ) : (
           <div className="flex max-h-44 flex-col overflow-y-auto pb-1">
             <span className="px-3 pt-2 pb-1 text-caption text-foreground">
-              {sameThingsLine(whos)}
+              {brought === null ? sameThingsLine(whos) : `${brought} Your own changes since:`}
             </span>
             {offers.map((offer) => (
               <Offer key={offer.id} offer={offer} press={offer.press ?? "Bring back"}>

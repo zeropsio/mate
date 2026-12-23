@@ -9,13 +9,14 @@ import {
   type DesignPageFiles,
 } from "@t3tools/shared/design/compose";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { useNearViewport } from "~/hooks/useNearViewport";
 
 import { cn } from "~/lib/utils";
 
 import { designTailwindUrl } from "./designTailwind";
+import { hasKept, keepFrame, takeKept } from "./keptFrames";
 
 /** How long a loaded page is given to draw its styles before it takes the one before's place. */
 const STYLES_SETTLE_MS = 120;
@@ -37,13 +38,20 @@ export interface ScreenPictureProps {
   readonly fromTop?: boolean;
   /** Once its page has loaded and it shows. */
   readonly onDrawn?: () => void;
+  /**
+   * Drawn at once, not when it nears the view: for a picture that stands where the reader looks
+   * (a conversation's row is mounted only near the view), so a frame kept from the picture before
+   * it is taken over in its first paint.
+   */
+  readonly eager?: boolean;
 }
 
 export function ScreenPicture(props: ScreenPictureProps) {
   const { text, design, assetUrl, library } = props;
   // Drawn only once near the view: a list of designs or styles pays for the pictures it shows, and
   // composes none of the others (a long page takes a tenth of a second to compose).
-  const { ref: box, near } = useNearViewport<HTMLDivElement>();
+  const { ref: box, near: nearView } = useNearViewport<HTMLDivElement>();
+  const near = nearView || props.eager === true;
   const page = useMemo(() => {
     if (!near) return null;
     const head = readScreen(text).head;
@@ -107,29 +115,82 @@ export function ScreenPicture(props: ScreenPictureProps) {
       {room === null || page === null
         ? null
         : frames.map((frame) => (
-            <iframe
-              aria-hidden="true"
+            <PageFrame
               className={cn(
-                "pointer-events-none absolute top-0 origin-top-left border-0 bg-transparent transition-opacity duration-200 ease-out motion-reduce:transition-none",
-                frame.key <= drawnKey ? "opacity-100" : "opacity-0",
+                "pointer-events-none absolute top-0 origin-top-left transition-opacity duration-200 ease-out motion-reduce:transition-none",
+                frame.key <= drawnKey || hasKept(frame.document) ? "opacity-100" : "opacity-0",
               )}
+              height={narrow ? frameHeight : Math.ceil(room.height / scale)}
               key={frame.key}
-              onLoad={() => {
-                drawn(frame.key);
+              onDrawn={(taken) => {
+                if (taken) {
+                  // Taken over as it stood: it shows from its first paint, nothing to wait for.
+                  setDrawnKey((before) => Math.max(before, frame.key));
+                  setFrames((all) => all.filter((each) => each.key >= frame.key));
+                } else drawn(frame.key);
                 props.onDrawn?.();
               }}
-              sandbox="allow-scripts"
-              srcDoc={frame.document}
-              style={{
-                left,
-                width: page.width,
-                height: narrow ? frameHeight : Math.ceil(room.height / scale),
-                transform: `scale(${String(scale)})`,
-              }}
-              tabIndex={-1}
+              page={frame.document}
+              style={{ left, transform: `scale(${String(scale)})` }}
               title={props.title}
+              width={page.width}
             />
           ))}
     </div>
   );
+}
+
+/**
+ * One page in its frame, at the page's own size under the picture's scale. The frame is made here,
+ * or taken over from a picture of the same page that just went (`keptFrames`), and kept for the
+ * next one when this picture goes.
+ */
+function PageFrame(props: {
+  /** The page whole, as `composeScreen` made it. */
+  readonly page: string;
+  readonly title: string;
+  readonly width: number;
+  readonly height: number;
+  readonly className: string;
+  readonly style: CSSProperties;
+  /** Its page has loaded, or (`taken`) its frame was taken over already drawn. */
+  readonly onDrawn: (taken: boolean) => void;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  const told = useRef(props.onDrawn);
+  useLayoutEffect(() => {
+    told.current = props.onDrawn;
+  });
+  const { page, title } = props;
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (element === null) return;
+    let own = takeKept(page, element);
+    if (own === null) {
+      own = document.createElement("iframe");
+      own.setAttribute("sandbox", "allow-scripts");
+      own.setAttribute("aria-hidden", "true");
+      own.tabIndex = -1;
+      own.title = title;
+      own.style.cssText = "display:block;border:0;background:transparent";
+      own.addEventListener("load", () => told.current(false), { once: true });
+      own.srcdoc = page;
+      element.append(own);
+    } else told.current(true);
+    frame.current = own;
+    const made = own;
+    return () => {
+      frame.current = null;
+      keepFrame(page, made);
+    };
+  }, [page, title]);
+  // Its size is the frame's own, so a frame at rest keeps it and its page is not laid out anew.
+  useLayoutEffect(() => {
+    const own = frame.current;
+    if (own === null) return;
+    own.style.width = `${String(props.width)}px`;
+    own.style.height = `${String(props.height)}px`;
+  }, [page, props.height, props.width]);
+  return <div className={props.className} ref={host} style={props.style} />;
 }

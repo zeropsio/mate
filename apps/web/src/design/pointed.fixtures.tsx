@@ -30,7 +30,6 @@ export function PointedSceneView(scene: PointedScene) {
       designName={scene.fresh ? "Harbour swim" : "Checkout"}
       fresh={scene.fresh === true}
       label={scene.label}
-      size={scene.where === "box" ? "row" : "message"}
       {...(scene.where === "box" ? { onRemove: () => undefined } : { onOpen: () => undefined })}
     />
   );

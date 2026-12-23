@@ -170,7 +170,7 @@ export function ScreenSection({
           value={head.title}
         />
       </InspectorRow>
-      <InspectorRow label="Device">
+      <InspectorRow bar="screen.device" label="Device">
         <ChoiceSelect
           choices={[
             ...SCREEN_PRESETS.map((each) => ({
@@ -198,7 +198,7 @@ export function ScreenSection({
         {size("width")}
         {size("height")}
       </InspectorRow>
-      <InspectorRow label="Theme">
+      <InspectorRow bar="screen.theme" label="Theme">
         {themes.length === 0 ? (
           <Text variant="meta">The design has one theme</Text>
         ) : (
@@ -396,7 +396,7 @@ export function ComponentSection({
         if (followed !== null) {
           // Bound to a variable: it follows the theme; a press gives it a choice of its own again.
           return (
-            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+            <InspectorRow bar="use.choice" key={prop.name} label={partWords(prop.name)}>
               <Text className="min-w-0 flex-1" truncate variant="meta">
                 Follows {variableWords(followed)}
               </Text>
@@ -437,7 +437,7 @@ export function ComponentSection({
         const kind = bindings.get(prop.name)?.kind;
         if (kind === "shown") {
           return (
-            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+            <InspectorRow bar="use.choice" key={prop.name} label={partWords(prop.name)}>
               <Text className="min-w-0 flex-1" variant="meta">
                 {value === HIDDEN ? "Hidden in this use" : "Shown"}
               </Text>
@@ -452,7 +452,7 @@ export function ComponentSection({
         }
         if (kind === "picture") {
           return (
-            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+            <InspectorRow bar="use.choice" key={prop.name} label={partWords(prop.name)}>
               <ChoiceSelect
                 choices={[...new Set([prop.fallback, ...assets])].map((file) => ({
                   value: file,
@@ -468,13 +468,13 @@ export function ComponentSection({
         }
         if (kind === "colour") {
           return (
-            <InspectorRow key={prop.name} label={partWords(prop.name)}>
+            <InspectorRow bar="use.choice" key={prop.name} label={partWords(prop.name)}>
               <PropColour hands={hands} name={partWords(prop.name)} onChoose={set} value={value} />
             </InspectorRow>
           );
         }
         return (
-          <InspectorRow key={prop.name} label={partWords(prop.name)}>
+          <InspectorRow bar="use.choice" key={prop.name} label={partWords(prop.name)}>
             {prop.choices === null ? (
               <WordsField
                 disabled={!mayEdit}

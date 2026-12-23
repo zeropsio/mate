@@ -13,6 +13,7 @@ import { partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import { DEFAULT_SCREEN_WIDTH, followNodes, nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 
 import { takeKeys } from "~/lib/surfaceKeys";
 
@@ -27,13 +28,18 @@ import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
 import { actById, actForKey, HELD_KEYS, nudge } from "./canvasActs";
 import {
+  aimPictures,
   isPictureFile,
   landingEdits,
+  naturalSizeOf,
   offerIncoming,
+  pictureHtml,
+  pictureSize,
   readTransfer,
   type IncomingPlace,
   type IncomingTransfer,
 } from "./incoming";
+import { PICTURES_PICKED } from "./pickPictures";
 import { componentFieldOf } from "./componentField";
 import { innerElement, innerLine } from "./instanceSets";
 import { pressTargets } from "./presses";
@@ -92,6 +98,8 @@ const actOfKey = (event: KeyboardEvent) =>
     alt: event.altKey,
   });
 
+/** The room between pictures put in side by side. */
+const PICTURES_APART = 16;
 /** How far round a handle a finger takes it, across: a fingertip's width. */
 const FINGER_REACH = 44;
 /** How long a finger rests on what is selected before a drag moves it rather than the view. */
@@ -291,7 +299,9 @@ type Gesture =
   /** An element's link handle pulled: dropped on a screen it leads there, on the ground nowhere. */
   | { kind: "link"; from: Point; screen: string; node: NodeId }
   /** A selected screen's foot pulled: its height, from what it stood at. */
-  | { kind: "height"; from: Point; screen: string; start: number; height: number };
+  | { kind: "height"; from: Point; screen: string; start: number; height: number }
+  /** Pictures picked and held: a drag puts them in its box, a press alone in the view's middle. */
+  | { kind: "pictures"; from: Point; files: ReadonlyArray<File> };
 
 /** The theme's colour a new shape fills with, the first it has; else a plain grey. */
 const SHAPE_FILLS = ["line", "muted", "border", "faint"] as const;
@@ -970,6 +980,17 @@ export function useCanvasHands(
         return;
       }
       if (event.button !== 0 && event.button !== 1) return;
+      // Pictures held after picking: this press puts them in, into the box it drags or the middle.
+      if (heldPictures && event.button === 0) {
+        try {
+          stage.setPointerCapture(event.pointerId);
+        } catch {
+          // Nothing to hold.
+        }
+        gesture = { kind: "pictures", from: localOf(event), files: heldPictures };
+        heldPictures = null;
+        return;
+      }
       // A press that only gives the canvas the keys back changes nothing that is selected.
       const hadKeys = document.activeElement === stage;
       stage.focus({ preventScroll: true });
@@ -1505,6 +1526,14 @@ export function useCanvasHands(
         case "screens":
           s().setDrag({ kind: "screens", screens: gesture.screens, by: { x: dx, y: dy } });
           return;
+        case "pictures":
+          s().setDrag({
+            kind: "draw",
+            tool: "rectangle",
+            from: worldOf(gesture.from),
+            to: worldOf(local),
+          });
+          return;
         case "height":
           gesture.height = Math.max(1, Math.round(gesture.start + dy));
           s().previewHeight(gesture.screen, gesture.height);
@@ -1657,6 +1686,19 @@ export function useCanvasHands(
           // moving, still draws (a click, the tool's own size).
           void placeShape(done.tool, drag?.kind === "draw" ? drag.from : worldOf(done.from), world);
           return;
+        case "pictures": {
+          const files = done.files;
+          const box = boxBetween(worldOf(done.from), world);
+          if (box.width < 8 || box.height < 8 || !screenAt({ x: box.x, y: box.y })) {
+            void placeMiddle(files);
+            return;
+          }
+          // Into the box dragged for them: the first takes it, the rest stand beside it.
+          void landingAt({ x: box.x, y: box.y }, "words").then((landing) => {
+            if (landing) void putPictures(landing, files, box);
+          });
+          return;
+        }
         case "height":
           // The screen's own height, as its Height field writes it: one undo step.
           s().previewHeight(done.screen, done.start);
@@ -2240,6 +2282,11 @@ export function useCanvasHands(
         event.preventDefault();
         event.stopPropagation();
       };
+      if (code === "Escape" && heldPictures) {
+        stop();
+        heldPictures = null;
+        return;
+      }
       // Held keys lend a tool for as long as they are down.
       if (typedEarly !== null && !meta && !event.altKey && event.key.length === 1) {
         stop();
@@ -2388,18 +2435,123 @@ export function useCanvasHands(
     };
 
     /** What arrived, put in as it is: a picture as a picture, markup as markup, words as words. */
+    // ── Pictures ─────────────────────────────────────────────────────────────────────────────
+    /** Pictures picked with nothing selected to take them: the next press puts them in. */
+    let heldPictures: ReadonlyArray<File> | null = null;
+    const pageWidth = (screen: string) => s().tree(screen)?.head.width ?? DEFAULT_SCREEN_WIDTH;
+    /**
+     * Several files, several pictures, each its own asset and size (`pictureSize`): one after another
+     * in a parent that lays them out, side by side where they stand free.
+     */
+    const putPictures = async (
+      target: IncomingPlace,
+      files: ReadonlyArray<File>,
+      box?: { readonly width: number; readonly height: number },
+    ) => {
+      let aside = 0;
+      for (const [index, file] of files.entries()) {
+        try {
+          const [src, natural] = await Promise.all([s().putAsset(file), naturalSizeOf(file)]);
+          const size = pictureSize(natural, pageWidth(target.screen), box);
+          const place: IncomingPlace = target.free
+            ? { ...target, free: { ...target.free, x: target.free.x + aside } }
+            : { ...target, index: target.index + index };
+          aside += size.width + PICTURES_APART;
+          if (!s().edit(target.screen, landingEdits(place, pictureHtml(src, file.name, size)))) {
+            s().say("That picture cannot be put here.");
+          }
+        } catch (error: unknown) {
+          s().say(failureWords(error, "The picture was not added."));
+        }
+      }
+    };
+    /** In the middle of what is in view (or of `at`), on the screen there or the nearest in view. */
+    const placeMiddle = async (files: ReadonlyArray<File>, at?: Point) => {
+      const state = s();
+      const { view, viewport, insetLeft, insetRight } = state;
+      let point =
+        at ??
+        toWorld(view, { x: (insetLeft + viewport.width - insetRight) / 2, y: viewport.height / 2 });
+      if (!screenAt(point)) {
+        const nearest = state.screens
+          .flatMap((screen) => screenBox(state, screen) ?? [])
+          .toSorted(
+            (a, b) =>
+              Math.hypot(a.x + a.width / 2 - point.x, a.y + a.height / 2 - point.y) -
+              Math.hypot(b.x + b.width / 2 - point.x, b.y + b.height / 2 - point.y),
+          )[0];
+        if (!nearest) {
+          s().say("A picture goes on a screen: draw one first.");
+          return;
+        }
+        point = {
+          x: Math.min(Math.max(point.x, nearest.x), nearest.x + nearest.width),
+          y: Math.min(Math.max(point.y, nearest.y), nearest.y + Math.min(nearest.height, 900)),
+        };
+      }
+      const landing = await landingAt(point, "words");
+      if (!landing) return;
+      const first = files[0];
+      const size = pictureSize(
+        first ? await naturalSizeOf(first) : null,
+        pageWidth(landing.screen),
+      );
+      // Standing free, its middle is the point.
+      await putPictures(
+        landing.free
+          ? {
+              ...landing,
+              free: {
+                ...landing.free,
+                x: landing.free.x - size.width / 2,
+                y: landing.free.y - size.height / 2,
+              },
+            }
+          : landing,
+        files,
+      );
+    };
+    /** Picked: into the frame or screen selected; else held for the next press (`aimPictures`). */
+    const placePicked = (files: ReadonlyArray<File>) => {
+      const state = s();
+      const aim = aimPictures({
+        selection: state.selection,
+        holder: (screen, node) => {
+          const tree = treeOf(screen);
+          const element = tree?.nodes.get(node);
+          return tree && element && takesIn(tree, node)
+            ? { children: element.children.length }
+            : null;
+        },
+        screenBox: (screen) => screenBox(state, screen),
+      });
+      if (aim.kind === "into") {
+        void putPictures({ screen: aim.screen, parent: aim.parent, index: aim.index }, files);
+        return;
+      }
+      if (aim.kind === "middle") {
+        void placeMiddle(files, aim.at);
+        return;
+      }
+      heldPictures = files;
+      const them = oneOrMany(
+        files.length,
+        "the picture",
+        `the ${countWords(files.length, "picture")}`,
+      );
+      s().say(
+        `Drag a box for ${them}, or press: ${oneOrMany(files.length, "it goes", "they go")} in the middle of what you see.`,
+      );
+    };
+    const onPicked = (event: Event) => {
+      const files = (event as CustomEvent<ReadonlyArray<File>>).detail;
+      if (Array.isArray(files) && files.length > 0) placePicked(files);
+    };
+
     const putIn = (target: IncomingPlace, transfer: IncomingTransfer) => {
-      const picture = transfer.files.find(isPictureFile);
-      if (picture) {
-        void s()
-          .putAsset(picture)
-          .then((file) => {
-            s().edit(
-              target.screen,
-              landingEdits(target, `<img src="${file}" alt="" class="block max-w-full" />`),
-            );
-          })
-          .catch((error: unknown) => s().say(failureWords(error, "The picture was not added.")));
+      const pictures = transfer.files.filter(isPictureFile);
+      if (pictures.length > 0) {
+        void putPictures(target, pictures);
         return;
       }
       const html = transfer.words["text/html"] ?? "";
@@ -2854,6 +3006,7 @@ export function useCanvasHands(
     stage.addEventListener("wheel", onWheel, { passive: false });
     stage.addEventListener("gesturestart", stopGesture);
     stage.addEventListener("keydown", onKeyDown);
+    stage.addEventListener(PICTURES_PICKED, onPicked);
     document.addEventListener("keydown", onRoomKeyDown);
     document.addEventListener("focusin", onFocusIn);
     room.addEventListener("keydown", onRoomKeyCapture, true);
@@ -2888,6 +3041,7 @@ export function useCanvasHands(
       stage.removeEventListener("wheel", onWheel);
       stage.removeEventListener("gesturestart", stopGesture);
       stage.removeEventListener("keydown", onKeyDown);
+      stage.removeEventListener(PICTURES_PICKED, onPicked);
       document.removeEventListener("keydown", onRoomKeyDown);
       document.removeEventListener("focusin", onFocusIn);
       room.removeEventListener("keydown", onRoomKeyCapture, true);

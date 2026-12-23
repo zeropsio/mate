@@ -338,6 +338,11 @@ export interface DesignSessionState {
   readonly undo: ReadonlyArray<DesignChange>;
   readonly redo: ReadonlyArray<DesignChange>;
   readonly notice: DesignNotice | null;
+  /**
+   * Somebody else brought the design back to what it was: said until it is read, however much is
+   * said of it besides, and to who is in the middle of a line until they are done.
+   */
+  readonly brought: string | null;
   /** The screens' theme on the canvas: null for the base one. */
   readonly screenTheme: string | null;
   /** The value shown of each other theme axis (`{ brand: "kiln" }`); an axis not listed: its base. */
@@ -623,6 +628,7 @@ export interface DesignSessionActions {
    */
   readonly sayWhile: (text: string, work: Promise<unknown>) => void;
   readonly dismissNotice: () => void;
+  readonly dismissBrought: () => void;
   /** The tree of a screen as shown; cached by text. */
   readonly tree: (screen: string) => ScreenTree | null;
   /**
@@ -1587,6 +1593,7 @@ export function createDesignSession(
       undo: [],
       redo: [],
       notice: null,
+      brought: null,
       screenTheme: null,
       screenAxes: {},
       cardVariants: {},
@@ -1695,9 +1702,9 @@ export function createDesignSession(
           .map(({ file }) => next.files.get(file))
           .find((file) => file?.back !== undefined);
         if (!first && brought?.back !== undefined)
-          say(
-            `${names(brought.who ?? [])} brought the design back as it was ${agoWords(brought.back, Date.now(), { style: "sentence" })}. What stood until now is in its history.`,
-          );
+          set({
+            brought: `${names(brought.who ?? [])} brought the design back as it was ${agoWords(brought.back, Date.now(), { style: "sentence" })}.`,
+          });
         // Back: what was drawn meanwhile goes now, through the one write path.
         if (back) void flush();
         // The first files are where the session starts, not a change.
@@ -1847,7 +1854,8 @@ export function createDesignSession(
       answerOffer: (id, back) => {
         const offer = get().offers.find((one) => one.id === id);
         if (offer === undefined) return;
-        set({ offers: get().offers.filter((one) => one !== offer) });
+        const offers = get().offers.filter((one) => one !== offer);
+        set(offers.length === 0 ? { offers, brought: null } : { offers });
         if (!back) return;
         const { file, theirs, mine } = offer.change;
         get().changeDesign({
@@ -2276,6 +2284,7 @@ export function createDesignSession(
       say,
       sayWhile,
       dismissNotice: () => set({ notice: null }),
+      dismissBrought: () => set({ brought: null }),
       screenName: (screen) =>
         designFileKind(screen) === "screen"
           ? screenNameIn(get().files, screen)

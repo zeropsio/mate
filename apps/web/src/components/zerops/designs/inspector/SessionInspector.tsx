@@ -15,7 +15,7 @@ import {
 import { propBindingsOf } from "@t3tools/shared/design/props";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
-import { useMemo, useState } from "react";
+import { use, useMemo, useState } from "react";
 
 import { LinkLine } from "../code/LinkLine";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
@@ -27,10 +27,12 @@ import { paintSlot } from "../paint/paintSlot";
 import { variableUses } from "../system/variables.logic";
 import { withInnerNodes, wordsEverywhere } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
+import { InspectorOnBar } from "./InspectorParts";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
 export function SessionInspector() {
   const store = useDesignSessionStore();
+  const bar = use(InspectorOnBar);
   // The selection shown is the one its looks were measured for: walking from one thing to the next,
   // the last stays until the next one's looks are there, never "Select a screen…" in between.
   const live = useDesignSession((s) => s.selection);
@@ -102,6 +104,7 @@ export function SessionInspector() {
 
   return (
     <DesignInspector
+      bar={bar}
       slot={paintSlot}
       partLink={(part) => <LinkLine part={part.file} />}
       assets={design.assets}

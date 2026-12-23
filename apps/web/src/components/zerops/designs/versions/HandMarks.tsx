@@ -45,6 +45,7 @@ import {
   useDesignSession,
   useDesignSessionStore,
   useScreenBox,
+  type DesignSessionState,
   type DesignSessionStore,
   followedPerson,
   type FrameWalk,
@@ -83,7 +84,7 @@ function plateName(hand: {
 }
 
 /** Who a hand is, in words: a subagent says whose. */
-export function handWho(hand: PlacedHand): string {
+export function handWho(hand: DesignHand): string {
   if (hand.by === "subagent" && hand.of !== null) return `${hand.of}'s subagent ${hand.name}`;
   return hand.name;
 }
@@ -235,6 +236,7 @@ export const HandMarks = memo(function HandMarks({
       <FollowFrame people={people} />
       <DrawingNow
         hands={hands}
+        waiting={waitingHands}
         lately={lately.length === 0 ? null : <ChangedLately lately={lately} />}
         onStop={onStop}
         people={people.length === 0 ? null : <RoomFaces people={people} />}
@@ -668,6 +670,40 @@ const WAITING_FROM_PX = 120;
  * comes in from beside the design and waits there with its name, one under the other, until its
  * first write takes it to its screen.
  */
+/**
+ * Where a waiting pointer stands, in the world: beside the design's top right; under its bottom
+ * left where the stage has no room beside it; in the view's middle when it has no screen yet. The
+ * turn's own hand comes to the page it was asked about, just inside its corner.
+ */
+function waitingSpot(
+  s: DesignSessionState,
+  hand: DesignHand,
+  index: number,
+): { x: number; y: number; zoom: number } {
+  const boxes = s.screens.flatMap((screen) => screenBox(s, screen) ?? []);
+  const zoom = s.view.zoom;
+  const gap = (index * WAITING_GAP_PX) / zoom;
+  const asked =
+    s.doing?.conversation === hand.conversation && s.askedScreen !== null
+      ? screenBox(s, s.askedScreen)
+      : null;
+  if (asked) return { x: asked.x + 40 / zoom, y: asked.y + 40 / zoom, zoom };
+  const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
+  let x = (s.viewport.width / 2 - s.view.x) / zoom;
+  let y = (s.viewport.height / 3 - s.view.y) / zoom + gap;
+  if (boxes.length > 0) {
+    const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
+    if (beside <= furthest) {
+      x = beside;
+      y = Math.min(...boxes.map((box) => box.y)) + gap;
+    } else {
+      x = Math.min(...boxes.map((box) => box.x));
+      y = Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap;
+    }
+  }
+  return { x, y, zoom };
+}
+
 function WaitingPointer({
   hand,
   index,
@@ -682,30 +718,8 @@ function WaitingPointer({
   // Beside the design's top right; under its bottom left where the stage has no room beside it;
   // in the view's middle when it has no screen yet.
   const spot = useDesignSession((s) => {
-    const boxes = s.screens.flatMap((screen) => screenBox(s, screen) ?? []);
-    const zoom = s.view.zoom;
-    const gap = (index * WAITING_GAP_PX) / zoom;
-    // The turn's own hand comes to the page it was asked about, just inside its corner.
-    const asked =
-      s.doing?.conversation === hand.conversation && s.askedScreen !== null
-        ? screenBox(s, s.askedScreen)
-        : null;
-    if (asked)
-      return `${String(Math.round(asked.x + 40 / zoom))} ${String(Math.round(asked.y + 40 / zoom))} ${String(zoom)}`;
-    const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
-    let x = (s.viewport.width / 2 - s.view.x) / zoom;
-    let y = (s.viewport.height / 3 - s.view.y) / zoom + gap;
-    if (boxes.length > 0) {
-      const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
-      if (beside <= furthest) {
-        x = beside;
-        y = Math.min(...boxes.map((box) => box.y)) + gap;
-      } else {
-        x = Math.min(...boxes.map((box) => box.x));
-        y = Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap;
-      }
-    }
-    return `${String(Math.round(x))} ${String(Math.round(y))} ${String(zoom)}`;
+    const at = waitingSpot(s, hand, index);
+    return `${String(Math.round(at.x))} ${String(Math.round(at.y))} ${String(at.zoom)}`;
   });
   useEffect(() => {
     const motion = pointer.current;
@@ -938,13 +952,28 @@ function ChangedLately({ lately }: { readonly lately: ReturnType<typeof useChang
   ));
 }
 
-/** Everyone drawing now, each a press that follows them. */
+/** One face in the corner: a hand drawing a screen, or one waiting (`screen` null) at its spot. */
+interface Worker {
+  readonly key: string;
+  readonly hand: DesignHand;
+  readonly screen: string | null;
+  /** Its place among the waiting pointers; -1 while it draws. */
+  readonly index: number;
+}
+
+const whoKey = (hand: DesignHand): string => `${hand.by}\u0000${hand.of ?? ""}\u0000${hand.name}`;
+
+/**
+ * Everyone at work on the design now, each a press: a drawing hand's follows it, a waiting one's
+ * (a turn or subagent that has not written yet) goes to where its pointer waits.
+ */
 function DrawingNow({
   hands,
   lately,
   onStop,
   people,
   view,
+  waiting,
 }: {
   readonly hands: ReadonlyArray<PlacedHand>;
   /** Who else changed the design a moment ago, from its saves (`ChangedLately`). */
@@ -953,26 +982,46 @@ function DrawingNow({
   /** The people here, before the Mates: always shown, the way to each of them. */
   readonly people: ReactNode;
   readonly view: ReactNode;
+  /** Who is at work but has not written yet, each where its waiting pointer stands. */
+  readonly waiting: ReadonlyArray<DesignHand>;
 }) {
+  const store = useDesignSessionStore();
   const following = useDesignSession((s) => s.following);
   const follow = useDesignSession((s) => s.follow);
   const inset = useDesignSession((s) => s.insetRight);
   const nameOf = useDesignSession((s) => s.screenName);
-  // One face per who draws now (a Mate, each subagent), in view or not: it comes and goes with
-  // its hand, at the first screen it writes.
-  const writers = useMemo(() => {
-    const seen = new Map<string, PlacedHand>();
+  // Each who keeps the seat it first took, waiting or drawing: its first write never moves it.
+  const [seats] = useState(() => new Map<string, number>());
+  // One face per who at work now (a Mate, each subagent), in view or not: it comes and goes with
+  // its hand, at the first screen it writes, or where it waits until it writes.
+  const workers = useMemo(() => {
+    const seen = new Map<string, Worker>();
     for (const hand of hands) {
-      const key = `${hand.by}\u0000${hand.of ?? ""}\u0000${hand.name}`;
-      if (!seen.has(key)) seen.set(key, hand);
+      const key = whoKey(hand);
+      if (!seen.has(key)) seen.set(key, { key, hand, screen: hand.screen, index: -1 });
     }
-    return [...seen.values()];
-  }, [hands]);
+    waiting.forEach((hand, index) => {
+      const key = whoKey(hand);
+      if (!seen.has(key)) seen.set(key, { key, hand, screen: null, index });
+    });
+    for (const key of seen.keys()) if (!seats.has(key)) seats.set(key, seats.size);
+    return [...seen.values()].toSorted((a, b) => seats.get(a.key)! - seats.get(b.key)!);
+  }, [hands, seats, waiting]);
   // The canvas's one stop stands here while anyone draws, in view or not.
   const stop = onStop && hands.length > 0 ? <StopMenu hands={hands} onStop={onStop} /> : null;
-  const anyone = writers.length > 0 || people !== null || lately !== null || stop !== null;
+  const anyone = workers.length > 0 || people !== null || lately !== null || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
   if (!anyone && (view === null || view === undefined)) return null;
+  const goTo = (worker: Worker) => {
+    const state = store.getState();
+    const at = waitingSpot(state, worker.hand, worker.index);
+    const { viewport, insetLeft, insetRight } = state;
+    state.glideView({
+      x: (insetLeft + viewport.width - insetRight) / 2 - at.x * at.zoom,
+      y: viewport.height / 2 - at.y * at.zoom,
+      zoom: at.zoom,
+    });
+  };
   return (
     <div
       className="pointer-events-auto absolute top-3"
@@ -982,19 +1031,25 @@ function DrawingNow({
       <Toolbar aria-label="Who is here, and the view" size="stage">
         {lately}
         {people}
-        {writers.map((hand) => {
+        {workers.map((worker) => {
+          const { hand, screen } = worker;
           const face = readMateFace(hand.ofFace ?? hand.face);
-          const on = following === hand.id;
-          const where = nameOf(hand.screen);
+          const on = screen !== null && following === hand.id;
           return (
-            <Tooltip key={hand.id}>
+            <Tooltip key={worker.key}>
               <TooltipTrigger
                 render={
                   <Button
-                    aria-label={on ? `Stop following ${hand.name}` : `Follow ${hand.name}`}
-                    aria-pressed={on}
+                    aria-label={
+                      screen === null
+                        ? `Go to ${hand.name}`
+                        : on
+                          ? `Stop following ${hand.name}`
+                          : `Follow ${hand.name}`
+                    }
+                    aria-pressed={screen === null ? undefined : on}
                     data-pressed={on || undefined}
-                    onClick={() => follow(on ? null : hand.id)}
+                    onClick={() => (screen === null ? goTo(worker) : follow(on ? null : hand.id))}
                     size="icon-sm"
                     variant="ghost"
                   />
@@ -1003,12 +1058,12 @@ function DrawingNow({
                 <MateFace
                   shape={face?.shape}
                   size={20}
-                  state="working"
+                  state={screen === null ? "idle" : "working"}
                   tint={face?.tint ?? "sky"}
                 />
               </TooltipTrigger>
               <TooltipPopup side="bottom">
-                {handWho(hand)} · {where}
+                {handWho(hand)} · {screen === null ? "not drawing yet" : nameOf(screen)}
               </TooltipPopup>
             </Tooltip>
           );

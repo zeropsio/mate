@@ -1,9 +1,10 @@
 /**
- * What a person pointed at on a design's canvas, as the message carries it: above the composer's
- * words while it is written, on top of the sent message after. The reply's design card made small:
- * the top of its page on the canvas's ground, its name, the design's name quiet under it. Several
- * things of one page are that page once ("3 elements in Home"). A design with nothing drawn yet is
- * one quiet line; one that is gone, its name and the design's sign, never a broken frame.
+ * What a person pointed at on a design's canvas, as the message carries it: one line above the
+ * composer's words while it is written, the same line on top of the sent message after. Its page
+ * as a small sheet in its own shape, as a reply stands its pages, then what is pointed at in the
+ * canvas's words and the design's name, quiet. Several things of one page are that page once
+ * ("3 things in Home"). A design with nothing drawn yet, and one that is gone, have no sheet: the
+ * design's sign stands in its place.
  */
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
@@ -11,17 +12,17 @@ import { ShapesIcon, XIcon } from "lucide-react";
 import { useMemo } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
-import { cn } from "~/lib/utils";
 
 import { assetUrlOf, designScreens } from "./designFiles";
 import { usePointedDesign } from "./designData";
 import { newDesignOf, pointedPlace } from "./designPointing";
 import { ScreenPicture } from "./ScreenPicture";
+import { sheetShapeOf } from "../app/turnDesigns.logic";
 
-type ThingSize = "row" | "message";
+/** The small sheet's height: a line of the label's with air. */
+const SHEET_HEIGHT = 28;
 
 export function PointedThing(props: {
   readonly environmentId: Parameters<typeof usePointedDesign>[0];
@@ -29,8 +30,6 @@ export function PointedThing(props: {
   readonly label: string;
   /** The context's body, as its block carries it. */
   readonly body: string;
-  /** `row` above the composer's words, `message` on top of a sent one. */
-  readonly size: ThingSize;
   readonly onRemove?: (() => void) | undefined;
   readonly onOpen?: (() => void) | undefined;
 }) {
@@ -50,12 +49,11 @@ export function PointedThing(props: {
       onOpen={props.onOpen}
       onRemove={props.onRemove}
       design={design === null || file === null ? null : { ...design, file }}
-      size={props.size}
     />
   );
 }
 
-/** A pointed thing drawn: its page's top on the ground, or the quiet line of a new design. */
+/** A pointed thing drawn: its page's small sheet, or the design's sign, and its words. */
 export function PointedThingView(props: {
   readonly label: string;
   readonly designName: string;
@@ -67,78 +65,30 @@ export function PointedThingView(props: {
   } | null;
   /** A new design with nothing drawn yet. */
   readonly fresh: boolean;
-  readonly size: ThingSize;
   readonly onRemove?: (() => void) | undefined;
   readonly onOpen?: (() => void) | undefined;
 }) {
   const { design, designName } = props;
   const page = useMemo(() => {
     const text = design?.files.get(design.file)?.text;
-    return design === null || text === undefined
-      ? null
-      : {
-          text,
-          design: designScreens(design.files).page,
-          assetUrl: assetUrlOf(design.assets),
-        };
+    if (design === null || text === undefined) return null;
+    const shape = sheetShapeOf(text, design.file);
+    return {
+      text,
+      design: designScreens(design.files).page,
+      assetUrl: assetUrlOf(design.assets),
+      width: Math.round((SHEET_HEIGHT * shape.width) / shape.height),
+    };
   }, [design]);
-  const remove =
-    props.onRemove === undefined ? null : (
-      <Button
-        aria-label={`Take ${props.label} off the message`}
-        onClick={props.onRemove}
-        size="icon-xs"
-        variant="ghost"
-      >
-        <XIcon />
-      </Button>
-    );
-
-  // A new design has nothing to show: one quiet line, no box.
-  if (props.fresh && page === null) {
-    return (
-      <div className="flex items-center gap-1.5 text-muted-foreground" data-pointed-thing="new">
-        <ShapesIcon aria-hidden="true" className="size-3.5 shrink-0" />
-        <Text truncate variant="meta">{`New design: ${designName}`}</Text>
-        {remove}
-      </div>
-    );
-  }
-
-  const words = (
-    <span className="flex min-w-0 flex-col">
-      <Text truncate variant="heading">
-        {props.label}
-      </Text>
-      <Text truncate variant="meta">
-        {designName}
-      </Text>
-    </span>
-  );
-  // The canvas's own ground, as the reply's design card stands its pages on, the page running off
-  // its foot.
-  const stage = (
-    <Card
-      className={
-        props.size === "row"
-          ? "h-12 w-18 flex-none overflow-hidden"
-          : "h-30 w-48 flex-none overflow-hidden"
-      }
-      variant="well"
-    >
+  // A whole design pointed at is named once: its name is the label.
+  const label = props.fresh && props.label === designName ? "New design" : props.label;
+  const body = (
+    <span className="flex min-w-0 items-center gap-2">
       {page === null ? (
-        <span className="grid flex-1 place-items-center text-muted-foreground">
-          <ShapesIcon aria-hidden="true" className="size-4" />
-        </span>
+        <ShapesIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
       ) : (
-        <span
-          className={
-            props.size === "row"
-              ? "flex min-h-0 flex-1 px-1.5 pt-1.5"
-              : "flex min-h-0 flex-1 px-3 pt-3"
-          }
-        >
-          <PictureFrame className="min-h-0 flex-1" edge="off-foot" size="control">
+        <span className="flex flex-none" style={{ width: page.width, height: SHEET_HEIGHT }}>
+          <PictureFrame className="size-full" size="mark">
             <ScreenPicture
               assetUrl={page.assetUrl}
               className="size-full"
@@ -150,23 +100,20 @@ export function PointedThingView(props: {
           </PictureFrame>
         </span>
       )}
-    </Card>
-  );
-  const body = (
-    <span
-      className={cn(
-        "flex min-w-0 gap-2",
-        props.size === "row" ? "items-center" : "flex-col items-start",
+      <Text className="max-w-full min-w-12 shrink-0" truncate variant="heading">
+        {label}
+      </Text>
+      {props.label === designName && !props.fresh ? null : (
+        <Text className="min-w-0" truncate variant="meta">
+          {designName}
+        </Text>
       )}
-    >
-      {stage}
-      {words}
     </span>
   );
   return (
     <div
-      className="flex min-w-0 items-start gap-1"
-      data-pointed-thing={page === null ? "gone" : "page"}
+      className="flex min-w-0 items-center gap-1"
+      data-pointed-thing={page !== null ? "page" : props.fresh ? "new" : "gone"}
     >
       {props.onOpen === undefined ? (
         body
@@ -180,7 +127,16 @@ export function PointedThingView(props: {
           {body}
         </Button>
       )}
-      {remove}
+      {props.onRemove === undefined ? null : (
+        <Button
+          aria-label={`Take ${props.label} off the message`}
+          onClick={props.onRemove}
+          size="icon-xs"
+          variant="ghost"
+        >
+          <XIcon />
+        </Button>
+      )}
     </div>
   );
 }

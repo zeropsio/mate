@@ -109,6 +109,8 @@ export interface DesignRead {
   readonly assets: ReadonlyMap<string, DesignAssetEntry>;
   /** What two people changed at once, as the server last told it; null before any. */
   readonly clashes?: MateDesignRead["clashes"];
+  /** While `gone`: who deleted it, and what brings it back. */
+  readonly gone?: MateDesignRead["gone"];
   readonly write: (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer>;
   readonly putAsset: (file: File) => Promise<string>;
   /**
@@ -176,6 +178,7 @@ const NOT_READ = Atom.make<MateDesignRead>({
   files: new Map(),
   assets: new Map(),
   clashes: null,
+  gone: null,
 });
 const NO_ASSETS: ReadonlyMap<string, DesignAssetEntry> = new Map();
 /** Each asset the Mate sent, as loaded from one base: the same object while revision and url stand. */
@@ -503,9 +506,14 @@ export function useDesign(
           },
     [named, read.clashes],
   );
+  const gone = useMemo(
+    () => (read.gone === null ? null : { ...read.gone, by: named(read.gone.by) }),
+    [named, read.gone],
+  );
   return useMemo(
     () => ({
       state: read.state,
+      gone,
       files,
       assets,
       clashes,
@@ -535,6 +543,7 @@ export function useDesign(
       pages,
       putAsset,
       files,
+      gone,
       putFont,
       findFonts,
       takeFont,

@@ -111,3 +111,104 @@ export function readTransfer(transfer: DataTransfer | null): IncomingTransfer {
   }
   return { files: Array.from(transfer.files), words };
 }
+
+/** A picture's own size as the browser decodes it; null when it cannot say (a format it lacks). */
+export async function naturalSizeOf(
+  file: Blob,
+): Promise<{ readonly width: number; readonly height: number } | null> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const size = { width: bitmap.width, height: bitmap.height };
+    bitmap.close();
+    return size.width > 0 && size.height > 0 ? size : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a picture's own size is taken for when the browser cannot say it. */
+const UNKNOWN_PICTURE = { width: 400, height: 300 };
+
+/**
+ * The size a picture is put in at: the box drawn for it; else its own shape, no wider than the page
+ * it goes on (a size of 0 by 0 never stands).
+ */
+export function pictureSize(
+  natural: { readonly width: number; readonly height: number } | null,
+  page: number,
+  box?: { readonly width: number; readonly height: number },
+): { readonly width: number; readonly height: number } {
+  if (box && box.width >= 1 && box.height >= 1) {
+    return { width: Math.round(box.width), height: Math.round(box.height) };
+  }
+  const own = natural ?? UNKNOWN_PICTURE;
+  const scale = Math.min(1, Math.max(1, page) / own.width);
+  return {
+    width: Math.max(1, Math.round(own.width * scale)),
+    height: Math.max(1, Math.round(own.height * scale)),
+  };
+}
+
+/** A picture's element: its file, words from its name, its size, filling it as a cover. */
+export function pictureHtml(
+  src: string,
+  name: string,
+  size: { readonly width: number; readonly height: number },
+): string {
+  const words = name
+    .replace(/\.[^.]+$/u, "")
+    .replace(/[-_]+/gu, " ")
+    .trim();
+  const alt = (words === "image" ? "" : words).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return `<img src="${src}" alt="${alt}" class="block h-[${String(size.height)}px] w-[${String(size.width)}px] max-w-full object-cover" />`;
+}
+
+/**
+ * Where pictures picked with Picture go: into the frame selected, as its last; into the middle of
+ * the screen selected (of its first view's height); else held, for the next press to place.
+ */
+export type PictureAim =
+  | {
+      readonly kind: "into";
+      readonly screen: string;
+      readonly parent: NodeId;
+      readonly index: number;
+    }
+  | { readonly kind: "middle"; readonly at: Point }
+  | { readonly kind: "held" };
+
+export function aimPictures(input: {
+  readonly selection:
+    | { readonly kind: "nodes"; readonly screen: string; readonly nodes: ReadonlyArray<NodeId> }
+    | { readonly kind: "screens"; readonly screens: ReadonlyArray<string> }
+    | { readonly kind: "none" };
+  /** Whether an element takes things in (a frame, a section), and how many it holds. */
+  readonly holder: (screen: string, node: NodeId) => { readonly children: number } | null;
+  readonly screenBox: (screen: string) => {
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+}): PictureAim {
+  const { selection } = input;
+  if (selection.kind === "nodes" && selection.nodes.length === 1) {
+    const node = selection.nodes[0]!;
+    const holder = input.holder(selection.screen, node);
+    if (holder)
+      return { kind: "into", screen: selection.screen, parent: node, index: holder.children };
+  }
+  if (selection.kind === "screens" && selection.screens.length === 1) {
+    const box = input.screenBox(selection.screens[0]!);
+    if (box) {
+      return {
+        kind: "middle",
+        at: { x: box.x + box.width / 2, y: box.y + Math.min(box.height, FIRST_VIEW) / 2 },
+      };
+    }
+  }
+  return { kind: "held" };
+}
+
+/** The height of a page's first view, whose middle a picture put into the whole screen goes to. */
+const FIRST_VIEW = 900;

@@ -3,8 +3,18 @@
  * them, in place of the browser's pictures of the same screens.
  */
 import { designLookOf, screenWords } from "@t3tools/client-runtime/zerops/designLooks";
-import { designFileKind } from "@t3tools/shared/design/format";
+import {
+  MANIFEST_FILE,
+  desktopOf,
+  designFileKind,
+  deviceHeight,
+  leastHeight,
+  placeScreens,
+  readManifest,
+  versionOfFile,
+} from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
+import { readScreen } from "@t3tools/shared/design/tree";
 import { screenNameIn } from "../screenName";
 
 /** A screen's name as every surface says it: the design's one rule (`screenName.ts`). */
@@ -16,27 +26,41 @@ export function screenTitleOf(files: ReadonlyMap<string, DesignText>, screen: st
 export interface DrawnFile {
   readonly design: string;
   readonly file: string;
+  /** What the run did to it, where the server says: absent from a Mate before it did. */
+  readonly how?: "added" | "changed" | "removed";
 }
 
 /** A design's folder's own name: `app/design/checkout` is `checkout`. */
 const folderName = (path: string): string => path.replace(/\/+$/u, "").split("/").at(-1) ?? path;
 
-/** A design's screens a turn touched, in the order it first touched them. */
+/** What a turn touched of a design: its screens in the order it first touched them, and the rest. */
 export interface TurnDesign {
   readonly path: string;
   readonly name: string;
   readonly screens: ReadonlyArray<string>;
+  /** Its components the turn wrote (`parts/button.html`), as first written. */
+  readonly parts: ReadonlyArray<string>;
+  /** The turn wrote its theme: every page of it changed its look. */
+  readonly theme: boolean;
+  /** The files among them the turn brought, and those it took away, where the server says so. */
+  readonly added: ReadonlyArray<string>;
+  readonly removed: ReadonlyArray<string>;
   /** Those of them a call is writing this moment. */
   readonly writing: ReadonlyArray<string>;
 }
 
-/** The screen of `design` a written path names, or null: a path as a call wrote it, either root. */
-function screenIn(written: string, design: string): string | null {
+/** The file of `design` a written path names, or null: a path as a call wrote it, either root. */
+function fileIn(written: string, design: string): string | null {
   const folder = `${design.replace(/\/+$/u, "")}/`;
   const at = written.startsWith(folder) ? 0 : written.indexOf(`/${folder}`);
   if (at < 0) return null;
-  const file = written.slice(at === 0 ? folder.length : at + folder.length + 1);
-  return designFileKind(file) === "screen" ? file : null;
+  return written.slice(at === 0 ? folder.length : at + folder.length + 1);
+}
+
+/** The screen of `design` a written path names, or null. */
+function screenIn(written: string, design: string): string | null {
+  const file = fileIn(written, design);
+  return file !== null && designFileKind(file) === "screen" ? file : null;
 }
 
 /**
@@ -53,22 +77,38 @@ export function turnDesigns(input: {
   /** What the server saw its agent draw however it wrote it (`OutcomeModel.drew`), after `wrote`. */
   readonly drew?: ReadonlyArray<DrawnFile>;
 }): ReadonlyArray<TurnDesign> {
-  const found = new Map<string, string[]>();
-  const add = (path: string, screen: string) => {
-    const screens = found.get(path) ?? [];
-    if (!screens.includes(screen)) screens.push(screen);
-    found.set(path, screens);
+  const found = new Map<
+    string,
+    { screens: string[]; parts: string[]; theme: boolean; added: string[]; removed: string[] }
+  >();
+  const add = (path: string, file: string, how?: DrawnFile["how"]) => {
+    const kind = designFileKind(file);
+    if (kind !== "screen" && kind !== "part" && kind !== "theme") return;
+    const touched = found.get(path) ?? {
+      screens: [],
+      parts: [],
+      theme: false,
+      added: [],
+      removed: [],
+    };
+    if (how === "added" && !touched.added.includes(file)) touched.added.push(file);
+    if (how === "removed" && !touched.removed.includes(file)) touched.removed.push(file);
+    if (kind === "theme") touched.theme = true;
+    else {
+      const list = kind === "screen" ? touched.screens : touched.parts;
+      if (!list.includes(file)) list.push(file);
+    }
+    found.set(path, touched);
   };
   for (const written of input.wrote) {
     for (const design of input.designs) {
-      const screen = screenIn(written, design.path);
-      if (screen !== null) add(design.path, screen);
+      const file = fileIn(written, design.path);
+      if (file !== null) add(design.path, file);
     }
   }
   for (const drawn of input.drew ?? []) {
-    if (designFileKind(drawn.file) !== "screen") continue;
     for (const design of input.designs)
-      if (folderName(design.path) === drawn.design) add(design.path, drawn.file);
+      if (folderName(design.path) === drawn.design) add(design.path, drawn.file, drawn.how);
   }
   for (const address of input.looked) {
     const look = designLookOf(address);
@@ -76,11 +116,106 @@ export function turnDesigns(input: {
     if (input.designs.some((design) => design.path === look.design)) add(look.design, look.screen);
   }
   return input.designs.flatMap((design) => {
-    const screens = found.get(design.path);
-    if (screens === undefined) return [];
+    const touched = found.get(design.path);
+    if (touched === undefined) return [];
     const writing = (input.writing ?? []).flatMap((path) => screenIn(path, design.path) ?? []);
-    return [{ path: design.path, name: design.name, screens, writing }];
+    return [{ path: design.path, name: design.name, ...touched, writing }];
   });
+}
+
+/**
+ * A page's shape as a sheet shows it, wherever one stands (a reply, a message's aim, a review): its
+ * own width, and its height down to its device's fold (1440 → 900, 390 → 844), where a longer page
+ * is cut.
+ */
+export function sheetShapeOf(
+  text: string,
+  file: string,
+): { readonly width: number; readonly height: number; readonly cut: boolean } {
+  const head = readScreen(text).head;
+  const whole = leastHeight(head, file);
+  const fold = deviceHeight(head.width);
+  return { width: head.width, height: Math.min(whole, fold), cut: whole > fold * 1.05 };
+}
+
+/** Whether a screen has anything drawn in it yet: its body holds an element or a word. */
+export const hasDrawing = (text: string): boolean => {
+  const body = /<body[^>]*>([\s\S]*?)(?:<\/body>|$)/iu.exec(text)?.[1];
+  return body !== undefined && body.trim().length > 0;
+};
+
+/** A page of a design as a reply stands it: its file and its own size. */
+export interface DesignSheet {
+  readonly file: string;
+  readonly width: number;
+  /** Its sheet's height: the page's own, down to its device's fold (`sheetShapeOf`). */
+  readonly height: number;
+  /** The page is longer than its sheet shows. */
+  readonly cut: boolean;
+  /** The turn brought this page (`DrawnFile.how`). */
+  readonly added: boolean;
+}
+
+/** What a reply shows of one design. */
+export interface DesignSheets {
+  /** The pages, as they lie on the canvas: line by line, left to right. */
+  readonly sheets: ReadonlyArray<DesignSheet>;
+  /** The components the turn wrote that the design still holds. */
+  readonly parts: ReadonlyArray<string>;
+  /** What the turn wrote that the design no longer holds, by file. */
+  readonly gone: ReadonlyArray<string>;
+}
+
+const NO_SHEETS: DesignSheets = { sheets: [], parts: [], gone: [] };
+
+/**
+ * The pages of a design a turn's reply shows, from the design's files as they stand: the screens it
+ * touched, or every screen where it wrote the theme and no screen (a colour changed on all), in the
+ * canvas's own order (`placeScreens`), a phone's page after its desktop one and a version after its
+ * page. Empty while the files are read.
+ */
+export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignText>): DesignSheets {
+  if (files.size === 0) return NO_SHEETS;
+  // The canvas's own list: by file name, which `placeScreens` then lays.
+  const all = [...files.keys()]
+    .filter((file) => designFileKind(file) === "screen")
+    .toSorted((a, b) => a.localeCompare(b));
+  const heads = new Map(all.map((file) => [file, readScreen(files.get(file)!.text).head] as const));
+  const places = placeScreens({
+    screens: all.map((file) => ({ file, head: heads.get(file)! })),
+    manifest: readManifest(files.get(MANIFEST_FILE)?.text ?? null),
+    held: new Map(),
+  });
+  // A page the turn took away is gone for this reply, though a later turn made one of its name.
+  const stands = (file: string) => files.has(file) && !design.removed.includes(file);
+  const touched = design.screens.length === 0 && design.theme ? all : design.screens.filter(stands);
+  const present = new Set(all);
+  // A page that stands with another is read with it: its place is the other's.
+  const leadOf = (file: string): string => {
+    const desktop = desktopOf(file, present) ?? file;
+    return versionOfFile(desktop)?.base ?? desktop;
+  };
+  const at = (file: string) => places.get(file) ?? { x: 0, y: 0 };
+  const rank = (file: string): readonly [number, number, number, number] => {
+    const lead = present.has(leadOf(file)) ? leadOf(file) : file;
+    const desktop = desktopOf(file, present) ?? file;
+    return [at(lead).y, at(lead).x, versionOfFile(desktop)?.n ?? 1, desktop === file ? 0 : 1];
+  };
+  const ordered = touched.toSorted((a, b) => {
+    const [left, right] = [rank(a), rank(b)];
+    for (let index = 0; index < left.length; index++)
+      if (left[index] !== right[index]) return left[index]! - right[index]!;
+    return a.localeCompare(b);
+  });
+  return {
+    sheets: ordered.map((file) => ({
+      file,
+      ...sheetShapeOf(files.get(file)!.text, file),
+      added: design.added.includes(file),
+    })),
+    parts: design.parts.filter(stands),
+    gone: [...design.screens, ...design.parts].filter((file) => !stands(file)),
+  };
 }
 
 /** A step of a turn's work as the working card holds it: its state, and the files its calls write. */
@@ -114,8 +249,13 @@ export function writtenSoFar(steps: ReadonlyArray<WritingStep>): {
 export const isDesignPage = (page: string): boolean =>
   /\/api\/mate\/design\/(?:screen|sheet)(?:[?#]|$)/u.test(page);
 
-/** A path a call wrote that is a screen of some design: `…/design/<name>/<screen>.html`. */
-const DESIGN_SCREEN_PATH = /(?:^|\/)design\/[^/]+\/[^/]+\.html?$/u;
+/** A path a call wrote that a reply shows of some design: a screen, a component or its theme. */
+const DESIGN_SHOWN_PATH = /(?:^|\/)design\/[^/]+\/(?:(?:parts\/)?[^/]+\.html?|theme\.css)$/u;
+
+const showsOf = (file: string): boolean => {
+  const kind = designFileKind(file);
+  return kind === "screen" || kind === "part" || kind === "theme";
+};
 
 /**
  * Whether a turn touched a design at all, before the Mate's designs are read: its reply keeps room
@@ -126,8 +266,8 @@ export const touchesDesigns = (
   looked: ReadonlyArray<string>,
   drew: ReadonlyArray<DrawnFile> = [],
 ): boolean =>
-  wrote.some((path) => DESIGN_SCREEN_PATH.test(path)) ||
-  drew.some((drawn) => designFileKind(drawn.file) === "screen") ||
+  wrote.some((path) => DESIGN_SHOWN_PATH.test(path)) ||
+  drew.some((drawn) => showsOf(drawn.file)) ||
   looked.some((address) => designLookOf(address) !== null);
 
 /** A file of one of the Mate's designs, as a person names it. */
@@ -204,3 +344,100 @@ export function designsDrawnIn(
 
 /** A design's folder name as `designsDrawnIn` names it: `app/design/checkout` is `checkout`. */
 export const designFolderOf = (path: string): string => folderName(path);
+
+/** A desktop page as a sheet: what a row is laid by while its design is not read yet. */
+const DESKTOP_SHEET: DesignSheet = {
+  file: "",
+  width: 1440,
+  height: 900,
+  cut: false,
+  added: false,
+};
+/** Between two sheets of a line, and between two lines under their names, in px. */
+export const SHEET_GAP = 10;
+export const SHEET_LINE_GAP = 14;
+/** The room a sheet's name takes under it: the gap and its line. */
+export const NAME_ROOM = 26;
+/** The least room a sheet has for its name, however narrow its page: every sheet says what it is. */
+const NAME_LEAST = 64;
+/** Below this room the sheets are an index beside the canvas; from it they are the picture. */
+const NARROW_ROOM = 480;
+/** The most a line holds, the most lines, and the tallest a sheet stands, by room. */
+const LAID = {
+  wide: { across: 4, lines: 2, tallest: 320 },
+  narrow: { across: 3, lines: 2, tallest: 132 },
+} as const;
+
+/** A sheet laid in a line: its size, and the room it has with its name. */
+export interface LaidSheet {
+  readonly file: string;
+  readonly width: number;
+  readonly height: number;
+  /** Its page is longer than its sheet shows. */
+  readonly cut: boolean;
+  /** Its own room in the line: its width, or a name's where it is narrower. */
+  readonly room: number;
+  readonly added: boolean;
+}
+
+/** The sheets of a reply laid in `room` px. */
+export interface SheetLines {
+  readonly lines: ReadonlyArray<{
+    /** The line's floor: as high as its tallest sheet. */
+    readonly height: number;
+    readonly sheets: ReadonlyArray<LaidSheet>;
+  }>;
+  /** How many pages the last sheet shown stands for besides itself. */
+  readonly more: number;
+  /** Everything's height, names and gaps with it. */
+  readonly height: number;
+}
+
+/**
+ * A reply's sheets laid as photographs are: every sheet at one scale, whole to its fold, the
+ * lines filling the column's width edge to edge. One page stands large, two share the width, three
+ * or four stand in a line; more make a second line, and past two lines the last sheet stands for
+ * the rest. No sheet is taller than the room allows (a lone page never fills the screen), and a
+ * line of fewer sheets than the one over it keeps that one's scale. `sheets` given as a count are
+ * that many desktop pages: the room a reply holds before its design is read.
+ */
+export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: number): SheetLines {
+  const all =
+    typeof sheets === "number" ? Array.from({ length: sheets }, () => DESKTOP_SHEET) : sheets;
+  const laid = room < NARROW_ROOM ? LAID.narrow : LAID.wide;
+  const shown = all.slice(0, laid.across * laid.lines);
+  if (shown.length === 0 || room <= 0) return { lines: [], more: 0, height: 0 };
+  const lineCount = shown.length <= laid.across ? 1 : laid.lines;
+  const first = Math.ceil(shown.length / lineCount);
+  const split = lineCount === 1 ? [shown] : [shown.slice(0, first), shown.slice(first)];
+  const roomOf = (sheet: DesignSheet, scale: number) => Math.max(NAME_LEAST, sheet.width * scale);
+  const taken = (line: ReadonlyArray<DesignSheet>, scale: number) =>
+    line.reduce((sum, sheet) => sum + roomOf(sheet, scale), 0) + SHEET_GAP * (line.length - 1);
+  // The largest scale at which the fullest line fits: a sheet held to a name's room stops
+  // shrinking, so the scale is found, not solved.
+  let scale = laid.tallest / Math.max(...shown.map((sheet) => sheet.height));
+  for (const line of split) {
+    // Whole pixels, rounded down, in a room a pixel short: a line never runs past its edge.
+    for (let step = 0; step < 32 && taken(line, scale) > room - 1; step++) {
+      scale *= Math.min(0.99, room / taken(line, scale));
+    }
+  }
+  const lines = split.map((line) => {
+    const sized = line.map((sheet) => ({
+      file: sheet.file,
+      width: Math.floor(sheet.width * scale),
+      height: Math.floor(sheet.height * scale),
+      cut: sheet.cut,
+      room: Math.floor(roomOf(sheet, scale)),
+      added: sheet.added,
+    }));
+    return { height: Math.max(...sized.map((sheet) => sheet.height)), sheets: sized };
+  });
+  return {
+    lines,
+    more: all.length - shown.length,
+    height:
+      lines.reduce((sum, line) => sum + line.height + NAME_ROOM, 0) +
+      SHEET_LINE_GAP * (lines.length - 1),
+  };
+}

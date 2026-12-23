@@ -4,9 +4,19 @@
  */
 import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
 import { DiamondIcon, UnlinkIcon } from "lucide-react";
-import { Children, isValidElement, useRef, useState, type ReactNode } from "react";
+import {
+  Children,
+  createContext,
+  isValidElement,
+  use,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Button } from "~/components/ui/button";
+
+import { barRowOf, type BarRow } from "./bar.logic";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { colorFormatOf, formatColor, parseColor, typedColor } from "~/components/ui/color.logic";
 import { Input } from "~/components/ui/input";
@@ -57,6 +67,15 @@ export interface InspectorHands {
   readonly usesOf: (variable: string) => number;
 }
 
+/**
+ * The rows that stand on the selection's bar, while the inspector is drawn as that bar: a section
+ * then gives only its rows the bar names, side by side, and nothing else of itself. Null in the
+ * column.
+ */
+export const InspectorBarRows = createContext<ReadonlyArray<BarRow> | null>(null);
+/** Whether the inspector a host hands in is drawn as the selection's bar, not as the column. */
+export const InspectorOnBar = createContext(false);
+
 export function InspectorSection({
   title,
   actions,
@@ -67,6 +86,12 @@ export function InspectorSection({
   readonly actions?: ReactNode;
   readonly children?: ReactNode;
 }) {
+  const bar = use(InspectorBarRows);
+  if (bar !== null) {
+    // Only its rows the bar names: what else a section holds (a hint, a list, a press) is the
+    // column's.
+    return <span className="contents *:not-data-bar-row:hidden">{children}</span>;
+  }
   // A section that holds nothing yet (no fill, no stroke) is its title row alone.
   const empty = Children.toArray(children).length === 0;
   return (
@@ -95,13 +120,19 @@ export function InspectorRow({
   label,
   children,
   end,
+  bar: barId,
 }: {
   readonly label: string;
+  /** Its id in the bar's table (`bar.logic.ts`), where it also stands on the selection's bar. */
+  readonly bar?: string;
   readonly children: ReactNode;
   readonly end?: ReactNode;
 }) {
+  const bar = use(InspectorBarRows);
   const items = Children.toArray(children);
   const last = items.at(-1);
+  const onBar = bar === null ? undefined : barRowOf(bar, barId);
+  if (bar !== null && onBar === undefined) return null;
   // A press alone in its row stays where its controls start (Clip); beside others it takes the seat.
   const seated =
     end === undefined &&
@@ -109,6 +140,21 @@ export function InspectorRow({
     isValidElement(last) &&
     (last.type === IconPress || last.type === TogglePress || last.type === Menu);
   const controls = seated ? items.slice(0, -1) : items;
+  if (onBar !== undefined) {
+    return (
+      // On the bar a row is its controls alone, in the room the table gives it; its end press
+      // (a detach, a pin) is the column's.
+      <span
+        aria-label={label}
+        className="flex shrink-0 items-center gap-1.5"
+        data-bar-row
+        role="group"
+        style={{ width: onBar.width }}
+      >
+        {controls}
+      </span>
+    );
+  }
   return (
     <div className="grid min-h-7 grid-cols-[3.5rem_minmax(0,1fr)_1.5rem] items-center gap-x-1.5">
       <Text className="pe-0.5" truncate variant="meta">

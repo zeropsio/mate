@@ -34,6 +34,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import type { DesignSource } from "../source";
 import { ScreenPicture } from "./ScreenPicture";
 import { stylePageFiles } from "./designFiles";
+import { goneWords } from "./goneWords";
 import { StylePicker, type PickedStyle, type ProjectLook } from "./StylePicker";
 
 export type { DesignListView };
@@ -73,6 +74,10 @@ export interface DesignPanelViewProps {
   readonly fromApp?: boolean;
   /** The open design's canvas. */
   readonly canvas: ReactNode;
+  /** The person looking, by their Zerops user id: what they deleted says You. */
+  readonly personId?: string | null | undefined;
+  /** Makes the open design again what it was; answers why it could not, null once it is. */
+  readonly onBringBack?: ((id: string) => Promise<string | null>) | undefined;
   /** A colleague's design asked here before this Mate has it: said so until it is listed. */
   readonly onItsWay?: { readonly name: string; readonly from: string | null } | null | undefined;
   /** Moves a design found elsewhere into the project; answers why it could not, or null once there. */
@@ -554,6 +559,39 @@ function DesignCard(props: {
   );
 }
 
+/** In place of a design that does not stand: why, and the way on. */
+function NoDesign(props: {
+  /** It comes by itself. */
+  readonly waiting?: boolean;
+  readonly title: string;
+  readonly line: string;
+  /** Before the way to the list. */
+  readonly press?: ReactNode;
+  readonly onList: () => void;
+}) {
+  return (
+    <div className="flex flex-1 p-4">
+      <Card className="flex-1" size="md" variant="well">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          {props.waiting === true ? <Spinner aria-hidden size="md" /> : null}
+          <Text render={<h2 />} variant="headline">
+            {props.title}
+          </Text>
+          <Text render={<p />} variant="description">
+            {props.line}
+          </Text>
+          <div className="flex items-center gap-2">
+            {props.press}
+            <Button onClick={props.onList} size="sm" variant="secondary">
+              All designs
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 /** The asked design, not in this Mate yet: it opens here by itself once it arrives. */
 function OnItsWay(
   props: DesignPanelViewProps & {
@@ -562,24 +600,55 @@ function OnItsWay(
 ) {
   const { coming } = props;
   return (
-    <div className="flex flex-1 p-4">
-      <Card className="flex-1" size="md" variant="well">
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <Spinner aria-hidden size="md" />
-          <Text render={<h2 />} variant="headline">
-            {coming.name} is on its way
-          </Text>
-          <Text render={<p />} variant="description">
-            {coming.from === null
-              ? `It opens here as soon as it reaches ${props.mate}.`
-              : `It opens here as soon as ${coming.from}'s save reaches ${props.mate}.`}
-          </Text>
-          <Button onClick={() => props.onWayIn("list")} size="sm" variant="secondary">
-            All designs
-          </Button>
-        </div>
-      </Card>
-    </div>
+    <NoDesign
+      line={
+        coming.from === null
+          ? `It opens here as soon as it reaches ${props.mate}.`
+          : `It opens here as soon as ${coming.from}'s save reaches ${props.mate}.`
+      }
+      onList={() => props.onWayIn("list")}
+      title={`${coming.name} is on its way`}
+      waiting
+    />
+  );
+}
+
+/** A design deleted while it was open: by whom, and brought back whole from here. */
+function GoneDesign(props: DesignPanelViewProps & { readonly source: DesignSource }) {
+  const { onBringBack, source } = props;
+  const [going, setGoing] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const back = source.mayEdit ? (source.gone?.back ?? null) : null;
+  const words = goneWords(source.gone ?? null, props.personId ?? null);
+  const press =
+    back === null || onBringBack === undefined ? null : (
+      <Button
+        aria-busy={going}
+        disabled={going}
+        onClick={() => {
+          setGoing(true);
+          setFailure(null);
+          void onBringBack(back).then((why) => {
+            setGoing(false);
+            setFailure(why);
+          });
+        }}
+        size="sm"
+      >
+        {going ? <Spinner size="xs" /> : null}
+        Bring it back
+      </Button>
+    );
+  return (
+    <>
+      <NoDesign
+        line={press === null ? words.line : "Bringing it back returns all of it, for everyone."}
+        onList={() => props.onWayIn("list")}
+        press={press}
+        title={words.title}
+      />
+      {failure === null ? null : <Failure cause={failure} />}
+    </>
   );
 }
 
@@ -588,24 +657,14 @@ function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSourc
   const body =
     source.state === "reading" ? (
       <Loading label="The design" shape="room" />
-    ) : source.state === "gone" || source.state === "refused" ? (
-      <div className="flex flex-1 p-4">
-        <Card className="flex-1" size="md" variant="well">
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-            <Text render={<h2 />} variant="headline">
-              {source.state === "gone" ? "This design is gone" : "You can't open this design"}
-            </Text>
-            <Text render={<p />} variant="description">
-              {source.state === "gone"
-                ? "Somebody deleted or moved it."
-                : `Working with ${props.mate} opens it.`}
-            </Text>
-            <Button onClick={() => props.onWayIn("list")} size="sm" variant="secondary">
-              All designs
-            </Button>
-          </div>
-        </Card>
-      </div>
+    ) : source.state === "gone" ? (
+      <GoneDesign {...props} />
+    ) : source.state === "refused" ? (
+      <NoDesign
+        line={`Working with ${props.mate} opens it.`}
+        onList={() => props.onWayIn("list")}
+        title="You can't open this design"
+      />
     ) : (
       props.canvas
     );

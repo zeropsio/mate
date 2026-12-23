@@ -31,6 +31,11 @@ export const isTyping = (target: EventTarget | null) =>
 export const designRoomOf = (stage: HTMLElement): HTMLElement =>
   stage.closest<HTMLElement>('[data-right-panel-page="design"]') ?? stage;
 
+/** The canvas's stage of a session, where what reaches it from outside its hands is told. */
+export function stageOf(store: DesignSessionStore): HTMLElement | null {
+  return stages.get(store) ?? null;
+}
+
 /** Gives the canvas the keys. */
 export function focusCanvas(store: DesignSessionStore) {
   stages.get(store)?.focus({ preventScroll: true });

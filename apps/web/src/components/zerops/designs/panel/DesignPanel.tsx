@@ -553,6 +553,16 @@ export function DesignPanel(props: DesignPanelProps) {
   const restarting = useDesignMateRestarting(environmentId);
   const readPast = useReadPast(environmentId, path);
   const bringBack = useBringBack(environmentId, threadRef.threadId);
+  /** The open design made again what it was, or stood again after somebody deleted it. */
+  const bringOpenBack = async (id: string): Promise<string | null> => {
+    if (path === null) return null;
+    try {
+      await bringBack(path, id);
+      return null;
+    } catch (error) {
+      return failureWords(error, "It could not be brought back.");
+    }
+  };
   const takeFurther = async (at: string, step: DesignStep): Promise<string | null> => {
     try {
       if (step === "move") openDesign(await moveTo(at), name);
@@ -617,6 +627,8 @@ export function DesignPanel(props: DesignPanelProps) {
         <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
           <DesignPanelView
             looks={looks}
+            onBringBack={bringOpenBack}
+            personId={personId}
             canvas={
               source === null ? null : (
                 <div className="relative flex min-h-0 flex-1 flex-col">
@@ -652,14 +664,7 @@ export function DesignPanel(props: DesignPanelProps) {
                         ? drewSince(history.sittings, id, personId ?? null)
                         : []
                     }
-                    onBringBack={async (id) => {
-                      try {
-                        await bringBack(source.path, id);
-                        return null;
-                      } catch (error) {
-                        return failureWords(error, "It could not be brought back.");
-                      }
-                    }}
+                    onBringBack={bringOpenBack}
                     readPast={readPast}
                     screenFile={screenFile}
                     onPoint={point}

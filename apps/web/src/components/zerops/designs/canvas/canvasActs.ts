@@ -48,6 +48,7 @@ import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
 import { startCrop } from "../paint/pictureActs";
 import { openVectorise } from "../pictures/Vectorise";
 import { noteSpot, putNote } from "./putNote";
+import { pickPictures } from "./pickPictures";
 import { takeable, takeInComponent } from "../libraries/takeIn";
 import {
   openNotesAsk,
@@ -1668,6 +1669,15 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     },
   },
   {
+    // The computer's picker for pictures; picked, they go in as a dropped file does.
+    id: "picture",
+    name: "Picture",
+    group: "Edit",
+    keys: "⇧⌘K",
+    can: (session) => session.mayEdit && session.screens.length > 0,
+    run: (store) => pickPictures(store),
+  },
+  {
     id: "find",
     name: "Find a layer",
     group: "View",
@@ -1912,7 +1922,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     if (code === "Enter" && alt) return "play";
     if (code === "KeyY") return "redo";
     if (code === "KeyC" && alt) return "copy-style";
-    if (code === "KeyK") return alt ? "make-component" : "ask";
+    if (code === "KeyK") return alt ? "make-component" : shift ? "picture" : "ask";
     if (shift && code === "KeyH") return "hide";
     if (shift && code === "KeyL") return "lock";
     if (code === "KeyV" && alt) return "paste-style";

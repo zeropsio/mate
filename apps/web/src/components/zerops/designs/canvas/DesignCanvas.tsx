@@ -59,6 +59,7 @@ import { ScreenFrame } from "../frame/ScreenFrame";
 import { propertiesOpenPreference } from "../designPreferences";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
+import { InspectorOnBar } from "../inspector/InspectorParts";
 import { SelectionName } from "../layers/SelectionName";
 import { BringBackOffers } from "../people/BringBackOffers";
 import { SystemColumn } from "../system/SystemColumn";
@@ -797,6 +798,7 @@ function CanvasStage({
         }}
       >
         <BringBackOffers at="foot" />
+        <Brought />
         <Notice />
         {/* Under what comes and goes over it, so its presses never move. */}
         <VersionBar />
@@ -804,10 +806,11 @@ function CanvasStage({
         {open && selected && sheet === null && !propertiesShown ? (
           <div className="pointer-events-auto max-w-full animate-arrive motion-reduce:animate-none">
             <Toolbar aria-label="What is selected" data-canvas-chrome size="stage">
-              <span className="flex min-w-0 items-center gap-3 px-2">
+              <span className="flex max-w-44 min-w-0 items-center ps-2 pe-1">
                 <SelectionName />
-                <SheetValues onUp={() => setPropertiesOpen(true)} />
               </span>
+              {/* The column's own controls for this kind of thing, its first few. */}
+              <InspectorOnBar value>{inspector}</InspectorOnBar>
               {inspectorActs}
             </Toolbar>
           </div>
@@ -1001,12 +1004,37 @@ const NOTICE_MS = 6000;
 function Notice() {
   const notice = useDesignSession((s) => s.notice);
   const dismiss = useDesignSession((s) => s.dismissNotice);
+  return notice === null ? null : (
+    <NoticeCard key={notice.id} onRead={notice.working ? null : dismiss} working={notice.working}>
+      {notice.text}
+    </NoticeCard>
+  );
+}
+
+/** Somebody brought the design back; over what of the person's went with it, `BringBackOffers` says it. */
+function Brought() {
+  const brought = useDesignSession((s) => (s.offers.length === 0 ? s.brought : null));
+  const writing = useDesignSession((s) => s.editingText !== null);
+  const dismiss = useDesignSession((s) => s.dismissBrought);
+  return brought === null ? null : (
+    <NoticeCard key={brought} onRead={writing ? null : dismiss}>
+      {brought} What stood until now is in its history.
+    </NoticeCard>
+  );
+}
+
+function NoticeCard(props: {
+  /** Takes it away once it was up long enough to read; null: it stands. */
+  readonly onRead: (() => void) | null;
+  readonly working?: boolean | undefined;
+  readonly children: ReactNode;
+}) {
+  const { onRead } = props;
   useEffect(() => {
-    if (!notice || notice.working) return;
-    const timer = setTimeout(dismiss, NOTICE_MS);
+    if (onRead === null) return;
+    const timer = setTimeout(onRead, NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [notice, dismiss]);
-  if (!notice) return null;
+  }, [onRead]);
   return (
     <div
       className="pointer-events-auto max-w-120 animate-arrive motion-reduce:animate-none"
@@ -1015,8 +1043,8 @@ function Notice() {
     >
       <Card variant="float">
         <span className="flex items-center gap-2 px-3 py-2 text-caption whitespace-pre-line text-foreground">
-          {notice.working ? <Spinner /> : null}
-          {notice.text}
+          {props.working ? <Spinner /> : null}
+          {props.children}
         </span>
       </Card>
     </div>

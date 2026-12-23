@@ -4,26 +4,30 @@
  * design with its first screen in view. Only for a person who draws designs (the Labs switch).
  */
 import type { DesignText } from "@t3tools/shared/design/model";
-import { readScreen } from "@t3tools/shared/design/tree";
-import { EllipsisIcon, ShapesIcon } from "lucide-react";
+import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
+import { designFileKind } from "@t3tools/shared/design/format";
+import { readMateFace } from "@t3tools/shared/mateFaces";
+import { ChevronRightIcon, ComponentIcon, ShapesIcon } from "lucide-react";
 import {
   createContext,
   memo,
   use,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 
+import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
-import { ScrollArea } from "~/components/ui/scroll-area";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useDesignList, useDesignSource } from "../panel/designData";
@@ -33,45 +37,27 @@ import { useDesignReveal } from "../panel/designReveal";
 import { useDesignOn } from "../panel/useDesignOn";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import {
+  SHEET_LINE_GAP,
+  SHEET_GAP,
   designFolderOf,
+  hasDrawing,
+  laySheets,
   screenTitleOf,
+  sheetsOf,
   touchesDesigns,
   turnDesigns,
   writtenSoFar,
+  type DesignSheets,
   type DrawnFile,
   type TurnDesign,
 } from "./turnDesigns.logic";
+import { namedHover } from "../versions/namedInReply";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { TurnAppServiceContext, useTurnThread, type TurnThread } from "./turnThread";
 import { placeSlot } from "../../../chat/runSlotGeometry";
 import { followUpsOf } from "./turnFollowUps.logic";
 import { pointingContext } from "../panel/designPointing";
 import { useComposerHandleContext } from "~/composerHandleContext";
-
-/** At most this many pages stand on the stage; then how many more. */
-const STAGE_PAGES = 8;
-/** Below this width a page is a phone's or a tablet's. */
-const NARROW_PAGE = 900;
-/** A narrow page's width beside a desktop's, which is 1. */
-const NARROW_SHARE = 0.42;
-/** What the stage keeps free at its sides (`px-6`) and between two pages (`gap-5`), in px. */
-const STAGE_SIDES = 48;
-const STAGE_GAP = 20;
-/**
- * How wide a desktop's page stands: as wide as all of them have room for side by side, between a
- * width it can be read at, past which the stage scrolls sideways, and one it never outgrows (a narrow
- * page has its own, at which its words still read).
- */
-const DESKTOP_LEAST = 240;
-const DESKTOP_MOST = 440;
-const NARROW_MOST = 216;
-
-/** A page's width of `share`, of a stage of `count` pages whose shares come to `shares`. */
-const pageWidth = (share: number, shares: number, count: number): string => {
-  const most = share === NARROW_SHARE ? NARROW_MOST : DESKTOP_MOST;
-  const free = STAGE_SIDES + STAGE_GAP * (count - 1);
-  return `clamp(min(${String(DESKTOP_LEAST * share)}px, ${String(80 * share)}cqw), calc((100cqw - ${String(free)}px) * ${String(share / shares)}), ${String(most)}px)`;
-};
 
 /**
  * The Mate's designs and their files as a flow gives them, where they are not read from the Mate
@@ -80,6 +66,8 @@ const pageWidth = (share: number, shares: number, count: number): string => {
 export interface GivenDesigns {
   readonly designs: ReadonlyArray<{ readonly path: string; readonly name: string }>;
   readonly files: Readonly<Record<string, ReadonlyMap<string, DesignText>>>;
+  /** Who is on which of a design's files now, by design. */
+  readonly hands?: Readonly<Record<string, ReadonlyArray<SheetHand>>>;
 }
 const GivenDesignsContext = createContext<GivenDesigns | null>(null);
 
@@ -195,7 +183,7 @@ function TurnDesignRows(props: {
   );
   if (designs.length === 0) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-turn-designs>
+    <div className="flex min-w-0 flex-col gap-5" data-turn-designs>
       {designs.map((design) => (
         <DesignRow
           design={design}
@@ -205,6 +193,7 @@ function TurnDesignRows(props: {
           guide={list.state === "known" ? list.guide : null}
           key={design.path}
           threadRef={props.threadRef}
+          working={props.writing !== undefined}
         />
       ))}
     </div>
@@ -216,11 +205,14 @@ function DesignRow({
   threadRef,
   followUps,
   guide,
+  working,
 }: {
   readonly design: TurnDesign;
   readonly threadRef: TurnThread;
   readonly followUps: boolean;
   readonly guide: string | null;
+  /** Its turn is still at work: the hands on its pages show, and nothing is offered next. */
+  readonly working: boolean;
 }) {
   const given = use(GivenDesignsContext);
   const source = useDesignSource(threadRef.environmentId, design.path);
@@ -229,9 +221,22 @@ function DesignRow({
   const composer = useComposerHandleContext();
   const service = use(TurnAppServiceContext);
   const files = given?.files[design.path] ?? source?.files ?? NO_FILES;
+  const sheets = useMemo(() => sheetsOf(design, files), [design, files]);
+  const live = given?.hands?.[design.path] ?? source?.hands;
+  const hands = useMemo(
+    () =>
+      !working || live === undefined
+        ? NO_HANDS
+        : live.flatMap((hand) =>
+            hand.screen === null
+              ? []
+              : [{ id: hand.id, name: hand.name, face: hand.face, screen: hand.screen }],
+          ),
+    [live, working],
+  );
   // Only the person using this Mate asks it for more, from the composer they send it with.
   const next =
-    !followUps || door.kind !== "use"
+    !followUps || working || door.kind !== "use"
       ? NO_FOLLOW_UPS
       : followUpsOf({ design, files, service }).map((follow) => ({
           label: follow.label,
@@ -247,17 +252,25 @@ function DesignRow({
           },
         }));
   return (
-    <TurnDesignRow
-      followUps={next}
+    <DesignSheetsView
       assets={source?.assets ?? NO_ASSETS}
       files={files}
+      followUps={next}
+      hands={hands}
       library={source?.library}
       name={design.name}
-      onOpen={(screen) => {
+      pages={working ? undefined : design.screens.length}
+      working={working}
+      onMark={(file) =>
+        namedHover
+          .getState()
+          .hover(file === null ? null : { design: design.path, file, lines: null })
+      }
+      onOpen={(file) => {
         useRightPanelStore.getState().openDesign(threadRef, design.path, design.name);
-        useDesignReveal.getState().show({ design: design.path, file: screen, lines: null });
+        useDesignReveal.getState().show({ design: design.path, file, lines: null });
       }}
-      screens={design.screens}
+      sheets={sheets}
       writing={design.writing}
     />
   );
@@ -266,176 +279,333 @@ function DesignRow({
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
 const NO_FOLLOW_UPS: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }> = [];
 const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
+const NO_HANDS: ReadonlyArray<SheetHand> = [];
+const NONE_DRAWN: ReadonlySet<string> = new Set();
+const NO_SHEETS: DesignSheets["sheets"] = [];
+
+/** A hand on a page while its turn works: whose face stands by the page's name. */
+export interface SheetHand {
+  readonly id: string;
+  readonly name: string;
+  /** Its face as HQ records it (`readMateFace`). */
+  readonly face: string;
+  /** The file it is on. */
+  readonly screen: string | null;
+}
 
 /**
- * One design's card as a reply shows it: a piece of its canvas with the pages the turn drew as they
- * stand, each large under its name and running off the stage's foot, and under it one line with
- * the design's name and what comes next. It is as tall while it is read, drawn and done, and with
- * one page as with eight: past its room the stage scrolls sideways.
+ * What a reply shows of one design: the pages its turn touched as sheets on the reply's own
+ * ground, as they stand, in the canvas's order and at one scale (`laySheets`), each under its
+ * picture's name; a press shows the page on the canvas. Under them one quiet line: the design's
+ * name, the components the turn wrote, what it wrote that is gone, and what comes next. The row is
+ * as tall while it is read, drawn and done, with one page as with twenty.
  */
-export function TurnDesignRow(props: {
+export function DesignSheetsView(props: {
   readonly name: string;
-  readonly screens: ReadonlyArray<string>;
-  /** Those of them being written this moment: a spinner before the name says so. */
+  readonly sheets: DesignSheets;
+  /**
+   * How many pages the ended turn touched, which its row's height is said by before the design is
+   * read (`laySheets`); absent while the turn works, and where that is not known before.
+   */
+  readonly pages?: number | undefined;
+  /** Its turn is still at work: a page stands once there is something of it to show. */
+  readonly working?: boolean;
+  /** The pages being written this moment: a light passes over them. */
   readonly writing?: ReadonlyArray<string>;
+  /** Who is on which page while the turn works. */
+  readonly hands?: ReadonlyArray<SheetHand>;
   /** The design's files as they stand; empty while they are read. */
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, { readonly url: string }>;
   /** Its library, whose components its screens may use. */
   readonly library?: DesignLibrary | null | undefined;
   /**
-   * Opens the design with this screen in view; the design's own name opens it on the first.
-   * Absent: the screens stand as pictures.
+   * Shows this file on the canvas; null, the design itself. Absent: the sheets stand as pictures.
    */
-  readonly onOpen?: ((screen: string) => void) | undefined;
-  /** What comes next, at the end of the design's line: each puts its ask in the composer. */
+  readonly onOpen?: ((file: string | null) => void) | undefined;
+  /** The pointer rests on this page's sheet, or left it: the canvas beside it marks the page. */
+  readonly onMark?: ((file: string | null) => void) | undefined;
+  /** What comes next, at the line's end: each puts its ask in the composer. */
   readonly followUps?: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
 }) {
   const open = props.onOpen;
-  const { files } = props;
+  const { files, sheets } = props;
   const inputs = useMemo(() => designScreens(files), [files]);
   const assetUrl = useMemo(() => assetUrlOf(props.assets), [props.assets]);
   const library = useMemo(() => composeLibraryOf(props.library), [props.library]);
-  // While the design is read, every screen holds its place on the stage.
-  const shown = props.screens.filter((screen) => files.size === 0 || files.has(screen));
-  if (shown.length === 0) return null;
-  const pages = shown.slice(0, STAGE_PAGES).map((file) => {
-    const text = files.get(file)?.text;
-    const width = text === undefined ? null : readScreen(text).head.width;
-    return { file, text, share: (width ?? 1440) < NARROW_PAGE ? NARROW_SHARE : 1 };
-  });
-  const shares = pages.reduce((sum, page) => sum + page.share, 0);
-  const more = shown.length - pages.length;
+  const stage = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (element === null) return;
+    const measure = () => setRoom(element.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // Before the design is read a reply holds the room its pages will take, were they desktop
+  // pages: one come back to never grows under the reader for want of a picture.
+  // While the turn works a page stands as a sheet only once there is something of it to show:
+  // it has a first piece, and its picture has drawn. Until then its picture is drawn out of
+  // sight, and the working card's own line says who is on which page.
+  const working = props.working === true;
+  const [drawn, setDrawn] = useState<ReadonlySet<string>>(NONE_DRAWN);
+  const coming = useMemo(
+    () =>
+      working
+        ? sheets.sheets.filter(
+            (sheet) => !drawn.has(sheet.file) && hasDrawing(files.get(sheet.file)?.text ?? ""),
+          )
+        : NO_SHEETS,
+    [drawn, files, sheets.sheets, working],
+  );
+  const standing = useMemo(
+    () => (working ? sheets.sheets.filter((sheet) => drawn.has(sheet.file)) : sheets.sheets),
+    [drawn, sheets.sheets, working],
+  );
+  const laid = useMemo(
+    () =>
+      room === null ? null : laySheets(files.size === 0 ? (props.pages ?? 0) : standing, room),
+    [files.size, props.pages, room, standing],
+  );
+  const onDrawn = (file: string) =>
+    setDrawn((before) => (before.has(file) ? before : new Set([...before, file])));
+  // Its height glides only once it has stood: a reply drawn for the first time is there at once.
+  const [stood, setStood] = useState(false);
+  const known = laid !== null;
+  useEffect(() => {
+    if (known) setStood(true);
+  }, [known]);
+  const follows = props.followUps ?? NO_FOLLOW_UPS;
+  const last = laid?.lines.at(-1)?.sheets.at(-1)?.file;
   return (
-    <Card data-turn-design="">
-      <div className="@container h-72 overflow-hidden rounded-t-card bg-muted">
-        <ScrollArea hideScrollbars radius="none" scrollFade>
-          <div className="flex h-72 w-max min-w-full items-stretch justify-center gap-5 px-6 pt-4">
-            {pages.map(({ file, text, share }) => {
-              const title = screenTitleOf(files, file);
-              const writing = props.writing?.includes(file) === true;
-              const page = (
-                <span className="flex size-full flex-col items-stretch gap-2">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    {writing ? (
-                      <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
-                    ) : null}
-                    <Text className="min-w-0" truncate variant="meta">
-                      {title}
-                    </Text>
-                  </span>
-                  <PictureFrame className="min-h-0 flex-1" edge="off-foot" size="control">
-                    {text === undefined ? null : (
-                      <ScreenPicture
-                        assetUrl={assetUrl}
-                        className="size-full"
-                        design={inputs.page}
-                        fromTop
-                        library={library}
-                        text={text}
-                        title={title}
-                      />
-                    )}
-                  </PictureFrame>
-                </span>
-              );
-              return (
-                <span
-                  className="flex flex-none transition-[width] duration-300 ease-out-strong motion-reduce:transition-none"
-                  key={file}
-                  style={{ width: pageWidth(share, shares, pages.length) }}
-                >
-                  {open ? (
-                    <Button
-                      aria-label={`${title}${writing ? ", being written" : ""}: show it on the canvas`}
-                      className="min-w-0 flex-1 text-start"
-                      onClick={() => open(file)}
-                      variant="bare"
-                    >
-                      {page}
-                    </Button>
-                  ) : (
-                    page
-                  )}
-                </span>
-              );
-            })}
-            {more > 0 && open ? (
-              <Button
-                aria-label={`${props.name}: ${String(more)} more pages`}
-                className="mb-4 flex-none self-center"
-                onClick={() => open(shown[STAGE_PAGES]!)}
-                size="sm"
-                variant="secondary"
+    <div className="@container relative flex min-w-0 flex-col gap-2.5" data-turn-design="">
+      {coming.map((sheet) => (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute start-0 top-0 flex h-36 w-60 opacity-0"
+          key={sheet.file}
+        >
+          <SheetPicture
+            assetUrl={assetUrl}
+            cut={false}
+            design={inputs.page}
+            library={library}
+            onDrawn={() => onDrawn(sheet.file)}
+            rest={0}
+            text={files.get(sheet.file)?.text}
+            title=""
+            writing={false}
+          />
+        </span>
+      ))}
+      {/* As high as its pages need: a page that joins, and the turn's end, glide it there. */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-col overflow-hidden",
+          stood && "transition-[height] duration-300 ease-out-strong motion-reduce:transition-none",
+        )}
+        ref={stage}
+        style={{ gap: SHEET_LINE_GAP, height: laid?.height ?? 0 }}
+      >
+        {files.size === 0
+          ? null
+          : laid?.lines.map((line) => (
+              <div
+                className="flex flex-none items-end"
+                key={line.sheets[0]?.file}
+                style={{ gap: SHEET_GAP }}
               >
-                {more} more
-              </Button>
-            ) : null}
-          </div>
-        </ScrollArea>
+                {line.sheets.map((sheet) => {
+                  const text = files.get(sheet.file)?.text;
+                  const title = screenTitleOf(files, sheet.file);
+                  const writing = props.writing?.includes(sheet.file) === true;
+                  const hand = props.hands?.find((each) => each.screen === sheet.file);
+                  const face = hand === undefined ? undefined : readMateFace(hand.face);
+                  // Past two lines the last sheet stands for the rest: it opens the design.
+                  const rest = sheet.file === last ? laid.more : 0;
+                  const picture = (
+                    <SheetPicture
+                      assetUrl={assetUrl}
+                      cut={sheet.cut}
+                      design={inputs.page}
+                      library={library}
+                      onDrawn={() => onDrawn(sheet.file)}
+                      rest={rest}
+                      text={text}
+                      title={title}
+                      writing={writing}
+                    />
+                  );
+                  return (
+                    <span
+                      className="flex flex-none animate-zerops-appear flex-col gap-1.5 transition-[width] duration-300 ease-out-strong motion-reduce:transition-none"
+                      data-sheet={sheet.file}
+                      key={sheet.file}
+                      style={{ width: sheet.room }}
+                    >
+                      <span
+                        className="flex flex-none transition-[width,height] duration-300 ease-out-strong motion-reduce:transition-none"
+                        style={{ width: sheet.width, height: sheet.height }}
+                      >
+                        {open ? (
+                          <Button
+                            aria-label={
+                              rest > 0
+                                ? `${title} and ${String(rest)} more pages: open ${props.name}`
+                                : `${title}${writing ? ", being drawn" : ""}: show it on the canvas`
+                            }
+                            className="min-w-0 flex-1"
+                            onBlur={() => props.onMark?.(null)}
+                            onClick={() => open(rest > 0 ? null : sheet.file)}
+                            onFocus={() => props.onMark?.(sheet.file)}
+                            onPointerEnter={() => props.onMark?.(sheet.file)}
+                            onPointerLeave={() => props.onMark?.(null)}
+                            variant="bare"
+                          >
+                            {picture}
+                          </Button>
+                        ) : (
+                          picture
+                        )}
+                      </span>
+                      <span className="flex h-5 min-w-0 items-center gap-1">
+                        {hand === undefined ? null : (
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={<span className="flex flex-none animate-zerops-appear" />}
+                            >
+                              <MateFace
+                                shape={face?.shape}
+                                size={16}
+                                state="working"
+                                tint={face?.tint ?? "sky"}
+                              />
+                            </TooltipTrigger>
+                            <TooltipPopup>{hand.name} is drawing it</TooltipPopup>
+                          </Tooltip>
+                        )}
+                        <Text className="min-w-0" truncate variant="meta">
+                          {title}
+                        </Text>
+                        {sheet.added ? <Badge tone="info">New</Badge> : null}
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+            ))}
       </div>
-      <div className="@container flex min-h-12 min-w-0 items-center gap-2 border-t border-border/60 ps-4 pe-3">
-        {open ? (
-          <InlineButton
-            className="min-w-0"
-            onClick={() => open(shown[0]!)}
-            title={`Open ${props.name} in the Design tab`}
-            tone="plain"
+      {/* Beside each other where the column is wide; in a narrow one what comes next stands under
+          the names, on their edge. */}
+      <div className="flex min-w-0 flex-col gap-1 @lg:flex-row @lg:items-center @lg:gap-3">
+        <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          {open ? (
+            <InlineButton
+              className="min-w-0"
+              onClick={() => open(null)}
+              title={`Open ${props.name} in the Design tab`}
+              tone="plain"
+            >
+              {/* Apart from the name as a file chip's sign stands: 0.33em with the press's own gap. */}
+              <ShapesIcon aria-hidden="true" className="me-[0.2em] shrink-0" />
+              <span className="truncate">{props.name}</span>
+              {/* A place: the text's own ink and the way in after it. What comes next is quieter. */}
+              <ChevronRightIcon aria-hidden="true" className="shrink-0 text-muted-foreground" />
+            </InlineButton>
+          ) : (
+            <Text className="min-w-0" truncate variant="meta">
+              {props.name}
+            </Text>
+          )}
+          {sheets.parts.map((file) => (
+            <InlineButton
+              disabled={open === undefined}
+              key={file}
+              onClick={() => open?.(file)}
+              title={`${partName(file)}, a component of ${props.name}: show it on the canvas`}
+              tone="muted"
+            >
+              <ComponentIcon aria-hidden="true" className="me-[0.2em] shrink-0" />
+              {partName(file)}
+            </InlineButton>
+          ))}
+          {sheets.gone.map((file) => (
+            <Text key={file} variant="meta">
+              <span className="sr-only">No longer there: </span>
+              <s>{designFileKind(file) === "part" ? partName(file) : screenWords(file)}</s>
+            </Text>
+          ))}
+        </div>
+        {follows.length === 0 ? null : (
+          <span
+            className="-mx-2 flex min-w-0 flex-wrap items-center @lg:ms-auto @lg:flex-none"
+            data-design-follow-ups=""
           >
-            {/* Apart from the name as a file chip's sign stands: 0.33em with the press's own gap. */}
-            <ShapesIcon aria-hidden="true" className="me-[0.2em] shrink-0" />
-            <span className="truncate">{props.name}</span>
-          </InlineButton>
-        ) : (
-          <Text variant="label">{props.name}</Text>
-        )}
-        {props.followUps === undefined || props.followUps.length === 0 ? null : (
-          <FollowUps followUps={props.followUps} name={props.name} />
+            {follows.map((follow) => (
+              <Button key={follow.label} onClick={follow.onPress} size="xs" variant="ghost-aside">
+                {follow.label}
+              </Button>
+            ))}
+          </span>
         )}
       </div>
-    </Card>
+    </div>
   );
 }
 
 /**
- * What comes next, at the end of the design's line: every press where they fit on it (the row's
- * own width, `@xl`), else the first and the rest under the kit's ⋯, so the line never wraps.
+ * A sheet's picture in its frame: the page as it stands, the kit's waiting ground until it has
+ * drawn (a picture on its way, never an empty page), a light passing over it while it is written,
+ * and the count of the pages it stands for where it is the last of many.
  */
-function FollowUps(props: {
-  readonly name: string;
-  readonly followUps: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
+function SheetPicture(props: {
+  readonly text: string | undefined;
+  readonly title: string;
+  readonly cut: boolean;
+  readonly writing: boolean;
+  readonly rest: number;
+  readonly design: ComponentProps<typeof ScreenPicture>["design"];
+  readonly library: ComponentProps<typeof ScreenPicture>["library"];
+  readonly assetUrl: ComponentProps<typeof ScreenPicture>["assetUrl"];
+  /** Its picture shows. */
+  readonly onDrawn: () => void;
 }) {
-  const [first, ...rest] = props.followUps;
-  if (first === undefined) return null;
-  const press = (follow: { readonly label: string; readonly onPress: () => void }) => (
-    <Button key={follow.label} onClick={follow.onPress} size="sm" variant="outline">
-      {follow.label}
-    </Button>
-  );
+  const [drawn, setDrawn] = useState(false);
   return (
-    <div className="ms-auto flex flex-none items-center gap-1.5" data-design-follow-ups="">
-      <span className="hidden items-center gap-1.5 @xl:flex">{props.followUps.map(press)}</span>
-      <span className="flex items-center gap-1 @xl:hidden">
-        {press(first)}
-        {rest.length === 0 ? null : (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button aria-label={`More for ${props.name}`} size="icon-sm" variant="outline" />
-              }
-            >
-              <EllipsisIcon />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              {rest.map((follow) => (
-                <MenuItem key={follow.label} onClick={follow.onPress}>
-                  {follow.label}
-                </MenuItem>
-              ))}
-            </MenuPopup>
-          </Menu>
-        )}
-      </span>
-    </div>
+    <PictureFrame className="size-full" cut={props.cut} size="control" waiting={!drawn}>
+      {props.text === undefined ? null : (
+        <ScreenPicture
+          assetUrl={props.assetUrl}
+          className="size-full"
+          design={props.design}
+          eager
+          fromTop
+          library={props.library}
+          onDrawn={() => {
+            setDrawn(true);
+            props.onDrawn();
+          }}
+          text={props.text}
+          title={props.title}
+        />
+      )}
+      {props.writing && drawn ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 animate-skeleton bg-linear-to-r from-transparent via-background/45 to-transparent motion-reduce:hidden"
+        />
+      ) : null}
+      {props.rest === 0 ? null : (
+        <span className="absolute inset-0 grid place-items-center bg-background/80">
+          <Text variant="heading">+{props.rest}</Text>
+        </span>
+      )}
+    </PictureFrame>
   );
 }
+
+/** A component's name, by its file: `parts/button.html` is "button". */
+const partName = (file: string): string => file.replace(/^parts\//u, "").replace(/\.html?$/u, "");

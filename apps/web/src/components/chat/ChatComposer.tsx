@@ -3808,7 +3808,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       onRemove={() =>
                         removeComposerDraftTerminalContext(composerDraftTarget, pointedContext.id)
                       }
-                      size="row"
                     />
                   </div>
                 )}

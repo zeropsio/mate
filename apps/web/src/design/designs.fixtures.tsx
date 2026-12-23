@@ -243,6 +243,8 @@ export interface DesignsScene {
   readonly wayIn: DesignWayIn;
   /** The design open in the tab. */
   readonly open: string | null;
+  /** Set where somebody deleted the open design. */
+  readonly gone?: DesignSource["gone"];
   /** Where the open design stands, as its corner says it. */
   readonly standing: DesignStanding;
   /** What of it the canvas shows, held so; null: as it is, its history to look back in. */
@@ -314,7 +316,12 @@ function CheckoutCanvas({
 
 /** The menu's room, the conversation, and the Design tab beside it, at the owner's size. */
 export function DesignsSceneView(scene: DesignsScene) {
-  const open = scene.open === null ? null : OPEN_CHECKOUT;
+  const open: DesignSource | null =
+    scene.open === null
+      ? null
+      : scene.gone === undefined
+        ? OPEN_CHECKOUT
+        : { ...OPEN_CHECKOUT, state: "gone", gone: scene.gone };
   const past = scene.pastReads ? readPast : readNoPast;
   const surfaces: RightPanelSurface[] =
     scene.open === null
@@ -382,6 +389,7 @@ export function DesignsSceneView(scene: DesignsScene) {
               drawers={({ saved }) => (
                 <DesignDrawers by={saved?._tag === "saved" ? saved.by.map(drawerOf) : []} />
               )}
+              onBringBack={async () => "HQ did not answer: try again in a moment"}
               onMove={async () => null}
               onOpen={ignore}
               // A start is the Mate writing the design's first files, which no fixture does: it stays
@@ -649,6 +657,11 @@ export const designsScenes = {
     looking: { shows: "now", next: { state: SITTINGS[2]! } },
   }),
   "past-unread": scene({ ...base, open: CHECKOUT_PATH, pastReads: false }),
+  deleted: scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    gone: { called: "Checkout", by: [DREW.dana], back: SITTINGS[2]!.id },
+  }),
   "newer-than-draft": scene({
     ...base,
     open: CHECKOUT_PATH,

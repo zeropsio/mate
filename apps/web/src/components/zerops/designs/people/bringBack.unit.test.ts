@@ -76,6 +76,25 @@ it("PPL-BRINGBACK: A change of mine somebody else's stands in place of is offere
   expect(again.getState().offers).toEqual([]);
 });
 
+// witness: apps/web/src/components/zerops/designs/designSession.ts | set(offers.length === 0 ? { offers, brought: null } : { offers }); → set({ offers });
+it("PPL-BROUGHTBACK: Somebody bringing the design back to what it was is said to me by name for as long as something of mine that went with it is offered back, whatever else is said meanwhile, and goes once I answered; breaks: the page changes under the line I write and I am told only that my words did not stand", () => {
+  const [mine, stands] = [page("Mine", "RSVP"), page("Theirs", "RSVP")];
+  const store = session(page("Before", "RSVP"));
+  const ben = { kind: "person", id: "ben", name: "Ben" } as const;
+  const back = "2026-12-01T09:00:00.000Z";
+  const brought = { file: HOME, text: stands, revision: "b", by: "project", who: [ben], back };
+  store.getState().sync({ ...source(stands), files: new Map([[HOME, brought as DesignText]]) });
+  store.getState().offerBack({
+    who: "Ben",
+    what: "the words",
+    line: "Ben changed the words as you did, and theirs stands.",
+    change: { file: HOME, theirs: stands, mine },
+  });
+  expect(store.getState().brought).toMatch(/^Ben brought the design back as it was .+\.$/u);
+  store.getState().answerOffer(store.getState().offers[0]!.id, false);
+  expect(store.getState().brought).toBeNull();
+});
+
 // witness: apps/web/src/components/zerops/designs/designSession.ts | ? change.typing !== undefined && last.typing === change.typing → ? false
 it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, Undo takes all of it back in one step, and what somebody else changed meanwhile stays; breaks: taking back a sentence takes as many presses as I paused in it", () => {
   const between = "The garden is open from noon until the last lamp goes out by the gate";

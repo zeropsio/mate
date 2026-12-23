@@ -87,8 +87,6 @@ import { renderSkillInlineMarkdownChildren } from "./chat/SkillInlineText";
 import { usePanelDraws } from "./chat/conversationWatch";
 import { CHAT_FILE_TAG_CHIP_CLASS_NAME, FileTagChipContent } from "./chat/FileTagChip";
 import { linkedFilesPath } from "./chat/fileWrites.logic";
-import { DesignNamed } from "./zerops/designs/versions/DesignNamed";
-import { designPlaceOfPath } from "./zerops/designs/versions/namedInReply";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import {
@@ -2549,15 +2547,7 @@ function useChatMarkdownState({
           className={className}
         />
       );
-      // A design's screen or element a Mate names shows on its canvas.
-      const designPlace = designPlaceOfPath(filesPath, fileLinkMeta.line);
-      return designPlace === null || !threadRef ? (
-        link
-      ) : (
-        <DesignNamed environmentId={threadRef.environmentId} place={designPlace}>
-          {link}
-        </DesignNamed>
-      );
+      return link;
     },
     [
       canUseShellActions,
@@ -2934,20 +2924,21 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const labelled = !isMarkdownFileLinkLabel(label, fileLinkMeta);
     // A file of the Mate's design is its screen's name with the design's sign, which the words
     // before it may say already.
-    const chip = (
+    const chip = fileLinkChip(fileLinkMeta, copyMarkdown, props.className);
+    return (
       <DesignFileLink
+        line={fileLinkMeta.line}
         path={fileLinkMeta.filePath}
-        saidBefore={labelled ? label : wordsBefore(text, start)}
+        {...(labelled ? { words: children } : { saidBefore: wordsBefore(text, start) })}
       >
-        {fileLinkChip(fileLinkMeta, copyMarkdown, props.className)}
+        {labelled ? (
+          <span data-markdown-copy={copyMarkdown}>
+            {children} {chip}
+          </span>
+        ) : (
+          chip
+        )}
       </DesignFileLink>
-    );
-    return labelled ? (
-      <span data-markdown-copy={copyMarkdown}>
-        {children} {chip}
-      </span>
-    ) : (
-      chip
     );
   },
   code: function MarkdownCode({ node, children, className, ...props }) {
@@ -2962,6 +2953,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       if (fileLinkMeta) {
         return (
           <DesignFileLink
+            line={fileLinkMeta.line}
             path={fileLinkMeta.filePath}
             saidBefore={wordsBefore(text, node.position?.start.offset)}
           >

@@ -328,8 +328,6 @@ function SelectionMark() {
       {kind === "screens" && boxes.length === 1 && mayEdit && !screensBy ? (
         <HeightHandle box={shown} />
       ) : null}
-      {/* At rest the size is a quiet figure; it wears the selection's colour only while it changes. */}
-      <SizeLabel box={shown} quiet />
     </>
   );
 }
@@ -415,33 +413,22 @@ function Handles({ box }: { readonly box: Box }) {
 }
 
 /** A short line under a box, in the selection's colour. */
-function BoxLabel({
-  box,
-  children,
-  quiet = false,
-}: {
-  readonly box: Box;
-  readonly children: ReactNode;
-  /** A figure at rest: ink on the ground, never the selection's colour. */
-  readonly quiet?: boolean;
-}) {
+function BoxLabel({ box, children }: { readonly box: Box; readonly children: ReactNode }) {
   return (
     <div
       className="absolute top-0 left-0 -translate-x-1/2 pt-2"
       style={worldPoint(box.x + box.width / 2, box.y + box.height)}
     >
-      <span
-        className={`block rounded-mark px-1.5 py-px text-2xs font-medium whitespace-nowrap tabular-nums ${quiet ? "text-muted-foreground" : "bg-info text-stage-foreground"}`}
-      >
+      <span className="block rounded-mark bg-info px-1.5 py-px text-2xs font-medium whitespace-nowrap text-stage-foreground tabular-nums">
         {children}
       </span>
     </div>
   );
 }
 
-function SizeLabel({ box, quiet = false }: { readonly box: Box; readonly quiet?: boolean }) {
+function SizeLabel({ box }: { readonly box: Box }) {
   return (
-    <BoxLabel box={box} quiet={quiet}>
+    <BoxLabel box={box}>
       {Math.round(box.width)} × {Math.round(box.height)}
     </BoxLabel>
   );

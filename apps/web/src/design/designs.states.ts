@@ -19,6 +19,7 @@ export default {
     { id: "past", group: open, label: "Looked at as it was three hours ago" },
     { id: "past-reading", group: open, label: "The same, still being read: nothing is drawn" },
     { id: "past-unread", group: open, label: "Its past cannot be read: a pressed row says why" },
+    { id: "deleted", group: open, label: "A colleague deleted it while it was open here" },
     { id: "newer-than-draft", group: open, label: "Drawn on since its Draft went to review" },
     { id: "chip", group: open, label: "The Hero pointed at: a chip in the composer" },
     { id: "sent", group: open, label: "The message sent with its chip" },

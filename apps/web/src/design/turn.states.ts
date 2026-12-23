@@ -1,5 +1,6 @@
 const reply = "A reply that drew screens";
 const writes = "At work: ten writes, one row";
+const cases = "What a turn may draw";
 
 export default {
   title: "What a turn drew",
@@ -22,6 +23,8 @@ export default {
       group: reply,
       label: "Ending beside the design, the chat 460 wide: its answer's words arriving at the foot",
     },
+    { id: "reply-334", group: reply, label: "Beside the open design, the chat 334 wide" },
+    { id: "drawing-334", group: reply, label: "At work beside the open design, the chat 334 wide" },
     {
       id: "reply-460",
       group: reply,
@@ -38,6 +41,31 @@ export default {
       group: reply,
       label: "At work beside the open design: the Bag being written",
     },
+    { id: "three", group: cases, label: "Three desktop pages, the chat wide" },
+    { id: "three-drawing", group: cases, label: "Three desktop pages at work, a subagent on each" },
+    { id: "three-334", group: cases, label: "Three desktop pages beside the design, 334 wide" },
+    {
+      id: "three-334-drawing",
+      group: cases,
+      label: "Three desktop pages at work beside the design, 334 wide",
+    },
+    { id: "one", group: cases, label: "One page" },
+    { id: "one-334", group: cases, label: "One page, 334 wide" },
+    { id: "pair", group: cases, label: "A page and its phone's, and another page" },
+    { id: "pair-334", group: cases, label: "A page and its phone's, and another, 334 wide" },
+    { id: "six", group: cases, label: "Six pages, a phone's among them" },
+    { id: "six-334", group: cases, label: "Six pages, 334 wide: as many as fit and a count" },
+    { id: "twenty", group: cases, label: "Twenty pages: as many as fit and a count" },
+    { id: "twenty-334", group: cases, label: "Twenty pages, 334 wide" },
+    { id: "versions", group: cases, label: "Three versions of one page" },
+    { id: "worst", group: cases, label: "A page 9000 px long, a white one, a black one" },
+    {
+      id: "rest",
+      group: cases,
+      label: "One page changed, a component written, a page that is no longer there",
+    },
+    { id: "how", group: cases, label: "A page changed, a new one, and one taken away" },
+    { id: "theme", group: cases, label: "The theme alone written: every page changed its look" },
     { id: "write-1", group: writes, label: "Write 1 of 10: Home, being written" },
     { id: "write-2", group: writes, label: "Write 2 of 10: the Bag, being written" },
     { id: "write-3", group: writes, label: "Write 3 of 10: Home again, being written" },

@@ -139,7 +139,7 @@ export function TypeSection({
   return (
     <InspectorSection actions={<WordsFollowPress hands={hands} />} title="Type">
       <WordsFollowRow hands={hands} />
-      <InspectorRow label="Font">
+      <InspectorRow bar="type.font" label="Font">
         <FontSelect
           fonts={fonts}
           mayEdit={mayEdit}
@@ -170,7 +170,7 @@ export function TypeSection({
         />
       </InspectorRow>
       {/* A row of its own: a weight reads whole ("Regular"), a size's own name beside its Detach. */}
-      <InspectorRow label="Size">
+      <InspectorRow bar="type.size" label="Size">
         <NumberProp
           hands={hands}
           label={null}
@@ -205,7 +205,7 @@ export function TypeSection({
           }}
         />
       </InspectorRow>
-      <InspectorRow label="Align">
+      <InspectorRow bar="type.align" label="Align">
         <Choices
           choices={TEXT_ALIGNS}
           disabled={!mayEdit}
@@ -252,7 +252,7 @@ export function TypeSection({
           }
         />
       </InspectorRow>
-      <InspectorRow label="Colour">
+      <InspectorRow bar="type.colour" label="Colour">
         <ColorProp hands={hands} name="Text colour" property="color" />
       </InspectorRow>
       {contrast === null || contrast.passes ? null : (

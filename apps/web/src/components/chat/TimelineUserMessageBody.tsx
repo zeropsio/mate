@@ -158,7 +158,6 @@ function SentPointedThing({ context }: { readonly context: ParsedTerminalContext
       body={context.body}
       environmentId={environmentId}
       label={context.header}
-      size="message"
       {...(place === null ? {} : { onOpen: () => useDesignReveal.getState().show(place) })}
     />
   );

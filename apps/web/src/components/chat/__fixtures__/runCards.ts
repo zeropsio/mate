@@ -17,6 +17,12 @@ interface FixtureCard {
   readonly atWork?: true;
   readonly openerMessageId?: string;
   readonly agent?: string;
+  /** What its runs drew in the Mate's designs (`EngineRunCard.drew`). */
+  readonly drew?: ReadonlyArray<{
+    readonly design: string;
+    readonly file: string;
+    readonly how?: "added" | "changed" | "removed";
+  }>;
 }
 
 type RunCards = Readonly<Record<string, FixtureCard>>;
@@ -125,6 +131,12 @@ export function harnessRunCards(timeline: HarnessTimeline): RunCards {
     ...cards,
     [latest!]: {
       ...card,
+      // The card says what its runs drew, as the engine's own projection does (`drawnOver`).
+      drew: drew.map(({ design, file, how }) => ({
+        design,
+        file,
+        ...(how === undefined || how === "unknown" ? {} : { how }),
+      })),
       runs: card.runs.map((run, index) =>
         index === card.runs.length - 1 ? { ...run, summary: { ...run.summary, drew } } : run,
       ),
