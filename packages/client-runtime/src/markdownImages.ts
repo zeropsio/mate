@@ -88,6 +88,15 @@ function siteImageSource(source: string, ownOrigins: ReadonlyArray<string>): Mar
 }
 
 /**
+ * What a record says of the picture a text shows. The record names it as the text was written; the
+ * page's parser has percent-encoded the source since, and the path is that source decoded.
+ */
+export const toldOfPicture = <A extends { readonly target: string }>(
+  told: ReadonlyArray<A> | null | undefined,
+  { source, path }: { readonly source: string; readonly path: string },
+): A | undefined => told?.find(({ target }) => target === source || target === path);
+
+/**
  * Classifies a markdown image or video source by where its bytes must be loaded from.
  * Filesystem paths belong to the environment host and must never reach a
  * browser or native image component without first becoming a signed asset URL.

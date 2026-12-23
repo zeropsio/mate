@@ -43,7 +43,10 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
+import {
+  classifyMarkdownImageSource,
+  toldOfPicture,
+} from "@t3tools/client-runtime/markdown-images";
 import { isWorkspaceFilmPreviewPath } from "@t3tools/shared/filePreview";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -1652,8 +1655,8 @@ interface MarkdownWorkspaceFile {
 
 /** Locally authored pictures demand their bytes through the account image projection. */
 function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly path: string }) {
-  const { reading, source, url } = props;
-  const told = use(MarkdownPictureSizesContext)?.find(({ target }) => target === source);
+  const { reading, url } = props;
+  const told = toldOfPicture(use(MarkdownPictureSizesContext), props);
   const size = useMateImageSize(told === undefined ? url : undefined);
   const room = useImageRoom(
     props.path,

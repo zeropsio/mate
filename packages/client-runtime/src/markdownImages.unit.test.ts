@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { classifyMarkdownImageSource } from "./markdownImages.ts";
+import { classifyMarkdownImageSource, toldOfPicture } from "./markdownImages.ts";
 
 const own = ["https://mate.example.test", "https://mate-server.example.test/base"];
 
@@ -23,4 +23,16 @@ it("MI-FOREIGN: A picture on another site is Remote, named by its host, while on
     { _tag: "Direct", uri: "https://mate-server.example.test/base/api/assets/x" },
     { _tag: "Direct", uri: "data:image/png;base64,AAAA" },
   ]);
+});
+
+// witness: packages/client-runtime/src/markdownImages.ts | target === source || target === path → target === source
+it("MI-TOLD: A picture's size is found by the name its answer wrote, a kept shot's id or a path with accents and spaces; breaks: the page asks its Mate for a size the record holds, the conversation out of sight until it comes", () => {
+  const told = [{ target: "shot-3" }, { target: "/tmp/úvodní strana.png" }];
+  const path = "/tmp/%C3%BAvodn%C3%AD%20strana.png";
+  const source = classifyMarkdownImageSource(path);
+  expect([
+    toldOfPicture(told, { source: "shot-3", path: "/var/www/shot-3" }),
+    source._tag === "WorkspaceFile" && toldOfPicture(told, { source: path, path: source.path }),
+    toldOfPicture(told, { source: "/tmp/other.png", path: "/tmp/other.png" }),
+  ]).toEqual([told[0], told[1], undefined]);
 });
