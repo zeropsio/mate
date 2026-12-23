@@ -402,8 +402,8 @@ it("CM18: A turn interrupted under a paused run ends its task's attempt as pause
   ).toBe("failed");
 });
 
-// witness: apps/server/src/zerops/crew/crewMachines.ts | if (input.reviews === "under-way") return "readers"; → if (input.reviews === "under-way" && !input.leadReviews) return "readers";
-it("CM-REVIEWORDER: In every landing mode a built piece's linked review comes before the lead's verdict and before the person's Accept; where no lead reviews, the reviewer's verdict moves it and with none it waits for the person; breaks: the person accepts a piece whose review never starts, or the lead lands it before its reviewer looks", () => {
+// witness: apps/server/src/zerops/crew/crewMachines.ts | if (input.leadReviews && input.leadAccepted) return "person"; → if (input.leadReviews && input.leadAccepted && input.reviews !== "under-way") return "person";
+it("CM-REVIEWORDER: In every landing mode a built piece's linked review comes before the lead's verdict and before the person's Accept, a piece the lead accepted needs neither again when its landing merges once more, and where no lead reviews, the reviewer's verdict moves it and with none it waits for the person; breaks: the person accepts a piece whose review never starts, or an accepted piece falls back to review when another lands first and nobody is told", () => {
   // Landing person and check: no lead review. Landing lead: the lead reviews, once per attempt.
   const modes = [
     { landing: "person", leadReviews: false, leadAccepted: false },
@@ -427,6 +427,6 @@ it("CM-REVIEWORDER: In every landing mode a built piece's linked review comes be
     ["person", "person", "readers", "accept", "reject"],
     ["check", "person", "readers", "accept", "reject"],
     ["lead", "lead", "readers", "lead", "lead"],
-    ["lead, accepted", "person", "readers", "person", "person"],
+    ["lead, accepted", "person", "person", "person", "person"],
   ]);
 });

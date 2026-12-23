@@ -372,7 +372,8 @@ export type LinkedReviews = "none" | "under-way" | "accepted" | "rejected";
 /**
  * A built piece's review, one table for every landing mode. A passed check goes to `review` while
  * it waits for a reviewer (`readers`) or the lead (`lead`, landing `lead` only), else to `ready`.
- * In review, its linked reviews come first and the lead after them; where no lead reviews, their
+ * In review, its linked reviews come first and the lead after them; a lead that accepted without
+ * them decided for good, so a landing that merges again asks nobody. Where no lead reviews, their
  * verdict moves it (`accept` to ready, `reject` back to its builder), and with no verdict it waits
  * for the person (`person`). So the person's Accept never comes before its review.
  */
@@ -383,13 +384,14 @@ export const builtPieceReview = (input: {
   readonly leadAccepted: boolean;
   readonly reviews: LinkedReviews;
 }): "readers" | "lead" | "person" | "accept" | "reject" => {
+  if (input.leadReviews && input.leadAccepted) return "person";
   if (input.reviews === "under-way") return "readers";
-  if (input.leadReviews && !input.leadAccepted) return "lead";
+  if (input.leadReviews) return "lead";
   switch (input.reviews) {
     case "accepted":
-      return input.leadReviews ? "person" : "accept";
+      return "accept";
     case "rejected":
-      return input.leadReviews ? "person" : "reject";
+      return "reject";
     case "none":
       return "person";
   }
