@@ -167,6 +167,8 @@ const WALK_KINDS = new Set(["add", "change", "colour", "type", "remove"]);
 export type FromFrame =
   /** The runtime is up and has drawn its first page. */
   | { readonly kind: "ready" }
+  /** The page is whole: loaded, its fonts in, every picture it draws come or failed. */
+  | { readonly kind: "whole" }
   /** A change is drawn, its styles built: what is measured now is the new text's. */
   | { readonly kind: "drawn"; readonly version: number }
   /** The page's content height changed: a screen without a height in its viewport follows it. */
@@ -273,6 +275,8 @@ export function readFrameMessage(data: unknown): FromFrame | null {
   switch (message.kind) {
     case "ready":
       return { kind: "ready" };
+    case "whole":
+      return { kind: "whole" };
     case "typed":
       return typeof message.html === "string" && isNumber(message.laid)
         ? {

@@ -20,6 +20,8 @@ import { desktopOf } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { createRoot } from "react-dom/client";
 
+import { prefersReducedMotion } from "./lib/reducedMotion";
+
 import { DesignCanvas } from "./components/zerops/designs/canvas/DesignCanvas";
 import { HandedFrames } from "./components/zerops/designs/frame/ScreenFrame";
 import {
@@ -146,8 +148,10 @@ if (handed && views && root) {
     });
     aim();
   };
-  // How much of the nearest page stays in the window, at least, however far a swipe goes.
+  // How much of the nearest page stays in the window, at least, however far a swipe goes: on a
+  // phone half the window each way (a smaller page whole), else a hand's width.
   const KEPT = 96;
+  const phone = window.matchMedia("(pointer: coarse), (max-width: 640px)");
   /** The view moved back just enough that a page stands in the window; null where one does. */
   const heldView = (state: ReturnType<DesignSessionStore["getState"]>): CanvasView | null => {
     const { view, viewport } = state;
@@ -166,27 +170,49 @@ if (handed && views && root) {
       ];
     });
     if (boxes.length === 0) return null;
-    const keep = Math.min(KEPT, viewport.width / 3, viewport.height / 3);
-    const moves = boxes.map((box) => ({
-      x:
-        box.right < keep
-          ? keep - box.right
-          : box.left > viewport.width - keep
-            ? viewport.width - keep - box.left
-            : 0,
-      y:
-        box.bottom < keep
-          ? keep - box.bottom
-          : box.top > viewport.height - keep
-            ? viewport.height - keep - box.top
-            : 0,
-    }));
+    const moves = boxes.map((box) => {
+      const across = phone.matches
+        ? Math.min(viewport.width / 2, box.right - box.left)
+        : Math.min(KEPT, viewport.width / 3);
+      const down = phone.matches
+        ? Math.min(viewport.height / 2, box.bottom - box.top)
+        : Math.min(KEPT, viewport.height / 3);
+      return {
+        x:
+          box.right < across
+            ? across - box.right
+            : box.left > viewport.width - across
+              ? viewport.width - across - box.left
+              : 0,
+        y:
+          box.bottom < down
+            ? down - box.bottom
+            : box.top > viewport.height - down
+              ? viewport.height - down - box.top
+              : 0,
+      };
+    });
     const least = moves.toSorted((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0]!;
     if (least.x === 0 && least.y === 0) return null;
     return { ...view, x: view.x + least.x, y: view.y + least.y };
   };
   // What index.html shows until the canvas stands: the design's name and its screens' pictures.
-  const stands = () => document.getElementById("design-opening")?.remove();
+  // It goes once the canvas has faded in under it: never a frame of the bare ground between, nor
+  // of the two half seen.
+  const stands = () => {
+    const opening = document.getElementById("design-opening");
+    const canvas = document.querySelector('[role="application"]');
+    if (!opening) return;
+    if (!canvas || prefersReducedMotion()) return opening.remove();
+    const faded = (event: TransitionEvent) => {
+      if (event.propertyName !== "opacity" || !canvas.contains(event.target as Node)) return;
+      document.removeEventListener("transitionend", faded);
+      document.removeEventListener("transitioncancel", faded);
+      opening.remove();
+    };
+    document.addEventListener("transitionend", faded);
+    document.addEventListener("transitioncancel", faded);
+  };
   // The session is made here and handed to the canvas, so its view is this one's to aim: a canvas
   // with a session of its own aims its opening itself.
   const session = createDesignSession(source, {

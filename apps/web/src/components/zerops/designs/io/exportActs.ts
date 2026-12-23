@@ -708,12 +708,18 @@ export async function siteOf(store: DesignSessionStore): Promise<{
   };
 }
 
+/** How many pixels across a screen's picture in its folder is: a phone's page, sharp on a phone. */
+const PICTURE_WIDTH = 780;
+
 /**
- * A screen's picture for its folder: the page whole at half its size, as WebP where the browser
- * makes one (a tenth of a PNG's weight for a page with a photograph; a link takes 20 MiB).
+ * A screen's picture for its folder: the page whole, PICTURE_WIDTH pixels across (a phone's page
+ * at twice its size, which a phone shows sharp; a desktop's at about half of its), as WebP where
+ * the browser makes one (a tenth of a PNG's weight for a page with a photograph; a link takes 20
+ * MiB).
  */
 async function screenPicture(drawn: Drawn): Promise<NonNullable<SiteScreen["picture"]>> {
-  const picture = await rasterize(drawn, 0.5, "image/webp", 0.86);
+  const scale = Math.min(2, Math.max(0.5, PICTURE_WIDTH / Math.max(1, drawn.width)));
+  const picture = await rasterize(drawn, scale, "image/webp", 0.8);
   return {
     bytes: new Uint8Array(await picture.arrayBuffer()),
     extension: picture.type === "image/webp" ? "webp" : "png",

@@ -1905,6 +1905,29 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   window.addEventListener("load", () => queueMeasure());
   post({ kind: "ready" });
   queueMeasure();
+  // Whole: once the page has loaded, its fonts are in and every picture it draws has come or
+  // failed, an <img> and a CSS ground alike. The canvas holds a page's picture over it until then.
+  const whole = async () => {
+    // Laid out first, so every face the words ask for is asked for.
+    void document.body?.offsetHeight;
+    await document.fonts.ready;
+    const grounds = new Set<string>();
+    for (const element of document.querySelectorAll("*"))
+      for (const found of getComputedStyle(element).backgroundImage.matchAll(/url\("([^"]+)"\)/gu))
+        grounds.add(found[1]!);
+    await Promise.allSettled([
+      ...Array.from(document.images, (image) => image.decode()),
+      ...[...grounds].map((url) => {
+        const picture = new Image();
+        picture.src = url;
+        return picture.decode();
+      }),
+    ]);
+    await document.fonts.ready;
+    post({ kind: "whole" });
+  };
+  if (document.readyState === "complete") void whole();
+  else window.addEventListener("load", () => void whole(), { once: true });
 }
 
 /** The runtime as a page's script. */

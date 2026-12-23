@@ -95,35 +95,18 @@ export const ScreenFrame = memo(function ScreenFrame({
   const store = useDesignSessionStore();
   const handed = use(HandedFrames);
   const sharesOrigin = handed !== null;
-  // A design handed on: the page's picture stands over its frame until the frame is whole, its
-  // fonts in and every picture decoded (a file that never comes holds it WHOLE_WAIT_MS at most),
-  // so a finished page never shows unfinished on its way in.
+  // A design handed on: the page's picture stands over its frame until the frame's runtime says it
+  // is whole (`whole`: its fonts in, every picture it draws come or failed), WHOLE_WAIT_MS at most,
+  // so a finished page never shows unfinished on its way in. At a link the frame has no origin of
+  // ours to look into: only its own word can tell. The picture keeps the height the design was
+  // handed on with, whatever a fallback face makes of the page meanwhile.
   const picture = handed?.pictures.get(screen) ?? null;
   const [whole, setWhole] = useState(picture === null);
+  const [pictureHeight] = useState(height);
   useEffect(() => {
-    const frame = frameRef.current;
-    if (whole || !frame) return;
-    let done = false;
-    const settle = () => {
-      if (!done) setWhole(true);
-      done = true;
-    };
-    const timer = setTimeout(settle, WHOLE_WAIT_MS);
-    const onLoad = () => {
-      const page = frame.contentDocument;
-      if (!page) return settle();
-      // Whole once each has come or failed: a picture that will not decode holds nothing back.
-      const pictures = [...page.images].map((image) => image.decode());
-      void Promise.allSettled([page.fonts.ready, ...pictures]).then(settle);
-    };
-    frame.addEventListener("load", onLoad);
-    const page = frame.contentDocument;
-    if (page?.URL === "about:srcdoc" && page.readyState === "complete") onLoad();
-    return () => {
-      done = true;
-      clearTimeout(timer);
-      frame.removeEventListener("load", onLoad);
-    };
+    if (whole) return;
+    const timer = setTimeout(() => setWhole(true), WHOLE_WAIT_MS);
+    return () => clearTimeout(timer);
   }, [whole]);
   const frameRef = useRef<HTMLIFrameElement>(null);
   // The page is loaded once; every later text goes to the runtime.
@@ -375,6 +358,9 @@ export const ScreenFrame = memo(function ScreenFrame({
           for (const item of backlog) post(item);
           break;
         }
+        case "whole":
+          setWhole(true);
+          break;
         case "drawn":
           store.getState().setDrawn(screen);
           break;
@@ -482,10 +468,11 @@ export const ScreenFrame = memo(function ScreenFrame({
         <img
           alt=""
           aria-hidden
-          className="pointer-events-none absolute top-0 left-0 block"
+          // Its own size, never the base rule's share of a parent of no width.
+          className="pointer-events-none absolute top-0 left-0 block max-w-none"
           draggable={false}
           src={picture}
-          style={at}
+          style={{ ...at, height: pictureHeight }}
         />
       )}
     </>
