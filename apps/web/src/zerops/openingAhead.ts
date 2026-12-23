@@ -16,19 +16,23 @@
  */
 import { browserTransportFetch } from "@t3tools/client-runtime/data/browserFetch";
 import {
+  addressAhead,
   keptOwner,
   openHqStreamAhead,
   releaseHqStreamAhead,
+  type HolderSaid,
   type HqAheadPage,
 } from "@t3tools/client-runtime/data/hqStreamAhead";
 import { askPersonAhead, withPersonAhead } from "@t3tools/client-runtime/data/personAhead";
 import { DEFAULT_ZEROPS_API_BASE } from "@t3tools/client-runtime/zerops/apiBase";
+import { addressNames } from "@t3tools/client-runtime/zerops/addressNames";
 import type { ZeropsSessionClient } from "@zerops/session/session.client";
 import type { SessionView } from "@zerops/session/session.model";
 
 import { organizationInPath } from "../appShell/bell.logic";
 import { appPathOf } from "../basePath";
 import { APP_VERSION } from "../branding";
+import { isElectron } from "../env";
 import { isHostedStaticApp } from "../hostedPairing";
 import { tabStorage } from "./tabSelection";
 import { makeZeropsHqClient } from "./zeropsHqClient";
@@ -46,18 +50,24 @@ export const zeropsApiBase = () =>
 const lasts = (view: SessionView): boolean =>
   Date.parse(view.expiresAt) - Date.now() > SESSION_LEFT_MS;
 
-/** Begins the page's opening; called once, by the boot entry. */
-export function beginOpening(): void {
+/** The page as its address opens it. */
+function pageOpening(): HqAheadPage {
   const pathname = appPathOf(window.location.pathname);
-  const opening: HqAheadPage = {
+  return {
     hqOrigin: import.meta.env.VITE_HQ_ORIGIN ?? "",
     storage: tabStorage,
     pathname,
     addressed: organizationInPath(pathname),
+    names: addressNames(pathname),
     appVersion: APP_VERSION,
     hosted: isHostedStaticApp(),
     clientBuild: import.meta.env.APP_BUILD,
   };
+}
+
+/** Begins the page's opening; called once, by the boot entry. */
+export function beginOpening(): void {
+  const opening = pageOpening();
   const owner = keptOwner(tabStorage);
   if (owner !== null) openHqStreamAhead(opening, owner, null);
 
@@ -91,4 +101,67 @@ export function pageZeropsHqClient(): ZeropsSessionClient {
 /** How the app reaches Zerops: its first read of the person takes the boot entry's answer. */
 export function pageZeropsFetch(): typeof browserTransportFetch {
   return withPersonAhead(zeropsApiBase(), browserTransportFetch);
+}
+
+/** How long the page waits to hear which organization holds the address, before it goes on without. */
+const HOLDER_MS = 5_000;
+
+/** Which organization holds what the page's address names, as HQ is asked it once. */
+export interface AddressHolder {
+  /** Whether the page waits for it: false while the organization the browser kept may hold it. */
+  readonly waits: () => boolean;
+  /** Settles when the page has to wait; never when the kept organization holds it. */
+  readonly begun: Promise<void>;
+  /** The organization, once `begun`: `null` when HQ found none, refused or did not say in time. */
+  readonly found: Promise<string | null>;
+}
+
+/**
+ * Asks which of the organizations of `userId` holds what the page's address names; `null` for an
+ * address that names nothing or its organization itself. It goes on with what the boot entry asked,
+ * and asks HQ's door where that asked nothing (a sign-in on this page) or HQ said the organization
+ * the browser kept does not hold it. The connection that door opens is the one the app then takes.
+ */
+export function addressHolder(
+  userId: string,
+  access: () => Promise<{ readonly token: string; readonly expiresAt: string }>,
+): AddressHolder | null {
+  const opening = pageOpening();
+  if (isElectron || opening.addressed !== null || opening.names === null) return null;
+  const intime = (orgId: Promise<string | null>) =>
+    Promise.race([
+      // No access or no answer names nobody: the client's own sign-in says what failed.
+      orgId.then(
+        (holder) => holder,
+        () => null,
+      ),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), HOLDER_MS)),
+    ]);
+  const byDoor = async (elsewhere: boolean): Promise<HolderSaid> => {
+    const { token, expiresAt } = await access();
+    // What was asked before gave no organization: nothing of it is taken.
+    releaseHqStreamAhead(userId);
+    openHqStreamAhead({ ...opening, elsewhere }, userId, { accessToken: token, expiresAt });
+    const asked = addressAhead(userId);
+    return asked?.kind === "door" ? asked.said : "unsaid";
+  };
+  /** A door that did not say is asked once more, with the sign-in as it stands now. */
+  const holderOf = async (elsewhere: boolean, first: Promise<HolderSaid>) => {
+    let said = await first;
+    if (said === "unsaid") said = await byDoor(elsewhere);
+    return said === "unsaid" ? null : said.orgId;
+  };
+  openHqStreamAhead(opening, userId, null);
+  const asked = addressAhead(userId);
+  if (asked?.kind === "kept")
+    return {
+      waits: asked.elsewhere,
+      begun: asked.foundElsewhere,
+      found: asked.foundElsewhere.then(() => intime(holderOf(true, byDoor(true)))),
+    };
+  return {
+    waits: () => true,
+    begun: Promise.resolve(),
+    found: intime(holderOf(false, asked === null ? byDoor(false) : asked.said)),
+  };
 }

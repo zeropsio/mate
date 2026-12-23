@@ -20,6 +20,11 @@
  * connection fails or nobody takes it, the client opens its own and says what went wrong there. A
  * session nobody took is ended at HQ. Nothing here is written to the browser's storage.
  *
+ * An address may name something another of the person's organizations holds (`AddressNames`). HQ says
+ * so: its door opens the organization that holds it, and a socket opened with a kept session hears
+ * that its own does not (`addressAhead`). The app then shows that organization
+ * (`apps/web/src/zerops/openingAhead.ts`, `addressHolder`).
+ *
  * The same opening asks the ticket of the Mate a reload of a conversation opens, with the same
  * session, and opens that Mate's socket at the address the app's attempt will dial
  * (`mateTicketAhead.ts`).
@@ -40,6 +45,7 @@ import {
   type ZeropsMembershipRow,
   type ZeropsOrganizationAhead,
 } from "../../zerops/accountScope.ts";
+import type { AddressNames } from "../../zerops/hq/addressNames.ts";
 import {
   hearStructureSocket,
   NAVIGATION_SCOPE,
@@ -84,12 +90,22 @@ export interface HqStreamAhead {
   readonly release: () => void;
 }
 
+/** HQ's connection opened with a kept session, whose organization may not be the address's. */
+export interface HqKeptStreamAhead extends HqStreamAhead {
+  /** Whether HQ said that the session's organization does not hold what the address names. */
+  readonly elsewhere: () => boolean;
+  /** Settles when HQ says so; never when it holds it or HQ cannot say. */
+  readonly foundElsewhere: Promise<void>;
+}
+
 /** A kept session with less than this left is not presented (`KEPT_SESSION_LEAD_MS`). */
 const SESSION_LEAD_MS = 15 * 60_000;
 /** How long a stream nobody took stays open: an app that shows no organization never takes it. */
 const UNTAKEN_MS = 15_000;
 /** How long HQ's door may take, as for the client's own sign-in. */
 const DOOR_MS = 45_000;
+/** The door's refusal of a person of several organizations who named none (`organisation_required`). */
+const DOOR_CHOOSES = 409;
 const OWNER_KEY = "zerops-mate.zerops-session-owner.v1";
 const SELECTION_KEY = "zerops-mate.zerops-selection.v1";
 const HQ_SESSIONS_KEY = "hq-sessions.v1";
@@ -119,6 +135,14 @@ const addressOf = (hqOrigin: string) => hqOrigin.trim().replace(/\/+$/u, "");
 /** The person the stored sign-in names; `null` when none is kept. */
 export const keptOwner = (storage: Kept): string | null => text(record(storage, OWNER_KEY)?.userId);
 
+/** The person's memberships as this browser kept them; `null` when it kept none. */
+function keptMemberships(storage: Kept, userId: string) {
+  const person = record(storage, accountKey(userId, PERSON_KEY));
+  return person?.id === userId && Array.isArray(person.clientUserList)
+    ? activeZeropsMemberships(person.clientUserList as ReadonlyArray<ZeropsMembershipRow>)
+    : null;
+}
+
 /** The organization the page of `userId` shows, as far as the browser knows it. */
 export function organizationAhead(
   storage: Kept,
@@ -126,14 +150,9 @@ export function organizationAhead(
   /** The organization the page's address names. */
   addressed: string | null,
 ): ZeropsOrganizationAhead {
-  const person = record(storage, accountKey(userId, PERSON_KEY));
-  const memberships =
-    person?.id === userId && Array.isArray(person.clientUserList)
-      ? activeZeropsMemberships(person.clientUserList as ReadonlyArray<ZeropsMembershipRow>)
-      : null;
   const selection = record(storage, `${SELECTION_KEY}:${encodeURIComponent(userId)}`);
   const own = selection?.userId === userId ? selection : null;
-  return zeropsOrganizationAhead(memberships, {
+  return zeropsOrganizationAhead(keptMemberships(storage, userId), {
     preferredClientId: addressed,
     stored: { clientId: text(own?.clientId), clientUserId: text(own?.clientUserId) },
   });
@@ -162,8 +181,28 @@ export interface StreamAheadHost {
   readonly setTimeout: (run: () => void, ms: number) => unknown;
 }
 
+/** HQ's one frame about the address: false when the session's organization does not hold it. */
+const saysElsewhere = (data: string): boolean => {
+  // The frame is a few words; what the scopes say is not read twice.
+  if (data.length > 100) return false;
+  try {
+    const frame = JSON.parse(data) as { readonly type?: unknown; readonly held?: unknown };
+    return frame.type === "address" && frame.held === false;
+  } catch {
+    return false;
+  }
+};
+
 /** HQ's socket opened with `session`; what it says before anyone listens waits, in order. */
-function openStream(address: string, session: string, host: StreamAheadHost) {
+function openStream(
+  address: string,
+  session: string,
+  host: StreamAheadHost,
+  names: AddressNames | null,
+) {
+  let elsewhere = false;
+  let sayElsewhere = () => {};
+  const foundElsewhere = new Promise<void>((resolve) => (sayElsewhere = resolve));
   const before: Array<(on: StructureSocketHandlers) => void> = [];
   let listener: StructureSocketHandlers | null = null;
   const tell = (event: (on: StructureSocketHandlers) => void) => {
@@ -171,11 +210,17 @@ function openStream(address: string, session: string, host: StreamAheadHost) {
     else event(listener);
   };
   let lost = false;
-  const { url, protocols } = openingBySession(address, session, [NAVIGATION_SCOPE]);
+  const { url, protocols } = openingBySession(address, session, [NAVIGATION_SCOPE], names);
   const socket = host.openSocket(url, protocols);
   hearStructureSocket(socket, {
     open: () => tell((on) => on.open()),
-    message: (data) => tell((on) => on.message(data)),
+    message: (data) => {
+      if (names !== null && saysElsewhere(data)) {
+        elsewhere = true;
+        sayElsewhere();
+      }
+      tell((on) => on.message(data));
+    },
     close: (code) => {
       // HQ's own codes start at 4000 and are an answer the client reads, a refused session among them.
       lost = code < 4000;
@@ -184,6 +229,8 @@ function openStream(address: string, session: string, host: StreamAheadHost) {
   });
   return {
     session,
+    elsewhere: () => elsewhere,
+    foundElsewhere,
     lost: () => lost,
     drop: () => {
       // What HQ sent and nobody will read is let go with the socket.
@@ -209,8 +256,9 @@ export function makeHqStreamAhead(
   address: string,
   session: string,
   host: StreamAheadHost,
-): HqStreamAhead {
-  const stream = openStream(address, session, host);
+  names: AddressNames | null = null,
+): HqKeptStreamAhead {
+  const stream = openStream(address, session, host, names);
   let taken = false;
   const release = () => {
     if (taken) return;
@@ -221,6 +269,8 @@ export function makeHqStreamAhead(
   host.setTimeout(release, UNTAKEN_MS);
   return {
     release,
+    elsewhere: stream.elsewhere,
+    foundElsewhere: stream.foundElsewhere,
     take: (held, on) => {
       if (taken) return null;
       taken = true;
@@ -232,13 +282,18 @@ export function makeHqStreamAhead(
 }
 
 /**
- * The stream of the HQ at `address`, opened with the session `door` answers. A session its client
- * never entered with is ended at HQ when the stream is given up, also one that comes after that.
+ * The stream of the HQ at `address`, opened with the session `door` answers, or the one the browser
+ * keeps for the organization it names. A session its client never entered with is ended at HQ when
+ * the stream is given up, also one that comes after that.
  */
 export function makeHqDoorAhead(
   address: string,
   door: Promise<DoorAhead | null>,
-  host: StreamAheadHost & { readonly endSession: (session: string) => void },
+  host: StreamAheadHost & {
+    readonly endSession: (session: string) => void;
+    /** The session the browser keeps for that organization, which its client holds ahead of any. */
+    readonly keptSession: (orgId: string) => string | null;
+  },
 ): HqStreamAhead {
   let stream: HqStreamAhead | null = null;
   let answered: DoorAhead | null = null;
@@ -260,7 +315,9 @@ export function makeHqDoorAhead(
     answered = answer;
     if (answer === null) return;
     if (given) return end();
-    stream = makeHqStreamAhead(address, answer.session, host);
+    const kept = host.keptSession(answer.orgId);
+    if (kept !== null) end();
+    stream = makeHqStreamAhead(address, kept ?? answer.session, host);
     host.setTimeout(release, UNTAKEN_MS);
   });
   return {
@@ -290,7 +347,26 @@ interface OpenedAhead {
   readonly userId: string;
   readonly orgId: string | null;
   readonly stream: HqStreamAhead;
+  /** What HQ says of the address the page opened at; `null` where it was not asked. */
+  readonly named: AddressAhead | null;
 }
+
+/**
+ * The organization HQ's door opened, `null` when none of the person's alone holds what the address
+ * names; `"unsaid"` when the door did not say: it was not reached, or the sign-in had just ended.
+ */
+export type HolderSaid = { readonly orgId: string | null } | "unsaid";
+
+/** What HQ says of the organization that holds what the page's address names. */
+export type AddressAhead =
+  /** Its door opens that organization. */
+  | { readonly kind: "door"; readonly said: Promise<HolderSaid> }
+  /** The socket of the organization the browser kept says when that one does not hold it. */
+  | {
+      readonly kind: "kept";
+      readonly elsewhere: () => boolean;
+      readonly foundElsewhere: Promise<void>;
+    };
 
 /**
  * Where the page keeps its one connection ahead: `null` once the app asked and found none, after
@@ -309,6 +385,10 @@ export interface HqAheadPage {
   readonly pathname: string;
   /** The organization that path names. */
   readonly addressed: string | null;
+  /** What that path names where it names no organization. */
+  readonly names: AddressNames | null;
+  /** HQ said the organization the browser kept does not hold it: only its door says which does. */
+  readonly elsewhere?: boolean | undefined;
   readonly appVersion: string;
   readonly hosted: boolean;
   /** The build the door is told. */
@@ -335,8 +415,13 @@ export function openHqStreamAhead(
     releaseHqStreamAhead(page.__mateHqStreamAhead.userId);
   }
   const { storage } = opening;
-  const wanted = organizationAhead(storage, userId, opening.addressed);
-  if (wanted.kind === "choose") return;
+  // A person of one organization has nothing to find: the address names a thing of that one or none.
+  const names = keptMemberships(storage, userId)?.length === 1 ? null : opening.names;
+  const wanted: ZeropsOrganizationAhead =
+    opening.elsewhere === true
+      ? { kind: "choose" }
+      : organizationAhead(storage, userId, opening.addressed);
+  if (wanted.kind === "choose" && names === null) return;
   const orgId = wanted.kind === "named" ? wanted.orgId : null;
   const host: StreamAheadHost = {
     openSocket: (url, protocols) => new WebSocket(url, protocols),
@@ -365,16 +450,19 @@ export function openHqStreamAhead(
   const kept = orgId === null ? null : keptHqSession(storage, address, userId, orgId, Date.now());
   if (orgId !== null && kept !== null) {
     askTicket({ orgId, session: kept });
+    const stream = makeHqStreamAhead(address, kept, host, names);
     page.__mateHqStreamAhead = {
       address,
       userId,
       orgId,
-      stream: makeHqStreamAhead(address, kept, host),
+      stream,
+      named: names === null ? null : { kind: "kept", ...stream },
     };
     return;
   }
   if (access === null) return;
   // A refusal or a failure is the client's own sign-in's to hear: it asks again.
+  let chooses = false;
   const door = fetch(`${address}/api/door`, {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
@@ -382,24 +470,47 @@ export function openHqStreamAhead(
       accessToken: access.accessToken,
       expiresAt: access.expiresAt,
       ...(orgId === null ? {} : { orgId }),
+      ...(names === null ? {} : { names }),
       ...(opening.clientBuild === undefined ? {} : { clientBuild: opening.clientBuild }),
     }),
     signal: AbortSignal.timeout(DOOR_MS),
   })
-    .then((response) => (response.ok ? (response.json() as Promise<DoorAhead>) : null))
+    .then((response) => {
+      chooses = response.status === DOOR_CHOOSES;
+      return response.ok ? (response.json() as Promise<DoorAhead>) : null;
+    })
     .then(
       (answer) => answer,
       () => null,
     );
+  const keptSession = (holder: string) =>
+    keptHqSession(storage, address, userId, holder, Date.now());
   const stream = makeHqDoorAhead(address, door, {
     ...host,
+    keptSession,
     endSession: (session) =>
       endIssuedSession({ url: `${address}/api/session`, method: "DELETE", token: session }),
   });
-  const mine: OpenedAhead = { address, userId, orgId, stream };
+  const mine: OpenedAhead = {
+    address,
+    userId,
+    // Asked with names, the door may open another organization than the one it was asked for.
+    orgId: names === null ? orgId : null,
+    stream,
+    named:
+      names === null
+        ? null
+        : {
+            kind: "door",
+            said: door.then((answer) =>
+              answer !== null ? { orgId: answer.orgId } : chooses ? { orgId: null } : "unsaid",
+            ),
+          },
+  };
   page.__mateHqStreamAhead = mine;
   void door.then((answer) => {
-    if (answer !== null && page.__mateHqStreamAhead === mine) askTicket(answer);
+    if (answer !== null && page.__mateHqStreamAhead === mine)
+      askTicket({ orgId: answer.orgId, session: keptSession(answer.orgId) ?? answer.session });
   });
 }
 
@@ -412,6 +523,12 @@ export function releaseHqStreamAhead(userId: string): void {
   page.__mateHqStreamAhead.stream.release();
   delete page.__mateHqStreamAhead;
   releaseMateTicketAhead();
+}
+
+/** What HQ was asked of the page's address for `userId`, by the one connection opened ahead. */
+export function addressAhead(userId: string): AddressAhead | null {
+  const opened = page.__mateHqStreamAhead;
+  return opened?.userId === userId ? opened.named : null;
 }
 
 /**

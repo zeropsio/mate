@@ -385,6 +385,10 @@
       "types": "./src/zerops/mateAccess.ts",
       "default": "./src/zerops/mateAccess.ts"
     },
+    "./zerops/addressNames": {
+      "types": "./src/zerops/hq/addressNames.ts",
+      "default": "./src/zerops/hq/addressNames.ts"
+    },
     "./zerops/apiBase": {
       "types": "./src/zerops/apiBase.ts",
       "default": "./src/zerops/apiBase.ts"

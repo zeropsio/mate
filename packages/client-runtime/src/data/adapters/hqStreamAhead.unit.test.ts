@@ -80,13 +80,13 @@ function openedAhead() {
 }
 
 /** A stream opened ahead through HQ's door, which answers when the case says so. */
-function doorAhead() {
+function doorAhead(keptSession: (orgId: string) => string | null = () => null) {
   const { host, ...rest } = page();
   const ended: Array<string> = [];
   let answer!: (door: DoorAhead | null) => void;
   const door = new Promise<DoorAhead | null>((resolve) => (answer = resolve));
   const endSession = (session: string) => void ended.push(session);
-  const stream = makeHqDoorAhead(ADDRESS, door, { ...host, endSession });
+  const stream = makeHqDoorAhead(ADDRESS, door, { ...host, endSession, keptSession });
   return { ...rest, stream, ended, answer };
 }
 const DOOR: DoorAhead = { session: SESSION, expiresAt: "2026-01-01T06:00:00Z", orgId: "v4" };
@@ -127,7 +127,7 @@ it("AD72: HQ's stream opened while the app loads is handed only to the client ho
   expect(stranger.heard).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | openingBySession(address, session, [NAVIGATION_SCOPE]) → openingBySession(address, session)
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | openingBySession(address, session, [NAVIGATION_SCOPE], names) → openingBySession(address, session, [], names)
 it("AD-NAV-AHEAD: HQ's stream opened while the app loads asks for its organization's navigation in its address, and says so to the client that takes it; breaks: HQ's first answer, its slowest, waits for the app's code before it is even asked", () => {
   const held = openedAhead();
   expect(new URL(held.asked().url).searchParams.getAll("scope")).toEqual(['{"kind":"navigation"}']);
@@ -182,6 +182,16 @@ it("AD-DOOR-AHEAD: The session HQ's door answered while the app loads goes once 
   expect([other.socket.closed, other.ended]).toEqual([true, [SESSION]]);
 });
 
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | makeHqStreamAhead(address, kept ?? answer.session, host) → makeHqStreamAhead(address, answer.session, host)
+it("AD-DOOR-KEPT: A door that opens an organization whose session the browser keeps gives the socket opened with that session, and its own is ended; breaks: a link to a person's other organization opens HQ's connection twice", async () => {
+  const back = doorAhead((orgId) => (orgId === "v4" ? "v20" : null));
+  back.answer(DOOR);
+  expect(await back.stream.enter?.("v4")).toBeNull();
+  expect(back.asked().protocols).toEqual(["mate-hq", "v20"]);
+  expect(back.stream.take("v20", client().on)).not.toBeNull();
+  expect([back.socket.closed, back.ended]).toEqual([false, [SESSION]]);
+});
+
 // witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | if (given) return end(); → if (given) return;
 it("AD-DOOR-UNTAKEN: A door that answers after its opening was given up opens no socket, and the session it issued is ended; breaks: a person who signs out while the page opens leaves a session signed in at HQ", async () => {
   const late = doorAhead();
@@ -208,4 +218,20 @@ it("AD-SESSION-KEPT: The session opened with ahead is the kept person's own for 
   expect(keptHqSession(storage, ADDRESS, "v3", "v4", NOW)).toBe(SESSION);
   expect(keptHqSession(storage, ADDRESS, "v3", "v5", NOW)).toBeNull();
   expect(keptHqSession(storage, ADDRESS, "v3", "v4", NOW + 2_760_000)).toBeNull();
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | frame.type === "address" && frame.held === false → frame.type === "address" && frame.held === true
+it("AD-ADDRESS-ELSEWHERE: A connection opened with a kept session asks HQ of what the page's address names, and hears when its organization does not hold it; one that holds it, or that HQ says nothing of, stays; breaks: a link to a conversation of a person's other organization opens in the wrong one and is not found", async () => {
+  const heardOf = async (frame: string | null) => {
+    const { host, socket, asked } = page();
+    const stream = makeHqStreamAhead(ADDRESS, SESSION, host, { projectId: "v12" });
+    socket.emit("open");
+    if (frame !== null) socket.emit("message", { data: frame });
+    if (stream.elsewhere()) await stream.foundElsewhere;
+    return [new URL(asked().url).searchParams.get("names"), stream.elsewhere()];
+  };
+  expect(await heardOf('{"held":false,"type":"address"}')).toEqual(['{"projectId":"v12"}', true]);
+  expect(await heardOf('{"held":true,"type":"address"}')).toEqual(['{"projectId":"v12"}', false]);
+  expect(await heardOf(null)).toEqual(['{"projectId":"v12"}', false]);
+  expect(new URL(openedAhead().asked().url).searchParams.has("names")).toBe(false);
 });

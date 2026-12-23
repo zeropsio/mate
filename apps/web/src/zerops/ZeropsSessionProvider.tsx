@@ -40,6 +40,7 @@ import {
   unavailableVerdict,
 } from "@t3tools/client-runtime/data";
 import { organizationInPath } from "../appShell/bell.logic";
+import { addressOrganization } from "./addressOrganization";
 import { closeAccountLifetime, openAccountLifetime } from "./accountLifetime";
 import { rememberBootFrame } from "./bootFrame";
 import { browserPlatformSignals } from "./browserSignals";
@@ -51,6 +52,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -58,7 +60,12 @@ import {
 
 import { appBasePathHref, appPathOf } from "../basePath";
 import { randomUUID } from "../lib/utils";
-import { pageZeropsFetch, pageZeropsHqClient, zeropsApiBase } from "./openingAhead";
+import {
+  pageZeropsFetch,
+  pageZeropsHqClient,
+  zeropsApiBase,
+  type AddressHolder,
+} from "./openingAhead";
 import { browserZeropsStorage } from "./storage";
 import { makeZeropsHqPrompts, zeropsSessionOf, type ZeropsHqPrompts } from "./zeropsHq";
 
@@ -403,10 +410,22 @@ export function ZeropsSessionProvider({
   // The memberships are Zerops' answer of this load, not the person as this browser kept them.
   const answered = machine.status === "signed-in";
 
+  /**
+   * What the page's address names, asked of HQ once for the person: its `holder` until the person
+   * chooses an organization themselves, and the organization it answered.
+   */
+  const address = useRef<{
+    readonly userId: string;
+    readonly holder: AddressHolder | null;
+    found: string | null;
+    settled: boolean;
+  } | null>(null);
+
   // The platform GUI persists the exact clientUser membership. Restore it per
   // Zerops user, unless the address names an organization (`/org/<id>`): that one, also one made a
-  // moment before, which only Zerops' answer holds. Multiple new memberships deliberately require
-  // a choice. A remembered membership that left (the person removed) moves to their next
+  // moment before, which only Zerops' answer holds. An address that names what one of their
+  // organizations holds (a conversation, a Mate, a change, a project) opens that one. Multiple new
+  // memberships deliberately require a choice. A remembered membership that left (the person removed) moves to their next
   // organization.
   useEffect(() => {
     if (userId === null) {
@@ -416,31 +435,49 @@ export function ZeropsSessionProvider({
     let cancelled = false;
     void loadZeropsSelection(storage, userId).then(async (selection) => {
       if (cancelled) return;
-      const decision = resolveActiveZeropsOrganization(organizations, {
-        preferredClientId: organizationInPath(appPathOf(window.location.pathname)),
-        storedClientUserId: selection.clientUserId,
-        answered,
-      });
-      if (decision.kind !== "selected") {
-        setChoice({
-          userId,
-          membershipId: null,
-          status: decision.kind === "wait" ? "loading" : "needs-selection",
+      const choose = async (preferredClientId: string | null) => {
+        const decision = resolveActiveZeropsOrganization(organizations, {
+          preferredClientId,
+          storedClientUserId: selection.clientUserId,
+          answered,
         });
-        return;
+        if (decision.kind !== "selected") {
+          setChoice({
+            userId,
+            membershipId: null,
+            status: decision.kind === "wait" ? "loading" : "needs-selection",
+          });
+          return;
+        }
+        const selected = decision.organization;
+        setChoice({ userId, membershipId: selected.membershipId, status: "selected" });
+        await saveZeropsSelection(storage, {
+          userId,
+          clientUserId: selected.membershipId,
+          clientId: selected.id,
+        });
+      };
+      if (address.current?.userId !== userId && organizations.length > 1) {
+        const holder = addressOrganization(userId, client);
+        address.current = { userId, holder, found: null, settled: holder === null };
       }
-      const selected = decision.organization;
-      setChoice({ userId, membershipId: selected.membershipId, status: "selected" });
-      await saveZeropsSelection(storage, {
-        userId,
-        clientUserId: selected.membershipId,
-        clientId: selected.id,
-      });
+      const asked = address.current;
+      if (asked === null || asked.holder === null || asked.settled)
+        return choose(
+          organizationInPath(appPathOf(window.location.pathname)) ?? asked?.found ?? null,
+        );
+      if (!asked.holder.waits()) await choose(null);
+      await asked.holder.begun;
+      if (cancelled || address.current !== asked) return;
+      setChoice({ userId, membershipId: null, status: "loading" });
+      asked.found = await asked.holder.found;
+      asked.settled = true;
+      if (!cancelled && address.current === asked) await choose(asked.found);
     });
     return () => {
       cancelled = true;
     };
-  }, [answered, organizations, storage, userId]);
+  }, [answered, client, organizations, storage, userId]);
 
   const selectOrganization = useCallback(
     async (membershipId: string) => {
@@ -449,6 +486,7 @@ export function ZeropsSessionProvider({
         (organization) => organization.membershipId === membershipId,
       );
       if (!selected) return;
+      address.current = { userId, holder: null, found: null, settled: true };
       setChoice({ userId, membershipId: selected.membershipId, status: "selected" });
       await saveZeropsSelection(storage, {
         userId,

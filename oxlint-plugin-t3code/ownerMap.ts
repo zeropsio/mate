@@ -119,8 +119,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // What a page asks before the app's code runs: Zerops HQ's client, the person and HQ's
     // connection. The boot entry begins it and the sign-in takes it over; neither reads it itself.
     concept: "the page's opening",
-    owner: [`${WEB}/zerops/openingAhead.ts`],
-    answer: ["beginOpening", "pageZeropsHqClient", "pageZeropsFetch", "zeropsApiBase"],
+    owner: [`${WEB}/zerops/openingAhead.ts`, `${WEB}/zerops/addressOrganization.ts`],
+    answer: [
+      "beginOpening",
+      "pageZeropsHqClient",
+      "pageZeropsFetch",
+      "zeropsApiBase",
+      "addressOrganization",
+    ],
     derive: [],
   },
   {

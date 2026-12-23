@@ -1,10 +1,12 @@
 /**
  * HQ's structure socket (`zeropsio/mate-hq:spec/live.md`): its address, who opens it and what it
  * says, shared by HQ's client and the boot entry's stream opened ahead (`hqStreamAhead.ts`).
- * Imports nothing, so the boot entry stays small.
+ * Imports only types, so the boot entry stays small.
  *
  * @module zerops/hq/structureSocket
  */
+
+import type { AddressNames } from "./addressNames.ts";
 
 /**
  * The wire generation this client speaks, sent as the socket's `wire`. Raised with a change to the
@@ -63,8 +65,10 @@ export const openingBySession = (
   origin: string,
   session: string,
   scopes: ReadonlyArray<string> = [],
+  /** What the page's address names: HQ says whether the session's organization holds it. */
+  names: AddressNames | null = null,
 ): StructureSocketOpening => ({
-  url: structureSocketUrl(origin, {}, scopes),
+  url: structureSocketUrl(origin, names === null ? {} : { names: JSON.stringify(names) }, scopes),
   protocols: ["mate-hq", session],
 });
 
