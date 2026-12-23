@@ -5,9 +5,7 @@
  * 21 bytes (`kid`, expiry in Unix seconds big-endian, 16 random) + `.` + base64url of an Ed25519
  * signature over `mate-ticket-v1|` + the Mate's own project id + `|` + those bytes. A Mate that
  * holds HQ's key refuses unasked a signed ticket it cannot verify, and an unsigned one once HQ
- * says it issues none; one that holds no key asks HQ about every ticket, as before. A ticket's
- * expiry is HQ's to judge (its redeem refuses an expired one): the Mate's clock may be off, and a
- * signed ticket costs at most one ask whenever it is presented, since HQ takes it once.
+ * says it issues none; one that holds no key asks HQ about every ticket, as before.
  *
  * The same keys sign the proof of a key HQ hands a new Mate (Key hand-over): `k1.` + the same two
  * parts, the signature over `mate-key-v1|` + the Mate's project id + `|` + the 21 bytes + the
@@ -76,8 +74,12 @@ const signatureVerdict = (
 
 /**
  * Whether the Mate asks HQ about `ticket` (`ask`), refuses it unasked (`refuse`), or holds no key
- * of the ticket's `kid` (`unknownKey`: HQ may have a new key the Mate has not read yet). A
- * verified ticket is still only asked about: HQ alone admits, and takes each ticket once.
+ * of the ticket's `kid` (`unknownKey`: HQ may have a new key the Mate has not read yet).
+ *
+ * The Mate does not check a ticket's expiry, because its clock may be off. An old ticket opens no
+ * connection: HQ's redeem refuses one that is expired, already redeemed or of an ended session.
+ * Each time an old ticket is presented, it still costs one ask. For HTTP requests a ticket counts
+ * only while the connection it opened is open (`EnvironmentAuth.zeropsLayer`).
  */
 export const ticketVerdict = (
   ticket: string,
