@@ -137,7 +137,8 @@ export const HandMarks = memo(function HandMarks({
       !hand.screen.includes("/") &&
       !(hand.waiting && !writingNow(hand)),
   );
-  // Pointers near each other give way: only the one writing latest keeps its name where it fits;
+  // Pointers near each other on one page give way (a plate stays over its own page, so those of two
+  // pages never touch): only the one writing latest keeps its name where it fits;
   // each other one stands as its arrow and face, its plate turned left and stepped down a lane, so
   // no two plates cover each other.
   const lanesKey = useDesignSession((s) => {
@@ -161,6 +162,7 @@ export const HandMarks = memo(function HandMarks({
         const above = at.filter(
           (other) =>
             other !== one &&
+            other.hand.screen === one.hand.screen &&
             Math.abs(other.x - one.x) < CHIP_ROOM &&
             Math.abs(other.y - one.y) < CHIP_CLEAR * 2 &&
             (rank(other.hand) > rank(one.hand) ||
@@ -587,6 +589,7 @@ function HandPointer({
       return { right: true, below: true, shift: { x: to.x - from.x, y: to.y - from.y } };
     }
     return {
+      left: x - CHIP_OFFSET.x - size.width >= state.insetLeft,
       right: x + CHIP_OFFSET.x + size.width <= right,
       below: y + CHIP_OFFSET.y + size.height <= bottom,
     };
@@ -664,6 +667,8 @@ function HandPointer({
 
 /** How far apart waiting pointers stand, one under the other, in the stage's pixels. */
 const WAITING_GAP_PX = 44;
+/** What the lowest of them keeps free at the canvas's foot: its own plate and the tools. */
+const WAITING_FOOT_PX = 120;
 /** How far right of the design a waiting pointer comes in from, in the stage's pixels. */
 const WAITING_FROM_PX = 120;
 
@@ -698,11 +703,14 @@ function waitingSpot(
   const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
   if (beside <= furthest)
     return { x: beside, y: Math.min(...boxes.map((box) => box.y)) + gap, zoom };
-  return {
-    x: Math.min(...boxes.map((box) => box.x)),
-    y: Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap,
-    zoom,
-  };
+  // Under the pages, and never under the canvas's foot: pages taller than the view have the
+  // waiting ones stand over them, just above the tools.
+  const under = Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap;
+  const after = s.waitingHands.length - 1 - index;
+  const lowest =
+    (s.viewport.height - s.insetBottom - WAITING_FOOT_PX - after * WAITING_GAP_PX - s.view.y) /
+    zoom;
+  return { x: Math.min(...boxes.map((box) => box.x)), y: Math.min(under, lowest), zoom };
 }
 
 function WaitingPointer({

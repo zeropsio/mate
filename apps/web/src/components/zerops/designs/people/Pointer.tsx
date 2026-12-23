@@ -80,6 +80,8 @@ export function Pointer({
       ) => {
         readonly right: boolean;
         readonly below: boolean;
+        /** Whether the left has the room; without it the chip never turns there. Absent: it has. */
+        readonly left?: boolean;
         /** Off the tip altogether, in the stage's pixels from where it stands right and below. */
         readonly shift?: { readonly x: number; readonly y: number };
       })
@@ -111,9 +113,14 @@ export function Pointer({
     const size = { width: element.offsetWidth, height: element.offsetHeight };
     const fit = fits.current?.({ x, y }, size) ?? { right: room.current(x), below: true };
     const shift = fit.shift ?? null;
-    const side = shift === null && (laneNow.current > 0 || !fit.right) ? "left" : "right";
+    const side =
+      shift === null && fit.left !== false && (laneNow.current > 0 || !fit.right)
+        ? "left"
+        : "right";
     if (element.dataset.side !== side) element.dataset.side = side;
-    const down = shift === null ? Math.max(0, laneNow.current - 1) * LANE_PX : 0;
+    // Turned left it is clear of the first; kept at the right it steps down for each before it.
+    const lanes = side === "left" ? laneNow.current - 1 : laneNow.current;
+    const down = shift === null ? Math.max(0, lanes) * LANE_PX : 0;
     const translate =
       shift === null
         ? down === 0
