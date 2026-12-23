@@ -318,6 +318,9 @@ function SelectionMark() {
         style={worldBox(shown)}
       />
       {kind === "nodes" && mayEdit ? <Handles box={shown} /> : null}
+      {kind === "screens" && boxes.length === 1 && mayEdit && !screensBy ? (
+        <HeightHandle box={shown} />
+      ) : null}
       <SizeLabel box={shown} />
     </>
   );
@@ -333,6 +336,23 @@ const EDGE_OUTSIDE: Readonly<Record<string, string>> = {
   w: "-translate-x-full -translate-y-1/2",
   e: "-translate-y-1/2",
 };
+
+/**
+ * A selected screen's foot pulls its height: a strip just under its bottom edge, its whole width,
+ * drawing nothing but the cursor.
+ */
+function HeightHandle({ box }: { readonly box: Box }) {
+  return (
+    <div
+      className="pointer-events-auto absolute top-0 left-0 h-2 cursor-ns-resize"
+      data-screen-height=""
+      style={{
+        ...worldPoint(box.x, box.y + box.height),
+        width: `calc(${box.width}px * var(--vz))`,
+      }}
+    />
+  );
+}
 
 /** Below this many pixels on its shorter side, as seen, a selection's corners stand outside it. */
 const SMALL_SELECTION = 64;

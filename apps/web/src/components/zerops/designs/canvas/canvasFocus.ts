@@ -36,22 +36,112 @@ export function focusCanvas(store: DesignSessionStore) {
   stages.get(store)?.focus({ preventScroll: true });
 }
 
-/** The canvas of `store` is `stage` until the returned call. */
+/**
+ * The canvas of `store` is `stage` until the returned call. It wears a ring (`data-tabbed`) only
+ * while Tab brought the keys to it: a page load, Enter in a field or a closed menu give them back
+ * with nothing to say, and Tab pressed on the canvas itself goes to the next element.
+ */
 export function holdStage(store: DesignSessionStore, stage: HTMLElement): () => void {
   stages.set(store, stage);
+  let pressedHere = false;
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.code === "Tab") pressedHere = true;
+  };
+  const onKeyUp = (event: KeyboardEvent) => {
+    if (event.code !== "Tab") return;
+    if (!pressedHere) stage.toggleAttribute("data-tabbed", true);
+    pressedHere = false;
+  };
+  const onLeft = () => {
+    pressedHere = false;
+    stage.toggleAttribute("data-tabbed", false);
+  };
+  stage.addEventListener("keydown", onKeyDown, true);
+  stage.addEventListener("keyup", onKeyUp);
+  stage.addEventListener("blur", onLeft);
+  stage.addEventListener("pointerdown", onLeft);
   return () => {
     if (stages.get(store) === stage) stages.delete(store);
+    stage.removeEventListener("keydown", onKeyDown, true);
+    stage.removeEventListener("keyup", onKeyUp);
+    stage.removeEventListener("blur", onLeft);
+    stage.removeEventListener("pointerdown", onLeft);
   };
 }
 
+/** The keys a field keeps for its own words while it has some: select all, copy, cut, paste, undo. */
+const FIELD_KEYS = new Set(["KeyA", "KeyC", "KeyV", "KeyX", "KeyZ"]);
+
+const hasWords = (field: HTMLElement) =>
+  field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+    ? field.value.length > 0
+    : (field.textContent ?? "").length > 0;
+
+const withMod = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
+
+/** Whether a field keeps a key as one of its editing keys: ⌘ alone (⇧⌘Z too), while it has words. */
+export function fieldKeeps(event: KeyboardEvent): boolean {
+  return (
+    isTyping(event.target) &&
+    FIELD_KEYS.has(event.code) &&
+    !event.altKey &&
+    (!event.shiftKey || event.code === "KeyZ") &&
+    hasWords(event.target as HTMLElement)
+  );
+}
+
 /**
- * Whether a key pressed in the room is the canvas's: on the canvas itself, or on one of the room's
- * controls (a press of a heading, a layer row, a tab) for a key that works no control there.
+ * Whether a key pressed in the room is the canvas's: on the canvas itself; in a field, a key with
+ * ⌘ or ⌃ that is no editing key of the field's words (⌘D, ⌘G, ⌘K; ⌘Z once it is empty); on one of
+ * the room's controls (a heading, a layer row, a tab), a key that works no control there.
  */
 export function canvasHears(stage: HTMLElement, event: KeyboardEvent): boolean {
   if (event.target === stage) return true;
-  if (event.defaultPrevented || isTyping(event.target)) return false;
-  return !CONTROL_KEYS.has(event.code);
+  if (isTyping(event.target)) return withMod(event) && !fieldKeeps(event);
+  if (event.defaultPrevented) return false;
+  return withMod(event) || !CONTROL_KEYS.has(event.code);
+}
+
+/**
+ * A field the canvas takes a key from first sets what was typed, as its Enter does, and gives up
+ * the keys: the act then runs on the selection as it stands with those words.
+ */
+export function settleField(field: HTMLElement) {
+  field.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }),
+  );
+  field.blur();
+}
+
+/** The menus and dialogs opened from inside a design's room: their keys are the design's too. */
+const popupsOfRooms = new WeakSet<Element>();
+
+/** The menu or dialog a focus went into from a room, or from one of its popups, if it did. */
+export function popupEntered(room: HTMLElement, event: FocusEvent): Element | null {
+  const target = event.target;
+  const from = event.relatedTarget;
+  if (!(target instanceof Element) || room.contains(target)) return null;
+  const popup = target.closest(
+    '[role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"]',
+  );
+  if (!popup || !(from instanceof Element)) return null;
+  const cameFromRoom =
+    room.contains(from) || [...ancestorsOf(from)].some((each) => popupsOfRooms.has(each));
+  if (!cameFromRoom) return null;
+  popupsOfRooms.add(popup);
+  return popup;
+}
+
+function* ancestorsOf(element: Element) {
+  for (let at: Element | null = element; at !== null; at = at.parentElement) yield at;
+}
+
+/** Whether a key was pressed inside a menu or dialog of a design's. */
+export function inRoomPopup(event: KeyboardEvent): boolean {
+  return (
+    event.target instanceof Element &&
+    [...ancestorsOf(event.target)].some((each) => popupsOfRooms.has(each))
+  );
 }
 
 /**

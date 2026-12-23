@@ -171,6 +171,7 @@ export function DesignActDialog(props: {
                   autoFocus
                   id="design-act-name"
                   onChange={(event) => setName(event.target.value)}
+                  onFocus={(event) => event.currentTarget.select()}
                   value={name}
                 />
               </div>

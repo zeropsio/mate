@@ -536,7 +536,7 @@ function CanvasStage({
       aria-label="Design canvas"
       // The canvas's own chrome draws its icons at a thinner stroke than the app's, as a design
       // tool's panels do: at 12–16 px a stroke of 2 reads bolder than the words beside it.
-      className={`@container relative min-w-0 flex-1 touch-none overflow-hidden contain-strict bg-muted outline-ring select-none focus-visible:outline-2 focus-visible:-outline-offset-2 not-focus-visible:outline-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
+      className={`@container relative min-w-0 flex-1 touch-none overflow-hidden contain-strict bg-muted outline-ring select-none data-tabbed:outline-2 data-tabbed:-outline-offset-2 not-data-tabbed:outline-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
       ref={setStage}
       role="application"
       tabIndex={0}

@@ -434,6 +434,8 @@ export interface DesignSessionActions {
   /** Brings it back as a change of the person's own, one undo step, or lets it go. */
   readonly answerOffer: (id: number, back: boolean) => void;
   readonly setHeight: (screen: string, height: number) => void;
+  /** A screen shown this tall while its height is pulled. */
+  readonly previewHeight: (screen: string, height: number) => void;
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, Box>>) => void;
   readonly setLooks: (looks: ReadonlyArray<NodeLook>) => void;
   readonly setDrawn: (screen: string) => void;
@@ -1668,6 +1670,10 @@ export function createDesignSession(
         // While a hand drags nothing moves under it: the rows follow once it lets go.
         if (drag) set({ heights: next });
         else relayout(next);
+      },
+      previewHeight: (screen, height) => {
+        if (get().heights.get(screen) !== height)
+          relayout(new Map(get().heights).set(screen, height));
       },
       setBoxes: (screen, boxes) => {
         set({ boxes: new Map(get().boxes).set(screen, boxes) });

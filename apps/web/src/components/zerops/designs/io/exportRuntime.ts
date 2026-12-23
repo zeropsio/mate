@@ -998,6 +998,8 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     // One element drawn alone: everything else hidden, the page's ground too.
     // A browser paints the page's ground (the root's, else the body's) over the whole window, and
     // white where neither has one; a drawing paints only boxes, so the whole screen is given it.
+    // In a drawing the page is no root, so a body's margin would fold through it and leave a
+    // see-through strip on top: it keeps its margins in, as a root does.
     const ground = (element: Element) => getComputedStyle(element).backgroundColor;
     const clear = (color: string) => color === "transparent" || color === "rgba(0, 0, 0, 0)";
     const pageGround = !clear(ground(page))
@@ -1005,7 +1007,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       : !clear(ground(document.body))
         ? ground(document.body)
         : "#ffffff";
-    let only = `html{min-height:${pageHeight}px;background-color:${pageGround}}`;
+    let only = `html{display:flow-root;min-height:${pageHeight}px;background-color:${pageGround}}`;
     if (node) {
       for (const each of cloneTargets) each?.setAttribute("data-export-target", "");
       only =

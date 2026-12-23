@@ -272,6 +272,7 @@ function ContextMenu({
        * its siblings and close it (Base UI). This one stands where the press was, unseen.
        */}
       <MenuTrigger
+        nativeButton={false}
         render={
           <span
             aria-hidden

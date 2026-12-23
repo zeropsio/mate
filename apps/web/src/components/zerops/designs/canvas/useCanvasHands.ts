@@ -68,12 +68,18 @@ import {
 } from "./geometry";
 import {
   canvasHears,
+  fieldKeeps,
   holdStage,
+  inRoomPopup,
   isTyping,
   leavesField,
   designRoomOf,
+  popupEntered,
+  settleField,
   takesKeysOnArrival,
 } from "./canvasFocus";
+
+const withModifier = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
 
 /** The act a pressed key means on the canvas, or null. */
 const actOfKey = (event: KeyboardEvent) =>
@@ -269,7 +275,9 @@ type Gesture =
   /** A pen point or handle held: a new point's drag pulls its curve out. */
   | { kind: "pen"; from: Point; index: number; part: "new" | "point" | "in" | "out" }
   /** An element's link handle pulled: dropped on a screen it leads there, on the ground nowhere. */
-  | { kind: "link"; from: Point; screen: string; node: NodeId };
+  | { kind: "link"; from: Point; screen: string; node: NodeId }
+  /** A selected screen's foot pulled: its height, from what it stood at. */
+  | { kind: "height"; from: Point; screen: string; start: number; height: number };
 
 /** The theme's colour a new shape fills with, the first it has; else a plain grey. */
 const SHAPE_FILLS = ["line", "muted", "border", "faint"] as const;
@@ -985,6 +993,17 @@ export function useCanvasHands(
         });
         return;
       }
+      if (
+        (event.target as Element).closest("[data-screen-height]") &&
+        state.selection.kind === "screens" &&
+        state.selection.screens.length === 1 &&
+        state.mayEdit
+      ) {
+        const screen = state.selection.screens[0]!;
+        const start = state.heights.get(screen) ?? screenBox(state, screen)?.height ?? 0;
+        gesture = { kind: "height", from: local, screen, start, height: start };
+        return;
+      }
       const title = (event.target as Element)
         .closest("[data-screen-title]")
         ?.getAttribute("data-screen-title");
@@ -1391,6 +1410,10 @@ export function useCanvasHands(
         case "screens":
           s().setDrag({ kind: "screens", screens: gesture.screens, by: { x: dx, y: dy } });
           return;
+        case "height":
+          gesture.height = Math.max(1, Math.round(gesture.start + dy));
+          s().previewHeight(gesture.screen, gesture.height);
+          return;
         case "marquee":
         case "draw": {
           const from = worldOf(gesture.from);
@@ -1521,6 +1544,13 @@ export function useCanvasHands(
           // From the press to where it let go: a press alone, or a drag too quick to be seen
           // moving, still draws (a click, the tool's own size).
           void placeShape(done.tool, drag?.kind === "draw" ? drag.from : worldOf(done.from), world);
+          return;
+        case "height":
+          // The screen's own height, as its Height field writes it: one undo step.
+          s().previewHeight(done.screen, done.start);
+          if (done.height !== done.start) {
+            s().edit(done.screen, { kind: "head", height: done.height });
+          }
           return;
         case "pan":
         case "waiting":
@@ -2035,10 +2065,25 @@ export function useCanvasHands(
     const room = designRoomOf(stage);
     const onRoomKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
+      // In a menu or dialog of the design's, a design key is no one else's and does nothing.
+      if (inRoomPopup(event)) {
+        if (withModifier(event) && actOfKey(event) !== null && !fieldKeeps(event)) {
+          event.preventDefault();
+        }
+        return;
+      }
       if (target === stage || !(target instanceof Node) || !room.contains(target)) return;
       if (!canvasHears(stage, event) || actOfKey(event) === null) return;
-      handleKey(event);
+      if (isTyping(target)) settleField(target as HTMLElement);
       stage.focus({ preventScroll: true });
+      handleKey(event);
+    };
+    // A menu or dialog opened from the room has its keys: they are the design's there too.
+    const onFocusIn = (event: FocusEvent) => {
+      const popup = popupEntered(room, event);
+      if (popup) {
+        takeKeys(popup, (key) => withModifier(key) && actOfKey(key) !== null && !fieldKeeps(key));
+      }
     };
     // Whatever a key in the room does, the keys never end up nowhere; Enter or Escape in a field
     // gives them back to the canvas once the field had them.
@@ -2599,6 +2644,7 @@ export function useCanvasHands(
     stage.addEventListener("gesturestart", stopGesture);
     stage.addEventListener("keydown", onKeyDown);
     document.addEventListener("keydown", onRoomKeyDown);
+    document.addEventListener("focusin", onFocusIn);
     room.addEventListener("keydown", onRoomKeyCapture, true);
     const giveKeysBack = takeKeys(
       room,
@@ -2632,6 +2678,7 @@ export function useCanvasHands(
       stage.removeEventListener("gesturestart", stopGesture);
       stage.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("keydown", onRoomKeyDown);
+      document.removeEventListener("focusin", onFocusIn);
       room.removeEventListener("keydown", onRoomKeyCapture, true);
       giveKeysBack();
       letStageGo();
