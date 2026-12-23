@@ -19,10 +19,12 @@ export default defineKitSection({
         <SpecimenGrid size="md">
           {PLACES.map((on) => (
             <Specimen key={on} label={`on ${on}`}>
-              <PlaceSwitch label="Project and Mate">
+              <PlaceSwitch label="Project and Mate" name="kit">
                 {PLACES.map((place) => (
                   <Button className="group/place flex min-w-0" key={place} variant="bare">
-                    <PlaceSwitchItem raised={place === on}>{place}</PlaceSwitchItem>
+                    <PlaceSwitchItem place={place} raised={place === on}>
+                      {place}
+                    </PlaceSwitchItem>
                   </Button>
                 ))}
               </PlaceSwitch>

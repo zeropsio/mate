@@ -12,16 +12,18 @@ export default definePlayground({
   controls: { on: { kind: "enum", options: PLACES, note: "where the person stands" } },
   initial: { on: "Lark" },
   render: ({ on }) => (
-    <PlaceSwitch label="Project and Mate">
+    <PlaceSwitch label="Project and Mate" name="kit">
       {PLACES.map((place) => (
         <Button className="group/place flex min-w-0" key={place} variant="bare">
-          <PlaceSwitchItem raised={place === on}>{place}</PlaceSwitchItem>
+          <PlaceSwitchItem place={place} raised={place === on}>
+            {place}
+          </PlaceSwitchItem>
         </Button>
       ))}
     </PlaceSwitch>
   ),
   jsx: ({ on }) =>
-    `<PlaceSwitch label="Project and Mate">\n  <Button className="group/place" variant="bare"><PlaceSwitchItem raised>${on}</PlaceSwitchItem></Button>\n</PlaceSwitch>`,
+    `<PlaceSwitch label="Project and Mate" name="kit">\n  <Button className="group/place" variant="bare"><PlaceSwitchItem raised>${on}</PlaceSwitchItem></Button>\n</PlaceSwitch>`,
   usage: {
     do: ["Use it in a header, between the places the page belongs to."],
     dont: ["Use it to choose a value: that is a segmented ToggleGroup."],

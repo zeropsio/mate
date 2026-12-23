@@ -2,7 +2,7 @@
  * Going from one page to another is one view transition: the page's content cross-fades and nothing
  * else changes (`index.css`, "pages"). The menu stands, and where both pages have the app bar its
  * raised place slides from the project to its Mate or back. Among settings' own pages the bar
- * stands too, its raised places slide and the page fades under it (`settings`). A New project's
+ * stands and the page fades under it (`settings`). A New project's
  * Create is one too: the New project page, or an account's first run, gives way to its first
  * Mate's view, and the Mate's face goes from the one to the other (`mate-birth`).
  *
@@ -12,6 +12,7 @@
  * It is the router's default, decided here from where a navigation leaves and where it lands, so
  * no link or `navigate` asks for it and none can forget to.
  */
+import { settingsPlaceOf } from "~/components/settings/settingsRooms";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 /** The transition's type, as `index.css` selects it (`:active-view-transition-type(pages)`). */
@@ -24,12 +25,10 @@ const MATE_BIRTH = "mate-birth";
 /** Where a New project's Create lands (`newProjectView`). */
 const BIRTH_PATH = /^\/mate\/new\/[^/]+\/?$/;
 
-/** With it, the app bar's raised place is one element across the two pages. */
-const PAGES_PLACE = "pages-place";
 /** Among the pages behind the capsule (`settingsRooms.ts`). */
 const SETTINGS = "settings";
-/** With it, the bar's raised places slide: only while none of them is scrolled out of the bar. */
-const SETTINGS_PLACES = "settings-places";
+/** From the organization's pages to the person's own or back: the bar's row of pages is another. */
+const SETTINGS_ROOM = "settings-room";
 const SETTINGS_PATH = /^\/(?:settings|usage|git)(?:\/|$)/;
 
 /** Every page beside the menu that is no conversation and none of settings'. */
@@ -87,24 +86,6 @@ function trailInView(): boolean {
 }
 
 /**
- * Whether the bar's pages all stand in it: one that scrolls would have its raised place drawn past
- * the bar's edge while it slides.
- */
-function placesInView(): boolean {
-  if (typeof document === "undefined") return false;
-  const pages = document.querySelector("[data-settings-pages] [data-slot=scroll-area-viewport]");
-  return pages !== null && pages.scrollWidth <= pages.clientWidth + 1;
-}
-
-/** Whether the page being left has the app bar, whose raised place then goes with the person. */
-function placeInView(): boolean {
-  return (
-    typeof document !== "undefined" &&
-    document.querySelector('[data-app-bar] [data-slot="place-switch"] [data-raised]') !== null
-  );
-}
-
-/**
  * The view transition types of one navigation, as the router asks for them; none (`false`: no
  * transition at all) from one conversation to another, on the same page with another search, for
  * an address that is no page beside the menu, and for a person who asked for less motion.
@@ -120,9 +101,13 @@ export function pageTransitionTypes(change: {
   const to = kindOf(change.toLocation.pathname);
   if (from === "other" || to === "other") return false;
   if (from === "conversation" && to === "conversation") return false;
-  if (from === "settings" && to === "settings")
-    return placesInView() ? [SETTINGS, SETTINGS_PLACES] : [SETTINGS];
-  return [PAGES, ...(trailInView() ? [PAGES_TRAIL] : []), ...(placeInView() ? [PAGES_PLACE] : [])];
+  if (from === "settings" && to === "settings") {
+    const [left, landed] = [change.fromLocation, change.toLocation].map(
+      ({ pathname }) => settingsPlaceOf(pathname)?.room,
+    );
+    return left === landed ? [SETTINGS] : [SETTINGS, SETTINGS_ROOM];
+  }
+  return trailInView() ? [PAGES, PAGES_TRAIL] : [PAGES];
 }
 
 /**

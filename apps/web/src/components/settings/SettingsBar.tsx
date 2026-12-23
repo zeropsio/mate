@@ -17,6 +17,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { isElectron } from "~/env";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useMenuPerson } from "~/zerops/menuAccount";
 import { useSettingsAhead } from "~/zerops/settingsAhead";
@@ -96,20 +97,26 @@ export function SettingsBarView({
   const pagesRef = useRef<HTMLDivElement>(null);
   // The open page stands in the middle of the room there is, which the page's own presses take
   // from once they are drawn.
+  const drawnRoom = useRef<SettingsRoomId | null>(null);
   useLayoutEffect(() => {
     const scroll = pagesRef.current?.querySelector(PAGES_VIEWPORT);
     if (scroll == null) return;
+    // Another page of the same room is gone to; a room just drawn stands there at once.
+    const behavior =
+      drawnRoom.current === room && !prefersReducedMotion() ? ("smooth" as const) : undefined;
+    drawnRoom.current = room;
     const centre = () => {
       const open = scroll.querySelector<HTMLElement>("[aria-current=page]");
       if (open === null) return;
-      const [room, page] = [scroll.getBoundingClientRect(), open.getBoundingClientRect()];
-      scroll.scrollLeft += page.left - room.left - (room.width - page.width) / 2;
+      const [view, page] = [scroll.getBoundingClientRect(), open.getBoundingClientRect()];
+      const by = page.left - view.left - (view.width - page.width) / 2;
+      scroll.scrollBy(behavior === undefined ? { left: by } : { left: by, behavior });
     };
     centre();
     const observer = new ResizeObserver(centre);
     observer.observe(scroll);
     return () => observer.disconnect();
-  }, [current, pages.length]);
+  }, [current, pages.length, room]);
   return (
     <WorkspacePageHeader electron={isElectron}>
       <div
@@ -117,7 +124,7 @@ export function SettingsBarView({
         data-zerops-surface="settings-bar"
       >
         <span className="flex flex-none" data-settings-rooms="">
-          <PlaceSwitch label="Whose settings">
+          <PlaceSwitch label="Whose settings" name="settings-rooms">
             {ROOMS.map((id) => {
               const to = homes[id];
               if (to === undefined) return null;
@@ -132,7 +139,7 @@ export function SettingsBarView({
                   render={<Link to={to} />}
                   variant="bare"
                 >
-                  <PlaceSwitchItem raised={here}>
+                  <PlaceSwitchItem place={id} raised={here}>
                     {id === "organization" ? (
                       <OrganizationMark name={organization} />
                     ) : person === null ? null : (
@@ -167,7 +174,10 @@ export function SettingsBarView({
           viewportTabIndex={-1}
         >
           <div className="w-max p-px">
-            <PlaceSwitch label={room === "organization" ? organization : "You"}>
+            <PlaceSwitch
+              label={room === "organization" ? organization : "You"}
+              name="settings-pages"
+            >
               {pages.map((page) => (
                 <Button
                   aria-current={current === page.to ? "page" : undefined}
@@ -176,7 +186,9 @@ export function SettingsBarView({
                   render={<Link to={page.to} />}
                   variant="bare"
                 >
-                  <PlaceSwitchItem raised={current === page.to}>{page.label}</PlaceSwitchItem>
+                  <PlaceSwitchItem place={page.to} raised={current === page.to}>
+                    {page.label}
+                  </PlaceSwitchItem>
                 </Button>
               ))}
             </PlaceSwitch>

@@ -15,9 +15,10 @@
 /* Going from one page to another (`pageTransitions.ts`, the router's `pages` transition)
    cross-fades the page's content and nothing else. The window itself is left out of the
    transition, so the left menu and the frame are drawn live throughout and not a pixel of them
-   changes; the page's ground stays under the fade, so nothing shows through it. The trail above a page's title is one element across the
-   pages while it is in view (`pages-trail`): the steps two pages share hold still while the last
-   one changes. Left scrolled away, it belongs to its page and comes with it. */
+   changes; the page's ground stays under the fade, so nothing shows through it. The trail above a
+   page's title is one element across the pages while it is in view (`pages-trail`): the steps two
+   pages share hold still while the last one changes. Left scrolled away, it belongs to its page and
+   comes with it. */
 @media (prefers-reduced-motion: no-preference) {
   html:active-view-transition-type(pages) {
     view-transition-name: none;
@@ -32,13 +33,6 @@
 
   html:active-view-transition-type(pages-trail) .page-crumbs {
     view-transition-name: zerops-page-crumbs;
-  }
-
-  html:active-view-transition-type(pages-place)
-    [data-app-bar]
-    [data-slot="place-switch"]
-    [data-raised] {
-    view-transition-name: zerops-page-place;
   }
 
   /* The menu stays pressable while the page fades. */
@@ -66,21 +60,6 @@
     animation-timing-function: var(--ease-out-strong);
   }
 
-  /* The place raised in the app bar goes to where the person went; its words change on the way. */
-  html:active-view-transition-type(pages)::view-transition-group(zerops-page-place) {
-    overflow: clip;
-    border-radius: 9999px;
-    animation-duration: var(--duration-slow);
-    animation-timing-function: var(--ease-out-strong);
-  }
-
-  html:active-view-transition-type(pages)::view-transition-old(zerops-page-place),
-  html:active-view-transition-type(pages)::view-transition-new(zerops-page-place) {
-    height: 100%;
-    object-fit: none;
-    object-position: center;
-  }
-
   html:active-view-transition-type(pages)::view-transition-old(zerops-page-crumbs),
   html:active-view-transition-type(pages)::view-transition-new(zerops-page-crumbs) {
     height: 100%;
@@ -89,10 +68,8 @@
   }
 }
 
-/* Settings: the bar stands and its page fades under it. The raised places, whose settings and which
-   page, are one element each across the two pages, so they slide to where the person pressed; the
-   words on them cross-fade at their own size. Another room's pages take the first one's place in
-   the same time. */
+/* Settings: the bar stands and its page fades under it. From the organization's pages to the
+   person's own the bar's row of pages is another, and it gives way with the page. */
 @media (prefers-reduced-motion: no-preference) {
   html:active-view-transition-type(settings) {
     view-transition-name: none;
@@ -102,56 +79,12 @@
     view-transition-name: settings-page;
   }
 
-  html:active-view-transition-type(settings-places) [data-settings-pages] {
+  html:active-view-transition-type(settings-room) [data-settings-pages] {
     view-transition-name: settings-pages;
-  }
-
-  html:active-view-transition-type(settings-places) [data-settings-pages] [data-raised] {
-    view-transition-name: settings-page-place;
-  }
-
-  html:active-view-transition-type(settings-places) [data-settings-rooms] [data-raised] {
-    view-transition-name: settings-room-place;
   }
 
   html:active-view-transition-type(settings)::view-transition {
     pointer-events: none;
-  }
-
-  html:active-view-transition-type(settings)::view-transition-group(settings-page) {
-    background: var(--background);
-    animation-duration: var(--duration-base);
-  }
-
-  html:active-view-transition-type(settings)::view-transition-old(settings-page) {
-    animation: zerops-page-out var(--duration-quick) var(--ease-out-strong) both;
-  }
-
-  /* A beat behind the old one, so two pages' words never stand over each other. */
-  html:active-view-transition-type(settings)::view-transition-new(settings-page) {
-    animation: zerops-page-in var(--duration-base) var(--ease-out-strong) 60ms both;
-  }
-
-  html:active-view-transition-type(settings)::view-transition-group(settings-pages),
-  html:active-view-transition-type(settings)::view-transition-group(settings-page-place),
-  html:active-view-transition-type(settings)::view-transition-group(settings-room-place) {
-    animation-duration: var(--duration-slow);
-    animation-timing-function: var(--ease-out-strong);
-  }
-
-  html:active-view-transition-type(settings)::view-transition-group(settings-page-place),
-  html:active-view-transition-type(settings)::view-transition-group(settings-room-place) {
-    overflow: clip;
-    border-radius: 9999px;
-  }
-
-  html:active-view-transition-type(settings)::view-transition-old(settings-page-place),
-  html:active-view-transition-type(settings)::view-transition-new(settings-page-place),
-  html:active-view-transition-type(settings)::view-transition-old(settings-room-place),
-  html:active-view-transition-type(settings)::view-transition-new(settings-room-place) {
-    height: 100%;
-    object-fit: none;
-    object-position: center;
   }
 
   html:active-view-transition-type(settings)::view-transition-old(settings-pages),
@@ -159,6 +92,102 @@
     height: 100%;
     object-fit: none;
     object-position: left top;
+  }
+
+  html:active-view-transition-type(settings)::view-transition-group(settings-page) {
+    background: var(--background);
+    animation-duration: var(--duration-base);
+  }
+
+  html:active-view-transition-type(settings)::view-transition-old(settings-page),
+  html:active-view-transition-type(settings)::view-transition-old(settings-pages) {
+    animation: zerops-page-out var(--duration-quick) var(--ease-out-strong) both;
+  }
+
+  /* A beat behind the old one, so two pages' words never stand over each other. */
+  html:active-view-transition-type(settings)::view-transition-new(settings-page),
+  html:active-view-transition-type(settings)::view-transition-new(settings-pages) {
+    animation: zerops-page-in var(--duration-base) var(--ease-out-strong) 60ms both;
+  }
+}
+
+/* Places (`PlaceSwitch`): the app bar's, on both sides of a page's transition, and whose settings
+   these are. Nothing a person reads moves: each place's words stand where they are and
+   change colour, the raised surface slides under them to the place pressed, and the ground they
+   share grows or shrinks to its new width. The two surfaces are drawn here at the width they have
+   on the way, never stretched from a picture, so their ends stay round. */
+@media (prefers-reduced-motion: no-preference) {
+  html:active-view-transition-type(pages) [data-app-bar] [data-place-layer],
+  html:active-view-transition-type(settings-room) [data-settings-rooms] [data-place-layer] {
+    view-transition-name: var(--place-layer);
+    view-transition-class: place-words;
+  }
+
+  html:active-view-transition-type(pages) [data-app-bar] [data-place-layer="ground"],
+  html:active-view-transition-type(settings-room)
+    [data-settings-rooms]
+    [data-place-layer="ground"] {
+    view-transition-class: place-surface place-ground;
+  }
+
+  html:active-view-transition-type(pages) [data-app-bar] [data-place-layer="raised"],
+  html:active-view-transition-type(settings-room)
+    [data-settings-rooms]
+    [data-place-layer="raised"] {
+    view-transition-class: place-surface place-raised;
+  }
+
+  html::view-transition-group(*.place-surface),
+  html::view-transition-group(*.place-words) {
+    animation-duration: var(--duration-slow);
+    animation-timing-function: var(--ease-out-strong);
+  }
+
+  html::view-transition-group(*.place-raised) {
+    z-index: 1;
+  }
+
+  html::view-transition-group(*.place-words) {
+    z-index: 2;
+  }
+
+  /* Words the place has on one side only are shown as far as its ground reaches. */
+  html::view-transition-old(*.place-words),
+  html::view-transition-new(*.place-words) {
+    height: 100%;
+    object-fit: none;
+    object-position: left center;
+    clip-path: inset(-4px);
+  }
+
+  html::view-transition-old(*.place-surface),
+  html::view-transition-new(*.place-surface) {
+    height: 100%;
+    border-radius: 9999px;
+    object-fit: none;
+    object-position: -9999px 0;
+    overflow: clip;
+  }
+
+  html::view-transition-old(*.place-ground),
+  html::view-transition-new(*.place-ground) {
+    @apply bg-sidebar ring-1 ring-sidebar-border;
+  }
+
+  html::view-transition-old(*.place-raised),
+  html::view-transition-new(*.place-raised) {
+    @apply bg-popover shadow-sm ring-1 ring-foreground/6;
+  }
+
+  /* On one side alone they come and go with their page, the new a beat behind the old. */
+  html::view-transition-old(*.place-surface):only-child,
+  html::view-transition-old(*.place-words):only-child {
+    animation: zerops-page-out var(--duration-quick) var(--ease-out-strong) both;
+  }
+
+  html::view-transition-new(*.place-surface):only-child,
+  html::view-transition-new(*.place-words):only-child {
+    animation: zerops-page-in var(--duration-base) var(--ease-out-strong) 60ms both;
   }
 }
 

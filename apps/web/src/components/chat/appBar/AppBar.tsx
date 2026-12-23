@@ -615,7 +615,7 @@ export function AppBarView({
         />
       }
     >
-      <PlaceSwitchItem>{part}</PlaceSwitchItem>
+      <PlaceSwitchItem place={`crews-${place}`}>{part}</PlaceSwitchItem>
     </PopoverTrigger>
   );
   const crewPlace =
@@ -636,6 +636,7 @@ export function AppBarView({
                   look={(chevron) => (
                     <PlaceSwitchItem
                       className="[--mark-ground:var(--color-popover)] [--menu-ground:var(--color-popover)]"
+                      place="crewmate"
                       raised
                     >
                       {look}
@@ -687,7 +688,7 @@ export function AppBarView({
         className="@container/app-bar flex min-w-0 flex-1 items-center justify-between gap-3"
         data-app-bar=""
       >
-        <PlaceSwitch label={mate === null ? "Project" : "Project and Mate"}>
+        <PlaceSwitch label={mate === null ? "Project" : "Project and Mate"} name="app-bar">
           {project === null ? null : (
             <Button
               aria-current={onProjectPlace ? "page" : undefined}
@@ -706,7 +707,7 @@ export function AppBarView({
               shape="round"
               variant="bare"
             >
-              <PlaceSwitchItem raised={onProjectPlace}>
+              <PlaceSwitchItem place="project" raised={onProjectPlace}>
                 <FolderIcon aria-hidden="true" className="size-4 shrink-0" />
                 <span
                   className={cn(
@@ -723,7 +724,7 @@ export function AppBarView({
           {mate === null ? null : here === "mate" ? (
             <MatePlaceMenu
               look={(chevron) => (
-                <PlaceSwitchItem data-app-bar-mate="" raised>
+                <PlaceSwitchItem data-app-bar-mate="" place="mate" raised>
                   {mateLook(mate)}
                   {/* On the narrowest phone its face stands for it, so the chevron keeps its place. */}
                   <span className="hidden max-w-40 truncate @xs/app-bar:inline">{mate.name}</span>
@@ -746,7 +747,7 @@ export function AppBarView({
               shape="round"
               variant="bare"
             >
-              <PlaceSwitchItem data-app-bar-mate="">
+              <PlaceSwitchItem data-app-bar-mate="" place="mate">
                 {mateLook(mate)}
                 {onProjectPlace ? (
                   // Off its conversation the Mate is its face; under the pointer or the focus its
