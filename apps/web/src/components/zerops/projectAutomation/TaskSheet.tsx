@@ -2,11 +2,11 @@
  * A Board task's sheet while no Draft holds its work: its card in the chat expanded, the one
  * anatomy every piece of work's sheet has (`WorkCardSheet`), drawn from the Board's row and
  * nothing more — nothing here is fetched or kept. Its head is the Board's mark where a Draft's
- * `#N` stands, its title, ··· and ×; under it the card's path (Draft lit once a Mate has
- * it, no stop before; none once it ended, whose outcome says it), where it stands where the path
- * does not say it, and its facts in words
- * (`TaskSheetFacts`): who holds it, which leads to its conversation, its pull request on GitHub,
- * who put it on the Board or where it came from. Then its card's line grown into
+ * `#N` stands, its title, the person who put it (`taskAsker`), ··· and ×; under it the card's path
+ * (Draft lit once a Mate has it, no stop before; none once it ended, whose outcome says it), where
+ * it stands where the path does not say it, and its facts in words (`TaskSheetFacts`): who holds
+ * it, which leads to its conversation, its pull request on GitHub, where it came from outside the
+ * team. Then its card's line grown into
  * its steps where its host knows them (`ChangeCardExpanded`), else what waits on the reader and its
  * presses — a task nobody has taken, what it needs and Take (Edit and ··· beside it); a task its
  * Mate answered, the way to that answer in its chat, Mark done beside it; a task that ended stopped
@@ -54,8 +54,8 @@ import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Textarea } from "../../ui/textarea";
 import { BoardTaskQuestion } from "../board/BoardTaskRow";
-import { TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
-import { sheetFacts, taskSheetPath } from "../board/taskLife.logic";
+import { BoardPersonMark, TaskOutcomeLine, useHolderMood, useTaskLife } from "../board/TaskLine";
+import { sheetFacts, taskAsker, taskSheetPath } from "../board/taskLife.logic";
 import { ChangeCardExpanded, WorkPath } from "../process/ChangeCard";
 import { ProcessLine } from "../process/ProcessLine";
 import { CopyFilesFold, type CopyHeld } from "../review/CopyFilesFold";
@@ -63,6 +63,7 @@ import { ReviewSection, useReviewFold } from "../review/ZeropsReviewSurface";
 import {
   useReviewWide,
   WorkCardSheet,
+  WorkSheetAskedBy,
   WorkSheetHistory,
   WorkSheetReveal,
 } from "../review/WorkSheet";
@@ -308,6 +309,7 @@ export function TaskSheet({
     </div>
   );
   const path = taskSheetPath(life);
+  const putBy = taskAsker(row.origin);
   const facts = useMemo(() => ({ app: work.app }), [work.app]);
   const card =
     process !== undefined ? (
@@ -348,6 +350,14 @@ export function TaskSheet({
     );
   return (
     <WorkCardSheet
+      by={
+        putBy === null ? undefined : (
+          <WorkSheetAskedBy
+            face={<BoardPersonMark named={putBy.named} userId={putBy.userId} />}
+            words={putBy.words}
+          />
+        )
+      }
       card={card}
       // Beside its steps, only where a press of the reader's stands: what ends the work is in ···.
       foot={

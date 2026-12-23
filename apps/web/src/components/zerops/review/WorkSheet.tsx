@@ -136,6 +136,27 @@ export function WorkSheetCrewFaces({ crew }: { readonly crew: ProcessCrew }) {
   );
 }
 
+/**
+ * Who asked for a piece of work, in its sheet's title row (`WorkCardSheetProps.by`): their 16 px
+ * face, then "You" or their name.
+ */
+export function WorkSheetAskedBy({
+  face,
+  words,
+}: {
+  readonly face: ReactNode;
+  readonly words: string;
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" data-work-asker={words}>
+      {face}
+      <Text className="truncate" render={<span />} variant="meta">
+        {words}
+      </Text>
+    </span>
+  );
+}
+
 /** Every check passed: its mark and how many, where the Checks fold counts them. */
 export function WorkSheetChecksPassed({ count }: { readonly count: number }) {
   return (

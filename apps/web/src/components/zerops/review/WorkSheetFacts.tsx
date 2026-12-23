@@ -2,7 +2,7 @@
  * A work sheet's facts under its stops, in words (`SheetFacts`), a task's sheet and a change's
  * alike: one line that wraps where the sheet is narrow, its facts a gap apart. Who holds it, its
  * face or its crew's before the name, a press to its chat where it has one; its change's
- * tag; its pull request, out to GitHub; who put its task or where it came from, by its mark.
+ * tag; its pull request, out to GitHub; where its task came from outside the team, by its mark.
  */
 import type { ProcessCrew } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { ArrowUpRightIcon } from "lucide-react";
