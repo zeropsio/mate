@@ -18,11 +18,12 @@ interface ZeropsClientMembership {
     readonly id?: string;
     readonly accountName?: string;
     readonly companyName?: string;
+    readonly avatar?: ZeropsAvatar | null;
   };
 }
 
-/** The account's picture, as `GET /user/info` returns it; every URL may be null. */
-interface ZeropsUserAvatar {
+/** A person's or an organization's picture, as `GET /user/info` returns it; every URL may be null. */
+interface ZeropsAvatar {
   readonly smallAvatarUrl?: string | null;
   readonly largeAvatarUrl?: string | null;
   readonly externalAvatarUrl?: string | null;
@@ -34,7 +35,7 @@ export interface ZeropsUser {
   readonly fullName?: string;
   readonly firstName?: string;
   readonly lastName?: string;
-  readonly avatar?: ZeropsUserAvatar | null;
+  readonly avatar?: ZeropsAvatar | null;
   /** The app the account was made in, fixed for good; null for accounts made before Zerops kept it. */
   readonly createdByApp?: ZeropsApp | null;
   readonly clientUserList?: ReadonlyArray<ZeropsClientMembership>;
@@ -44,6 +45,8 @@ export interface ZeropsUser {
 export interface ZeropsOrganization {
   readonly id: string;
   readonly name: string;
+  /** The picture it was given; absent where it has none. */
+  readonly picture?: string;
   readonly membershipId: string;
   readonly roleCode?: string;
   readonly canCreateProjects?: boolean;
@@ -79,7 +82,7 @@ export interface ZeropsOrganizationMember {
     readonly lastName?: string;
     readonly email?: string;
     /** The same record `GET /user/info` carries; the official app draws members with it. */
-    readonly avatar?: ZeropsUserAvatar | null;
+    readonly avatar?: ZeropsAvatar | null;
     readonly createdByApp?: ZeropsApp | null;
   };
 }
@@ -88,4 +91,5 @@ export interface ZeropsOrganizationMember {
 export interface ZeropsOrganizationInvitation {
   readonly id: string;
   readonly name: string;
+  readonly picture?: string;
 }

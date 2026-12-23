@@ -36,9 +36,6 @@ function LogoTileSpecimens() {
       </SpecimenBlock>
       <SpecimenBlock note="Whatever says what the thing is, in the tile's own size." title="Marks">
         <SpecimenGrid>
-          <Specimen label="<LogoTile>A</LogoTile>" note="An organization's letter">
-            <LogoTile>A</LogoTile>
-          </Specimen>
           <Specimen label="<LogoTile>GH</LogoTile>" note="A tool's letters">
             <LogoTile>GH</LogoTile>
           </Specimen>
@@ -71,7 +68,7 @@ export default defineKitSection({
   id: "logo-tile",
   title: "LogoTile",
   purpose:
-    "What a thing is, on a tile of its own before its name: a logo, an organization's letter, a kind of thing's icon.",
+    "What a thing is, on a tile of its own before its name: a logo, a tool's letters, a kind of thing's icon.",
   group: "Kit",
   kind: "Identity",
   source: "apps/web/src/components/ui/logo-tile.tsx",

@@ -1,9 +1,10 @@
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
 import { personMark } from "./person.logic";
+import { useMarkPicture } from "./useMarkPicture";
 
 /**
  * One scale with a Mate's face (`MateFace`), so a person beside a Mate stands as tall. Each size
@@ -125,30 +126,20 @@ function PersonDisc({
   readonly picture: string | null | undefined;
   readonly size: PersonAvatarSize;
 }) {
-  const [failed, setFailed] = useState(false);
   const mark = personMark({ name, picture });
-  const shown = failed ? null : mark.picture;
+  const { shown, image } = useMarkPicture(mark.picture);
 
   return (
     <span
       {...props}
       aria-hidden="true"
       className={cn(PERSON_DISC, SIZE_CLASS[size], className)}
-      data-zerops-avatar={shown === null ? "initials" : "picture"}
+      data-zerops-avatar={shown ? "picture" : "initials"}
       data-zerops-primitive="avatar"
       style={{ "--person-hue": mark.hue } as CSSProperties}
     >
       {mark.letter}
-      {shown === null ? null : (
-        <img
-          alt=""
-          className="absolute inset-0 size-full object-cover"
-          onError={() => {
-            setFailed(true);
-          }}
-          src={shown}
-        />
-      )}
+      {image}
     </span>
   );
 }

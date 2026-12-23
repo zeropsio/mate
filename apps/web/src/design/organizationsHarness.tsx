@@ -13,12 +13,19 @@ import { createRoot } from "react-dom/client";
 
 import { ZeropsOrganizationChoice } from "~/components/zerops/ZeropsOrganizationScope";
 import "../index.css";
+import { PICTURED } from "./account-panel.fixtures";
 
 const params = new URLSearchParams(location.search);
 
 const ORGANIZATIONS: ReadonlyArray<ZeropsOrganization> = [
   { id: "c-north", name: "Northwind Studio", membershipId: "cu-north", roleCode: "OWNER" },
-  { id: "c-acme", name: "Acme Retail", membershipId: "cu-acme", roleCode: "ADMIN" },
+  {
+    id: "c-acme",
+    name: "Acme Retail",
+    picture: PICTURED.organization.picture,
+    membershipId: "cu-acme",
+    roleCode: "ADMIN",
+  },
   {
     id: "c-lab",
     name: "Open Source Lab with a rather long organization name",

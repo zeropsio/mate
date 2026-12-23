@@ -97,7 +97,12 @@ const menu = (
       capsule={
         <AccountFixture
           chief={null}
-          person={{ name: ACCOUNT.name, picture: null, organization: ORGANIZATION.name }}
+          person={{
+            name: ACCOUNT.name,
+            picture: null,
+            organization: ORGANIZATION.name,
+            organizationPicture: null,
+          }}
         />
       }
       isElectron={false}

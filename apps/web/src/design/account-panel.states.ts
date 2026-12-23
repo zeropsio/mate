@@ -14,6 +14,7 @@ export default {
     { id: "credit-not-live", label: "A balance that is not live" },
     { id: "sign-out-failed", label: "Signing out failed" },
     { id: "long-names", label: "Long names" },
+    { id: "pictures", label: "The person and organizations with pictures" },
     { id: "menu-closed", label: "The menu closed" },
   ],
 } as const;

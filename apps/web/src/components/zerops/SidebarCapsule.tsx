@@ -44,6 +44,7 @@ export interface CapsulePerson {
   readonly picture: string | null;
   /** The organization the menu shows; none until one is known. */
   readonly organization: string | null;
+  readonly organizationPicture: string | null;
 }
 
 const SETUP_WORDS: Readonly<Record<ChiefSetupRowState, string>> = {
@@ -131,7 +132,11 @@ function PersonFace({
               : "-end-1.5 bottom-0 group-data-lit/half:ring-capsule-hover",
           )}
         >
-          <OrganizationMark name={person.organization} size="badge" />
+          <OrganizationMark
+            name={person.organization}
+            picture={person.organizationPicture}
+            size="badge"
+          />
         </span>
       )}
     </span>

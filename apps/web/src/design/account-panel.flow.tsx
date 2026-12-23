@@ -1,4 +1,10 @@
-import { AccountFixture, type AccountFixtureProps, CHIEF, PANEL } from "./account-panel.fixtures";
+import {
+  AccountFixture,
+  type AccountFixtureProps,
+  CHIEF,
+  PANEL,
+  PICTURED,
+} from "./account-panel.fixtures";
 import states from "./account-panel.states";
 import { defineFlow } from "./mount";
 
@@ -55,6 +61,7 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
         name: "Maximiliana Featherstonehaugh-Cholmondeley",
         picture: null,
         organization: "The Long Now Research Cooperative of Greater Bohemia",
+        organizationPicture: null,
       },
       panel: {
         name: "Maximiliana Featherstonehaugh-Cholmondeley",
@@ -66,6 +73,13 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
           roleCode: "OWNER",
         },
         organizationLine: "The Long Now Research Cooperative of Greater Bohemia · Owner",
+      },
+    },
+    pictures: {
+      person: PICTURED.person,
+      panel: {
+        organization: PICTURED.organization,
+        organizations: [PICTURED.organization, ...PICTURED.others],
       },
     },
     "menu-closed": { upright: true },

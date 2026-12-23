@@ -1,10 +1,11 @@
 /**
  * What the bar shows for the signed-in person, derived once from the Zerops
  * user record (`GET /user/info`): the name every surface calls them by, initials
- * to fall back on, and the picture when the account has one.
+ * to fall back on, and their picture (`memberPicture`).
  */
 
 import type { ZeropsUser } from "./api/account.ts";
+import { memberPicture } from "./memberPicture.ts";
 
 export interface ZeropsAccountDisplay {
   /**
@@ -55,15 +56,11 @@ export function zeropsAccountDisplay(
   const fullName = text(user?.fullName) ?? text(joined);
   const localPart = email === null ? null : text(email.split("@")[0]);
   const name = text(called) ?? fullName ?? localPart ?? "Account";
-  const avatar = user?.avatar;
   return {
     name,
     fullName,
     email,
     initials: zeropsInitials(fullName ?? name),
-    avatarUrl:
-      text(avatar?.smallAvatarUrl) ??
-      text(avatar?.externalAvatarUrl) ??
-      text(avatar?.largeAvatarUrl),
+    avatarUrl: memberPicture({ avatar: user?.avatar, email }),
   };
 }

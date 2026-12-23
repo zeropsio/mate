@@ -9,15 +9,15 @@ const MARKS = {
   Claude: <ClaudeAI />,
   Codex: <OpenAI />,
   OpenCode: <OpenCodeIcon />,
-  Acme: "A",
+  GitHub: "GH",
   Express: <PaletteIcon />,
 } as const;
-const NAMES = ["Claude", "Codex", "OpenCode", "Acme", "Express"] as const;
+const NAMES = ["Claude", "Codex", "OpenCode", "GitHub", "Express"] as const;
 const MARK_SOURCE = {
   Claude: "<ClaudeAI />",
   Codex: "<OpenAI />",
   OpenCode: "<OpenCodeIcon />",
-  Acme: "A",
+  GitHub: "GH",
   Express: "<PaletteIcon />",
 } as const;
 
@@ -32,7 +32,7 @@ export default definePlayground({
       note: "lg an lg row's or a picker's start, md an md row's or a card's, sm a compact line, xl a waiting place's head",
     },
     ground: { kind: "enum", options: ["card", "menu"], note: "menu: flat, in the menu's tint" },
-    mark: { kind: "enum", options: NAMES, note: "a logo, an organization's letter, an icon" },
+    mark: { kind: "enum", options: NAMES, note: "a logo, a tool's letters, an icon" },
     name: { kind: "boolean", note: "the thing's name beside it" },
   },
   initial: { size: "md", ground: "card", mark: "Claude", name: true },
@@ -48,7 +48,7 @@ export default definePlayground({
     jsxElement("LogoTile", { size, ground }, MARK_SOURCE[mark], { size: "md", ground: "card" }),
   usage: {
     do: [
-      "Lead a thing's name with what it is: an agent's logo, an organization's letter, a tool's letters, a kind of thing's icon.",
+      "Lead a thing's name with what it is: an agent's logo, a tool's letters, a kind of thing's icon.",
       "Let the tile size the mark: leave a logo or an icon without a size of its own.",
       "Pick the size of the row it leads: md in an md row, lg in an lg row.",
     ],

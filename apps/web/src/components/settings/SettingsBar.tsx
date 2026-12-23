@@ -68,6 +68,7 @@ export interface SettingsBarViewProps {
   readonly homes: Readonly<Record<SettingsRoomId, SettingsPagePath | undefined>>;
   /** The organization's name. */
   readonly organization: string;
+  readonly organizationPicture: string | null;
   /** The person, on the pages of their own; none while nobody is known. */
   readonly person: { readonly name: string; readonly picture: string | null } | null;
   readonly pages: ReadonlyArray<SettingsPage>;
@@ -88,6 +89,7 @@ export function SettingsBarView({
   room,
   homes,
   organization,
+  organizationPicture,
   person,
   pages,
   current,
@@ -141,7 +143,7 @@ export function SettingsBarView({
                 >
                   <PlaceSwitchItem place={id} raised={here}>
                     {id === "organization" ? (
-                      <OrganizationMark name={organization} />
+                      <OrganizationMark name={organization} picture={organizationPicture} />
                     ) : person === null ? null : (
                       <PersonAvatar name={person.name} picture={person.picture} size={20} />
                     )}
@@ -232,6 +234,7 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
           you: settingsRoomPages("you", viewer)[0]?.to,
         }}
         organization={person?.organization ?? "Organization"}
+        organizationPicture={person?.organizationPicture ?? null}
         pages={pages}
         person={person}
         room={room}

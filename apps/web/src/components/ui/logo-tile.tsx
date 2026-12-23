@@ -5,9 +5,9 @@ import { cn } from "~/lib/utils";
 
 /**
  * What a thing is, on a tile of its own before its name: a product's logo (an agent, a tool it
- * signs in to, a design app), an organization's letter, a tool's letters, the icon of a kind of
- * thing that has no face. One tile for every such mark, so a list of them reads alike. A person
- * is their `PersonAvatar` and a Mate its `MateFace`, never a tile.
+ * signs in to, a design app), a tool's letters, the icon of a kind of thing that has no face. One
+ * tile for every such mark, so a list of them reads alike. A person is their `PersonAvatar`, an
+ * organization its `OrganizationMark` and a Mate its `MateFace`, never a tile.
  *
  * Sizes follow the row they lead (`Row`): `md` (32 px) an `md` row's or a card's start, `lg`
  * (36 px) an `lg` row's or a picker's start, both raised on a hairline; `sm` (22 px) a compact

@@ -19,6 +19,7 @@ import type {
   ZeropsUser,
 } from "./api/account.ts";
 import type { ZeropsProject } from "./api/project.ts";
+import { keptPicture } from "./memberPicture.ts";
 import {
   isUsableZeropsSession,
   isZeropsSession,
@@ -114,6 +115,20 @@ function parseRetryAfterMs(header: string | null, nowMs: number): number | null 
   return Number.isNaN(at) ? null : Math.min(RETRY_AFTER_CAP_MS, Math.max(0, at - nowMs));
 }
 
+/** An organization's name and its picture, as a membership's record carries them. */
+function organizationFace({
+  client,
+}: NonNullable<ZeropsUser["clientUserList"]>[number]): Pick<
+  ZeropsOrganization,
+  "name" | "picture"
+> {
+  const picture = keptPicture(client?.avatar);
+  return {
+    name: client?.accountName ?? client?.companyName ?? "Organization",
+    ...(picture === null ? {} : { picture }),
+  };
+}
+
 /**
  * Every org the account is an active member of. An account can belong to
  * several; callers select one exact membership before loading scoped data.
@@ -129,7 +144,7 @@ export function zeropsClientsFromUser(user: ZeropsUser): ReadonlyArray<ZeropsOrg
     organizations.push({
       id,
       membershipId: membership.id,
-      name: membership.client?.accountName ?? membership.client?.companyName ?? "Organization",
+      ...organizationFace(membership),
       ...(membership.roleCode ? { roleCode: membership.roleCode } : {}),
       ...(membership.canCreateProjects !== undefined
         ? { canCreateProjects: membership.canCreateProjects }
@@ -164,7 +179,7 @@ export function zeropsInvitationsFromUser(
     seen.add(id);
     invitations.push({
       id,
-      name: membership.client?.accountName ?? membership.client?.companyName ?? "Organization",
+      ...organizationFace(membership),
     });
   }
   return invitations;

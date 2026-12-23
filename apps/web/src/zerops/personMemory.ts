@@ -18,6 +18,10 @@ import { storedValue } from "../lib/storedState";
 const text = Schema.optionalKey(Schema.String);
 const flag = Schema.optionalKey(Schema.Boolean);
 
+const Avatar = Schema.optionalKey(
+  Schema.Struct({ smallAvatarUrl: text, largeAvatarUrl: text, externalAvatarUrl: text }),
+);
+
 const Membership = Schema.Struct({
   id: Schema.String,
   clientId: text,
@@ -27,7 +31,9 @@ const Membership = Schema.Struct({
   canCreateProjects: flag,
   canViewFinances: flag,
   canEditFinances: flag,
-  client: Schema.optionalKey(Schema.Struct({ id: text, accountName: text, companyName: text })),
+  client: Schema.optionalKey(
+    Schema.Struct({ id: text, accountName: text, companyName: text, avatar: Avatar }),
+  ),
 });
 
 const Person = Schema.Struct({
@@ -36,9 +42,7 @@ const Person = Schema.Struct({
   fullName: text,
   firstName: text,
   lastName: text,
-  avatar: Schema.optionalKey(
-    Schema.Struct({ smallAvatarUrl: text, largeAvatarUrl: text, externalAvatarUrl: text }),
-  ),
+  avatar: Avatar,
   createdByApp: Schema.optionalKey(Schema.Literals(["PLATFORM", "MATE", "BOX"])),
   clientUserList: Schema.optionalKey(Schema.Array(Membership)),
 });

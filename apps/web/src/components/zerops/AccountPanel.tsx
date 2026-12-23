@@ -240,7 +240,7 @@ function OrganizationList({
           <li key={organization.membershipId}>
             <PanelRow
               end={here ? <CheckIcon aria-label="Shown now" className="size-4" /> : undefined}
-              icon={<OrganizationMark name={organization.name} />}
+              icon={<OrganizationMark name={organization.name} picture={organization.picture} />}
               label={organization.name}
               onClick={() => onSelect(organization.membershipId)}
             />
@@ -254,7 +254,7 @@ function OrganizationList({
           key={`invitation:${invitation.id}`}
         >
           <span className="flex-none opacity-50">
-            <OrganizationMark name={invitation.name} />
+            <OrganizationMark name={invitation.name} picture={invitation.picture} />
           </span>
           <span className="grid min-w-0 flex-1">
             <Text truncate variant="description">
@@ -360,7 +360,7 @@ export function AccountPanel({
               }
             >
               {switching ? null : organization === null ? null : (
-                <OrganizationMark name={organization.name} />
+                <OrganizationMark name={organization.name} picture={organization.picture} />
               )}
               <Text className="min-w-0 flex-1" truncate variant="label">
                 {switching ? "Your organizations" : (organizationLine ?? "Organization")}

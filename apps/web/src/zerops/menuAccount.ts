@@ -45,6 +45,7 @@ export interface MenuPerson {
   readonly chiefName: string;
   /** The organization the menu shows; none until one is known. */
   readonly organization: string | null;
+  readonly organizationPicture: string | null;
   /** Whether they are in an organization at all, and whether they run it. */
   readonly withOrganization: boolean;
   readonly administers: boolean;
@@ -67,6 +68,7 @@ export function useMenuPerson(): MenuPerson | null {
     picture: account.avatarUrl,
     chiefName: chiefMenuName(user),
     organization: organization === "" ? null : organization,
+    organizationPicture: activeOrganization?.picture ?? null,
     withOrganization: activeOrganization !== null,
     administers,
     onlyReads: activeOrganization?.roleCode !== undefined && !administers,

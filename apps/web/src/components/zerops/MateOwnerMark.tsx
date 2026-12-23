@@ -1,8 +1,9 @@
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 
 import { cn } from "~/lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { NobodyRing, PERSON_DISC } from "./primitives/PersonAvatar";
+import { useMarkPicture } from "./primitives/useMarkPicture";
 import type { BadgeSeat } from "./SidebarMateRow.logic";
 
 /**
@@ -34,7 +35,7 @@ export function MateOwnerMark({
   readonly seat: BadgeSeat;
   readonly className?: string | undefined;
 }) {
-  const [failed, setFailed] = useState(false);
+  const { shown, image } = useMarkPicture(seat.kind === "nobody" ? null : seat.mark.picture);
   if (seat.kind === "nobody") {
     return (
       <Tooltip>
@@ -56,31 +57,20 @@ export function MateOwnerMark({
     );
   }
   const { mark } = seat;
-  const picture = failed ? null : mark.picture;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <span
             className={cn(PERSON_DISC, SEAT, "ring-sidebar-foreground/8", className)}
-            data-zerops-avatar={picture === null ? "initials" : "picture"}
+            data-zerops-avatar={shown ? "picture" : "initials"}
             data-zerops-surface="sidebar-mate-owner"
             style={{ "--person-hue": mark.hue } as CSSProperties}
           />
         }
       >
-        {picture === null ? (
-          <span aria-hidden="true">{mark.initial}</span>
-        ) : (
-          <img
-            alt=""
-            className="size-full object-cover"
-            onError={() => {
-              setFailed(true);
-            }}
-            src={picture}
-          />
-        )}
+        <span aria-hidden="true">{mark.initial}</span>
+        {image}
         <span className="sr-only">{mark.label}</span>
       </TooltipTrigger>
       <TooltipPopup side="right">{mark.label}</TooltipPopup>

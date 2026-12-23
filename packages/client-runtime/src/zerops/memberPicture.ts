@@ -7,7 +7,7 @@
  * known, where Gravatar's is that transparent one, or where a picture fails to load.
  */
 
-/** The member record's own pictures, as `GET /client/{id}/user/list` carries them. */
+/** The pictures Zerops keeps for a person or an organization, as it carries them on their record. */
 interface Avatar {
   readonly smallAvatarUrl?: string | null | undefined;
   readonly externalAvatarUrl?: string | null | undefined;
@@ -19,6 +19,10 @@ const text = (value: string | null | undefined) => {
   return trimmed === undefined || trimmed === "" ? null : trimmed;
 };
 
+/** The picture Zerops keeps: an organization's whole answer, and a person's before Gravatar's. */
+export const keptPicture = (avatar: Avatar | null | undefined): string | null =>
+  text(avatar?.smallAvatarUrl) ?? text(avatar?.externalAvatarUrl) ?? text(avatar?.largeAvatarUrl);
+
 export function memberPicture(input: {
   readonly hq?: string | null | undefined;
   readonly avatar?: Avatar | null | undefined;
@@ -26,11 +30,7 @@ export function memberPicture(input: {
 }): string | null {
   const email = text(input.email);
   return (
-    text(input.hq) ??
-    text(input.avatar?.smallAvatarUrl) ??
-    text(input.avatar?.externalAvatarUrl) ??
-    text(input.avatar?.largeAvatarUrl) ??
-    (email === null ? null : gravatarUrl(email))
+    text(input.hq) ?? keptPicture(input.avatar) ?? (email === null ? null : gravatarUrl(email))
   );
 }
 

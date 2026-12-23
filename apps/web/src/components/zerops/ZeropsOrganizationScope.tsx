@@ -16,10 +16,10 @@ import {
 import { useZeropsSession } from "~/zerops/ZeropsSessionProvider";
 
 import { Button, InlineButton } from "../ui/button";
-import { LogoTile } from "../ui/logo-tile";
 import { Row } from "../ui/row";
 import { Spinner } from "../ui/spinner";
 import { ZeropsLandingShell } from "./landing/ZeropsLandingShell";
+import { OrganizationMark } from "./OrganizationMark";
 import { Text } from "~/components/ui/text";
 
 /** While the organization chosen last is read back: in the app's frame, a line. */
@@ -111,7 +111,13 @@ export function ZeropsOrganizationChoice({
             <Row
               autoFocus={index === 0}
               data-zerops-organization-choice
-              lead={<LogoTile>{organization.name.trim().charAt(0).toLocaleUpperCase()}</LogoTile>}
+              lead={
+                <OrganizationMark
+                  name={organization.name}
+                  picture={organization.picture}
+                  size="lg"
+                />
+              }
               line={zeropsOrganizationRoleLabel(organization)}
               meta={<ChevronRightIcon aria-hidden="true" className="size-4" />}
               onClick={() => {

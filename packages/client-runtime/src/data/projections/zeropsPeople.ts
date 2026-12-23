@@ -10,6 +10,7 @@ import type { ZeropsUserId } from "@t3tools/contracts";
 
 import { isTokenMember, mateMemberName } from "../../zerops/mateAccess.ts";
 import type { ZeropsOrganizationMember } from "../../zerops/api/account.ts";
+import { memberPicture } from "../../zerops/memberPicture.ts";
 import type { ProjectionReads } from "../store.ts";
 
 export interface ZeropsPerson {
@@ -22,7 +23,7 @@ export interface ZeropsPerson {
   readonly called: string;
   /** Their membership's id — what a project's `userRoles` names them by. */
   readonly clientUserId: string;
-  /** The platform's own picture of them; `null` where they have none. */
+  /** Their picture (`memberPicture`); `null` where nothing says where one would be. */
   readonly avatarUrl: string | null;
 }
 
@@ -95,7 +96,6 @@ export function peopleOfMembers(
     else group.push(person);
   }
   for (const { member, userId, name, first, email, lastInitial } of named) {
-    const avatar = member.user?.avatar;
     const peers =
       fullNames.get(name.toLocaleLowerCase())?.filter((peer) => peer.userId !== userId) ?? [];
     let qualifier: string | undefined;
@@ -115,7 +115,7 @@ export function peopleOfMembers(
       called:
         peers.length === 0 && firstNames.get(first.toLocaleLowerCase())?.size === 1 ? first : label,
       clientUserId: member.id,
-      avatarUrl: text(avatar?.smallAvatarUrl) ?? text(avatar?.externalAvatarUrl) ?? null,
+      avatarUrl: memberPicture({ avatar: member.user?.avatar, email }),
     });
   }
   return people;

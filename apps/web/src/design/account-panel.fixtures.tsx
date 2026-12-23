@@ -13,7 +13,29 @@ const NORTHWIND = { id: "o1", membershipId: "m1", name: "Northwind", roleCode: "
 const ATELIER = { id: "o2", membershipId: "m2", name: "Atelier Fox", roleCode: "ADMIN" };
 const SANDBOX = { id: "o3", membershipId: "m3", name: "Nina's sandbox", roleCode: "OWNER" };
 
-export const NINA: CapsulePerson = { name: "Nina Hart", picture: null, organization: "Northwind" };
+export const NINA: CapsulePerson = {
+  name: "Nina Hart",
+  picture: null,
+  organization: "Northwind",
+  organizationPicture: null,
+};
+
+/** A square picture of two colours, as an uploaded one: the second on the first. */
+const picture = (ground: string, shape: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${ground}"/><circle cx="20" cy="17" r="9" fill="none" stroke="${shape}" stroke-width="5"/></svg>`,
+  )}`;
+
+/** The person and two of their organizations with pictures, one of them pale; the third has none. */
+export const PICTURED = {
+  person: {
+    ...NINA,
+    picture: picture("#c98f6b", "#3b2a20"),
+    organizationPicture: picture("#ffffff", "#37d67a"),
+  },
+  organization: { ...NORTHWIND, picture: picture("#ffffff", "#37d67a") },
+  others: [{ ...ATELIER, picture: picture("#6c5ce7", "#ffffff") }, SANDBOX],
+};
 
 export const CHIEF: CapsuleChief = {
   name: "Nina's Chief Mate",

@@ -385,9 +385,9 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   count, a failed step's mark. `destructive` and its foreground are a press's that deletes, stops or
   acts on Production, never the words of something wrong.
 - Who or what a thing is stands before its name: a person is a `PersonAvatar` (`nobody` for the
-  seat no person holds, `PersonAvatarStack` for who has access), a Mate its `MateFace`, anything
-  else a `LogoTile` (a logo, an organization's letter, a kind of thing's icon), each at the size of
-  the row it leads. An icon in a kit slot (a `Row`'s lead, a `Button`, a `Badge`, a menu item) takes
+  seat no person holds, `PersonAvatarStack` for who has access), an organization its
+  `OrganizationMark`, a Mate its `MateFace`, anything else a `LogoTile` (a logo, a kind of thing's
+  icon), each at the size of the row it leads. An icon in a kit slot (a `Row`'s lead, a `Button`, a `Badge`, a menu item) takes
   the slot's size, and in a row's lead the muted ink unless its ink means something; it names no
   size of its own.
 - A box is the kit's: a `Card` form (`flat` on a page, `inset` set into another surface, `well`

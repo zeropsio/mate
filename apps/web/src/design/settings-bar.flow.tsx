@@ -10,6 +10,7 @@ const organization: SettingsBarViewProps = {
   room: "organization",
   homes: { organization: "/settings/team", you: "/settings/general" },
   organization: "Northwind",
+  organizationPicture: null,
   person,
   pages: ORGANIZATION_PAGES,
   current: "/settings/team",

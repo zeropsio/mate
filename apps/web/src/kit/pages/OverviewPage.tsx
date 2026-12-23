@@ -68,7 +68,7 @@ const PRINCIPLES = [
   ],
   [
     "Who stands before the name",
-    "A person is a PersonAvatar, a Mate its MateFace, anything else a LogoTile.",
+    "A person is a PersonAvatar, an organization its OrganizationMark, a Mate its MateFace, anything else a LogoTile.",
   ],
   [
     "A box is the kit's",
