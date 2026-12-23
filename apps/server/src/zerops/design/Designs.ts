@@ -149,6 +149,14 @@ const READ_BOUND = Duration.seconds(5);
  * pictures keep their address, and sent again fresh at its end to every viewer.
  */
 const ADDRESS_PERIOD_MS = 60 * 60 * 1000;
+/** design.json as this server wrote it with a screen's row, told in that screen's own change. */
+interface DesignRowed {
+  readonly file: string;
+  readonly revision: string;
+  readonly text: string;
+  readonly by: "server";
+}
+const NO_FILES: ReadonlyArray<DesignRowed> = [];
 
 export interface DesignsOptions {
   /** What design paths are relative to; canonical. */
@@ -572,15 +580,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       /**
        * Where a screen stands is a fact of design.json, the same for everyone and after every
        * reload: a place a person gave it, else its row. The first time a screen stands with
-       * neither, this server, its one writer, gives it a row (`rowArrivals`): the row of its turn's
-       * screens; the canvas lays the rows out from the heights it measures. A version's place is
-       * derived from its screen's, never written. A design.json that does not read as JSON is
-       * being written: it is left to its writer, and read again at its next change.
+       * neither, this server gives it a row (`rowArrivals`): the row of its turn's screens; the
+       * canvas lays the rows out from the heights it measures. The row is written before the
+       * screen is told to anyone, and answered here to go out in the screen's own change: a
+       * screen never shows without the place it keeps. A version's place is derived from its
+       * screen's, never written. A design.json that does not read as JSON is being written: it
+       * is left to its writer, and read again at its next change.
        */
       const placeArrivals = Effect.gen(function* () {
-        if (state === null) return;
+        if (state === null) return NO_FILES;
         const manifestFile = state.files.get(MANIFEST_FILE);
-        if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return;
+        if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return NO_FILES;
         const read = readManifest(manifestFile?.text ?? null);
         const screens = [...state.files.values()]
           .filter((file) => designFileKind(file.file) === "screen")
@@ -601,7 +611,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           open: openRow,
           now: yield* Clock.currentTimeMillis,
         });
-        if (Object.keys(arrived.rows).length === 0 && Object.keys(kept).length === 0) return;
+        if (Object.keys(arrived.rows).length === 0 && Object.keys(kept).length === 0)
+          return NO_FILES;
         openRow = arrived.open;
         const rows = { ...manifest.rows, ...arrived.rows };
         for (const [file, spot] of Object.entries(arrived.rows)) rowedHere.set(file, spot);
@@ -612,31 +623,31 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           "server",
         );
         // Someone wrote design.json first: its change is read, and the places follow it then.
-        if (result._tag !== "written") return;
+        if (result._tag !== "written") return NO_FILES;
         const before = state;
         const files = new Map(before.files);
         for (const file of result.files) files.set(file.file, file);
         state = { ...before, files };
-        yield* PubSub.publish(events, {
-          _tag: "changed",
-          files: result.files.map((file) => ({ ...file, by: "server" as const })),
-          assets: [],
-          removed: [],
-        });
         yield* tellOthers(folder, before, {
           files: result.files,
           removed: [],
           pictures: false,
           by: null,
         });
+        return result.files.map((file) => ({ ...file, by: "server" as const }));
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("A design's new screens could not be placed", {
             design: designPath,
             cause,
-          }),
+          }).pipe(Effect.as(NO_FILES)),
         ),
       );
+      /** A change's files as they are told, the rows written for it in place of an older design.json. */
+      const withRows = <File extends { readonly file: string }>(
+        files: ReadonlyArray<File>,
+        rowed: ReadonlyArray<DesignRowed>,
+      ) => [...files.filter((file) => !rowed.some((each) => each.file === file.file)), ...rowed];
 
       const refresh = Effect.gen(function* () {
         const read = yield* bounded(folder, readDesign(folder, state ?? EMPTY_DESIGN)).pipe(
@@ -657,8 +668,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         watches.set([...next.folders, ...above]);
         if (state === null) {
           state = next;
-          yield* PubSub.publish(events, snapshotOf(designPath, next, address.prefix));
           yield* placeArrivals;
+          yield* PubSub.publish(events, snapshotOf(designPath, state ?? next, address.prefix));
           return;
         }
         const before = state;
@@ -666,12 +677,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         state = next;
         if (diff.files.length === 0 && diff.assets.length === 0 && diff.removed.length === 0)
           return;
+        const rowed = yield* placeArrivals;
         yield* PubSub.publish(events, {
           _tag: "changed",
-          files: diff.files.map((file) => ({
-            ...file,
-            ...disk.handOf(folder, file.file, file.revision),
-          })),
+          files: withRows(
+            diff.files.map((file) => ({
+              ...file,
+              ...disk.handOf(folder, file.file, file.revision),
+            })),
+            rowed,
+          ),
           assets: assetsOf({ ...next, assets: new Map(diff.assets) }, address.prefix),
           removed: diff.removed,
         });
@@ -691,7 +706,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ),
           by: null,
         });
-        yield* placeArrivals;
       });
 
       // The design as first read places what stands without a place, before any viewer joins.
@@ -750,12 +764,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 for (const file of files) next.set(file.file, file);
                 for (const file of removed) next.delete(file);
                 state = { ...before, files: next };
+                const rowed = yield* placeArrivals;
                 yield* PubSub.publish(events, {
                   _tag: "changed",
-                  files: files.map((file) => ({
-                    ...file,
-                    by: by === "project" ? by : ("person" as const),
-                  })),
+                  files: withRows(
+                    files.map((file) => ({
+                      ...file,
+                      by: by === "project" ? by : ("person" as const),
+                    })),
+                    rowed,
+                  ),
                   assets: [],
                   removed: removed.filter((file) => before.files.has(file)),
                 });

@@ -511,6 +511,49 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/design/Designs.ts | ) => [...files.filter((file) => !rowed.some((each) => each.file === file.file)), ...rowed]; → ) => [...files];
+it.effect(
+  "DG-ARRIVES-ROWED: A screen written into a design is told to its viewers in one change with the row it stands in; breaks: a page brought in shows at the end of the last row, and at some later change of the design jumps to a row of its own under it, out of the person's view",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { designs } = yield* workspace({
+          "design.json": `{"name":"Demo"}`,
+          "home.html": SCREEN,
+        });
+        const first = yield* Deferred.make<DesignEvent>();
+        const next = yield* Deferred.make<DesignEvent>();
+        yield* designs.subscribe("design/demo").pipe(
+          Stream.runForEach((event) =>
+            Effect.andThen(Deferred.succeed(first, event), (isFirst) =>
+              isFirst ? Effect.void : Deferred.succeed(next, event),
+            ),
+          ),
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(first);
+        yield* designs.write(
+          {
+            path: "design/demo",
+            edits: [{ file: "news.html", base: null, text: SCREEN.replace("Home", "News") }],
+          },
+          null,
+        );
+        const told = yield* Deferred.await(next);
+        assert.strictEqual(told._tag, "changed");
+        if (told._tag !== "changed") return;
+        assert.deepStrictEqual(told.files.map((file) => file.file).toSorted(), [
+          "design.json",
+          "news.html",
+        ]);
+        const manifest = JSON.parse(
+          told.files.find((file) => file.file === "design.json")!.text,
+        ) as { rows?: Record<string, unknown> };
+        assert.containsAllKeys(manifest.rows ?? {}, ["home.html", "news.html"]);
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/design/designDisk.ts | return last?.revision === revision ? last.hand : undefined; → return last?.hand;
 it.effect(
   "DG-WHOSE: Contents the server put in a design's file are the hand's it put them there for, a later hand's once that wrote over them, and any other contents are nobody's of the server's, so this Mate's own agent's; breaks: what an agent drew over another Mate's screen reads as the other Mate's, and its run says it drew nothing",
