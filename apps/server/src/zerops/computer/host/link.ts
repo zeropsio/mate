@@ -11,9 +11,18 @@
 import * as NodeChildProcess from "node:child_process";
 import type * as NodeHttp2 from "node:http2";
 import * as NodeOS from "node:os";
+import * as NodeProcess from "node:process";
 
-import { ATTACH_ELSEWHERE, ATTACH_FORGOTTEN, encodeHello, type Hello, socketOf } from "../wire.ts";
+import {
+  ATTACH_ELSEWHERE,
+  ATTACH_FORGOTTEN,
+  encodeHello,
+  type Hello,
+  SESSION_WINDOW,
+  socketOf,
+} from "../wire.ts";
 
+const NOWHERE = NodeProcess.platform === "win32" ? "NUL" : "/dev/null";
 const FIRST_RETRY_MS = 1_000;
 const LAST_RETRY_MS = 60_000;
 const NETWORK_LOOK_MS = 3_000;
@@ -36,7 +45,8 @@ export interface LinkOptions {
 /**
  * The project's network is the trust here: the VPN admits only its members, and a Mate's container
  * gets a new host key whenever it is rebuilt, so ssh's own memory of the key would only lock the
- * computer out. The person's ssh settings and keys take no part.
+ * computer out. It is written nowhere: ssh refuses every host when told of no file at all (`none`).
+ * The person's ssh settings and keys take no part.
  */
 export const sshArguments = (host: string, hello: string): ReadonlyArray<string> => [
   "-F",
@@ -45,8 +55,8 @@ export const sshArguments = (host: string, hello: string): ReadonlyArray<string>
   ...[
     "BatchMode=yes",
     "StrictHostKeyChecking=no",
-    "UserKnownHostsFile=none",
-    "GlobalKnownHostsFile=none",
+    `UserKnownHostsFile=${NOWHERE}`,
+    `GlobalKnownHostsFile=${NOWHERE}`,
     "IdentityFile=none",
     "ConnectTimeout=10",
     "ServerAliveInterval=15",
@@ -108,6 +118,8 @@ const linkOnce = (options: LinkOptions) =>
       });
       const onSession = (session: NodeHttp2.ServerHttp2Session) => {
         session.on("error", () => {});
+        // Without it a copy arrives 64 KB a round trip, however fast the network is.
+        session.setLocalWindowSize(SESSION_WINDOW);
         // The Mate's first word: until it, ssh may still be refused.
         session.once("remoteSettings", () => {
           held = true;
