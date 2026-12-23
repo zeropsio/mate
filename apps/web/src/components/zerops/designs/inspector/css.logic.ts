@@ -115,17 +115,10 @@ export function writeGradient(gradient: Gradient): string {
 }
 
 /** The top layer of a `background-image`; null for none. */
-export function firstLayer(image: string): string | null {
+function firstLayer(image: string): string | null {
   const trimmed = image.trim();
   if (trimmed === "" || trimmed === "none") return null;
   return splitTopLevel(trimmed, ",")[0] ?? null;
-}
-
-/** A picture layer's file: `url("assets/hero.png")` → `assets/hero.png`. */
-export function readPicture(image: string): string | null {
-  const layer = firstLayer(image);
-  const match = layer === null ? null : /^url\((['"]?)(.*)\1\)$/su.exec(layer);
-  return match?.[2] ?? null;
 }
 
 export interface Shadow {

@@ -230,6 +230,7 @@ export function DesignsSceneView(scene: DesignsScene) {
                     onBack={ignore}
                     onPoint={ignore}
                     onShown={ignore}
+                    screenFile={{ openFile: ignore, copyLink: ignore }}
                     sign={
                       <DesignSign
                         name="Checkout"

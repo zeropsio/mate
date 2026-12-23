@@ -35,6 +35,7 @@ import { storedValue } from "~/lib/storedState";
 import { cn, isMacPlatform } from "~/lib/utils";
 import { resolvePathLinkTarget } from "~/terminal-links";
 import { PanelBar } from "../ui/panel-bar";
+import { OpenInDesign } from "../zerops/designs/app/OpenInDesign";
 import { Failure } from "../ui/failure";
 import { Spinner } from "~/components/ui/spinner";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -717,6 +718,7 @@ function WorkspaceFilePreviewPanel({
               ))}
             </div>
           </ScrollArea>
+          {absolutePath ? <OpenInDesign path={absolutePath} threadRef={threadRef} /> : null}
           {absolutePath &&
           (environmentId === primaryEnvironmentId || remoteOpenState.mode !== "local-exec") ? (
             <OpenInPicker

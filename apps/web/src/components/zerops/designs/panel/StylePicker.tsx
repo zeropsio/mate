@@ -3,11 +3,18 @@
  * its feel under it, and on the line over the wall the feels to narrow it by, one at a time. A style's own file
  * (its theme and sample) loads only once its card comes into view, so the wall costs only names.
  */
-import { DESIGN_STYLES, loadDesignStyle, type DesignStyle } from "@t3tools/shared/design/styles";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  DESIGN_STYLES,
+  loadDesignStyle,
+  surpriseStyle,
+  type DesignStyle,
+} from "@t3tools/shared/design/styles";
+import { ShuffleIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useNearViewport } from "~/hooks/useNearViewport";
 
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Row } from "~/components/ui/row";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
@@ -48,11 +55,28 @@ export function StylePicker(props: {
   // Only the feels some style has: a feel that would empty the wall is not offered.
   const offered = STYLE_FEELS.filter((each) => styles.some((style) => style.feels.includes(each)));
   const shown = feel === null ? styles : styles.filter((style) => style.feels.includes(feel));
+  // Each card's own press, so Surprise me presses one of those shown as a person would.
+  const presses = useRef(new Map<string, () => void>());
+  const register = useCallback((id: string, press: (() => void) | null) => {
+    if (press === null) presses.current.delete(id);
+    else presses.current.set(id, press);
+  }, []);
+  const surprised = useRef<string | null>(null);
+  const surprise = () => {
+    const picked = surpriseStyle(Math.random, shown, surprised.current);
+    if (picked === null) return;
+    surprised.current = picked.id;
+    presses.current.get(picked.id)?.();
+  };
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end gap-x-3 gap-y-4">
         {props.lead}
-        <div className="ms-auto max-w-full overflow-x-auto">
+        <div className="ms-auto flex max-w-full items-center gap-2 overflow-x-auto">
+          <Button disabled={props.disabled} onClick={surprise} size="sm" variant="ghost">
+            <ShuffleIcon aria-hidden />
+            Surprise me
+          </Button>
           <ToggleGroup
             aria-label="Feel"
             onValueChange={(values: ReadonlyArray<unknown>) => {
@@ -82,6 +106,7 @@ export function StylePicker(props: {
             key={style.id}
             name={style.name}
             onPick={props.onPick}
+            register={register}
           />
         ))}
       </div>
@@ -95,6 +120,8 @@ function StyleCard(props: {
   readonly feel: StyleFeel | null;
   readonly onPick: (picked: PickedStyle) => void;
   readonly disabled: boolean;
+  /** Where the card leaves its own press, for Surprise me; null takes it back. */
+  readonly register: (id: string, press: (() => void) | null) => void;
 }) {
   const { ref: place, near: seen } = useNearViewport<HTMLSpanElement>();
   const picture = useRef<HTMLSpanElement | null>(null);
@@ -109,12 +136,26 @@ function StyleCard(props: {
       current = false;
     };
   }, [props.id, seen]);
+  const press = (fromAfar: boolean) => {
+    const element = picture.current;
+    if (!element) return;
+    // Picked from the wall's head, the card comes into view first: it grows from where it is seen.
+    if (fromAfar) element.scrollIntoView({ block: "center" });
+    props.onPick({
+      id: props.id,
+      name: props.name,
+      body: style,
+      from: element.getBoundingClientRect(),
+    });
+  };
+  const { register, id } = props;
+  useEffect(() => {
+    register(id, () => press(true));
+    return () => register(id, null);
+  });
   return (
     <Card
-      onClick={() => {
-        const from = picture.current?.getBoundingClientRect();
-        if (from) props.onPick({ id: props.id, name: props.name, body: style, from });
-      }}
+      onClick={() => press(false)}
       pressable
       render={<button disabled={props.disabled} type="button" />}
     >

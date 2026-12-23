@@ -1,51 +1,59 @@
 /**
  * What kind of thing a layer is, as the one small mark before its name: in the layers, and in the
- * inspector's head. Read from the element itself; nothing is stored.
+ * inspector's head. A container's mark is its layout itself (a row, a column, a grid), so the list
+ * says how the page is built without a word. The kind is read from the file (`naming.ts`).
  */
 import {
   AppWindowIcon,
+  Columns3Icon,
   ComponentIcon,
   FrameIcon,
+  HeadingIcon,
   ImageIcon,
+  LayoutGridIcon,
+  LinkIcon,
+  MinusIcon,
+  Rows3Icon,
+  ShapesIcon,
   SquareIcon,
+  SquareMousePointerIcon,
+  TableIcon,
+  TextCursorInputIcon,
   TypeIcon,
+  type LucideIcon,
 } from "lucide-react";
 
-import type { ScreenNode } from "@t3tools/shared/design/model";
-import { partNameOf } from "@t3tools/shared/design/parts";
+import type { LayerKind } from "@t3tools/shared/design/model";
 
-export type MarkKind = "screen" | "component" | "picture" | "text" | "frame" | "shape";
+export type MarkKind = LayerKind | "screen";
 
-const PICTURES = new Set(["img", "picture", "svg", "video", "canvas"]);
-
-/** null: the screen itself. */
-export function layerKindOf(node: ScreenNode | null): MarkKind {
-  if (node === null) return "screen";
-  if (partNameOf(node.tag) !== null) return "component";
-  if (PICTURES.has(node.tag)) return "picture";
-  // An element with nothing in it is typable too, and is a shape until words stand in it.
-  const empty = node.children.length === 0 && (node.text ?? "").trim() === "";
-  if (empty) return "shape";
-  if (node.text !== null || node.typable) return "text";
-  return "frame";
-}
-
-const ICONS = {
+const ICONS: Readonly<Record<MarkKind, LucideIcon>> = {
   screen: AppWindowIcon,
   component: ComponentIcon,
   picture: ImageIcon,
+  icon: ShapesIcon,
+  heading: HeadingIcon,
   text: TypeIcon,
-  frame: FrameIcon,
+  link: LinkIcon,
+  button: SquareMousePointerIcon,
+  field: TextCursorInputIcon,
+  row: Columns3Icon,
+  wrap: Columns3Icon,
+  column: Rows3Icon,
+  grid: LayoutGridIcon,
+  table: TableIcon,
+  group: FrameIcon,
   shape: SquareIcon,
-} as const;
+  line: MinusIcon,
+};
 
-/** A component's mark wears the canvas's blue, as its instances do everywhere a design tool lists them. */
+/** A component's mark wears its own violet, as its name does: an instance is no plain frame. */
 export function KindMark({ kind }: { readonly kind: MarkKind }) {
   const Icon = ICONS[kind];
   return (
     <Icon
       aria-hidden
-      className={`size-3.5 shrink-0 ${kind === "component" ? "text-info" : "text-muted-foreground"}`}
+      className={`size-3.5 shrink-0 ${kind === "component" ? "text-component" : "text-icon-muted"}`}
     />
   );
 }

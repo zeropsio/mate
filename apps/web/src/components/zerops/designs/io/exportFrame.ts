@@ -46,7 +46,7 @@ export async function drawScreen(
   session: DesignSession,
   screen: string,
   node: NodeId | null,
-  options: { readonly plain?: boolean } = {},
+  options: { readonly plain?: boolean; readonly vector?: boolean } = {},
 ): Promise<Drawn> {
   const page = exportPage(session, screen);
   const tree = session.tree(screen);
@@ -88,7 +88,10 @@ export async function drawScreen(
         const message = data.message;
         if (message.ready) {
           frame.contentWindow?.postMessage(
-            { protocol: EXPORT_PROTOCOL, message: { id, node, plain: options.plain === true } },
+            {
+              protocol: EXPORT_PROTOCOL,
+              message: { id, node, plain: options.plain === true, vector: options.vector === true },
+            },
             "*",
           );
           return;

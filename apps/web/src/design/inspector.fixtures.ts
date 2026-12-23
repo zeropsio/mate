@@ -137,7 +137,7 @@ const node = (
   text: options.text ?? null,
   typable: false,
   label: options.label ?? options.text ?? tag,
-  layer: { kind: "group", absolute: false, undrawn: false, leftOut: null },
+  layer: { kind: "group", absolute: false, undrawn: false, folded: null },
   range: [0, 0],
   startTag: [0, 0],
   endTag: null,

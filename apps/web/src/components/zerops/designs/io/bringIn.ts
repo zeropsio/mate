@@ -6,10 +6,12 @@
  */
 import { useEffect } from "react";
 
+import { isFigmaClipboard, readFigFile, readFigmaClipboard } from "@t3tools/shared/design/io/figma";
 import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 import type { DesignSessionStore } from "../designSession";
+import { bringFigma } from "./bringFigma";
 import {
   takeIncoming,
   type Incoming as IncomingOffer,
@@ -26,7 +28,9 @@ type Incoming =
   | { readonly kind: "picture"; readonly file: File }
   | { readonly kind: "picture-url"; readonly url: string }
   | { readonly kind: "page"; readonly url: string }
-  | { readonly kind: "html"; readonly html: string };
+  | { readonly kind: "html"; readonly html: string }
+  | { readonly kind: "figma-file"; readonly file: File }
+  | { readonly kind: "figma"; readonly html: string };
 
 export interface BringInHost {
   /** Puts words in the composer for the person to send: an ask of the Mate. */
@@ -47,6 +51,7 @@ const stemOf = (name: string) =>
  */
 export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   const files = transfer.files.flatMap((file): Incoming[] => {
+    if (/\.(?:fig|jam|deck)$/iu.test(file.name)) return [{ kind: "figma-file", file }];
     if (file.type === "image/svg+xml" || /\.svg$/iu.test(file.name)) {
       return [{ kind: "svg-file", file }];
     }
@@ -54,6 +59,7 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   });
   if (files.length > 0) return files;
   const html = transfer.words["text/html"] ?? "";
+  if (isFigmaClipboard(html)) return [{ kind: "figma", html }];
   const text = (transfer.words["text/plain"] ?? transfer.words["text/uri-list"] ?? "").trim();
   if (isSvgText(text)) return [{ kind: "svg", text, name: null }];
   if (/^https?:\/\/\S+$/u.test(text) && !/<(?!img|a\b|meta)\w/iu.test(html)) {
@@ -77,6 +83,8 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
       (entry) =>
         entry.kind === "svg" ||
         entry.kind === "svg-file" ||
+        entry.kind === "figma" ||
+        entry.kind === "figma-file" ||
         entry.kind === "page" ||
         entry.kind === "picture-url" ||
         place === null,
@@ -217,6 +225,16 @@ async function bringOne(
   };
 
   switch (entry.kind) {
+    case "figma-file":
+      return bringFigma(store, place, readFigFile(new Uint8Array(await entry.file.arrayBuffer())));
+    case "figma": {
+      const document = readFigmaClipboard(entry.html);
+      if (document === null) {
+        s().say("That Figma copy could not be read.");
+        return false;
+      }
+      return bringFigma(store, place, document);
+    }
     case "svg-file":
       return bringOne(
         store,

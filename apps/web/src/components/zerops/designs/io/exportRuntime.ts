@@ -34,6 +34,8 @@ export interface Drawn {
   readonly html: string;
   /** Asked for a copy: the element with its look written on it as plain CSS, no class. */
   readonly plain: string | null;
+  /** Asked for SVG: the element as shapes and words a drawing tool opens (Figma, Illustrator). */
+  readonly vector: string | null;
   readonly css: string;
   /** The theme the page shows (`dark`); null for the base one. */
   readonly theme: string | null;
@@ -186,6 +188,21 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const data = await inline(url);
       return data ? `url("${data}")` : match[0];
     });
+  };
+
+  /** Only the font faces of the page's CSS, their files inside: a drawing's words keep their font. */
+  const facesOf = (css: string) => (css.match(/@font-face\s*\{[^}]*\}/gu) ?? []).join("\n");
+
+  /** Each picture of an element, its address to its bytes as data. */
+  const picturesOf = async (root: Element) => {
+    const out = new Map<string, string>();
+    await Promise.all(
+      [...root.querySelectorAll("img")].map(async (image) => {
+        const source = image.currentSrc;
+        if (source) out.set(source, await inline(new URL(source, location.href).href));
+      }),
+    );
+    return out;
   };
 
   /** A clone's pictures, as data. */
@@ -384,7 +401,323 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     return clone.outerHTML;
   };
 
-  const draw = async (node: string | null, plain: boolean) => {
+  const escapeXml = (text: string) =>
+    text
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const clearColor = (color: string) =>
+    color === "transparent" || /rgba\([^)]*,\s*0\)$/u.test(color) || color === "";
+
+  /** A box with its four corners, as SVG draws it: a rect when they agree, else a path. */
+  const boxShape = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    radii: ReadonlyArray<number>,
+    attributes: string,
+  ) => {
+    const [tl, tr, br, bl] = radii.map((r) => Math.min(r, w / 2, h / 2)) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    if (tl === tr && tr === br && br === bl) {
+      return `<rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}"${tl > 0 ? ` rx="${round(tl)}"` : ""}${attributes}/>`;
+    }
+    const d = `M${round(x + tl)} ${round(y)}H${round(x + w - tr)}A${round(tr)} ${round(tr)} 0 0 1 ${round(x + w)} ${round(y + tr)}V${round(y + h - br)}A${round(br)} ${round(br)} 0 0 1 ${round(x + w - br)} ${round(y + h)}H${round(x + bl)}A${round(bl)} ${round(bl)} 0 0 1 ${round(x)} ${round(y + h - bl)}V${round(y + tl)}A${round(tl)} ${round(tl)} 0 0 1 ${round(x + tl)} ${round(y)}Z`;
+    return `<path d="${d}"${attributes}/>`;
+  };
+
+  /** A computed `linear-gradient(…)` as an SVG gradient over the box; null for any other image. */
+  const linearGradient = (image: string, id: string, w: number, h: number) => {
+    const match = /^linear-gradient\((.*)\)$/u.exec(image.trim());
+    if (!match) return null;
+    const parts = match[1]!.split(/,(?![^(]*\))/u).map((part) => part.trim());
+    let angle = 180;
+    const first = parts[0]!;
+    if (/^-?[\d.]+deg$/u.test(first)) {
+      angle = Number.parseFloat(first);
+      parts.shift();
+    } else if (first.startsWith("to ")) {
+      const sides = new Set(first.slice(3));
+      angle = sides.has("top")
+        ? sides.has("left")
+          ? 315
+          : sides.has("right")
+            ? 45
+            : 0
+        : sides.has("bottom")
+          ? sides.has("left")
+            ? 225
+            : sides.has("right")
+              ? 135
+              : 180
+          : sides.has("left")
+            ? 270
+            : 90;
+      parts.shift();
+    } else if (first.startsWith("in ")) parts.shift();
+    const radians = (angle * Math.PI) / 180;
+    const half = Math.abs(w * Math.sin(radians)) / 2 + Math.abs(h * Math.cos(radians)) / 2;
+    const cx = w / 2;
+    const cy = h / 2;
+    const dx = Math.sin(radians) * half;
+    const dy = -Math.cos(radians) * half;
+    const stops = parts.map((part, index) => {
+      const at = /\s(-?[\d.]+)%$/u.exec(part);
+      const color = at ? part.slice(0, at.index) : part;
+      const offset = at ? Number(at[1]) / 100 : parts.length === 1 ? 0 : index / (parts.length - 1);
+      return `<stop offset="${round(offset)}"${paint("stop-color", color.trim())}/>`;
+    });
+    return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${round(cx - dx)}" y1="${round(cy - dy)}" x2="${round(cx + dx)}" y2="${round(cy + dy)}">${stops.join("")}</linearGradient>`;
+  };
+
+  /**
+   * A colour as a drawing tool reads it: sRGB hex, alpha apart. Tailwind writes oklch, which
+   * Figma's and Illustrator's SVG readers do not know; one pixel painted and read back says it.
+   */
+  const colors = new Map<string, { hex: string; alpha: number }>();
+  const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const rgbOf = (color: string) => {
+    let known = colors.get(color);
+    if (known === undefined) {
+      pixel.clearRect(0, 0, 1, 1);
+      pixel.fillStyle = color;
+      pixel.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+      const hex = `#${[r, g, b].map((v) => v!.toString(16).padStart(2, "0")).join("")}`;
+      known = { hex, alpha: round(a! / 255) };
+      colors.set(color, known);
+    }
+    return known;
+  };
+  /** A colour attribute and, when it lets the ground through, its opacity beside it. */
+  const paint = (name: "fill" | "stroke" | "stop-color" | "flood-color", color: string) => {
+    const { hex, alpha } = rgbOf(color);
+    const opacity =
+      name === "stop-color"
+        ? "stop-opacity"
+        : name === "flood-color"
+          ? "flood-opacity"
+          : `${name}-opacity`;
+    return ` ${name}="${hex}"${alpha < 1 ? ` ${opacity}="${alpha}"` : ""}`;
+  };
+
+  const metrics = new Map<string, { ascent: number; descent: number }>();
+  const measure = document.createElement("canvas").getContext("2d")!;
+  const fontMetrics = (font: string) => {
+    let known = metrics.get(font);
+    if (!known) {
+      measure.font = font;
+      const sample = measure.measureText("Hgy");
+      known = { ascent: sample.fontBoundingBoxAscent, descent: sample.fontBoundingBoxDescent };
+      metrics.set(font, known);
+    }
+    return known;
+  };
+
+  /**
+   * The element as SVG shapes, as the browser laid it out: boxes with their grounds, gradients,
+   * borders, corners and first shadow; pictures; inline drawings; words line by line at their
+   * places, each word where it stands. What it cannot say (filters, masks, transforms) it leaves.
+   */
+  const vectorSvg = (
+    target: Element,
+    origin: DOMRect,
+    faces: string,
+    pictures: ReadonlyMap<string, string>,
+    ground: string | null,
+  ) => {
+    let ids = 0;
+    const defs: string[] = [];
+    const draw = (element: Element): string => {
+      const style = getComputedStyle(element);
+      if (style.display === "none") return "";
+      const rect = element.getBoundingClientRect();
+      const x = rect.left - origin.left;
+      const y = rect.top - origin.top;
+      const out: string[] = [];
+      const visible = style.visibility !== "hidden";
+      if (element instanceof SVGSVGElement) {
+        const inner = new XMLSerializer()
+          .serializeToString(element)
+          .replace(
+            /^<svg\b/u,
+            `<svg x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}"`,
+          );
+        return visible ? inner : "";
+      }
+      const radii = [
+        style.borderTopLeftRadius,
+        style.borderTopRightRadius,
+        style.borderBottomRightRadius,
+        style.borderBottomLeftRadius,
+      ].map((value) => Number.parseFloat(value) || 0);
+      if (visible && rect.width > 0 && rect.height > 0) {
+        // Every outer shadow the box casts (Tailwind writes a few, the clear ones first), stacked.
+        const shadows = style.boxShadow
+          .split(/,(?![^(]*\))/u)
+          .map((part) =>
+            /^(rgba?\([^)]*\)|#\w+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/u.exec(part.trim()),
+          )
+          .filter((match): match is RegExpExecArray => match !== null && !clearColor(match[1]!));
+        if (shadows.length > 0 && !style.boxShadow.includes("inset")) {
+          const id = `s${++ids}`;
+          // The shadows alone, without the shape that casts them: CSS draws them whatever the ground.
+          const layers = shadows.map(
+            (shadow, index) =>
+              `<feOffset in="SourceAlpha" dx="${shadow[2]}" dy="${shadow[3]}" result="o${index}"/><feGaussianBlur in="o${index}" stdDeviation="${round(Number(shadow[4]) / 2)}" result="b${index}"/><feFlood${paint("flood-color", shadow[1]!)}/><feComposite operator="in" in2="b${index}" result="s${index}"/>`,
+          );
+          const merge = shadows.map((_, index) => `<feMergeNode in="s${index}"/>`).join("");
+          defs.push(
+            `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">${layers.join("")}<feMerge>${merge}</feMerge></filter>`,
+          );
+          out.push(
+            boxShape(x, y, rect.width, rect.height, radii, ` fill="#000" filter="url(#${id})"`),
+          );
+        }
+        if (!clearColor(style.backgroundColor)) {
+          out.push(
+            boxShape(x, y, rect.width, rect.height, radii, paint("fill", style.backgroundColor)),
+          );
+        }
+        if (style.backgroundImage !== "none") {
+          const id = `g${++ids}`;
+          const gradient = linearGradient(style.backgroundImage, id, rect.width, rect.height);
+          if (gradient) {
+            defs.push(
+              gradient.replace(
+                `id="${id}"`,
+                `id="${id}" gradientTransform="translate(${round(x)} ${round(y)})"`,
+              ),
+            );
+            out.push(boxShape(x, y, rect.width, rect.height, radii, ` fill="url(#${id})"`));
+          }
+        }
+        const widths = [
+          style.borderTopWidth,
+          style.borderRightWidth,
+          style.borderBottomWidth,
+          style.borderLeftWidth,
+        ].map((value) => Number.parseFloat(value) || 0);
+        const borderColors = [
+          style.borderTopColor,
+          style.borderRightColor,
+          style.borderBottomColor,
+          style.borderLeftColor,
+        ];
+        if (
+          widths.every((w) => w === widths[0]) &&
+          widths[0]! > 0 &&
+          borderColors.every((c) => c === borderColors[0]) &&
+          !clearColor(borderColors[0]!)
+        ) {
+          const w = widths[0]!;
+          out.push(
+            boxShape(
+              x + w / 2,
+              y + w / 2,
+              rect.width - w,
+              rect.height - w,
+              radii.map((r) => Math.max(0, r - w / 2)),
+              ` fill="none"${paint("stroke", borderColors[0]!)} stroke-width="${round(w)}"`,
+            ),
+          );
+        } else {
+          const sides: Array<[number, number, number, number]> = [
+            [x, y + widths[0]! / 2, x + rect.width, y + widths[0]! / 2],
+            [x + rect.width - widths[1]! / 2, y, x + rect.width - widths[1]! / 2, y + rect.height],
+            [x, y + rect.height - widths[2]! / 2, x + rect.width, y + rect.height - widths[2]! / 2],
+            [x + widths[3]! / 2, y, x + widths[3]! / 2, y + rect.height],
+          ];
+          sides.forEach((side, index) => {
+            if (widths[index]! > 0 && !clearColor(borderColors[index]!)) {
+              out.push(
+                `<line x1="${round(side[0])}" y1="${round(side[1])}" x2="${round(side[2])}" y2="${round(side[3])}" ${paint("stroke", borderColors[index]!)} stroke-width="${round(widths[index]!)}"/>`,
+              );
+            }
+          });
+        }
+        if (element instanceof HTMLImageElement && element.currentSrc) {
+          const fit =
+            style.objectFit === "cover"
+              ? "xMidYMid slice"
+              : style.objectFit === "contain"
+                ? "xMidYMid meet"
+                : "none";
+          out.push(
+            `<image href="${escapeXml(pictures.get(element.currentSrc) ?? element.currentSrc)}" x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}" preserveAspectRatio="${fit}"/>`,
+          );
+        }
+      }
+      for (const child of element.childNodes) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          if (visible) out.push(textOf(child as Text, style));
+        } else if (child instanceof Element) out.push(draw(child));
+      }
+      const inner = out.join("");
+      if (inner === "") return "";
+      const opacity = Number(style.opacity);
+      const clips = style.overflow !== "visible" && element !== target && rect.width > 0;
+      let wrapped = inner;
+      if (clips) {
+        const id = `c${++ids}`;
+        defs.push(
+          `<clipPath id="${id}">${boxShape(x, y, rect.width, rect.height, radii, "")}</clipPath>`,
+        );
+        wrapped = `<g clip-path="url(#${id})">${wrapped}</g>`;
+      }
+      if (opacity < 1) wrapped = `<g opacity="${round(opacity)}">${wrapped}</g>`;
+      return wrapped;
+    };
+    const range = document.createRange();
+    const textOf = (node: Text, style: CSSStyleDeclaration) => {
+      const text = node.textContent ?? "";
+      if (text.trim() === "" || clearColor(style.color)) return "";
+      const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const { ascent, descent } = fontMetrics(font);
+      const transform = style.textTransform;
+      const words: string[] = [];
+      for (const match of text.matchAll(/\S+/gu)) {
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const rect = range.getBoundingClientRect();
+        if (rect.width === 0) continue;
+        const word =
+          transform === "uppercase"
+            ? match[0].toUpperCase()
+            : transform === "lowercase"
+              ? match[0].toLowerCase()
+              : match[0];
+        // The baseline sits where the line box puts the font's ascent above it.
+        const baseline = rect.top + (rect.height - (ascent + descent)) / 2 + ascent - origin.top;
+        words.push(
+          `<tspan x="${round(rect.left - origin.left)}" y="${round(baseline)}">${escapeXml(word)}</tspan>`,
+        );
+      }
+      if (words.length === 0) return "";
+      const spacing =
+        style.letterSpacing === "normal"
+          ? ""
+          : ` letter-spacing="${escapeXml(style.letterSpacing)}"`;
+      return `<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}>${words.join(" ")}</text>`;
+    };
+    const body = draw(target);
+    const width = Math.ceil(origin.width);
+    const height = Math.ceil(origin.height);
+    const style = faces ? `<style>${escapeXml(faces).replaceAll("&quot;", '"')}</style>` : "";
+    const under = ground
+      ? `<rect width="${width}" height="${height}"${paint("fill", ground)}/>`
+      : "";
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${style}${defs.join("")}</defs>${under}${body}</svg>`;
+  };
+
+  const draw = async (node: string | null, plain: boolean, vector: boolean) => {
     missing = new Set<string>();
     const target = node
       ? document.querySelector(`[${nodeAttribute}="${CSS.escape(node)}"]`)
@@ -448,6 +781,15 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       words,
       html,
       plain: plain ? plainHtml(target) : null,
+      vector: vector
+        ? vectorSvg(
+            target,
+            new DOMRect(box.left, box.top, box.width, box.height),
+            facesOf(css),
+            await picturesOf(target),
+            node ? null : pageGround,
+          )
+        : null,
       css,
       theme,
       missing: [...missing],
@@ -458,7 +800,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   addEventListener("message", (event) => {
     const data = event.data as {
       protocol?: string;
-      message?: { id?: number; node?: string | null; plain?: boolean };
+      message?: { id?: number; node?: string | null; plain?: boolean; vector?: boolean };
     };
     if (
       event.source !== parent ||
@@ -469,7 +811,13 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     const id = data.message.id;
     ready ??= settled();
     void ready
-      .then(() => draw(data.message?.node ?? null, data.message?.plain === true))
+      .then(() =>
+        draw(
+          data.message?.node ?? null,
+          data.message?.plain === true,
+          data.message?.vector === true,
+        ),
+      )
       .then(
         (drawn) => post({ id, drawn }),
         // The canvas words it (`failureWords`): only the reason crosses.

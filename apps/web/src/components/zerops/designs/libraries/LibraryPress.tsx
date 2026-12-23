@@ -30,19 +30,23 @@ export const DesignLibrariesContext = createContext<ReadonlyArray<LibraryChoice>
 
 const NONE = "";
 
-export function LibraryPress() {
+/** What the press says: the library in use by its name, its being gone, or the way to choose one. */
+export function useLibraryWords(): string {
+  const standing = useDesignSession(useShallow(libraryStanding));
+  return standing.kind === "none"
+    ? "Use a library"
+    : standing.kind === "gone"
+      ? `${standing.name} is gone`
+      : `Library: ${standing.name}`;
+}
+
+/** The menu's rows: which library, or none; and offering this design as one. */
+export function LibraryMenuItems() {
   const store = useDesignSessionStore();
   const choices = use(DesignLibrariesContext);
-  const mayEdit = useDesignSession((s) => s.mayEdit);
   const chosen = useDesignSession((s) => s.manifest.library);
   const isLibrary = useDesignSession((s) => s.manifest.isLibrary);
   const standing = useDesignSession(useShallow(libraryStanding));
-  const label =
-    standing.kind === "none"
-      ? "Use a library"
-      : standing.kind === "gone"
-        ? `${standing.name} is gone`
-        : `Library: ${standing.name}`;
   // A library it uses stays listed even when the project no longer offers it, so it can be left.
   const listed =
     chosen === null || choices.some((choice) => choice.folder === chosen)
@@ -54,6 +58,40 @@ export function LibraryPress() {
       library: folder === NONE ? null : folder,
     }));
   return (
+    <>
+      <MenuGroup>
+        <MenuGroupLabel>Components and variables from</MenuGroupLabel>
+        <MenuRadioGroup
+          onValueChange={(value) => choose(typeof value === "string" ? value : NONE)}
+          value={chosen ?? NONE}
+        >
+          <MenuRadioItem value={NONE}>No library</MenuRadioItem>
+          {listed.map((choice) => (
+            <MenuRadioItem key={choice.folder} value={choice.folder}>
+              {choice.name}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+        {listed.length === 0 ? (
+          <MenuItem disabled>No other design of the project is a library yet</MenuItem>
+        ) : null}
+      </MenuGroup>
+      <MenuSeparator />
+      <MenuItem
+        onClick={() =>
+          store.getState().changeManifest((manifest) => ({ ...manifest, isLibrary: !isLibrary }))
+        }
+      >
+        {isLibrary ? "Stop offering it as a library" : "Make this design a library"}
+      </MenuItem>
+    </>
+  );
+}
+
+export function LibraryPress() {
+  const mayEdit = useDesignSession((s) => s.mayEdit);
+  const label = useLibraryWords();
+  return (
     <Menu>
       <MenuTrigger
         disabled={!mayEdit}
@@ -63,31 +101,7 @@ export function LibraryPress() {
         {label}
       </MenuTrigger>
       <MenuPopup align="start">
-        <MenuGroup>
-          <MenuGroupLabel>Components and variables from</MenuGroupLabel>
-          <MenuRadioGroup
-            onValueChange={(value) => choose(typeof value === "string" ? value : NONE)}
-            value={chosen ?? NONE}
-          >
-            <MenuRadioItem value={NONE}>No library</MenuRadioItem>
-            {listed.map((choice) => (
-              <MenuRadioItem key={choice.folder} value={choice.folder}>
-                {choice.name}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-          {listed.length === 0 ? (
-            <MenuItem disabled>No other design of the project is a library yet</MenuItem>
-          ) : null}
-        </MenuGroup>
-        <MenuSeparator />
-        <MenuItem
-          onClick={() =>
-            store.getState().changeManifest((manifest) => ({ ...manifest, isLibrary: !isLibrary }))
-          }
-        >
-          {isLibrary ? "Stop offering it as a library" : "Make this design a library"}
-        </MenuItem>
+        <LibraryMenuItems />
       </MenuPopup>
     </Menu>
   );

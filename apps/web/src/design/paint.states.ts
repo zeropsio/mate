@@ -6,6 +6,7 @@ export default {
   states: [
     { id: "hero", group: painting, label: "A shader hero selected" },
     { id: "layers", group: painting, label: "Several fills and glass" },
+    { id: "picture", group: painting, label: "A picture under a gradient" },
     { id: "chart", group: painting, label: "A chart a script draws" },
     { id: "forty", group: painting, label: "Forty screens with shaders" },
   ],

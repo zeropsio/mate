@@ -16,6 +16,7 @@ import {
   partFileOf,
   partWords,
 } from "@t3tools/shared/design/parts";
+import { readManifest, writeManifest } from "@t3tools/shared/design/format";
 import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
 
 import type { CanvasSelection, FileChange } from "../designSession";
@@ -25,6 +26,8 @@ import type { CanvasSelection, FileChange } from "../designSession";
  * puts one instance where a moved element would land.
  */
 export const COMPONENT_TYPE = "application/x-design-component";
+
+const MANIFEST = "design.json";
 
 /** Elements that hold no children of their own: an instance goes beside them, never in. */
 const HOLDS_NOTHING = new Set([
@@ -173,29 +176,64 @@ export function madeComponent(input: {
   };
 }
 
-/** How many variants a picture shows at most. */
-const VARIANTS_SHOWN = 6;
+/** How many variants a small picture shows at most, side by side; a bar shows its first alone. */
+const VARIANTS_SHOWN = 3;
+
+/** Roots that stand the width of what holds them: a bar, a section, a form, a table. */
+const WIDE_TAGS = new Set(["nav", "header", "footer", "section", "form", "table", "main", "aside"]);
+const WIDE_CLASSES =
+  /(?:^|\s)(?:w-full|w-screen|justify-between|grid|grid-cols-\S+|container)(?:\s|$)/u;
+
+/** Whether a component is wide: its card spans the column, a small one stands two to a row. */
+export function partIsWide(partText: string): boolean {
+  const tree = readScreen(partText);
+  const root = tree.nodes.get(tree.nodes.get(tree.body)?.children[0] ?? "");
+  if (root === undefined) return false;
+  return WIDE_TAGS.has(root.tag) || WIDE_CLASSES.test(root.attributes.get("class") ?? "");
+}
+
+/**
+ * Scales the row of variants to the page, less a margin, at most half again its size: again whenever
+ * it changes size, as its styles arrive. A transform, so the scaling never resizes what it watches.
+ */
+const FIT_VARIANTS = `addEventListener("DOMContentLoaded", () => {
+  const row = document.querySelector("[data-variants]");
+  if (!row) return;
+  const fit = () => {
+    const width = row.offsetWidth, height = row.offsetHeight;
+    if (!width || !height) return;
+    const scale = Math.min((innerWidth - 24) / width, (innerHeight - 20) / height, 1.5);
+    row.style.transform = "scale(" + scale + ")";
+  };
+  new ResizeObserver(fit).observe(row);
+});`;
 
 /**
  * Every variant of a component side by side, as a small screen of its own: one instance per
- * choice of its first prop with choices, or the component alone.
+ * choice of its first prop with choices, or the component alone. The page is the card's own
+ * shape, small or wide and low for a bar (which shows its first variant alone), and its row of
+ * variants is scaled to fill it, so a small button reads as large as a whole card does.
  */
-export function variantsScreen(part: DesignPart): string {
+export function variantsScreen(part: DesignPart, wide = false): string {
   const varying = part.props.find((prop) => prop.choices !== null);
   const tag = `${INSTANCE_PREFIX}${part.name}`;
   const instances =
     varying?.choices == null
       ? [`<${tag}></${tag}>`]
       : varying.choices
-          .slice(0, VARIANTS_SHOWN)
+          .slice(0, wide ? 1 : VARIANTS_SHOWN)
           .map((choice) => `<${tag} ${varying.name}="${choice}"></${tag}>`);
+  const [width, height] = wide ? [640, 128] : [200, 100];
   return [
     "<!doctype html>",
     `<title>${part.name}</title>`,
-    // Narrow and of a set height, so the picture stands whole and the component reads at its size.
-    '<meta name="viewport" content="width=360, height=200" />',
-    '<body class="flex min-h-screen flex-wrap content-center items-center justify-center gap-3 overflow-hidden p-4">',
+    `<meta name="viewport" content="width=${width}, height=${height}" />`,
+    `<script>${FIT_VARIANTS}</script>`,
+    '<body class="flex min-h-screen items-center justify-center overflow-hidden">',
+    // A bar stands the page's width, as it stands a screen's; small ones keep their own.
+    `<div data-variants class="flex ${wide ? "w-full" : "w-max"} shrink-0 items-center gap-3">`,
     ...instances.map((instance) => `  ${instance}`),
+    "</div>",
     "</body>",
   ].join("\n");
 }
@@ -243,8 +281,40 @@ export function renamedComponent(input: {
         apply: (now: string | null) => (now === null ? undefined : retag(now)),
         refused: `A screen that used ${partWords(part.name)} is gone, so it could not follow the new name.`,
       })),
+      ...linkFollows(input.files, part.file, file),
     ],
   };
+}
+
+/**
+ * The component's link to the app's file, following it: under its new file when it is renamed,
+ * gone with it when it is deleted. Nothing while it has no link.
+ */
+function linkFollows(
+  files: ReadonlyMap<string, { readonly text: string }>,
+  from: string,
+  to: string | null,
+): ReadonlyArray<FileChange> {
+  if (readManifest(files.get(MANIFEST)?.text ?? null).links[from] === undefined) return [];
+  return [
+    {
+      file: MANIFEST,
+      apply: (now) => {
+        const manifest = readManifest(now);
+        const link = manifest.links[from];
+        // Unlinked meanwhile: nothing left to follow, and the rest of the change stands.
+        if (link === undefined) return now ?? undefined;
+        const links = Object.fromEntries(
+          Object.entries(manifest.links).filter(([file]) => file !== from),
+        );
+        return writeManifest(now, {
+          ...manifest,
+          links: to === null ? links : { ...links, [to]: link },
+        });
+      },
+      refused: "Its link to the app could not follow it.",
+    },
+  ];
 }
 
 /** The files whose screens put the component in, by how many times. */
@@ -305,6 +375,7 @@ export function deletedComponent(
         now === null ? undefined : detachedEverywhere(now, part, parts),
       refused: `A screen that used ${partWords(part.name)} is gone, so it could not be written out.`,
     })),
+    ...linkFollows(files, part.file, null),
   ];
 }
 

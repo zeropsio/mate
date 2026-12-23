@@ -9,13 +9,12 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
-import { paintSlot } from "~/components/zerops/designs/paint/paintSlot";
 import type { DesignSource } from "~/components/zerops/designs/source";
 
-import { memoryFiles, memoryWrite, noAssets } from "./canvas.fixtures";
+import { memoryFiles, memoryWrite } from "./canvas.fixtures";
 import { FIXTURE_SCRIPTS, FIXTURE_SHADERS } from "./paint.code.fixtures";
 
-export type PaintSceneKind = "hero" | "layers" | "chart" | "forty";
+export type PaintSceneKind = "hero" | "layers" | "picture" | "chart" | "forty";
 
 const THEME = `@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap");
 @theme {
@@ -62,7 +61,7 @@ const HOME = `<!doctype html>
       <h2 class="font-display text-3xl">The glass</h2>
       <p class="text-sm opacity-80">Blown at 1,100 °C by two people, one breath each.</p>
     </article>
-    <article data-name="Brass" class="flex min-h-[260px] flex-col justify-end gap-2 rounded-3xl p-8 bg-[linear-gradient(135deg,_oklch(0.82_0.09_85)_0%,_oklch(0.6_0.1_70)_100%)]">
+    <article data-name="Brass" class="flex min-h-[260px] flex-col justify-end gap-2 rounded-3xl p-8 bg-[image:linear-gradient(135deg,_oklch(0.82_0.09_85/0.85)_0%,_oklch(0.6_0.1_70/0.9)_100%),_url(assets/brass.png)] [background-size:auto,_120px]">
       <h2 class="font-display text-3xl">The brass</h2>
       <p class="text-sm text-ink/70">Turned, brushed, never lacquered: it darkens with you.</p>
     </article>
@@ -138,8 +137,14 @@ function fortyFiles(): Record<string, string> {
   return out;
 }
 
+/** One picture, at an address with underscores in its signature as a Mate's are. */
+const ASSETS: DesignSource["assets"] = new Map([
+  ["assets/brass.png", { revision: "r1", url: "/icon-512.png?sig=k_9_x" }],
+]);
+
 const SELECTED: Readonly<Record<PaintSceneKind, { screen: string; name: string } | null>> = {
   hero: { screen: "home.html", name: "Hero" },
+  picture: { screen: "home.html", name: "Brass" },
   layers: { screen: "home.html", name: "Glass" },
   chart: { screen: "home.html", name: "Chart" },
   forty: null,
@@ -152,7 +157,7 @@ export function mount(kind: PaintSceneKind): DesignCanvasProps {
     path: "app/design/lantern",
     state: "live",
     files,
-    assets: noAssets,
+    assets: ASSETS,
     mayEdit: true,
     write,
     putAsset: async (file) => `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`,
@@ -183,7 +188,7 @@ export function mount(kind: PaintSceneKind): DesignCanvasProps {
   };
   return {
     source: sourceNow(),
-    inspector: <SessionInspector slot={paintSlot} />,
+    inspector: <SessionInspector />,
     onSession: (store) => {
       if (session === store) return;
       session = store;

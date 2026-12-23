@@ -39,7 +39,12 @@ const partsIn = (files: ReadonlyMap<string, DesignText>) => {
  * read yet: its components then stand as named placeholders.
  */
 export function composeLibraryOf(
-  library: Pick<DesignLibrary, "files" | "assets"> | null | undefined,
+  library:
+    | (Pick<DesignLibrary, "files"> & {
+        readonly assets: ReadonlyMap<string, { readonly url: string }>;
+      })
+    | null
+    | undefined,
 ): ComposeLibrary | null {
   if (!library || library.files.size === 0) return null;
   const code = new Map<string, string>();

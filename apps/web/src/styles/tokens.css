@@ -138,6 +138,9 @@
   --zerops-stage-foreground: #f4f5f7;
   /* Notes on a picture: their pink is burnt into the copy the Mate sees, the same in both. */
   --zerops-annotation: #e5267a;
+  /* A design's component, wherever a list or a mark names one: the violet every design tool gives
+     them, so an instance is told from a plain frame at a glance. */
+  --zerops-component: #7a4fd6;
   /* A chart's series, in the order a chart hands them out (`SERIES_COLORS`): eight hues stepped per
      appearance and checked as a set, on the card, for lightness, chroma and colour-blind
      separation between neighbours. */
@@ -175,6 +178,7 @@
     --zerops-series-7: #9085e9;
     --zerops-series-8: #e66767;
     --info: #58a6ff;
+    --zerops-component: #b49cff;
     --info-foreground: var(--color-blue-400);
     --success: #56d364;
     --success-foreground: #56d364;

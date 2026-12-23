@@ -16,14 +16,16 @@ import { ExportSection } from "../io/ExportSection";
 import { PressSection } from "../io/PressSection";
 import { goToComponent } from "../libraries/goToComponent";
 import { renamedProp, slotSuggestions } from "../system/components.logic";
-import { DesignInspector, type InspectorSlot } from "./DesignInspector";
+import { paintSlot } from "../paint/paintSlot";
+import { DesignInspector } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
-export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {}) {
+export function SessionInspector() {
   const store = useDesignSessionStore();
   const selection = useDesignSession((s) => s.selection);
   const looks = useDesignSession((s) => s.looks);
   const files = useDesignSession((s) => s.files);
+  const assetFiles = useDesignSession((s) => s.assetFiles);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const cameFrom = useDesignSession((s) => s.cameFrom);
   const screen =
@@ -49,11 +51,11 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
       partTexts: new Map(texts.map((each) => [each.file, each.text])),
       tokens: theme.tokens,
       themes: theme.themes,
-      assets: [...files.keys()].filter((file) => designFileKind(file) === "asset"),
+      assets: assetFiles,
       usedColors: used.colors,
       usedFonts: used.fonts,
     };
-  }, [files]);
+  }, [files, assetFiles]);
 
   const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
     if (screen === null) return;
@@ -64,7 +66,7 @@ export function SessionInspector({ slot }: { readonly slot?: InspectorSlot } = {
 
   return (
     <DesignInspector
-      {...(slot === undefined ? {} : { slot })}
+      slot={paintSlot}
       partLink={(part) => <LinkLine part={part.file} />}
       assets={design.assets}
       exportSection={

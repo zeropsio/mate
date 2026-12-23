@@ -1,30 +1,51 @@
 /**
- * The design's components: each drawn live with its variants side by side. A press puts an
- * instance in (into the selected container, after the selected element, else at the end of the
- * screen); Make component turns the selected element into one and asks its name in place.
+ * The design's components: each drawn live with its variants, two to a row where the column has
+ * the room, a wide one (a bar) across it. A press puts an instance in (into the selected container,
+ * after the selected element, else at the end of the screen); Make component, in the head's one +
+ * menu, turns the selected element into one and asks its name in place.
  */
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { ComposeLibrary } from "@t3tools/shared/design/compose";
 import type { DesignPart } from "@t3tools/shared/design/model";
 import { INSTANCE_PREFIX, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords } from "@t3tools/shared/listWords";
-import { ComponentIcon, EllipsisIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  ComponentIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  LibraryBigIcon,
+  Link2Icon,
+  PlusIcon,
+  SearchIcon,
+} from "lucide-react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
 import { Kbd } from "~/components/ui/kbd";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuShortcut,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "~/components/ui/menu";
+import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { libraryStanding } from "../libraries/library.logic";
 import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import { BringInFromApp } from "../code/BringInFromApp";
-import { LinkLine } from "../code/LinkLine";
+import { LinkLine, useLinkState } from "../code/LinkLine";
+import { useDesignApp } from "../app/DesignApp";
+import { useCanvasAsk } from "../canvas/canvasAsk";
 import { goToComponent } from "../libraries/goToComponent";
-import { LibraryPress } from "../libraries/LibraryPress";
+import { LibraryMenuItems, useLibraryWords } from "../libraries/LibraryPress";
 import { composeLibraryOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import {
@@ -33,6 +54,7 @@ import {
   instanceOf,
   instancePlace,
   madeComponent,
+  partIsWide,
   renamedComponent,
   usesOf,
   variantsScreen,
@@ -122,20 +144,18 @@ export function ComponentsPage() {
   const files = useDesignSession((s) => s.files);
   const library = useDesignSession((s) => s.library);
   const libraryInput = useMemo(() => composeLibraryOf(library), [library]);
-  // Its library said by its own name, as the library press says it: "Fernwood brand", not "brand".
+  // Its library said by its own name, as the library menu says it: "Fernwood brand", not "brand".
   const libraryName = useDesignSession((s) => {
     const standing = libraryStanding(s);
     return standing.kind === "none" ? null : standing.name;
   });
   const mayEdit = useDesignSession((s) => s.mayEdit);
-  const oneElement = useDesignSession(
-    (s) => s.selection.kind === "nodes" && s.selection.nodes.length === 1,
-  );
-  // An instance is a component already: a component of it alone would only wrap it.
-  const anInstance = useDesignSession((s) => {
-    if (s.selection.kind !== "nodes" || s.selection.nodes.length !== 1) return false;
+  // Make component is offered while one element that is no instance is selected: an instance is
+  // a component already, and a component of it alone would only wrap it.
+  const mayMake = useDesignSession((s) => {
+    if (!s.mayEdit || s.selection.kind !== "nodes" || s.selection.nodes.length !== 1) return false;
     const node = s.tree(s.selection.screen)?.nodes.get(s.selection.nodes[0]!);
-    return node?.tag.startsWith(INSTANCE_PREFIX) === true;
+    return node !== undefined && !node.tag.startsWith(INSTANCE_PREFIX);
   });
   // A component the person just made asks its name, until they give one or leave it. Each making
   // asks once: it is known by its change, never by its file, which a later one may be named again.
@@ -155,6 +175,9 @@ export function ComponentsPage() {
   };
   const [renaming, setRenaming] = useState<string | null>(null);
   const naming = renaming ?? (made !== null && !answered.has(made) ? justMade : null);
+  const [find, setFind] = useState("");
+  const [bringing, setBringing] = useState(false);
+  const head = useRef<HTMLDivElement>(null);
 
   const theme = files.get(THEME_FILE)?.text ?? null;
   const partTexts = useMemo(
@@ -166,6 +189,11 @@ export function ComponentsPage() {
       ),
     [files],
   );
+  const libraryTexts = library?.files;
+  const found = (part: DesignPart) =>
+    find.trim() === "" || partWords(part.name).toLowerCase().includes(find.trim().toLowerCase());
+  const own = parts.filter(found);
+  const fromLibrary = libraryParts.filter(found);
 
   const putIn = (part: DesignPart) => {
     const state = store.getState();
@@ -209,248 +237,373 @@ export function ComponentsPage() {
     answer(renamed.file);
   };
 
-  const make = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-disabled={!mayEdit || !oneElement || anInstance || undefined}
-            className="w-full"
-            onClick={() => {
-              if (mayEdit && oneElement && !anInstance) makeComponent(store);
-            }}
-            size="xs"
-            variant="secondary"
-          />
+  const card = (part: DesignPart, fromIt: boolean) => {
+    const uses = usesOf(part, files).reduce((sum, use) => sum + use.count, 0);
+    const text = (fromIt ? libraryTexts?.get(part.file)?.text : partTexts.get(part.file)) ?? "";
+    return (
+      <ComponentCard
+        key={part.file}
+        library={libraryInput}
+        linked={!fromIt}
+        mayEdit={mayEdit}
+        menu={
+          fromIt && library !== null ? (
+            <>
+              <MenuItem onClick={() => goToComponent(store, part.file)}>
+                Go to component in {libraryName ?? library.name}
+              </MenuItem>
+              <MenuItem
+                disabled={!mayEdit}
+                onClick={() => {
+                  const taken = library.files.get(part.file)?.text;
+                  if (taken === undefined) return;
+                  // The same tag: every instance draws the design's own copy from now on.
+                  store.getState().changeDesign({
+                    files: [
+                      {
+                        file: part.file,
+                        apply: (now) => (now === null ? taken : undefined),
+                        refused: `The design has its own ${partWords(part.name)} already.`,
+                      },
+                    ],
+                  });
+                }}
+              >
+                Take in as its own
+              </MenuItem>
+            </>
+          ) : (
+            <>
+              <MenuItem onClick={() => goToComponent(store, part.file)}>Go to component</MenuItem>
+              <MenuItem disabled={!mayEdit} onClick={() => setRenaming(part.file)}>
+                Rename
+              </MenuItem>
+              <MenuItem
+                disabled={!mayEdit}
+                onClick={() => {
+                  const state = store.getState();
+                  state.closePart(part.file);
+                  state.changeDesign({ files: deletedComponent(part, state.files) });
+                }}
+                variant="destructive"
+              >
+                {uses === 0
+                  ? "Delete"
+                  : `Delete: ${countWords(uses, "instance")} become plain elements`}
+              </MenuItem>
+            </>
+          )
         }
-      >
-        <ComponentIcon />
-        Make component
-        <Kbd size="sm">⌥⌘K</Kbd>
-      </TooltipTrigger>
-      <TooltipPopup>
-        {!mayEdit
-          ? "You may only look at this design"
-          : anInstance
-            ? "It is a component already"
-            : oneElement
-              ? "The selected element becomes a component, and an instance of it takes its place"
-              : "Select one element on a screen first"}
-      </TooltipPopup>
-    </Tooltip>
-  );
+        naming={
+          naming === part.file ? (
+            <Input
+              aria-label="Component name"
+              autoFocus
+              defaultValue={partWords(part.name)}
+              onBlur={(event) => rename(part, event.currentTarget.value)}
+              onFocus={(event) => event.currentTarget.select()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setRenaming(null);
+                  answer(part.file);
+                }
+              }}
+              size="sm"
+            />
+          ) : null
+        }
+        onPut={() => putIn(part)}
+        part={part}
+        parts={partTexts}
+        theme={theme}
+        uses={uses}
+        wide={partIsWide(text)}
+      />
+    );
+  };
 
+  const nothing = parts.length === 0 && libraryParts.length === 0;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 flex-col gap-2 border-b border-border p-3">
-        {make}
-        <LibraryPress />
-        <BringInFromApp />
+      <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5" ref={head}>
+        <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+        <Input
+          aria-label="Find a component"
+          onChange={(event) => setFind(event.target.value)}
+          onKeyDown={(event) => {
+            // Typed words stay in the field: the canvas's keys are letters too.
+            event.stopPropagation();
+            if (event.key === "Escape") setFind("");
+          }}
+          placeholder="Find a component"
+          size="sm"
+          type="search"
+          unstyled
+          value={find}
+        />
+        <AddMenu mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />
       </div>
-      {parts.length === 0 ? (
-        <div className="p-3">
-          <EmptyState size="line">
-            No components yet. Select an element and make one, and it can stand in every screen.
-          </EmptyState>
-        </div>
+      <BringInFromApp anchor={head} onOpenChange={setBringing} open={bringing} />
+      {nothing ? (
+        <NoComponents mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />
       ) : (
-        <ul className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-          {parts.map((part) => {
-            const uses = usesOf(part, files).reduce((sum, use) => sum + use.count, 0);
-            return (
-              <li className="flex flex-col gap-1.5" key={part.file}>
-                <ComponentPicture
-                  library={libraryInput}
-                  mayEdit={mayEdit}
-                  onPut={() => putIn(part)}
-                  part={part}
-                  parts={partTexts}
-                  theme={theme}
-                />
-                <div className="flex min-h-7 items-center gap-1.5">
-                  {naming === part.file ? (
-                    <Input
-                      aria-label="Component name"
-                      autoFocus
-                      defaultValue={partWords(part.name)}
-                      onBlur={(event) => rename(part, event.currentTarget.value)}
-                      onFocus={(event) => event.currentTarget.select()}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") event.currentTarget.blur();
-                        if (event.key === "Escape") {
-                          event.stopPropagation();
-                          setRenaming(null);
-                          answer(part.file);
-                        }
-                      }}
-                      size="field"
-                    />
-                  ) : (
-                    <Text className="min-w-0 flex-1" truncate variant="heading">
-                      {partWords(part.name)}
-                    </Text>
-                  )}
-                  <Text variant="meta">
-                    {uses === 0 ? "Not used" : `${countWords(uses, "instance")}`}
-                  </Text>
-                  <Menu>
-                    <MenuTrigger
-                      render={
-                        <Button
-                          aria-label={`${partWords(part.name)}: more`}
-                          size="icon-xs"
-                          variant="ghost"
-                        />
-                      }
-                    >
-                      <EllipsisIcon />
-                    </MenuTrigger>
-                    <MenuPopup align="end">
-                      <MenuItem onClick={() => goToComponent(store, part.file)}>
-                        Go to component
-                      </MenuItem>
-                      <MenuItem disabled={!mayEdit} onClick={() => setRenaming(part.file)}>
-                        Rename
-                      </MenuItem>
-                      <MenuItem
-                        disabled={!mayEdit}
-                        onClick={() => {
-                          const state = store.getState();
-                          state.closePart(part.file);
-                          state.changeDesign({ files: deletedComponent(part, state.files) });
-                        }}
-                        variant="destructive"
-                      >
-                        {uses === 0
-                          ? "Delete"
-                          : `Delete: ${countWords(uses, "instance")} become plain elements`}
-                      </MenuItem>
-                    </MenuPopup>
-                  </Menu>
-                </div>
-                <LinkLine part={part.file} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {library === null || libraryParts.length === 0 ? null : (
-        <section
-          aria-label={`From ${libraryName ?? library.name}`}
-          className="flex flex-col gap-4 border-t border-border p-3"
-        >
-          <Text variant="label">From {libraryName ?? library.name}</Text>
-          {libraryParts.map((part) => {
-            const uses = usesOf(part, files).reduce((sum, use) => sum + use.count, 0);
-            return (
-              <div className="flex flex-col gap-1.5" key={part.file}>
-                <ComponentPicture
-                  library={libraryInput}
-                  mayEdit={mayEdit}
-                  onPut={() => putIn(part)}
-                  part={part}
-                  parts={partTexts}
-                  theme={theme}
-                />
-                <div className="flex min-h-7 items-center gap-1.5">
-                  <Text className="min-w-0 flex-1" truncate variant="heading">
-                    {partWords(part.name)}
-                  </Text>
-                  <Text variant="meta">
-                    {uses === 0 ? "Not used" : `${countWords(uses, "instance")}`}
-                  </Text>
-                  <Menu>
-                    <MenuTrigger
-                      render={
-                        <Button
-                          aria-label={`${partWords(part.name)}: more`}
-                          size="icon-xs"
-                          variant="ghost"
-                        />
-                      }
-                    >
-                      <EllipsisIcon />
-                    </MenuTrigger>
-                    <MenuPopup align="end">
-                      <MenuItem onClick={() => goToComponent(store, part.file)}>
-                        Go to component in {libraryName ?? library.name}
-                      </MenuItem>
-                      <MenuItem
-                        disabled={!mayEdit}
-                        onClick={() => {
-                          const text = library.files.get(part.file)?.text;
-                          if (text === undefined) return;
-                          // The same tag: every instance draws the design's own copy from now on.
-                          store.getState().changeDesign({
-                            files: [
-                              {
-                                file: part.file,
-                                apply: (now) => (now === null ? text : undefined),
-                                refused: `The design has its own ${partWords(part.name)} already.`,
-                              },
-                            ],
-                          });
-                        }}
-                      >
-                        Take in as its own
-                      </MenuItem>
-                    </MenuPopup>
-                  </Menu>
-                </div>
+        <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1 pb-3">
+          {own.length === 0 && fromLibrary.length === 0 ? (
+            <EmptyState size="line">No component is called that.</EmptyState>
+          ) : null}
+          {own.length === 0 ? null : (
+            <ul className="grid grid-cols-1 gap-x-2 gap-y-3 @min-[300px]:grid-cols-2">
+              {own.map((part) => card(part, false))}
+            </ul>
+          )}
+          {library === null || fromLibrary.length === 0 ? null : (
+            <section
+              aria-label={`From ${libraryName ?? library.name}`}
+              className="flex flex-col gap-1"
+            >
+              <div className="flex h-7 items-center">
+                <Text variant="label">From {libraryName ?? library.name}</Text>
               </div>
-            );
-          })}
-        </section>
+              <ul className="grid grid-cols-1 gap-x-2 gap-y-3 @min-[300px]:grid-cols-2">
+                {fromLibrary.map((part) => card(part, true))}
+              </ul>
+            </section>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-/** A component drawn live with its variants: dragged onto a screen, or pressed, it puts one in. */
-function ComponentPicture({
-  part,
-  parts,
-  theme,
-  library,
-  mayEdit,
-  onPut,
-}: {
+/** The head's one +: make a component of the selection, choose a library, bring the app's in. */
+function AddMenu(props: {
+  readonly mayEdit: boolean;
+  readonly mayMake: boolean;
+  readonly onBring: () => void;
+}) {
+  const store = useDesignSessionStore();
+  const libraryWords = useLibraryWords();
+  const ask = useCanvasAsk();
+  return (
+    <Menu>
+      <MenuTrigger
+        disabled={!props.mayEdit}
+        render={<Button aria-label="Add components" size="icon-xs" variant="ghost" />}
+      >
+        <PlusIcon aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end" side="bottom">
+        {props.mayMake ? (
+          <MenuItem onClick={() => makeComponent(store)}>
+            <ComponentIcon aria-hidden />
+            Make component
+            <MenuShortcut>⌥⌘K</MenuShortcut>
+          </MenuItem>
+        ) : null}
+        <MenuSub>
+          <MenuSubTrigger>
+            <LibraryBigIcon aria-hidden />
+            {libraryWords}
+          </MenuSubTrigger>
+          <MenuSubPopup>
+            <LibraryMenuItems />
+          </MenuSubPopup>
+        </MenuSub>
+        {ask === undefined ? null : (
+          <MenuItem onClick={props.onBring}>
+            <DownloadIcon aria-hidden />
+            Bring in from the app
+          </MenuItem>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** A design with no components says what one is for, and offers the head's three ways in. */
+function NoComponents(props: {
+  readonly mayEdit: boolean;
+  readonly mayMake: boolean;
+  readonly onBring: () => void;
+}) {
+  const store = useDesignSessionStore();
+  const libraryWords = useLibraryWords();
+  const ask = useCanvasAsk();
+  return (
+    <div className="flex flex-col gap-3 px-3 pt-1 pb-3">
+      <EmptyState size="line">
+        No components yet. A component is drawn once and stands in every screen: make one of an
+        element, use a library's, or bring the app's in.
+      </EmptyState>
+      {props.mayEdit ? (
+        <div className="flex flex-col items-start gap-1">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-disabled={!props.mayMake || undefined}
+                  onClick={() => {
+                    if (props.mayMake) makeComponent(store);
+                  }}
+                  size="xs"
+                  variant="ghost"
+                />
+              }
+            >
+              <ComponentIcon aria-hidden />
+              Make component
+              <Kbd size="sm">⌥⌘K</Kbd>
+            </TooltipTrigger>
+            <TooltipPopup>
+              {props.mayMake
+                ? "The selected element becomes a component, and an instance of it takes its place"
+                : "Select one element on a screen first"}
+            </TooltipPopup>
+          </Tooltip>
+          <Menu>
+            <MenuTrigger render={<Button size="xs" variant="ghost" />}>
+              <LibraryBigIcon aria-hidden />
+              {libraryWords}
+            </MenuTrigger>
+            <MenuPopup align="start">
+              <LibraryMenuItems />
+            </MenuPopup>
+          </Menu>
+          {ask === undefined ? null : (
+            <Button onClick={props.onBring} size="xs" variant="ghost">
+              <DownloadIcon aria-hidden />
+              Bring in from the app
+            </Button>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A component's card: drawn live with its variants, filling its ground; dragged onto a screen, or
+ * pressed, it puts one in. Its name under it with how often it is used, its menu on hover. A link
+ * to the app in step is a mark on the picture's corner; words and a press only when something is
+ * to be done.
+ */
+function ComponentCard(props: {
   readonly part: DesignPart;
   readonly parts: ReadonlyMap<string, string>;
   readonly theme: string | null;
   readonly library: ComposeLibrary | null;
   readonly mayEdit: boolean;
+  readonly wide: boolean;
+  readonly uses: number;
+  /** Its own, linkable to the app; a library's is not. */
+  readonly linked: boolean;
+  readonly naming: ReactNode;
+  readonly menu: ReactNode;
   readonly onPut: () => void;
 }) {
+  const { part } = props;
+  const words = partWords(part.name);
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            aria-label={`Put ${partWords(part.name)} in`}
-            disabled={!mayEdit}
-            draggable={mayEdit}
-            onClick={onPut}
-            // Dragged onto the canvas, it goes where a moved element would land.
-            onDragStart={(event) => {
-              event.dataTransfer.setData(COMPONENT_TYPE, `x-${part.name}`);
-              event.dataTransfer.effectAllowed = "copy";
-            }}
-            variant="bare"
-          />
-        }
-      >
-        <ScreenPicture
-          assetUrl={noAsset}
-          className="h-24 w-full rounded-control bg-muted/40"
-          library={library}
-          parts={parts}
-          text={variantsScreen(part)}
-          theme={theme}
-          title={partWords(part.name)}
-        />
-      </TooltipTrigger>
-      <TooltipPopup>Drag it onto a screen, or press to put one in the selected place</TooltipPopup>
-    </Tooltip>
+    <li className={`group/card flex min-w-0 flex-col ${props.wide ? "col-span-full" : ""}`}>
+      <div className="relative grid">
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                aria-label={`Put ${words} in`}
+                disabled={!props.mayEdit}
+                draggable={props.mayEdit}
+                onClick={props.onPut}
+                // Dragged onto the canvas, it goes where a moved element would land.
+                onDragStart={(event) => {
+                  event.dataTransfer.setData(COMPONENT_TYPE, `x-${part.name}`);
+                  event.dataTransfer.effectAllowed = "copy";
+                }}
+                variant="bare"
+              />
+            }
+          >
+            <PictureFrame
+              className={props.wide ? "aspect-[5/1] w-full" : "aspect-[2/1] w-full"}
+              size="control"
+            >
+              <ScreenPicture
+                assetUrl={noAsset}
+                className="size-full"
+                library={props.library}
+                parts={props.parts}
+                text={variantsScreen(part, props.wide)}
+                theme={props.theme}
+                title={words}
+              />
+            </PictureFrame>
+          </TooltipTrigger>
+          <TooltipPopup>
+            Drag it onto a screen, or press to put one in the selected place
+          </TooltipPopup>
+        </Tooltip>
+        {props.linked ? <InStepMark part={part.file} /> : null}
+      </div>
+      <div className="flex h-7 min-w-0 items-center gap-1.5">
+        {props.naming ?? (
+          <>
+            <ComponentIcon aria-hidden className="size-3 shrink-0 text-component" />
+            <span className="min-w-0 truncate text-caption font-medium text-component">
+              {words}
+            </span>
+            <Text variant="meta">{props.uses === 0 ? "unused" : String(props.uses)}</Text>
+            <span className="ms-auto flex opacity-0 transition-opacity duration-150 group-hover/card:opacity-100 group-focus-within/card:opacity-100 has-data-popup-open:opacity-100 pointer-coarse:opacity-100">
+              <Menu>
+                <MenuTrigger
+                  render={<Button aria-label={`${words}: more`} size="icon-xs" variant="ghost" />}
+                >
+                  <EllipsisIcon />
+                </MenuTrigger>
+                <MenuPopup align="end">{props.menu}</MenuPopup>
+              </Menu>
+            </span>
+          </>
+        )}
+      </div>
+      {props.linked ? <LinkLine part={part.file} quiet /> : null}
+    </li>
+  );
+}
+
+/** On the picture's corner while the component is the same as its file in the app. */
+function InStepMark({ part }: { readonly part: string }) {
+  const state = useLinkState(part);
+  const app = useDesignSession((s) => s.manifest.links[part]?.app ?? null);
+  const page = useDesignSession(
+    (s) => s.manifest.live.find((each) => each.screen === part) ?? null,
+  );
+  const design = useDesignApp();
+  if (state !== "in-step" || app === null) return null;
+  const file = app.slice(app.lastIndexOf("/") + 1);
+  const compare = design !== null && page !== null ? () => design.compare(page) : undefined;
+  return (
+    <span className="absolute end-1 top-1 flex">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              aria-label={`Same as ${file} in the app`}
+              onClick={compare}
+              size="icon-2xs"
+              variant="secondary"
+            />
+          }
+        >
+          <Link2Icon aria-hidden />
+        </TooltipTrigger>
+        <TooltipPopup>
+          {compare === undefined
+            ? `Same as ${file} in the app`
+            : `Same as ${file}: press to compare with the app`}
+        </TooltipPopup>
+      </Tooltip>
+    </span>
   );
 }

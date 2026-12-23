@@ -32,9 +32,10 @@ import {
 } from "../designSession";
 import { FRAME_RUNTIME } from "../frame/runtime";
 import { ScreenFrame } from "../frame/ScreenFrame";
+import { LayersFloat } from "../layers/LayersFloat";
+import { findLayer } from "../layers/layersState";
 import { SelectionName } from "../layers/SelectionName";
 import { usePaintBudget } from "../paint/usePaintBudget";
-import { SystemColumn } from "../system/SystemColumn";
 import type { PointedDesign } from "../pointed";
 import type { DesignHand, DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
@@ -58,6 +59,7 @@ import { libraryStanding } from "../libraries/library.logic";
 import { composeLibraryOf } from "../panel/designFiles";
 import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext } from "./canvasAsk";
+import type { CanvasActHost } from "./canvasActs";
 import type { PictureAct } from "../pictures/pictures.logic";
 import { VersionsAsk } from "../versions/VersionsAsk";
 
@@ -103,6 +105,8 @@ export interface DesignCanvasProps {
   readonly playing?: Playing | undefined;
   /** Drawn in the canvas's world beside the screens, reading the same session: the app's pages. */
   readonly beside?: ReactNode;
+  /** A screen's file, as its menu offers it: opened in the Files tab, or a link to it copied. */
+  readonly screenFile?: Pick<CanvasActHost, "openFile" | "copyLink"> | undefined;
 }
 
 export function DesignCanvas({
@@ -122,6 +126,7 @@ export function DesignCanvas({
   playing,
   room,
   pictures,
+  screenFile,
 }: DesignCanvasProps) {
   const [store] = useState(() => createDesignSession(source));
   const [opening] = useState(playing);
@@ -154,6 +159,7 @@ export function DesignCanvas({
             onStopHand={onStopHand}
             room={room}
             pictures={pictures}
+            screenFile={screenFile}
             source={source}
             tailwindUrl={tailwindUrl}
           />
@@ -191,10 +197,12 @@ function CanvasStage({
   onStopHand,
   room,
   pictures,
+  screenFile,
 }: {
   readonly onStopHand: DesignCanvasProps["onStopHand"];
   readonly room: DesignCanvasProps["room"];
   readonly pictures: DesignCanvasProps["pictures"];
+  readonly screenFile: DesignCanvasProps["screenFile"];
   readonly source: DesignSource;
   readonly tailwindUrl: string;
   readonly inspector: ReactNode;
@@ -220,7 +228,7 @@ function CanvasStage({
 
   useCanvasHands(stage, store, {
     onAsk,
-    onFind: () => setLayersOpen(true),
+    onFind: () => findLayer(store),
     onCommands: () => store.getState().setMenu({ kind: "commands" }),
   });
   useBringIn({ ask: onAsk });
@@ -307,7 +315,10 @@ function CanvasStage({
       <CodeLinks />
       <NewScreens />
       <TextEditor />
-      <CanvasMenus host={{ ask: onAsk, find: () => setLayersOpen(true), pictures }} stage={stage} />
+      <CanvasMenus
+        host={{ ask: onAsk, find: () => findLayer(store), pictures, ...screenFile }}
+        stage={stage}
+      />
       {sourceState === "reading" ? (
         <div className="absolute inset-0 grid place-items-center">
           <Spinner aria-label="Reading the design" size="md" />
@@ -361,7 +372,7 @@ function CanvasStage({
           </Toolbar>
         ) : null}
       </div>
-      {open ? <FloatingLayers /> : null}
+      {open ? <LayersFloat assets={source.assets} /> : null}
       {open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <FloatingInspector
@@ -417,37 +428,6 @@ function Standing({
     </div>
   );
 }
-
-/**
- * The layers, components and variables float over the canvas's left edge under the corner bar:
- * the canvas keeps its width, so no screen moves when they come or go, and a fit keeps clear of
- * them.
- */
-const LAYERS_ROOM = 264;
-
-function FloatingLayers() {
-  const shown = useDesignSession((s) => s.layersOpen);
-  const setInsetLeft = useDesignSession((s) => s.setInsetLeft);
-  useEffect(() => {
-    setInsetLeft(shown ? LAYERS_ROOM : 0);
-  }, [shown, setInsetLeft]);
-  useEffect(() => () => setInsetLeft(0), [setInsetLeft]);
-  if (!shown) return null;
-  return (
-    <div
-      className="absolute top-14 bottom-14 left-3 grid w-60 animate-arrive motion-reduce:animate-none"
-      data-canvas-chrome
-      style={ONE_ROW}
-    >
-      <Card variant="float">
-        <SystemColumn />
-      </Card>
-    </div>
-  );
-}
-
-/** One row the height of the room: a long float scrolls inside its card. */
-const ONE_ROW = { gridTemplateRows: "minmax(0, 1fr)" } as const;
 
 /**
  * The inspector floats over the canvas's right edge while something is selected: the canvas keeps
@@ -592,37 +572,42 @@ function useComposeInputs(source: DesignSource) {
     }
     return map;
   }, [codeKey, store]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A picture keeps the address it first loaded from while its revision stands: the Mate renews
-  // addresses, and a new one would load it again.
-  const kept = useRef(new Map<string, { revision: string; url: string }>());
-  const assetsKey = useMemo(() => {
-    const next = new Map<string, { revision: string; url: string }>();
-    for (const [file, asset] of source.assets) {
+  const own = useKeptAssets(source.assets);
+  const assetUrl = useMemo(() => {
+    const assets = own.assets;
+    return (reference: string) => assets.get(reference.replace(/^\.\//u, ""))?.url ?? null;
+    // The addresses as kept when the revisions last changed.
+  }, [own.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Its library's components and variables, read as they stand: a change there redraws here.
+  const libraryFiles = source.library?.files;
+  const theirs = useKeptAssets(source.library?.assets ?? NO_ASSETS);
+  const library = useMemo(
+    () => (libraryFiles ? composeLibraryOf({ files: libraryFiles, assets: theirs.assets }) : null),
+    [libraryFiles, theirs.key], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  return { theme, parts, code, assetUrl, library };
+}
+
+const NO_ASSETS: DesignSource["assets"] = new Map();
+
+/**
+ * Pictures by the address each first loaded from, kept while its revision stands: the Mate renews
+ * addresses, and a new one would load the picture again. `key` changes only with a revision.
+ */
+function useKeptAssets(assets: DesignSource["assets"]) {
+  const kept = useRef(new Map<string, { readonly revision: string; readonly url: string }>());
+  return useMemo(() => {
+    const next = new Map<string, { readonly revision: string; readonly url: string }>();
+    for (const [file, asset] of assets) {
       const before = kept.current.get(file);
       next.set(file, before && before.revision === asset.revision ? before : asset);
     }
     kept.current = next;
-    return [...next].map(([file, a]) => `${file}@${a.revision}`).join("\n");
-  }, [source.assets]);
-  const assetUrl = useMemo(() => {
-    const assets = kept.current;
-    return (reference: string) => {
-      const file = reference.replace(/^\.\//u, "");
-      return assets.get(file)?.url ?? null;
+    return {
+      assets: next as ReadonlyMap<string, { readonly url: string }>,
+      key: [...next].map(([file, a]) => `${file}@${a.revision}`).join("\n"),
     };
-    // The addresses as kept when the revisions last changed.
-  }, [assetsKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Its library's components and variables, read as they stand: a change there redraws here.
-  const libraryFiles = source.library?.files;
-  const libraryAssets = source.library?.assets;
-  const library = useMemo(
-    () =>
-      libraryFiles && libraryAssets
-        ? composeLibraryOf({ files: libraryFiles, assets: libraryAssets })
-        : null,
-    [libraryAssets, libraryFiles],
-  );
-  return { theme, parts, code, assetUrl, library };
+  }, [assets]);
 }
 
 function ScreenFrames({

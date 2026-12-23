@@ -8,7 +8,7 @@ import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken, TokenKind } from "@t3tools/shared/design/model";
 import { aliasOf, readTokens } from "@t3tools/shared/design/tokens";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
-import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon } from "lucide-react";
+import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -105,6 +105,12 @@ export function VariablesPage() {
   }, [libraryText, themeText]);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [addingTheme, setAddingTheme] = useState<string | null | false>(false);
+  const [find, setFind] = useState("");
+  const found = (token: DesignToken) =>
+    find.trim() === "" ||
+    variableWords(token.name).toLowerCase().includes(find.trim().toLowerCase());
+  const shownTokens = tokens.filter(found);
+  const shownLibrary = fromLibrary.filter(found);
   const columns: ReadonlyArray<string | null> = [null, ...themes];
 
   const change = (files: ReadonlyArray<FileChange>) => store.getState().changeDesign({ files });
@@ -141,7 +147,54 @@ export function VariablesPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-2">
+      <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5">
+        <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+        <Input
+          aria-label="Find a variable"
+          onChange={(event) => setFind(event.target.value)}
+          onKeyDown={(event) => {
+            // Typed words stay in the field: the canvas's keys are letters too.
+            event.stopPropagation();
+            if (event.key === "Escape") setFind("");
+          }}
+          placeholder="Find a variable"
+          size="sm"
+          type="search"
+          unstyled
+          value={find}
+        />
+        <Menu>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <MenuTrigger
+                  disabled={!mayEdit}
+                  render={
+                    <Button aria-label="Add a variable or a theme" size="icon-xs" variant="ghost" />
+                  }
+                />
+              }
+            >
+              <PlusIcon aria-hidden />
+            </TooltipTrigger>
+            <TooltipPopup>Add a variable or a theme</TooltipPopup>
+          </Tooltip>
+          <MenuPopup align="end">
+            {KIND_ORDER.filter((each) => each.kind !== "other").map((each) => (
+              <MenuItem key={each.kind} onClick={() => add(each.kind)}>
+                {NEW_WORDS[each.kind]}
+              </MenuItem>
+            ))}
+            {columns.map((theme) => (
+              <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
+                A theme from {theme ?? "Base"}
+              </MenuItem>
+            ))}
+          </MenuPopup>
+        </Menu>
+      </div>
+      {/* The themes, one column each: a press shows the screens in it. */}
+      <div className="flex h-7 shrink-0 items-center gap-1 px-3">
         <Text className="min-w-0 flex-1" variant="label">
           Variable
         </Text>
@@ -163,42 +216,9 @@ export function VariablesPage() {
             <TooltipPopup>Show the screens in this theme</TooltipPopup>
           </Tooltip>
         ))}
-        <Menu>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <MenuTrigger
-                  disabled={!mayEdit}
-                  render={
-                    <Button
-                      aria-label="Add a variable or a theme"
-                      size="icon-2xs"
-                      variant="ghost"
-                    />
-                  }
-                />
-              }
-            >
-              <PlusIcon />
-            </TooltipTrigger>
-            <TooltipPopup>Add a variable or a theme</TooltipPopup>
-          </Tooltip>
-          <MenuPopup align="end">
-            {KIND_ORDER.filter((each) => each.kind !== "other").map((each) => (
-              <MenuItem key={each.kind} onClick={() => add(each.kind)}>
-                {NEW_WORDS[each.kind]}
-              </MenuItem>
-            ))}
-            {columns.map((theme) => (
-              <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
-                A theme from {theme ?? "Base"}
-              </MenuItem>
-            ))}
-          </MenuPopup>
-        </Menu>
       </div>
       {addingTheme === false ? null : (
-        <div className="shrink-0 border-b border-border p-2">
+        <div className="shrink-0 px-3 pb-2">
           <Input
             aria-label="New theme's name"
             autoFocus
@@ -222,10 +242,15 @@ export function VariablesPage() {
           </EmptyState>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-          {groupedTokens(tokens).map((group) => (
-            <section aria-label={group.label} className="flex flex-col gap-1" key={group.kind}>
-              <Text variant="label">{group.label}</Text>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3">
+          {shownTokens.length === 0 && shownLibrary.length === 0 ? (
+            <EmptyState size="line">No variable is called that.</EmptyState>
+          ) : null}
+          {groupedTokens(shownTokens).map((group) => (
+            <section aria-label={group.label} className="flex flex-col" key={group.kind}>
+              <div className="flex h-7 items-center">
+                <Text variant="label">{group.label}</Text>
+              </div>
               {group.tokens.map((token) => (
                 <VariableRow
                   columns={columns}
@@ -243,13 +268,12 @@ export function VariablesPage() {
               ))}
             </section>
           ))}
-          {library === null || fromLibrary.length === 0 ? null : (
-            <section
-              aria-label={`From ${libraryName ?? library.name}`}
-              className="flex flex-col gap-1"
-            >
-              <Text variant="label">From {libraryName ?? library.name}</Text>
-              {fromLibrary.map((token) => (
+          {library === null || shownLibrary.length === 0 ? null : (
+            <section aria-label={`From ${libraryName ?? library.name}`} className="flex flex-col">
+              <div className="flex h-7 items-center">
+                <Text variant="label">From {libraryName ?? library.name}</Text>
+              </div>
+              {shownLibrary.map((token) => (
                 <LibraryVariableRow
                   columns={columns}
                   key={token.name}

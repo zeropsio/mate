@@ -1,13 +1,13 @@
 /**
  * What is selected, by the name the layers and the composer's chip give it: the element's own
- * label, the screen's title, or how many. It heads the inspector.
+ * name, the screen's title, or how many. It heads the inspector.
  */
 import { countWords } from "@t3tools/shared/listWords";
 
 import { TooltipWhole } from "~/components/ui/tooltip";
 
 import { useDesignSession } from "../designSession";
-import { KindMark, layerKindOf, type MarkKind } from "./KindMark";
+import { KindMark, type MarkKind } from "./KindMark";
 
 export function SelectionName() {
   const named = useDesignSession((s): string | null => {
@@ -25,7 +25,7 @@ export function SelectionName() {
         return `several\u0000${countWords(selection.nodes.length, "element")}`;
       }
       const node = s.tree(selection.screen)?.nodes.get(only);
-      return node === undefined ? null : `${layerKindOf(node)}\u0000${node.label}`;
+      return node === undefined ? null : `${node.layer.kind}\u0000${node.label}`;
     }
     return null;
   });
@@ -35,7 +35,11 @@ export function SelectionName() {
     <span className="flex min-w-0 flex-1 items-center gap-2">
       {kind === "several" ? null : <KindMark kind={kind} />}
       <TooltipWhole
-        render={<span className="min-w-0 truncate font-semibold text-foreground text-line" />}
+        render={
+          <span
+            className={`min-w-0 truncate font-semibold text-line ${kind === "component" ? "text-component" : "text-foreground"}`}
+          />
+        }
         whole={name}
       >
         {name}

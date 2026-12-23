@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 
 import ChatViewBoundary from "../components/ChatViewBoundary";
 import { taskCardSearch } from "../components/chat/taskCardSearch";
+import { designLinkSearch } from "../components/zerops/designs/app/designLink";
 import { threadHasStarted } from "../components/ChatView.logic";
 import { finalizePromotedDraftThreadByRef, useComposerDraftStore } from "../composerDraftStore";
 import {
@@ -208,8 +209,12 @@ function usePatienceSpent(key: string | null, ms: number): boolean {
 }
 
 export const Route = createFileRoute("/_chat/$environmentId/$threadId")({
-  // The task whose card the conversation opens at (`taskCardReveal`).
-  validateSearch: taskCardSearch,
+  // The task whose card the conversation opens at (`taskCardReveal`), and a design's screen it
+  // opens beside it (`designLinkSearch`).
+  validateSearch: (raw: Record<string, unknown>) => ({
+    ...taskCardSearch(raw),
+    ...designLinkSearch(raw),
+  }),
   component: ChatThreadRouteView,
   pendingComponent: ChatThreadRoutePending,
   // This small wrapper stays ready during draft promotion. ChatViewBoundary owns the lazy

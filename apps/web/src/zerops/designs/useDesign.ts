@@ -62,10 +62,15 @@ const designsRead = Atom.family((id: string) => {
  * `useDesign` holds one; empty while a design is read.
  */
 export function useDesignsFiles(
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   paths: ReadonlyArray<string>,
 ): ReadonlyArray<{ readonly path: string; readonly files: ReadonlyMap<string, DesignText> }> {
   return useAtomValue(designsRead(JSON.stringify([environmentId, paths])));
+}
+
+/** Where the Mate's design paths start (`app/design/checkout` is under it); null until read. */
+export function useDesignRoot(environmentId: EnvironmentId | null): string | null {
+  return useAtomValue(serverEnvironment.configValueAtom(environmentId))?.cwd ?? null;
 }
 
 /** A picture or font as the canvas loads it: its revision, and its address on the Mate. */

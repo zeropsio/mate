@@ -29,6 +29,7 @@ import {
   useDesignList,
   useDesignSource,
   useMoveDesign,
+  useScreenFileActs,
   useWriteDesign,
 } from "./designData";
 import { DesignDrawers } from "./DesignDrawers";
@@ -89,6 +90,7 @@ export function DesignPanel(props: DesignPanelProps) {
   const stopHand = useStopDesignHand(environmentId);
   const list = useDesignList(environmentId);
   const source = useDesignSource(environmentId, path, threadRef.threadId, props.codeFolder);
+  const screenFile = useScreenFileActs(threadRef, source?.path ?? null);
   const write = useWriteDesign(environmentId, threadRef.threadId);
   const moveDesign = useMoveDesign(environmentId);
   const carryDesign = useCarryDesign(environmentId);
@@ -313,6 +315,7 @@ export function DesignPanel(props: DesignPanelProps) {
                     onStopHand={stopHand}
                     onAsk={askFromCanvas}
                     onBack={() => showWayIn("list")}
+                    screenFile={screenFile}
                     onPoint={point}
                     onShown={() => {
                       if (asked !== null) useDesignReveal.getState().settle(asked.at);

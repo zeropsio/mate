@@ -297,9 +297,23 @@ export type JumpItem =
   | { readonly kind: "change"; readonly value: string; readonly change: JumpChange }
   | { readonly kind: "stop"; readonly value: string; readonly stop: JumpStop }
   | { readonly kind: "page"; readonly value: string; readonly page: JumpPage }
+  /** A design of the open conversation's Mate, a screen or a component of one: opens it there. */
+  | { readonly kind: "design"; readonly value: string; readonly design: JumpDesign }
   /** Starting a project: the projects' last item, as it is the menu's last row (D11). */
   | { readonly kind: "new-project"; readonly value: "new-project" }
   | { readonly kind: "action"; readonly value: string; readonly action: JumpAction };
+
+/** A design, screen or component the box finds in the open conversation's Mate's designs. */
+export interface JumpDesign {
+  readonly key: string;
+  readonly kind: "design" | "screen" | "component";
+  /** The design's folder: `app/design/checkout`. */
+  readonly design: string;
+  readonly designName: string;
+  /** Its file in the design; null for the whole design. */
+  readonly file: string | null;
+  readonly name: string;
+}
 
 export interface JumpGroup {
   readonly id: string;
@@ -318,6 +332,7 @@ const JUMP_LIMITS = {
   changes: 4,
   stops: 4,
   pages: 5,
+  designs: 4,
 } as const;
 
 const fold = (text: string) => text.toLocaleLowerCase();
@@ -367,6 +382,8 @@ export interface JumpFrom {
   readonly newProject: boolean;
   /** The app's own pages for what was typed (`findJumpPages`). */
   readonly findPages: (text: string) => ReadonlyArray<JumpPage>;
+  /** The open conversation's Mate's designs, screens and components for what was typed. */
+  readonly findDesigns?: (text: string) => ReadonlyArray<JumpDesign>;
   readonly actions: ReadonlyArray<JumpAction>;
   /** The Mate whose conversation is open, by project: nobody goes to where they are. */
   readonly here: string | undefined;
@@ -681,6 +698,7 @@ export function jumpGroups(
     0,
     JUMP_LIMITS.pages,
   );
+  const designs = (from.findDesigns?.(text) ?? []).slice(0, JUMP_LIMITS.designs);
   return [
     ...group("mates", "Mates", text, named.map(mateItem)),
     ...group("projects", "Projects", text, [
@@ -695,6 +713,16 @@ export function jumpGroups(
         kind: "change" as const,
         value: `change:${change.groupId}:${change.key}`,
         change,
+      })),
+    ),
+    ...group(
+      "designs",
+      "Designs",
+      text,
+      designs.map((design) => ({
+        kind: "design" as const,
+        value: `design:${design.key}`,
+        design,
       })),
     ),
     ...group(

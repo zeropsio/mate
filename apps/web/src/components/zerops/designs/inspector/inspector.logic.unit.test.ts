@@ -16,7 +16,7 @@ const element = (
     text: "Buy",
     typable: true,
     label: "Buy",
-    layer: { kind: "button", absolute: false, undrawn: false, leftOut: null },
+    layer: { kind: "button", absolute: false, undrawn: false, folded: null },
     range: [0, 0],
     startTag: [0, 0],
     endTag: null,

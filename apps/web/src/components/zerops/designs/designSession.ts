@@ -221,6 +221,8 @@ export interface DesignSessionState {
   readonly library: DesignLibrary | null;
   /** Every file as shown: the source's, with unconfirmed edits laid over. */
   readonly files: ReadonlyMap<string, DesignText>;
+  /** The design's pictures and fonts by file (`assets/hero.png`), sorted; their texts are no file's. */
+  readonly assetFiles: ReadonlyArray<string>;
   /** Screen files in their order on the canvas. */
   readonly screens: ReadonlyArray<string>;
   readonly manifest: DesignManifest;
@@ -881,6 +883,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       mayEdit: source.mayEdit && source.state === "live",
       hands: placeHands(source.hands),
       files: new Map(),
+      assetFiles: [...source.assets.keys()].toSorted(),
       screens: [],
       manifest: readManifest(null),
       places: new Map(),
@@ -915,6 +918,8 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
 
       sync: (next) => {
         latest = next;
+        const assetFiles = [...next.assets.keys()].toSorted();
+        if (assetFiles.join("\n") !== get().assetFiles.join("\n")) set({ assetFiles });
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
         // What the canvas already shows is no change to the person: the echo of their own write,

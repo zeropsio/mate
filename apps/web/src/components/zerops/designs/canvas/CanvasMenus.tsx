@@ -135,6 +135,7 @@ function CommandList_({
 /** The acts under a right press, in sections; Copy as stands first. */
 const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["duplicate", "delete"],
+  ["rename", "hide", "lock"],
   ["group", "ungroup", "frame-selection", "make-component", "flex-layout"],
   ["front", "forward", "backward", "back", "place-freely"],
   ["flip-x", "flip-y"],
@@ -143,10 +144,11 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["zoom-selection", "ask"],
 ];
 const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
-  ["delete"],
+  ["rename", "delete"],
   ["align-left", "align-center", "align-right", "align-top", "align-middle", "align-bottom"],
   ["distribute-x", "distribute-y", "tidy"],
   ["play", "present"],
+  ["open-file", "copy-link"],
   ["zoom-selection", "ask"],
 ];
 

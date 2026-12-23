@@ -15,6 +15,7 @@ import {
   USED_COLORS,
   USED_FONTS,
 } from "./inspector.fixtures";
+import { PAINT_SECTIONS } from "./inspector.paint.fixtures";
 import states from "./inspector.states";
 import { defineFlow } from "./mount";
 
@@ -40,6 +41,7 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   themeText: null,
   slotSuggestions: () => [],
   onDetach: ignore,
+  slot: PAINT_SECTIONS,
 });
 
 export default defineFlow<(typeof states.states)[number], DesignInspectorProps>(states, {

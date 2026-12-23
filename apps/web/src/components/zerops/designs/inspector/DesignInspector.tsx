@@ -21,23 +21,11 @@ import {
   type InspectorSelection,
 } from "./inspector.logic";
 import type { InspectorHands } from "./InspectorParts";
-import {
-  EffectsSection,
-  FillSection,
-  LayerSection,
-  StrokeSection,
-  TypeSection,
-} from "./LookSections";
+import { LayerSection, StrokeSection, TypeSection } from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
 
-/**
- * A section another part draws in the place of one of the inspector's own (paint's fills, shaders
- * and effects), on the same hands; undefined keeps the inspector's own.
- */
-export type InspectorSlot = (
-  section: "fill" | "effects",
-  hands: InspectorHands,
-) => ReactNode | undefined;
+/** The sections another part draws on the same hands: paint's fills, shaders and effects. */
+export type InspectorSlot = (section: "fill" | "effects", hands: InspectorHands) => ReactNode;
 
 export interface DesignInspectorProps {
   readonly selection: InspectorSelection;
@@ -72,7 +60,8 @@ export interface DesignInspectorProps {
   /** The components that fit one of a component's places for content: an empty one offers them. */
   readonly slotSuggestions: (part: DesignPart, slot: string) => ReadonlyArray<DesignPart>;
   readonly onDetach: (nodes: ReadonlyArray<NodeId>) => void;
-  readonly slot?: InspectorSlot;
+  /** Draws Fill and Effects: paint's sections. */
+  readonly slot: InspectorSlot;
   /** The last sections, Prototype and Export: what a press does when played, what may leave the design. */
   readonly exportSection?: ReactNode;
   /** A component's link to the app's file, drawn in its card's head. */
@@ -147,26 +136,14 @@ export function DesignInspector(props: DesignInspectorProps) {
         return <LayoutSection hands={hands} key={name} />;
       case "type":
         return <TypeSection hands={hands} key={name} usedFonts={props.usedFonts} />;
-      case "fill": {
-        const drawn = props.slot?.("fill", hands);
-        return drawn === undefined ? (
-          <FillSection assets={props.assets} hands={hands} key={name} />
-        ) : (
-          <Fragment key={name}>{drawn}</Fragment>
-        );
-      }
+      case "fill":
+        return <Fragment key={name}>{props.slot("fill", hands)}</Fragment>;
       case "stroke":
         return <StrokeSection hands={hands} key={name} />;
       case "corners":
         return <CornersSection hands={hands} key={name} />;
-      case "effects": {
-        const drawn = props.slot?.("effects", hands);
-        return drawn === undefined ? (
-          <EffectsSection hands={hands} key={name} />
-        ) : (
-          <Fragment key={name}>{drawn}</Fragment>
-        );
-      }
+      case "effects":
+        return <Fragment key={name}>{props.slot("effects", hands)}</Fragment>;
       case "layer":
         return <LayerSection hands={hands} key={name} />;
     }

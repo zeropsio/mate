@@ -3,10 +3,14 @@
  * blur or glass, grain, a fade and a clip by shape. Each a row with its own amount and a minus.
  */
 import { GRAIN_ATTRIBUTE } from "@t3tools/shared/design/shaders/code";
-import { MinusIcon, PlusIcon } from "lucide-react";
+import { MinusIcon, PlusIcon, SlidersHorizontalIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { SelectButton } from "~/components/ui/select";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -26,7 +30,6 @@ import {
   InspectorSection,
   type InspectorHands,
 } from "../inspector/InspectorParts";
-import { ShadowProp } from "../inspector/LookSections";
 import {
   CLIP_SHAPES,
   FADE_SIDES,
@@ -349,3 +352,73 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
     </InspectorSection>
   );
 }
+
+/** A shadow's swatch and offsets; its press opens all of it: offsets, blur, spread, colour. */
+function ShadowProp({
+  hands,
+  shadow,
+  disabled,
+  onSet,
+}: {
+  readonly hands: InspectorHands;
+  readonly shadow: Shadow;
+  readonly disabled: boolean;
+  readonly onSet: (shadow: Shadow, final: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const field = (key: "x" | "y" | "blur" | "spread", name: string, label: ReactNode) => (
+    <ScrubField
+      key={key}
+      label={label}
+      name={name}
+      onCommit={(value) => onSet({ ...shadow, [key]: Number.parseFloat(value) }, true)}
+      onPreview={(value) =>
+        value === null
+          ? hands.preview(null)
+          : onSet({ ...shadow, [key]: Number.parseFloat(value) }, false)
+      }
+      value={`${shadow[key]}px`}
+      {...(key === "blur" ? { min: 0 } : {})}
+    />
+  );
+  return (
+    <Popover
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) hands.preview(null);
+      }}
+      open={open}
+    >
+      <PopoverTrigger
+        disabled={disabled}
+        render={<SelectButton icon={null} size="field" variant="flat" />}
+      >
+        <ColorSwatch value={shadow.color} />
+        <span className="min-w-0 flex-1 truncate tabular-nums">
+          {shadow.x}, {shadow.y} · {shadow.blur}
+        </span>
+        <SlidersHorizontalIcon />
+      </PopoverTrigger>
+      <PopoverPopup align="end" side="left" sideOffset={12}>
+        <div className="flex w-60 flex-col gap-3">
+          <div className="grid grid-cols-2 gap-1.5">
+            {field("x", "X offset", "X")}
+            {field("y", "Y offset", "Y")}
+            {field("blur", "Blur", "B")}
+            {field("spread", "Spread", "S")}
+          </div>
+          <ColorPicker
+            onValueChange={(color) => onSet({ ...shadow, color }, false)}
+            onValueCommit={(color) => onSet({ ...shadow, color }, true)}
+            swatches={[
+              { label: "In this design", colors: hands.usedColors.map((value) => ({ value })) },
+            ]}
+            value={shadow.color}
+          />
+        </div>
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+/** No theme of its own: a choice like the others, so it reads as one (an empty value reads as unset). */

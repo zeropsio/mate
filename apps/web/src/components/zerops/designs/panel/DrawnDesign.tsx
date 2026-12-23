@@ -7,11 +7,10 @@ import { nodeLines } from "@t3tools/shared/design/tree";
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import { DesignCanvas } from "../canvas/DesignCanvas";
+import { DesignCanvas, type DesignCanvasProps } from "../canvas/DesignCanvas";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
-import { paintSlot } from "../paint/paintSlot";
 import type { PictureAct } from "../pictures/pictures.logic";
 import type { PointedDesign } from "../pointed";
 import type { DesignHand, DesignSource } from "../source";
@@ -43,6 +42,8 @@ export interface DrawnDesignProps {
   /** The place a sent chip asks for, until `onShown`. */
   readonly asked: PointedPlace | null;
   readonly onShown: () => void;
+  /** A screen's file, as the canvas's menu offers it (`DesignCanvasProps.screenFile`). */
+  readonly screenFile?: DesignCanvasProps["screenFile"];
   /** Hands the panel the canvas's session, for what its head adds to the design. */
   readonly onSession?: (session: DesignSessionStore) => void;
 }
@@ -102,7 +103,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
   return (
     <DesignCanvas
       beside={<LivePages />}
-      inspector={<SessionInspector slot={paintSlot} />}
+      inspector={<SessionInspector />}
       mate={props.mate}
       person={props.person}
       pictures={props.pictures}
@@ -113,6 +114,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
       onAsk={props.onAsk}
       onBack={props.onBack}
       onSession={setSession}
+      screenFile={props.screenFile}
       source={source}
       tailwindUrl={designTailwindUrl()}
     />

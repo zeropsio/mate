@@ -228,6 +228,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesignSource",
       "useDesignFiles",
       "useDesignMentions",
+      "useMentionedDesigns",
+      "useScreenFileActs",
       "useDesignsFiles",
       "useWriteDesign",
       // Its move into the project, who the project says drew it, and what git calls the one who draws.
@@ -253,6 +255,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/zerops/designs/panel/useDesignTabs.ts`,
     ],
     answer: ["useDesignOn", "useDesignTabs"],
+    derive: [],
+  },
+  {
+    // Where a design opens for the person reading a Mate: here on their own Mate, in their own
+    // Mate of the project on a colleague's, else nowhere (owner, 2026-12-23).
+    concept: "where a design opens for this person",
+    owner: [
+      `${WEB}/components/zerops/designs/people/designDoor.ts`,
+      `${WEB}/components/zerops/designs/people/useDesignDoor.ts`,
+    ],
+    answer: ["designDoor", "DesignDoor", "noDoorWords", "useDesignDoor", "useDesignOpens"],
     derive: [],
   },
   {

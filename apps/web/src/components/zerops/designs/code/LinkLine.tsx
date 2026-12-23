@@ -28,19 +28,35 @@ const WORDS: Readonly<Record<LinkState, ((file: string) => string) | null>> = {
   "part-gone": null,
 };
 
-export function LinkLine({ part }: { readonly part: string }) {
-  const store = useDesignSessionStore();
+/** How a component stands against its file in the app; null when it is linked to none. */
+export function useLinkState(part: string): LinkState | null {
   const link = useDesignSession((s) => s.manifest.links[part] ?? null);
   const partText = useDesignSession((s) => s.files.get(part)?.text);
+  const appText = useAppText(link?.app ?? null);
+  return link === null ? null : linkState(link, partText, appText);
+}
+
+/**
+ * `quiet`: nothing while it is in step (a mark beside the component says that), only when
+ * something is to be done.
+ */
+export function LinkLine({
+  part,
+  quiet = false,
+}: {
+  readonly part: string;
+  readonly quiet?: boolean;
+}) {
+  const store = useDesignSessionStore();
+  const link = useDesignSession((s) => s.manifest.links[part] ?? null);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const page = useDesignSession(
     (s) => s.manifest.live.find((each) => each.screen === part) ?? null,
   );
-  const appText = useAppText(link?.app ?? null);
+  const state = useLinkState(part);
   const ask = useCanvasAsk();
   const app = useDesignApp();
-  if (link === null) return null;
-  const state = linkState(link, partText, appText);
+  if (link === null || state === null || (quiet && state === "in-step")) return null;
   const words = WORDS[state]?.(fileName(link.app));
   if (words === undefined) return null;
   const about = {

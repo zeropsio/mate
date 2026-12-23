@@ -49,6 +49,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { GradientEditor } from "../inspector/GradientEditor";
 import { attributeEdit, BLEND_MODES, sharedOf, styleEdit } from "../inspector/inspector.logic";
 import {
+  ChoiceSelect,
   Choices,
   ColorProp,
   IconPress,
@@ -70,10 +71,17 @@ import {
   type FillLayer,
   type PictureFit,
 } from "./fills.logic";
-import { usePaintDesign } from "./paintDesign";
+import { usePaint } from "./paintDesign";
 import { usePaintPreview, useScriptDrawn } from "./usePaintFrame";
 
 const BLEND_NAMES = (mode: string) => mode[0]!.toUpperCase() + mode.slice(1).replaceAll("-", " ");
+
+/** How a picture element fills its box (`object-fit`). */
+const OBJECT_FITS = [
+  { value: "cover", label: "Fill" },
+  { value: "contain", label: "Fit" },
+  { value: "fill", label: "Stretch" },
+] as const;
 
 const FITS: ReadonlyArray<{ readonly value: PictureFit; readonly label: string }> = [
   { value: "cover", label: "Fill" },
@@ -87,7 +95,7 @@ const codeAttributes = (inputs: ReadonlyArray<CodeInput>) =>
   inputs.map((input) => inputAttribute(input.name));
 
 export function PaintFill({ hands }: { readonly hands: InspectorHands }) {
-  const design = usePaintDesign();
+  const design = usePaint();
   const { elements, mayEdit } = hands;
   const ids = elements.map((element) => element.node.id);
   const shaderFile = sharedOf(
@@ -167,6 +175,7 @@ export function PaintFill({ hands }: { readonly hands: InspectorHands }) {
         screen={design.screen}
         hands={hands}
         assets={design.assets}
+        fileOf={design.fileOf}
         onAddScript={(id) => {
           const picked = SCRIPT_GALLERY.find((each) => each.id === id);
           if (picked)
@@ -322,6 +331,7 @@ function FillLayers({
   screen,
   hands,
   assets,
+  fileOf,
   shader,
   hasShader,
   onPickShader,
@@ -330,6 +340,7 @@ function FillLayers({
   readonly screen: string | null;
   readonly hands: InspectorHands;
   readonly assets: ReadonlyArray<string>;
+  readonly fileOf: (address: string) => string;
   readonly shader: ReactNode;
   readonly hasShader: boolean;
   readonly onPickShader: (shader: GalleryShader) => void;
@@ -347,7 +358,13 @@ function FillLayers({
     blend: element.computed["background-blend-mode"] ?? "normal",
   });
   const same = sharedOf(elements, (element) => JSON.stringify(valuesOf(element)));
-  const layers = first === undefined || same === null ? [] : readFills(valuesOf(first));
+  // The page loads a picture by its address; the file names it by the design's own path.
+  const layers = (first === undefined || same === null ? [] : readFills(valuesOf(first))).map(
+    (layer): FillLayer =>
+      layer.fill.kind === "picture"
+        ? { ...layer, fill: { ...layer.fill, file: fileOf(layer.fill.file) } }
+        : layer,
+  );
   const base = elements.every((element) => {
     const color = element.computed["background-color"] ?? "transparent";
     return !/^(transparent|rgba\(0, 0, 0, 0\)|#0000)$/u.test(color);
@@ -360,6 +377,8 @@ function FillLayers({
     } else hands.preview(edit);
   };
   const add = (fill: Fill) => set([{ fill, blend: "normal" }, ...layers]);
+  // A picture element is its own picture: its file and how it fits its box.
+  const pictures = elements.every((element) => element.node.tag === "img");
   // The design's own colours, its brand first: a new gradient or mesh starts in them.
   const colors = hands.tokens
     .filter((token) => token.kind === "color")
@@ -454,6 +473,36 @@ function FillLayers({
         </PopoverPopup>
       </Popover>
       {shader}
+      {pictures ? (
+        <>
+          <InspectorRow label="Picture">
+            <ChoiceSelect
+              choices={assets.map((file) => ({
+                value: file,
+                label: file.replace(/^assets\//u, ""),
+              }))}
+              disabled={!mayEdit}
+              name="Picture"
+              onChoose={(file) => hands.edit(attributeEdit(elements, "src", file))}
+              value={sharedOf(elements, (element) => element.node.attributes.get("src") ?? "")}
+            />
+          </InspectorRow>
+          <InspectorRow label="Fit">
+            <Choices
+              choices={OBJECT_FITS}
+              disabled={!mayEdit}
+              name="How the picture fits"
+              onChoose={(fit) =>
+                hands.edit(styleEdit(elements, { "object-fit": fit === "fill" ? null : fit }))
+              }
+              value={sharedOf(elements, (element) => {
+                const fit = element.computed["object-fit"] ?? "fill";
+                return OBJECT_FITS.find((choice) => choice.value === fit)?.value ?? "fill";
+              })}
+            />
+          </InspectorRow>
+        </>
+      ) : null}
       {same === null ? <Text variant="meta">Mixed: each has its own layers</Text> : null}
       {layers.map((layer, index) => (
         <FillRow
@@ -522,7 +571,7 @@ function FillRow({
   const opacity = opacityOf(layer.fill);
   const only = hands.elements.length === 1 ? hands.elements[0] : undefined;
   return (
-    <InspectorRow label={fillName(layer.fill).length > 9 ? "Picture" : fillName(layer.fill)}>
+    <InspectorRow label={layer.fill.kind === "picture" ? "Picture" : fillName(layer.fill)}>
       {/* While its editor is open, the fill's own handles stand on the element. */}
       {active && screen !== null && only !== undefined && !held ? (
         <FillHandles
@@ -555,27 +604,30 @@ function FillRow({
           />
         </PopoverPopup>
       </Popover>
+      {/* A picture has no opacity of its own in CSS: its row keeps the room and shows none. */}
       <span className="w-14 shrink-0">
-        <ScrubField
-          disabled={held || opacity === null}
-          label={null}
-          max={100}
-          min={0}
-          name={`${fillName(layer.fill)} opacity`}
-          onCommit={(value) =>
-            replace({ ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) })
-          }
-          onPreview={(value) =>
-            value === null
-              ? hands.preview(null)
-              : replace(
-                  { ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) },
-                  false,
-                )
-          }
-          unit="%"
-          value={opacity === null ? null : `${Math.round(opacity * 100)}%`}
-        />
+        {opacity === null ? null : (
+          <ScrubField
+            disabled={held}
+            label={null}
+            max={100}
+            min={0}
+            name={`${fillName(layer.fill)} opacity`}
+            onCommit={(value) =>
+              replace({ ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) })
+            }
+            onPreview={(value) =>
+              value === null
+                ? hands.preview(null)
+                : replace(
+                    { ...layer, fill: withOpacity(layer.fill, Number.parseFloat(value) / 100) },
+                    false,
+                  )
+            }
+            unit="%"
+            value={`${Math.round(opacity * 100)}%`}
+          />
+        )}
       </span>
       <Menu>
         <MenuTrigger

@@ -155,7 +155,9 @@ export async function exportSelection(
   try {
     const drawings: Drawn[] = [];
     for (const item of exported) {
-      const drawn = await drawScreen(session, item.screen, item.node);
+      const drawn = await drawScreen(session, item.screen, item.node, {
+        vector: settings.some((setting) => setting.format === "svg"),
+      });
       for (const url of drawn.missing) missing.add(missingName(url));
       drawings.push(drawn);
     }
@@ -175,7 +177,7 @@ export async function exportSelection(
         const item = exported[index]!;
         const stem = `${fileStem(item.name)}${suffix}`;
         if (setting.format === "svg") {
-          download(new Blob([drawn.svg], { type: "image/svg+xml" }), `${stem}.svg`);
+          download(new Blob([drawn.vector ?? drawn.svg], { type: "image/svg+xml" }), `${stem}.svg`);
         } else if (setting.format === "html") {
           download(
             new Blob(
@@ -273,7 +275,10 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
   const exported = exportedOf(session);
   const drawing = Promise.all(
     exported.map((item) =>
-      drawScreen(session, item.screen, item.node, { plain: format === "html" }),
+      drawScreen(session, item.screen, item.node, {
+        plain: format === "html",
+        vector: format === "svg",
+      }),
     ),
   );
   const failed = (error: unknown) => say(failureWords(error, "That could not be copied."));
@@ -288,7 +293,7 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
     return;
   }
   if (format === "svg") {
-    const svg = drawing.then((drawings) => drawings[0]!.svg);
+    const svg = drawing.then((drawings) => drawings[0]!.vector ?? drawings[0]!.svg);
     writeItemsToClipboard({ "text/plain": blob(svg, "text/plain") }, "a drawing").then(
       () => say("Copied as SVG."),
       failed,

@@ -77,6 +77,7 @@ import {
   NEW_PROJECT_LABEL,
   readJumpQuery,
   type JumpActionId,
+  type JumpDesign,
   type JumpChange,
   type JumpFrom,
   type JumpGroup,
@@ -159,14 +160,14 @@ const NONE_YET: ReadonlyArray<string> = [];
 export function useJumpBoxModel(
   state: JumpBoxState,
   index: SidebarJumpIndex,
-  from: Pick<JumpFrom, "readOnly" | "actions" | "here"> & {
+  from: Pick<JumpFrom, "readOnly" | "actions" | "here" | "findDesigns"> & {
     /** The Mates opened on this device, the last first, by project. */
     readonly opened: ReadonlyArray<string>;
   },
 ): JumpBoxModel {
   const { value, setRawValue, targetId, setTargetId, highlightedValue, setHighlighted } = state;
   const { draft, setDraft, first, setFirst } = state;
-  const { readOnly, actions, here, opened } = from;
+  const { readOnly, actions, here, opened, findDesigns } = from;
   if (first === null && index.mates.length > 0) setFirst(jumpFirstMates(index.mates, opened));
   // A Mate that leaves the menu while the box is open is no one to write to.
   const target =
@@ -186,11 +187,13 @@ export function useJumpBoxModel(
             actions,
             here,
             first: first ?? NONE_YET,
+            ...(findDesigns === undefined ? {} : { findDesigns }),
           })
         : [],
     [
       actions,
       administers,
+      findDesigns,
       first,
       here,
       index,
@@ -263,6 +266,8 @@ export interface JumpPages {
   readonly newProject: () => void;
   /** Does one of the box's actions; the box closes unless the action opens its own view in it. */
   readonly act: (id: JumpActionId) => void;
+  /** Opens a design of the open conversation's Mate on its canvas, a screen or component in view. */
+  readonly openDesign?: (design: JumpDesign) => void;
 }
 
 /**
@@ -308,6 +313,9 @@ export function chooseJumpItem(
       return;
     case "change":
       pages.openChange(item.change);
+      return;
+    case "design":
+      pages.openDesign?.(item.design);
       return;
     case "new-project":
       pages.newProject();
@@ -798,6 +806,16 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
       );
       sub = item.stop.line === "" ? "" : <Marked match={match} text={item.stop.line} />;
       break;
+    case "design": {
+      const { design } = item;
+      lead = <ShapesIcon aria-hidden="true" className="size-4" />;
+      title = <Marked match={match} text={design.name} />;
+      sub =
+        design.kind === "design"
+          ? "Design"
+          : `${design.kind === "screen" ? "Screen" : "Component"} in ${design.designName}`;
+      break;
+    }
     case "page": {
       const { page } = item;
       const Icon = page.to === "/zerops" ? ProjectsIcon : SETTINGS_PAGE_ICONS[page.to];

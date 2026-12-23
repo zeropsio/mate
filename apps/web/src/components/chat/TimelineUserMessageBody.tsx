@@ -7,7 +7,8 @@ import { Card } from "../ui/card";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
 import { pointedPlace } from "../zerops/designs/panel/designPointing";
 import { useDesignReveal } from "../zerops/designs/panel/designReveal";
-import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
+import { useTurnThread } from "../zerops/designs/app/turnThread";
+import { useDesignOpens } from "../zerops/designs/people/useDesignDoor";
 import type { ParsedTerminalContextEntry } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import {
@@ -29,7 +30,8 @@ import {
 const UserMessageTerminalContextInlineLabel = memo(
   function UserMessageTerminalContextInlineLabel(props: { context: ParsedTerminalContextEntry }) {
     // A design's chip opens its design and shows what it pointed at.
-    const designOn = useDesignOn();
+    // On a colleague's Mate a design opens in the person's own, or the chip stands as it is.
+    const designOn = useDesignOpens(useTurnThread()?.environmentId ?? null);
     const place = designOn ? pointedPlace(props.context) : null;
     const tooltipText =
       props.context.body.length > 0

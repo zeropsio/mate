@@ -31,6 +31,10 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useDesignOn } from "./designs/panel/useDesignOn";
+import { useDesignOpens } from "./designs/people/useDesignDoor";
+import { useMentionedDesigns } from "./designs/panel/designData";
+import { designMentions } from "./designs/panel/designMentions";
+import { useDesignReveal } from "./designs/panel/designReveal";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -65,6 +69,7 @@ import {
   withLiveMates,
   type JumpAction,
   type JumpActionId,
+  type JumpDesign,
   type JumpMate,
   type JumpWriteAction,
   type SidebarMenuIndex,
@@ -130,15 +135,27 @@ export function SidebarJumpBox({
   const close = () => {
     setOpen(false);
   };
-  const { here: hereNow, actions: actionsNow, act } = useJumpActions(close, openOverlayMode);
+  const {
+    here: hereNow,
+    actions: actionsNow,
+    act,
+    findsDesigns,
+  } = useJumpActions(close, openOverlayMode);
   // A box fading out still offers what it was opened from, not what its last press opened.
   const [{ here, actions }, setFrom] = useState({ here: hereNow, actions: actionsNow });
   if (open && (here !== hereNow || actions !== actionsNow))
     setFrom({ here: hereNow, actions: actionsNow });
   const readOnly = useReadOnlyMates();
   const opened = useMatesOpened();
-  const model = useJumpBoxModel(state, index, { readOnly, actions, here, opened });
-  const pages = useJumpPages(act);
+  const designs = useJumpDesigns(open && findsDesigns);
+  const model = useJumpBoxModel(state, index, {
+    readOnly,
+    actions,
+    here,
+    opened,
+    ...(designs === null ? {} : { findDesigns: designs.find }),
+  });
+  const pages = useJumpPages(act, designs?.open);
   const write = useJumpWrite(model.target, close, pages.openMate);
 
   return (
@@ -155,14 +172,53 @@ export function SidebarJumpBox({
 }
 
 /**
+ * The open conversation's Mate's designs, screens and components Search finds, read while the box is
+ * open and the Design tab draws for the person; a pick opens the canvas there. Null: none to find.
+ */
+function useJumpDesigns(finds: boolean): {
+  readonly find: (text: string) => ReadonlyArray<JumpDesign>;
+  readonly open: (design: JumpDesign) => void;
+} | null {
+  const { threadRef } = useShownMate();
+  const { designs } = useMentionedDesigns(threadRef?.environmentId ?? null, finds);
+  return useMemo(
+    () =>
+      !finds || threadRef === null
+        ? null
+        : {
+            find: (text) =>
+              designMentions(designs, text).map((mention) => ({
+                key: mention.id,
+                kind: mention.kind,
+                design: mention.design,
+                designName: mention.designName,
+                file: mention.file,
+                name: mention.name,
+              })),
+            // The conversation's door opens the tab where the design opens (`useDesignTabs`).
+            open: (design) => {
+              useDesignReveal
+                .getState()
+                .show({ design: design.design, file: design.file, lines: null });
+            },
+          },
+    [designs, finds, threadRef],
+  );
+}
+
+/**
  * Where a find goes on its own: a Mate's conversation — or its own view while that cannot be
  * opened, the listing not holding it yet included (`useOpenMate`) — and every other thing's page.
  */
-function useJumpPages(act: (id: JumpActionId) => void): JumpPages {
+function useJumpPages(
+  act: (id: JumpActionId) => void,
+  openDesign: ((design: JumpDesign) => void) | undefined,
+): JumpPages {
   const router = useRouter();
   const openMateOf = useOpenMate();
   return useMemo(
     () => ({
+      ...(openDesign === undefined ? {} : { openDesign }),
       openMate: (mate) => {
         openMateOf({ projectId: mate.projectId });
       },
@@ -192,7 +248,7 @@ function useJumpPages(act: (id: JumpActionId) => void): JumpPages {
       },
       act,
     }),
-    [act, openMateOf, router],
+    [act, openDesign, openMateOf, router],
   );
 }
 
@@ -209,6 +265,8 @@ function useJumpActions(
   readonly here: string | undefined;
   readonly actions: ReadonlyArray<JumpAction>;
   readonly act: (id: JumpActionId) => void;
+  /** The Design tab draws for the person on the open conversation's Mate: Search finds its designs. */
+  readonly findsDesigns: boolean;
 } {
   const { threadRef } = useShownMate();
   const environmentId = threadRef?.environmentId ?? null;
@@ -217,6 +275,7 @@ function useJumpActions(
   const at = environmentId === null ? null : zeropsMateAt(mates, environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
   const designOn = useDesignOn();
+  const designOpens = useDesignOpens(environmentId);
   const actions = useMemo(
     () =>
       jumpActions(
@@ -254,7 +313,12 @@ function useJumpActions(
         return;
     }
   };
-  return { here: mate?.projectId, actions, act };
+  return {
+    here: mate?.projectId,
+    actions,
+    act,
+    findsDesigns: designOpens && threadRef !== null,
+  };
 }
 
 /**

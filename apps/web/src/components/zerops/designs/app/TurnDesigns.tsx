@@ -29,6 +29,8 @@ import {
   type DrawnFile,
   type TurnDesign,
 } from "./turnDesigns.logic";
+import { noDoorWords } from "../people/designDoor";
+import { useDesignDoor } from "../people/useDesignDoor";
 import { useTurnThread, type TurnThread } from "./turnThread";
 
 /** At most this many screens stand in a row; then how many more. */
@@ -155,16 +157,25 @@ function DesignRow({
 }) {
   const given = use(GivenDesignsContext);
   const source = useDesignSource(threadRef.environmentId, design.path);
+  // On a colleague's Mate the design opens in the person's own Mate, or nowhere.
+  const door = useDesignDoor(threadRef.environmentId);
   return (
     <TurnDesignRow
       assets={source?.assets ?? NO_ASSETS}
       files={given?.files[design.path] ?? source?.files ?? NO_FILES}
       library={source?.library}
       name={design.name}
-      onOpen={(screen) => {
-        useRightPanelStore.getState().openDesign(threadRef, design.path, design.name);
-        useDesignReveal.getState().show({ design: design.path, file: screen, lines: null });
-      }}
+      closed={door.kind === "none" ? noDoorWords(door) : undefined}
+      onOpen={
+        door.kind === "none"
+          ? undefined
+          : (screen) => {
+              if (door.kind === "here") {
+                useRightPanelStore.getState().openDesign(threadRef, design.path, design.name);
+              }
+              useDesignReveal.getState().show({ design: design.path, file: screen, lines: null });
+            }
+      }
       screens={design.screens}
       writing={design.writing}
     />
@@ -188,9 +199,14 @@ export function TurnDesignRow(props: {
   readonly assets: ReadonlyMap<string, { readonly url: string }>;
   /** Its library, whose components its screens may use. */
   readonly library?: DesignLibrary | null | undefined;
-  /** Opens the design with this screen in view; the design's own name opens it on the first. */
-  readonly onOpen: (screen: string) => void;
+  /**
+   * Opens the design with this screen in view; the design's own name opens it on the first.
+   * Absent where it opens nowhere (`designDoor`): the screens stand as pictures, `closed` says why.
+   */
+  readonly onOpen?: ((screen: string) => void) | undefined;
+  readonly closed?: string | undefined;
 }) {
+  const open = props.onOpen;
   const { files } = props;
   const inputs = useMemo(() => designScreens(files), [files]);
   const assetUrl = useMemo(() => assetUrlOf(props.assets), [props.assets]);
@@ -202,15 +218,22 @@ export function TurnDesignRow(props: {
   if (shown.length === 0) return null;
   return (
     <div className="@container flex min-w-0 flex-col gap-2">
-      <InlineButton
-        className="self-start"
-        onClick={() => props.onOpen(shown[0]!)}
-        title={`Open ${props.name} in the Design tab`}
-        tone="plain"
-      >
-        <ShapesIcon aria-hidden="true" />
-        {props.name}
-      </InlineButton>
+      {open ? (
+        <InlineButton
+          className="self-start"
+          onClick={() => open(shown[0]!)}
+          title={`Open ${props.name} in the Design tab`}
+          tone="plain"
+        >
+          <ShapesIcon aria-hidden="true" />
+          {props.name}
+        </InlineButton>
+      ) : (
+        <div className="flex flex-col gap-0.5">
+          <Text variant="label">{props.name}</Text>
+          {props.closed ? <Text variant="meta">{props.closed}</Text> : null}
+        </div>
+      )}
       {/* Past its room the row scrolls sideways, a tile at its edge dissolving there. */}
       <ScrollArea scrollFade>
         <div className="flex w-max gap-3 pb-1">
@@ -221,45 +244,52 @@ export function TurnDesignRow(props: {
             const width = phone ? TILE_PHONE : TILE_WIDE;
             const title = screenTitleOf(files, screen);
             const writing = props.writing?.includes(screen) === true;
-            return (
+            const tile = (
+              <span className="flex flex-col items-start gap-1.5" style={{ width }}>
+                <PictureFrame size="control" style={{ height: TILE_HEIGHT, width }}>
+                  {text === undefined ? null : (
+                    <ScreenPicture
+                      assetUrl={assetUrl}
+                      className="size-full"
+                      library={library}
+                      parts={inputs.parts}
+                      text={text}
+                      theme={inputs.theme}
+                      title={title}
+                    />
+                  )}
+                </PictureFrame>
+                <span className="flex max-w-full min-w-0 items-center gap-1">
+                  {writing ? (
+                    <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
+                  ) : null}
+                  <Text className="min-w-0" truncate variant="meta">
+                    {title}
+                  </Text>
+                </span>
+              </span>
+            );
+            return open ? (
               <Button
                 aria-label={`${title}${writing ? ", being written" : ""}: show it on the canvas`}
                 className="flex-none"
                 key={screen}
-                onClick={() => props.onOpen(screen)}
+                onClick={() => open(screen)}
                 variant="bare"
               >
-                <span className="flex flex-col items-start gap-1.5" style={{ width }}>
-                  <PictureFrame size="control" style={{ height: TILE_HEIGHT, width }}>
-                    {text === undefined ? null : (
-                      <ScreenPicture
-                        assetUrl={assetUrl}
-                        className="size-full"
-                        library={library}
-                        parts={inputs.parts}
-                        text={text}
-                        theme={inputs.theme}
-                        title={title}
-                      />
-                    )}
-                  </PictureFrame>
-                  <span className="flex max-w-full min-w-0 items-center gap-1">
-                    {writing ? (
-                      <Spinner aria-hidden="true" role="presentation" size="xs" tone="muted" />
-                    ) : null}
-                    <Text className="min-w-0" truncate variant="meta">
-                      {title}
-                    </Text>
-                  </span>
-                </span>
+                {tile}
               </Button>
+            ) : (
+              <span className="flex-none" key={screen}>
+                {tile}
+              </span>
             );
           })}
-          {more > 0 ? (
+          {more > 0 && open ? (
             <Button
               aria-label={`${props.name}: ${String(more)} more screens`}
               className="flex-none"
-              onClick={() => props.onOpen(shown[ROW_SCREENS]!)}
+              onClick={() => open(shown[ROW_SCREENS]!)}
               variant="bare"
             >
               <PictureFrame size="control" style={{ height: TILE_HEIGHT, width: 72 }}>

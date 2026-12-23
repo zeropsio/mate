@@ -22,9 +22,10 @@ import {
   type PictureAct,
   type PictureTarget,
 } from "../pictures/pictures.logic";
-import { libraryPartSelected } from "../libraries/library.logic";
+import { takeableText, takeInComponent } from "../libraries/takeIn";
 import { openNotesAsk } from "../versions/notesAsk";
 import { screensSplitAsk, versionsOfAsk } from "../versions/versions.logic";
+import { renameSelected } from "../layers/layersState";
 import { EXPORT_ACTS } from "../io/exportActs";
 import { PLAY_ACTS } from "../io/playing";
 import { unionOf } from "./geometry";
@@ -37,6 +38,10 @@ export interface CanvasActHost {
   readonly find?: (() => void) | undefined;
   /** What the coding agent the composer sends to can do with pictures. */
   readonly pictures?: ReadonlySet<PictureAct> | undefined;
+  /** Opens a screen's file in the Files tab. */
+  readonly openFile?: ((file: string) => void) | undefined;
+  /** Copies a link that opens the conversation with this screen in view. */
+  readonly copyLink?: ((file: string) => void) | undefined;
 }
 
 export type CanvasActGroup =
@@ -125,15 +130,6 @@ async function askPicture(store: DesignSessionStore, host: CanvasActHost, act: P
   const [look] = await looksOf(store, nodes.screen, nodes.nodes);
   if (!look) return;
   host.ask?.(pictureAsk({ act, target, width: look.box.width, height: look.box.height }));
-}
-
-/** The library's component selected becomes the design's own file: same tag, so nothing else changes. */
-function takeInComponent(store: DesignSessionStore) {
-  const session = store.getState();
-  const file = libraryPartSelected(session);
-  const text = file === null ? undefined : session.library?.files.get(file)?.text;
-  if (file === null || text === undefined) return;
-  session.createFile(file, text);
 }
 
 /** Whether the project's other designs are offered this one's components and variables. */
@@ -606,6 +602,31 @@ const edit = (
   },
 });
 
+/**
+ * Hide and lock: an attribute every selected element takes, or loses when all of them have it.
+ * The layers' eye and lock write the same attribute for one row.
+ */
+const toggled = (id: string, name: string, keys: string, attribute: string): CanvasAct => ({
+  id,
+  name,
+  group: "Edit",
+  keys,
+  can: editsPicked,
+  run: (store) => {
+    const session = store.getState();
+    const nodes = picked(session);
+    const tree = nodes ? session.tree(nodes.screen) : null;
+    if (!nodes || !tree) return;
+    const all = nodes.nodes.every((node) => tree.nodes.get(node)?.attributes.has(attribute));
+    session.edit(nodes.screen, {
+      kind: "attribute",
+      nodes: nodes.nodes,
+      name: attribute,
+      value: all ? null : "",
+    });
+  },
+});
+
 const alignAct = (side: Side, name: string, keys: string): CanvasAct => ({
   id: `align-${side}`,
   name,
@@ -614,6 +635,14 @@ const alignAct = (side: Side, name: string, keys: string): CanvasAct => ({
   can: (session) => editsPicked(session) || screensPicked(session, 2),
   run: (store) => void align(store, side),
 });
+
+/** The one screen selected, by its file; null for none or several. */
+function oneScreen(session: DesignSession): string | null {
+  const { selection } = session;
+  return selection.kind === "screens" && selection.screens.length === 1
+    ? (selection.screens[0] ?? null)
+    : null;
+}
 
 export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   tool("move", "Move", "V", false),
@@ -662,6 +691,19 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
       if (nodes) session.edit(nodes.screen, { kind: "remove", nodes: nodes.nodes });
       else if (session.selection.kind === "screens") session.removeFiles(session.selection.screens);
     },
+  },
+  toggled("hide", "Hide or show", "⇧⌘H", "hidden"),
+  toggled("lock", "Lock or unlock", "⇧⌘L", "data-locked"),
+  {
+    id: "rename",
+    name: "Rename",
+    group: "Edit",
+    keys: "F2",
+    can: (session) =>
+      session.mayEdit &&
+      ((session.selection.kind === "nodes" && session.selection.nodes.length === 1) ||
+        (session.selection.kind === "screens" && session.selection.screens.length === 1)),
+    run: (store) => renameSelected(store),
   },
   edit("group", "Group", "⌘G", (nodes) => ({ kind: "wrap", nodes, style: {} })),
   edit("ungroup", "Ungroup", "⇧⌘G", (nodes) => nodes.map((node) => ({ kind: "unwrap", node }))),
@@ -798,6 +840,30 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => pasteStyle(store),
   },
   {
+    id: "open-file",
+    name: "Open its file",
+    group: "Screens",
+    keys: null,
+    can: (session) => oneScreen(session) !== null,
+    offered: (host) => host.openFile !== undefined,
+    run: (store, host) => {
+      const file = oneScreen(store.getState());
+      if (file !== null) host.openFile?.(file);
+    },
+  },
+  {
+    id: "copy-link",
+    name: "Copy link",
+    group: "Screens",
+    keys: null,
+    can: (session) => oneScreen(session) !== null,
+    offered: (host) => host.copyLink !== undefined,
+    run: (store, host) => {
+      const file = oneScreen(store.getState());
+      if (file !== null) host.copyLink?.(file);
+    },
+  },
+  {
     id: "tidy",
     name: "Tidy up screens",
     group: "Screens",
@@ -877,7 +943,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     name: "Take this component in as its own",
     group: "Edit",
     keys: null,
-    can: (session) => session.mayEdit && libraryPartSelected(session) !== null,
+    can: (session) => session.mayEdit && takeableText(session) !== null,
     offered: (_host, session) => session.manifest.library !== null,
     run: (store) => takeInComponent(store),
   },
@@ -1007,6 +1073,8 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     if (code === "KeyY") return "redo";
     if (code === "KeyC" && alt) return "copy-style";
     if (code === "KeyK") return alt ? "make-component" : "ask";
+    if (shift && code === "KeyH") return "hide";
+    if (shift && code === "KeyL") return "lock";
     if (code === "KeyV" && alt) return "paste-style";
     if (code === "KeyF") return "find";
     if (code === "KeyA") return "select-all";
@@ -1020,6 +1088,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     return null;
   }
   if (code === "Backspace" || code === "Delete") return "delete";
+  if (code === "F2") return "rename";
   if (alt && !shift && ALIGN_CODES[code]) return `align-${ALIGN_CODES[code]}`;
   if (shift && !alt) {
     if (code === "Digit1") return "zoom-fit";

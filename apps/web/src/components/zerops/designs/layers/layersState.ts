@@ -1,0 +1,157 @@
+/**
+ * What the layers list itself holds, for one design's canvas: which rows stand open, what is
+ * looked for, the row being renamed, and each screen's row identities. It lives as long as the
+ * canvas's session does, so closing the column or turning to its other pages loses nothing.
+ */
+import { createStore, type StoreApi } from "zustand";
+
+import type { NodeId } from "@t3tools/shared/design/model";
+
+import type { DesignSessionStore } from "../designSession";
+import {
+  followIdentity,
+  rowKey,
+  type KindGroup,
+  type LayerFilter,
+  type RowIdentity,
+} from "./outline";
+
+export interface LayersState {
+  readonly open: ReadonlySet<string>;
+  readonly filter: LayerFilter;
+  /** Every element as the file holds it: wrappers, the runs of a text, the shapes of a picture. */
+  readonly everything: boolean;
+  /** The row whose name is being typed. */
+  readonly renaming: string | null;
+  /** Rows a hand just wrote in, with its tint, until the glow fades. */
+  readonly glow: ReadonlyMap<string, string>;
+  /** The find field takes the keyboard: counted up by ⌘F. */
+  readonly finding: number;
+}
+
+export interface LayersActions {
+  readonly setOpen: (keys: ReadonlyArray<string>, open: boolean) => void;
+  /** Opens one screen's elements and closes every other screen's: one page is read at a time. */
+  readonly openOnly: (screen: string) => void;
+  readonly setFind: (find: string) => void;
+  readonly toggleKind: (kind: KindGroup) => void;
+  readonly setOnlySelected: (only: boolean) => void;
+  readonly setEverything: (everything: boolean) => void;
+  readonly clearFilter: () => void;
+  readonly setRenaming: (key: string | null) => void;
+  readonly setGlow: (key: string, tint: string | null) => void;
+  readonly focusFind: () => void;
+  /** A screen's identities as of its text now; made on first asking, followed from then on. */
+  readonly identity: (screen: string) => RowIdentity | null;
+  /** The key of an element's row. */
+  readonly keyOf: (screen: string, node: NodeId | null) => string;
+}
+
+export type LayersStore = StoreApi<LayersState & LayersActions>;
+
+const NO_FILTER: LayerFilter = { find: "", kinds: new Set(), onlySelected: false };
+
+const stores = new WeakMap<DesignSessionStore, LayersStore>();
+
+/** The layers' own state for a canvas's session, made on first asking. */
+export function layersOf(session: DesignSessionStore): LayersStore {
+  const known = stores.get(session);
+  if (known) return known;
+  let uid = 0;
+  const next = () => ++uid;
+  // Not state: a row list is built again whenever the files change, and asks here as it is built.
+  const identities = new Map<string, RowIdentity>();
+  const store = createStore<LayersState & LayersActions>()((set, get) => ({
+    open: new Set(),
+    filter: NO_FILTER,
+    everything: false,
+    renaming: null,
+    glow: new Map(),
+    finding: 0,
+    setOpen: (keys, open) =>
+      set((state) => {
+        if (keys.every((key) => state.open.has(key) === open)) return state;
+        const nextOpen = new Set(state.open);
+        for (const key of keys) {
+          if (open) nextOpen.add(key);
+          else nextOpen.delete(key);
+        }
+        return { open: nextOpen };
+      }),
+    openOnly: (screen) =>
+      set((state) => {
+        const own = rowKey(screen, null);
+        const nextOpen = new Set(
+          [...state.open].filter((key) => !key.endsWith("\u0000") || key === own),
+        );
+        nextOpen.add(own);
+        return { open: nextOpen };
+      }),
+    setFind: (find) => set((state) => ({ filter: { ...state.filter, find } })),
+    toggleKind: (kind) =>
+      set((state) => {
+        const kinds = new Set(state.filter.kinds);
+        if (kinds.has(kind)) kinds.delete(kind);
+        else kinds.add(kind);
+        return { filter: { ...state.filter, kinds } };
+      }),
+    setOnlySelected: (onlySelected) =>
+      set((state) => ({ filter: { ...state.filter, onlySelected } })),
+    setEverything: (everything) => set({ everything }),
+    clearFilter: () => set({ filter: NO_FILTER }),
+    setRenaming: (renaming) => set({ renaming }),
+    setGlow: (key, tint) =>
+      set((state) => {
+        const glow = new Map(state.glow);
+        if (tint === null) glow.delete(key);
+        else glow.set(key, tint);
+        return { glow };
+      }),
+    focusFind: () => set((state) => ({ finding: state.finding + 1 })),
+    identity: (screen) => {
+      const tree = session.getState().tree(screen);
+      const text = session.getState().files.get(screen)?.text;
+      if (tree === null || text === undefined) return null;
+      const now = followIdentity(identities.get(screen) ?? null, tree, text, next);
+      identities.set(screen, now);
+      return now;
+    },
+    keyOf: (screen, node) =>
+      rowKey(screen, node === null ? null : (get().identity(screen)?.uidOf.get(node) ?? null)),
+  }));
+  // A screen the list has read keeps its identities through every write, seen or not: a row is
+  // the same row when the column opens again.
+  let files = session.getState().files;
+  session.subscribe((state) => {
+    if (state.files === files) return;
+    files = state.files;
+    for (const screen of [...identities.keys()]) {
+      if (state.files.has(screen)) store.getState().identity(screen);
+      else identities.delete(screen);
+    }
+  });
+  stores.set(session, store);
+  return store;
+}
+
+/** ⌘F: the column opens on its layers with the find field ready to type in. */
+export function findLayer(session: DesignSessionStore) {
+  session.getState().setColumnPage("layers");
+  layersOf(session).getState().focusFind();
+}
+
+/** F2: the selected row's name is typed in place, the column opening on its layers for it. */
+export function renameSelected(session: DesignSessionStore) {
+  const state = session.getState();
+  const selection = state.selection;
+  const layers = layersOf(session).getState();
+  const key =
+    selection.kind === "nodes" && selection.nodes[0] !== undefined
+      ? layers.keyOf(selection.screen, selection.nodes[0])
+      : selection.kind === "screens" && selection.screens[0] !== undefined
+        ? layers.keyOf(selection.screens[0], null)
+        : null;
+  if (key === null) return;
+  state.setColumnPage("layers");
+  layers.setRenaming(key);
+}

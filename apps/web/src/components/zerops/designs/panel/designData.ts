@@ -5,7 +5,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mateDesignsAtom } from "@t3tools/client-runtime/data";
 import { designListView, type DesignListView } from "@t3tools/client-runtime/zerops/designList";
-import type { DesignCarried, DesignList, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type {
+  DesignCarried,
+  DesignList,
+  EnvironmentId,
+  ScopedThreadRef,
+  ThreadId,
+} from "@t3tools/contracts";
 import { MANIFEST_FILE, neighbourPath, readManifest } from "@t3tools/shared/design/format";
 import { useCallback, useMemo } from "react";
 
@@ -13,13 +19,20 @@ import {
   useDesign,
   useDesignHands,
   useDesigns,
+  useDesignRoot,
   useDesignsFiles,
   useDesignWriter,
 } from "~/zerops/designs/useDesign";
 import { useMateReach } from "~/zerops/useMateReadOnly";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+import { noticeDoor } from "~/lib/notices";
+import { useRightPanelStore } from "~/rightPanelStore";
+
+import { designLinkOf } from "../app/designLink";
+import type { DesignCanvasProps } from "../canvas/DesignCanvas";
 
 import type { DesignEdit, DesignLibrary, DesignSource, DesignWriteAnswer } from "../source";
-import { designMentions, type DesignMention } from "./designMentions";
+import { designMentions, type DesignMention, type MentionedDesign } from "./designMentions";
 
 export function useDesignList(environmentId: EnvironmentId): DesignListView {
   const read = useDesigns(environmentId);
@@ -35,6 +48,67 @@ export function useDesignFiles(
 }
 
 /**
+ * A screen's file as the canvas's menu offers it: opened in the conversation's Files tab (its path
+ * under the Mate's root), or a link copied that opens the conversation with the screen in view.
+ */
+export function useScreenFileActs(
+  threadRef: ScopedThreadRef,
+  design: string | null,
+): DesignCanvasProps["screenFile"] {
+  const root = useDesignRoot(threadRef.environmentId);
+  return useMemo(
+    () =>
+      design === null
+        ? undefined
+        : {
+            ...(root === null
+              ? {}
+              : {
+                  openFile: (file: string) =>
+                    useRightPanelStore
+                      .getState()
+                      .openFile(threadRef, `${root.replace(/\/+$/u, "")}/${design}/${file}`),
+                }),
+            copyLink: (file: string) => {
+              void writeTextToClipboard(
+                designLinkOf(window.location.href, design, file),
+                "link",
+              ).then(
+                () => noticeDoor.add({ type: "success", title: "Link copied" }),
+                () => noticeDoor.add({ type: "error", title: "The link could not be copied" }),
+              );
+            },
+          },
+    [design, root, threadRef],
+  );
+}
+
+/**
+ * The Mate's designs with their files, read only while `reading`: what the composer's `@` and
+ * Search find among (`designMentions`). Empty while they are read.
+ */
+export function useMentionedDesigns(
+  environmentId: EnvironmentId | null,
+  reading: boolean,
+): { readonly designs: ReadonlyArray<MentionedDesign>; readonly guide: string | null } {
+  const read = useDesigns(environmentId);
+  const list = useMemo(() => designListView(read), [read]);
+  const known = !reading || list.state !== "known" ? NO_DESIGNS : list.designs;
+  const paths = useMemo(() => known.map((design) => design.path), [known]);
+  const files = useDesignsFiles(environmentId, paths);
+  const designs = useMemo(
+    () =>
+      known.map((design, index) => ({
+        path: design.path,
+        name: design.name,
+        files: files[index]?.files ?? NO_FILES,
+      })),
+    [files, known],
+  );
+  return { designs, guide: list.state === "known" ? list.guide : null };
+}
+
+/**
  * What the composer's `@` offers of the Mate's designs for what is typed after it (`designMentions`);
  * `query` null while no `@` is open, which reads nothing.
  */
@@ -42,22 +116,12 @@ export function useDesignMentions(
   environmentId: EnvironmentId,
   query: string | null,
 ): { readonly mentions: ReadonlyArray<DesignMention>; readonly guide: string | null } {
-  const list = useDesignList(environmentId);
-  const designs = query === null || list.state !== "known" ? NO_DESIGNS : list.designs;
-  const paths = useMemo(() => designs.map((design) => design.path), [designs]);
-  const read = useDesignsFiles(environmentId, paths);
-  const mentions = useMemo(() => {
-    if (query === null) return NO_MENTIONS;
-    return designMentions(
-      designs.map((design, index) => ({
-        path: design.path,
-        name: design.name,
-        files: read[index]?.files ?? NO_FILES,
-      })),
-      query,
-    );
-  }, [designs, query, read]);
-  return { mentions, guide: list.state === "known" ? list.guide : null };
+  const { designs, guide } = useMentionedDesigns(environmentId, query !== null);
+  const mentions = useMemo(
+    () => (query === null ? NO_MENTIONS : designMentions(designs, query)),
+    [designs, query],
+  );
+  return { mentions, guide };
 }
 
 const NO_DESIGNS: ReadonlyArray<DesignList["designs"][number]> = [];

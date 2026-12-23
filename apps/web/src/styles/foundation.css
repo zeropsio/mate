@@ -676,6 +676,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --color-stage: var(--zerops-stage);
   --color-stage-foreground: var(--zerops-stage-foreground);
   --color-annotation: var(--zerops-annotation);
+  --color-component: var(--zerops-component);
   --color-run-tray: var(--run-tray);
   /* What a table's sticky header and first column stand on: the card's, or the ground of the
      surface it sits in, which sets --table-ground. */

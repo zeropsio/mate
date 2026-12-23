@@ -1,171 +1,316 @@
 /**
- * The layers: every screen and, opened, its elements as a tree, drawn only where the list is in
- * view so a long screen costs nothing. It follows the selection both ways, renames an element
- * (its `data-name`), hides it (`hidden`), locks it on the canvas (`data-locked`), finds one by its
- * name and moves one by dragging its row.
+ * The layers: every screen as a small picture and, opened, its elements as the page reads
+ * (`naming.ts`, `outline.ts`), drawn only where the list is in view. It follows the canvas both
+ * ways (what is under the pointer, what is selected, what a Mate writes), and is a tool of its
+ * own: rows are found, filtered, renamed, hidden, locked, and moved by dragging, the canvas
+ * showing where they would land.
  */
-import {
-  ChevronRightIcon,
-  EyeIcon,
-  EyeOffIcon,
-  LockIcon,
-  LockOpenIcon,
-  SearchIcon,
-} from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { ListFilterIcon, SearchIcon } from "lucide-react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "zustand";
 
-import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
+import type { NodeId } from "@t3tools/shared/design/model";
+import { versionSets } from "@t3tools/shared/design/format";
+import { readMateFace } from "@t3tools/shared/mateFaces";
 
 import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuGroup,
+  MenuGroupLabel,
+  MenuItem,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "~/components/ui/menu";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 
-import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { KindMark, layerKindOf, type MarkKind } from "./KindMark";
+import { goIn, goOut } from "../canvas/canvasActs";
+import { screenBox, useDesignSession, useDesignSessionStore } from "../designSession";
+import { INDENT } from "./drop";
+import { CHEVRON, ElementRow, ROW_START, ScreenRow, type RowActs } from "./LayerRows";
+import { layersOf, type LayersStore } from "./layersState";
+import {
+  filtering,
+  KIND_GROUP_WORDS,
+  KIND_GROUPS,
+  keysAbove,
+  keysInside,
+  outlineRows,
+  rowAt,
+  rowFor,
+  rowKey,
+  type LayerRow,
+  writtenIn,
+  type ListedScreen,
+} from "./outline";
+import { useLayerDrag } from "./useLayerDrag";
 
-const ROW = 28;
-const INDENT = 12;
-const OVERSCAN = 8;
+/** Rows drawn beyond the view on each side, in pixels. */
+const OVERSCAN = 280;
+/** How long new and gone rows take to settle, and the most of them that do. */
+const SETTLES_MS = 260;
+const MOST_MOVING = 24;
+const NO_CHANGE = { arrived: new Set<string>(), gone: [] } as const;
+/** How long a hand's write glows on its row. */
+const GLOW_MS = 2200;
 
-interface LayerRow {
-  readonly key: string;
-  readonly screen: string;
-  /** null: the screen itself. */
-  readonly node: NodeId | null;
-  readonly depth: number;
-  readonly label: string;
-  readonly kind: MarkKind;
-  readonly open: boolean;
-  readonly hasChildren: boolean;
-  readonly hidden: boolean;
-  readonly locked: boolean;
-}
-
-const keyOf = (screen: string, node: NodeId | null) => `${screen}\u0000${node ?? ""}`;
-
-function rowsOf(
-  screens: ReadonlyArray<string>,
-  trees: ReadonlyMap<string, ScreenTree>,
-  open: ReadonlySet<string>,
-  find: string,
-): LayerRow[] {
-  const rows: LayerRow[] = [];
-  const needle = find.trim().toLowerCase();
-  for (const screen of screens) {
-    const tree = trees.get(screen);
-    if (!tree) continue;
-    const screenOpen = open.has(keyOf(screen, null)) || needle !== "";
-    const top = tree.nodes.get(tree.body)?.children ?? [];
-    const before = rows.length;
-    rows.push({
-      key: keyOf(screen, null),
-      screen,
-      node: null,
-      depth: 0,
-      label: tree.head.title,
-      kind: "screen",
-      open: screenOpen,
-      hasChildren: top.length > 0,
-      hidden: false,
-      locked: false,
-    });
-    if (!screenOpen) continue;
-    const visit = (node: NodeId, depth: number) => {
-      const found = tree.nodes.get(node);
-      if (!found) return;
-      const key = keyOf(screen, node);
-      const isOpen = open.has(key);
-      const matches = needle === "" || found.label.toLowerCase().includes(needle);
-      if (matches) {
-        rows.push({
-          key,
-          screen,
-          node,
-          depth: needle === "" ? depth : 1,
-          label: found.label,
-          kind: layerKindOf(found),
-          open: isOpen,
-          hasChildren: found.children.length > 0,
-          hidden: found.attributes.has("hidden"),
-          locked: found.attributes.has("data-locked"),
-        });
-      }
-      if (isOpen || needle !== "") for (const child of found.children) visit(child, depth + 1);
-    };
-    for (const node of top) visit(node, 1);
-    // Searching, a screen with no match leaves the list.
-    if (needle !== "" && rows.length === before + 1) rows.pop();
-  }
-  return rows;
+/** Screens in the canvas's order, each one's versions straight under it. */
+function listScreens(screens: ReadonlyArray<string>): ReadonlyArray<ListedScreen> {
+  const sets = versionSets(screens);
+  const versions = new Set(sets.flatMap((set) => set.members.slice(1)));
+  return screens.flatMap((file): ListedScreen[] => {
+    if (versions.has(file)) return [];
+    const set = sets.find((each) => each.base === file);
+    return [
+      { file, version: false },
+      ...(set?.members.slice(1).map((member) => ({ file: member, version: true })) ?? []),
+    ];
+  });
 }
 
 export const LayersPanel = memo(function LayersPanel() {
-  const store = useDesignSessionStore();
+  const session = useDesignSessionStore();
+  const layers = layersOf(session);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FindRow layers={layers} />
+      <LayerList layers={layers} />
+    </div>
+  );
+});
+
+// ── Find and filter ────────────────────────────────────────────────────────────────────────────
+
+function FindRow({ layers }: { readonly layers: LayersStore }) {
+  const filter = useStore(layers, (s) => s.filter);
+  const everything = useStore(layers, (s) => s.everything);
+  const finding = useStore(layers, (s) => s.finding);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (finding > 0) field.current?.select();
+  }, [finding]);
+  const narrowed = filter.kinds.size > 0 || filter.onlySelected || everything;
+  return (
+    <div className="flex h-9 shrink-0 items-center gap-2 border-y border-rule ps-3 pe-1.5">
+      <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+      <Input
+        aria-label="Find a layer"
+        onChange={(event) => layers.getState().setFind(event.target.value)}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key !== "Escape" && event.key !== "Enter" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          if (event.key === "Escape") layers.getState().setFind("");
+          // The list takes the keys: Enter and ↓ go to the first layer found.
+          const tree = event.currentTarget
+            .closest("[data-layers]")
+            ?.querySelector<HTMLElement>("[role=tree]");
+          tree?.focus({ preventScroll: true });
+          if (event.key !== "Escape") {
+            tree?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+          }
+        }}
+        placeholder="Find a layer"
+        ref={field}
+        size="sm"
+        type="search"
+        unstyled
+        value={filter.find}
+      />
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              aria-label="Filter the layers"
+              data-pressed={narrowed || undefined}
+              size="icon-xs"
+              variant="ghost"
+            />
+          }
+        >
+          <ListFilterIcon aria-hidden />
+        </MenuTrigger>
+        <MenuPopup align="end" side="bottom">
+          <MenuGroup>
+            <MenuGroupLabel>Show only</MenuGroupLabel>
+            {KIND_GROUPS.map((kind) => (
+              <MenuCheckboxItem
+                checked={filter.kinds.has(kind)}
+                closeOnClick={false}
+                key={kind}
+                onCheckedChange={() => layers.getState().toggleKind(kind)}
+              >
+                {KIND_GROUP_WORDS[kind]}
+              </MenuCheckboxItem>
+            ))}
+            <MenuCheckboxItem
+              checked={filter.onlySelected}
+              closeOnClick={false}
+              onCheckedChange={(checked) => layers.getState().setOnlySelected(checked)}
+            >
+              What is selected
+            </MenuCheckboxItem>
+          </MenuGroup>
+          <MenuSeparator />
+          <MenuCheckboxItem
+            checked={everything}
+            closeOnClick={false}
+            onCheckedChange={(checked) => layers.getState().setEverything(checked)}
+          >
+            Every box and run
+          </MenuCheckboxItem>
+          {narrowed ? (
+            <>
+              <MenuSeparator />
+              <MenuItem
+                onClick={() => {
+                  layers.getState().clearFilter();
+                  layers.getState().setEverything(false);
+                }}
+              >
+                Show all layers
+              </MenuItem>
+            </>
+          ) : null}
+        </MenuPopup>
+      </Menu>
+    </div>
+  );
+}
+
+// ── The list ───────────────────────────────────────────────────────────────────────────────────
+
+function LayerList({ layers }: { readonly layers: LayersStore }) {
+  const session = useDesignSessionStore();
   const screens = useDesignSession((s) => s.screens);
   const files = useDesignSession((s) => s.files);
   const selection = useDesignSession((s) => s.selection);
-  const select = useDesignSession((s) => s.select);
-  const setHover = useDesignSession((s) => s.setHover);
+  const hover = useDesignSession((s) => s.hover);
   const mayEdit = useDesignSession((s) => s.mayEdit);
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [find, setFind] = useState("");
+  const open = useStore(layers, (s) => s.open);
+  const filter = useStore(layers, (s) => s.filter);
+  const everything = useStore(layers, (s) => s.everything);
+  const renaming = useStore(layers, (s) => s.renaming);
+  const glow = useStore(layers, (s) => s.glow);
+  const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [drop, setDrop] = useState<{ key: string; where: "before" | "after" | "in" } | null>(null);
-  const scroller = useRef<HTMLDivElement>(null);
-  const findField = useRef<HTMLInputElement>(null);
 
-  const trees = useMemo(() => {
-    const map = new Map<string, ScreenTree>();
-    for (const screen of screens) {
-      const tree = store.getState().tree(screen);
-      if (tree) map.set(screen, tree);
-    }
-    return map;
-    // Read again whenever the files change.
-  }, [screens, files, store]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listed = useMemo(() => listScreens(screens), [screens]);
+  const selected = useMemo(
+    () =>
+      selection.kind === "nodes"
+        ? { screen: selection.screen, nodes: new Set<NodeId>(selection.nodes) }
+        : null,
+    [selection],
+  );
+  const rows = useMemo(
+    () =>
+      outlineRows({
+        screens: listed,
+        identity: layers.getState().identity,
+        open,
+        everything,
+        selected,
+        filter,
+      }),
+    // The identities are asked for as the rows are built: again whenever the files change.
+    [listed, files, open, everything, selected, filter, layers], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const index = useMemo(() => new Map(rows.map((row, at) => [row.key, at])), [rows]);
+  const total = rows.length === 0 ? 0 : rows.at(-1)!.top + rows.at(-1)!.height;
+  const flat = filtering(filter);
 
-  // The selection opens its ancestors, so it is always in the list.
+  /** The row to bring into sight once the list holds it. */
+  const revealed = useRef<string | null>(null);
+  const [revealing, setRevealing] = useState(0);
+
+  // The screen the view is on stands open when the list first shows: one page is read at a time.
   useEffect(() => {
-    if (selection.kind !== "nodes") return;
-    const tree = trees.get(selection.screen);
-    if (!tree) return;
-    const needed: string[] = [keyOf(selection.screen, null)];
-    for (const node of selection.nodes) {
-      for (
-        let at = tree.nodes.get(node)?.parent ?? null;
-        at && at !== tree.body;
-        at = tree.nodes.get(at)?.parent ?? null
-      ) {
-        needed.push(keyOf(selection.screen, at));
+    const state = session.getState();
+    if ([...layers.getState().open].some((key) => key.endsWith("\u0000"))) return;
+    const chosen =
+      state.selection.kind === "nodes"
+        ? state.selection.screen
+        : state.selection.kind === "screens"
+          ? state.selection.screens[0]
+          : nearestScreen(state);
+    if (chosen === undefined) return;
+    layers.getState().openOnly(chosen);
+    revealed.current = rowKey(chosen, null);
+    setRevealing((count) => count + 1);
+  }, [layers, session]);
+
+  // What is selected is in the list: its screen opens (the others close), and all that holds it.
+  useEffect(() => {
+    if (selection.kind !== "nodes") {
+      if (selection.kind === "screens" && selection.screens[0] !== undefined) {
+        revealed.current = rowKey(selection.screens[0], null);
       }
+      return;
     }
-    setOpen((current) =>
-      needed.every((k) => current.has(k)) ? current : new Set([...current, ...needed]),
+    const identity = layers.getState().identity(selection.screen);
+    if (identity === null) return;
+    const listing = { everything, kept: new Set(selection.nodes) };
+    const keys = selection.nodes.flatMap((node) =>
+      keysAbove(identity, selection.screen, node, listing),
     );
-  }, [selection, trees]);
+    if (!layers.getState().open.has(rowKey(selection.screen, null))) {
+      layers.getState().openOnly(selection.screen);
+    }
+    layers.getState().setOpen(keys, true);
+    revealed.current = layers.getState().keyOf(selection.screen, selection.nodes[0] ?? null);
+  }, [selection, everything, layers]);
 
-  const rows = useMemo(() => rowsOf(screens, trees, open, find), [screens, trees, open, find]);
-
-  // ...and scrolls to it when it is out of view.
+  // ...and comes into sight calmly, only when it is out of it: a third of the way down.
   useEffect(() => {
     const element = scroller.current;
-    if (!element) return;
-    const key =
-      selection.kind === "nodes"
-        ? keyOf(selection.screen, selection.nodes[0]!)
-        : selection.kind === "screens"
-          ? keyOf(selection.screens[0]!, null)
-          : null;
-    const index = key ? rows.findIndex((row) => row.key === key) : -1;
-    if (index === -1) return;
-    const top = index * ROW;
-    if (top < element.scrollTop || top + ROW > element.scrollTop + element.clientHeight) {
-      element.scrollTop = Math.max(0, top - element.clientHeight / 3);
+    const key = revealed.current;
+    const at = key === null ? undefined : index.get(key);
+    if (!element || at === undefined) return;
+    revealed.current = null;
+    const row = rows[at]!;
+    const pinned = pinnedHeight(rows, at);
+    if (
+      row.top >= element.scrollTop + pinned &&
+      row.top + row.height <= element.scrollTop + element.clientHeight
+    ) {
+      return;
     }
-  }, [selection, rows]);
+    element.scrollTo({
+      top: Math.max(0, row.top - element.clientHeight / 3),
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  }, [index, rows, revealing]);
 
+  // A found layer that was selected stays in sight when the list is whole again.
+  const wasFlat = useRef(flat);
   useEffect(() => {
+    if (wasFlat.current && !flat) {
+      const state = session.getState().selection;
+      if (state.kind === "nodes" && state.nodes[0] !== undefined) {
+        const identity = layers.getState().identity(state.screen);
+        if (identity) {
+          layers.getState().setOpen(
+            keysAbove(identity, state.screen, state.nodes[0], {
+              everything,
+              kept: new Set(state.nodes),
+            }),
+            true,
+          );
+        }
+        revealed.current = layers.getState().keyOf(state.screen, state.nodes[0]);
+        setRevealing((count) => count + 1);
+      }
+    }
+    wasFlat.current = flat;
+  }, [flat, everything, layers, session]);
+
+  useLayoutEffect(() => {
     const element = scroller.current;
     if (!element) return;
     const observer = new ResizeObserver(([entry]) => setHeight(entry?.contentRect.height ?? 600));
@@ -173,227 +318,504 @@ export const LayersPanel = memo(function LayersPanel() {
     return () => observer.disconnect();
   }, []);
 
-  // ⌘F opens the layers with the finder focused.
+  useWriteGlow(layers);
+
+  // A write brings rows and takes rows: the new ones fade in, the gone ones fade where they stood.
+  const stood = useRef<{ readonly files: typeof files; readonly rows: ReadonlyArray<LayerRow> }>({
+    files,
+    rows,
+  });
+  const [changed, setChanged] = useState<{
+    readonly arrived: ReadonlySet<string>;
+    readonly gone: ReadonlyArray<LayerRow>;
+  }>(NO_CHANGE);
+  const settling = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    findField.current?.focus();
-  }, []);
+    const before = stood.current;
+    stood.current = { files, rows };
+    if (before.files === files || flat) return;
+    const were = new Set(before.rows.map((row) => row.key));
+    const are = new Set(rows.map((row) => row.key));
+    const arrived = rows.filter((row) => !were.has(row.key) && row.node !== null);
+    const gone = before.rows.filter((row) => !are.has(row.key) && row.node !== null);
+    // A screen read anew (a version kept, a file swapped) is no arrival: only a few rows move.
+    if (arrived.length + gone.length === 0 || arrived.length + gone.length > MOST_MOVING) return;
+    setChanged({ arrived: new Set(arrived.map((row) => row.key)), gone });
+    if (settling.current) clearTimeout(settling.current);
+    settling.current = setTimeout(() => setChanged(NO_CHANGE), SETTLES_MS);
+  }, [files, rows, flat]);
+  useEffect(
+    () => () => {
+      if (settling.current) clearTimeout(settling.current);
+    },
+    [],
+  );
 
-  const isSelected = (row: LayerRow) =>
-    row.node === null
-      ? selection.kind === "screens" && selection.screens.includes(row.screen)
-      : selection.kind === "nodes" &&
-        selection.screen === row.screen &&
-        selection.nodes.includes(row.node);
+  const selectedKeys = useMemo(() => {
+    const keys = new Set<string>();
+    if (selection.kind === "screens") {
+      for (const screen of selection.screens) keys.add(rowKey(screen, null));
+    } else if (selection.kind === "nodes") {
+      for (const node of selection.nodes) keys.add(layers.getState().keyOf(selection.screen, node));
+    }
+    return keys;
+    // Keys are of the files as they stand.
+  }, [selection, files, layers]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const press = (row: LayerRow, shift: boolean) => {
+  /** The row that stands for an element now: its own, or the closed one that holds it. */
+  const standsFor = (screen: string, node: NodeId | null) =>
+    rowFor(index, layers.getState().identity(screen), screen, node);
+  const litKey = hover === null ? null : standsFor(hover.screen, hover.node);
+  const glowing = useMemo(() => {
+    const at = new Map<string, string>();
+    for (const [key, tint] of glow) {
+      const screen = key.slice(0, key.indexOf("\u0000"));
+      const identity = layers.getState().identity(screen);
+      const node = identity?.nodeOf.get(Number(key.slice(screen.length + 1))) ?? null;
+      const shown = rowFor(index, identity, screen, node);
+      if (shown !== null) at.set(shown, tint);
+    }
+    return at;
+  }, [glow, index, layers]);
+
+  // ── Presses ────────────────────────────────────────────────────────────────────────────────
+  const anchor = useRef<string | null>(null);
+  const select = (row: LayerRow, keys: { readonly shift: boolean; readonly meta: boolean }) => {
+    const state = session.getState();
+    const now = state.selection;
     if (row.node === null) {
-      const already = selection.kind === "screens" ? selection.screens : [];
-      select({
-        kind: "screens",
-        screens: shift ? [...new Set([...already, row.screen])] : [row.screen],
-      });
+      const already = now.kind === "screens" ? now.screens : [];
+      const picked =
+        keys.shift || keys.meta
+          ? already.includes(row.screen)
+            ? already.filter((screen) => screen !== row.screen)
+            : [...already, row.screen]
+          : [row.screen];
+      state.select(picked.length > 0 ? { kind: "screens", screens: picked } : { kind: "none" });
+      anchor.current = row.key;
       return;
     }
-    const already =
-      selection.kind === "nodes" && selection.screen === row.screen ? selection.nodes : [];
-    const nodes = shift
-      ? already.includes(row.node)
-        ? already.filter((n) => n !== row.node)
-        : [...already, row.node]
-      : [row.node];
-    select(nodes.length > 0 ? { kind: "nodes", screen: row.screen, nodes } : { kind: "none" });
+    const already = now.kind === "nodes" && now.screen === row.screen ? now.nodes : [];
+    let nodes: ReadonlyArray<NodeId> = [row.node];
+    const from = keys.shift && anchor.current !== null ? index.get(anchor.current) : undefined;
+    const to = index.get(row.key);
+    if (from !== undefined && to !== undefined) {
+      // A range: every element row between the two, in this screen.
+      nodes = rows
+        .slice(Math.min(from, to), Math.max(from, to) + 1)
+        .flatMap((each) => (each.screen === row.screen && each.node !== null ? [each.node] : []));
+    } else if (keys.meta) {
+      nodes = already.includes(row.node)
+        ? already.filter((node) => node !== row.node)
+        : [...already, row.node];
+    }
+    if (!keys.shift) anchor.current = row.key;
+    state.select(
+      nodes.length > 0 ? { kind: "nodes", screen: row.screen, nodes } : { kind: "none" },
+    );
   };
 
-  const toggle = (row: LayerRow) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (next.has(row.key)) next.delete(row.key);
-      else next.add(row.key);
-      return next;
-    });
+  const acts: RowActs = useMemo(
+    () => ({
+      toggle: (row, all) => {
+        const state = layers.getState();
+        const identity = state.identity(row.screen);
+        if (all && identity !== null) {
+          const inside = keysInside(identity, row.screen, row.node, {
+            everything: state.everything,
+            kept: new Set(),
+          });
+          if (row.node === null && !row.open) state.openOnly(row.screen);
+          state.setOpen(inside, !row.open);
+          return;
+        }
+        if (row.node === null && !row.open) state.openOnly(row.screen);
+        else state.setOpen([row.key], !row.open);
+      },
+      rename: (row, name, next) => {
+        const state = layers.getState();
+        const trimmed = name?.trim() ?? null;
+        if (trimmed !== null && trimmed !== row.label) {
+          if (row.node === null) {
+            if (trimmed !== "")
+              session.getState().edit(row.screen, { kind: "head", title: trimmed });
+          } else {
+            session.getState().edit(row.screen, {
+              kind: "attribute",
+              nodes: [row.node],
+              name: "data-name",
+              value: trimmed === "" ? null : trimmed,
+            });
+          }
+        }
+        state.setRenaming(next ? (nextRowKey(scroller.current, row.key) ?? null) : null);
+        if (!next) scroller.current?.focus({ preventScroll: true });
+      },
+      setAttribute: (row, name, on) => {
+        if (row.node === null) return;
+        session.getState().edit(row.screen, {
+          kind: "attribute",
+          nodes: [row.node],
+          name,
+          value: on ? "" : null,
+        });
+      },
+    }),
+    [layers, session],
+  );
 
-  const attribute = (row: LayerRow, name: string, value: string | null) => {
-    if (row.node)
-      store.getState().edit(row.screen, { kind: "attribute", nodes: [row.node], name, value });
+  const drag = useLayerDrag({ layers, rows, scroller, everything });
+
+  const rowOf = (target: EventTarget | null): LayerRow | null => {
+    const key = (target as Element | null)?.closest?.("[data-row]")?.getAttribute("data-row");
+    const at = key === null || key === undefined ? undefined : index.get(key);
+    return at === undefined ? null : rows[at]!;
   };
 
-  // ── Dragging a row ───────────────────────────────────────────────────────────────────────
-  const dragging = useRef<LayerRow | null>(null);
-  const placeOf = (clientY: number) => {
-    const element = scroller.current;
-    if (!element) return null;
-    const y = clientY - element.getBoundingClientRect().top + element.scrollTop;
-    const row = rows[Math.floor(y / ROW)];
-    if (!row || row.node === null) return null;
-    const within = (y % ROW) / ROW;
-    const where: "before" | "after" | "in" =
-      within < 0.3 ? "before" : within > 0.7 ? "after" : "in";
-    return { row, where };
+  /** A plain press on one of several selected rows waits for the release: a drag takes them all. */
+  const held = useRef<LayerRow | null>(null);
+
+  // ── Keys ───────────────────────────────────────────────────────────────────────────────────
+  const moveTo = (at: number, shift: boolean) => {
+    const row = rows[Math.max(0, Math.min(rows.length - 1, at))];
+    if (!row) return;
+    select(row, { shift, meta: false });
+    revealed.current = row.key;
   };
-  const finishDrag = () => {
-    const moved = dragging.current;
-    dragging.current = null;
-    const target = drop ? rows.find((row) => row.key === drop.key) : undefined;
-    setDrop(null);
-    if (!moved?.node || !target?.node || target.screen !== moved.screen || !drop) return;
-    const tree = trees.get(moved.screen);
-    if (!tree) return;
-    if (drop.where === "in") {
-      const into = tree.nodes.get(target.node);
-      store.getState().edit(moved.screen, {
-        kind: "move",
-        nodes: [moved.node],
-        parent: target.node,
-        index: into?.children.length ?? 0,
-      });
+  const cursor = () => {
+    const key =
+      selection.kind === "nodes"
+        ? layers.getState().keyOf(selection.screen, selection.nodes.at(-1) ?? null)
+        : selection.kind === "screens" && selection.screens[0] !== undefined
+          ? rowKey(selection.screens.at(-1)!, null)
+          : null;
+    return key === null ? undefined : index.get(key);
+  };
+  const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const meta = event.metaKey || event.ctrlKey;
+    const at = cursor();
+    const row = at === undefined ? undefined : rows[at];
+    const handled = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    if (!meta && !event.altKey && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      handled();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      // With nothing selected the keys start at the first layer found, or at the list's end.
+      const first = flat ? rows.findIndex((each) => each.node !== null) : 0;
+      moveTo(at === undefined ? (step > 0 ? first : rows.length - 1) : at + step, event.shiftKey);
       return;
     }
-    const parent = tree.nodes.get(target.node)?.parent;
-    if (!parent) return;
-    const index =
-      (tree.nodes.get(parent)?.children.indexOf(target.node) ?? 0) +
-      (drop.where === "after" ? 1 : 0);
-    if (
-      !store.getState().edit(moved.screen, { kind: "move", nodes: [moved.node], parent, index })
-    ) {
-      store.getState().say("That layer cannot go there.");
+    if (!meta && row && at !== undefined && event.key === "ArrowRight") {
+      handled();
+      if (row.hasChildren && !row.open) acts.toggle(row, event.altKey);
+      else if (row.hasChildren) moveTo(at + 1, false);
+      return;
     }
+    if (!meta && row && at !== undefined && event.key === "ArrowLeft") {
+      handled();
+      if (row.hasChildren && row.open) acts.toggle(row, event.altKey);
+      else {
+        const above = rows.findLastIndex((each, i) => i < at && each.depth < row.depth);
+        if (above >= 0) moveTo(above, false);
+      }
+      return;
+    }
+    if (!meta && event.key === "Enter") {
+      handled();
+      if (event.shiftKey) goOut(session);
+      else if (row?.hasChildren) {
+        // Into what is selected: its row opens and what it holds is selected, as on the canvas.
+        layers.getState().setOpen([row.key], true);
+        goIn(session);
+      }
+      return;
+    }
+    if (event.key === "Escape" && flat) {
+      handled();
+      layers.getState().clearFilter();
+      return;
+    }
+    // Every other key is the canvas's own (its tools, undo, delete, hide, lock, rename, ⌘P).
+    forwardKey(event);
   };
 
-  const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN);
-  const last = Math.min(rows.length, Math.ceil((scrollTop + height) / ROW) + OVERSCAN);
+  // ── Drawing ────────────────────────────────────────────────────────────────────────────────
+  const from = Math.max(0, rowAt(rows, scrollTop - OVERSCAN));
+  const to = Math.min(rows.length, rowAt(rows, scrollTop + height + OVERSCAN) + 1);
+  const sections = useMemo(() => openSections(rows), [rows]);
+  const shared = (row: LayerRow) => ({
+    acts,
+    arriving: changed.arrived.has(row.key),
+    dragged: drag.dragged?.has(row.key) ?? false,
+    glow: glowing.get(row.key) ?? null,
+    lit: litKey === row.key && drag.drop === null,
+    mayEdit,
+    renaming: renaming === row.key,
+    row,
+    selected: selectedKeys.has(row.key),
+    taking: drag.drop?.into === row.key,
+  });
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col p-3">
+        {flat ? (
+          <EmptyState
+            action={
+              <Button onClick={() => layers.getState().clearFilter()} size="xs" variant="secondary">
+                Show all layers
+              </Button>
+            }
+            size="list"
+            title="Nothing found"
+          >
+            No layer of this design matches.
+          </EmptyState>
+        ) : (
+          <EmptyState size="list" title="No screens yet">
+            A screen shows here once it is drawn.
+          </EmptyState>
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-rule px-3">
-        <SearchIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <Input
-          aria-label="Find a layer"
-          onChange={(event) => setFind(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setFind("");
-              (event.target as HTMLInputElement).blur();
-            }
-          }}
-          placeholder="Find a layer"
-          ref={findField}
-          size="sm"
-          type="search"
-          unstyled
-          value={find}
-        />
-      </div>
-      <div
-        className="relative min-h-0 flex-1 overflow-y-auto"
-        onPointerLeave={() => setHover(null)}
-        onPointerMove={(event) => {
-          if (!dragging.current) return;
-          const place = placeOf(event.clientY);
-          setDrop(place ? { key: place.row.key, where: place.where } : null);
-        }}
-        onPointerUp={finishDrag}
-        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-        ref={scroller}
-        role="tree"
-      >
-        <div className="relative my-1" style={{ height: rows.length * ROW }}>
-          {rows.slice(first, last).map((row, offset) => {
-            const index = first + offset;
-            const selected = isSelected(row);
-            const dropHere = drop?.key === row.key ? drop.where : null;
-            return (
-              <div
-                aria-level={row.depth + 1}
-                aria-selected={selected}
-                className={`group absolute inset-x-0 flex items-center gap-1 pe-1.5 text-caption ${selected ? "bg-item-picked text-foreground" : "text-foreground hover:bg-item-hover"} ${row.hidden ? "opacity-50" : ""} ${dropHere === "in" ? "ring-1 ring-info ring-inset" : ""}`}
-                key={row.key}
-                onDoubleClick={() => row.node && mayEdit && setRenaming(row.key)}
-                onPointerDown={(event) => {
-                  if ((event.target as Element).closest("button,input")) return;
-                  press(row, event.shiftKey);
-                  if (row.node && mayEdit) dragging.current = row;
-                  (
-                    event.currentTarget.parentElement?.parentElement as HTMLElement | null
-                  )?.setPointerCapture(event.pointerId);
-                }}
-                onPointerEnter={() => setHover({ screen: row.screen, node: row.node, box: null })}
-                role="treeitem"
-                style={{
-                  top: index * ROW,
-                  height: ROW,
-                  paddingInlineStart: 6 + row.depth * INDENT,
-                }}
-              >
-                {dropHere === "before" || dropHere === "after" ? (
-                  <span
-                    className={`pointer-events-none absolute inset-x-2 h-0.5 rounded-full bg-info ${dropHere === "before" ? "top-0" : "bottom-0"}`}
-                  />
-                ) : null}
-                {row.hasChildren ? (
-                  <Button
-                    aria-label={row.open ? "Close" : "Open"}
-                    onClick={() => toggle(row)}
-                    size="icon-2xs"
-                    variant="ghost-muted"
-                  >
-                    <ChevronRightIcon aria-hidden className={row.open ? "rotate-90" : ""} />
-                  </Button>
-                ) : (
-                  <span className="size-5 shrink-0" />
-                )}
-                <KindMark kind={row.kind} />
-                {renaming === row.key ? (
-                  <Input
-                    aria-label="Layer name"
-                    autoFocus
-                    defaultValue={row.label}
-                    onBlur={(event) => {
-                      setRenaming(null);
-                      const name = event.target.value.trim();
-                      if (name !== row.label)
-                        attribute(row, "data-name", name === "" ? null : name);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-                      if (event.key === "Escape") setRenaming(null);
-                    }}
-                    size="sm"
-                  />
-                ) : (
-                  <span
-                    className={`min-w-0 flex-1 truncate ps-1 ${row.node === null ? "font-semibold" : ""}`}
-                  >
-                    {row.label}
-                  </span>
-                )}
-                {row.node && mayEdit ? (
-                  <span
-                    className={`shrink-0 ${row.hidden || row.locked ? "flex" : "hidden group-hover:flex pointer-coarse:flex"}`}
-                  >
-                    <Button
-                      aria-label={row.locked ? "Unlock" : "Lock"}
-                      onClick={() => attribute(row, "data-locked", row.locked ? null : "")}
-                      size="icon-2xs"
-                      variant="ghost-muted"
-                    >
-                      {row.locked ? <LockIcon aria-hidden /> : <LockOpenIcon aria-hidden />}
-                    </Button>
-                    <Button
-                      aria-label={row.hidden ? "Show" : "Hide"}
-                      onClick={() => attribute(row, "hidden", row.hidden ? null : "")}
-                      size="icon-2xs"
-                      variant="ghost-muted"
-                    >
-                      {row.hidden ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
-                    </Button>
-                  </span>
-                ) : null}
+    <div
+      aria-label="Layers"
+      aria-multiselectable
+      className="group/tree relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+      onContextMenu={(event) => {
+        const row = rowOf(event.target);
+        const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
+        if (!row || !stage) return;
+        event.preventDefault();
+        if (!selectedKeys.has(row.key)) select(row, { shift: false, meta: false });
+        const rect = stage.getBoundingClientRect();
+        session.getState().setMenu({
+          kind: "context",
+          at: { x: event.clientX - rect.left, y: event.clientY - rect.top },
+        });
+      }}
+      onDoubleClick={(event) => {
+        const row = rowOf(event.target);
+        if (!row || (event.target as Element).closest("button,input")) return;
+        if ((event.target as Element).closest("[data-row-name]")) {
+          if (mayEdit) layers.getState().setRenaming(row.key);
+          return;
+        }
+        // Its mark or its picture: the canvas goes to it.
+        const state = session.getState();
+        const box = row.node === null ? screenBox(state, row.screen) : null;
+        if (box) state.fit([box]);
+        else state.fitSelection();
+      }}
+      onKeyDown={onKey}
+      onKeyUp={forwardKey}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || (event.target as Element).closest("button,input")) return;
+        const row = rowOf(event.target);
+        if (!row) return;
+        event.currentTarget.focus({ preventScroll: true });
+        const keys = { shift: event.shiftKey, meta: event.metaKey || event.ctrlKey };
+        const several = selectedKeys.size > 1 && selectedKeys.has(row.key);
+        if (several && !keys.shift && !keys.meta) held.current = row;
+        else select(row, keys);
+        if (mayEdit && row.node !== null && !flat) drag.begin(event, row);
+      }}
+      onPointerLeave={() => session.getState().setHover(null)}
+      onPointerMove={(event) => {
+        if (drag.move(event)) return;
+        const row = rowOf(event.target);
+        const now = session.getState().hover;
+        if (!row) {
+          if (now !== null) session.getState().setHover(null);
+        } else if (now?.screen !== row.screen || now.node !== row.node) {
+          session.getState().setHover({ screen: row.screen, node: row.node, box: null });
+        }
+      }}
+      onPointerUp={(event) => {
+        const dragged = drag.end(event);
+        const row = held.current;
+        held.current = null;
+        if (!dragged && row) select(row, { shift: false, meta: false });
+      }}
+      onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+      ref={scroller}
+      role="tree"
+      tabIndex={0}
+    >
+      <div className="relative" style={{ height: total + 8 }}>
+        {rows.slice(from, to).map((row) =>
+          row.node !== null ? (
+            <ElementRow key={row.key} {...shared(row)} />
+          ) : row.open ? null : (
+            <div className="absolute inset-x-0" key={row.key} style={{ top: row.top }}>
+              <ScreenRow {...shared(row)} pinned={false} />
+            </div>
+          ),
+        )}
+        {sections
+          .filter(
+            (section) =>
+              section.top < scrollTop + height + OVERSCAN &&
+              section.top + section.height > scrollTop - OVERSCAN,
+          )
+          .map((section) => (
+            // An open screen's row stays in sight while its elements scroll under it.
+            <div
+              className="pointer-events-none absolute inset-x-0"
+              key={section.row.key}
+              style={{ top: section.top, height: section.height }}
+            >
+              <div className="pointer-events-auto sticky top-0 z-10">
+                <ScreenRow {...shared(section.row)} pinned />
               </div>
-            );
-          })}
-        </div>
+            </div>
+          ))}
+        {changed.gone.map((row) => (
+          <div
+            aria-hidden
+            className="pointer-events-none animate-arrival-fade-out motion-reduce:hidden"
+            key={`gone ${row.key}`}
+          >
+            <ElementRow
+              {...shared(row)}
+              arriving={false}
+              lit={false}
+              renaming={false}
+              selected={false}
+            />
+          </div>
+        ))}
+        {drag.drop?.line ? (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute right-2 z-20 h-0.5 -translate-y-px bg-info before:absolute before:top-1/2 before:-left-1.5 before:size-1.5 before:-translate-y-1/2 before:rounded-full before:border before:border-info before:bg-popover"
+            style={{
+              top: drag.drop.line.top,
+              left: ROW_START + drag.drop.line.depth * INDENT + CHEVRON + 6,
+            }}
+          />
+        ) : null}
       </div>
     </div>
   );
-});
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────────────────────────
+
+/** Each open screen's stretch of the list: its own row and everything under it. */
+function openSections(rows: ReadonlyArray<LayerRow>) {
+  const sections: Array<{ row: LayerRow; top: number; height: number }> = [];
+  for (let at = 0; at < rows.length; at += 1) {
+    const row = rows[at]!;
+    if (row.node !== null || !row.open) continue;
+    let end = at + 1;
+    while (end < rows.length && rows[end]!.node !== null) end += 1;
+    const last = rows[end - 1]!;
+    sections.push({ row, top: row.top, height: last.top + last.height - row.top });
+  }
+  return sections;
+}
+
+/** How much of the list's top an element's pinned screen row covers. */
+function pinnedHeight(rows: ReadonlyArray<LayerRow>, at: number): number {
+  if (rows[at]!.node === null) return 0;
+  const own = rows.findLast((row, index) => index < at && row.node === null);
+  return own?.height ?? 0;
+}
+
+/** The screen nearest the middle of the view: the one a person is on. */
+function nearestScreen(state: ReturnType<ReturnType<typeof useDesignSessionStore>["getState"]>) {
+  const { view, viewport } = state;
+  const middle = {
+    x: (viewport.width / 2 - view.x) / view.zoom,
+    y: (viewport.height / 2 - view.y) / view.zoom,
+  };
+  let best: string | undefined;
+  let nearest = Infinity;
+  for (const screen of state.screens) {
+    const box = screenBox(state, screen);
+    if (!box) continue;
+    const dx = Math.max(box.x - middle.x, 0, middle.x - (box.x + box.width));
+    const dy = Math.max(box.y - middle.y, 0, middle.y - (box.y + box.height));
+    const distance = Math.hypot(dx, dy);
+    if (distance < nearest) {
+      nearest = distance;
+      best = screen;
+    }
+  }
+  return best;
+}
+
+/** The row drawn after another, for Tab while renaming. */
+function nextRowKey(scroller: HTMLElement | null, key: string): string | undefined {
+  const all = [...(scroller?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
+    .toSorted((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+    .map((element) => element.dataset.row);
+  return all[all.indexOf(key) + 1];
+}
+
+/**
+ * A key the list does not use goes to the canvas it belongs to, which has the one table of keys:
+ * the stage acts on it as if it had the keyboard itself.
+ */
+function forwardKey(event: React.KeyboardEvent<HTMLElement>) {
+  const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
+  if (!stage || event.target !== event.currentTarget) return;
+  const copy = new KeyboardEvent(event.type, {
+    key: event.key,
+    code: event.code,
+    metaKey: event.metaKey,
+    ctrlKey: event.ctrlKey,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+    repeat: event.repeat,
+    bubbles: true,
+    cancelable: true,
+  });
+  stage.dispatchEvent(copy);
+  if (copy.defaultPrevented) event.preventDefault();
+}
+
+/** What a hand writes glows on its row for a moment, in the hand's tint. */
+function useWriteGlow(layers: LayersStore) {
+  const session = useDesignSessionStore();
+  useEffect(() => {
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const stop = session.subscribe((state, before) => {
+      if (state.files === before.files) return;
+      for (const [screen, file] of state.files) {
+        const was = before.files.get(screen)?.text ?? null;
+        if (file.text === was) continue;
+        // Whoever the session says wrote it; the person's own edit glows for nobody.
+        const writer = state.writerOf(screen);
+        const hand = writer === null ? undefined : state.hands.find((each) => each.id === writer);
+        if (hand === undefined || state.ownTexts.get(screen) === file.text) continue;
+        const tree = state.tree(screen);
+        const node = tree === null ? null : writtenIn(was, file.text, tree);
+        if (node === null) continue;
+        const key = layers.getState().keyOf(screen, node);
+        layers.getState().setGlow(key, readMateFace(hand.face)?.tint ?? "sky");
+        clearTimeout(timers.get(key));
+        timers.set(
+          key,
+          setTimeout(() => {
+            timers.delete(key);
+            layers.getState().setGlow(key, null);
+          }, GLOW_MS),
+        );
+      }
+    });
+    return () => {
+      stop();
+      for (const [key, timer] of timers) {
+        clearTimeout(timer);
+        layers.getState().setGlow(key, null);
+      }
+    };
+  }, [layers, session]);
+}
