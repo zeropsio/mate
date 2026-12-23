@@ -96,15 +96,17 @@ const readPoint = (value: unknown): Point | null =>
   isObject(value) && isNumber(value.x) && isNumber(value.y) ? { x: value.x, y: value.y } : null;
 
 const readLive = (value: unknown): LiveScreen | null => {
-  if (!isObject(value) || !isText(value.id) || !isText(value.service) || !isText(value.path))
-    return null;
+  if (!isObject(value) || !isText(value.id)) return null;
+  const url = isText(value.url) && /^https?:\/\//u.test(value.url) ? value.url : null;
+  if (url === null && (!isText(value.service) || !isText(value.path))) return null;
   const own = readPoint(value);
   const at = own ?? { x: 0, y: 0 };
   return {
     placed: own !== null,
     id: value.id,
-    service: value.service,
-    path: value.path,
+    service: url === null && isText(value.service) ? value.service : "",
+    path: url === null && isText(value.path) ? value.path : "",
+    url,
     title: isText(value.title) ? value.title : null,
     screen: isText(value.screen) ? value.screen : null,
     x: at.x,
@@ -256,7 +258,8 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
     slides: next.slides.length > 0 ? next.slides : undefined,
     live:
       next.live.length > 0
-        ? next.live.map(({ screen, placed, x, y, ...page }) => ({
+        ? next.live.map(({ screen, placed, x, y, url, service, path, ...page }) => ({
+            ...(url === null ? { service, path } : { url }),
             ...page,
             ...(placed ? { x, y } : {}),
             ...(screen === null ? {} : { screen }),

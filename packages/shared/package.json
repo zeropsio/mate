@@ -540,6 +540,10 @@
       "types": "./src/design/tokens.ts",
       "import": "./src/design/tokens.ts"
     },
+    "./design/fonts": {
+      "types": "./src/design/fonts.ts",
+      "import": "./src/design/fonts.ts"
+    },
     "./design/styles": {
       "types": "./src/design/styles.ts",
       "import": "./src/design/styles.ts"

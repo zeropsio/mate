@@ -266,6 +266,7 @@ export const WS_METHODS = {
   designsMerge: "designs.merge",
   designsAddToDraft: "designs.addToDraft",
   designsBringIn: "designs.bringIn",
+  designsPageFraming: "designs.pageFraming",
   designsHistory: "designs.history",
   designsPast: "designs.past",
   designsBringBack: "designs.bringBack",
@@ -1173,6 +1174,17 @@ const WsDesignsBringInRpc = Rpc.make(WS_METHODS.designsBringIn, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/**
+ * Whether a page of another site that a design's canvas shows lets the canvas frame it, read from
+ * the page's own answer by the Mate. Fetches only what a design may read (another site's http or
+ * https page, never the container's loopback), so it is the design's operate door.
+ */
+const WsDesignsPageFramingRpc = Rpc.make(WS_METHODS.designsPageFraming, {
+  payload: ZeropsFrameCheckInput,
+  success: ZeropsFrameCheckResult,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsDesignsHistoryRpc = Rpc.make(WS_METHODS.designsHistory, {
   payload: DesignCarryInput,
   success: DesignHistory,
@@ -1430,6 +1442,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsMergeRpc,
   WsDesignsAddToDraftRpc,
   WsDesignsBringInRpc,
+  WsDesignsPageFramingRpc,
   WsDesignsHistoryRpc,
   WsDesignsPastRpc,
   WsDesignsBringBackRpc,

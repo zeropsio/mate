@@ -13,6 +13,11 @@ export const WORKSPACE_READS = {
     tag: WS_METHODS.zeropsFrameCheck,
     suffix: "workspace-frameCheck",
   },
+  pageFraming: {
+    family: "matePageFraming",
+    tag: WS_METHODS.designsPageFraming,
+    suffix: "workspace-pageFraming",
+  },
   matePeers: {
     family: "mateMatePeers",
     tag: WS_METHODS.zeropsMatePeers,

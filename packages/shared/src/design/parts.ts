@@ -315,12 +315,12 @@ export const PART_NODE_ATTRIBUTE = "data-part-node";
 export const SET_TAG = "x-set";
 
 /** The attributes of an `x-set` that are its own, not the element's. */
-const SET_OWN = new Set(["name", "class", "hidden"]);
+const SET_OWN = new Set(["name", "class", "style", "hidden"]);
 
 /**
  * Each `x-set` on the element of its name, wherever it stands in the drawn part: its words in
  * place of the element's, its attributes (a picture's `src`) on it, its classes over the
- * element's own by what they set, `hidden` hiding it. A name the part no longer has does nothing.
+ * element's own by what they set and its style after the element's, `hidden` hiding it. A name the part no longer has does nothing.
  */
 const applySets = (
   holder: ParentNode,
@@ -346,6 +346,11 @@ const applySets = (
             (token) => !added.some((other) => classReplaces(theme, token, other)),
           );
           setAttribute(child, "class", [...kept, ...added].join(" "));
+        }
+        const style = attribute(set, "style")?.trim();
+        if (style) {
+          const own = attribute(child, "style")?.trim().replace(/;?$/u, ";");
+          setAttribute(child, "style", own ? `${own} ${style}` : style);
         }
         if (attribute(set, "hidden") !== undefined) setAttribute(child, "hidden", "");
       }

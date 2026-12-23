@@ -5,6 +5,7 @@
  * whoever lost it can be told. Null where the two are too far apart to be one page any more.
  */
 import type { NodeId, ScreenNode, TextRange } from "./model.ts";
+import { SET_TAG } from "./parts.ts";
 import { followNodes, readScreenSource, type ScreenSource } from "./tree.ts";
 
 /** One thing both sides changed, each their own way. */
@@ -375,15 +376,30 @@ export function mergePage(
       return joined ?? saved;
     }
 
-    /** A side's children: one of this element's own by its base name, any other by the side's. */
+    /** An instance's change inside it (`x-set`) by the name of what it changes; null for any other. */
+    const setName = (node: ScreenNode) =>
+      node.tag === SET_TAG ? (node.attributes.get("name") ?? null) : null;
+    /**
+     * A side's children: an instance's `x-set` by its name (two sets of one name are one, wherever
+     * they stand), one of this element's own by its base name, any other by the side's.
+     */
     const keyed = (side: Side, mark: string, node: ScreenNode) =>
       node.children.map((child) => {
         const from = side.from.get(child);
+        const name = setName(side.node(child));
         return {
           child,
-          key: from !== undefined && B(from).parent === id ? from : `${mark}${child}`,
+          key:
+            name !== null
+              ? `set:${name}`
+              : from !== undefined && B(from).parent === id
+                ? from
+                : `${mark}${child}`,
         };
       });
+    /** The base's `x-set` of a name in this element, if it had one. */
+    const baseSet = (name: string) =>
+      B(id).children.find((child) => setName(B(child)) === name) ?? null;
     const [ourKids, theirKids] = [keyed(O, "o:", o), keyed(T, "t:", t)];
     const shared = B(id).children.filter(
       (child) =>
@@ -403,14 +419,43 @@ export function mergePage(
     const [lead, rest] = leadOurs ? [ourKids, theirKids] : [theirKids, ourKids];
 
     const texts = new Map<string, string>();
+    const firstOf = new Map<string, { side: Side; child: NodeId }>();
     for (const [side, kids, gaps] of [
       [leadOurs ? O : T, lead, leadOurs ? oursGaps : theirsGaps],
       [leadOurs ? T : O, rest, leadOurs ? theirsGaps : oursGaps],
     ] as const)
       for (const { child, key } of kids) {
-        if (texts.has(key)) continue;
+        const first = firstOf.get(key);
+        if (first !== undefined) {
+          // Both hold a set of this name. One the base had, both found as it: already joined.
+          if (!key.startsWith("set:")) continue;
+          const name = key.slice("set:".length);
+          const was = baseSet(name);
+          const [one, two] = [first.side.node(first.child), side.node(child)];
+          if (
+            was !== null &&
+            first.side.from.get(first.child) === was &&
+            side.from.get(child) === was
+          )
+            continue;
+          const [firstText, text, before] = [
+            plain(first.side.text, one),
+            plain(side.text, two),
+            was === null ? null : plain(baseText, B(was)),
+          ];
+          if (text === firstText || text === before) continue;
+          // Only this side changed it: its words stand. Both, each their own way: the second
+          // text's stand, and the clash is told once.
+          if (firstText !== before) clash(side === T ? two : one, "words");
+          if (firstText === before || side === T)
+            texts.set(key, gaps.before.get(child)! + cut(side.text, two.range));
+          continue;
+        }
         const text = emit(side, child);
-        if (text !== null) texts.set(key, gaps.before.get(child)! + text);
+        if (text !== null) {
+          texts.set(key, gaps.before.get(child)! + text);
+          firstOf.set(key, { side, child });
+        }
       }
     const keys = lead.map(({ key }) => key).filter((key) => texts.has(key));
     let after = -1;

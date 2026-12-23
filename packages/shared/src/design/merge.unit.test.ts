@@ -48,3 +48,31 @@ it("DSG-MERGECLASH: Where two people wrote the same words or set the same look o
     ],
   });
 });
+
+// witness: packages/shared/src/design/merge.ts | if (firstText !== before) clash(side === T ? two : one, "words"); → if (false) clash(side === T ? two : one, "words");
+it("DSG-MERGESETS: An instance's changes inside it (x-set) join by the name of what they change: two people's sets of different names both stay, one person's change to a set stands, and two changes to one name keep the second text's and tell the clash once; breaks: one person's changed title inside a card is lost to the other's changed price, or a card holds two sets for one title", () => {
+  const set = (name: string, words: string) => `<x-set name="${name}">${words}</x-set>`;
+  const screen = (sets: string) =>
+    `<!doctype html>\n<title>Shop</title>\n<body>\n  <x-card tone="moss">${sets}</x-card>\n  <p>Below</p>\n</body>\n`;
+  const plain = screen("");
+  const one = screen(set("Title", "Ferns for shade"));
+  const two = screen(set("Price", "€12"));
+  // Different names, both added: both stay.
+  expect(mergePage(plain, one, two)).toEqual({
+    text: screen(set("Title", "Ferns for shade") + set("Price", "€12")),
+    clashes: [],
+  });
+  // The same name, both added their own way: the second text's stands, told once.
+  const clash = mergePage(plain, screen(set("Title", "Ferns")), screen(set("Title", "Mosses")));
+  expect(clash?.text).toBe(screen(set("Title", "Mosses")));
+  expect(clash?.clashes).toEqual([{ label: expect.any(String), tag: "x-set", of: "words" }]);
+  // One changed a set the base had, the other another set: both stand.
+  const had = screen(set("Title", "Ferns") + set("Price", "€10"));
+  expect(
+    mergePage(
+      had,
+      screen(set("Title", "Ferns for shade") + set("Price", "€10")),
+      screen(set("Price", "€12") + set("Title", "Ferns")),
+    )?.text,
+  ).toBe(screen(set("Price", "€12") + set("Title", "Ferns for shade")));
+});

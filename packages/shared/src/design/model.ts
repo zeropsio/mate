@@ -33,6 +33,11 @@ export interface LiveScreen extends Box {
   /** The service it runs on and the page's path: never an address, which changes. */
   readonly service: string;
   readonly path: string;
+  /**
+   * A page of another site it shows instead (`https://stripe.com/pricing`), as its address line
+   * was last given; `service` and `path` are empty then. Null: a page of the app.
+   */
+  readonly url: string | null;
   readonly title: string | null;
   /**
    * The screen it was built from (`home.html`): it stands to the right of that screen, which it is
