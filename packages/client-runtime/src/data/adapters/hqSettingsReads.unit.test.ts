@@ -102,6 +102,57 @@ it("AD3: HQ's refusal of the organization's activity to a person it does not let
   }
 });
 
+/** Resolves once no screen demands the setting. */
+const letGo = (store: AccountStore, link: LinkKey) =>
+  new Promise<void>((resolve) => {
+    const check = () => {
+      if (streamOf(store.state(), link).demanded) return;
+      stop();
+      resolve();
+    };
+    const stop = store.subscribe(check);
+    check();
+  });
+
+// witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | if (held.underWay) → if (false)
+it("AD-TAKE-OVER: A read under way that a page's stand-in lets go of is taken over by the page that asks for it next: HQ is asked once and its answer stands; breaks: a page drawn after its stand-in asks HQ for the same tasks and follow settings twice", async () => {
+  const store = makeAccountStore(AtomRegistry.make());
+  const started = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<[]>();
+  const landed = Promise.withResolvers<void>();
+  let asked = 0;
+  const reads = makeSettingsReads(store);
+  const key = { orgId: "org", appId: "app" };
+  const spec = {
+    family: "hqAppTasks" as const,
+    id: settingId(key),
+    link: settingLink("hqAppTasks", key),
+    scope: settingScope("hqAppTasks", key),
+    read: (): Promise<[]> => {
+      asked++;
+      started.resolve();
+      return answer.promise;
+    },
+  } as const;
+  store.subscribe(() => {
+    if (store.state().facts.get(`hqAppTasks:${spec.id}`)?.content.kind === "value")
+      landed.resolve();
+  });
+  try {
+    const standIn = reads.demand(spec);
+    await started.promise;
+    standIn();
+    const page = reads.demand(spec);
+    answer.resolve([]);
+    await landed.promise;
+    expect(asked).toBe(1);
+    page();
+  } finally {
+    reads.close();
+    store.close();
+  }
+});
+
 // witness: packages/client-runtime/src/data/adapters/hqSettingsReads.ts | try: spec.read, catch: credentialFailure → try: () => spec.read(new AbortController().signal), catch: credentialFailure
 it("AD119: Releasing the last HQ detail demand cancels its outstanding read", async () => {
   const store = makeAccountStore(AtomRegistry.make());
@@ -125,6 +176,7 @@ it("AD119: Releasing the last HQ detail demand cancels its outstanding read", as
     first();
     expect(signal.aborted).toBe(false);
     last();
+    await letGo(store, spec.link);
     expect(signal.aborted).toBe(true);
   } finally {
     reads.close();
@@ -199,6 +251,7 @@ it("AD-GITHUB-LEAVES: The organization's GitHub apps are read with the page's ow
     const signal = await asked.promise;
     expect(signal?.aborted).toBe(false);
     release();
+    await letGo(store, settingLink("hqGithub", { orgId: "org" }));
     expect(signal?.aborted).toBe(true);
   } finally {
     settings.close();

@@ -98,10 +98,15 @@ interface Reading {
   again: boolean;
   /** Reads started, the last one's number: the revision its value commits with. */
   started: number;
+  /** HQ's answer is on its way. */
+  underWay: boolean;
   wake?: () => void;
   supervisor?: LinkSupervisor;
   fiber?: Fiber.Fiber<never>;
 }
+
+/** A page takes a read over from its stand-in: one under way is cancelled only after this long. */
+const TAKE_OVER_MS = 100;
 
 export function makeSettingsReads(store: AccountStore) {
   let closed = false;
@@ -144,6 +149,7 @@ export function makeSettingsReads(store: AccountStore) {
         count: 1,
         again: !current(spec as SettingRead<Family>),
         started: committed(spec),
+        underWay: false,
       };
       made.fiber = Effect.runFork(
         Effect.scoped(
@@ -169,9 +175,11 @@ export function makeSettingsReads(store: AccountStore) {
                       made.again = false;
                       const number = ++made.started;
                       const version = spec.version?.() ?? null;
+                      made.underWay = true;
                       const answer = yield* Effect.result(
                         Effect.tryPromise({ try: spec.read, catch: credentialFailure }),
                       );
+                      made.underWay = false;
                       if (closed || readings.get(key) !== made) return yield* Effect.never;
                       if (streamOf(store.state(), spec.scope).generation !== generation) {
                         yield* Queue.take(changes);
@@ -236,9 +244,14 @@ export function makeSettingsReads(store: AccountStore) {
       released = true;
       const held = readings.get(key);
       if (held === undefined || --held.count > 0) return;
-      readings.delete(key);
-      if (held.supervisor) Effect.runSync(held.supervisor.release);
-      if (held.fiber) Effect.runFork(Fiber.interrupt(held.fiber));
+      const end = () => {
+        if (held.count > 0 || readings.get(key) !== held) return;
+        readings.delete(key);
+        if (held.supervisor) Effect.runSync(held.supervisor.release);
+        if (held.fiber) Effect.runFork(Fiber.interrupt(held.fiber));
+      };
+      if (held.underWay) Effect.runFork(Effect.delay(Effect.sync(end), TAKE_OVER_MS));
+      else end();
     };
   };
 
