@@ -127,11 +127,22 @@ it("AD72: HQ's stream opened while the app loads is handed only to the client ho
   expect(stranger.heard).toEqual([]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | openingBySession(address, session, [NAVIGATION_SCOPE], names) → openingBySession(address, session, [], names)
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | [NAVIGATION_SCOPE, ...(appId === null ? [] : [appDetailScope(appId)])], → [...(appId === null ? [] : [appDetailScope(appId)])],
 it("AD-NAV-AHEAD: HQ's stream opened while the app loads asks for its organization's navigation in its address, and says so to the client that takes it; breaks: HQ's first answer, its slowest, waits for the app's code before it is even asked", () => {
   const held = openedAhead();
   expect(new URL(held.asked().url).searchParams.getAll("scope")).toEqual(['{"kind":"navigation"}']);
   expect(held.stream.take(SESSION, client().on)?.navigationAsked).toBe(true);
+});
+
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | ...(appId === null ? {} : { detailAsked: appId }), → ...{},
+it("AD-DETAIL-AHEAD: Where the address opens a remembered Mate, HQ's stream opened while the app loads asks its application's detail beside the navigation, and says which to the client that takes it; breaks: an opened conversation keeps its words out of sight until the app's code asked HQ for its changes' cards", () => {
+  const { host, asked } = page();
+  const stream = makeHqStreamAhead(ADDRESS, SESSION, host, null, "v12");
+  expect(new URL(asked().url).searchParams.getAll("scope")).toEqual([
+    '{"kind":"navigation"}',
+    '{"kind":"app-detail","appId":"v12"}',
+  ]);
+  expect(stream.take(SESSION, client().on)?.detailAsked).toBe("v12");
 });
 
 // witness: packages/client-runtime/src/zerops/hq/structureSocket.ts | protocols: ["mate-hq", session], → protocols: ["mate-hq"],
@@ -182,7 +193,7 @@ it("AD-DOOR-AHEAD: The session HQ's door answered while the app loads goes once 
   expect([other.socket.closed, other.ended]).toEqual([true, [SESSION]]);
 });
 
-// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | makeHqStreamAhead(address, kept ?? answer.session, host) → makeHqStreamAhead(address, answer.session, host)
+// witness: packages/client-runtime/src/data/adapters/hqStreamAhead.ts | makeHqStreamAhead(address, kept ?? answer.session, host, null, appId) → makeHqStreamAhead(address, answer.session, host, null, appId)
 it("AD-DOOR-KEPT: A door that opens an organization whose session the browser keeps gives the socket opened with that session, and its own is ended; breaks: a link to a person's other organization opens HQ's connection twice", async () => {
   const back = doorAhead((orgId) => (orgId === "v4" ? "v20" : null));
   back.answer(DOOR);

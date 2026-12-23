@@ -2230,7 +2230,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/hq.ts | if (opened.navigationAsked === true) { → if (opened.navigationAsked !== true) {
+// witness: packages/client-runtime/src/data/adapters/hq.ts | if (opened.navigationAsked === true) yield* askedAsItOpened(nav); → if (opened.navigationAsked !== true) yield* askedAsItOpened(nav);
 it.effect(
   "AD-NAV-ASKED: A socket that asked HQ for the navigation as it opened has what HQ answered before it was taken read, and the navigation is not asked again; breaks: a reload's navigation, asked ahead, is dropped and asked again, HQ reading the person twice and sending its largest answer twice",
   () =>
@@ -2262,6 +2262,52 @@ it.effect(
       ).toEqual([]);
       link.stop();
       yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | yield* askedAsItOpened(detailOf(scope)!); → void scope;
+it.effect(
+  "AD-DETAIL-ASKED: A socket that asked HQ for an application's detail as it opened has it read before any screen wants it, not asked again when one does, and let go when none did in ten seconds; breaks: an opened conversation's changes wait for a second ask, or a page that never draws them follows them for good",
+  () =>
+    Effect.gen(function* () {
+      const run = (held: boolean) =>
+        Effect.gen(function* () {
+          const store = makeAccountStore(AtomRegistry.make());
+          const fixture = hqFixtureWire();
+          const wire: HqWire = {
+            ...fixture.wire,
+            open: (socketCreated) =>
+              Effect.gen(function* () {
+                const segment = yield* fixture.wire.open(socketCreated);
+                yield* fixture.send(draftFrame([DRAFT_CHANGE]));
+                yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+                return {
+                  ...segment,
+                  navigationAsked: true as const,
+                  detailAsked: APPLICATION_DETAIL.appId,
+                };
+              }),
+          };
+          const link = hqNavigationLink({ orgId: "org", wire, store });
+          const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
+          const fiber = yield* Effect.forkChild(supervisor.run);
+          yield* settle;
+          expect(draftsOf(store)).toHaveLength(1);
+          if (held) link.demandDetail({ family: "hqAppDetail", ownerId: APPLICATION_DETAIL.appId });
+          yield* TestClock.adjust(10_000);
+          yield* settle;
+          const asks = fixture.sent.flatMap(({ request }) =>
+            (request.type === "subscribe" || request.type === "unsubscribe") &&
+            JSON.stringify(request).includes("app-detail")
+              ? [request.type]
+              : [],
+          );
+          link.stop();
+          yield* Fiber.interrupt(fiber);
+          return asks;
+        });
+      expect(yield* run(true)).toEqual([]);
+      expect(yield* run(false)).toEqual(["unsubscribe"]);
     }),
 );
 

@@ -143,7 +143,8 @@ export function makeHqWire(
           (held) => Effect.sync(() => held.close()),
         );
         yield* socketCreated;
-        if (socket.navigationAsked === true) openTiming.asked("hq");
+        if (socket.navigationAsked === true)
+          openTiming.asked("hq", socket.detailAsked === undefined ? 1 : 2);
         yield* Deferred.await(opened);
         yield* listenForWireWake(wakes, () => {
           Queue.failCauseUnsafe(
@@ -160,6 +161,7 @@ export function makeHqWire(
               socket.send(encodeRequest(request));
             }),
           ...(socket.navigationAsked === true ? { navigationAsked: true as const } : {}),
+          ...(socket.detailAsked === undefined ? {} : { detailAsked: socket.detailAsked }),
         };
       }),
   };

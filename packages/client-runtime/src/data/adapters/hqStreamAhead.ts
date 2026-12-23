@@ -25,6 +25,11 @@
  * that its own does not (`addressAhead`). The app then shows that organization
  * (`apps/web/src/zerops/openingAhead.ts`, `addressHolder`).
  *
+ * Where the address opens a Mate the last visit remembered, the socket's address asks its
+ * application's detail too, which its conversation draws its changes' cards from: the reader is told
+ * so (`HqSocket.detailAsked`) and asks it no more. Asked only once the menu names the application,
+ * its answer kept the words out of sight for 0.2 s on average, up to 0.8 (2026-12-23).
+ *
  * The same opening asks the ticket of the Mate a reload of a conversation opens, with the same
  * session, and opens that Mate's socket at the address the app's attempt will dial
  * (`mateTicketAhead.ts`).
@@ -47,19 +52,21 @@ import {
 } from "../../zerops/accountScope.ts";
 import type { AddressNames } from "../../zerops/hq/addressNames.ts";
 import {
+  appDetailScope,
   hearStructureSocket,
   NAVIGATION_SCOPE,
   openingBySession,
   type StructureSocketHandlers,
 } from "../../zerops/hq/structureSocket.ts";
 import { endIssuedSession } from "./issuedSessions.ts";
-import { openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.ts";
+import { aheadMate, openMateTicketAhead, releaseMateTicketAhead } from "./mateTicketAhead.ts";
 
 /** A socket as HQ's client holds one. */
 interface StreamSocket {
   readonly send: (data: string) => void;
   readonly close: () => void;
   readonly navigationAsked: true;
+  readonly detailAsked?: string;
 }
 
 /** What HQ's door answers (`POST /api/door`, mate-hq `spec/sign-in.md`). */
@@ -199,6 +206,8 @@ function openStream(
   session: string,
   host: StreamAheadHost,
   names: AddressNames | null,
+  /** The application whose detail the page draws from. */
+  appId: string | null,
 ) {
   let elsewhere = false;
   let sayElsewhere = () => {};
@@ -210,7 +219,12 @@ function openStream(
     else event(listener);
   };
   let lost = false;
-  const { url, protocols } = openingBySession(address, session, [NAVIGATION_SCOPE], names);
+  const { url, protocols } = openingBySession(
+    address,
+    session,
+    [NAVIGATION_SCOPE, ...(appId === null ? [] : [appDetailScope(appId)])],
+    names,
+  );
   const socket = host.openSocket(url, protocols);
   hearStructureSocket(socket, {
     open: () => tell((on) => on.open()),
@@ -246,6 +260,7 @@ function openStream(
         },
         close: () => socket.close(),
         navigationAsked: true,
+        ...(appId === null ? {} : { detailAsked: appId }),
       };
     },
   };
@@ -257,8 +272,9 @@ export function makeHqStreamAhead(
   session: string,
   host: StreamAheadHost,
   names: AddressNames | null = null,
+  appId: string | null = null,
 ): HqKeptStreamAhead {
-  const stream = openStream(address, session, host, names);
+  const stream = openStream(address, session, host, names, appId);
   let taken = false;
   const release = () => {
     if (taken) return;
@@ -294,6 +310,7 @@ export function makeHqDoorAhead(
     /** The session the browser keeps for that organization, which its client holds ahead of any. */
     readonly keptSession: (orgId: string) => string | null;
   },
+  appId: string | null = null,
 ): HqStreamAhead {
   let stream: HqStreamAhead | null = null;
   let answered: DoorAhead | null = null;
@@ -317,7 +334,7 @@ export function makeHqDoorAhead(
     if (given) return end();
     const kept = host.keptSession(answer.orgId);
     if (kept !== null) end();
-    stream = makeHqStreamAhead(address, kept ?? answer.session, host);
+    stream = makeHqStreamAhead(address, kept ?? answer.session, host, null, appId);
     host.setTimeout(release, UNTAKEN_MS);
   });
   return {
@@ -427,6 +444,7 @@ export function openHqStreamAhead(
     openSocket: (url, protocols) => new WebSocket(url, protocols),
     setTimeout: (run, ms) => setTimeout(run, ms),
   };
+  const appId = aheadMate(storage, opening.pathname, userId)?.appId ?? null;
   const askTicket = (held: { readonly orgId: string; readonly session: string }) =>
     openMateTicketAhead(
       address,
@@ -450,7 +468,7 @@ export function openHqStreamAhead(
   const kept = orgId === null ? null : keptHqSession(storage, address, userId, orgId, Date.now());
   if (orgId !== null && kept !== null) {
     askTicket({ orgId, session: kept });
-    const stream = makeHqStreamAhead(address, kept, host, names);
+    const stream = makeHqStreamAhead(address, kept, host, names, appId);
     page.__mateHqStreamAhead = {
       address,
       userId,
@@ -485,12 +503,17 @@ export function openHqStreamAhead(
     );
   const keptSession = (holder: string) =>
     keptHqSession(storage, address, userId, holder, Date.now());
-  const stream = makeHqDoorAhead(address, door, {
-    ...host,
-    keptSession,
-    endSession: (session) =>
-      endIssuedSession({ url: `${address}/api/session`, method: "DELETE", token: session }),
-  });
+  const stream = makeHqDoorAhead(
+    address,
+    door,
+    {
+      ...host,
+      keptSession,
+      endSession: (session) =>
+        endIssuedSession({ url: `${address}/api/session`, method: "DELETE", token: session }),
+    },
+    appId,
+  );
   const mine: OpenedAhead = {
     address,
     userId,

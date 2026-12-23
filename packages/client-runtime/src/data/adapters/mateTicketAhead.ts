@@ -55,26 +55,44 @@ const MATE_PATH = /^\/mate\/([^/]+)\/?$/u;
 const CONVERSATION_PATH = /^\/([^/]+)\/[^/]+\/?$/u;
 const IDENTITIES_KEY = "mate:identities:v1";
 
+/** A Mate as the last visit remembered it: its project and its application. */
+type Remembered = { readonly projectId?: unknown; readonly groupId?: unknown } | undefined;
+
+const nameOf = (value: unknown): string | null =>
+  typeof value === "string" && value !== "" ? value : null;
+
 /**
  * The project whose Mate the page at `pathname` opens: the Mate's page names it, a conversation's
  * page names its environment, which the Mates the account's last visit remembered name the project
- * of. `null` for any other page, or an environment nothing remembered.
+ * of. `null` for any other page, or an environment nothing remembered. With it the application the
+ * Mate works in, where the last visit remembered one.
  */
-export function aheadMateProject(
+export function aheadMate(
   storage: Pick<Storage, "getItem">,
   pathname: string,
   userId: string,
-): string | null {
+): { readonly projectId: string; readonly appId: string | null } | null {
   try {
     const mate = MATE_PATH.exec(pathname)?.[1];
-    if (mate !== undefined) return mate === "new" ? null : decodeURIComponent(mate);
+    if (mate === "new") return null;
     const environmentId = CONVERSATION_PATH.exec(pathname)?.[1];
-    if (environmentId === undefined) return null;
-    const remembered = JSON.parse(
-      storage.getItem(`mate:account:${encodeURIComponent(userId)}:${IDENTITIES_KEY}`) ?? "null",
-    ) as Record<string, { projectId?: unknown } | undefined> | null;
-    const projectId = remembered?.[decodeURIComponent(environmentId)]?.projectId;
-    return typeof projectId === "string" && projectId !== "" ? projectId : null;
+    if (mate === undefined && environmentId === undefined) return null;
+    let memory: Record<string, Remembered> = {};
+    try {
+      memory = (JSON.parse(
+        storage.getItem(`mate:account:${encodeURIComponent(userId)}:${IDENTITIES_KEY}`) ?? "null",
+      ) ?? {}) as Record<string, Remembered>;
+    } catch {
+      // Unreadable, it names nothing: a Mate's own page still names its project.
+    }
+    if (mate !== undefined) {
+      const projectId = decodeURIComponent(mate);
+      const row = Object.values(memory).find((one) => one?.projectId === projectId);
+      return { projectId, appId: nameOf(row?.groupId) };
+    }
+    const row = memory[decodeURIComponent(environmentId!)];
+    const projectId = nameOf(row?.projectId);
+    return projectId === null ? null : { projectId, appId: nameOf(row?.groupId) };
   } catch {
     return null;
   }
@@ -116,8 +134,8 @@ export function makeMateTicketAhead(
   held: { readonly userId: string; readonly orgId: string; readonly session: string },
   host: TicketAheadHost,
 ): AskedAhead | null {
-  const projectId = aheadMateProject(host.storage, host.pathname, held.userId);
-  if (projectId === null) return null;
+  const projectId = aheadMate(host.storage, host.pathname, held.userId)?.projectId;
+  if (projectId === undefined) return null;
   const asking = new AbortController();
   let opened: { readonly url: string; readonly made: WebSocket; readonly madeAtMs: number } | null =
     null;

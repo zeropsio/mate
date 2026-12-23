@@ -119,6 +119,7 @@ import {
   type HqNavigationMateTask,
 } from "@t3tools/shared/hqStream";
 import {
+  appDetailScope,
   NAVIGATION_SCOPE,
   openingBySession,
   openingByTicket,
@@ -1608,6 +1609,8 @@ export interface HqSocket {
    * subscription a fresh account makes, which its reader then makes no more.
    */
   readonly navigationAsked?: true;
+  /** The application whose detail the socket asked the same way: its reader asks it no more. */
+  readonly detailAsked?: string;
 }
 
 /** Opens `url`, offering `protocols`, and tells `on` what the socket says. */
@@ -1616,6 +1619,12 @@ export type OpenHqSocket = (
   protocols: Array<string>,
   on: StructureSocketHandlers,
 ) => HqSocket;
+
+/** What a socket opened ahead asked in its address, for the one opened in its place. */
+const askedScopes = (socket: HqSocket | null): ReadonlyArray<string> => [
+  NAVIGATION_SCOPE,
+  ...(socket?.detailAsked === undefined ? [] : [appDetailScope(socket.detailAsked)]),
+];
 
 /** The code a browser gives a connection that never opened. */
 const NEVER_OPENED_CLOSE = 1006;
@@ -2578,7 +2587,7 @@ export function makeHqApi(input: {
         },
       });
       /** The way left when an opening by session never opened: a network may refuse the protocol list. */
-      const byTicket = async (scopes: ReadonlyArray<string>) => {
+      const byTicket = async (scopes: () => ReadonlyArray<string>) => {
         const { ticket } = await json<{ readonly ticket: string }>(
           await authorized("/api/stream-ticket", { method: "POST", signal: closed.signal }),
         );
@@ -2586,14 +2595,14 @@ export function makeHqApi(input: {
         const held = session ?? enter();
         const token = await held;
         closed.signal.throwIfAborted();
-        const { url, protocols } = openingByTicket(origin, ticket, scopes);
+        const { url, protocols } = openingByTicket(origin, ticket, scopes());
         socket = input.openSocket(
           url,
           protocols,
           heard(held, token, () => on.close(NEVER_OPENED_CLOSE)),
         );
       };
-      const insteadByTicket = (scopes: ReadonlyArray<string>) => () => {
+      const insteadByTicket = (scopes: () => ReadonlyArray<string>) => () => {
         if (closed.signal.aborted) return;
         byTicket(scopes).catch(() => {
           if (!closed.signal.aborted) on.close(NEVER_OPENED_CLOSE);
@@ -2607,7 +2616,14 @@ export function makeHqApi(input: {
           const token = await held;
           // Another session's, or one that lost its connection, is not taken, and this open makes its own.
           if (held !== null && token !== null && !signal.aborted)
-            socket = ahead.take(token, heard(held, token, insteadByTicket([NAVIGATION_SCOPE])));
+            socket = ahead.take(
+              token,
+              heard(
+                held,
+                token,
+                insteadByTicket(() => askedScopes(socket)),
+              ),
+            );
         } finally {
           // Nobody else asks for it: with no session kept, the account changed or the door
           // failing, it is closed now, not left signed in and unowned until it gives up.
@@ -2615,7 +2631,7 @@ export function makeHqApi(input: {
         }
         signal.throwIfAborted();
       }
-      const navigationAsked = socket !== null;
+      const askedAhead = socket;
       if (socket === null) {
         const held = session ?? restore() ?? enter();
         const token = await held;
@@ -2623,7 +2639,15 @@ export function makeHqApi(input: {
         if (!unproven.has(held)) await renewIfDue(token);
         signal.throwIfAborted();
         const { url, protocols } = openingBySession(origin, token);
-        socket = input.openSocket(url, protocols, heard(held, token, insteadByTicket([])));
+        socket = input.openSocket(
+          url,
+          protocols,
+          heard(
+            held,
+            token,
+            insteadByTicket(() => []),
+          ),
+        );
       }
       return {
         send: (data) => socket?.send(data),
@@ -2631,7 +2655,8 @@ export function makeHqApi(input: {
           closed.abort();
           socket?.close();
         },
-        ...(navigationAsked ? { navigationAsked: true as const } : {}),
+        ...(askedAhead === null ? {} : { navigationAsked: true as const }),
+        ...(askedAhead?.detailAsked === undefined ? {} : { detailAsked: askedAhead.detailAsked }),
       };
     },
     createBirth: async (birth) =>

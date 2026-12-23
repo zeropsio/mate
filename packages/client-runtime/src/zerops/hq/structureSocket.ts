@@ -36,6 +36,10 @@ const HQ_WIRE_GENERATION = 14;
 /** The scope of the organization's navigation, as an address names it. */
 export const NAVIGATION_SCOPE = JSON.stringify({ kind: "navigation" });
 
+/** The scope of an application's detail, as an address names it. */
+export const appDetailScope = (appId: string): string =>
+  JSON.stringify({ kind: "app-detail", appId });
+
 /** Without it, HQ sends every message as text. */
 const unpacks = typeof DecompressionStream === "function";
 

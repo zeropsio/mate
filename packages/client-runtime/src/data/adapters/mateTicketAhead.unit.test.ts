@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { aheadMateProject, makeMateTicketAhead, type TicketAheadHost } from "./mateTicketAhead.ts";
+import { aheadMate, makeMateTicketAhead, type TicketAheadHost } from "./mateTicketAhead.ts";
 
 const ADDRESS = "https://v1.test";
 const NOW = Date.parse("2026-01-01T00:00:00Z");
@@ -18,17 +18,28 @@ const signedIn: Pick<Storage, "getItem"> = {
       "mate:account:v3:hq-sessions.v1": JSON.stringify({
         [`v4:hq:${ADDRESS}`]: { token: SESSION, expiresAtEpochMs: NOW + 3_600_000 },
       }),
-      "mate:account:v3:mate:identities:v1": JSON.stringify({ v6: { projectId: "v5" } }),
+      "mate:account:v3:mate:identities:v1": JSON.stringify({
+        v6: { projectId: "v5", groupId: "v15" },
+        v16: { projectId: "v17" },
+      }),
     })[key] ?? null,
 };
 
-// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | const projectId = remembered?.[decodeURIComponent(environmentId)]?.projectId; → const projectId = environmentId;
-it("AD-AHEADMATE: a reload names the Mate it opens from its address: a Mate's page by its project, a conversation by the remembered Mate of its environment, anything else none", () => {
+// witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | const projectId = nameOf(row?.projectId); → const projectId = environmentId!;
+it("AD-AHEADMATE: a reload names the Mate it opens from its address: a Mate's page by its project, a conversation by the remembered Mate of its environment, each with the application it was remembered in, anything else none", () => {
   expect(
-    ["/mate/v7", "/mate/new/v8", "/v6/v9", "/v10/v9", "/settings/general", "/"].map((path) =>
-      aheadMateProject(signedIn, path, "v3"),
+    ["/mate/v7", "/mate/v5", "/mate/new/v8", "/v6/v9", "/v16/v9", "/v10/v9", "/"].map((path) =>
+      aheadMate(signedIn, path, "v3"),
     ),
-  ).toEqual(["v7", null, "v5", null, null, null]);
+  ).toEqual([
+    { projectId: "v7", appId: null },
+    { projectId: "v5", appId: "v15" },
+    null,
+    { projectId: "v5", appId: "v15" },
+    { projectId: "v17", appId: null },
+    null,
+    null,
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/adapters/mateTicketAhead.ts | if (taken || asked !== projectId || session !== held.session) return null; → if (taken) return null;

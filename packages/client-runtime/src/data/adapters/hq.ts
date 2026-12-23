@@ -136,7 +136,15 @@ interface HqSegment {
   readonly send: (request: HqStreamRequest) => Effect.Effect<void>;
   /** The socket asked for the navigation itself as it opened (`HqSocket.navigationAsked`). */
   readonly navigationAsked?: true;
+  /** The application whose detail it asked the same way (`HqSocket.detailAsked`). */
+  readonly detailAsked?: string;
 }
+
+/**
+ * How long the link itself holds the detail its socket asked as it opened, until the screen that
+ * draws it does: past it a page that never did lets it go.
+ */
+const DETAIL_ASKED_HOLD_MS = 10_000;
 
 /** HQ's transport behind the adapter, or a fixture. */
 export interface HqWire {
@@ -1402,13 +1410,27 @@ export function hqNavigationLink(options: {
             unended.clear();
             for (const scopeKey of fenced.keys()) fenced.set(scopeKey, "unasked");
             fencedPosition.clear();
-            // A socket that asked for the navigation as it opened: it is this attempt's, as if
-            // subscribed here, before anything HQ answered it is read.
-            if (opened.navigationAsked === true) {
-              yield* register(nav);
-              asked.add(hqScopeKey(nav.wire));
-              if (fenced.has(hqScopeKey(nav.wire))) fenced.set(hqScopeKey(nav.wire), 0);
-              asking(hqScopeKey(nav.wire));
+            // What a socket asked for as it opened is this attempt's, as if subscribed here, before
+            // anything HQ answered it is read.
+            const askedAhead = new Set<string>();
+            const askedAsItOpened = (registered: Registered) =>
+              Effect.gen(function* () {
+                const scopeKey = hqScopeKey(registered.wire);
+                askedAhead.add(scopeKey);
+                yield* register(registered);
+                asked.add(scopeKey);
+                if (fenced.has(scopeKey)) fenced.set(scopeKey, 0);
+                asking(scopeKey);
+              });
+            if (opened.navigationAsked === true) yield* askedAsItOpened(nav);
+            if (opened.detailAsked !== undefined) {
+              const scope = hqAppDetailScope(orgId, opened.detailAsked);
+              const release = demands.hold(scope);
+              yield* Effect.addFinalizer(() => Effect.sync(release));
+              yield* Effect.forkScoped(
+                Effect.andThen(Effect.sleep(DETAIL_ASKED_HOLD_MS), Effect.sync(release)),
+              );
+              yield* askedAsItOpened(detailOf(scope)!);
             }
             const reading = yield* Effect.forkScoped(
               Stream.runForEachArray(opened.messages, onMessages),
@@ -1422,7 +1444,7 @@ export function hqNavigationLink(options: {
                   registered.wire.kind !== "discussion" &&
                   registered.wire.kind !== "app-work" &&
                   registered.wire.kind !== "mate-computers" &&
-                  !(registered === nav && opened.navigationAsked === true) &&
+                  !askedAhead.has(hqScopeKey(registered.wire)) &&
                   phase !== "refused" &&
                   phase !== "recovering"
                 );
