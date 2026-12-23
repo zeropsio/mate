@@ -38,6 +38,13 @@ export const SIBLING_COLUMN_MIN_WIDTH = 360;
  * minimum). A person may still drag it out to the sibling's minimum.
  */
 const SIBLING_COLUMN_OPENING_WIDTH = 485;
+/**
+ * A maximized panel that keeps its sibling beside it takes the rest of the row, so what is dragged
+ * and remembered is the sibling's width: the row growing (the menu closed) gives the panel the room.
+ */
+const SIBLING_BESIDE_WIDTH_STORAGE_KEY = "t3code:sibling-beside-width";
+const SIBLING_BESIDE_DEFAULT_WIDTH = 416;
+const PANEL_BESIDE_MIN_WIDTH = 560;
 
 /** The width a panel nobody has resized opens at, in a row of `rowWidth`. */
 export function openingPanelWidth(preferred: number, rowWidth: number | undefined): number {
@@ -67,6 +74,8 @@ export function getPreviewPanelMaxWidth(viewportWidth: number, containerWidth?: 
 export function PreviewPanelShell(props: {
   mode: PreviewPanelMode;
   maximized?: boolean;
+  /** Maximized, the panel leaves its sibling its own width beside it instead of hiding it. */
+  siblingBeside?: boolean;
   /**
    * Overrides the localStorage key used to persist the panel width. Callers
    * embedding this shell for a different surface (e.g. the pull requests
@@ -84,7 +93,9 @@ export function PreviewPanelShell(props: {
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Only inline non-maximized mode applies `width`/`maxWidth`; skip the
   // container measurement (and its re-renders) everywhere else.
-  const { maxWidth, rowWidth } = useClampedMaxWidth(hostRef, isInline && !props.maximized);
+  const beside = isInline && props.maximized === true && props.siblingBeside === true;
+  const sized = isInline && (!props.maximized || beside);
+  const { maxWidth, rowWidth } = useClampedMaxWidth(hostRef, sized);
   usePanelGlide(hostRef, isInline && !props.maximized);
   const { width, handlers } = useResizableWidth({
     storageKey: props.widthStorageKey ?? PREVIEW_PANEL_WIDTH_STORAGE_KEY,
@@ -93,6 +104,13 @@ export function PreviewPanelShell(props: {
     maxWidth,
     edge: "left",
   });
+  const sibling = useResizableWidth({
+    storageKey: SIBLING_BESIDE_WIDTH_STORAGE_KEY,
+    defaultWidth: SIBLING_BESIDE_DEFAULT_WIDTH,
+    minWidth: SIBLING_COLUMN_MIN_WIDTH,
+    maxWidth: Math.max(SIBLING_COLUMN_MIN_WIDTH, (rowWidth ?? Infinity) - PANEL_BESIDE_MIN_WIDTH),
+    edge: "right",
+  });
 
   return (
     <div
@@ -100,17 +118,19 @@ export function PreviewPanelShell(props: {
       className={cn(
         "relative flex h-full min-h-0 min-w-0 max-w-full flex-col self-stretch bg-background",
         isInline
-          ? props.maximized
+          ? !sized
             ? "flex-1 border-l border-border"
             : "shrink-0 border-l border-border"
           : "w-full",
       )}
-      style={isInline && !props.maximized ? { width: `${width}px` } : undefined}
+      style={
+        sized ? { width: beside ? `calc(100% - ${sibling.width}px)` : `${width}px` } : undefined
+      }
       data-preview-panel-mode={props.mode}
       inert={props.inert}
       data-preview-panel-maximized={props.maximized ? "true" : "false"}
     >
-      {isInline && !props.maximized ? <RightPanelResizeHandle handlers={handlers} /> : null}
+      {sized ? <RightPanelResizeHandle handlers={beside ? sibling.handlers : handlers} /> : null}
       {props.children}
     </div>
   );

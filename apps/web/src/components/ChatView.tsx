@@ -180,7 +180,6 @@ import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressOn } from "./express/useExpressOn";
 import { useDesignTabs } from "./zerops/designs/panel/useDesignTabs";
-import { DESIGN_CHAT_BESIDE } from "./zerops/designs/panel/designRoom";
 import { whenShown } from "../zerops/browserSignals";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
@@ -1231,6 +1230,8 @@ function ConversationView(props: ChatViewProps) {
   const canMaximizeRightPanel = rightPanelOpen && !shouldUseRightPanelSheet;
   const rightPanelMaximized =
     canMaximizeRightPanel && maximizedRightPanelThreadKey === routeThreadKey;
+  // A design is drawn with the Mate: the conversation stays beside its canvas.
+  const chatMaximizedAway = rightPanelMaximized && activeRightPanelSurface?.kind !== "design";
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUseRightPanelSheet;
 
   const existingOpenTerminalThreadKeys = useMemo(() => {
@@ -5679,6 +5680,7 @@ function ConversationView(props: ChatViewProps) {
           ) : null
         }
         maximized={rightPanelMaximized}
+        siblingBeside={!chatMaximizedAway}
         surfaces={rightPanelState.surfaces}
         activeSurfaceId={activeRightPanelSurface?.id ?? null}
         pendingSurfaceIds={pendingFileSurfaceIds}
@@ -5746,13 +5748,9 @@ function ConversationView(props: ChatViewProps) {
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          rightPanelMaximized
-            ? activeRightPanelSurface?.kind === "design"
-              ? DESIGN_CHAT_BESIDE
-              : "w-0 flex-none"
-            : "flex-1",
+          chatMaximizedAway ? "w-0 flex-none" : "flex-1",
         )}
-        data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
+        data-chat-column-maximized-away={chatMaximizedAway ? "true" : "false"}
       >
         {/* Top bar */}
         <WorkspacePageHeader
