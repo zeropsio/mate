@@ -6,7 +6,6 @@
 import type { DesignText } from "@t3tools/shared/design/model";
 import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
 import { designFileKind } from "@t3tools/shared/design/format";
-import { readMateFace } from "@t3tools/shared/mateFaces";
 import {
   ChevronRightIcon,
   ComponentIcon,
@@ -17,7 +16,6 @@ import {
 } from "lucide-react";
 import {
   createContext,
-  memo,
   use,
   useEffect,
   useLayoutEffect,
@@ -33,10 +31,6 @@ import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
-import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { watchPainted } from "~/components/chat/wordsLanding";
-import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 
@@ -55,13 +49,12 @@ import {
   laySheets,
   sheetsOf,
   turnDesigns,
-  writtenSoFar,
   type DesignSheets,
   type TurnDesign,
 } from "./turnDesigns.logic";
 import { namedHover } from "../versions/namedInReply";
 import { useDesignDoor } from "../people/useDesignDoor";
-import { TurnAppServiceContext, useTurnThread, type TurnThread } from "./turnThread";
+import { TurnAppServiceContext, type TurnThread } from "./turnThread";
 import { followUpsOf, type FollowUp } from "./turnFollowUps.logic";
 import { tellShownPages } from "./shownPages";
 import { pointingContext } from "../panel/designPointing";
@@ -93,8 +86,6 @@ export function TurnDesigns(props: {
   readonly threadRef: TurnThread;
   readonly wrote: ReadonlyArray<string>;
   readonly looked: ReadonlyArray<string>;
-  /** The paths a call is writing this moment: their screens are marked as being written. */
-  readonly writing?: ReadonlyArray<string>;
   /** What the server saw the turn's agent draw, however it wrote it (`OutcomeModel.drew`). */
   readonly drew?: ReadonlyArray<DrawnFile>;
   /**
@@ -109,51 +100,10 @@ export function TurnDesigns(props: {
   return <TurnDesignRows {...props} />;
 }
 
-/** A step of the working card, as `writtenSoFar` reads it. */
-type WorkingStep = Parameters<typeof writtenSoFar>[0][number];
-
-/**
- * The working card's one row of screens: every screen the turn has written so far, each once in
- * the order first written, the one being written now marked. It stands at the card's foot, where
- * the reply's row takes its place as the turn ends; a write adds a tile to it, never a row.
- */
-export const WorkingDesigns = memo(function WorkingDesigns(props: {
-  readonly steps: ReadonlyArray<WorkingStep>;
-  /** What the server saw the run's agent draw so far, however it wrote it. */
-  readonly drew?: ReadonlyArray<DrawnFile>;
-}) {
-  const thread = useTurnThread();
-  const on = useDesignOn();
-  // Its steps are built anew on every event of the run: the row draws again only when what it
-  // shows changed.
-  const so = writtenSoFar(props.steps);
-  const [shown, setShown] = useState(so);
-  if (!samePaths(shown.wrote, so.wrote) || !samePaths(shown.writing, so.writing)) setShown(so);
-  const drawn = on && thread !== null && touchesDesigns(shown.wrote, NO_PATHS, props.drew);
-  if (!drawn || thread === null) return null;
-  return (
-    <div className="pt-3 pb-1 empty:hidden" data-working-designs="">
-      <TurnDesigns
-        looked={NO_PATHS}
-        threadRef={thread}
-        writing={shown.writing}
-        wrote={shown.wrote}
-        {...(props.drew === undefined ? {} : { drew: props.drew })}
-      />
-    </div>
-  );
-});
-
-const NO_PATHS: ReadonlyArray<string> = [];
-
-const samePaths = (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
-  left.length === right.length && left.every((path, index) => path === right[index]);
-
 function TurnDesignRows(props: {
   readonly threadRef: TurnThread;
   readonly wrote: ReadonlyArray<string>;
   readonly looked: ReadonlyArray<string>;
-  readonly writing?: ReadonlyArray<string>;
   readonly drew?: ReadonlyArray<DrawnFile>;
   readonly followUps?: ReadonlyArray<string>;
   readonly turnKey?: string;
@@ -169,10 +119,9 @@ function TurnDesignRows(props: {
             designs: known,
             wrote: props.wrote,
             looked: props.looked,
-            ...(props.writing === undefined ? {} : { writing: props.writing }),
             ...(props.drew === undefined ? {} : { drew: props.drew }),
           }),
-    [known, props.looked, props.wrote, props.writing, props.drew],
+    [known, props.looked, props.wrote, props.drew],
   );
   if (designs.length === 0) return null;
   return (
@@ -187,7 +136,6 @@ function TurnDesignRows(props: {
           key={design.path}
           threadRef={props.threadRef}
           turnKey={props.turnKey}
-          working={props.writing !== undefined}
         />
       ))}
     </div>
@@ -199,15 +147,12 @@ function DesignRow({
   threadRef,
   followUps,
   guide,
-  working,
   turnKey,
 }: {
   readonly design: TurnDesign;
   readonly threadRef: TurnThread;
   readonly followUps: boolean;
   readonly guide: string | null;
-  /** Its turn is still at work: the hands on its pages show, and nothing is offered next. */
-  readonly working: boolean;
   readonly turnKey: string | undefined;
 }) {
   const given = use(GivenDesignsContext);
@@ -223,21 +168,9 @@ function DesignRow({
   useEffect(() => {
     if (turnKey !== undefined && shown !== null) tellShownPages(turnKey, design.path, shown);
   }, [design.path, shown, turnKey]);
-  const live = given?.hands?.[design.path] ?? source?.hands;
-  const hands = useMemo(
-    () =>
-      !working || live === undefined
-        ? NO_HANDS
-        : live.flatMap((hand) =>
-            hand.screen === null
-              ? []
-              : [{ id: hand.id, name: hand.name, face: hand.face, screen: hand.screen }],
-          ),
-    [live, working],
-  );
   // Only the person using this Mate asks it for more, from the composer they send it with.
   const next =
-    !followUps || working || door.kind !== "use"
+    !followUps || door.kind !== "use"
       ? NO_FOLLOW_UPS
       : followUpsOf({ design, files, service }).map((follow) => ({
           kind: follow.kind,
@@ -258,12 +191,9 @@ function DesignRow({
       assets={source?.assets ?? NO_ASSETS}
       files={files}
       followUps={next}
-      hands={hands}
       library={source?.library}
       name={design.name}
-      path={design.path}
-      pages={working ? undefined : design.screens.length}
-      working={working}
+      pages={design.screens.length}
       onMark={(file) =>
         namedHover
           .getState()
@@ -274,7 +204,6 @@ function DesignRow({
         useDesignReveal.getState().show({ design: design.path, file, lines: null });
       }}
       sheets={sheets}
-      writing={design.writing}
     />
   );
 }
@@ -284,46 +213,7 @@ const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
 type ShownFollowUp = Pick<FollowUp, "kind" | "label"> & { readonly onPress: () => void };
 const NO_FOLLOW_UPS: ReadonlyArray<ShownFollowUp> = [];
 const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
-const NO_HANDS: ReadonlyArray<SheetHand> = [];
 const NONE_DRAWN: ReadonlySet<string> = new Set();
-/** Where a design's working row stood as last painted, by design: its top in its list, and its sheets. */
-const stoodAt = new Map<string, Stood>();
-/** When a design's working row went, by design: its reply's row takes its place if it follows at once. */
-const wentAt = new Map<string, number>();
-/** A reply's row takes a working row's place only when it follows it at once, in ms. */
-const HANDED_OVER_MS = 400;
-/** The longest a reply's row is on its way to its place, whatever the card does, in ms. */
-const HAND_OVER_MOST_MS = 1200;
-/** How long a reply's row eases the rest of its way, in ms. */
-const HAND_OVER_EASE_MS = 240;
-
-interface Stood {
-  /** Its top in its list's own terms (`listOf`), px. */
-  readonly top: number;
-  /** The pages it showed as sheets. */
-  readonly files: ReadonlySet<string>;
-}
-
-/** Where the working row of `path` stood, if it went just now: its reply takes its place. */
-function handedOver(path: string): Stood | null {
-  const went = wentAt.get(path);
-  const stood = stoodAt.get(path);
-  return went === undefined || stood === undefined || performance.now() - went > HANDED_OVER_MS
-    ? null
-    : stood;
-}
-
-/** The conversation's list a row of the turn stands in: what scrolls with every row in it. */
-function listOf(element: HTMLElement): HTMLElement | null {
-  return element.closest<HTMLElement>("[data-timeline-root]")?.parentElement?.parentElement ?? null;
-}
-
-/** A strong ease-out over `HAND_OVER_EASE_MS`, from 0 to 1, at `elapsed` ms. */
-function handOverEase(elapsed: number): number {
-  const t = Math.min(1, Math.max(0, elapsed / HAND_OVER_EASE_MS));
-  return 1 - (1 - t) ** 3;
-}
-
 /** A hand on a page while its turn works: whose face stands by the page's name. */
 export interface SheetHand {
   readonly id: string;
@@ -338,25 +228,17 @@ export interface SheetHand {
  * What a reply shows of one design: the pages its turn touched as sheets on the reply's own
  * ground, as they stand, in the canvas's order and at one scale (`laySheets`), each under its
  * picture's name; a press shows the page on the canvas. Under them one quiet line: the design's
- * name, the components the turn wrote, what it wrote that is gone, and what comes next. The row is
- * as tall while it is read, drawn and done, with one page as with twenty.
+ * name, the components the turn wrote, what it wrote that is gone, and what comes next. They are
+ * as large as the window lets them be with the answer's first line and this line in it together.
  */
 export function DesignSheetsView(props: {
   readonly name: string;
-  /** The design's folder: what ties a turn's working row to its reply's as the turn ends. */
-  readonly path?: string | undefined;
   readonly sheets: DesignSheets;
   /**
-   * How many pages the ended turn touched, which its row's height is said by before the design is
-   * read (`laySheets`); absent while the turn works, and where that is not known before.
+   * How many pages the turn touched, which its row's height is said by before the design is read
+   * (`laySheets`); absent where that is not known before.
    */
   readonly pages?: number | undefined;
-  /** Its turn is still at work: a page stands once there is something of it to show. */
-  readonly working?: boolean;
-  /** The pages being written this moment: a light passes over them. */
-  readonly writing?: ReadonlyArray<string>;
-  /** Who is on which page while the turn works. */
-  readonly hands?: ReadonlyArray<SheetHand>;
   /** The design's files as they stand; empty while they are read. */
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, { readonly url: string }>;
@@ -377,11 +259,21 @@ export function DesignSheetsView(props: {
   const assetUrl = useMemo(() => assetUrlOf(props.assets), [props.assets]);
   const library = useMemo(() => composeLibraryOf(props.library), [props.library]);
   const stage = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState<number | null>(null);
+  // The room its sheets have: the column's width, and of the window's height what the answer's
+  // words over them and its own line under them leave (`roomUnderWords`), read as it is first laid.
+  const [room, setRoom] = useState<{ readonly width: number; readonly height: number } | null>(
+    null,
+  );
   useLayoutEffect(() => {
     const element = stage.current;
     if (element === null) return;
-    const measure = () => setRoom(element.clientWidth);
+    const measure = () =>
+      setRoom((before) => {
+        const width = element.clientWidth;
+        return before?.width === width
+          ? before
+          : { width, height: before?.height ?? roomUnderWords(element) };
+      });
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -390,26 +282,20 @@ export function DesignSheetsView(props: {
   }, []);
   // Before the design is read a reply holds the room its pages will take, were they desktop
   // pages: one come back to never grows under the reader for want of a picture.
-  // While the turn works a page stands as a sheet only once there is something of it to show:
-  // it has a first piece, and its picture has drawn. Until then its picture is drawn out of
-  // sight, and the working card's own line says who is on which page.
-  const working = props.working === true;
   const [drawn, setDrawn] = useState<ReadonlySet<string>>(NONE_DRAWN);
-  // An ended turn's pages are there as its reply is drawn; one that reaches it later (a subagent
-  // still drawing after its turn's words) comes as a page at work does, once it has drawn.
+  // A turn's pages are there as its reply is drawn; one that reaches it later (a subagent still
+  // drawing after its turn's words) stands once it has a first piece and its picture has drawn,
+  // drawn out of sight until then.
   const [first, setFirst] = useState<ReadonlySet<string> | null>(null);
-  if (first === null && !working && files.size > 0)
-    setFirst(new Set(sheets.sheets.map((sheet) => sheet.file)));
+  if (first === null && files.size > 0) setFirst(new Set(sheets.sheets.map((sheet) => sheet.file)));
   const waiting = useMemo(
     () =>
       new Set(
         sheets.sheets
-          .filter(
-            (sheet) => !drawn.has(sheet.file) && (working || first?.has(sheet.file) === false),
-          )
+          .filter((sheet) => !drawn.has(sheet.file) && first?.has(sheet.file) === false)
           .map((sheet) => sheet.file),
       ),
-    [drawn, first, sheets.sheets, working],
+    [drawn, first, sheets.sheets],
   );
   const coming = useMemo(
     () =>
@@ -424,7 +310,9 @@ export function DesignSheetsView(props: {
   );
   const laid = useMemo(
     () =>
-      room === null ? null : laySheets(files.size === 0 ? (props.pages ?? 0) : standing, room),
+      room === null
+        ? null
+        : laySheets(files.size === 0 ? (props.pages ?? 0) : standing, room.width, room.height),
     [files.size, props.pages, room, standing],
   );
   const onDrawn = (file: string) =>
@@ -438,127 +326,10 @@ export function DesignSheetsView(props: {
   const height = laid?.height ?? 0;
   const [heightBefore, setHeightBefore] = useState(height);
   if (heightBefore !== height) setHeightBefore(height);
-  // The turn's end: the pages that stood under the working card are the reply's. The working row
-  // says where they stood as last painted and which; the reply's row, mounted the same moment with
-  // the same pictures (`keptFrames`), starts there and goes once to its place, the words coming in
-  // above it. Its sheets that stood are not drawn in again.
-  const root = useRef<HTMLDivElement>(null);
-  const { path } = props;
-  const [handed] = useState(() => (working || path === undefined ? null : handedOver(path)));
-  useLayoutEffect(() => {
-    const element = root.current;
-    if (element === null || path === undefined || !working) return;
-    const undo = watchPainted(element, () => {
-      const list = listOf(element);
-      if (list === null) return;
-      stoodAt.set(path, {
-        top: element.getBoundingClientRect().top - list.getBoundingClientRect().top,
-        files: new Set(
-          [...element.querySelectorAll<HTMLElement>("[data-sheet]")].flatMap(
-            (sheet) => sheet.dataset.sheet ?? [],
-          ),
-        ),
-      });
-    });
-    return () => {
-      undo();
-      wentAt.set(path, performance.now());
-    };
-  }, [path, working]);
-  useLayoutEffect(() => {
-    const element = root.current;
-    if (element === null || path === undefined || handed === null) return;
-    wentAt.delete(path);
-    stoodAt.delete(path);
-    const list = listOf(element);
-    if (
-      list === null ||
-      prefersReducedMotion() ||
-      typeof requestAnimationFrame !== "function" ||
-      typeof ResizeObserver === "undefined"
-    )
-      return;
-    // Where its row stands, in the list's own terms: what scrolls moves both.
-    const placeOf = () =>
-      element.getBoundingClientRect().top - applied - list.getBoundingClientRect().top;
-    const stood = handed.top;
-    let applied = 0;
-    // Its place over where they stood: they go up with it, the rest of the way eased.
-    let rose: { readonly by: number; readonly at: number } | null = null;
-    // Its place under where they stood once nothing over it moves: they go down to it, eased.
-    let fell: number | null = null;
-    let frame = 0;
-    let tick = 0;
-    const began = performance.now();
-    const mark = document.createElement("span");
-    mark.style.cssText = "position:absolute;width:0;height:1px;visibility:hidden";
-    element.append(mark);
-    // The answer's words over it in its card: they come in where they have room, over the sheets.
-    const words =
-      element
-        .closest("[data-answer-report]")
-        ?.parentElement?.querySelector<HTMLElement>(":scope > [data-answer-words]") ?? null;
-    const stop = () => {
-      cancelAnimationFrame(frame);
-      laidOut.disconnect();
-      mark.remove();
-      element.style.translate = "";
-      if (words !== null) words.style.clipPath = "";
-    };
-    const step = () => {
-      const now = performance.now();
-      const place = placeOf();
-      let off: number;
-      if (place <= stood) {
-        // Its place rises as the card over it eases shut, at the card's own pace: never timed
-        // against it (a glide of its own dipped 3 to 16 px, running ahead of the card or behind).
-        rose ??= { by: stood - place, at: now };
-        off = Math.min(rose.by * (1 - handOverEase(now - rose.at)), stood - place);
-      } else if (
-        fell === null &&
-        list.querySelector("[data-folding], [data-room-easing]") !== null
-      ) {
-        // Held where they stood while what is over it still moves: it may yet rise past them.
-        off = stood - place;
-      } else {
-        fell ??= now;
-        off = (stood - place) * (1 - handOverEase(now - fell));
-      }
-      applied = Math.abs(off) < 0.5 ? 0 : off;
-      if ((applied === 0 && (rose !== null || fell !== null)) || now - began > HAND_OVER_MOST_MS) {
-        stop();
-        return;
-      }
-      element.style.translate = `0 ${String(applied)}px`;
-      // Held over their place while a long answer came at once under a long history, the sheets
-      // would stand on its last lines: what of the words is under the sheets' top is not drawn
-      // yet, and comes in as the room opens (kept, they lay across the pages for 7 frames).
-      if (words === null) return;
-      const under =
-        words.getBoundingClientRect().bottom - list.getBoundingClientRect().top - (place + applied);
-      words.style.clipPath = under > 0 ? `inset(0 0 ${String(under)}px 0)` : "";
-    };
-    // Its place is read once the frame is laid out, after the card's step: read before it, the row
-    // ran a step ahead and fell back that step. A mark resized each frame brings that reading (a
-    // `ResizeObserver` hears after every frame callback and before the paint).
-    const laidOut = new ResizeObserver(step);
-    laidOut.observe(mark);
-    const next = () => {
-      tick += 1;
-      mark.style.height = tick % 2 === 0 ? "1px" : "2px";
-      frame = requestAnimationFrame(next);
-    };
-    frame = requestAnimationFrame(next);
-    return stop;
-  }, [handed, path]);
   const follows = props.followUps ?? NO_FOLLOW_UPS;
   const last = laid?.lines.at(-1)?.sheets.at(-1)?.file;
   return (
-    <div
-      className="@container relative flex min-w-0 flex-col gap-2.5"
-      data-turn-design=""
-      ref={root}
-    >
+    <div className="@container relative flex min-w-0 flex-col gap-2.5" data-turn-design="">
       {coming.map((sheet) => (
         <span
           aria-hidden="true"
@@ -603,9 +374,6 @@ export function DesignSheetsView(props: {
                   const text = files.get(sheet.file)?.text;
                   const { title } = sheet;
                   const Device = sheet.pair === "tablet" ? TabletIcon : SmartphoneIcon;
-                  const writing = props.writing?.includes(sheet.file) === true;
-                  const hand = props.hands?.find((each) => each.screen === sheet.file);
-                  const face = hand === undefined ? undefined : readMateFace(hand.face);
                   // Past two lines the last sheet stands for the rest: it opens the design.
                   const rest = sheet.file === last ? laid.more : 0;
                   const picture = (
@@ -618,15 +386,12 @@ export function DesignSheetsView(props: {
                       rest={rest}
                       text={text}
                       title={title}
-                      writing={writing}
+                      writing={false}
                     />
                   );
                   return (
                     <span
-                      className={cn(
-                        "flex flex-none flex-col gap-1.5",
-                        handed?.files.has(sheet.file) === true ? null : "animate-zerops-appear",
-                      )}
+                      className="flex flex-none flex-col gap-1.5"
                       data-sheet={sheet.file}
                       key={sheet.file}
                       style={{ width: sheet.room }}
@@ -640,7 +405,7 @@ export function DesignSheetsView(props: {
                             aria-label={
                               rest > 0
                                 ? `${String(rest + 1)} more pages: open ${props.name}`
-                                : `${title}${writing ? ", being drawn" : ""}: show it on the canvas`
+                                : `${title}: show it on the canvas`
                             }
                             className="min-w-0 flex-1"
                             onBlur={() => props.onMark?.(null)}
@@ -657,21 +422,6 @@ export function DesignSheetsView(props: {
                         )}
                       </span>
                       <span className="flex h-5 min-w-0 items-center gap-1">
-                        {hand === undefined ? null : (
-                          <Tooltip>
-                            <TooltipTrigger
-                              render={<span className="flex flex-none animate-zerops-appear" />}
-                            >
-                              <MateFace
-                                shape={face?.shape}
-                                size={16}
-                                state="working"
-                                tint={face?.tint ?? "sky"}
-                              />
-                            </TooltipTrigger>
-                            <TooltipPopup>{hand.name} is drawing it</TooltipPopup>
-                          </Tooltip>
-                        )}
                         {/* A desktop page's phone page is named as that page, under its device's sign:
                             the canvas's own words for the pair. */}
                         {sheet.pair === null || rest > 0 ? null : (
@@ -771,11 +521,43 @@ export function DesignSheetsView(props: {
 }
 
 /**
+ * What stands in the window with a reply's sheets besides its answer's words, in px: the person's
+ * message and the card's head over them (114), the words' own edges (22), the sheets' names (26),
+ * the design's line with its gap (34), the card's foot and the list's (30), and the list's fade at
+ * the top and some air (64).
+ */
+const AROUND_SHEETS = 290;
+
+/**
+ * How high a reply's sheets may stand so that the person's message, the card's head, the answer's
+ * words and the reply's last line are in the window together: the conversation's height down to
+ * the composer, less the words over them and what stands around them (`AROUND_SHEETS`). Read once,
+ * as the reply is first laid: a reply never changes shape under its reader because the window or
+ * the composer did.
+ */
+function roomUnderWords(element: HTMLElement): number {
+  let scroller: HTMLElement | null = element.parentElement;
+  while (scroller !== null && !/auto|scroll/u.test(getComputedStyle(scroller).overflowY))
+    scroller = scroller.parentElement;
+  const words =
+    element
+      .closest("[data-answer-report]")
+      ?.parentElement?.querySelector<HTMLElement>(":scope > [data-answer-words]") ?? null;
+  const top = scroller?.getBoundingClientRect().top ?? 0;
+  const composer = document.querySelector<HTMLElement>('[data-chat-composer-overlay="true"]');
+  const bottom =
+    composer?.getBoundingClientRect().top ??
+    scroller?.getBoundingClientRect().bottom ??
+    window.innerHeight;
+  return bottom - top - (words?.getBoundingClientRect().height ?? 0) - AROUND_SHEETS;
+}
+
+/**
  * A sheet's picture in its frame: the page as it stands, the kit's waiting ground until it has
  * drawn (a picture on its way, never an empty page), a light passing over it while it is written,
  * and the count of the pages it stands for where it is the last of many.
  */
-function SheetPicture(props: {
+export function SheetPicture(props: {
   readonly text: string | undefined;
   readonly title: string;
   readonly cut: boolean;

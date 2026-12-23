@@ -1,4 +1,5 @@
 import { DesignFileLink } from "../zerops/designs/app/DesignFileLink";
+import { StepDrawn } from "../zerops/designs/app/StepDrawn";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   FilePenLineIcon,
@@ -349,6 +350,7 @@ export function StepBubble({
         </div>
       ) : null}
       <StepPictures step={step} />
+      <StepDrawn step={step} />
       {disclosure.open && outputs.length > 0 ? (
         <div
           className={cn("grid gap-2 pt-2", rises(disclosure.made))}

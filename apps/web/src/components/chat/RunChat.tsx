@@ -57,7 +57,8 @@ import { QuickCallsBubble } from "./RunCallBubbles";
 import { ItemRows, itemLine } from "./RunItemLine";
 import { Separator } from "../ui/separator";
 import { LiveSlot } from "./RunLiveSlot";
-import { WorkingDesigns } from "../zerops/designs/app/TurnDesigns";
+import { StepPagesContext } from "../zerops/designs/app/StepDrawn";
+import { NO_STEP_PAGES, sameStepPages, stepPages } from "../zerops/designs/app/stepPages.logic";
 import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
 import { bubbleHeights, cardHeightOf, rowByKey, rowTops } from "./runSlotGeometry";
@@ -198,8 +199,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   // Whether its turn's answer is on its way, as last drawn (`liveHeightOf`).
   const answeringRef = useRef(row.answering);
   answeringRef.current = row.answering;
-  // How tall the pages its run drew stood under it as last painted (`WorkingDesigns`), 0 with none.
-  const pagesUnderRef = useRef(0);
   // Whether the person reads the work this moment — something in it they
   // opened: a run settling then stays open.
   const readingRef = useRef(false);
@@ -259,11 +258,10 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       swapsRef.current = head !== null && wordsStoodUnder(head);
     }
     endedRef.current = turnOver;
-    // Pages it drew leave for the reply in the same commit, which takes the slot's room with them.
     cardEasesRef.current =
       watchedRef.current &&
       !ctx.syncing &&
-      (!turnOver || (!swapsRef.current && pagesUnderRef.current === 0)) &&
+      (!turnOver || !swapsRef.current) &&
       !foldShutsRef.current;
   });
   // Its turn ends under the person's eyes: the list holds its head where it stood as last painted,
@@ -288,13 +286,7 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       paintedScrollRef.current = scroll === null ? null : scrollTopAsPainted(scroll);
       const head = root.querySelector<HTMLElement>(":scope > [data-run-head]");
       if (head !== null) headStood(head, head.getBoundingClientRect().top);
-      pagesUnderRef.current = pagesUnder(root);
-      liveHeightRef.current = liveHeightOf(
-        root,
-        slotRef.current,
-        answeringRef.current,
-        pagesUnderRef.current,
-      );
+      liveHeightRef.current = liveHeightOf(root, slotRef.current, answeringRef.current);
       standingLogRef.current = readStandingLog(root);
     });
   }, [live]);
@@ -372,18 +364,6 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
           : [item.key],
       ),
     [model.record],
-  );
-  // Every step of the run, the live ones last: the calls that wrote its screens.
-  const designSteps = useMemo(
-    () =>
-      [...row.items, ...model.live].flatMap((item) =>
-        item.kind !== "step"
-          ? []
-          : item.parts === undefined
-            ? [item.step]
-            : item.parts.map((part) => part.step),
-      ),
-    [row.items, model.live],
   );
   const slotRef = useRef<HTMLDivElement>(null);
   // What goes live enters the slot one after another (`usePace`).
@@ -636,6 +616,32 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       : { at: Math.min(passedBefore + 1, passingOf), of: passingOf };
   const logged =
     lone !== undefined && !burstBase?.has(lone.item.key) ? entered.slice(0, -1) : entered;
+  // Which of its steps holds each page its run draws (`stepPages`): the lines its log shows, and
+  // what its working row holds. While it goes on, and as it folds; once it has ended the reply
+  // has the pages.
+  const drawing = slotted || settling || fold === "folding";
+  const pagesNow = useMemo(() => {
+    if (!drawing) return NO_STEP_PAGES;
+    const inLog = new Set<string>();
+    const landed = logged.flatMap(({ item }) => {
+      if (item.kind !== "step") return [];
+      const steps = item.parts === undefined ? [item] : item.parts;
+      for (const each of steps) inLog.add(each.key);
+      return steps.map((each) => each.step);
+    });
+    const now = [...row.items, ...model.live].flatMap((item) =>
+      item.kind !== "step"
+        ? []
+        : (item.parts === undefined ? [item] : item.parts).flatMap((each) =>
+            inLog.has(each.key) ? [] : [each.step],
+          ),
+    );
+    return stepPages(landed, now);
+  }, [drawing, logged, row.items, model.live]);
+  // Its steps are built anew on its every event: the same pages are the same reading.
+  const [stepPagesHeld, setStepPagesHeld] = useState(pagesNow);
+  if (stepPagesHeld !== pagesNow && !sameStepPages(stepPagesHeld, pagesNow))
+    setStepPagesHeld(pagesNow);
   const lines = above || !folded ? chatLines(logged, undone, burst !== null, lineCache) : [];
   // The scroll mounts with its first line, so its box is there from its
   // first frame for what keeps it at its foot.
@@ -767,112 +773,105 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
     // keeps one gap for them all. Its words wear its tint (`--mate-tint`). Keyed, so the scroll
     // the person watched is the one that folds away.
     <CarriedOpenContext value={carriedOpen}>
-      <ResultPicturesContext value={resultPictures}>
-        <div
-          ref={rootRef}
-          // While the run goes on, once the record holds its height, the history and the working row
-          // share it, so the card's outer box stands still: a row that grows takes its room from
-          // the history, never from the page; on a short page the row alone can pass the cap, and
-          // the card holds it whole (`--run-slot-room`, run-card.css). Holding an older height
-          // while its edge travels to a taller one (`runRoom`), the history stands as laid out.
-          className="@container/chat min-w-0 data-run-live:flex data-run-live:max-h-[max(min(560px,60svh),var(--run-slot-room,0px))] data-run-live:flex-col [&[data-run-live]>[data-run-above]]:flex [&[data-run-live]>[data-run-above]]:min-h-0 [&[data-run-live]>[data-run-above]]:flex-initial [&[data-run-live]>[data-run-above]]:flex-col [&[data-run-live]>[data-run-above]>[data-run-scroll]]:min-h-0 [&[data-run-live]>[data-run-above]>[data-run-scroll]]:flex-initial [&[data-run-live]>[data-run-slot]]:flex-none [&[data-run-live][data-room-easing]>[data-run-above]]:shrink-0"
-          data-run-chat
-          data-run-fold={settled ? fold : undefined}
-          // The shared height holds through the settle's fold: dropped in the
-          // commit the fold measures, the history jumped to its own height first.
-          data-run-live={slotted || settling || fold === "folding" ? "" : undefined}
-          style={
-            {
-              "--mate-tint": `var(--zerops-mate-tint-${ctx.speaker.tint})`,
-            } as CSSProperties
-          }
-        >
-          {/* The card's head: the same line in every state, its words changed in place as the
+      <StepPagesContext value={stepPagesHeld}>
+        <ResultPicturesContext value={resultPictures}>
+          <div
+            ref={rootRef}
+            // While the run goes on, once the record holds its height, the history and the working row
+            // share it, so the card's outer box stands still: a row that grows takes its room from
+            // the history, never from the page; on a short page the row alone can pass the cap, and
+            // the card holds it whole (`--run-slot-room`, run-card.css). Holding an older height
+            // while its edge travels to a taller one (`runRoom`), the history stands as laid out.
+            className="@container/chat min-w-0 data-run-live:flex data-run-live:max-h-[max(min(560px,60svh),var(--run-slot-room,0px))] data-run-live:flex-col [&[data-run-live]>[data-run-above]]:flex [&[data-run-live]>[data-run-above]]:min-h-0 [&[data-run-live]>[data-run-above]]:flex-initial [&[data-run-live]>[data-run-above]]:flex-col [&[data-run-live]>[data-run-above]>[data-run-scroll]]:min-h-0 [&[data-run-live]>[data-run-above]>[data-run-scroll]]:flex-initial [&[data-run-live]>[data-run-slot]]:flex-none [&[data-run-live][data-room-easing]>[data-run-above]]:shrink-0"
+            data-run-chat
+            data-run-fold={settled ? fold : undefined}
+            // The shared height holds through the settle's fold: dropped in the
+            // commit the fold measures, the history jumped to its own height first.
+            data-run-live={slotted || settling || fold === "folding" ? "" : undefined}
+            style={
+              {
+                "--mate-tint": `var(--zerops-mate-tint-${ctx.speaker.tint})`,
+              } as CSSProperties
+            }
+          >
+            {/* The card's head: the same line in every state, its words changed in place as the
               run settles — it never moves, and the work folds under it. */}
-          {row.status === null ? null : (
-            <NowLine
-              key="head"
-              answering={row.answering}
-              head={{
-                steps: row.chatItems.length,
-                toggle: headToggle,
-                ...(row.drafts === undefined ? {} : { drafts: row.drafts }),
-              }}
-              now={row.live ? now : null}
-              outcome={settled ? outcome : null}
-              // Only once it ended: a card that came in live drew "Working" from nothing beside
-              // its standing clock, a blink as the card arrived.
-              settledHere={watchedLive && settled && motionAllowed}
-              status={row.status}
-            />
-          )}
-          {row.woke === undefined ? null : (
-            <RunWokeQuote key="woke" live={row.live} woke={row.woke} />
-          )}
-          {settled && folded ? (
-            <JoinedLines
-              key="joined"
-              answered={row.answering}
-              joined={row.joined}
-              mate={ctx.speaker.name}
-            />
-          ) : null}
-          {above && scroll !== null ? (
-            <div
-              key="above"
-              ref={aboveRef}
-              // The log's first row stands 14 px under the head's line; over the working row, its
-              // scroll ends 12 px over the hairline that parts them (`LiveSlot`). Settling, it folds
-              // shut into the line, the newest lines the last to go under a soft edge
-              // (`foldAway`), its room over the work with it.
-              className={cn(
-                "mt-2.5 [&:not([hidden]):has(+[data-run-slot]:not([hidden]))]:pb-1",
-                fold === "folding" &&
-                  "mt-0 flex flex-col justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,currentColor_24px)] *:flex-none",
-              )}
-              data-run-above=""
-              hidden={row.live && liveFolded}
-              style={row.live && liveFolded ? { display: "none" } : undefined}
-              data-folding={fold === "folding" ? "" : undefined}
-            >
-              {scroll}
-            </div>
-          ) : null}
-          {row.status === null || settled ? null : (
-            <LiveSlot
-              key="slot"
-              folded={liveFolded}
-              ref={slotRef}
-              items={model.record}
-              live={model.live}
-              filler={model.filler}
-              now={now}
-              answering={row.answering}
-              burst={passing}
-              slot={slot}
-              status={row.status}
-              undone={undone}
-              motionRef={motionRef}
-            />
-          )}
-          {/* A run come back to: the log 14 px under its head, in its own box, so the height it
+            {row.status === null ? null : (
+              <NowLine
+                key="head"
+                answering={row.answering}
+                head={{
+                  steps: row.chatItems.length,
+                  toggle: headToggle,
+                  ...(row.drafts === undefined ? {} : { drafts: row.drafts }),
+                }}
+                now={row.live ? now : null}
+                outcome={settled ? outcome : null}
+                // Only once it ended: a card that came in live drew "Working" from nothing beside
+                // its standing clock, a blink as the card arrived.
+                settledHere={watchedLive && settled && motionAllowed}
+                status={row.status}
+              />
+            )}
+            {row.woke === undefined ? null : (
+              <RunWokeQuote key="woke" live={row.live} woke={row.woke} />
+            )}
+            {settled && folded ? (
+              <JoinedLines
+                key="joined"
+                answered={row.answering}
+                joined={row.joined}
+                mate={ctx.speaker.name}
+              />
+            ) : null}
+            {above && scroll !== null ? (
+              <div
+                key="above"
+                ref={aboveRef}
+                // The log's first row stands 14 px under the head's line; over the working row, its
+                // scroll ends 12 px over the hairline that parts them (`LiveSlot`). Settling, it folds
+                // shut into the line, the newest lines the last to go under a soft edge
+                // (`foldAway`), its room over the work with it.
+                className={cn(
+                  "mt-2.5 [&:not([hidden]):has(+[data-run-slot]:not([hidden]))]:pb-1",
+                  fold === "folding" &&
+                    "mt-0 flex flex-col justify-end overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,currentColor_24px)] *:flex-none",
+                )}
+                data-run-above=""
+                hidden={row.live && liveFolded}
+                style={row.live && liveFolded ? { display: "none" } : undefined}
+                data-folding={fold === "folding" ? "" : undefined}
+              >
+                {scroll}
+              </div>
+            ) : null}
+            {row.status === null || settled ? null : (
+              <LiveSlot
+                key="slot"
+                folded={liveFolded}
+                ref={slotRef}
+                items={model.record}
+                live={model.live}
+                filler={model.filler}
+                now={now}
+                answering={row.answering}
+                burst={passing}
+                slot={slot}
+                status={row.status}
+                undone={undone}
+                motionRef={motionRef}
+              />
+            )}
+            {/* A run come back to: the log 14 px under its head, in its own box, so the height it
               eases to is the height it keeps. */}
-          <div key="below" ref={feedRef} className="flow-root not-empty:mt-2.5">
-            {above ? null : (scroll ?? unreadLine)}
+            <div key="below" ref={feedRef} className="flow-root not-empty:mt-2.5">
+              {above ? null : (scroll ?? unreadLine)}
+            </div>
+            {/* A landing is drawn in a commit of its own, its row the same: read before that one too. */}
+            <AsPainted key="painted" of={row} and={landing} />
           </div>
-          {/* A landing is drawn in a commit of its own, its row the same: read before that one too. */}
-          <AsPainted key="painted" of={row} and={landing} />
-        </div>
-        {/* The pages of the Mate's designs the run has drawn so far, under the card's own box and
-            never in it: the card's height, its hold and its ease are its work's alone, and as the
-            turn ends the pages leave at once for the reply, which lands where they stood. */}
-        {row.status === null || settled ? null : (
-          <WorkingDesigns
-            steps={designSteps}
-            {...(row.drew === undefined ? {} : { drew: row.drew })}
-          />
-        )}
-      </ResultPicturesContext>
+        </ResultPicturesContext>
+      </StepPagesContext>
     </CarriedOpenContext>
   );
 }
@@ -998,13 +997,8 @@ function liveHeightOf(
   root: HTMLElement,
   slot: HTMLElement | null,
   answering: boolean,
-  pages: number,
 ): number | null {
-  const whole = cardHeightOf(root);
-  // The pages its run drew stand under it in its row (`pagesUnder`) and are the reply's as the
-  // turn ends: their room goes with them, so the reply lands where they stood. Left in, the card
-  // held a hole as high as its pages and the reply came in under it.
-  const height = whole === null ? whole : whole - pages;
+  const height = cardHeightOf(root);
   if (!answering || height === null || slot === null || typeof getComputedStyle !== "function")
     return height;
   // The words that become the answer stand at the slot's foot (`slotRows`), and the answer lands
@@ -1016,36 +1010,21 @@ function liveHeightOf(
     : null;
   // The list's row it stands in, as `cardHeightOf` measures it.
   const row = root.closest<HTMLElement>("[data-timeline-root]")?.parentElement ?? root;
-  // From the words down everything goes, the pages' room with it: taken off the whole.
-  if (words !== null && whole !== null) {
+  if (words !== null) {
     return (
-      whole -
+      height -
       (row.getBoundingClientRect().bottom - (words.getBoundingClientRect().top - ANSWER_WORDS_DROP))
     );
   }
   // Something else standing there as the answer came with the run's end — a thought, a call — lands
   // in the history, and its room is the fold's to close: taken off, a short card had nothing left
   // to fold, and its rows went in one frame over an empty box easing shut.
-  // Unless pages it drew stand under it: the reply that takes them comes in at once, its words in
-  // the call's room, over the pages (kept, the words came in lower and lay across the pages).
-  if (slot.dataset.runNow === "items" && pages === 0) return height;
+  if (slot.dataset.runNow === "items") return height;
   return (
     height -
     slot.getBoundingClientRect().height -
     parseFloat(getComputedStyle(slot).marginTop || "0")
   );
-}
-
-/**
- * How tall the pages a live card's run drew stand under it in its row (`WorkingDesigns`), 0 with
- * none: as its turn ends they are the reply's, which comes in where they and the slot stood.
- */
-function pagesUnder(root: HTMLElement): number {
-  const pages =
-    typeof root.parentElement?.querySelector === "function"
-      ? root.parentElement.querySelector<HTMLElement>(":scope > [data-working-designs]")
-      : null;
-  return pages === null ? 0 : pages.getBoundingClientRect().height;
 }
 
 /** How far an answer's words stand under its ground's top (its body's `pt-2`, `MateProse`). */

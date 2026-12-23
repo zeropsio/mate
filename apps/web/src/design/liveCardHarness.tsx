@@ -47,6 +47,10 @@
  *   `?ends=stopped` ends any run by the person's Stop instead, with no answer;
  * - `?pictures` a settled check in the browser keeps its picture, as a real one does;
  * - `?speed=<x>` plays faster or slower, `?at=<s>` starts that far in;
+ * - `?script=design` a turn that draws in the Mate's design, at a real turn's length: thoughts
+ *   between, reads, a page written several times, looks in the browser, the answer streaming
+ *   (`liveDesign.fixtures` says its `?pages`, `?by` and `?then`); `?beside=<px>` the design open
+ *   beside the conversation, which then stands that wide;
  * - `?theme=dark`; `?provider=claudeAgent` reads no call stale by timing.
  *
  * `window.__liveHarness.restart()` plays it again from the start,
@@ -115,6 +119,14 @@ import { harnessRunCards } from "~/components/chat/__fixtures__/runCards";
 import { GivenRunCards } from "~/components/chat/useEngineCardPaging";
 import "../index.css";
 import { harnessAppearance } from "./harnessPage";
+import { drawingRun } from "./liveDesign.fixtures";
+import { CHECKOUT_PATH as DESIGN_PATH } from "./designs.screens.fixtures";
+import { GivenDesignsProvider } from "~/components/zerops/designs/app/TurnDesigns";
+import { DesignPanelView } from "~/components/zerops/designs/panel/DesignPanelView";
+import { DrawnDesign } from "~/components/zerops/designs/panel/DrawnDesign";
+import type { DesignSource } from "~/components/zerops/designs/source";
+import { noAssets } from "./canvas.fixtures";
+import { NOW } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
 const SPEED = Number(params.get("speed") ?? 1);
@@ -252,6 +264,14 @@ type Item =
       readonly words: string;
     }
   | {
+      /** Waiting on its subagents, who write what no call of its own names. */
+      readonly id: string;
+      readonly kind: "helpers";
+      readonly start: number;
+      readonly end: number;
+      readonly words: string;
+    }
+  | {
       /** A background job reporting at `start` that it failed: `of` the command that sent it. */
       readonly id: string;
       readonly kind: "job";
@@ -305,6 +325,10 @@ interface Run {
   /** Its open calls are the engine's live calls, as a Mate's engine hands them: the slot holds them. */
   readonly openCalls?: true;
 }
+
+/** A step and a run of the harness, for the runs other files script (`liveDesign.fixtures`). */
+export type LiveItem = Item;
+export type LiveRun = Run;
 
 /** The calls still open in `entries`, as the engine's live calls of the running run. */
 function openCalls(entries: ReadonlyArray<TimelineEntry>) {
@@ -1582,6 +1606,15 @@ const DEEP: Run = {
   eventKey: deepEventKey,
 };
 
+/** A turn that draws in the Mate's design (`liveDesign.fixtures`), as the address asks for it. */
+const DRAWS = drawingRun({
+  pages: params.get("pages") ?? "one",
+  by: params.get("by") ?? "steps",
+  then: params.has("then"),
+  kept: params.get("kept"),
+});
+const drawsAt = (t: number) => DRAWS.draws.at(t);
+
 const RUN: Run =
   {
     deep: DEEP,
@@ -1609,7 +1642,12 @@ const RUN: Run =
     "panel-ask": PANEL_ASK,
     "mate-sent": MATE_SENT,
     "mate-answer": { ...MATE_ANSWER, before: messageMateBefore },
+    design: DRAWS,
   }[SCRIPT] ?? MAIN;
+/** The run draws in the Mate's design (`liveDesign.fixtures`): its files, hands and what the server saw. */
+const DRAWING = SCRIPT === "design";
+/** `?beside=<px>`: the design open beside the conversation, which then stands that wide. */
+const BESIDE = Number(params.get("beside") ?? 0);
 
 /** The turn the person's message starts, in the interrupt script. */
 const TURN2 = TurnId.make("live-turn-2");
@@ -1670,7 +1708,12 @@ function callEntry(
     return work(item.id, item.start, {
       label: "Command run",
       itemType: "command_execution",
-      ...(known ? { command: item.code, callInput: { description: item.words } } : {}),
+      ...(known
+        ? {
+            command: item.code,
+            ...(item.words === "" ? {} : { callInput: { description: item.words } }),
+          }
+        : {}),
       ...lifecycle,
       ...(returned && item.output !== undefined ? { detail: item.output } : {}),
       ...(returned && item.fails ? { tone: "tool" } : {}),
@@ -2151,6 +2194,16 @@ function entriesAt(t: number): TimelineEntry[] {
       case "message-mate":
         entries.push(messageMateEntry(item, t));
         break;
+      case "helpers":
+        entries.push(
+          work(item.id, item.start, {
+            label: item.words,
+            itemType: "collab_agent_tool_call",
+            toolLifecycleStatus: t >= item.end ? "completed" : "inProgress",
+            ...(t >= item.end ? { updatedAt: iso(item.end) } : {}),
+          }),
+        );
+        break;
       case "job":
         entries.push(
           work(item.id, item.start, {
@@ -2495,16 +2548,18 @@ function Pane() {
   const runningTurnId = ended ? null : second ? TURN2 : beforeWorks ? TURN_BEFORE : TURN;
   // The script's runs, as the engine hands a Mate's conversation them.
   const runCards = useMemo(() => {
+    const drew = DRAWING ? drawsAt(step).drew : undefined;
     const cards = harnessRunCards({
       timelineEntries: entries,
       isWorking: !ended,
       runningTurnId,
       latestTurn,
+      ...(drew === undefined ? {} : { drew }),
     });
     const live = runningTurnId === null ? undefined : cards[runningTurnId];
     if (!RUN.openCalls || live === undefined) return cards;
     return { ...cards, [runningTurnId!]: { ...live, liveCalls: openCalls(entries) } };
-  }, [entries, ended, runningTurnId, latestTurn]);
+  }, [entries, ended, runningTurnId, latestTurn, step]);
   const dock = useMemo(
     () =>
       deriveDock({
@@ -2517,73 +2572,145 @@ function Pane() {
       }),
     [entries, ended, runningTurnId],
   );
+  const draws = DRAWING ? drawsAt(step) : null;
+  const given = useMemo(
+    () =>
+      draws === null
+        ? { designs: [], files: {} }
+        : {
+            designs: [{ path: DESIGN_PATH, name: "Checkout" }],
+            files: { [DESIGN_PATH]: draws.files },
+            hands: { [DESIGN_PATH]: draws.hands },
+          },
+    [draws],
+  );
   return (
-    <GivenRunCards value={runCards}>
-      <StandupReadings value={standing}>
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            <KeptTimelines
-              open={routeThreadKey}
-              alive={keptForever}
-              Reader={readsNothing}
-              crewTimeline={null}
-              timeline={{
-                isWorking: !ended,
-                activeTurnStartedAt: ended
-                  ? null
-                  : second
-                    ? iso(RUN.interrupt!.at + 0.5)
-                    : iso(beforeWorks ? 0 : (RUN.from ?? RUN.sendAt ?? 0)),
-                listRef,
-                timelineEntries: entries,
-                latestTurn,
-                runningTurnId,
-                working: dock,
-                routeThreadKey,
-                // Its calls name no response: Codex's timing rule reads its
-                // batches, unless `?provider=claudeAgent` (nothing goes stale).
-                provider: PROVIDER,
-                onImageExpand: () => undefined,
-                activeThreadEnvironmentId: ENVIRONMENT,
-                markdownCwd: undefined,
-                resolvedTheme: harnessAppearance,
-                timestampFormat: "locale",
-                workspaceRoot: undefined,
-                anchorMessageId: null,
-                onAnchorReady: () => undefined,
-                contentInsetEndAdjustment: composerHeight,
-                liveFollowEnabled: follows,
-                cancelPositionRestoreRef,
-                onIsAtEndChange,
-                onPersonInput,
-                onManualNavigation,
-                hideEmptyPlaceholder: false,
-                loading: false,
-                // The `deep` run's rows are handed over as a catch-up brings them: there at once.
-                syncing: syncing || (RUN.entries !== undefined && step < 1),
-                topFadeEnabled: true,
-              }}
-            />
-          </div>
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
-            style={{ height: composerHeight }}
-            data-harness-composer=""
-          >
+    <GivenDesignsProvider value={given}>
+      <GivenRunCards value={runCards}>
+        <StandupReadings value={standing}>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <KeptTimelines
+                open={routeThreadKey}
+                alive={keptForever}
+                Reader={readsNothing}
+                crewTimeline={null}
+                timeline={{
+                  isWorking: !ended,
+                  activeTurnStartedAt: ended
+                    ? null
+                    : second
+                      ? iso(RUN.interrupt!.at + 0.5)
+                      : iso(beforeWorks ? 0 : (RUN.from ?? RUN.sendAt ?? 0)),
+                  listRef,
+                  timelineEntries: entries,
+                  latestTurn,
+                  runningTurnId,
+                  working: dock,
+                  routeThreadKey,
+                  // Its calls name no response: Codex's timing rule reads its
+                  // batches, unless `?provider=claudeAgent` (nothing goes stale).
+                  provider: PROVIDER,
+                  onImageExpand: () => undefined,
+                  activeThreadEnvironmentId: ENVIRONMENT,
+                  markdownCwd: undefined,
+                  resolvedTheme: harnessAppearance,
+                  timestampFormat: "locale",
+                  workspaceRoot: undefined,
+                  anchorMessageId: null,
+                  onAnchorReady: () => undefined,
+                  contentInsetEndAdjustment: composerHeight,
+                  liveFollowEnabled: follows,
+                  cancelPositionRestoreRef,
+                  onIsAtEndChange,
+                  onPersonInput,
+                  onManualNavigation,
+                  hideEmptyPlaceholder: false,
+                  loading: false,
+                  // The `deep` run's rows are handed over as a catch-up brings them: there at once.
+                  syncing: syncing || (RUN.entries !== undefined && step < 1),
+                  topFadeEnabled: true,
+                }}
+              />
+            </div>
             <div
-              className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
-              style={{ height: composerHeight - 20 }}
-            />
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pt-2"
+              style={{ height: composerHeight }}
+              data-harness-composer=""
+              data-chat-composer-overlay="true"
+            >
+              <div
+                className="mx-auto max-w-3xl rounded-sheet border border-border bg-card shadow-sm"
+                style={{ height: composerHeight - 20 }}
+              />
+            </div>
+            <p
+              className="absolute top-2 right-4 z-30 font-mono text-muted-foreground text-caption tabular-nums"
+              data-live-harness-clock
+            >
+              {SCRIPT} · {seconds.toFixed(1)} s
+            </p>
           </div>
-          <p
-            className="absolute top-2 right-4 z-30 font-mono text-muted-foreground text-caption tabular-nums"
-            data-live-harness-clock
-          >
-            {SCRIPT} · {seconds.toFixed(1)} s
-          </p>
-        </div>
-      </StandupReadings>
-    </GivenRunCards>
+        </StandupReadings>
+      </GivenRunCards>
+    </GivenDesignsProvider>
+  );
+}
+
+/** The design as the run has drawn it so far, open beside the conversation (`?beside`). */
+function Beside() {
+  const [files, setFiles] = useState(() => drawsAt(START_AT).files);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = (window as unknown as { __liveHarness?: { now: () => number } }).__liveHarness;
+      if (now !== undefined) setFiles(drawsAt(now.now()).files);
+    }, 200);
+    return () => clearInterval(timer);
+  }, []);
+  const source = useMemo(
+    (): DesignSource => ({
+      path: DESIGN_PATH,
+      state: "live",
+      files,
+      assets: noAssets,
+      mayEdit: true,
+      write: async () => ({ kind: "failed", message: "A fixture writes nothing." }),
+      putAsset: async () => {
+        throw new Error("A fixture keeps no pictures.");
+      },
+      hands: [],
+    }),
+    [files],
+  );
+  const ignore = () => undefined;
+  return (
+    <div className="flex min-w-0 flex-1 flex-col border-border border-s">
+      <DesignPanelView
+        looks={[]}
+        canvas={
+          <DrawnDesign
+            asked={null}
+            mate="Nova"
+            onAsk={ignore}
+            onBack={ignore}
+            onPoint={ignore}
+            onShown={ignore}
+            source={source}
+          />
+        }
+        drawers={() => null}
+        onMove={async () => null}
+        list={{ state: "reading" }}
+        mate="Nova"
+        now={NOW}
+        onOpen={ignore}
+        onStart={async () => null}
+        onWayIn={ignore}
+        open={source}
+        picture={() => null}
+        wayIn="list"
+      />
+    </div>
   );
 }
 
@@ -2597,7 +2724,10 @@ function Harness() {
       >
         <p className="pb-2 text-muted-foreground text-caption">The live card · {SCRIPT}</p>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main
+        className={BESIDE > 0 ? "flex min-w-0 flex-none flex-col" : "flex min-w-0 flex-1 flex-col"}
+        style={BESIDE > 0 ? { width: BESIDE } : undefined}
+      >
         <WorkspacePageHeader
           className="relative bg-toolbar font-medium text-body text-toolbar-foreground"
           data-chat-header
@@ -2606,6 +2736,7 @@ function Harness() {
         </WorkspacePageHeader>
         <Pane />
       </main>
+      {BESIDE > 0 && DRAWING ? <Beside /> : null}
     </div>
   );
 }

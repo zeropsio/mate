@@ -42,8 +42,6 @@ export interface TurnDesign {
   readonly added: ReadonlyArray<string>;
   readonly changed: ReadonlyArray<string>;
   readonly removed: ReadonlyArray<string>;
-  /** Those of them a call is writing this moment. */
-  readonly writing: ReadonlyArray<string>;
 }
 
 /** The file of `design` a written path names, or null: a path as a call wrote it, either root. */
@@ -52,12 +50,6 @@ function fileIn(written: string, design: string): string | null {
   const at = written.startsWith(folder) ? 0 : written.indexOf(`/${folder}`);
   if (at < 0) return null;
   return written.slice(at === 0 ? folder.length : at + folder.length + 1);
-}
-
-/** The screen of `design` a written path names, or null. */
-function screenIn(written: string, design: string): string | null {
-  const file = fileIn(written, design);
-  return file !== null && designFileKind(file) === "screen" ? file : null;
 }
 
 /**
@@ -69,8 +61,6 @@ export function turnDesigns(input: {
   readonly wrote: ReadonlyArray<string>;
   /** The addresses its browser checks looked at. */
   readonly looked: ReadonlyArray<string>;
-  /** The paths a call is writing this moment, among `wrote`. */
-  readonly writing?: ReadonlyArray<string>;
   /** What the server saw its agent draw however it wrote it (`OutcomeModel.drew`), after `wrote`. */
   readonly drew?: ReadonlyArray<DrawnFile>;
 }): ReadonlyArray<TurnDesign> {
@@ -124,8 +114,7 @@ export function turnDesigns(input: {
   return input.designs.flatMap((design) => {
     const touched = found.get(design.path);
     if (touched === undefined) return [];
-    const writing = (input.writing ?? []).flatMap((path) => screenIn(path, design.path) ?? []);
-    return [{ path: design.path, name: design.name, ...touched, writing }];
+    return [{ path: design.path, name: design.name, ...touched }];
   });
 }
 
@@ -244,33 +233,6 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
   };
 }
 
-/** A step of a turn's work as the working card holds it: its state, and the files its calls write. */
-interface WritingStep {
-  readonly state: string;
-  readonly entries: ReadonlyArray<{ readonly changedFiles?: ReadonlyArray<string> }>;
-}
-
-/**
- * What a turn at work has written so far, each path once in the order it was first written, and
- * the paths its running calls write this moment: the working card's one row of screens.
- */
-export function writtenSoFar(steps: ReadonlyArray<WritingStep>): {
-  readonly wrote: ReadonlyArray<string>;
-  readonly writing: ReadonlyArray<string>;
-} {
-  const wrote: string[] = [];
-  const writing: string[] = [];
-  for (const step of steps) {
-    for (const entry of step.entries) {
-      for (const path of entry.changedFiles ?? []) {
-        if (!wrote.includes(path)) wrote.push(path);
-        if (step.state === "running" && !writing.includes(path)) writing.push(path);
-      }
-    }
-  }
-  return { wrote, writing };
-}
-
 /** Whether a page a check took is one of the Mate's own designs: its picture is the design row's. */
 export const isDesignPage = (page: string): boolean =>
   /\/api\/mate\/design\/(?:screen|sheet)(?:[?#]|$)/u.test(page);
@@ -366,10 +328,13 @@ export const NAME_ROOM = 26;
 const NAME_LEAST = 64;
 /** Below this room the sheets are an index beside the canvas; from it they are the picture. */
 const NARROW_ROOM = 480;
-/** The most a line holds, the most lines, and the tallest a sheet stands (and one alone), by room. */
+/**
+ * The most a line holds, the most lines, the tallest a sheet stands (and one alone), and the least
+ * the tallest stands however little the window leaves, by room.
+ */
 const LAID = {
-  wide: { across: 4, lines: 2, tallest: 320, alone: 422 },
-  narrow: { across: 3, lines: 2, tallest: 132, alone: 200 },
+  wide: { across: 4, lines: 2, tallest: 320, alone: 422, least: 120 },
+  narrow: { across: 3, lines: 2, tallest: 132, alone: 200, least: 72 },
 } as const;
 
 /** A sheet laid in a line: its size, and the room it has with its name. */
@@ -407,7 +372,12 @@ export interface SheetLines {
  * line of fewer sheets than the one over it keeps that one's scale. `sheets` given as a count are
  * that many desktop pages: the room a reply holds before its design is read.
  */
-export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: number): SheetLines {
+export function laySheets(
+  sheets: ReadonlyArray<DesignSheet> | number,
+  room: number,
+  /** How high everything may stand, names and gaps with it; absent: as high as the room's kind lets it. */
+  most?: number,
+): SheetLines {
   const all =
     typeof sheets === "number" ? Array.from({ length: sheets }, () => DESKTOP_SHEET) : sheets;
   const laid = room < NARROW_ROOM ? LAID.narrow : LAID.wide;
@@ -421,7 +391,12 @@ export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: num
     line.reduce((sum, sheet) => sum + roomOf(sheet, scale), 0) + SHEET_GAP * (line.length - 1);
   // The largest scale at which the fullest line fits: a sheet held to a name's room stops
   // shrinking, so the scale is found, not solved.
-  let scale = laid.tallest / Math.max(...shown.map((sheet) => sheet.height));
+  // Of the height it may take, each line has its share, less its name's.
+  const lineMost =
+    most === undefined
+      ? Number.POSITIVE_INFINITY
+      : Math.max(laid.least, (most - SHEET_LINE_GAP * (lineCount - 1)) / lineCount - NAME_ROOM);
+  let scale = Math.min(laid.tallest, lineMost) / Math.max(...shown.map((sheet) => sheet.height));
   for (const line of split) {
     // Whole pixels, rounded down, in a room a pixel short: a line never runs past its edge.
     for (let step = 0; step < 32 && taken(line, scale) > room - 1; step++) {
@@ -429,7 +404,8 @@ export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: num
     }
   }
   // One page alone is the answer: it stands whole to its fold, as wide as the column lets it.
-  if (all.length === 1) scale = Math.min(laid.alone / all[0]!.height, (room - 1) / all[0]!.width);
+  if (all.length === 1)
+    scale = Math.min(Math.min(laid.alone, lineMost) / all[0]!.height, (room - 1) / all[0]!.width);
   const lines = split.map((line) => {
     const sized = line.map((sheet) => ({
       file: sheet.file,

@@ -1,4 +1,5 @@
 import { designLookOf, designLookWords } from "@t3tools/client-runtime/zerops/designLooks";
+import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import { countWords } from "@t3tools/shared/listWords";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import {
@@ -553,6 +554,10 @@ export function ChecksBubble({
   );
   const takesRef = useRef<HTMLDivElement>(null);
   useTakesGlide(takesRef);
+  // A look at the Mate's own design is its line alone: the page stands with the step that drew it
+  // and, large, with the answer, so the browser's picture of it would be the same page again, and
+  // its address under it says nothing a person reads.
+  const ownPages = useDesignOn() && designWords !== null;
   if (slotKeys !== undefined) {
     const anyRuns = strip.checks.some((check) => check.phase === "running");
     const what = pages.length === 1 ? browserPageWords(pages[0]!) : `${pages.length} pages`;
@@ -589,8 +594,12 @@ export function ChecksBubble({
             </span>
           </Headline>
         </div>
-        <div ref={takesRef} className="flex flex-wrap gap-x-3 gap-y-2 pt-2" data-slot-takes>
-          {strip.checks.map((check, index) => {
+        <div
+          ref={takesRef}
+          className="flex flex-wrap gap-x-3 gap-y-2 pt-2 empty:hidden"
+          data-slot-takes
+        >
+          {(ownPages ? [] : strip.checks).map((check, index) => {
             const took =
               Date.parse(check.settledAt ?? check.anchorAt) -
               Date.parse(check.openedAt ?? check.anchorAt);
@@ -671,7 +680,7 @@ export function ChecksBubble({
       ) : (
         <div>{head}</div>
       )}
-      {disclosure.open || !takes ? null : (
+      {disclosure.open || !takes || ownPages ? null : (
         <div className="pt-2">
           <BrowserTakes
             threadRef={ctx.threadRef}
