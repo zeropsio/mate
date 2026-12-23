@@ -11,10 +11,12 @@ import {
   DesignError,
   EnvironmentAuthorizationError,
   WS_METHODS,
+  type DesignCarried,
   type DesignFileEdit,
   type DesignMoveInput,
   type DesignPutAssetInput,
   type EnvironmentId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { request } from "../../rpc/client.ts";
@@ -35,8 +37,8 @@ import { commitDesignAnswer } from "./mateDesign.ts";
 const isDesignError = Schema.is(DesignError);
 const isAuthorization = Schema.is(EnvironmentAuthorizationError);
 
-/** The longest a move is waited for: the server's own bound on a push is two minutes. */
-const DESIGN_MOVE_BOUND_MS = 150_000;
+/** The longest a move or a merge is waited for: the server's own bound on a push is two minutes. */
+const DESIGN_PUSH_BOUND_MS = 150_000;
 
 /** Said when no word on the edited files came in time after a lost answer. */
 const DESIGN_WRITE_LOST = "The Mate's answer to the edit was lost, and its files did not say it.";
@@ -69,7 +71,7 @@ const sendDesignMove = (
 ) =>
   registry
     .run(environmentId, request(WS_METHODS.designsMove, input))
-    .pipe(Effect.timeout(DESIGN_MOVE_BOUND_MS));
+    .pipe(Effect.timeout(DESIGN_PUSH_BOUND_MS));
 
 export type DesignMoveSend = (
   environmentId: EnvironmentId,
@@ -81,11 +83,34 @@ export const designMoveSend =
   (environmentId, input) =>
     sendDesignMove(registry, environmentId, input);
 
+/** The presses that take one of the project's designs further. */
+type DesignCarryMethod = typeof WS_METHODS.designsMerge | typeof WS_METHODS.designsAddToDraft;
+
+const sendDesignCarry = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  method: DesignCarryMethod,
+  path: string,
+) =>
+  registry.run(environmentId, request(method, { path })).pipe(Effect.timeout(DESIGN_PUSH_BOUND_MS));
+
+export type DesignCarrySend = (
+  environmentId: EnvironmentId,
+  method: DesignCarryMethod,
+  path: string,
+) => ReturnType<typeof sendDesignCarry>;
+
+export const designCarrySend =
+  (registry: EnvironmentRegistry["Service"]): DesignCarrySend =>
+  (environmentId, method, path) =>
+    sendDesignCarry(registry, environmentId, method, path);
+
 export function makeDesignWrites(options: {
   readonly store: AccountStore;
   readonly send: DesignWriteSend;
   readonly sendAsset: DesignAssetSend;
   readonly sendMove: DesignMoveSend;
+  readonly sendCarry: DesignCarrySend;
   readonly current: () => boolean;
   readonly makeId: () => string;
 }) {
@@ -125,12 +150,19 @@ export function makeDesignWrites(options: {
     key: MateDesignKey,
     edits: ReadonlyArray<DesignFileEdit>,
     writer: string | undefined,
+    /** The conversation whose canvas it is: its open Draft takes the design along. */
+    thread?: ThreadId,
   ): Promise<MateDesignWriteAnswer> => {
     const requestId = await Effect.runPromise(
       operations.submit({
         kind: "mate-design-write",
         environmentId: key.environmentId,
-        input: { path: key.path, edits, ...(writer === undefined ? {} : { writer }) },
+        input: {
+          path: key.path,
+          edits,
+          ...(writer === undefined ? {} : { writer }),
+          ...(thread === undefined ? {} : { thread }),
+        },
       }),
     );
     const record = store.state().operations.get(requestId);
@@ -211,5 +243,19 @@ export function makeDesignWrites(options: {
     throw new Error("The Mate's answer was lost: the list says where the design is.");
   };
 
-  return { write, putAsset, move };
+  /** Takes a design further: into the merged code, or into its Draft; answers where it went. */
+  const carry = async (key: MateDesignKey, method: DesignCarryMethod): Promise<DesignCarried> => {
+    const answer = await Effect.runPromise(
+      Effect.result(options.sendCarry(key.environmentId as EnvironmentId, method, key.path)),
+    );
+    if (answer._tag === "Success") return answer.success;
+    const error = answer.failure;
+    if (neverLeft(error)) throw new Error("The Mate is not connected, so nothing was done.");
+    if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+    throw new Error("The Mate's answer was lost: the design says where it stands.");
+  };
+  const merge = (key: MateDesignKey) => carry(key, WS_METHODS.designsMerge);
+  const addToDraft = (key: MateDesignKey) => carry(key, WS_METHODS.designsAddToDraft);
+
+  return { write, putAsset, move, merge, addToDraft };
 }

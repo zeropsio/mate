@@ -1892,6 +1892,12 @@ export interface EngineRunCard {
    */
   readonly about?: ReadonlyArray<RunDraft>;
   /**
+   * The files of the Mate's designs its runs' agent changed while they worked, however it wrote
+   * them (a command, a subagent), each once in the order the server first saw it
+   * (`RunSummary.drew`); absent: none.
+   */
+  readonly drew?: ReadonlyArray<{ readonly design: string; readonly file: string }>;
+  /**
    * The Draft whose merge woke it: its opening run a merged Draft's wake started
    * (`DRAFT_MERGED_WAKE`), which joins no run, so that Draft leads the run's `about`.
    */
@@ -1971,6 +1977,7 @@ export const engineRunCards: Projection<
         state?: ConversationRow["state"];
         atWork?: true;
         about?: ReadonlyArray<RunDraft>;
+        drew?: ReadonlyArray<{ readonly design: string; readonly file: string }>;
         wokeByMerge?: RunDraft;
         workingOn?: ReadonlyArray<RunDraft>;
         helpersLeft?: LeftDraft[];
@@ -1986,6 +1993,12 @@ export const engineRunCards: Projection<
       card.limitWaits = limitWaitsOf(card.runs);
       const about = turnSubject(card.runs.flatMap((run) => run.about ?? []));
       if (about.length > 0) card.about = about;
+      const drew: Array<{ readonly design: string; readonly file: string }> = [];
+      for (const run of card.runs)
+        for (const drawn of run.summary.drew ?? [])
+          if (!drew.some((each) => each.design === drawn.design && each.file === drawn.file))
+            drew.push(drawn);
+      if (drew.length > 0) card.drew = drew;
       // The helpers its runs left working, once they are over: a monitor watches for hours, and a
       // command the Mate left running is its job, not its turn's work (Karel, 2026-12-20: Finn's
       // leftover `zcp work` held Draft #1's Accept); neither is waited on.
@@ -2153,6 +2166,8 @@ export interface EngineCardCounts {
   readonly tools: Readonly<Record<string, number>>;
   /** Files edited, each once; `null` when a summary did not count them. */
   readonly edited: number | null;
+  /** Its looks in the browser at the Mate's own designs (`RunSummary.designLooks`), summed. */
+  readonly designLooks?: { readonly calls: number; readonly screens: number };
   /** A run of the card answered the person in words. */
   readonly answered?: boolean;
 }
@@ -2194,14 +2209,23 @@ export function engineCardCounts(runs: ReadonlyArray<RunRecord>): EngineCardCoun
   const calls: Record<string, number> = {};
   const tools: Record<string, number> = {};
   let edited: number | null = 0;
+  const designLooks = { calls: 0, screens: 0 };
   for (const run of runs) {
+    designLooks.calls += run.summary.designLooks?.calls ?? 0;
+    designLooks.screens += run.summary.designLooks?.screens ?? 0;
     sumInto(calls, run.summary.calls);
     sumInto(tools, run.summary.tools ?? {});
     edited =
       edited === null || run.summary.edited === undefined ? null : edited + run.summary.edited;
   }
   const answered = runs.some((run) => run.summary.answerItemId != null);
-  return { calls, tools, edited, ...(answered ? { answered } : {}) };
+  return {
+    calls,
+    tools,
+    edited,
+    ...(designLooks.calls > 0 ? { designLooks } : {}),
+    ...(answered ? { answered } : {}),
+  };
 }
 
 /** The cards of a conversation not held whole, by the card's id (the turn the view draws). */

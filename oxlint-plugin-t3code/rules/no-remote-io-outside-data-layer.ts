@@ -52,6 +52,8 @@ const FILE_TRANSFER_PATHS: ReadonlySet<string> = new Set([
   "apps/web/src/appShell/sw.ts",
   // The page's own bundle files, asked again when a deploy left one missing.
   "apps/web/src/lib/staleChunk.ts",
+  // A design screen's export frame: the pictures and fonts its page drew with, put inside the export.
+  "apps/web/src/components/zerops/designs/io/exportRuntime.ts",
 ]);
 const TEST_FILE_PATTERN =
   /(?:^|\/)(?:__tests__\/|__fixtures__\/|testing\/|[^/]+\.(?:test|spec|bench)\.[cm]?[jt]sx?$)/u;

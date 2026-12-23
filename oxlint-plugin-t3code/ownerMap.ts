@@ -215,6 +215,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       // The Design tab's reads of them, in the shapes its view and the canvas take.
       `${WEB}/components/zerops/designs/panel/designData.ts`,
       `${RUNTIME}/designList.ts`,
+      `${RUNTIME}/designStanding.ts`,
     ],
     answer: [
       "useDesigns",
@@ -225,9 +226,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "DesignAssetEntry",
       "useDesignList",
       "useDesignSource",
+      "useDesignFiles",
+      "useDesignMentions",
+      "useDesignsFiles",
       "useWriteDesign",
       // Its move into the project, who the project says drew it, and what git calls the one who draws.
       "useMoveDesign",
+      // Where one stands on its way into the merged code, and the presses that take it there.
+      "designStanding",
+      "DesignStanding",
+      "DesignStep",
+      "useCarryDesign",
       "useDesignDrawers",
       "DesignDrawer",
       "useDesignWriter",

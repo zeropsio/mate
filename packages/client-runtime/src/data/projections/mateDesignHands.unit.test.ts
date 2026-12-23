@@ -106,7 +106,7 @@ it("PJ-DESIGNHANDS: A running turn that wrote the design is one hand resting on 
   ]);
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | const screen = own ?? designScreenInCopy(changed, path); → const screen = own;
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | copy: !own, → copy: false,
 it("PJ-DESIGNCOPY: A call writing the same design in another copy of the code shows as a hand on that screen, marked as in another copy; another design's file shows none", () => {
   const state = held([
     rowOf("crew", "crew/r/1", {
@@ -139,9 +139,47 @@ it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the 
   ]);
   const hands = mateDesignHands.derive(readsOfState(state), key);
   expect(hands.map(({ name, screen, by, of }) => ({ name, screen, by, of }))).toEqual([
+    { name: "Your Mate", screen: null, by: "mate", of: null },
     { name: "Home · Centred story", screen: "home.v2.html", by: "subagent", of: "Your Mate" },
     { name: "Home · Shelf first", screen: "home.v3.html", by: "subagent", of: "Your Mate" },
   ]);
   const mate = recordedMateFace(undefined).tint;
   expect(new Set([mate, ...hands.map((hand) => hand.face)]).size).toBe(3);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | writing: item !== null && item.state === "running" && !look, → writing: item !== null && item.state === "running",
+it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn that named no screen is its Mate's hand with no screen yet", () => {
+  const command = (runId: string, ordinal: number, words: string, helperId?: string): Row =>
+    itemRow(
+      callItem(runId, ordinal, {
+        state: "running",
+        shows: { command: words },
+        ...(helperId === undefined ? {} : { by: { kind: "helper" as const, helperId } }),
+      }),
+    );
+  const state = held([
+    rowOf("mine", "mine/r/1"),
+    rowOf("crew", "crew/r/1", {
+      instanceId: "codex",
+      driver: "codex",
+      model: null,
+      profile: { kind: "crewmate", id: "ana", name: "Ana" },
+    }),
+    itemRow(workItem("mine/r/1", 1, { work: "w-2", title: "Home · V2" })),
+    command("mine/r/1", 2, "cat > /var/www/app/design/checkout/cart.html <<'EOF'"),
+    command(
+      "mine/r/1",
+      3,
+      "open http://127.0.0.1:3773/api/mate/design/screen?design=app%2Fdesign%2Fcheckout&screen=home.html",
+      "w-2",
+    ),
+  ]);
+  const hands = mateDesignHands.derive(readsOfState(state), key);
+  expect(
+    hands.map(({ name, screen, writing, looking }) => ({ name, screen, writing, looking })),
+  ).toEqual([
+    { name: "Your Mate", screen: "cart.html", writing: true, looking: false },
+    { name: "Home · V2", screen: "home.html", writing: false, looking: true },
+    { name: "Ana", screen: null, writing: false, looking: false },
+  ]);
 });

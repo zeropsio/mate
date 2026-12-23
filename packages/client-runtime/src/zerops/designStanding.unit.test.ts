@@ -1,0 +1,40 @@
+import { expect, it } from "vite-plus/test";
+import type { DesignPlace, DesignSummary } from "@t3tools/contracts";
+
+import { designStanding } from "./designStanding.ts";
+
+const saved = (place?: DesignPlace): Pick<DesignSummary, "saved"> => ({
+  saved: { _tag: "saved", at: null, by: [], ...(place === undefined ? {} : { place }) },
+});
+const draft = (holds: boolean, newer: boolean) => ({
+  number: 12,
+  title: "Checkout page",
+  holds,
+  newer,
+});
+
+// witness: packages/client-runtime/src/zerops/designStanding.ts | if (holds && !newer) → if (holds)
+it("ZV-DESIGNSTEP: A design offers the one press that takes it further: Merge while the merged code holds none or an older one, Add to its Draft while that was handed over without the newest drawing, Move while only this Mate has it, and none while its Draft takes it along, HQ is merging it, the merged one is newer, or the person may only look; breaks: a person merges a design its Draft carries, or finds no way to add to a Draft what they drew after its review began", () => {
+  const cases: ReadonlyArray<readonly [Pick<DesignSummary, "saved" | "movable">, string | null]> = [
+    [{ movable: true }, "move"],
+    [{ saved: { _tag: "saving" } }, null],
+    [{ saved: { _tag: "waiting", why: "no-answer" } }, null],
+    [saved(), null],
+    [saved({ main: "none" }), null],
+    [saved({ main: "new" }), "merge"],
+    [saved({ main: "ahead" }), "merge"],
+    [saved({ main: "same" }), null],
+    [saved({ main: "behind" }), null],
+    [saved({ main: "apart" }), null],
+    [saved({ main: "ahead", landing: 14 }), null],
+    [saved({ main: "new", draft: draft(true, false) }), null],
+    [saved({ main: "new", draft: draft(true, true) }), "add-to-draft"],
+    [saved({ main: "ahead", draft: draft(false, true) }), "add-to-draft"],
+  ];
+  for (const [design, does] of cases) {
+    expect(designStanding(design, "Opal", true)?.step?.does ?? null, JSON.stringify(design)).toBe(
+      does,
+    );
+    expect(designStanding(design, "Opal", false)?.step ?? null).toBeNull();
+  }
+});
