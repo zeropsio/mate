@@ -18,7 +18,6 @@ import type {
   ComputerSystem,
   ComputerView,
 } from "@t3tools/client-runtime/zerops/computers";
-import { listWords } from "@t3tools/shared/listWords";
 import { agoWords, elapsedWords } from "@t3tools/shared/timeWords";
 import {
   AppWindowIcon,
@@ -49,7 +48,7 @@ import { Spinner, SpinnerOver } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
-import { appPlainName, systemHoldsFolder } from "./computer.logic";
+import { allowWords, appPlainName, systemHoldsFolder } from "./computer.logic";
 import { LiveFrameViewer, type LiveFrameKey } from "./LiveFrameViewer";
 import { ConnectSteps, YOURS } from "./ZeropsComputerConnect";
 
@@ -579,7 +578,7 @@ function AppsRow({ one, onAct }: { readonly one: ComputerView; readonly onAct: C
         : apps === "asking"
           ? `Answer the question on ${yours}.`
           : apps === "blocked"
-            ? `In System Settings on ${yours}, turn on ${listedAs} under ${listWords(missing.map((list) => `"${list}"`))}.`
+            ? `In System Settings on ${yours}, ${allowWords(listedAs, missing)}`
             : "It can open apps, look at their windows, click and type.";
   // What the system still wants from the person wears the mark of what waits on them.
   const asks = here && (apps === "asking" || apps === "blocked");

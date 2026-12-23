@@ -14,6 +14,11 @@ export default {
     { id: "apps-off", label: "A Mac, apps off", group: "One computer" },
     { id: "apps-asking", label: "A Mac asking the person", group: "One computer" },
     { id: "apps-blocked", label: "A Mac withholding two permissions", group: "One computer" },
+    {
+      id: "apps-blocked-added",
+      label: "A Mac on 27.3, where the app is added by hand",
+      group: "One computer",
+    },
     { id: "apps-on", label: "A Mac, apps on", group: "One computer" },
     {
       id: "windows",

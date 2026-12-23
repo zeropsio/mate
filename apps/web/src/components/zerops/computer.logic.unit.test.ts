@@ -1,7 +1,13 @@
 import type { ComputerView } from "@t3tools/client-runtime/zerops/computers";
 import { expect, it } from "vite-plus/test";
 
-import { appPlainName, browserSystem, shownComputer, systemHoldsFolder } from "./computer.logic.ts";
+import {
+  allowWords,
+  appPlainName,
+  browserSystem,
+  shownComputer,
+  systemHoldsFolder,
+} from "./computer.logic.ts";
 
 // witness: apps/web/src/components/zerops/computer.logic.ts | if (/^win/iu.test(platform)) return "windows"; → if (/^windows/iu.test(platform)) return "windows";
 it("MN-SYSTEMFIRST: The line to paste starts on the system the person's browser runs on, a Mac where it is neither Windows nor Linux; breaks: a person on a Windows PC is handed the Mac's line first.", () => {
@@ -18,6 +24,17 @@ it("MN-APPNAME: The open app is headed by its plain name: its path and .app or .
   expect(appPlainName("com.apple.Safari")).toBe("Safari");
   expect(appPlainName("org.blenderfoundation.blender")).toBe("Blender");
   expect(appPlainName("Final Cut Pro")).toBe("Final Cut Pro");
+});
+
+// witness: apps/web/src/components/zerops/computer.logic.ts | (list) => list !== ADDED_BY_HAND → (list) => list !== ""
+it("MN-ALLOWWORDS: Where macOS lists the connector by itself the person turns it on, and since 27.3 they add it with + and choose its apps; breaks: a person on 27.3 looks for a switch their Mac does not have.", () => {
+  const screen = "Screen & System Audio Recording";
+  expect(allowWords("Connector", ["Accessibility", screen])).toBe(
+    `turn on Connector under "Accessibility" and "${screen}".`,
+  );
+  expect(allowWords("Connector", ["System & App Protection Override", screen])).toBe(
+    `press + under "System & App Protection Override", choose Connector and add the apps it may use. Then turn it on under "${screen}".`,
+  );
 });
 
 const computer = (id: string, presence: ComputerView["presence"], running = 0): ComputerView => ({

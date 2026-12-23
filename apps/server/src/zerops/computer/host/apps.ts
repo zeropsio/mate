@@ -34,6 +34,9 @@ type Permission = "control" | "screen";
 const PERMISSIONS: ReadonlyArray<Permission> = ["control", "screen"];
 const PERMISSION_WAIT_MS = 5 * 60_000;
 
+/** Since macOS 27.3 the person adds an app here by hand, and chooses the apps it may use. */
+const ADDED_BY_HAND = "System & App Protection Override";
+
 /** The list in this Mac's Privacy & Security settings where the person turns a permission on. */
 export const listOf = (permission: Permission, version: string): string => {
   const [major = 0, minor = 0] = version.split(".").map(Number);
@@ -41,9 +44,20 @@ export const listOf = (permission: Permission, version: string): string => {
     return major >= 15 ? "Screen & System Audio Recording" : "Screen Recording";
   }
   if (major < 27) return "Accessibility";
-  return major === 27 && minor < 3
-    ? "Device Control and Data Access"
-    : "System & App Protection Override";
+  return major === 27 && minor < 3 ? "Device Control and Data Access" : ADDED_BY_HAND;
+};
+
+/** What the person does in Privacy & Security for the lists that miss the app `name`. */
+export const allowWords = (name: string, lists: ReadonlyArray<string>): string => {
+  const on = lists.filter((list) => list !== ADDED_BY_HAND);
+  return [
+    on.length < lists.length
+      ? `presses + under ${ADDED_BY_HAND}, chooses ${name} and adds the apps it may use`
+      : "",
+    on.length > 0 ? `turns ${name} on under ${on.join(" and ")}` : "",
+  ]
+    .filter(Boolean)
+    .join(", then ");
 };
 /** agent-device commands that move nothing on screen, so they run while the person works. */
 const MOVES_NOTHING = new Set([
@@ -350,7 +364,7 @@ export const makeApps = (options: AppsOptions) => {
     status === "on"
       ? undefined
       : status === "blocked"
-        ? `macOS has not let ${options.listedAs} use apps yet. The person turns it on under ${lists().join(" and ")} in System Settings > Privacy & Security, then presses "Check again" in Your computers.`
+        ? `macOS has not let ${options.listedAs} use apps yet. In System Settings > Privacy & Security the person ${allowWords(options.listedAs, lists())}. Then they press "Check again" in Your computers.`
         : 'The person has not allowed seeing and using apps on this Mac. Ask them to turn on "See and use apps" in Your computers, in the side panel. Renders, builds and a headless browser need none of it.';
 
   /** Runs one command for the Mate, telling its output in pieces to `to`. */
@@ -414,11 +428,20 @@ export const makeApps = (options: AppsOptions) => {
       const platform = args.some((arg) => arg.startsWith("--platform"))
         ? []
         : ["--platform", "macos"];
-      const { code } = await tell(options.node, [cli, ...args, ...platform], to, env);
+      const { code, stdout } = await tell(options.node, [cli, ...args, ...platform], to, env);
       if (moves) lastDrive = Math.floor(Date.now() / 1000);
       const opened = code === 0 ? openedApp(args) : undefined;
       if (opened !== undefined) follow(opened);
-      finish(to, code);
+      const unseen =
+        listOf("control", options.version) === ADDED_BY_HAND &&
+        stdout.includes("Snapshot: 0 nodes");
+      finish(
+        to,
+        code,
+        unseen
+          ? `macOS may be keeping this app from you: the person allows each one. Ask them to answer the question on their Mac, or to add the app in System Settings > Privacy & Security > ${ADDED_BY_HAND} > ${options.listedAs}. Then try again.`
+          : undefined,
+      );
     },
     stop: () => {
       turn += 1;

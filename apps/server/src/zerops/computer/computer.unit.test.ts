@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { admit } from "./attach.ts";
 import { newestMade, wanted } from "./host/files.ts";
 import { labelOf } from "./host/runs.ts";
-import { listOf, personWorking, withheldIn } from "./host/apps.ts";
+import { allowWords, listOf, personWorking, withheldIn } from "./host/apps.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
@@ -214,6 +214,13 @@ it("YC-MACLIST: A permission is named by the list this Mac's settings have; brea
     "Screen Recording",
     "Screen & System Audio Recording",
   ]);
+  const screen = "Screen & System Audio Recording";
+  expect(allowWords("Connector", ["Accessibility", screen])).toBe(
+    `turns Connector on under Accessibility and ${screen}`,
+  );
+  expect(allowWords("Connector", ["System & App Protection Override", screen])).toBe(
+    `presses + under System & App Protection Override, chooses Connector and adds the apps it may use, then turns Connector on under ${screen}`,
+  );
   expect(withheldIn("control yes\nscreen no\n")).toEqual(["screen"]);
   expect(withheldIn("")).toEqual(["control", "screen"]);
 });

@@ -485,8 +485,14 @@ const alone = async (root: string): Promise<boolean> => {
 const supervise = async (root: string): Promise<void> => {
   if (!(await alone(root))) return;
   writePid(root, "supervise");
+  let child: NodeChildProcess.ChildProcess | undefined;
+  // Whoever stops the keeper stops what it keeps, or that would run on beside the next one.
+  process.on("SIGTERM", () => {
+    child?.kill();
+    NodeProcess.exit(0);
+  });
   const start = () => {
-    const child = NodeChildProcess.spawn(NodeProcess.execPath, [PROGRAM, "run", root], {
+    child = NodeChildProcess.spawn(NodeProcess.execPath, [PROGRAM, "run", root], {
       cwd: NodePath.dirname(root),
       stdio: "ignore",
       windowsHide: true,

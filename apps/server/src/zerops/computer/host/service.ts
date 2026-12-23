@@ -95,8 +95,14 @@ const supervise = (service: Service) =>
     windowsHide: true,
   }).unref();
 
-/** A Mac nobody is signed in to (a mini reached over ssh) has no gui domain. */
 const agentDomains = () => ["gui", "user"].map((kind) => `${kind}/${process.getuid?.() ?? 0}`);
+/** A Mac nobody is signed in to (a mini reached over ssh) has no gui domain. */
+const agentDomain = (): string => {
+  const [gui = "", user = ""] = agentDomains();
+  return run("launchctl", ["print", gui]) ? gui : user;
+};
+/** launchd takes no service while the last one of its name still ends, which it lets last 5 s. */
+const AGENT_WAIT_MS = 10_000;
 
 /** Puts the app in place and has macOS start this project through it. */
 const startAgent = (service: Service): boolean => {
@@ -105,9 +111,12 @@ const startAgent = (service: Service): boolean => {
   NodeFS.symlinkSync(service.node, nodeLink(service.root));
   NodeFS.mkdirSync(NodePath.dirname(agentFile(service)), { recursive: true });
   NodeFS.writeFileSync(agentFile(service), plist(service));
-  return agentDomains().some((domain) =>
-    run("launchctl", ["bootstrap", domain, agentFile(service)]),
-  );
+  const domain = agentDomain();
+  for (const since = Date.now(); Date.now() - since < AGENT_WAIT_MS;) {
+    if (run("launchctl", ["bootstrap", domain, agentFile(service)])) return true;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+  }
+  return false;
 };
 const endAgent = (name: string) => {
   NodeFS.rmSync(agentPath(name), { force: true });

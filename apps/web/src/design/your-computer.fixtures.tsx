@@ -215,6 +215,17 @@ export const yourComputerFixtures: Record<
       }),
     ),
   ),
+  "apps-blocked-added": page(
+    view(
+      one("mac", {
+        ...macBook,
+        version: "27.3.1",
+        apps: "blocked",
+        missing: ["System & App Protection Override", "Screen & System Audio Recording"],
+        listedAs: "Zerops Mate Connector",
+      }),
+    ),
+  ),
   "apps-on": page(view(mac({}, "on"))),
   windows: page(view(one("pc", studioPc))),
   "running-made": page(view(mac({ runs: [render], made }, "on"))),
