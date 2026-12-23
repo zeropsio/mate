@@ -119,7 +119,7 @@ export interface ResponseFacts {
 
 /**
  * What may be kept: a plain 200 from this origin, never redirected, never opaque. The page must be
- * HTML; a bundle file must not be, since the host answers a missing file with the page.
+ * HTML; a bundle file must not be, since a browser's cache may hold the page as a missing file.
  */
 export function isKeepable(kind: "shell" | "asset", response: ResponseFacts, origin: string) {
   if (response.status !== 200 || response.type !== "basic" || response.redirected) return false;
@@ -137,9 +137,8 @@ function isHtml(contentType: string | null): boolean {
 }
 
 /**
- * Whether the origin answered a bundle file with its page: the host's SPA fallback for a file it
- * does not hold, sent under the bundle's year-long cache header, so the browser may keep it as the
- * file (a deploy's old and new build answer side by side).
+ * Whether a bundle file's answer is the page. The host answers a missing file with a 404, but a
+ * browser's cache may hold the page as that file for a year, from a host that sent it so.
  */
 export function isPageForAsset(response: Pick<ResponseFacts, "status" | "contentType">): boolean {
   return response.status === 200 && isHtml(response.contentType);

@@ -225,7 +225,7 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
       "packages/kit/src",
       "apps/server/src",
       "docs",
-      "infra",
+      "infra/web/nginx",
     ])
       NodeFS.mkdirSync(NodePath.join(root, directory), { recursive: true });
     const files: Record<string, string> = {
@@ -240,6 +240,7 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
       "packages/kit/src/button.ts": "export {};\n",
       "apps/server/src/main.ts": "export {};\n",
       "docs/web.md": "# web\n",
+      "infra/web/nginx/hosted.conf": "server {}\n",
       "zerops.yml": "zerops: []\n",
     };
     for (const [path, text] of Object.entries(files))
@@ -249,6 +250,7 @@ it("GA-WEBINPUTS: The web release's inputs are the web package's files, its work
     expect(inputs).toContain("apps/web/src/main.ts");
     expect(inputs).toContain("packages/kit/src/button.ts");
     expect(inputs).toContain("zerops.yml");
+    expect(inputs).toContain("infra/web/nginx/hosted.conf");
     expect(inputs).not.toContain("apps/web/README.md");
     expect(inputs).not.toContain("docs/web.md");
     expect(inputs).not.toContain("apps/server/src/main.ts");

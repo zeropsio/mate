@@ -60,7 +60,7 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
   /**
    * A bundle file from the origin through the browser's cache. An answer that is the page
    * (`isPageForAsset`) is asked once more past that cache, so a page the browser kept as the file
-   * during a deploy is replaced by the file once the origin holds it.
+   * is replaced by the file once the origin holds it.
    */
   const fetchAsset = async (request: Request | string, init?: RequestInit) => {
     const response = await host.fetch(request, init);

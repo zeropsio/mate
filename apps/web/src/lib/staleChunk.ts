@@ -2,8 +2,9 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 /**
  * A deploy can leave a page naming a file of its build the origin no longer holds, or does not hold
- * yet: during a deploy the old and the new build both answer, and the host answers a file it lacks
- * with its page (the SPA fallback) under the bundle's year-long cache header. One rule recovers
+ * yet: during a deploy the old and the new build both answer. The host answers a file it lacks with
+ * an uncached 404, but a browser may hold the page as that file for a year, from a host that sent its
+ * page under the bundle's cache header. One rule recovers
  * every such file, before the app starts (the entry, a module it imports or the stylesheet, which
  * the page's boot entry watches: `watchBootFiles`) and after (a lazy chunk, `recover`): ask the
  * origin again for the files that failed, so the browser no longer keeps the page as them, then

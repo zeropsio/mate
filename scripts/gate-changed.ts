@@ -1002,7 +1002,8 @@ function deployedBuild(root: string, stage: GateStage): GateStage {
 /**
  * The files the web client's build reads (`release-web.ts` releases the web only when they
  * changed): its package and its workspace dependencies, transitively, the root manifests, the
- * imports of its configs and command, and the deploy file whose switches it builds with. `files`
+ * imports of its configs and command, the deploy file whose switches it builds with, and the file
+ * server's configuration, which deploys beside it. `files`
  * is the tree's inventory with the diff's paths, so a deleted input still counts.
  */
 export function webBuildInputs(
@@ -1064,6 +1065,7 @@ export function webBuildInputs(
       ...manifests,
       ...closure,
       ...(deployed && present.has(deployFile) ? [deployFile] : []),
+      ...(deployed ? under(["infra/web/nginx"]) : []),
     ].filter(
       (path) =>
         !documentation(path) &&
