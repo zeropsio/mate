@@ -3,13 +3,12 @@
  * sheet, every screen of a design on one page with its title. Both are `composeScreen`'s page, so
  * what the agent sees is what the person sees.
  */
-import { codeKindOf } from "@t3tools/shared/design/shaders/code";
-import { composeScreen, type ComposeLibrary } from "@t3tools/shared/design/compose";
 import {
-  designFileKind,
-  THEME_FILE,
-  UNMEASURED_SCREEN_HEIGHT,
-} from "@t3tools/shared/design/format";
+  composeScreen,
+  designPageFiles,
+  type ComposeLibrary,
+} from "@t3tools/shared/design/compose";
+import { designFileKind, UNMEASURED_SCREEN_HEIGHT } from "@t3tools/shared/design/format";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { DESIGN_ROUTE_PREFIX } from "./designFiles.ts";
@@ -36,19 +35,9 @@ export interface DesignPageRead {
   readonly prefix: string;
 }
 
-const codeOf = (state: DesignState) =>
-  new Map(
-    [...state.files.values()]
-      .filter((file) => codeKindOf(file.file) !== null)
-      .map((file) => [file.file, file.text]),
-  );
-
-const partsOf = (state: DesignState) =>
-  new Map(
-    [...state.files.values()]
-      .filter((file) => designFileKind(file.file) === "part")
-      .map((file) => [file.file, file.text]),
-  );
+/** A design's page files as compose reads them: its theme, components and code. */
+const pageFilesOf = (state: DesignState) =>
+  designPageFiles([...state.files.values()].map((file) => [file.file, file.text] as const));
 
 const addressIn =
   ({ state, prefix }: DesignPageRead) =>
@@ -57,14 +46,7 @@ const addressIn =
 
 /** The library a design uses, as compose reads it; null for none, or one that is gone. */
 const libraryOf = (library: DesignPageRead | null): ComposeLibrary | null =>
-  library === null
-    ? null
-    : {
-        parts: partsOf(library.state),
-        theme: library.state.files.get(THEME_FILE)?.text ?? null,
-        code: codeOf(library.state),
-        assetUrl: addressIn(library),
-      };
+  library === null ? null : { ...pageFilesOf(library.state), assetUrl: addressIn(library) };
 
 const composeIn = (
   design: DesignPageRead,
@@ -75,10 +57,8 @@ const composeIn = (
 ) =>
   composeScreen({
     text,
-    theme: design.state.files.get(THEME_FILE)?.text ?? null,
-    parts: partsOf(design.state),
+    design: pageFilesOf(design.state),
     library: libraryOf(library),
-    code: codeOf(design.state),
     assetUrl: addressIn(design),
     tailwindUrl: TAILWIND_PATH,
     marked: false,

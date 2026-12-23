@@ -4,6 +4,8 @@
  * `ProjectDesigns` reads the files and asks these.
  */
 
+import type { DesignClash } from "@t3tools/contracts";
+import { MANIFEST_FILE, THEME_FILE } from "@t3tools/shared/design/format";
 import { readTokens, setToken } from "@t3tools/shared/design/tokens";
 
 /** A design's files by name, each named by its exact contents. */
@@ -100,31 +102,63 @@ const byId = (value: unknown): Json | null => {
   return items;
 };
 
-/** Three sides of one value: each key's own side, ours where both moved the same thing. */
-const mergeValue = (base: unknown, ours: unknown, theirs: unknown): unknown => {
+/** One thing of a design both sides changed, each their own way: the saved one stands. */
+export type DesignMet = Omit<DesignClash, "who" | "lost">;
+/** A design file put together of both sides, and what of it only one side could have. */
+export interface Joined {
+  readonly text: string;
+  readonly met: ReadonlyArray<DesignMet>;
+}
+
+/** Where a thing stands is one value: never one side's x with the other's y. */
+const pointOf = (value: Json): Json | null =>
+  "x" in value && "y" in value ? { x: value.x, y: value.y } : null;
+
+/**
+ * Three sides of one value: each key's own side, the saved one where both changed the same thing,
+ * told by its path.
+ */
+const mergeValue = (
+  base: unknown,
+  ours: unknown,
+  theirs: unknown,
+  met: (path: ReadonlyArray<string>) => void,
+  path: ReadonlyArray<string> = [],
+): unknown => {
   if (same(ours, theirs) || same(ours, base)) return theirs;
   if (same(theirs, base)) return ours;
-  if (isObject(ours) && isObject(theirs)) {
-    const before = isObject(base) ? base : {};
+  // An edit against a removal keeps the edit.
+  if (ours === undefined || theirs === undefined) return ours ?? theirs;
+  const byKey = (before: Json, mine: Json, saved: Json, skip: ReadonlyArray<string>) => {
     const merged: Record<string, unknown> = {};
-    for (const key of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
-      const value = mergeValue(before[key], ours[key], theirs[key]);
+    for (const key of new Set([...Object.keys(saved), ...Object.keys(mine)])) {
+      if (skip.includes(key)) continue;
+      const value = mergeValue(before[key], mine[key], saved[key], met, [...path, key]);
       if (value !== undefined) merged[key] = value;
     }
     return merged;
+  };
+  if (isObject(ours) && isObject(theirs)) {
+    const before = isObject(base) ? base : {};
+    const [was, mine, saved] = [pointOf(before), pointOf(ours), pointOf(theirs)];
+    if (mine === null || saved === null) return byKey(before, ours, theirs, []);
+    const moved = !same(mine, saved) && !same(mine, was) && !same(saved, was);
+    if (moved) met([...path, "at"]);
+    const point = same(saved, was) ? mine : saved;
+    return { ...theirs, ...byKey(before, ours, theirs, ["x", "y"]), ...point };
   }
   const [mine, saved] = [byId(ours), byId(theirs)];
   if (mine !== null && saved !== null)
-    return Object.values(mergeValue(byId(base) ?? {}, mine, saved) as Json);
-  // An edit against a removal keeps the edit.
-  return ours === undefined ? theirs : ours;
+    return Object.values(byKey(byId(base) ?? {}, mine, saved, []));
+  met(path);
+  return theirs;
 };
 
 /**
  * `design.json` both sides wrote: every place, note and live page by itself, so two people moving
  * two screens both keep their move. Null where a side is not a manifest that reads.
  */
-export const mergeManifest = (base: string | null, ours: string, theirs: string): string | null => {
+export const mergeManifest = (base: string | null, ours: string, theirs: string): Joined | null => {
   const read = (text: string | null): unknown => {
     if (text === null) return {};
     try {
@@ -135,7 +169,14 @@ export const mergeManifest = (base: string | null, ours: string, theirs: string)
   };
   const [mine, saved] = [read(ours), read(theirs)];
   if (!isObject(mine) || !isObject(saved)) return null;
-  return `${JSON.stringify(mergeValue(read(base), mine, saved), null, 2)}\n`;
+  const met: Array<DesignMet> = [];
+  const merged = mergeValue(read(base), mine, saved, ([part, name, field]) => {
+    if (part === "places" && name !== undefined) met.push({ file: name, of: "place", label: "" });
+    else if (part === "notes" && field !== undefined)
+      met.push({ file: MANIFEST_FILE, of: "note", label: "" });
+    else met.push({ file: MANIFEST_FILE, of: "settings", label: "" });
+  });
+  return { text: `${JSON.stringify(merged, null, 2)}\n`, met };
 };
 
 /** A theme file's variables, each by its name in its theme; the base's stand under no theme. */
@@ -151,20 +192,23 @@ const variablesOf = (css: string) => {
 
 /**
  * `theme.css` both sides wrote: every variable by its name, so two people adding two colours at the
- * same place both keep theirs. `joined` is the text both wrote put together, ours where the same
- * lines met; what it lost of either side's variables is put back.
+ * same place both keep theirs. `joined` is the text both wrote put together, either's where the same
+ * lines met; what it lost of a side's variables is put back.
  */
-export const mergeTheme = (base: string, ours: string, theirs: string, joined: string): string => {
+export const mergeTheme = (base: string, ours: string, theirs: string, joined: string): Joined => {
   const [before, mine, saved] = [base, ours, theirs].map(variablesOf);
+  const met: Array<DesignMet> = [];
   let text = joined;
   for (const key of new Set([...mine!.keys(), ...saved!.keys(), ...before!.keys()])) {
     const at = (side: ReturnType<typeof variablesOf>) => side.get(key)?.value;
-    const wanted = mergeValue(at(before!), at(mine!), at(saved!)) as string | undefined;
     const known = (mine!.get(key) ?? saved!.get(key) ?? before!.get(key))!;
+    const wanted = mergeValue(at(before!), at(mine!), at(saved!), () => {
+      met.push({ file: THEME_FILE, of: "variable", label: known.name });
+    }) as string | undefined;
     if (variablesOf(text).get(key)?.value === wanted) continue;
     text = setToken(text, { name: known.name, theme: known.theme, value: wanted ?? null });
   }
-  return text;
+  return { text, met };
 };
 
 /** The first free name for another version of a screen, as the canvas names them: `home.v2.html`. */

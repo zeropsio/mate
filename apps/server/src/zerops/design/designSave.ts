@@ -102,3 +102,12 @@ export const readSave = (message: string): DesignSaveRecord => {
 /** What a person is told where HQ refused a design, with HQ's own answer: pressing again seldom helps. */
 export const refusedWords = (reason: string): string =>
   `HQ refused the design (“${reason.replaceAll("_", " ")}”): contact Zerops support with that answer if it continues`;
+
+/** Another Mate's save got in first, before this one or in the same instant: HQ's words, and git's own. */
+const BEHIND = /non_fast_forward|\bstale\b|ref_conflict|non-fast-forward|fetch first/iu;
+/** HQ has no room for the push now. */
+const BUSY = /workspace is (?:full|out of)/iu;
+
+/** What HQ's reason for not taking a push means: make the save again on the newer one, wait, or no. */
+export const refusalOf = (reason: string): "behind" | "busy" | "refused" =>
+  BEHIND.test(reason) ? "behind" : BUSY.test(reason) ? "busy" : "refused";

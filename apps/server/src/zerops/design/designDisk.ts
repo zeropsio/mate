@@ -48,13 +48,16 @@ export const makeDesignDisk = Effect.gen(function* () {
     return lock;
   };
 
-  /** The last contents each file got through here, and from whom. */
-  const written = new Map<string, { readonly revision: string; readonly by: DesignHandOrigin }>();
-  /** Who put these contents in a file; undefined: this Mate's own agent. */
+  /** The last contents each file got through here, null for its removal, and from whom. */
+  const written = new Map<
+    string,
+    { readonly revision: string | null; readonly by: DesignHandOrigin }
+  >();
+  /** Who put these contents in a file, or removed it; undefined: this Mate's own agent. */
   const originOf = (
     folder: string,
     file: string,
-    revision: string,
+    revision: string | null,
   ): DesignHandOrigin | undefined => {
     const last = written.get(path.join(folder, file));
     return last?.revision === revision ? last.by : undefined;
@@ -182,11 +185,11 @@ export const makeDesignDisk = Effect.gen(function* () {
         yield* dropStaged;
         return yield* failure("unwritable", "The design could not be written");
       }
-      for (const { file, bytes } of edits) {
-        const at = path.join(folder, file);
-        if (bytes === null) written.delete(at);
-        else written.set(at, { revision: revisionOf(bytes), by });
-      }
+      for (const { file, bytes } of edits)
+        written.set(path.join(folder, file), {
+          revision: bytes === null ? null : revisionOf(bytes),
+          by,
+        });
       return { _tag: "written" } satisfies DiskWrite;
     });
 

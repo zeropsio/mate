@@ -17,6 +17,9 @@ import {
   type DesignAsset,
   type DesignBy,
   type DesignCarried,
+  type DesignClash,
+  type DesignCopied,
+  type DesignCopyInput,
   type DesignEvent,
   type DesignFile,
   type DesignFileEdit,
@@ -52,12 +55,11 @@ import { resolveListeningPort } from "../../startupAccess.ts";
 import {
   designFileKind,
   MANIFEST_FILE,
-  placeScreens,
+  rowArrivals,
   readManifest,
-  versionRows,
   writeManifest,
 } from "@t3tools/shared/design/format";
-import { readScreen } from "@t3tools/shared/design/tree";
+import type { RowSpot } from "@t3tools/shared/design/model";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { ServerConfig } from "../../config.ts";
@@ -69,7 +71,9 @@ import { ZEROPS_WORKSPACE_ROOT, ZeropsRepositorySource } from "../ZeropsReposito
 import {
   DESIGNS_FOLDER,
   freeAssetName,
+  freeCopyName,
   isDesignFileName,
+  contentId,
   isDesignTextFile,
   parseDesignPath,
   revisionOf,
@@ -77,6 +81,8 @@ import {
   DESIGN_ROUTE_PREFIX,
 } from "./designFiles.ts";
 import { AgentDraws } from "./agentDraws.ts";
+import { DesignLink } from "./designLink.ts";
+import { type LiveWrite, OPEN_AT_MOST } from "./designLive.ts";
 import { type DesignDisk, makeDesignDisk } from "./designDisk.ts";
 import { isDesignName, refusedWords, sameSaved } from "./designSave.ts";
 import { makeWatches } from "./designWatch.ts";
@@ -113,7 +119,14 @@ export interface DesignsOptions {
    * The project's designs and the folder that holds them, where every new one goes. None where the
    * server runs in no project's container: designs are the working copies' own there.
    */
-  readonly project?: { readonly home: string; readonly designs: ProjectDesigns } | undefined;
+  readonly project?:
+    | {
+        readonly home: string;
+        readonly designs: ProjectDesigns;
+        /** The project's other Mates, through HQ: what is open here, and what they write. */
+        readonly link: Pick<DesignLink["Service"], "live" | "open" | "told">;
+      }
+    | undefined;
   /** Each end of an agent's tool call or turn: changes made on a service fire no watch. */
   readonly settled: Stream.Stream<unknown>;
   /**
@@ -151,6 +164,14 @@ export interface DesignsShape {
     input: DesignPutAssetInput,
     by: DesignBy | null,
   ) => Effect.Effect<{ readonly file: string }, DesignError>;
+  /**
+   * Files of one design into another of this Mate's, under free names, the copied texts naming
+   * each so; answers where each landed.
+   */
+  readonly copy: (
+    input: DesignCopyInput,
+    by: DesignBy | null,
+  ) => Effect.Effect<DesignCopied, DesignError>;
   /** A design found outside the project becomes the project's; answers its path there. */
   readonly move: (
     path: string,
@@ -230,6 +251,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
 
   const { disk, project } = options;
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
   const { lockOf } = disk;
   /** The folder a new design goes in: the project's, else the first working copy. */
   const home = Effect.map(options.copies, (copies) => project?.home ?? copies[0]);
@@ -330,9 +353,64 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       readonly wrote: (
         files: ReadonlyArray<DesignFile>,
         removed: ReadonlyArray<string>,
+        /** Whose hand it was here; `project`: another Mate's, which the others hear from it. */
+        by: DesignBy | "project" | null,
       ) => Effect.Effect<void>;
+      readonly clashed: (clashes: ReadonlyArray<DesignClash>) => Effect.Effect<void>;
     }
   >();
+  /** The project's designs open here now, the latest opened last: whose changes this Mate hears. */
+  const sayOpen = Effect.suspend(() => {
+    if (project === undefined) return Effect.void;
+    const names = [...watched.keys()].flatMap((folder) => {
+      const name = projectName(path.relative(root, folder));
+      return name === null ? [] : [name];
+    });
+    return project.link.open(names.slice(-OPEN_AT_MOST));
+  });
+  /** Whether a picture or font is this Mate's own; one gone again by now is no longer anybody's. */
+  const drawnHere = (folder: string, file: string) =>
+    Effect.map(
+      Effect.option(fs.readFile(path.join(folder, file))),
+      (bytes) =>
+        Option.isSome(bytes) && disk.originOf(folder, file, revisionOf(bytes.value)) !== "project",
+    );
+  /** Tells the project's other Mates what one write left in a design of its own. */
+  const tellOthers = (
+    folder: string,
+    before: DesignState | null,
+    change: {
+      readonly files: ReadonlyArray<DesignFile>;
+      readonly removed: ReadonlyArray<string>;
+      readonly pictures: boolean;
+      readonly by: DesignBy | null;
+    },
+  ) =>
+    Effect.gen(function* () {
+      const name = projectName(path.relative(root, folder));
+      if (project === undefined || name === null || !(yield* project.link.live)) return;
+      const heldAs = (file: string) => {
+        const was = before?.files.get(file)?.text ?? null;
+        return { was, before: was === null ? null : contentId(encoder.encode(was)) };
+      };
+      const left = (file: string, text: string | null): LiveWrite => {
+        const blob = text === null ? null : contentId(encoder.encode(text));
+        const by = change.by ?? project.designs.handOn(name, file, blob);
+        return {
+          path: file,
+          ...heldAs(file),
+          text,
+          blob,
+          by: by?.kind === "person" ? { userId: by.id, name: by.name } : null,
+        };
+      };
+      const writes = [
+        ...change.files.map(({ file, text }) => left(file, text)),
+        ...change.removed.filter(isDesignTextFile).map((file) => left(file, null)),
+      ];
+      if (writes.length > 0 || change.pictures)
+        yield* project.designs.tell(name, writes, change.pictures);
+    });
   let listChanged: Queue.Queue<void> | undefined;
   const poke = (folder: string) =>
     Effect.sync(() => {
@@ -366,45 +444,48 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       let address = yield* addressOf(folder);
       if (state !== null) watches.set([...state.folders, ...above]);
 
-      /** Where this server last put each screen: a place an agent's design.json dropped comes back. */
-      const placedHere = new Map<string, { x: number; y: number }>();
+      /** The row this server gave each screen: one an agent's design.json dropped comes back. */
+      const rowedHere = new Map<string, RowSpot>();
+      /** The row the last arrivals went in, and when the last came: a turn's screens go on in it. */
+      let openRow: { readonly at: number; readonly n: number; readonly last: number } | null = null;
 
       /**
-       * A screen's place is one fact, in design.json, the same for everyone and after every
-       * reload: the first time a screen stands without one, this server, its one writer, writes
-       * it, after the placed ones. A version's place is derived from its screen's, never written. A design.json that does not read as JSON is being written:
-       * it is left to its writer, and read again at its next change.
+       * Where a screen stands is a fact of design.json, the same for everyone and after every
+       * reload: a place a person gave it, else its row. The first time a screen stands with
+       * neither, this server, its one writer, gives it a row (`rowArrivals`): the row of its turn's
+       * screens; the canvas lays the rows out from the heights it measures. A version's place is
+       * derived from its screen's, never written. A design.json that does not read as JSON is
+       * being written: it is left to its writer, and read again at its next change.
        */
       const placeArrivals = Effect.gen(function* () {
         if (state === null) return;
         const manifestFile = state.files.get(MANIFEST_FILE);
         if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return;
-        const manifest = readManifest(manifestFile?.text ?? null);
+        const read = readManifest(manifestFile?.text ?? null);
         const screens = [...state.files.values()]
           .filter((file) => designFileKind(file.file) === "screen")
-          .toSorted((a, b) => a.file.localeCompare(b.file));
-        // A version's place follows its screen (`placeScreens`): no fact of its own to write.
-        const rows = versionRows(
-          screens.map((file) => file.file),
-          manifest,
+          .map((file) => file.file)
+          .toSorted((a, b) => a.localeCompare(b));
+        const kept = Object.fromEntries(
+          screens.flatMap((file) => {
+            const spot = rowedHere.get(file);
+            return spot && read.places[file] === undefined && read.rows[file] === undefined
+              ? [[file, spot]]
+              : [];
+          }),
         );
-        const unplaced = screens.filter(
-          (file) => manifest.places[file.file] === undefined && !rows.has(file.file),
-        );
-        if (unplaced.length === 0) return;
-        const placed = placeScreens({
-          screens: screens.map((file) => ({ file: file.file, head: readScreen(file.text).head })),
+        const manifest = { ...read, rows: { ...read.rows, ...kept } };
+        const arrived = rowArrivals({
+          files: screens,
           manifest,
-          held: placedHere,
+          open: openRow,
+          now: yield* Clock.currentTimeMillis,
         });
-        const places: Record<string, { x: number; y: number }> = { ...manifest.places };
-        for (const file of unplaced) {
-          const box = placed.get(file.file);
-          if (box === undefined) continue;
-          places[file.file] = { x: Math.round(box.x), y: Math.round(box.y) };
-          placedHere.set(file.file, places[file.file]!);
-        }
-        const text = writeManifest(manifestFile?.text ?? null, { ...manifest, places });
+        if (Object.keys(arrived.rows).length === 0 && Object.keys(kept).length === 0) return;
+        openRow = arrived.open;
+        const rows = { ...manifest.rows, ...arrived.rows };
+        for (const [file, spot] of Object.entries(arrived.rows)) rowedHere.set(file, spot);
+        const text = writeManifest(manifestFile?.text ?? null, { ...read, rows });
         const result = yield* applyEdits(
           folder,
           [{ file: MANIFEST_FILE, base: manifestFile?.revision ?? null, text }],
@@ -421,6 +502,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           files: result.files.map((file) => ({ ...file, by: "server" as const })),
           assets: [],
           removed: [],
+        });
+        yield* tellOthers(folder, before, {
+          files: result.files,
+          removed: [],
+          pictures: false,
+          by: null,
         });
       }).pipe(
         Effect.catchCause((cause) =>
@@ -454,7 +541,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           yield* placeArrivals;
           return;
         }
-        const diff = diffDesign(state, next);
+        const before = state;
+        const diff = diffDesign(before, next);
         state = next;
         if (diff.files.length === 0 && diff.assets.length === 0 && diff.removed.length === 0)
           return;
@@ -466,6 +554,22 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           }),
           assets: assetsOf({ ...next, assets: new Map(diff.assets) }, address.prefix),
           removed: diff.removed,
+        });
+        // What came in from another Mate is that Mate's to tell.
+        const removed = diff.removed.filter(
+          (file) => disk.originOf(folder, file, null) !== "project",
+        );
+        yield* tellOthers(folder, before, {
+          files: diff.files.filter(
+            ({ file, revision }) => disk.originOf(folder, file, revision) !== "project",
+          ),
+          removed,
+          pictures:
+            removed.some((file) => !isDesignTextFile(file)) ||
+            (yield* Effect.forEach(diff.assets, ([file]) => drawnHere(folder, file))).includes(
+              true,
+            ),
+          by: null,
         });
         yield* placeArrivals;
       });
@@ -504,9 +608,19 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
       watched.set(folder, {
         changes,
+        clashed: (clashes) =>
+          Effect.asVoid(
+            PubSub.publish(events, {
+              _tag: "changed",
+              files: [],
+              assets: [],
+              removed: [],
+              clashes,
+            }),
+          ),
         // What a write put down is sent as written and counted as sent: a read from before it
         // cannot follow its answer, and a later change back is a change again.
-        wrote: (files, removed) =>
+        wrote: (files, removed, by) =>
           state === null
             ? refresh
             : Effect.gen(function* () {
@@ -517,13 +631,24 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 state = { ...before, files: next };
                 yield* PubSub.publish(events, {
                   _tag: "changed",
-                  files: files.map((file) => ({ ...file, by: "person" as const })),
+                  files: files.map((file) => ({
+                    ...file,
+                    by: by === "project" ? by : ("person" as const),
+                  })),
                   assets: [],
                   removed: removed.filter((file) => before.files.has(file)),
                 });
+                if (by !== "project")
+                  yield* tellOthers(folder, before, { files, removed, pictures: false, by });
               }),
       });
-      yield* Effect.addFinalizer(() => Effect.sync(() => watched.delete(folder)));
+      yield* sayOpen;
+      yield* Effect.addFinalizer(() =>
+        Effect.andThen(
+          Effect.sync(() => watched.delete(folder)),
+          sayOpen,
+        ),
+      );
 
       return {
         /** The design whole as it stands, then each change: taken together under its lock. */
@@ -706,9 +831,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     Effect.forkScoped,
   );
 
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-
   const applyEdits = (folder: string, edits: ReadonlyArray<DesignFileEdit>, by: DesignHandOrigin) =>
     Effect.gen(function* () {
       const planned = edits.map((edit) => ({
@@ -743,7 +865,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   const drew = (
     designPath: string,
     by: DesignBy | null,
-    files: ReadonlyMap<string, Uint8Array>,
+    files: ReadonlyMap<string, Uint8Array | null>,
   ) => {
     const name = projectName(designPath);
     return name === null || by === null ? Effect.void : project!.designs.drew(name, by, files);
@@ -770,6 +892,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ? (watched.get(folder)?.wrote(
               result.files,
               input.edits.flatMap((edit) => (edit.text === null ? [edit.file] : [])),
+              by,
             ) ?? Effect.void)
           : Effect.void,
       ),
@@ -781,7 +904,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       yield* drew(
         input.path,
         by,
-        new Map(result.files.map((file) => [file.file, encoder.encode(file.text)])),
+        new Map(
+          input.edits.map((edit) => [
+            edit.file,
+            edit.text === null ? null : encoder.encode(edit.text),
+          ]),
+        ),
       );
       yield* poke(folder);
     }
@@ -825,6 +953,97 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     yield* drew(input.path, by, new Map([[file, bytes]]));
     yield* poke(folder);
     return { file };
+  });
+
+  const copy = Effect.fn("Designs.copy")(function* (input: DesignCopyInput, by: DesignBy | null) {
+    if (new Set(input.files).size !== input.files.length)
+      return yield* failure("not_a_design_file", "A file is named twice");
+    for (const file of input.files) {
+      if (!isDesignFileName(file))
+        return yield* failure("outside_workspace", "Not a design file's name");
+      if (file === MANIFEST_FILE)
+        return yield* failure("not_a_design_file", "A design's settings are its own, never copied");
+    }
+    const from = yield* locate(input.from);
+    const into = yield* locate(input.into);
+    if (!from.exists) return yield* failure("not_found", "The design to copy from is not there");
+    if (!into.exists) return yield* failure("not_found", "The design to copy into is not there");
+    if (from.folder === into.folder)
+      return yield* failure("not_now", "A design copies into another design, not into itself");
+    // One order for the two locks, so two copies the other way round never wait on each other.
+    const [first, second] = [from.folder, into.folder].toSorted();
+    const copied = yield* lockOf(first!).withPermits(1)(
+      lockOf(second!).withPermits(1)(
+        Effect.gen(function* () {
+          const read = yield* Effect.forEach(input.files, (file) =>
+            readSettled(path.join(from.folder, file)).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.mapError(() =>
+                failure("not_found", `${file} is not in the design copied from`),
+              ),
+              Effect.flatMap((bytes) =>
+                Option.isSome(bytes)
+                  ? Effect.succeed({ file, bytes: bytes.value })
+                  : Effect.fail(failure("unreadable", `${file} kept changing while it was read`)),
+              ),
+            ),
+          );
+          // The same size and kind rules as a write and a picture put in.
+          for (const { file, bytes } of read) {
+            if (isDesignTextFile(file)) {
+              if (bytes.length > DESIGN_FILE_MAX_BYTES)
+                return yield* failure("too_large", `${file} is larger than a design file may be`);
+            } else if (bytes.length > DESIGN_ASSET_MAX_BYTES) {
+              return yield* failure("too_large", `${file} is larger than 10 MB`);
+            } else if (sniffAsset(bytes) === null) {
+              return yield* failure("not_a_design_file", `${file} is no picture or font`);
+            }
+          }
+          const named = new Set<string>();
+          const landed: Array<{ readonly from: string; readonly file: string }> = [];
+          for (const { file } of read) {
+            const free = yield* Effect.gen(function* () {
+              const taken = new Map<string, boolean>();
+              const isTaken = (candidate: string) =>
+                named.has(candidate) || taken.get(candidate) === true;
+              // Ask the disk for each name a free one could be, until one is free.
+              for (let tries = 0; tries < 50; tries++) {
+                const candidate = freeCopyName(file, isTaken);
+                const there = yield* fs
+                  .exists(path.join(into.folder, candidate))
+                  .pipe(
+                    Effect.mapError(() =>
+                      failure("unreadable", "The design copied into could not be read"),
+                    ),
+                  );
+                if (!there) return candidate;
+                taken.set(candidate, true);
+              }
+              return yield* failure("unwritable", `No free name for ${file}`);
+            });
+            named.add(free);
+            landed.push({ from: file, file: free });
+          }
+          // A copied text names what it brought along by where each landed.
+          const renamed = landed.filter((each) => each.file !== each.from);
+          const edits = read.map(({ file, bytes }, index) => {
+            const to = landed[index]!.file;
+            if (!isDesignTextFile(file) || renamed.length === 0)
+              return { file: to, base: null, bytes };
+            let text = new TextDecoder().decode(bytes);
+            for (const each of renamed) text = text.split(each.from).join(each.file);
+            return { file: to, base: null, bytes: encoder.encode(text) };
+          });
+          const wrote = yield* disk.write(into.folder, edits, "person");
+          if (wrote._tag === "conflict")
+            return yield* failure("unwritable", "Another write took a name meanwhile: copy again");
+          return { landed, edits };
+        }),
+      ),
+    );
+    yield* drew(input.into, by, new Map(copied.edits.map((edit) => [edit.file, edit.bytes])));
+    yield* poke(into.folder);
+    return { files: copied.landed };
   });
 
   const subscribe = (designPath: string): Stream.Stream<DesignEvent, DesignError> =>
@@ -995,7 +1214,38 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       Effect.forkScoped,
     );
 
-  return Designs.of({ list, subscribe, write, putAsset, move, merge, addToDraft, read });
+  if (project !== undefined)
+    yield* project.designs.clashes.pipe(
+      Stream.runForEach(
+        ({ name, clashes }) =>
+          watched.get(path.join(root, project.home, DESIGNS_FOLDER, name))?.clashed(clashes) ??
+          Effect.void,
+      ),
+      Effect.forkScoped,
+    );
+
+  // What the project's other Mates write lands here in the order it came.
+  if (project !== undefined)
+    yield* project.link.told.pipe(
+      Stream.runForEach((frame) =>
+        project.designs.heard(
+          frame,
+          (name, edits) =>
+            watched.get(path.join(root, project.home, DESIGNS_FOLDER, name))?.wrote(
+              edits.flatMap(({ file, bytes }) =>
+                bytes === null
+                  ? []
+                  : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
+              ),
+              edits.flatMap(({ file, bytes }) => (bytes === null ? [file] : [])),
+              "project",
+            ) ?? Effect.void,
+        ),
+      ),
+      Effect.forkScoped,
+    );
+
+  return Designs.of({ list, subscribe, write, putAsset, copy, move, merge, addToDraft, read });
 });
 
 /** The folder holding the project's designs: a name no service (no dash) and no lease (no number) has. */
@@ -1038,6 +1288,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
   const mateKey = yield* ZeropsMateKey;
   const mateState = yield* ZeropsMateState;
   const draws = yield* AgentDraws;
+  const link = yield* DesignLink;
   const hq = yield* makeDesignHq({ hqOrigin: zerops.hqOrigin, mateKey, mateState });
   /** Which project HQ holds the Mate in and what it calls it, asked again once HQ refuses it. */
   let known: { readonly appId: string; readonly name: string } | undefined;
@@ -1072,6 +1323,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
     });
   return {
     home: PROJECT_HOME,
+    link,
     designs: yield* ProjectDesignsModule.make({
       home: path.join(root, PROJECT_HOME),
       state: path.join(stateDir, PROJECT_STATE),
@@ -1080,6 +1332,7 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
       hq,
       branchOf,
       agentDrew: draws.offer,
+      link,
       mate: Effect.sync(() => ({
         kind: "mate",
         id: zerops.projectId,

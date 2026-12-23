@@ -62,6 +62,10 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   (`command-output`, asked for parts) and `command-result` go up the link stated when each is
  *   sent, or nowhere. An older
  *   HQ's `access` frame is read past like any frame this build cannot decode.
+ * - **Designs:** while the `welcome` says HQ relays them (`rooms`), which of the project's designs
+ *   are open here and each write of one (`designs-open`, `design-change`) go up, and the other
+ *   Mates' writes and word of a moved branch (`designs-moved`) come down (`DesignLink`): never a
+ *   delivery, since git is their record.
  * - **Closed:** the Mate is not linked until HQ's welcome on the next link. HQ names why
  *   (`MateLinkClosed`). A refused key (`4401`) or one HQ does not admit
  *   (`4403`, its code the reason) is the Mate's standing until HQ next welcomes a link, and so is
@@ -179,6 +183,7 @@ import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
 import type { TakenCrewGive, TakenCrewGiveInput } from "./ZeropsTakenTasks.ts";
+import { DesignLink } from "./design/designLink.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
@@ -435,6 +440,8 @@ interface ZeropsHqLinkOptions {
   readonly tasks?: ZeropsTasks["Service"];
   /** Works the messages the person's other Mates send, and says how each ended (`ZeropsMateMessages`). */
   readonly messages?: ZeropsMateMessages["Service"];
+  /** Tells what is drawn in the project's designs here, and hears it of its other Mates. */
+  readonly designs?: Pick<DesignLink["Service"], "relay" | "heard">;
   /**
    * Runs the operator's command HQ sent and says how it went (`zeropsLinkCommand.ts`); none: the
    * frame is passed by.
@@ -1190,6 +1197,8 @@ export const makeZeropsHqLink = (
             yield* afterState(heard, Duration.millis(Math.max(0, remaining)));
           }).pipe(taskFrames.withPermit, Effect.forkChild({ startImmediately: true }));
         });
+      // HQ relays the project's designs on this link: a welcome without it gets no design frame.
+      const relaysDesigns = yield* Deferred.make<void>();
       const heldAt = (kind: VersionOnlyKind, version: number | undefined) =>
         version === undefined ? Effect.void : values.held(kind, version);
       /** HQ opened this link: its `welcome`. */
@@ -1212,6 +1221,9 @@ export const makeZeropsHqLink = (
           // was down is looked at now, not at the next merge.
           Effect.andThen(messages?.standingChanged ?? Effect.void),
           Effect.andThen(usage?.sender(frame.usage) ?? Effect.void),
+          Effect.andThen(
+            frame.rooms === 1 ? Deferred.succeed(relaysDesigns, undefined) : Effect.void,
+          ),
         );
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
         switch (frame.type) {
@@ -1417,6 +1429,9 @@ export const makeZeropsHqLink = (
             return messages === undefined
               ? Effect.void
               : onceStated(messages.receive(frame.message));
+          case "design-change":
+          case "designs-moved":
+            return options.designs?.heard(frame) ?? Effect.void;
           case "message-ack":
             return messages?.ack(frame.id) ?? Effect.void;
           case "close-session": {
@@ -1550,6 +1565,9 @@ export const makeZeropsHqLink = (
                   ]),
               keyRefusals,
               carrying,
+              ...(options.designs === undefined
+                ? []
+                : [Effect.andThen(Deferred.await(relaysDesigns), options.designs.relay(send))]),
             ],
             { concurrency: "unbounded" },
           ).pipe(Effect.as(undefined)),
@@ -1931,6 +1949,7 @@ export const layer = (
         crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,
         ...(crew.giveTakenTask === undefined ? {} : { crewTakes: crew.giveTakenTask }),
         messages: yield* ZeropsMateMessages,
+        designs: yield* DesignLink,
         command: yield* makeLinkCommands,
         loaderWake: makeLoaderWake(yield* ProcessRunner.ProcessRunner),
         attention: attention.changes,

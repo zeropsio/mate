@@ -2,6 +2,7 @@
  * Which files of a design folder the Mate reads, writes and serves, and the names it may give them.
  * Pure: the service (`Designs.ts`) reads the disk and asks these.
  */
+import { sha1 } from "@noble/hashes/legacy";
 import { sha256 } from "@noble/hashes/sha2";
 import * as Hex from "effect/encoding/Hex";
 
@@ -61,6 +62,15 @@ export const parseDesignPath = (
   const name = segments.at(-1)!;
   if (segments.at(-2) !== DESIGNS_FOLDER) return null;
   return { copy: segments.slice(0, -2).join("/"), name };
+};
+
+/** The name git gives a file of exactly these bytes. */
+export const contentId = (bytes: Uint8Array): string => {
+  const head = new TextEncoder().encode(`blob ${String(bytes.length)}\0`);
+  const whole = new Uint8Array(head.length + bytes.length);
+  whole.set(head);
+  whole.set(bytes, head.length);
+  return Hex.encode(sha1(whole));
 };
 
 /** Names exactly these bytes. */
@@ -144,5 +154,20 @@ export const freeAssetName = (
   for (let index = 1; ; index++) {
     const file = `assets/${index === 1 ? stem : `${stem}-${index}`}${extension}`;
     if (!taken(file)) return file;
+  }
+};
+
+/**
+ * A free name for a file copied in from another design: its own name while that is free, else
+ * `-2`, `-3`… before its extension, in its own folder (`parts/button-2.html`).
+ */
+export const freeCopyName = (file: string, taken: (file: string) => boolean): string => {
+  if (!taken(file)) return file;
+  const slash = file.lastIndexOf("/");
+  const dot = file.lastIndexOf(".");
+  const cut = dot > slash + 1 ? dot : file.length;
+  for (let index = 2; ; index++) {
+    const candidate = `${file.slice(0, cut)}-${index}${file.slice(cut)}`;
+    if (!taken(candidate)) return candidate;
   }
 };

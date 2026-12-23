@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import { againstMain, mergeFiles, mergeManifest, mergeTheme, versionFile } from "./designMerge.ts";
-import { isDesignName, readSave, saveMessage } from "./designSave.ts";
+import { isDesignName, readSave, refusalOf, saveMessage } from "./designSave.ts";
 
 const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
 
@@ -52,7 +52,7 @@ describe("a design two sides drew", () => {
       notes: [...base.notes, { id: "n2", text: "Bigger", done: false }],
     };
     const [a, b, c] = [base, ours, theirs].map((side) => JSON.stringify(side));
-    assert.deepStrictEqual(JSON.parse(mergeManifest(a!, b!, c!)!), {
+    assert.deepStrictEqual(JSON.parse(mergeManifest(a!, b!, c!)!.text), {
       name: "Shop",
       places: { "home.html": { x: 5, y: 0 }, "plans.html": { x: 90, y: 7 } },
       notes: [
@@ -75,7 +75,7 @@ describe("a design two sides drew", () => {
     // Put together as git does with ours where the same lines met.
     const joined = theme("  --color-ink: navy;\n  --color-sun: gold;\n", "  --color-ink: ivory;\n");
     assert.strictEqual(
-      mergeTheme(base, ours, theirs, joined),
+      mergeTheme(base, ours, theirs, joined).text,
       theme(
         "  --color-ink: navy;\n  --color-sun: gold;\n  --color-leaf: green;\n",
         "  --color-ink: ivory;\n",
@@ -149,6 +149,23 @@ describe("a save's words", () => {
       ],
       files: record.files,
     });
+  });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | const BEHIND = /non_fast_forward|\bstale\b|ref_conflict| → const BEHIND = /non_fast_forward|\bstale\b|
+  it("DG-REFUSAL: HQ's word that another Mate saved first makes the save again on top of theirs at once, a full workspace waits, and any other word is a refusal a person hears; breaks: two Mates saving in one instant read as HQ refusing one of them, for half a minute", () => {
+    assert.deepStrictEqual(
+      [
+        "ref_conflict",
+        "stale",
+        "non_fast_forward",
+        "fetch first",
+        "Git workspace is full, try again in a minute",
+        "unrelated_history",
+        "change_closed",
+        "object 0123: missingEmail: invalid author/committer line - missing email",
+      ].map(refusalOf),
+      ["behind", "behind", "behind", "behind", "busy", "refused", "refused", "refused"],
+    );
   });
 
   // witness: apps/server/src/zerops/design/designSave.ts | !/^[.-]|\.\.|@\{|\.$|\.lock$/u.test(name) && → !/^[.-]/u.test(name) &&

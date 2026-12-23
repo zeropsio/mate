@@ -267,7 +267,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/design/Designs.ts | yield* lock.withPermits(1)(placeArrivals); → yield* Effect.void;
 it.effect(
-  "DG-PLACED: A screen that stands without a place gets one written into design.json once, by the server, and a server opening the design again keeps it; breaks: each viewer places screens in its own order of arrival, so two people and two reloads see two different canvases",
+  "DG-PLACED: A screen that stands with neither a place nor a row gets a row written into design.json once, by the server, the screens arriving together in one row, and no place; a server opening the design again keeps it; breaks: each viewer places screens in its own order of arrival, so two people and two reloads see two different canvases",
   () =>
     run(
       Effect.gen(function* () {
@@ -287,11 +287,16 @@ it.effect(
             return yield* fs.readFileString(`${root}/design/demo/design.json`);
           });
         const written = yield* open(designs);
-        const places = (JSON.parse(written).places ?? {}) as Record<
-          string,
-          { x: number; y: number }
-        >;
-        assert.deepStrictEqual(Object.keys(places).toSorted(), ["checkout.html", "home.html"]);
+        const manifest = JSON.parse(written) as {
+          places?: unknown;
+          rows?: Record<string, { at: number; n: number }>;
+        };
+        assert.strictEqual(manifest.places, undefined);
+        assert.deepStrictEqual(Object.keys(manifest.rows ?? {}).toSorted(), [
+          "checkout.html",
+          "home.html",
+        ]);
+        assert.strictEqual(manifest.rows?.["home.html"]?.at, manifest.rows?.["checkout.html"]?.at);
         const again = yield* Designs.make({
           root,
           disk: yield* makeDesignDisk,
@@ -331,9 +336,9 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts | (file) => manifest.places[file.file] === undefined && !rows.has(file.file), → (file) => manifest.places[file.file] === undefined,
+// witness: packages/shared/src/design/format.ts |       !versions.has(file) && →       true &&
 it.effect(
-  "DG-VERSIONROW: A screen's versions arriving get no place written: they stand in a row under their screen, derived from its place; breaks: an agent's versions of Home land at the far right after the last screen, out of view, instead of under Home",
+  "DG-VERSIONROW: A screen's versions arriving get no row written: they stand in a row under their screen, derived from its place; breaks: an agent's versions of Home land in the row of new screens, out of view, instead of under Home",
   () =>
     run(
       Effect.gen(function* () {
@@ -349,9 +354,9 @@ it.effect(
           Effect.forkScoped,
         );
         yield* Deferred.await(first);
-        const places = JSON.parse(yield* fs.readFileString(`${root}/design/demo/design.json`))
-          .places as Record<string, { x: number; y: number }>;
-        assert.deepStrictEqual(Object.keys(places).toSorted(), ["cart.html", "home.html"]);
+        const rows = JSON.parse(yield* fs.readFileString(`${root}/design/demo/design.json`))
+          .rows as Record<string, { at: number; n: number }>;
+        assert.deepStrictEqual(Object.keys(rows).toSorted(), ["cart.html", "home.html"]);
       }),
     ),
 );

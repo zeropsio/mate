@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { VcsProcess, type VcsProcessOutput } from "../../vcs/VcsProcess.ts";
 import type { DesignFiles } from "./designMerge.ts";
-import { DESIGN_BRANCHES, designFolder } from "./designSave.ts";
+import { DESIGN_BRANCHES, designFolder, refusalOf } from "./designSave.ts";
 
 /** The project's repository at HQ: its address, and the environment that authorizes git there. */
 export interface DesignRemote {
@@ -57,10 +57,6 @@ export interface DesignCommit {
   readonly at: string;
   readonly message: string;
 }
-
-/** A push's report line where another Mate's save got in first, before it or in the same instant. */
-const BEHIND =
-  /non-fast-forward|fetch first|non_fast_forward|\bstale\b|cannot lock ref|failed to update ref/iu;
 
 const nulSplit = (text: string): ReadonlyArray<string> =>
   text.split("\0").filter((entry) => entry !== "");
@@ -365,8 +361,11 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
             : "unreachable",
         });
       const reason = /\(([^()]*)\)\s*$/u.exec(report)?.[1] ?? "unknown";
+      const meant = refusalOf(reason);
+      if (meant === "busy")
+        return yield* new DesignGitError({ operation: "save", kind: "unreachable", cause: reason });
       return (
-        BEHIND.test(report) ? { _tag: "behind" } : { _tag: "refused", reason }
+        meant === "behind" ? { _tag: "behind" } : { _tag: "refused", reason }
       ) satisfies DesignPush;
     });
 

@@ -42,6 +42,7 @@ import * as ZeropsCliModule from "./ZeropsCli.ts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
 import * as ZeropsFrameCheckModule from "./ZeropsFrameCheck.ts";
 import { layer as agentDrawsLayer } from "./design/agentDraws.ts";
+import { layer as designLinkLayer } from "./design/designLink.ts";
 import * as DesignsModule from "./design/Designs.ts";
 import * as ZeropsMatePeersModule from "./ZeropsMatePeers.ts";
 import * as ZeropsGitRemoteProbeModule from "./ZeropsGitRemoteProbe.ts";
@@ -266,6 +267,8 @@ const ZeropsHqLinkLive = Layer.unwrap(
   }),
 ).pipe(
   Layer.provide(ZeropsZcpStatusModule.layer),
+  // The designs' side is the designs' own layer, below: one instance between them.
+  Layer.provide(designLinkLayer),
   Layer.provide(ProcessRunner.layer),
   Layer.provide(ZeropsCrewLive),
   Layer.provide(providerInstancesLayer),
@@ -480,7 +483,11 @@ const liveLayer = Layer.mergeAll(
           ),
       });
     }),
-  ).pipe(Layer.provide(MateEngineLive), Layer.provide(agentDrawsLayer)),
+  ).pipe(
+    Layer.provide(MateEngineLive),
+    Layer.provide(agentDrawsLayer),
+    Layer.provide(designLinkLayer),
+  ),
 ).pipe(
   // Startup's one read of why running turns were interrupted, over the same own-key reader.
   Layer.provideMerge(ZeropsRestartReadModule.layer),
